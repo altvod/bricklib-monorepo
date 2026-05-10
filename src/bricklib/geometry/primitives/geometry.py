@@ -4,7 +4,7 @@ import dataclasses
 from collections.abc import Mapping, Sequence
 from typing import Any, TypeVar
 
-from bricklib.expression.base import Expression
+from bricklib.expression.primitives.base import Expression
 
 ATTRIBUTE_TV = TypeVar("ATTRIBUTE_TV")
 GEOMETRY_TV = TypeVar("GEO_TV", bound="Geometry")

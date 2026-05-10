@@ -1,7 +1,7 @@
 import dataclasses
 import decimal
 
-from bricklib.expression.base import Expression, Unit
+from bricklib.expression.primitives.base import Expression, Unit
 
 
 @dataclasses.dataclass(frozen=True)

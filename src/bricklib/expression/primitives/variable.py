@@ -1,6 +1,6 @@
 import dataclasses
 
-from bricklib.expression.base import Expression
+from bricklib.expression.primitives.base import Expression
 
 
 @dataclasses.dataclass(frozen=True)

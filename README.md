@@ -12,6 +12,7 @@ The library manages a registry of the following user-defined entities:
 - `BrickGeometry`
 - `Material`
 - `MaterializedBrick`
+- `VariableDefinition`
 
 Connection entities (`ConnectionPrimitive` and `ConnectionProvider`) describe the ways 
 in which two bricks may be connected into an assembly

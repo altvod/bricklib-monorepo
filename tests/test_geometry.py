@@ -1,9 +1,9 @@
 import decimal
 import unittest
 
-from bricklib.expression.base import Unit
-from bricklib.expression.number import Number
-from bricklib.expression.variable import VariableName, VariableReference
+from bricklib.expression.primitives.base import Unit
+from bricklib.expression.primitives.number import Number
+from bricklib.expression.primitives.variable import VariableName, VariableReference
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.transformation import (

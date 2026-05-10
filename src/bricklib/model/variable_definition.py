@@ -1,6 +1,7 @@
 import dataclasses
 
-from bricklib.expression.base import Expression, VariableName
+from bricklib.expression.primitives.base import Expression
+from bricklib.expression.primitives.variable import VariableName
 from bricklib.model.registry_item import RegistryItem, RegistryItemId
 
 
