@@ -18,19 +18,3 @@ class Unit(enum.IntEnum):
 class Expression:
     def is_evaluated(self) -> bool:
         return False
-
-
-@dataclasses.dataclass(frozen=True)
-class VariableName:
-    name: str
-
-
-@dataclasses.dataclass(frozen=True)
-class VariableDefinition:
-    name: str
-    value: Expression
-
-
-@dataclasses.dataclass(frozen=True)
-class VariableReference(Expression):
-    variable: VariableName
