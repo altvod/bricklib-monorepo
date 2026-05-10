@@ -3,12 +3,10 @@ from __future__ import annotations
 import dataclasses
 from typing import TypeVar, Generic
 
-from bricklib.model.id_base import IdBase
-
 
 @dataclasses.dataclass(frozen=True)
-class RegistryItemId(IdBase):
-    pass
+class RegistryItemId:
+    value: str
 
 
 _ITEM_ID_TV = TypeVar('_ITEM_ID_TV', bound=RegistryItemId)

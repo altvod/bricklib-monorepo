@@ -3,17 +3,14 @@ from __future__ import annotations
 import dataclasses
 
 from bricklib.geometry.primitives.transformation import Transformation
-from bricklib.model.id_base import IdBase
+from bricklib.model.registry_item import RegistryItemId, RegistryItem
 
 
 @dataclasses.dataclass(frozen=True)
-class ConnectionPrimitiveId(IdBase):
-    pass
-
-
-@dataclasses.dataclass(frozen=True)
-class ConnectionPrimitiveVariant:
-    value: str
+class ConnectionPrimitiveId(RegistryItemId):
+    """
+    Defines a unique ID for a connection primitive.
+    """
 
 
 @dataclasses.dataclass(frozen=True)
@@ -22,12 +19,18 @@ class ConnectionPrimitive:
 
 
 @dataclasses.dataclass(frozen=True)
-class ConnectionProvider:
-    id: ConnectionPrimitiveId
+class ConnectionProviderId(RegistryItemId):
+    """
+    Defines a unique ID for a connection provider.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class ConnectionProvider(RegistryItem[ConnectionProviderId]):
     provided_primitives: list[ConnectionPrimitivePlacement]
     accepted_primitives: list[ConnectionPrimitivePlacement]
 
     @dataclasses.dataclass(frozen=True)
     class ConnectionPrimitivePlacement:
-        primitive: ConnectionPrimitive
+        primitive_id: ConnectionPrimitiveId
         offset: Transformation

@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import abc
 import dataclasses
-from typing import Callable, TypeVar, Any
+from typing import TypeVar, Any
 
-from bricklib.expression.expression import Expression, Number
+from bricklib.expression.base import Expression
 
 
 GEOMETRY_TV = TypeVar("GEO_TV", bound="Geometry")

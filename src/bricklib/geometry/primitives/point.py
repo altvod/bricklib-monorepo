@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 
-from bricklib.expression.expression import Expression
+from bricklib.expression.base import Expression
 from bricklib.geometry.primitives.geometry import Geometry
 
 

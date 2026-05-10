@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "bricklib"
 version = "0.1.0"
-description = "Connectable brick management library"
+description = "3D brick management library"
 readme = "README.md"
 requires-python = ">=3.10"
 license = "MIT"
@@ -32,10 +32,7 @@ dev = [
   "ruff>=0.8",
   "twine>=5",
 ]
-yaml = ["PyYAML>=6"]
-all = [
-  "PyYAML>=6",
-]
+all = []
 
 [project.urls]
 Homepage = "https://github.com/altvod/bricklib"

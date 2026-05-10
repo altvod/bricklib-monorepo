@@ -1,6 +1,5 @@
 import abc
 import dataclasses
-import decimal
 import enum
 
 
@@ -16,31 +15,23 @@ class Unit(enum.IntEnum):
     METERS = 4
 
 
+@dataclasses.dataclass(frozen=True)
 class Expression(abc.ABC):
     def is_evaluated(self) -> bool:
         return False
 
 
-@dataclasses.dataclass
+@dataclasses.dataclass(frozen=True)
 class VariableName:
     name: str
 
 
-@dataclasses.dataclass
+@dataclasses.dataclass(frozen=True)
 class VariableDefinition:
     name: str
-    expression: Expression
+    value: Expression
 
 
-@dataclasses.dataclass
+@dataclasses.dataclass(frozen=True)
 class VariableReference(Expression):
     variable: VariableName
-
-
-@dataclasses.dataclass
-class Number(Expression):
-    value: decimal.Decimal
-    unit: Unit
-
-    def is_evaluated(self) -> bool:
-        return True
