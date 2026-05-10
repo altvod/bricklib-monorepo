@@ -1,7 +1,6 @@
 import abc
 import dataclasses
 
-from bricklib.exc import UnitResolutionError
 from bricklib.expression.primitives.base import Unit
 
 
@@ -22,7 +21,7 @@ class UnitEvaluationStrategy(abc.ABC):
 
 
 @dataclasses.dataclass(frozen=True)
-class SameUnitArgumentStrategy(UnitResolutionError):
+class SameUnitArgumentStrategy(UnitEvaluationStrategy):
     """
     Strategy that requires the arguments to have the same units.
     The same unit is returned as the result.
@@ -33,7 +32,7 @@ class SameUnitArgumentStrategy(UnitResolutionError):
 
 
 @dataclasses.dataclass(frozen=True)
-class FixedUnitStrategy(UnitResolutionError):
+class FixedUnitStrategy(UnitEvaluationStrategy):
     """
     Strategy that requires the arguments to have the given unit.
     The given result unit is returned.
@@ -47,7 +46,7 @@ class FixedUnitStrategy(UnitResolutionError):
 
 
 @dataclasses.dataclass(frozen=True)
-class IndexedArgumentUnitStrategy(UnitResolutionError):
+class IndexedArgumentUnitStrategy(UnitEvaluationStrategy):
     """
     Strategy that returns the unit of the argument specified by
     the given index. All other arguments must have the unit NONE.
