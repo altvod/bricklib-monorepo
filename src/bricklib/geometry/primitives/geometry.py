@@ -26,6 +26,14 @@ class Geometry:
         """
         raise NotImplementedError("TODO: Implement me!")
 
+    def is_evaluated(self):
+        """
+        Check if all expressions in this geometry are evaluated.
+        This includes all nested geometries.
+        :return: True is all expressions are evaluated, False otherwise
+        """
+        raise NotImplementedError("TODO: Implement me!")
+
     def copy(self: GEOMETRY_TV, **kwargs: Any) -> GEOMETRY_TV:
         """
         Make a copy of this geometry.
