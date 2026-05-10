@@ -1,14 +1,4 @@
-import dataclasses
 from enum import Enum
-
-from bricklib.expression.evaluation.strategy import UnitEvaluationStrategy
-
-
-@dataclasses.dataclass(frozen=True)
-class FunctionDefinition:
-    name: str
-    arity: int
-    strategy: UnitEvaluationStrategy
 
 
 class Function(Enum):
