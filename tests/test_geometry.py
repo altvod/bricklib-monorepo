@@ -23,7 +23,7 @@ class GeometryTest(unittest.TestCase):
     def test_get_nested_expressions_finds_dataclass_fields(self) -> None:
         self.assertEqual(
             self.point.get_nested_expressions(),
-            {"x": self.number, "y": self.number, "z": self.number},
+            [self.number, self.number, self.number],
         )
 
     def test_get_nested_geometries_finds_nested_dataclass_fields(self) -> None:
@@ -35,7 +35,7 @@ class GeometryTest(unittest.TestCase):
 
         self.assertEqual(
             rotation.get_nested_geometries(),
-            {"axis": axis},
+            [axis],
         )
 
     def test_get_nested_geometries_finds_sequence_items(self) -> None:
@@ -47,7 +47,7 @@ class GeometryTest(unittest.TestCase):
 
         self.assertEqual(
             ComplexTransformation([translation, rotation]).get_nested_geometries(),
-            {"steps[0]": translation, "steps[1]": rotation},
+            [translation, rotation],
         )
 
     def test_is_evaluated_checks_expressions_and_nested_geometries(self) -> None:
@@ -67,3 +67,31 @@ class GeometryTest(unittest.TestCase):
 
         self.assertTrue(evaluated_geometry.is_evaluated())
         self.assertFalse(variable_geometry.is_evaluated())
+
+    def test_apply_to_nested_geometries(self) -> None:
+        replacement = Vector(self.number, self.number, self.number)
+        translation = Translation(self.vector)
+        rotation = Rotation(
+            Axis(self.point, self.vector),
+            decimal.Decimal("90"),
+        )
+
+        self.assertEqual(
+            ComplexTransformation([translation, rotation]).apply_to_nested_geometries(
+                lambda geometry: replacement
+            ),
+            ComplexTransformation([replacement, replacement]),
+        )
+
+    def test_apply_to_nested_expressions(self) -> None:
+        replacement = Number(decimal.Decimal("2"), Unit.NONE)
+
+        self.assertEqual(
+            Axis(self.point, self.vector).apply_to_nested_expressions(
+                lambda expression: replacement
+            ),
+            Axis(
+                Point(replacement, replacement, replacement),
+                Vector(replacement, replacement, replacement),
+            ),
+        )
