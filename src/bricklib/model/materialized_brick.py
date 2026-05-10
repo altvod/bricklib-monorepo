@@ -2,7 +2,7 @@ import dataclasses
 
 from bricklib.model.brick_geometry import BrickGeometryId
 from bricklib.model.materialization import Materialization
-from bricklib.model.registry_item import RegistryItemId, RegistryItem
+from bricklib.model.registry_item import RegistryItem, RegistryItemId
 
 
 @dataclasses.dataclass(frozen=True)

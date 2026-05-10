@@ -1,7 +1,7 @@
 import dataclasses
 
 from bricklib.expression.base import Expression, VariableName
-from bricklib.model.registry_item import RegistryItemId, RegistryItem
+from bricklib.model.registry_item import RegistryItem, RegistryItemId
 
 
 @dataclasses.dataclass(frozen=True)

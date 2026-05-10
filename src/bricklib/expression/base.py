@@ -1,4 +1,3 @@
-import abc
 import dataclasses
 import enum
 
@@ -16,7 +15,7 @@ class Unit(enum.IntEnum):
 
 
 @dataclasses.dataclass(frozen=True)
-class Expression(abc.ABC):
+class Expression:
     def is_evaluated(self) -> bool:
         return False
 

@@ -1,28 +1,28 @@
 from __future__ import annotations
 
-import abc
 import dataclasses
-from typing import TypeVar, Any
+from typing import Any, TypeVar
 
 from bricklib.expression.base import Expression
-
 
 GEOMETRY_TV = TypeVar("GEO_TV", bound="Geometry")
 
 
 @dataclasses.dataclass(frozen=True)
-class Geometry(abc.ABC):
+class Geometry:
     def get_nested_geometries(self) -> dict[str, Geometry]:
         """
         Return a dict of nested `Geometry` objects.
-        :return: dict with attribute/field names as keys and the respective instances as values
+        :return: dict with attribute/field names as keys
+            and the respective instances as values
         """
         raise NotImplementedError("TODO: Implement me!")
 
     def get_nested_expressions(self) -> dict[str, Expression]:
         """
         Return a dict of nested `Expression` objects.
-        :return: dict with attribute/field names as keys and the respective instances as values
+        :return: dict with attribute/field names as keys
+            and the respective instances as values
         """
         raise NotImplementedError("TODO: Implement me!")
 

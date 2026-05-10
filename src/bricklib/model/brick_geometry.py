@@ -20,6 +20,11 @@ class BrickGeometryId(RegistryItemId):
 
 
 @dataclasses.dataclass(frozen=True)
+class BrickConnectionName:
+    name: str
+
+
+@dataclasses.dataclass(frozen=True)
 class BrickGeometry(RegistryItem[BrickGeometryId]):
     """
     Defines a brick geometry - that is a meta description of the brick:
@@ -31,14 +36,16 @@ class BrickGeometry(RegistryItem[BrickGeometryId]):
 
     filename: str
     offset: Transformation
-    connections: list[OffsetConnectionProvider]
+    connections: list[OffsetConnection]
 
     @dataclasses.dataclass(frozen=True)
-    class OffsetConnectionProvider:
+    class OffsetConnection:
         """
-        Defines a brick's connection that is offset (via basic transformations from the brick)
+        Defines a brick's connection that is offset
+        (via basic transformations from the brick)
         relative to the brick's position.
         """
 
+        name: BrickConnectionName
         offset: Transformation
         connection_provider: ConnectionProvider

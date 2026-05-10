@@ -33,6 +33,7 @@ class Translation(BasicTransformation):
     """
     A transformation that translates a geometry along the given vector.
     """
+
     vector: Vector
 
 
@@ -41,6 +42,7 @@ class Rotation(BasicTransformation):
     """
     A transformation that rotates a geometry around the given axis.
     """
+
     axis: Axis
     angle: decimal.Decimal
 

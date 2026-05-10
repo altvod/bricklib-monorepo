@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
-from typing import TypeVar, Generic
+from typing import Generic, TypeVar
 
 
 @dataclasses.dataclass(frozen=True)
@@ -9,7 +9,7 @@ class RegistryItemId:
     value: str
 
 
-_ITEM_ID_TV = TypeVar('_ITEM_ID_TV', bound=RegistryItemId)
+_ITEM_ID_TV = TypeVar("_ITEM_ID_TV", bound=RegistryItemId)
 
 
 @dataclasses.dataclass(frozen=True)

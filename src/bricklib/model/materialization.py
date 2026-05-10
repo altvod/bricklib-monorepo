@@ -1,15 +1,12 @@
-
-
 from __future__ import annotations
 
-import abc
 import dataclasses
 
 from bricklib.model.material import MaterialId
 
 
 @dataclasses.dataclass(frozen=True)
-class Materialization(abc.ABC):
+class Materialization:
     """
     Base class for materializations.
     """
@@ -18,7 +15,8 @@ class Materialization(abc.ABC):
 @dataclasses.dataclass(frozen=True)
 class SingleMaterial(Materialization):
     """
-    Materialization for a single material applied to the whole brick geometry.
+    Materialization for a single material applied to the whole
+    brick geometry.
     """
 
     material_id: MaterialId
@@ -27,7 +25,8 @@ class SingleMaterial(Materialization):
 @dataclasses.dataclass(frozen=True)
 class MultiMaterial(Materialization):
     """
-    Materialization that applies distinct materials to different parts of the brick geometry.
+    Materialization that applies distinct materials to different parts
+    of the brick geometry.
     These parts must have pre-defined IDs.
     """
 

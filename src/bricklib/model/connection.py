@@ -3,7 +3,7 @@ from __future__ import annotations
 import dataclasses
 
 from bricklib.geometry.primitives.transformation import Transformation
-from bricklib.model.registry_item import RegistryItemId, RegistryItem
+from bricklib.model.registry_item import RegistryItem, RegistryItemId
 
 
 @dataclasses.dataclass(frozen=True)

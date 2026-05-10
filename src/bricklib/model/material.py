@@ -1,7 +1,6 @@
 import dataclasses
-from typing import Optional
 
-from bricklib.model.registry_item import RegistryItemId, RegistryItem
+from bricklib.model.registry_item import RegistryItem, RegistryItemId
 
 
 @dataclasses.dataclass(frozen=True)
@@ -23,9 +22,9 @@ class MaterialRepresentation:
 
 @dataclasses.dataclass(frozen=True)
 class MaterialVendorInfo:
-    vendor_name: Optional[str]
-    vendor_material_id: Optional[str]
-    vendor_material_name: Optional[str]
+    vendor_name: str | None
+    vendor_material_id: str | None
+    vendor_material_name: str | None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -38,6 +37,7 @@ class Material(RegistryItem[MaterialId]):
     """
     Defines a material that can be applied to a brick.
     """
+
     type: MaterialType
     vendor_info: MaterialVendorInfo
     representation: MaterialRepresentation
