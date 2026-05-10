@@ -1,6 +1,6 @@
 import dataclasses
 import decimal
-from typing import Callable
+from collections.abc import Callable
 
 from bricklib.expression.evaluation.strategy import UnitEvaluationStrategy
 
@@ -10,4 +10,4 @@ class FunctionDefinition:
     name: str
     arity: int
     strategy: UnitEvaluationStrategy
-    imnplementation: Callable[[decimal.Decimal, ...], decimal.Decimal]
+    implementation: Callable[[decimal.Decimal, ...], decimal.Decimal]

@@ -12,7 +12,7 @@ class FunctionRegistry:
         try:
             return self.functions[function_name]
         except KeyError:
-            raise EvaluationError(f"Unknown function name '{function_name}'")
+            raise EvaluationError(f"Unknown function name '{function_name}'") from None
 
 
 FUNCTION_REGISTRY = FunctionRegistry({})
