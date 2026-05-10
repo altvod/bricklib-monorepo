@@ -1,4 +1,4 @@
-from bricklib.registry.project_registry import ProjectRegistry
+from bricklib.project.model.registry import ProjectRegistry
 
 
 class ProjectLoader:
