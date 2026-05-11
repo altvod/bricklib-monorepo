@@ -5,9 +5,9 @@ from bricklib.expression.primitives.base import Expression
 
 
 @dataclasses.dataclass(frozen=True)
-class ExpressionParser(abc.ABC):
+class FormulaParser(abc.ABC):
     """
-    Abstract base class for expression parsers.
+    Abstract base class for formula parsers.
     """
 
     @abc.abstractmethod
