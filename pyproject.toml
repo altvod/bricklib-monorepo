@@ -24,7 +24,9 @@ classifiers = [
   "Programming Language :: Python :: 3.13",
   "Programming Language :: Python :: 3.14",
 ]
-dependencies = []
+dependencies = [
+  "lark>=1.2",
+]
 
 [project.optional-dependencies]
 dev = [
@@ -43,6 +45,9 @@ package-dir = { "" = "src" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[tool.setuptools.package-data]
+"bricklib.expression.parser.lark" = ["grammar.lark"]
 
 [tool.ruff]
 line-length = 88
