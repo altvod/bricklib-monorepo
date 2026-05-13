@@ -14,23 +14,23 @@ from bricklib.geometry.primitives.transformation import (
 )
 from bricklib.geometry.primitives.vector import Vector
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
-from bricklib.serialization.schemas.expression import ExpressionSchema
+from bricklib.serialization.schemas.expression import FormulaField
 
 
 class PointSchema(DataclassSchema):
     dataclass_type = Point
 
-    x = ExpressionSchema(required=True)
-    y = ExpressionSchema(required=True)
-    z = ExpressionSchema(required=True)
+    x = FormulaField(required=True)
+    y = FormulaField(required=True)
+    z = FormulaField(required=True)
 
 
 class VectorSchema(DataclassSchema):
     dataclass_type = Vector
 
-    dx = ExpressionSchema(required=True)
-    dy = ExpressionSchema(required=True)
-    dz = ExpressionSchema(required=True)
+    dx = FormulaField(required=True)
+    dy = FormulaField(required=True)
+    dz = FormulaField(required=True)
 
 
 class AxisSchema(DataclassSchema):

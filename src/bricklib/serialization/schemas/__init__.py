@@ -1,11 +1,6 @@
 from bricklib.serialization.schemas.expression import (
-    ExpressionSchema,
-    FormulaSchema,
-    FunctionCallSchema,
-    NumberSchema,
-    UnitField,
+    FormulaField,
     VariableNameSchema,
-    VariableReferenceSchema,
 )
 from bricklib.serialization.schemas.geometry import (
     AxisSchema,
@@ -63,9 +58,7 @@ __all__ = [
     "ConnectionPrimitiveSchema",
     "ConnectionProviderIdSchema",
     "ConnectionProviderSchema",
-    "ExpressionSchema",
-    "FormulaSchema",
-    "FunctionCallSchema",
+    "FormulaField",
     "MaterialColorSchema",
     "MaterialIdSchema",
     "MaterialRepresentationSchema",
@@ -78,7 +71,6 @@ __all__ = [
     "MaterializedPartSchema",
     "MultiMaterialSchema",
     "NullTransformationSchema",
-    "NumberSchema",
     "OffsetConnectionSchema",
     "PointSchema",
     "RegistryItemIdSchema",
@@ -86,10 +78,8 @@ __all__ = [
     "SingleMaterialSchema",
     "TransformationSchema",
     "TranslationSchema",
-    "UnitField",
     "VariableDefinitionIdSchema",
     "VariableDefinitionSchema",
     "VariableNameSchema",
-    "VariableReferenceSchema",
     "VectorSchema",
 ]

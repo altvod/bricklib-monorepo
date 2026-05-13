@@ -5,10 +5,7 @@ from bricklib.registry.connection import ConnectionPrimitive, ConnectionProvider
 from bricklib.registry.materialized_brick import MaterializedBrick
 from bricklib.registry.variable_definition import VariableDefinition
 from bricklib.serialization.schemas.base import DataclassSchema
-from bricklib.serialization.schemas.expression import (
-    ExpressionSchema,
-    VariableNameSchema,
-)
+from bricklib.serialization.schemas.expression import FormulaField, VariableNameSchema
 from bricklib.serialization.schemas.geometry import TransformationSchema
 from bricklib.serialization.schemas.ids import (
     BrickGeometryIdSchema,
@@ -81,4 +78,4 @@ class VariableDefinitionSchema(DataclassSchema):
 
     id = fields.Nested(VariableDefinitionIdSchema, required=True)
     name = fields.Nested(VariableNameSchema, required=True)
-    value = ExpressionSchema(required=True)
+    value = FormulaField(required=True)

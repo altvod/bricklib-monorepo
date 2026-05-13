@@ -1,8 +1,11 @@
 import decimal
 import unittest
 
+from marshmallow import ValidationError
+
 from bricklib.expression.function.function import Function
 from bricklib.expression.primitives.base import Unit
+from bricklib.expression.primitives.formula import Formula
 from bricklib.expression.primitives.function_call import FunctionCall
 from bricklib.expression.primitives.number import Number
 from bricklib.expression.primitives.variable import VariableName
@@ -47,6 +50,7 @@ from bricklib.serialization.schemas import (
     BrickGeometrySchema,
     ConnectionPrimitiveSchema,
     ConnectionProviderSchema,
+    FormulaField,
     MaterializedBrickSchema,
     MaterialSchema,
     VariableDefinitionSchema,
@@ -59,10 +63,10 @@ class SerializationSchemaTest(unittest.TestCase):
         self.geometry_id = BrickGeometryId("brick-2x4")
         self.primitive_id = ConnectionPrimitiveId("stud")
 
-        one = Number(decimal.Decimal("1"), Unit.NONE)
-        two = Number(decimal.Decimal("2"), Unit.NONE)
-        three = Number(decimal.Decimal("3"), Unit.NONE)
-        vector = Vector(one, two, FunctionCall(Function.PLUS.value, (one, two)))
+        one = Formula("1")
+        two = Formula("2")
+        three = Formula("3")
+        vector = Vector(one, two, Formula("1 + 2"))
         point = Point(one, two, three)
 
         self.translation = Translation(vector)
@@ -166,17 +170,28 @@ class SerializationSchemaTest(unittest.TestCase):
         variable_definition = VariableDefinition(
             id=VariableDefinitionId("height"),
             name=VariableName("height"),
-            value=FunctionCall(
-                Function.MUL.value,
-                (
-                    Number(decimal.Decimal("2"), Unit.NONE),
-                    Number(decimal.Decimal("3"), Unit.MILLIMETERS),
-                ),
-            ),
+            value=Formula("2 * 3 mm"),
         )
         schema = VariableDefinitionSchema()
 
         dumped = schema.dump(variable_definition)
 
-        self.assertEqual(dumped["value"]["type"], "function_call")
+        self.assertEqual(dumped["value"], "2 * 3 mm")
         self.assertEqual(schema.load(dumped), variable_definition)
+
+    def test_formula_field_rejects_non_formula_expression(self) -> None:
+        with self.assertRaises(ValidationError):
+            FormulaField().serialize(
+                "value",
+                VariableDefinition(
+                    id=VariableDefinitionId("height"),
+                    name=VariableName("height"),
+                    value=FunctionCall(
+                        Function.MUL.value,
+                        (
+                            Number(decimal.Decimal("2"), Unit.NONE),
+                            Number(decimal.Decimal("3"), Unit.MILLIMETERS),
+                        ),
+                    ),
+                ),
+            )
