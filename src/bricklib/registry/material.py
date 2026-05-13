@@ -1,6 +1,6 @@
 import dataclasses
 
-from bricklib.model.registry_item import RegistryItem, RegistryItemId
+from bricklib.registry.registry_item import RegistryItem, RegistryItemId
 
 
 @dataclasses.dataclass(frozen=True)

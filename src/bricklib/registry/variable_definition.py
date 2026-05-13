@@ -2,7 +2,7 @@ import dataclasses
 
 from bricklib.expression.primitives.base import Expression
 from bricklib.expression.primitives.variable import VariableName
-from bricklib.model.registry_item import RegistryItem, RegistryItemId
+from bricklib.registry.registry_item import RegistryItem, RegistryItemId
 
 
 @dataclasses.dataclass(frozen=True)
