@@ -26,6 +26,7 @@ classifiers = [
 ]
 dependencies = [
   "lark>=1.2",
+  "marshmallow>=3.21",
 ]
 
 [project.optional-dependencies]

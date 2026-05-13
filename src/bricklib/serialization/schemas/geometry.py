@@ -1,0 +1,154 @@
+from typing import Any
+
+from marshmallow import Schema, ValidationError, fields
+
+from bricklib.geometry.primitives.axis import Axis
+from bricklib.geometry.primitives.point import Point
+from bricklib.geometry.primitives.transformation import (
+    BasicTransformation,
+    ComplexTransformation,
+    NullTransformation,
+    Rotation,
+    Transformation,
+    Translation,
+)
+from bricklib.geometry.primitives.vector import Vector
+from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
+from bricklib.serialization.schemas.expression import ExpressionSchema
+
+
+class PointSchema(DataclassSchema):
+    dataclass_type = Point
+
+    x = ExpressionSchema(required=True)
+    y = ExpressionSchema(required=True)
+    z = ExpressionSchema(required=True)
+
+
+class VectorSchema(DataclassSchema):
+    dataclass_type = Vector
+
+    dx = ExpressionSchema(required=True)
+    dy = ExpressionSchema(required=True)
+    dz = ExpressionSchema(required=True)
+
+
+class AxisSchema(DataclassSchema):
+    dataclass_type = Axis
+
+    origin = fields.Nested(PointSchema, required=True)
+    vector = fields.Nested(VectorSchema, required=True)
+
+
+class NullTransformationSchema(TaggedDataclassSchema):
+    dataclass_type = NullTransformation
+
+    type = fields.Constant("null", dump_only=True)
+
+
+class TranslationSchema(TaggedDataclassSchema):
+    dataclass_type = Translation
+
+    type = fields.Constant("translation", dump_only=True)
+    vector = fields.Nested(VectorSchema, required=True)
+
+
+class RotationSchema(TaggedDataclassSchema):
+    dataclass_type = Rotation
+
+    type = fields.Constant("rotation", dump_only=True)
+    axis = fields.Nested(AxisSchema, required=True)
+    angle = fields.Decimal(required=True, as_string=True, places=None)
+
+
+class BasicTransformationSchema(fields.Field):
+    _dump_schemas: dict[type[BasicTransformation], type[Schema]] = {
+        NullTransformation: NullTransformationSchema,
+        Translation: TranslationSchema,
+        Rotation: RotationSchema,
+    }
+    _load_schemas = {
+        "null": NullTransformationSchema,
+        "translation": TranslationSchema,
+        "rotation": RotationSchema,
+    }
+
+    def _serialize(
+        self, value: BasicTransformation, attr: str, obj: Any, **kwargs: Any
+    ) -> Any:
+        for transformation_type, schema_type in self._dump_schemas.items():
+            if isinstance(value, transformation_type):
+                return schema_type().dump(value)
+
+        raise ValidationError(f"Unsupported transformation type {type(value).__name__}")
+
+    def _deserialize(
+        self,
+        value: Any,
+        attr: str | None,
+        data: Any,
+        **kwargs: Any,
+    ) -> BasicTransformation:
+        if not isinstance(value, dict):
+            raise ValidationError("Expected transformation object")
+
+        transformation_type = value.get("type")
+        try:
+            schema_type = self._load_schemas[transformation_type]
+        except KeyError:
+            raise ValidationError(
+                f"Unsupported transformation type {transformation_type!r}"
+            ) from None
+
+        return schema_type().load(value)
+
+
+class ComplexTransformationSchema(TaggedDataclassSchema):
+    dataclass_type = ComplexTransformation
+
+    type = fields.Constant("complex", dump_only=True)
+    steps = fields.List(BasicTransformationSchema(), required=True)
+
+
+class TransformationSchema(fields.Field):
+    _dump_schemas: dict[type[Transformation], type[Schema]] = {
+        NullTransformation: NullTransformationSchema,
+        Translation: TranslationSchema,
+        Rotation: RotationSchema,
+        ComplexTransformation: ComplexTransformationSchema,
+    }
+    _load_schemas = {
+        "null": NullTransformationSchema,
+        "translation": TranslationSchema,
+        "rotation": RotationSchema,
+        "complex": ComplexTransformationSchema,
+    }
+
+    def _serialize(
+        self, value: Transformation, attr: str, obj: Any, **kwargs: Any
+    ) -> Any:
+        for transformation_type, schema_type in self._dump_schemas.items():
+            if isinstance(value, transformation_type):
+                return schema_type().dump(value)
+
+        raise ValidationError(f"Unsupported transformation type {type(value).__name__}")
+
+    def _deserialize(
+        self,
+        value: Any,
+        attr: str | None,
+        data: Any,
+        **kwargs: Any,
+    ) -> Transformation:
+        if not isinstance(value, dict):
+            raise ValidationError("Expected transformation object")
+
+        transformation_type = value.get("type")
+        try:
+            schema_type = self._load_schemas[transformation_type]
+        except KeyError:
+            raise ValidationError(
+                f"Unsupported transformation type {transformation_type!r}"
+            ) from None
+
+        return schema_type().load(value)
