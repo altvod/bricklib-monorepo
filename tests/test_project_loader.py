@@ -1,0 +1,123 @@
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+from bricklib.expression.primitives.formula import Formula
+from bricklib.geometry.primitives.transformation import NullTransformation
+from bricklib.project.model.registry import ProjectRegistry
+from bricklib.project.project_loader import ProjectLoader
+from bricklib.registry.brick_geometry import BrickGeometryId
+from bricklib.registry.connection import ConnectionPrimitiveId, ConnectionProviderId
+from bricklib.registry.material import MaterialId
+from bricklib.registry.materialization import SingleMaterial
+
+
+class ProjectLoaderTest(unittest.TestCase):
+    def test_load_project_registry(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            project_path = Path(temporary_directory)
+            self._write_project_fixture(project_path)
+
+            registry = ProjectLoader().load_project(str(project_path))
+
+        self.assertIsInstance(registry, ProjectRegistry)
+        self.assertEqual(
+            registry.connection_primitives[0].id, ConnectionPrimitiveId("stud")
+        )
+        self.assertEqual(
+            registry.connection_providers[0].id, ConnectionProviderId("studs")
+        )
+        self.assertEqual(registry.brick_geometries[0].id, BrickGeometryId("brick-2x4"))
+        self.assertEqual(registry.materials[0].id, MaterialId("red-pla"))
+        self.assertEqual(
+            registry.materialized_bricks[0].materialization,
+            SingleMaterial(MaterialId("red-pla")),
+        )
+        self.assertEqual(registry.variable_definitions[0].value, Formula("9.6 mm"))
+        self.assertEqual(registry.brick_geometries[0].offset, NullTransformation())
+
+    def _write_project_fixture(self, project_path: Path) -> None:
+        for directory in (
+            "connection-primitives",
+            "connection-providers",
+            "brick-geometries",
+            "materials",
+            "materialized-bricks",
+        ):
+            (project_path / directory).mkdir()
+
+        self._write(
+            project_path / "connection-primitives" / "stud.yaml",
+            """
+            id:
+              value: stud
+            """,
+        )
+        self._write(
+            project_path / "connection-providers" / "studs.yaml",
+            """
+            id:
+              value: studs
+            provided_primitives:
+              - primitive_id:
+                  value: stud
+                offset:
+                  type: null
+            accepted_primitives: []
+            """,
+        )
+        self._write(
+            project_path / "brick-geometries" / "brick-2x4.yaml",
+            """
+            id:
+              value: brick-2x4
+            filename: models/brick-2x4.3mf
+            offset:
+              type: null
+            connections: []
+            """,
+        )
+        self._write(
+            project_path / "materials" / "red-pla.yaml",
+            """
+            id:
+              value: red-pla
+            type:
+              value: pla
+            vendor_info:
+              vendor_name: Generic
+              vendor_material_id: null
+              vendor_material_name: Red PLA
+            representation:
+              color:
+                hex: "#cc2222"
+            """,
+        )
+        self._write(
+            project_path / "materialized-bricks" / "red-brick.yaml",
+            """
+            id:
+              value: red-brick
+            geometry_id:
+              value: brick-2x4
+            materialization:
+              type: single
+              material_id:
+                value: red-pla
+            """,
+        )
+        self._write(
+            project_path / "variables.yaml",
+            """
+            variables:
+              - id:
+                  value: height
+                name:
+                  name: height
+                value: 9.6 mm
+            """,
+        )
+
+    def _write(self, path: Path, content: str) -> None:
+        path.write_text(textwrap.dedent(content).strip() + "\n", encoding="utf-8")

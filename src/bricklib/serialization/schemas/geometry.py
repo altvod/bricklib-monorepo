@@ -69,6 +69,7 @@ class BasicTransformationSchema(fields.Field):
     }
     _load_schemas = {
         "null": NullTransformationSchema,
+        None: NullTransformationSchema,
         "translation": TranslationSchema,
         "rotation": RotationSchema,
     }
@@ -119,6 +120,7 @@ class TransformationSchema(fields.Field):
     }
     _load_schemas = {
         "null": NullTransformationSchema,
+        None: NullTransformationSchema,
         "translation": TranslationSchema,
         "rotation": RotationSchema,
         "complex": ComplexTransformationSchema,
