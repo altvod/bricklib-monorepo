@@ -41,8 +41,11 @@ from bricklib.serialization.schemas.registry import (
     ConnectionPrimitivePlacementSchema,
     ConnectionPrimitiveSchema,
     ConnectionProviderSchema,
+    ContinuousRotationSymmetrySchema,
+    DiscreteRotationSymmetrySchema,
     MaterializedBrickSchema,
     OffsetConnectionSchema,
+    RotationSymmetrySchema,
     VariableDefinitionSchema,
 )
 
@@ -58,6 +61,8 @@ __all__ = [
     "ConnectionPrimitiveSchema",
     "ConnectionProviderIdSchema",
     "ConnectionProviderSchema",
+    "ContinuousRotationSymmetrySchema",
+    "DiscreteRotationSymmetrySchema",
     "FormulaField",
     "MaterialColorSchema",
     "MaterialIdSchema",
@@ -75,6 +80,7 @@ __all__ = [
     "PointSchema",
     "RegistryItemIdSchema",
     "RotationSchema",
+    "RotationSymmetrySchema",
     "SingleMaterialSchema",
     "TransformationSchema",
     "TranslationSchema",

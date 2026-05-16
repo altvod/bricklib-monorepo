@@ -28,6 +28,8 @@ from bricklib.registry.connection import (
     ConnectionPrimitiveId,
     ConnectionProvider,
     ConnectionProviderId,
+    ContinuousRotationSymmetry,
+    DiscreteRotationSymmetry,
 )
 from bricklib.registry.material import (
     Material,
@@ -68,10 +70,11 @@ class SerializationSchemaTest(unittest.TestCase):
         three = Formula("3")
         vector = Vector(one, two, Formula("1 + 2"))
         point = Point(one, two, three)
+        self.axis = Axis(point, Vector(one, two, three))
 
         self.translation = Translation(vector)
         self.rotation = Rotation(
-            Axis(point, Vector(one, two, three)),
+            self.axis,
             decimal.Decimal("90"),
         )
         self.complex_transformation = ComplexTransformation(
@@ -94,33 +97,49 @@ class SerializationSchemaTest(unittest.TestCase):
         self.assertEqual(schema.load(schema.dump(material)), material)
 
     def test_connection_schemas_round_trip(self) -> None:
-        primitive = ConnectionPrimitive(self.primitive_id)
+        primitive = ConnectionPrimitive(
+            self.primitive_id,
+            DiscreteRotationSymmetry(rotation_count=4),
+        )
         provider = ConnectionProvider(
             id=ConnectionProviderId("stud-provider"),
             provided_primitives=[
                 ConnectionProvider.ConnectionPrimitivePlacement(
                     self.primitive_id,
-                    self.translation,
+                    self.axis,
+                    Formula("0 deg"),
                 )
             ],
             accepted_primitives=[
                 ConnectionProvider.ConnectionPrimitivePlacement(
                     self.primitive_id,
-                    self.rotation,
+                    self.axis,
+                    Formula("30 deg"),
                 )
             ],
         )
+        dumped_primitive = ConnectionPrimitiveSchema().dump(primitive)
 
+        self.assertEqual(dumped_primitive["rotation_symmetry"]["type"], "discrete")
+        self.assertEqual(dumped_primitive["rotation_symmetry"]["rotation_count"], 4)
         self.assertEqual(
-            ConnectionPrimitiveSchema().load(
-                ConnectionPrimitiveSchema().dump(primitive)
-            ),
+            ConnectionPrimitiveSchema().load(dumped_primitive),
             primitive,
         )
         self.assertEqual(
             ConnectionProviderSchema().load(ConnectionProviderSchema().dump(provider)),
             provider,
         )
+
+    def test_continuous_rotation_symmetry_schema_round_trip(self) -> None:
+        primitive = ConnectionPrimitive(
+            self.primitive_id,
+            ContinuousRotationSymmetry(),
+        )
+        dumped = ConnectionPrimitiveSchema().dump(primitive)
+
+        self.assertEqual(dumped["rotation_symmetry"], {"type": "continuous"})
+        self.assertEqual(ConnectionPrimitiveSchema().load(dumped), primitive)
 
     def test_brick_geometry_schema_round_trip(self) -> None:
         provider = ConnectionProvider(

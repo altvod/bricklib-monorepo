@@ -8,7 +8,11 @@ from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.registry.brick_geometry import BrickGeometryId
-from bricklib.registry.connection import ConnectionPrimitiveId, ConnectionProviderId
+from bricklib.registry.connection import (
+    ConnectionPrimitiveId,
+    ConnectionProviderId,
+    ContinuousRotationSymmetry,
+)
 from bricklib.registry.material import MaterialId
 from bricklib.registry.materialization import SingleMaterial
 
@@ -24,6 +28,10 @@ class ProjectLoaderTest(unittest.TestCase):
         self.assertIsInstance(registry, ProjectRegistry)
         self.assertEqual(
             registry.connection_primitives[0].id, ConnectionPrimitiveId("stud")
+        )
+        self.assertEqual(
+            registry.connection_primitives[0].rotation_symmetry,
+            ContinuousRotationSymmetry(),
         )
         self.assertEqual(
             registry.connection_providers[0].id, ConnectionProviderId("studs")
@@ -52,6 +60,8 @@ class ProjectLoaderTest(unittest.TestCase):
             """
             id:
               value: stud
+            rotation_symmetry:
+              type: continuous
             """,
         )
         self._write(
@@ -62,8 +72,16 @@ class ProjectLoaderTest(unittest.TestCase):
             provided_primitives:
               - primitive_id:
                   value: stud
-                offset:
-                  type: null
+                axis:
+                  origin:
+                    x: "0"
+                    y: "0"
+                    z: "0"
+                  vector:
+                    dx: "0"
+                    dy: "0"
+                    dz: "1"
+                rotation_offset: 0 deg
             accepted_primitives: []
             """,
         )
