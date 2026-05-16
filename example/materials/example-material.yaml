@@ -1,0 +1,11 @@
+id:
+  value: example-material
+type:
+  value: generic
+vendor_info:
+  vendor_name: null
+  vendor_material_id: null
+  vendor_material_name: null
+representation:
+  color:
+    hex: "#cccccc"

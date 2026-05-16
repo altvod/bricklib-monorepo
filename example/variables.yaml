@@ -1,0 +1,6 @@
+variables:
+  - id:
+      value: variable-01
+    name:
+      name: brick_size
+    value: 20 mm

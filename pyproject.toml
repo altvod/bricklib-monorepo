@@ -52,6 +52,22 @@ where = ["src"]
 [tool.setuptools.package-data]
 "bricklib.expression.parser.lark" = ["grammar.lark"]
 
+[tool.setuptools.data-files]
+"example" = ["example/variables.yaml"]
+"example/bricks" = [
+  "example/bricks/block.3mf",
+  "example/bricks/connector.3mf",
+]
+"example/brick-geometries" = [
+  "example/brick-geometries/brick-01-block.yaml",
+  "example/brick-geometries/brick-02-connector.yaml",
+]
+"example/materials" = ["example/materials/example-material.yaml"]
+"example/materialized-bricks" = [
+  "example/materialized-bricks/brick-01-block.yaml",
+  "example/materialized-bricks/brick-02-connector.yaml",
+]
+
 [tool.ruff]
 line-length = 88
 target-version = "py310"
