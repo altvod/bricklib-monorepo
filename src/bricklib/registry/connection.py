@@ -75,6 +75,10 @@ class ConnectionPort(RegistryItem[ConnectionPortId]):
 
     @dataclasses.dataclass(frozen=True)
     class ConnectionPrimitivePlacement:
+        """
+        Places a primitive within a connection port's local coordinate system.
+        """
+
         primitive_id: ConnectionPrimitiveId
         axis: Axis
         rotation_offset: Expression

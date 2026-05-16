@@ -7,6 +7,10 @@ from bricklib.expression.evaluation.strategy import UnitEvaluationStrategy
 
 @dataclasses.dataclass(frozen=True)
 class FunctionDefinition:
+    """
+    Defines the arity, unit strategy, and implementation of a formula function.
+    """
+
     name: str
     arity: int
     strategy: UnitEvaluationStrategy

@@ -19,6 +19,10 @@ from bricklib.serialization.schemas import (
 
 
 class VariablesConfigSchema(MarshmallowSchema):
+    """
+    Marshmallow schema for the shared variables.yaml file.
+    """
+
     variables = fields.List(fields.Nested(VariableDefinitionSchema), required=True)
 
     @post_load
@@ -27,6 +31,10 @@ class VariablesConfigSchema(MarshmallowSchema):
 
 
 class BricklibProjectFSchema(Schema):
+    """
+    fschema definition for loading a bricklib project directory.
+    """
+
     connection_primitives = ListDirectory(
         File(
             reader=YamlReader(),

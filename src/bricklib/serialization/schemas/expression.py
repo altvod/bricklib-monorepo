@@ -8,6 +8,10 @@ from bricklib.serialization.schemas.base import DataclassSchema
 
 
 class FormulaField(fields.Field):
+    """
+    Marshmallow field for serializing only formula expressions.
+    """
+
     def _serialize(self, value: Formula, attr: str, obj: Any, **kwargs: Any) -> str:
         if not isinstance(value, Formula):
             raise ValidationError("Only Formula expressions can be serialized")
@@ -28,6 +32,10 @@ class FormulaField(fields.Field):
 
 
 class VariableNameSchema(DataclassSchema):
+    """
+    Marshmallow schema for variable names.
+    """
+
     dataclass_type = VariableName
 
     name = fields.String(required=True)

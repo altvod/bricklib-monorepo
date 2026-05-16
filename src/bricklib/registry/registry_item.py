@@ -6,6 +6,10 @@ from typing import Generic, TypeVar
 
 @dataclasses.dataclass(frozen=True)
 class RegistryItemId:
+    """
+    Base value object for registry item identifiers.
+    """
+
     value: str
 
 

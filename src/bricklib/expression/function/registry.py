@@ -16,6 +16,10 @@ from bricklib.expression.primitives.base import Unit
 
 @dataclasses.dataclass(frozen=True)
 class FunctionRegistry:
+    """
+    Lookup table for supported formula function definitions.
+    """
+
     functions: dict[Function, FunctionDefinition]
 
     def get_function(self, function_name: Function) -> FunctionDefinition:

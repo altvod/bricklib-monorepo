@@ -34,5 +34,9 @@ class MultiMaterial(Materialization):
 
     @dataclasses.dataclass(frozen=True)
     class MaterializedPart:
+        """
+        Assigns a material to a named part of a multi-material brick.
+        """
+
         part_id: str
         material_id: MaterialId

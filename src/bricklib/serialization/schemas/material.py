@@ -12,18 +12,30 @@ from bricklib.serialization.schemas.ids import MaterialIdSchema
 
 
 class MaterialColorSchema(DataclassSchema):
+    """
+    Marshmallow schema for material colors.
+    """
+
     dataclass_type = MaterialColor
 
     hex = fields.String(required=True)
 
 
 class MaterialRepresentationSchema(DataclassSchema):
+    """
+    Marshmallow schema for material render representations.
+    """
+
     dataclass_type = MaterialRepresentation
 
     color = fields.Nested(MaterialColorSchema, required=True)
 
 
 class MaterialVendorInfoSchema(DataclassSchema):
+    """
+    Marshmallow schema for material vendor metadata.
+    """
+
     dataclass_type = MaterialVendorInfo
 
     vendor_name = fields.String(allow_none=True, required=True)
@@ -32,12 +44,20 @@ class MaterialVendorInfoSchema(DataclassSchema):
 
 
 class MaterialTypeSchema(DataclassSchema):
+    """
+    Marshmallow schema for material type values.
+    """
+
     dataclass_type = MaterialType
 
     value = fields.String(required=True)
 
 
 class MaterialSchema(DataclassSchema):
+    """
+    Marshmallow schema for registered materials.
+    """
+
     dataclass_type = Material
 
     id = fields.Nested(MaterialIdSchema, required=True)

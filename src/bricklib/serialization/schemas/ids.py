@@ -10,30 +10,58 @@ from bricklib.serialization.schemas.base import DataclassSchema
 
 
 class RegistryItemIdSchema(DataclassSchema):
+    """
+    Marshmallow schema for base registry item IDs.
+    """
+
     dataclass_type = RegistryItemId
 
     value = fields.String(required=True)
 
 
 class MaterialIdSchema(RegistryItemIdSchema):
+    """
+    Marshmallow schema for material IDs.
+    """
+
     dataclass_type = MaterialId
 
 
 class BrickGeometryIdSchema(RegistryItemIdSchema):
+    """
+    Marshmallow schema for brick geometry IDs.
+    """
+
     dataclass_type = BrickGeometryId
 
 
 class ConnectionPrimitiveIdSchema(RegistryItemIdSchema):
+    """
+    Marshmallow schema for connection primitive IDs.
+    """
+
     dataclass_type = ConnectionPrimitiveId
 
 
 class ConnectionPortIdSchema(RegistryItemIdSchema):
+    """
+    Marshmallow schema for connection port IDs.
+    """
+
     dataclass_type = ConnectionPortId
 
 
 class MaterializedBrickIdSchema(RegistryItemIdSchema):
+    """
+    Marshmallow schema for materialized brick IDs.
+    """
+
     dataclass_type = MaterializedBrickId
 
 
 class VariableDefinitionIdSchema(RegistryItemIdSchema):
+    """
+    Marshmallow schema for variable definition IDs.
+    """
+
     dataclass_type = VariableDefinitionId

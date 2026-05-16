@@ -4,6 +4,10 @@ from marshmallow import EXCLUDE, Schema, post_load
 
 
 class DataclassSchema(Schema):
+    """
+    Base Marshmallow schema that loads data into a configured dataclass type.
+    """
+
     dataclass_type: type
 
     @post_load
@@ -12,5 +16,13 @@ class DataclassSchema(Schema):
 
 
 class TaggedDataclassSchema(DataclassSchema):
+    """
+    Dataclass schema that ignores tag fields during deserialization.
+    """
+
     class Meta:
+        """
+        Marshmallow options for tagged dataclass schemas.
+        """
+
         unknown = EXCLUDE

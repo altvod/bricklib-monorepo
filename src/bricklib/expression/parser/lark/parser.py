@@ -22,6 +22,10 @@ _UNIT_BY_NAME = {
 
 
 class _ExpressionTransformer(Transformer):
+    """
+    Converts Lark parse trees into expression dataclasses.
+    """
+
     def number(self, children: list[Token]) -> Number:
         value = decimal.Decimal(str(children[0]))
         unit = Unit.NONE if len(children) == 1 else _UNIT_BY_NAME[str(children[1])]

@@ -12,6 +12,10 @@ GEOMETRY_TV = TypeVar("GEOMETRY_TV", bound="Geometry")
 
 @dataclasses.dataclass(frozen=True)
 class Geometry:
+    """
+    Base class for geometry objects containing nested geometry or expressions.
+    """
+
     def _get_nested_attributes_of_type(
         self, requested_type: type[ATTRIBUTE_TV]
     ) -> list[ATTRIBUTE_TV]:

@@ -16,5 +16,9 @@ class Unit(enum.IntEnum):
 
 @dataclasses.dataclass(frozen=True)
 class Expression:
+    """
+    Base class for symbolic and evaluated expressions.
+    """
+
     def is_evaluated(self) -> bool:
         return False

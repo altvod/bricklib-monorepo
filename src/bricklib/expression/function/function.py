@@ -2,6 +2,10 @@ from enum import Enum
 
 
 class Function(Enum):
+    """
+    Built-in formula function and operator names.
+    """
+
     # Binary operators
     PLUS = "plus"  # x + y
     MINUS = "minus"  # x - y

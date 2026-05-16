@@ -18,6 +18,10 @@ from bricklib.serialization.schemas.expression import FormulaField
 
 
 class PointSchema(DataclassSchema):
+    """
+    Marshmallow schema for 3D points.
+    """
+
     dataclass_type = Point
 
     x = FormulaField(required=True)
@@ -26,6 +30,10 @@ class PointSchema(DataclassSchema):
 
 
 class VectorSchema(DataclassSchema):
+    """
+    Marshmallow schema for 3D vectors.
+    """
+
     dataclass_type = Vector
 
     dx = FormulaField(required=True)
@@ -34,6 +42,10 @@ class VectorSchema(DataclassSchema):
 
 
 class AxisSchema(DataclassSchema):
+    """
+    Marshmallow schema for directed axes.
+    """
+
     dataclass_type = Axis
 
     origin = fields.Nested(PointSchema, required=True)
@@ -41,12 +53,20 @@ class AxisSchema(DataclassSchema):
 
 
 class NullTransformationSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for null transformations.
+    """
+
     dataclass_type = NullTransformation
 
     type = fields.Constant("null", dump_only=True)
 
 
 class TranslationSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for translation transformations.
+    """
+
     dataclass_type = Translation
 
     type = fields.Constant("translation", dump_only=True)
@@ -54,6 +74,10 @@ class TranslationSchema(TaggedDataclassSchema):
 
 
 class RotationSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for rotation transformations.
+    """
+
     dataclass_type = Rotation
 
     type = fields.Constant("rotation", dump_only=True)
@@ -62,6 +86,10 @@ class RotationSchema(TaggedDataclassSchema):
 
 
 class BasicTransformationSchema(fields.Field):
+    """
+    Polymorphic field for basic transformation types.
+    """
+
     _dump_schemas: dict[type[BasicTransformation], type[Schema]] = {
         NullTransformation: NullTransformationSchema,
         Translation: TranslationSchema,
@@ -105,6 +133,10 @@ class BasicTransformationSchema(fields.Field):
 
 
 class ComplexTransformationSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for ordered transformation sequences.
+    """
+
     dataclass_type = ComplexTransformation
 
     type = fields.Constant("complex", dump_only=True)
@@ -112,6 +144,10 @@ class ComplexTransformationSchema(TaggedDataclassSchema):
 
 
 class TransformationSchema(fields.Field):
+    """
+    Polymorphic field for all transformation types.
+    """
+
     _dump_schemas: dict[type[Transformation], type[Schema]] = {
         NullTransformation: NullTransformationSchema,
         Translation: TranslationSchema,

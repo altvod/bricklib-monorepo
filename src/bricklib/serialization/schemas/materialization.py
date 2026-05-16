@@ -12,6 +12,10 @@ from bricklib.serialization.schemas.ids import MaterialIdSchema
 
 
 class SingleMaterialSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for single-material brick materialization.
+    """
+
     dataclass_type = SingleMaterial
 
     type = fields.Constant("single", dump_only=True)
@@ -19,6 +23,10 @@ class SingleMaterialSchema(TaggedDataclassSchema):
 
 
 class MaterializedPartSchema(DataclassSchema):
+    """
+    Marshmallow schema for a named materialized part.
+    """
+
     dataclass_type = MultiMaterial.MaterializedPart
 
     part_id = fields.String(required=True)
@@ -26,6 +34,10 @@ class MaterializedPartSchema(DataclassSchema):
 
 
 class MultiMaterialSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for multi-material brick materialization.
+    """
+
     dataclass_type = MultiMaterial
 
     type = fields.Constant("multi", dump_only=True)
@@ -35,6 +47,10 @@ class MultiMaterialSchema(TaggedDataclassSchema):
 
 
 class MaterializationSchema(fields.Field):
+    """
+    Polymorphic field for materialization strategies.
+    """
+
     _dump_schemas: dict[type[Materialization], type[Schema]] = {
         SingleMaterial: SingleMaterialSchema,
         MultiMaterial: MultiMaterialSchema,

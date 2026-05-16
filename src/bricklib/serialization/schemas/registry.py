@@ -26,12 +26,20 @@ from bricklib.serialization.schemas.materialization import MaterializationSchema
 
 
 class ContinuousRotationSymmetrySchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for continuous rotation symmetry.
+    """
+
     dataclass_type = ContinuousRotationSymmetry
 
     type = fields.Constant("continuous", dump_only=True)
 
 
 class DiscreteRotationSymmetrySchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for discrete rotation symmetry.
+    """
+
     dataclass_type = DiscreteRotationSymmetry
 
     type = fields.Constant("discrete", dump_only=True)
@@ -39,6 +47,10 @@ class DiscreteRotationSymmetrySchema(TaggedDataclassSchema):
 
 
 class RotationSymmetrySchema(fields.Field):
+    """
+    Polymorphic field for rotation symmetry definitions.
+    """
+
     _dump_schemas: dict[type[RotationSymmetry], type[Schema]] = {
         ContinuousRotationSymmetry: ContinuousRotationSymmetrySchema,
         DiscreteRotationSymmetry: DiscreteRotationSymmetrySchema,
@@ -79,6 +91,10 @@ class RotationSymmetrySchema(fields.Field):
 
 
 class ConnectionPrimitiveSchema(DataclassSchema):
+    """
+    Marshmallow schema for connection primitives.
+    """
+
     dataclass_type = ConnectionPrimitive
 
     id = fields.Nested(ConnectionPrimitiveIdSchema, required=True)
@@ -86,6 +102,10 @@ class ConnectionPrimitiveSchema(DataclassSchema):
 
 
 class ConnectionPrimitivePlacementSchema(DataclassSchema):
+    """
+    Marshmallow schema for primitive placements in connection ports.
+    """
+
     dataclass_type = ConnectionPort.ConnectionPrimitivePlacement
 
     primitive_id = fields.Nested(ConnectionPrimitiveIdSchema, required=True)
@@ -94,6 +114,10 @@ class ConnectionPrimitivePlacementSchema(DataclassSchema):
 
 
 class ConnectionPortSchema(DataclassSchema):
+    """
+    Marshmallow schema for connection ports.
+    """
+
     dataclass_type = ConnectionPort
 
     id = fields.Nested(ConnectionPortIdSchema, required=True)
@@ -106,12 +130,20 @@ class ConnectionPortSchema(DataclassSchema):
 
 
 class BrickConnectionNameSchema(DataclassSchema):
+    """
+    Marshmallow schema for brick connection names.
+    """
+
     dataclass_type = BrickConnectionName
 
     name = fields.String(required=True)
 
 
 class OffsetConnectionSchema(DataclassSchema):
+    """
+    Marshmallow schema for placed brick geometry connections.
+    """
+
     dataclass_type = BrickGeometry.OffsetConnection
 
     name = fields.Nested(BrickConnectionNameSchema, required=True)
@@ -120,6 +152,10 @@ class OffsetConnectionSchema(DataclassSchema):
 
 
 class BrickGeometrySchema(DataclassSchema):
+    """
+    Marshmallow schema for registered brick geometries.
+    """
+
     dataclass_type = BrickGeometry
 
     id = fields.Nested(BrickGeometryIdSchema, required=True)
@@ -129,6 +165,10 @@ class BrickGeometrySchema(DataclassSchema):
 
 
 class MaterializedBrickSchema(DataclassSchema):
+    """
+    Marshmallow schema for registered materialized bricks.
+    """
+
     dataclass_type = MaterializedBrick
 
     id = fields.Nested(MaterializedBrickIdSchema, required=True)
@@ -137,6 +177,10 @@ class MaterializedBrickSchema(DataclassSchema):
 
 
 class VariableDefinitionSchema(DataclassSchema):
+    """
+    Marshmallow schema for variable definitions.
+    """
+
     dataclass_type = VariableDefinition
 
     id = fields.Nested(VariableDefinitionIdSchema, required=True)

@@ -21,6 +21,10 @@ class BrickGeometryId(RegistryItemId):
 
 @dataclasses.dataclass(frozen=True)
 class BrickConnectionName:
+    """
+    Names one connection location on a brick geometry.
+    """
+
     name: str
 
 

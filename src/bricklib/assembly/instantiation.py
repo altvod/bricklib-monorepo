@@ -12,26 +12,50 @@ from bricklib.registry.materialized_brick import MaterializedBrick, Materialized
 
 
 class BrickInstantiationError(Exception):
+    """
+    Base class for brick instantiation failures.
+    """
+
     pass
 
 
 class DuplicateBrickInstanceError(BrickInstantiationError):
+    """
+    Raised when an instance ID is reused for another brick.
+    """
+
     pass
 
 
 class UnknownBrickGeometryError(BrickInstantiationError):
+    """
+    Raised when a materialized brick references a missing brick geometry.
+    """
+
     pass
 
 
 class UnknownBrickInstanceError(BrickInstantiationError):
+    """
+    Raised when querying an instance that has not been instantiated.
+    """
+
     pass
 
 
 class UnknownMaterializedBrickError(BrickInstantiationError):
+    """
+    Raised when a requested materialized brick is absent from the registry.
+    """
+
     pass
 
 
 class ProjectRegistryBrickInstantiator:
+    """
+    Creates brick instances from a project registry and tracks their origin.
+    """
+
     def __init__(self, registry: ProjectRegistry) -> None:
         self._materialized_bricks = self._map_items_by_id(registry.materialized_bricks)
         self._brick_geometries = self._map_items_by_id(registry.brick_geometries)

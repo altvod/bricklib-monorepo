@@ -14,5 +14,9 @@ class VariableDefinitionId(RegistryItemId):
 
 @dataclasses.dataclass(frozen=True)
 class VariableDefinition(RegistryItem[VariableDefinitionId]):
+    """
+    Defines a named expression variable available to project formulas.
+    """
+
     name: VariableName
     value: Expression

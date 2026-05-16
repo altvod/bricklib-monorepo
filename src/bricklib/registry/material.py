@@ -12,16 +12,28 @@ class MaterialId(RegistryItemId):
 
 @dataclasses.dataclass(frozen=True)
 class MaterialColor:
+    """
+    Hexadecimal material color representation.
+    """
+
     hex: str
 
 
 @dataclasses.dataclass(frozen=True)
 class MaterialRepresentation:
+    """
+    Renderable appearance information for a material.
+    """
+
     color: MaterialColor
 
 
 @dataclasses.dataclass(frozen=True)
 class MaterialVendorInfo:
+    """
+    Optional vendor-provided material metadata.
+    """
+
     vendor_name: str | None
     vendor_material_id: str | None
     vendor_material_name: str | None
@@ -29,6 +41,10 @@ class MaterialVendorInfo:
 
 @dataclasses.dataclass(frozen=True)
 class MaterialType:
+    """
+    User-defined material type value.
+    """
+
     value: str
 
 
