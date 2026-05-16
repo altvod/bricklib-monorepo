@@ -1,7 +1,7 @@
 import abc
 import dataclasses
-import decimal
 
+from bricklib.expression.primitives.base import Expression
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.geometry import Geometry
 from bricklib.geometry.primitives.vector import Vector
@@ -44,7 +44,7 @@ class Rotation(BasicTransformation):
     """
 
     axis: Axis
-    angle: decimal.Decimal
+    angle: Expression
 
 
 @dataclasses.dataclass(frozen=True)

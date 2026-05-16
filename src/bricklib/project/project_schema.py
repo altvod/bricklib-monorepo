@@ -10,8 +10,8 @@ from marshmallow import fields, post_load
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.serialization.schemas import (
     BrickGeometrySchema,
+    ConnectionPortSchema,
     ConnectionPrimitiveSchema,
-    ConnectionProviderSchema,
     MaterializedBrickSchema,
     MaterialSchema,
     VariableDefinitionSchema,
@@ -34,12 +34,12 @@ class BricklibProjectFSchema(Schema):
         ),
         fs_name="connection-primitives",
     )
-    connection_providers = ListDirectory(
+    connection_ports = ListDirectory(
         File(
             reader=YamlReader(),
-            data_transformer=MarshmallowLoader(ConnectionProviderSchema()),
+            data_transformer=MarshmallowLoader(ConnectionPortSchema()),
         ),
-        fs_name="connection-providers",
+        fs_name="connection-ports",
     )
     brick_geometries = ListDirectory(
         File(

@@ -1,7 +1,7 @@
 import dataclasses
 
 from bricklib.registry.brick_geometry import BrickGeometry
-from bricklib.registry.connection import ConnectionPrimitive, ConnectionProvider
+from bricklib.registry.connection import ConnectionPort, ConnectionPrimitive
 from bricklib.registry.material import Material
 from bricklib.registry.materialized_brick import MaterializedBrick
 from bricklib.registry.variable_definition import VariableDefinition
@@ -14,7 +14,7 @@ class ProjectRegistry:
     """
 
     connection_primitives: list[ConnectionPrimitive]
-    connection_providers: list[ConnectionProvider]
+    connection_ports: list[ConnectionPort]
     brick_geometries: list[BrickGeometry]
     materials: list[Material]
     materialized_bricks: list[MaterializedBrick]

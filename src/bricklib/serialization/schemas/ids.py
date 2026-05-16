@@ -1,7 +1,7 @@
 from marshmallow import fields
 
 from bricklib.registry.brick_geometry import BrickGeometryId
-from bricklib.registry.connection import ConnectionPrimitiveId, ConnectionProviderId
+from bricklib.registry.connection import ConnectionPortId, ConnectionPrimitiveId
 from bricklib.registry.material import MaterialId
 from bricklib.registry.materialized_brick import MaterializedBrickId
 from bricklib.registry.registry_item import RegistryItemId
@@ -27,8 +27,8 @@ class ConnectionPrimitiveIdSchema(RegistryItemIdSchema):
     dataclass_type = ConnectionPrimitiveId
 
 
-class ConnectionProviderIdSchema(RegistryItemIdSchema):
-    dataclass_type = ConnectionProviderId
+class ConnectionPortIdSchema(RegistryItemIdSchema):
+    dataclass_type = ConnectionPortId
 
 
 class MaterializedBrickIdSchema(RegistryItemIdSchema):

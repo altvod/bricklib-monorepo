@@ -8,7 +8,7 @@ from __future__ import annotations
 import dataclasses
 
 from bricklib.geometry.primitives.transformation import Transformation
-from bricklib.registry.connection import ConnectionProvider
+from bricklib.registry.connection import ConnectionPortId
 from bricklib.registry.registry_item import RegistryItem, RegistryItemId
 
 
@@ -48,4 +48,4 @@ class BrickGeometry(RegistryItem[BrickGeometryId]):
 
         name: BrickConnectionName
         offset: Transformation
-        connection_provider: ConnectionProvider
+        connection_port_id: ConnectionPortId

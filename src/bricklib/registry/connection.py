@@ -54,17 +54,17 @@ class ConnectionPrimitive:
 
 
 @dataclasses.dataclass(frozen=True)
-class ConnectionProviderId(RegistryItemId):
+class ConnectionPortId(RegistryItemId):
     """
-    Defines a unique ID for a connection provider.
+    Defines a unique ID for a connection port.
     """
 
 
 @dataclasses.dataclass(frozen=True)
-class ConnectionProvider(RegistryItem[ConnectionProviderId]):
+class ConnectionPort(RegistryItem[ConnectionPortId]):
     """
     Describes the full behavior of a connection of a brick.
-    For example, definae a connector that:
+    For example, define a connection port that:
     - provides version 1 female connector of type A
     - accepts version 1 male connector of type A
     - accepts version 2 male connector of type A with rotation offset of 30 deg

@@ -24,10 +24,10 @@ from bricklib.registry.brick_geometry import (
     BrickGeometryId,
 )
 from bricklib.registry.connection import (
+    ConnectionPort,
+    ConnectionPortId,
     ConnectionPrimitive,
     ConnectionPrimitiveId,
-    ConnectionProvider,
-    ConnectionProviderId,
     ContinuousRotationSymmetry,
     DiscreteRotationSymmetry,
 )
@@ -50,8 +50,8 @@ from bricklib.registry.variable_definition import (
 )
 from bricklib.serialization.schemas import (
     BrickGeometrySchema,
+    ConnectionPortSchema,
     ConnectionPrimitiveSchema,
-    ConnectionProviderSchema,
     FormulaField,
     MaterializedBrickSchema,
     MaterialSchema,
@@ -75,7 +75,7 @@ class SerializationSchemaTest(unittest.TestCase):
         self.translation = Translation(vector)
         self.rotation = Rotation(
             self.axis,
-            decimal.Decimal("90"),
+            Formula("90 deg"),
         )
         self.complex_transformation = ComplexTransformation(
             [NullTransformation(), self.translation, self.rotation]
@@ -101,17 +101,17 @@ class SerializationSchemaTest(unittest.TestCase):
             self.primitive_id,
             DiscreteRotationSymmetry(rotation_count=4),
         )
-        provider = ConnectionProvider(
-            id=ConnectionProviderId("stud-provider"),
+        port = ConnectionPort(
+            id=ConnectionPortId("stud-port"),
             provided_primitives=[
-                ConnectionProvider.ConnectionPrimitivePlacement(
+                ConnectionPort.ConnectionPrimitivePlacement(
                     self.primitive_id,
                     self.axis,
                     Formula("0 deg"),
                 )
             ],
             accepted_primitives=[
-                ConnectionProvider.ConnectionPrimitivePlacement(
+                ConnectionPort.ConnectionPrimitivePlacement(
                     self.primitive_id,
                     self.axis,
                     Formula("30 deg"),
@@ -127,8 +127,8 @@ class SerializationSchemaTest(unittest.TestCase):
             primitive,
         )
         self.assertEqual(
-            ConnectionProviderSchema().load(ConnectionProviderSchema().dump(provider)),
-            provider,
+            ConnectionPortSchema().load(ConnectionPortSchema().dump(port)),
+            port,
         )
 
     def test_continuous_rotation_symmetry_schema_round_trip(self) -> None:
@@ -142,8 +142,8 @@ class SerializationSchemaTest(unittest.TestCase):
         self.assertEqual(ConnectionPrimitiveSchema().load(dumped), primitive)
 
     def test_brick_geometry_schema_round_trip(self) -> None:
-        provider = ConnectionProvider(
-            id=ConnectionProviderId("stud-provider"),
+        port = ConnectionPort(
+            id=ConnectionPortId("stud-port"),
             provided_primitives=[],
             accepted_primitives=[],
         )
@@ -155,7 +155,7 @@ class SerializationSchemaTest(unittest.TestCase):
                 BrickGeometry.OffsetConnection(
                     name=BrickConnectionName("top"),
                     offset=self.translation,
-                    connection_provider=provider,
+                    connection_port_id=port.id,
                 )
             ],
         )

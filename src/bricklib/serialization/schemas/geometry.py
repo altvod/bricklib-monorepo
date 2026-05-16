@@ -58,7 +58,7 @@ class RotationSchema(TaggedDataclassSchema):
 
     type = fields.Constant("rotation", dump_only=True)
     axis = fields.Nested(AxisSchema, required=True)
-    angle = fields.Decimal(required=True, as_string=True, places=None)
+    angle = FormulaField(required=True)
 
 
 class BasicTransformationSchema(fields.Field):

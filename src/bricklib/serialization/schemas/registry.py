@@ -4,8 +4,8 @@ from marshmallow import Schema, ValidationError, fields, validate
 
 from bricklib.registry.brick_geometry import BrickConnectionName, BrickGeometry
 from bricklib.registry.connection import (
+    ConnectionPort,
     ConnectionPrimitive,
-    ConnectionProvider,
     ContinuousRotationSymmetry,
     DiscreteRotationSymmetry,
     RotationSymmetry,
@@ -17,8 +17,8 @@ from bricklib.serialization.schemas.expression import FormulaField, VariableName
 from bricklib.serialization.schemas.geometry import AxisSchema, TransformationSchema
 from bricklib.serialization.schemas.ids import (
     BrickGeometryIdSchema,
+    ConnectionPortIdSchema,
     ConnectionPrimitiveIdSchema,
-    ConnectionProviderIdSchema,
     MaterializedBrickIdSchema,
     VariableDefinitionIdSchema,
 )
@@ -86,17 +86,17 @@ class ConnectionPrimitiveSchema(DataclassSchema):
 
 
 class ConnectionPrimitivePlacementSchema(DataclassSchema):
-    dataclass_type = ConnectionProvider.ConnectionPrimitivePlacement
+    dataclass_type = ConnectionPort.ConnectionPrimitivePlacement
 
     primitive_id = fields.Nested(ConnectionPrimitiveIdSchema, required=True)
     axis = fields.Nested(AxisSchema, required=True)
     rotation_offset = FormulaField(required=True)
 
 
-class ConnectionProviderSchema(DataclassSchema):
-    dataclass_type = ConnectionProvider
+class ConnectionPortSchema(DataclassSchema):
+    dataclass_type = ConnectionPort
 
-    id = fields.Nested(ConnectionProviderIdSchema, required=True)
+    id = fields.Nested(ConnectionPortIdSchema, required=True)
     provided_primitives = fields.List(
         fields.Nested(ConnectionPrimitivePlacementSchema), required=True
     )
@@ -116,7 +116,7 @@ class OffsetConnectionSchema(DataclassSchema):
 
     name = fields.Nested(BrickConnectionNameSchema, required=True)
     offset = TransformationSchema(required=True)
-    connection_provider = fields.Nested(ConnectionProviderSchema, required=True)
+    connection_port_id = fields.Nested(ConnectionPortIdSchema, required=True)
 
 
 class BrickGeometrySchema(DataclassSchema):

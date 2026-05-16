@@ -72,7 +72,7 @@ class GeometryEvaluatorTest(unittest.TestCase):
         translation = Translation(vector)
         rotation = Rotation(
             Axis(Point(self.one, self.two, self.three), vector),
-            decimal.Decimal("90"),
+            FunctionCall(Function.PLUS.value, (self.one, self.two)),
         )
 
         self.assertEqual(
@@ -95,7 +95,7 @@ class GeometryEvaluatorTest(unittest.TestCase):
                                 self.three,
                             ),
                         ),
-                        decimal.Decimal("90"),
+                        Number(decimal.Decimal("3"), Unit.NONE),
                     ),
                 ]
             ),

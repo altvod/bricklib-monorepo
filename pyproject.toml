@@ -58,6 +58,13 @@ where = ["src"]
   "example/bricks/block.3mf",
   "example/bricks/connector.3mf",
 ]
+"example/connection-primitives" = [
+  "example/connection-primitives/keyed-star-8.yaml",
+]
+"example/connection-ports" = [
+  "example/connection-ports/block-socket.yaml",
+  "example/connection-ports/connector-half.yaml",
+]
 "example/brick-geometries" = [
   "example/brick-geometries/brick-01-block.yaml",
   "example/brick-geometries/brick-02-connector.yaml",

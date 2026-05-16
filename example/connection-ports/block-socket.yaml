@@ -1,0 +1,16 @@
+id:
+  value: block-socket
+provided_primitives: []
+accepted_primitives:
+  - primitive_id:
+      value: keyed-star-8
+    axis:
+      origin:
+        x: "0"
+        y: "0"
+        z: "0"
+      vector:
+        dx: "0"
+        dy: "0"
+        dz: "1"
+    rotation_offset: 0 deg

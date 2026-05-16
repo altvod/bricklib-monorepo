@@ -30,7 +30,7 @@ class GeometryTest(unittest.TestCase):
         axis = Axis(self.point, self.vector)
         rotation = Rotation(
             axis,
-            decimal.Decimal("90"),
+            self.number,
         )
 
         self.assertEqual(
@@ -42,7 +42,7 @@ class GeometryTest(unittest.TestCase):
         translation = Translation(self.vector)
         rotation = Rotation(
             Axis(self.point, self.vector),
-            decimal.Decimal("90"),
+            self.number,
         )
 
         self.assertEqual(
@@ -54,7 +54,7 @@ class GeometryTest(unittest.TestCase):
         evaluated_geometry = ComplexTransformation(
             [
                 Translation(self.vector),
-                Rotation(Axis(self.point, self.vector), decimal.Decimal("90")),
+                Rotation(Axis(self.point, self.vector), self.number),
             ]
         )
         variable_geometry = Translation(
@@ -73,7 +73,7 @@ class GeometryTest(unittest.TestCase):
         translation = Translation(self.vector)
         rotation = Rotation(
             Axis(self.point, self.vector),
-            decimal.Decimal("90"),
+            self.number,
         )
 
         self.assertEqual(

@@ -9,8 +9,8 @@ from bricklib.project.model.registry import ProjectRegistry
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.registry.brick_geometry import BrickGeometryId
 from bricklib.registry.connection import (
+    ConnectionPortId,
     ConnectionPrimitiveId,
-    ConnectionProviderId,
     ContinuousRotationSymmetry,
 )
 from bricklib.registry.material import MaterialId
@@ -33,9 +33,7 @@ class ProjectLoaderTest(unittest.TestCase):
             registry.connection_primitives[0].rotation_symmetry,
             ContinuousRotationSymmetry(),
         )
-        self.assertEqual(
-            registry.connection_providers[0].id, ConnectionProviderId("studs")
-        )
+        self.assertEqual(registry.connection_ports[0].id, ConnectionPortId("studs"))
         self.assertEqual(registry.brick_geometries[0].id, BrickGeometryId("brick-2x4"))
         self.assertEqual(registry.materials[0].id, MaterialId("red-pla"))
         self.assertEqual(
@@ -48,7 +46,7 @@ class ProjectLoaderTest(unittest.TestCase):
     def _write_project_fixture(self, project_path: Path) -> None:
         for directory in (
             "connection-primitives",
-            "connection-providers",
+            "connection-ports",
             "brick-geometries",
             "materials",
             "materialized-bricks",
@@ -65,7 +63,7 @@ class ProjectLoaderTest(unittest.TestCase):
             """,
         )
         self._write(
-            project_path / "connection-providers" / "studs.yaml",
+            project_path / "connection-ports" / "studs.yaml",
             """
             id:
               value: studs

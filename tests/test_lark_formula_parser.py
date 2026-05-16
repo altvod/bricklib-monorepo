@@ -43,6 +43,13 @@ class LarkFormulaParserTest(unittest.TestCase):
             VariableReference(VariableName("variable_name")),
         )
 
+    def test_parse_rejects_unbracketed_variable(self) -> None:
+        with self.assertRaises(EvaluationError):
+            self.parser.parse("variable_name")
+
+        with self.assertRaises(EvaluationError):
+            self.parser.parse("block_size / 2")
+
     def test_parse_operator_precedence(self) -> None:
         self.assertEqual(
             self.parser.parse("1 + 2 * 3"),
