@@ -6,22 +6,19 @@ from bricklib.assembly.brick import (
     BrickInstanceSpec,
     ModelReference,
 )
+from bricklib.assembly.errors import (
+    AssemblyError,
+    DuplicateBrickInstanceError,
+    UnknownBrickInstanceError,
+)
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.registry.brick_geometry import BrickGeometry, BrickGeometryId
 from bricklib.registry.materialized_brick import MaterializedBrick, MaterializedBrickId
 
 
-class BrickInstantiationError(Exception):
+class BrickInstantiationError(AssemblyError):
     """
     Base class for brick instantiation failures.
-    """
-
-    pass
-
-
-class DuplicateBrickInstanceError(BrickInstantiationError):
-    """
-    Raised when an instance ID is reused for another brick.
     """
 
     pass
@@ -30,14 +27,6 @@ class DuplicateBrickInstanceError(BrickInstantiationError):
 class UnknownBrickGeometryError(BrickInstantiationError):
     """
     Raised when a materialized brick references a missing brick geometry.
-    """
-
-    pass
-
-
-class UnknownBrickInstanceError(BrickInstantiationError):
-    """
-    Raised when querying an instance that has not been instantiated.
     """
 
     pass
