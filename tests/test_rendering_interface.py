@@ -1,0 +1,188 @@
+import decimal
+import unittest
+
+from bricklib.assembly import ModelReference
+from bricklib.expression.primitives.base import Unit
+from bricklib.expression.primitives.number import Number
+from bricklib.geometry.primitives.transformation import NullTransformation
+from bricklib.geometry.primitives.vector import Vector
+from bricklib.registry.material import MaterialId
+from bricklib.registry.materialization import SingleMaterial
+from bricklib.rendering import (
+    AmbientLight,
+    CameraFit,
+    Color,
+    DirectionalCamera,
+    FitObjects,
+    FitVisibleObjects,
+    FitWholeScene,
+    ImageSize,
+    OutputResolution,
+    PhysicalPadding,
+    PhysicalRenderOutput,
+    PhysicalSize,
+    PixelPadding,
+    PixelRenderOutput,
+    Renderer,
+    RenderObject,
+    RenderPreset,
+    RenderRequest,
+    RenderResult,
+    RenderScene,
+    RenderStyle,
+)
+from bricklib.rendering.errors import InvalidRenderOutputError, UnknownRenderObjectError
+
+
+class FakeRenderer(Renderer):
+    """
+    Minimal concrete renderer used to verify the renderer inheritance contract.
+    """
+
+    def render(self, request: RenderRequest) -> RenderResult:
+        resolved_output = request.preset.output.resolve()
+        return RenderResult(
+            image=b"fake-image",
+            mime_type="image/png",
+            pixel_size=resolved_output.pixel_size,
+            physical_size=resolved_output.physical_size,
+            resolution=resolved_output.resolution,
+        )
+
+
+class RenderingInterfaceTest(unittest.TestCase):
+    def test_renderer_base_requires_subclass_implementation(self) -> None:
+        with self.assertRaises(TypeError):
+            Renderer()
+
+        self.assertIsInstance(FakeRenderer(), Renderer)
+
+    def test_fake_renderer_returns_pixel_output_metadata(self) -> None:
+        request = self._render_request(
+            PixelRenderOutput(
+                size=ImageSize(640, 480),
+                padding=PixelPadding(1, 2, 3, 4),
+            )
+        )
+
+        result = FakeRenderer().render(request)
+
+        self.assertEqual(result.image, b"fake-image")
+        self.assertEqual(result.mime_type, "image/png")
+        self.assertEqual(result.pixel_size, ImageSize(640, 480))
+        self.assertIsNone(result.physical_size)
+        self.assertIsNone(result.resolution)
+        self.assertEqual(
+            request.preset.output.resolve().pixel_padding,
+            PixelPadding(1, 2, 3, 4),
+        )
+
+    def test_physical_output_resolves_to_pixels_and_keeps_print_metadata(self) -> None:
+        output = PhysicalRenderOutput(
+            size=PhysicalSize(self._mm("50.8"), self._mm("25.4")),
+            resolution=OutputResolution(100),
+            padding=PhysicalPadding(
+                top=self._mm("2.54"),
+                right=self._mm("5.08"),
+                bottom=self._mm("7.62"),
+                left=self._mm("10.16"),
+            ),
+        )
+
+        resolved = output.resolve()
+        result = FakeRenderer().render(self._render_request(output))
+
+        self.assertEqual(resolved.pixel_size, ImageSize(200, 100))
+        self.assertEqual(resolved.pixel_padding, PixelPadding(10, 20, 30, 40))
+        self.assertEqual(result.pixel_size, ImageSize(200, 100))
+        self.assertEqual(result.physical_size, output.size)
+        self.assertEqual(result.resolution, OutputResolution(100))
+
+    def test_output_rejects_invalid_sizes_and_padding(self) -> None:
+        with self.assertRaises(InvalidRenderOutputError):
+            ImageSize(0, 100)
+
+        with self.assertRaises(InvalidRenderOutputError):
+            OutputResolution(0)
+
+        with self.assertRaises(InvalidRenderOutputError):
+            PixelPadding(0, -1, 0, 0)
+
+        with self.assertRaises(InvalidRenderOutputError):
+            PhysicalRenderOutput(
+                size=PhysicalSize(self._degrees("90"), self._mm("10")),
+                resolution=OutputResolution(100),
+            ).resolve()
+
+    def test_camera_fit_uses_margin_ratio(self) -> None:
+        fit = CameraFit(FitWholeScene(), margin_ratio=0.25)
+
+        self.assertEqual(fit.margin_ratio, 0.25)
+        with self.assertRaises(ValueError):
+            CameraFit(FitWholeScene(), margin_ratio=-0.1)
+
+    def test_render_scene_selects_fit_objects(self) -> None:
+        first = self._render_object("first")
+        hidden = self._render_object("hidden", style=RenderStyle(visible=False))
+        second = self._render_object("second")
+        scene = RenderScene(
+            objects=(first, hidden, second),
+            background=Color(1.0, 1.0, 1.0),
+        )
+
+        self.assertEqual(
+            scene.get_fit_objects(FitWholeScene()),
+            (first, hidden, second),
+        )
+        self.assertEqual(scene.get_fit_objects(FitVisibleObjects()), (first, second))
+        self.assertEqual(
+            scene.get_fit_objects(FitObjects(("second", "first"))),
+            (second, first),
+        )
+
+        with self.assertRaises(UnknownRenderObjectError):
+            scene.get_fit_objects(FitObjects(("missing",)))
+
+    def _render_request(self, output) -> RenderRequest:
+        return RenderRequest(
+            scene=RenderScene(
+                objects=(self._render_object("brick-1"),),
+                background=Color(0.95, 0.95, 0.95),
+            ),
+            preset=RenderPreset(
+                name="test",
+                output=output,
+                camera=DirectionalCamera(
+                    direction=Vector(
+                        self._none("1"),
+                        self._none("-1"),
+                        self._none("1"),
+                    ),
+                    up=Vector(self._none("0"), self._none("0"), self._none("1")),
+                    fit=CameraFit(FitWholeScene()),
+                ),
+                lights=(AmbientLight(Color(1.0, 1.0, 1.0), intensity=0.5),),
+            ),
+        )
+
+    def _render_object(
+        self,
+        value: str,
+        style: RenderStyle | None = None,
+    ) -> RenderObject:
+        return RenderObject(
+            id=value,
+            model=ModelReference(f"{value}.3mf"),
+            materialization=SingleMaterial(MaterialId("red")),
+            transform=NullTransformation(),
+            style=style or RenderStyle(),
+        )
+
+    def _mm(self, value: str) -> Number:
+        return Number(decimal.Decimal(value), Unit.MILLIMETERS)
+
+    def _degrees(self, value: str) -> Number:
+        return Number(decimal.Decimal(value), Unit.DEGREES)
+
+    def _none(self, value: str) -> Number:
+        return Number(decimal.Decimal(value), Unit.NONE)
