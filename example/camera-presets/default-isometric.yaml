@@ -1,5 +1,4 @@
-id:
-  value: default-isometric
+id: default-isometric
 camera:
   type: directional
   direction:

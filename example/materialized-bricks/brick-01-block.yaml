@@ -1,8 +1,5 @@
-id:
-  value: brick-01-block-default
-geometry_id:
-  value: brick-01-block
+id: brick-01-block-default
+geometry_id: brick-01-block
 materialization:
   type: single
-  material_id:
-    value: example-material
+  material_id: example-material

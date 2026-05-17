@@ -104,8 +104,10 @@ class SerializationSchemaTest(unittest.TestCase):
             representation=MaterialRepresentation(MaterialColor("#ff0000")),
         )
         schema = MaterialSchema()
+        dumped = schema.dump(material)
 
-        self.assertEqual(schema.load(schema.dump(material)), material)
+        self.assertEqual(dumped["id"], "mat-red")
+        self.assertEqual(schema.load(dumped), material)
 
     def test_connection_schemas_round_trip(self) -> None:
         primitive = ConnectionPrimitive(
@@ -130,17 +132,20 @@ class SerializationSchemaTest(unittest.TestCase):
             ],
         )
         dumped_primitive = ConnectionPrimitiveSchema().dump(primitive)
+        dumped_port = ConnectionPortSchema().dump(port)
 
+        self.assertEqual(dumped_primitive["id"], "stud")
         self.assertEqual(dumped_primitive["rotation_symmetry"]["type"], "discrete")
         self.assertEqual(dumped_primitive["rotation_symmetry"]["rotation_count"], 4)
+        self.assertEqual(
+            dumped_port["provided_primitives"][0]["primitive_id"],
+            "stud",
+        )
         self.assertEqual(
             ConnectionPrimitiveSchema().load(dumped_primitive),
             primitive,
         )
-        self.assertEqual(
-            ConnectionPortSchema().load(ConnectionPortSchema().dump(port)),
-            port,
-        )
+        self.assertEqual(ConnectionPortSchema().load(dumped_port), port)
 
     def test_continuous_rotation_symmetry_schema_round_trip(self) -> None:
         primitive = ConnectionPrimitive(
@@ -176,6 +181,8 @@ class SerializationSchemaTest(unittest.TestCase):
 
         self.assertEqual(dumped["offset"]["type"], "complex")
         self.assertEqual(dumped["connections"][0]["offset"]["type"], "translation")
+        self.assertEqual(dumped["id"], "brick-2x4")
+        self.assertEqual(dumped["connections"][0]["connection_port_id"], "stud-port")
         self.assertEqual(schema.load(dumped), geometry)
 
     def test_materialized_brick_schema_round_trip(self) -> None:
@@ -192,9 +199,18 @@ class SerializationSchemaTest(unittest.TestCase):
             ),
         )
         schema = MaterializedBrickSchema()
+        dumped_single = schema.dump(single)
+        dumped_multi = schema.dump(multi)
 
-        self.assertEqual(schema.load(schema.dump(single)), single)
-        self.assertEqual(schema.load(schema.dump(multi)), multi)
+        self.assertEqual(dumped_single["id"], "red-brick")
+        self.assertEqual(dumped_single["geometry_id"], "brick-2x4")
+        self.assertEqual(dumped_single["materialization"]["material_id"], "mat-red")
+        self.assertEqual(
+            dumped_multi["materialization"]["materialized_parts"][0]["material_id"],
+            "mat-red",
+        )
+        self.assertEqual(schema.load(dumped_single), single)
+        self.assertEqual(schema.load(dumped_multi), multi)
 
     def test_variable_definition_schema_round_trip(self) -> None:
         variable_definition = VariableDefinition(
@@ -206,6 +222,7 @@ class SerializationSchemaTest(unittest.TestCase):
 
         dumped = schema.dump(variable_definition)
 
+        self.assertEqual(dumped["id"], "height")
         self.assertEqual(dumped["value"], "2 * 3 mm")
         self.assertEqual(schema.load(dumped), variable_definition)
 
@@ -232,6 +249,7 @@ class SerializationSchemaTest(unittest.TestCase):
         dumped_positional = schema.dump(positional)
 
         self.assertEqual(dumped_directional["camera"]["type"], "directional")
+        self.assertEqual(dumped_directional["id"], "isometric")
         self.assertEqual(dumped_positional["camera"]["type"], "positional")
         self.assertEqual(schema.load(dumped_directional), directional)
         self.assertEqual(schema.load(dumped_positional), positional)
@@ -257,6 +275,7 @@ class SerializationSchemaTest(unittest.TestCase):
 
         dumped = schema.dump(lighting_preset)
 
+        self.assertEqual(dumped["id"], "studio")
         self.assertEqual(
             [light["type"] for light in dumped["lights"]],
             ["ambient", "directional", "point"],

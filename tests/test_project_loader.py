@@ -61,8 +61,7 @@ class ProjectLoaderTest(unittest.TestCase):
         self._write(
             project_path / "connection-primitives" / "stud.yaml",
             """
-            id:
-              value: stud
+            id: stud
             rotation_symmetry:
               type: continuous
             """,
@@ -70,11 +69,9 @@ class ProjectLoaderTest(unittest.TestCase):
         self._write(
             project_path / "connection-ports" / "studs.yaml",
             """
-            id:
-              value: studs
+            id: studs
             provided_primitives:
-              - primitive_id:
-                  value: stud
+              - primitive_id: stud
                 axis:
                   origin:
                     x: "0"
@@ -91,8 +88,7 @@ class ProjectLoaderTest(unittest.TestCase):
         self._write(
             project_path / "brick-geometries" / "brick-2x4.yaml",
             """
-            id:
-              value: brick-2x4
+            id: brick-2x4
             filename: models/brick-2x4.3mf
             offset:
               type: null
@@ -102,8 +98,7 @@ class ProjectLoaderTest(unittest.TestCase):
         self._write(
             project_path / "materials" / "red-pla.yaml",
             """
-            id:
-              value: red-pla
+            id: red-pla
             type:
               value: pla
             vendor_info:
@@ -118,21 +113,17 @@ class ProjectLoaderTest(unittest.TestCase):
         self._write(
             project_path / "materialized-bricks" / "red-brick.yaml",
             """
-            id:
-              value: red-brick
-            geometry_id:
-              value: brick-2x4
+            id: red-brick
+            geometry_id: brick-2x4
             materialization:
               type: single
-              material_id:
-                value: red-pla
+              material_id: red-pla
             """,
         )
         self._write(
             project_path / "camera-presets" / "isometric.yaml",
             """
-            id:
-              value: isometric
+            id: isometric
             camera:
               type: directional
               direction:
@@ -148,8 +139,7 @@ class ProjectLoaderTest(unittest.TestCase):
         self._write(
             project_path / "lighting-presets" / "studio.yaml",
             """
-            id:
-              value: studio
+            id: studio
             lights:
               - type: ambient
                 color:
@@ -173,8 +163,7 @@ class ProjectLoaderTest(unittest.TestCase):
             project_path / "variables.yaml",
             """
             variables:
-              - id:
-                  value: height
+              - id: height
                 name:
                   name: height
                 value: 9.6 mm

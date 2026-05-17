@@ -1,5 +1,4 @@
-id:
-  value: brick-01-block
+id: brick-01-block
 filename: bricks/block.3mf
 offset:
   type: null
@@ -12,8 +11,7 @@ connections:
         dx: "0"
         dy: "0"
         dz: "[block_size] / 2"
-    connection_port_id:
-      value: block-socket
+    connection_port_id: block-socket
   - name:
       name: bottom
     offset:
@@ -35,8 +33,7 @@ connections:
             dx: "0"
             dy: "0"
             dz: "-[block_size] / 2"
-    connection_port_id:
-      value: block-socket
+    connection_port_id: block-socket
   - name:
       name: right
     offset:
@@ -58,8 +55,7 @@ connections:
             dx: "[block_size] / 2"
             dy: "0"
             dz: "0"
-    connection_port_id:
-      value: block-socket
+    connection_port_id: block-socket
   - name:
       name: left
     offset:
@@ -81,8 +77,7 @@ connections:
             dx: "-[block_size] / 2"
             dy: "0"
             dz: "0"
-    connection_port_id:
-      value: block-socket
+    connection_port_id: block-socket
   - name:
       name: back
     offset:
@@ -104,8 +99,7 @@ connections:
             dx: "0"
             dy: "[block_size] / 2"
             dz: "0"
-    connection_port_id:
-      value: block-socket
+    connection_port_id: block-socket
   - name:
       name: front
     offset:
@@ -127,5 +121,4 @@ connections:
             dx: "0"
             dy: "-[block_size] / 2"
             dz: "0"
-    connection_port_id:
-      value: block-socket
+    connection_port_id: block-socket

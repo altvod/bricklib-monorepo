@@ -193,7 +193,7 @@ class CameraPresetSchema(DataclassSchema):
 
     dataclass_type = CameraPreset
 
-    id = fields.Nested(CameraPresetIdSchema, required=True)
+    id = CameraPresetIdSchema(required=True)
     camera = CameraSchema(required=True)
 
 
@@ -204,5 +204,5 @@ class LightingPresetSchema(DataclassSchema):
 
     dataclass_type = LightingPreset
 
-    id = fields.Nested(LightingPresetIdSchema, required=True)
+    id = LightingPresetIdSchema(required=True)
     lights = fields.List(LightSchema(), required=True)

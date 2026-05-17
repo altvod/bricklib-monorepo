@@ -1,8 +1,6 @@
-id:
-  value: connector-half
+id: connector-half
 provided_primitives:
-  - primitive_id:
-      value: keyed-star-8
+  - primitive_id: keyed-star-8
     axis:
       origin:
         x: "0"

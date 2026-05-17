@@ -1,5 +1,4 @@
-id:
-  value: brick-02-connector
+id: brick-02-connector
 filename: bricks/connector.3mf
 offset:
   type: null
@@ -8,8 +7,7 @@ connections:
       name: top
     offset:
       type: null
-    connection_port_id:
-      value: connector-half
+    connection_port_id: connector-half
   - name:
       name: bottom
     offset:
@@ -26,5 +24,4 @@ connections:
               dy: "0"
               dz: "0"
           angle: 180 deg
-    connection_port_id:
-      value: connector-half
+    connection_port_id: connector-half

@@ -60,7 +60,7 @@ class MaterialSchema(DataclassSchema):
 
     dataclass_type = Material
 
-    id = fields.Nested(MaterialIdSchema, required=True)
+    id = MaterialIdSchema(required=True)
     type = fields.Nested(MaterialTypeSchema, required=True)
     vendor_info = fields.Nested(MaterialVendorInfoSchema, required=True)
     representation = fields.Nested(MaterialRepresentationSchema, required=True)

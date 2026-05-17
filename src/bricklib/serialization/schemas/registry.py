@@ -97,7 +97,7 @@ class ConnectionPrimitiveSchema(DataclassSchema):
 
     dataclass_type = ConnectionPrimitive
 
-    id = fields.Nested(ConnectionPrimitiveIdSchema, required=True)
+    id = ConnectionPrimitiveIdSchema(required=True)
     rotation_symmetry = RotationSymmetrySchema(required=True)
 
 
@@ -108,7 +108,7 @@ class ConnectionPrimitivePlacementSchema(DataclassSchema):
 
     dataclass_type = ConnectionPort.ConnectionPrimitivePlacement
 
-    primitive_id = fields.Nested(ConnectionPrimitiveIdSchema, required=True)
+    primitive_id = ConnectionPrimitiveIdSchema(required=True)
     axis = fields.Nested(AxisSchema, required=True)
     rotation_offset = FormulaField(required=True)
 
@@ -120,7 +120,7 @@ class ConnectionPortSchema(DataclassSchema):
 
     dataclass_type = ConnectionPort
 
-    id = fields.Nested(ConnectionPortIdSchema, required=True)
+    id = ConnectionPortIdSchema(required=True)
     provided_primitives = fields.List(
         fields.Nested(ConnectionPrimitivePlacementSchema), required=True
     )
@@ -148,7 +148,7 @@ class OffsetConnectionSchema(DataclassSchema):
 
     name = fields.Nested(BrickConnectionNameSchema, required=True)
     offset = TransformationSchema(required=True)
-    connection_port_id = fields.Nested(ConnectionPortIdSchema, required=True)
+    connection_port_id = ConnectionPortIdSchema(required=True)
 
 
 class BrickGeometrySchema(DataclassSchema):
@@ -158,7 +158,7 @@ class BrickGeometrySchema(DataclassSchema):
 
     dataclass_type = BrickGeometry
 
-    id = fields.Nested(BrickGeometryIdSchema, required=True)
+    id = BrickGeometryIdSchema(required=True)
     filename = fields.String(required=True)
     offset = TransformationSchema(required=True)
     connections = fields.List(fields.Nested(OffsetConnectionSchema), required=True)
@@ -171,8 +171,8 @@ class MaterializedBrickSchema(DataclassSchema):
 
     dataclass_type = MaterializedBrick
 
-    id = fields.Nested(MaterializedBrickIdSchema, required=True)
-    geometry_id = fields.Nested(BrickGeometryIdSchema, required=True)
+    id = MaterializedBrickIdSchema(required=True)
+    geometry_id = BrickGeometryIdSchema(required=True)
     materialization = MaterializationSchema(required=True)
 
 
@@ -183,6 +183,6 @@ class VariableDefinitionSchema(DataclassSchema):
 
     dataclass_type = VariableDefinition
 
-    id = fields.Nested(VariableDefinitionIdSchema, required=True)
+    id = VariableDefinitionIdSchema(required=True)
     name = fields.Nested(VariableNameSchema, required=True)
     value = FormulaField(required=True)

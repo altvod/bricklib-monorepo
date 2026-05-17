@@ -19,7 +19,7 @@ class SingleMaterialSchema(TaggedDataclassSchema):
     dataclass_type = SingleMaterial
 
     type = fields.Constant("single", dump_only=True)
-    material_id = fields.Nested(MaterialIdSchema, required=True)
+    material_id = MaterialIdSchema(required=True)
 
 
 class MaterializedPartSchema(DataclassSchema):
@@ -30,7 +30,7 @@ class MaterializedPartSchema(DataclassSchema):
     dataclass_type = MultiMaterial.MaterializedPart
 
     part_id = fields.String(required=True)
-    material_id = fields.Nested(MaterialIdSchema, required=True)
+    material_id = MaterialIdSchema(required=True)
 
 
 class MultiMaterialSchema(TaggedDataclassSchema):

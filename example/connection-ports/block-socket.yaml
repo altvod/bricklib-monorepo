@@ -1,9 +1,7 @@
-id:
-  value: block-socket
+id: block-socket
 provided_primitives: []
 accepted_primitives:
-  - primitive_id:
-      value: keyed-star-8
+  - primitive_id: keyed-star-8
     axis:
       origin:
         x: "0"

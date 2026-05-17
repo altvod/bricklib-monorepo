@@ -1,4 +1,4 @@
-from marshmallow import fields
+from marshmallow import ValidationError, fields
 
 from bricklib.registry.brick_geometry import BrickGeometryId
 from bricklib.registry.connection import ConnectionPortId, ConnectionPrimitiveId
@@ -7,22 +7,48 @@ from bricklib.registry.materialized_brick import MaterializedBrickId
 from bricklib.registry.registry_item import RegistryItemId
 from bricklib.registry.rendering import CameraPresetId, LightingPresetId
 from bricklib.registry.variable_definition import VariableDefinitionId
-from bricklib.serialization.schemas.base import DataclassSchema
 
 
-class RegistryItemIdSchema(DataclassSchema):
+class RegistryItemIdSchema(fields.Field):
     """
-    Marshmallow schema for base registry item IDs.
+    Marshmallow field for base registry item IDs.
     """
 
     dataclass_type = RegistryItemId
 
-    value = fields.String(required=True)
+    def _serialize(
+        self,
+        value: RegistryItemId,
+        attr: str,
+        obj,
+        **kwargs,
+    ) -> str:
+        if not isinstance(value, self.dataclass_type):
+            raise ValidationError(
+                f"Expected {self.dataclass_type.__name__}, got {type(value).__name__}"
+            )
+
+        return value.value
+
+    def _deserialize(
+        self,
+        value,
+        attr: str | None,
+        data,
+        **kwargs,
+    ) -> RegistryItemId:
+        if isinstance(value, dict) and set(value) == {"value"}:
+            value = value["value"]
+
+        if not isinstance(value, str):
+            raise ValidationError("Expected registry item ID string")
+
+        return self.dataclass_type(value)
 
 
 class MaterialIdSchema(RegistryItemIdSchema):
     """
-    Marshmallow schema for material IDs.
+    Marshmallow field for material IDs.
     """
 
     dataclass_type = MaterialId
@@ -30,7 +56,7 @@ class MaterialIdSchema(RegistryItemIdSchema):
 
 class BrickGeometryIdSchema(RegistryItemIdSchema):
     """
-    Marshmallow schema for brick geometry IDs.
+    Marshmallow field for brick geometry IDs.
     """
 
     dataclass_type = BrickGeometryId
@@ -38,7 +64,7 @@ class BrickGeometryIdSchema(RegistryItemIdSchema):
 
 class ConnectionPrimitiveIdSchema(RegistryItemIdSchema):
     """
-    Marshmallow schema for connection primitive IDs.
+    Marshmallow field for connection primitive IDs.
     """
 
     dataclass_type = ConnectionPrimitiveId
@@ -46,7 +72,7 @@ class ConnectionPrimitiveIdSchema(RegistryItemIdSchema):
 
 class ConnectionPortIdSchema(RegistryItemIdSchema):
     """
-    Marshmallow schema for connection port IDs.
+    Marshmallow field for connection port IDs.
     """
 
     dataclass_type = ConnectionPortId
@@ -54,7 +80,7 @@ class ConnectionPortIdSchema(RegistryItemIdSchema):
 
 class MaterializedBrickIdSchema(RegistryItemIdSchema):
     """
-    Marshmallow schema for materialized brick IDs.
+    Marshmallow field for materialized brick IDs.
     """
 
     dataclass_type = MaterializedBrickId
@@ -62,7 +88,7 @@ class MaterializedBrickIdSchema(RegistryItemIdSchema):
 
 class CameraPresetIdSchema(RegistryItemIdSchema):
     """
-    Marshmallow schema for camera preset IDs.
+    Marshmallow field for camera preset IDs.
     """
 
     dataclass_type = CameraPresetId
@@ -70,7 +96,7 @@ class CameraPresetIdSchema(RegistryItemIdSchema):
 
 class LightingPresetIdSchema(RegistryItemIdSchema):
     """
-    Marshmallow schema for lighting preset IDs.
+    Marshmallow field for lighting preset IDs.
     """
 
     dataclass_type = LightingPresetId
@@ -78,7 +104,7 @@ class LightingPresetIdSchema(RegistryItemIdSchema):
 
 class VariableDefinitionIdSchema(RegistryItemIdSchema):
     """
-    Marshmallow schema for variable definition IDs.
+    Marshmallow field for variable definition IDs.
     """
 
     dataclass_type = VariableDefinitionId

@@ -1,5 +1,4 @@
-id:
-  value: default-studio
+id: default-studio
 lights:
   - type: ambient
     color:
