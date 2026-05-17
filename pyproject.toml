@@ -37,7 +37,18 @@ dev = [
   "ruff>=0.8",
   "twine>=5",
 ]
-all = []
+rendering = [
+  "numpy>=1.26",
+  "Pillow>=10",
+  "pyrender>=0.1.45",
+  "trimesh>=4",
+]
+all = [
+  "numpy>=1.26",
+  "Pillow>=10",
+  "pyrender>=0.1.45",
+  "trimesh>=4",
+]
 
 [project.urls]
 Homepage = "https://github.com/altvod/bricklib"

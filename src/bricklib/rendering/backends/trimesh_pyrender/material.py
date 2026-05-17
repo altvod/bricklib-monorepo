@@ -1,0 +1,117 @@
+from __future__ import annotations
+
+import dataclasses
+from typing import Any
+
+from bricklib.registry.material import MaterialId
+from bricklib.registry.materialization import (
+    Materialization,
+    MultiMaterial,
+    SingleMaterial,
+)
+from bricklib.rendering.errors import UnsupportedRenderMaterialError
+from bricklib.rendering.material import RenderMaterial, RenderMaterialLibrary
+from bricklib.rendering.scene import RenderStyle
+
+_GHOSTED_OPACITY_MULTIPLIER = 0.35
+
+
+@dataclasses.dataclass(frozen=True)
+class ResolvedPbrMaterial:
+    """
+    Backend-ready material properties for pyrender PBR material creation.
+    """
+
+    rgba: tuple[float, float, float, float]
+
+
+class RenderMaterialResolver:
+    """
+    Resolves bricklib materializations to backend-ready material values.
+    """
+
+    def __init__(self, material_library: RenderMaterialLibrary) -> None:
+        self._material_library = material_library
+
+    def resolve(
+        self,
+        materialization: Materialization,
+        style: RenderStyle,
+        part_id: str | None = None,
+    ) -> ResolvedPbrMaterial:
+        """
+        Resolve materialization and style for one model part.
+        """
+        material = self._resolve_material(materialization, part_id)
+        if material.texture is not None:
+            raise UnsupportedRenderMaterialError(
+                "Textures are not supported by the trimesh/pyrender backend yet"
+            )
+
+        color = style.highlight or material.color
+        alpha = color.alpha * material.opacity * style.opacity_multiplier
+        if style.ghosted:
+            alpha *= _GHOSTED_OPACITY_MULTIPLIER
+
+        return ResolvedPbrMaterial(
+            rgba=(
+                _clamp_channel(color.red),
+                _clamp_channel(color.green),
+                _clamp_channel(color.blue),
+                _clamp_channel(alpha),
+            )
+        )
+
+    def _resolve_material(
+        self,
+        materialization: Materialization,
+        part_id: str | None,
+    ) -> RenderMaterial:
+        if isinstance(materialization, SingleMaterial):
+            return self._get_material(materialization.material_id)
+
+        if isinstance(materialization, MultiMaterial):
+            if part_id is None:
+                raise UnsupportedRenderMaterialError(
+                    "Multi-material objects require named model parts"
+                )
+
+            for materialized_part in materialization.materialized_parts:
+                if materialized_part.part_id == part_id:
+                    return self._get_material(materialized_part.material_id)
+
+            raise UnsupportedRenderMaterialError(
+                f"No material configured for model part {part_id!r}"
+            )
+
+        raise UnsupportedRenderMaterialError(
+            f"Unsupported materialization type {type(materialization).__name__}"
+        )
+
+    def _get_material(self, material_id: MaterialId) -> RenderMaterial:
+        try:
+            return self._material_library.materials[material_id]
+        except KeyError:
+            raise UnsupportedRenderMaterialError(
+                f"Unknown render material {material_id.value!r}"
+            ) from None
+
+
+def make_pyrender_material(
+    pyrender: Any,
+    material: ResolvedPbrMaterial,
+) -> Any:
+    """
+    Build a pyrender PBR material from backend-ready material values.
+    """
+    alpha_mode = "BLEND" if material.rgba[3] < 1.0 else "OPAQUE"
+    return pyrender.MetallicRoughnessMaterial(
+        baseColorFactor=material.rgba,
+        metallicFactor=0.0,
+        roughnessFactor=0.65,
+        alphaMode=alpha_mode,
+    )
+
+
+def _clamp_channel(value: float) -> float:
+    return min(1.0, max(0.0, value))
