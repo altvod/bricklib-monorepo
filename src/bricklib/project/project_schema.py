@@ -10,8 +10,10 @@ from marshmallow import fields, post_load
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.serialization.schemas import (
     BrickGeometrySchema,
+    CameraPresetSchema,
     ConnectionPortSchema,
     ConnectionPrimitiveSchema,
+    LightingPresetSchema,
     MaterializedBrickSchema,
     MaterialSchema,
     VariableDefinitionSchema,
@@ -69,6 +71,20 @@ class BricklibProjectFSchema(Schema):
             data_transformer=MarshmallowLoader(MaterializedBrickSchema()),
         ),
         fs_name="materialized-bricks",
+    )
+    camera_presets = ListDirectory(
+        File(
+            reader=YamlReader(),
+            data_transformer=MarshmallowLoader(CameraPresetSchema()),
+        ),
+        fs_name="camera-presets",
+    )
+    lighting_presets = ListDirectory(
+        File(
+            reader=YamlReader(),
+            data_transformer=MarshmallowLoader(LightingPresetSchema()),
+        ),
+        fs_name="lighting-presets",
     )
     variable_definitions = File(
         reader=YamlReader(),

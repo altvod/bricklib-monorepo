@@ -34,16 +34,16 @@ from bricklib.rendering.backends.trimesh_pyrender.matrix import (
 )
 from bricklib.rendering.backends.trimesh_pyrender.model_cache import TrimeshModelCache
 from bricklib.rendering.camera import (
-    CameraFit,
     DirectionalCamera,
-    FitVisibleObjects,
     PositionalCamera,
 )
 from bricklib.rendering.errors import (
     InvalidRenderOutputError,
     RenderBackendError,
+    UnsupportedRenderFramingError,
     UnsupportedRenderGeometryError,
 )
+from bricklib.rendering.framing import CameraFraming, FitCameraFraming
 from bricklib.rendering.lighting import AmbientLight, DirectionalLight, PointLight
 from bricklib.rendering.material import Color, RenderMaterialLibrary
 from bricklib.rendering.output import ResolvedRenderOutput
@@ -372,9 +372,10 @@ def _create_directional_camera(
     resolved_output: ResolvedRenderOutput,
     dependencies: TrimeshPyrenderDependencies,
 ) -> tuple[Any, Matrix4]:
-    fit = camera.fit or CameraFit(FitVisibleObjects())
-    fit_object_ids = {
-        render_object.id for render_object in request.scene.get_fit_objects(fit.target)
+    framing = _expect_fit_camera_framing(request.preset.framing)
+    framing_object_ids = {
+        render_object.id
+        for render_object in request.scene.get_framing_objects(framing.target)
     }
     bounds_by_id = {
         loaded_object.render_object.id: loaded_object.bounds
@@ -384,7 +385,7 @@ def _create_directional_camera(
         [
             bounds
             for object_id, bounds in bounds_by_id.items()
-            if object_id in fit_object_ids
+            if object_id in framing_object_ids
         ]
     )
     forward = normalize(direction_to_tuple(camera.direction))
@@ -398,7 +399,7 @@ def _create_directional_camera(
         right,
         true_up,
         forward,
-        fit.margin_ratio,
+        framing.margin_ratio,
         resolved_output,
     )
     distance = max(depth * 2, half_width * 2, half_height * 2, 100.0)
@@ -410,6 +411,20 @@ def _create_directional_camera(
         zfar=max(distance + depth * 2 + 100.0, 1000.0),
     )
     return pyrender_camera, make_look_at_pose(eye, camera_center, up)
+
+
+def _expect_fit_camera_framing(framing: CameraFraming | None) -> FitCameraFraming:
+    if isinstance(framing, FitCameraFraming):
+        return framing
+
+    if framing is None:
+        raise UnsupportedRenderFramingError(
+            "DirectionalCamera requires FitCameraFraming"
+        )
+
+    raise UnsupportedRenderFramingError(
+        f"Unsupported camera framing {type(framing).__name__}"
+    )
 
 
 def _fit_camera(

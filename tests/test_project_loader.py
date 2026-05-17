@@ -15,6 +15,7 @@ from bricklib.registry.connection import (
 )
 from bricklib.registry.material import MaterialId
 from bricklib.registry.materialization import SingleMaterial
+from bricklib.registry.rendering import CameraPresetId, LightingPresetId
 
 
 class ProjectLoaderTest(unittest.TestCase):
@@ -42,6 +43,8 @@ class ProjectLoaderTest(unittest.TestCase):
         )
         self.assertEqual(registry.variable_definitions[0].value, Formula("9.6 mm"))
         self.assertEqual(registry.brick_geometries[0].offset, NullTransformation())
+        self.assertEqual(registry.camera_presets[0].id, CameraPresetId("isometric"))
+        self.assertEqual(registry.lighting_presets[0].id, LightingPresetId("studio"))
 
     def _write_project_fixture(self, project_path: Path) -> None:
         for directory in (
@@ -50,6 +53,8 @@ class ProjectLoaderTest(unittest.TestCase):
             "brick-geometries",
             "materials",
             "materialized-bricks",
+            "camera-presets",
+            "lighting-presets",
         ):
             (project_path / directory).mkdir()
 
@@ -121,6 +126,47 @@ class ProjectLoaderTest(unittest.TestCase):
               type: single
               material_id:
                 value: red-pla
+            """,
+        )
+        self._write(
+            project_path / "camera-presets" / "isometric.yaml",
+            """
+            id:
+              value: isometric
+            camera:
+              type: directional
+              direction:
+                dx: "1"
+                dy: "-1"
+                dz: "0.8"
+              up:
+                dx: "0"
+                dy: "0"
+                dz: "1"
+            """,
+        )
+        self._write(
+            project_path / "lighting-presets" / "studio.yaml",
+            """
+            id:
+              value: studio
+            lights:
+              - type: ambient
+                color:
+                  red: 1
+                  green: 1
+                  blue: 1
+                intensity: 0.4
+              - type: directional
+                color:
+                  red: 1
+                  green: 1
+                  blue: 1
+                intensity: 1.5
+                direction:
+                  dx: "-1"
+                  dy: "-1"
+                  dz: "-2"
             """,
         )
         self._write(

@@ -1,12 +1,15 @@
 from bricklib.rendering.camera import (
     Camera,
-    CameraFit,
     DirectionalCamera,
-    FitObjects,
-    FitTarget,
-    FitVisibleObjects,
-    FitWholeScene,
     PositionalCamera,
+)
+from bricklib.rendering.framing import (
+    CameraFraming,
+    FitCameraFraming,
+    FrameObjects,
+    FrameVisibleObjects,
+    FrameWholeScene,
+    FramingTarget,
 )
 from bricklib.rendering.lighting import (
     AmbientLight,
@@ -44,14 +47,15 @@ from bricklib.rendering.scene import (
 __all__ = [
     "AmbientLight",
     "Camera",
-    "CameraFit",
+    "CameraFraming",
     "Color",
     "DirectionalCamera",
     "DirectionalLight",
-    "FitObjects",
-    "FitTarget",
-    "FitVisibleObjects",
-    "FitWholeScene",
+    "FitCameraFraming",
+    "FrameObjects",
+    "FrameVisibleObjects",
+    "FrameWholeScene",
+    "FramingTarget",
     "ImageSize",
     "Light",
     "OutputResolution",

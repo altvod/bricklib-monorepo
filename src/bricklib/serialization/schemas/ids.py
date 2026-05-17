@@ -5,6 +5,7 @@ from bricklib.registry.connection import ConnectionPortId, ConnectionPrimitiveId
 from bricklib.registry.material import MaterialId
 from bricklib.registry.materialized_brick import MaterializedBrickId
 from bricklib.registry.registry_item import RegistryItemId
+from bricklib.registry.rendering import CameraPresetId, LightingPresetId
 from bricklib.registry.variable_definition import VariableDefinitionId
 from bricklib.serialization.schemas.base import DataclassSchema
 
@@ -57,6 +58,22 @@ class MaterializedBrickIdSchema(RegistryItemIdSchema):
     """
 
     dataclass_type = MaterializedBrickId
+
+
+class CameraPresetIdSchema(RegistryItemIdSchema):
+    """
+    Marshmallow schema for camera preset IDs.
+    """
+
+    dataclass_type = CameraPresetId
+
+
+class LightingPresetIdSchema(RegistryItemIdSchema):
+    """
+    Marshmallow schema for lighting preset IDs.
+    """
+
+    dataclass_type = LightingPresetId
 
 
 class VariableDefinitionIdSchema(RegistryItemIdSchema):

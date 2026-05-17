@@ -85,6 +85,8 @@ where = ["src"]
   "example/materialized-bricks/brick-01-block.yaml",
   "example/materialized-bricks/brick-02-connector.yaml",
 ]
+"example/camera-presets" = ["example/camera-presets/default-isometric.yaml"]
+"example/lighting-presets" = ["example/lighting-presets/default-studio.yaml"]
 
 [tool.ruff]
 line-length = 88

@@ -5,14 +5,15 @@ import dataclasses
 from bricklib.assembly.brick import ModelReference
 from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.registry.materialization import Materialization
-from bricklib.rendering.camera import (
-    Camera,
-    FitObjects,
-    FitTarget,
-    FitVisibleObjects,
-    FitWholeScene,
-)
+from bricklib.rendering.camera import Camera
 from bricklib.rendering.errors import UnknownRenderObjectError
+from bricklib.rendering.framing import (
+    CameraFraming,
+    FrameObjects,
+    FrameVisibleObjects,
+    FrameWholeScene,
+    FramingTarget,
+)
 from bricklib.rendering.lighting import Light
 from bricklib.rendering.material import Color
 from bricklib.rendering.output import RenderOutput
@@ -52,21 +53,21 @@ class RenderScene:
     objects: tuple[RenderObject, ...]
     background: Color
 
-    def get_fit_objects(self, target: FitTarget) -> tuple[RenderObject, ...]:
+    def get_framing_objects(self, target: FramingTarget) -> tuple[RenderObject, ...]:
         """
-        Return the objects that should be used for camera fitting.
+        Return the objects that should be used for camera framing.
         """
-        if isinstance(target, FitWholeScene):
+        if isinstance(target, FrameWholeScene):
             return self.objects
 
-        if isinstance(target, FitVisibleObjects):
+        if isinstance(target, FrameVisibleObjects):
             return tuple(
                 render_object
                 for render_object in self.objects
                 if render_object.style.visible
             )
 
-        if isinstance(target, FitObjects):
+        if isinstance(target, FrameObjects):
             objects_by_id = {
                 render_object.id: render_object for render_object in self.objects
             }
@@ -83,7 +84,7 @@ class RenderScene:
             return tuple(objects_by_id[object_id] for object_id in target.object_ids)
 
         raise UnknownRenderObjectError(
-            f"Unsupported fit target {type(target).__name__}"
+            f"Unsupported framing target {type(target).__name__}"
         )
 
 
@@ -96,6 +97,7 @@ class RenderPreset:
     name: str
     output: RenderOutput
     camera: Camera
+    framing: CameraFraming | None
     lights: tuple[Light, ...]
 
 

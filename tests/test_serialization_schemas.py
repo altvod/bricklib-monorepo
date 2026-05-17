@@ -44,15 +44,26 @@ from bricklib.registry.materialized_brick import (
     MaterializedBrick,
     MaterializedBrickId,
 )
+from bricklib.registry.rendering import (
+    CameraPreset,
+    CameraPresetId,
+    LightingPreset,
+    LightingPresetId,
+)
 from bricklib.registry.variable_definition import (
     VariableDefinition,
     VariableDefinitionId,
 )
+from bricklib.rendering.camera import DirectionalCamera, PositionalCamera
+from bricklib.rendering.lighting import AmbientLight, DirectionalLight, PointLight
+from bricklib.rendering.material import Color
 from bricklib.serialization.schemas import (
     BrickGeometrySchema,
+    CameraPresetSchema,
     ConnectionPortSchema,
     ConnectionPrimitiveSchema,
     FormulaField,
+    LightingPresetSchema,
     MaterializedBrickSchema,
     MaterialSchema,
     VariableDefinitionSchema,
@@ -197,6 +208,60 @@ class SerializationSchemaTest(unittest.TestCase):
 
         self.assertEqual(dumped["value"], "2 * 3 mm")
         self.assertEqual(schema.load(dumped), variable_definition)
+
+    def test_camera_preset_schema_round_trip(self) -> None:
+        directional = CameraPreset(
+            id=CameraPresetId("isometric"),
+            camera=DirectionalCamera(
+                direction=Vector(Formula("1"), Formula("-1"), Formula("0.8")),
+                up=Vector(Formula("0"), Formula("0"), Formula("1")),
+            ),
+        )
+        positional = CameraPreset(
+            id=CameraPresetId("close-up"),
+            camera=PositionalCamera(
+                position=Point(Formula("40 mm"), Formula("-40 mm"), Formula("30 mm")),
+                target=Point(Formula("0 mm"), Formula("0 mm"), Formula("0 mm")),
+                up=Vector(Formula("0"), Formula("0"), Formula("1")),
+                field_of_view=Formula("45 deg"),
+            ),
+        )
+        schema = CameraPresetSchema()
+
+        dumped_directional = schema.dump(directional)
+        dumped_positional = schema.dump(positional)
+
+        self.assertEqual(dumped_directional["camera"]["type"], "directional")
+        self.assertEqual(dumped_positional["camera"]["type"], "positional")
+        self.assertEqual(schema.load(dumped_directional), directional)
+        self.assertEqual(schema.load(dumped_positional), positional)
+
+    def test_lighting_preset_schema_round_trip(self) -> None:
+        lighting_preset = LightingPreset(
+            id=LightingPresetId("studio"),
+            lights=[
+                AmbientLight(Color(1.0, 1.0, 1.0), intensity=0.4),
+                DirectionalLight(
+                    Color(1.0, 0.95, 0.9),
+                    intensity=1.5,
+                    direction=Vector(Formula("-1"), Formula("-1"), Formula("-2")),
+                ),
+                PointLight(
+                    Color(0.8, 0.9, 1.0, alpha=0.75),
+                    intensity=0.8,
+                    position=Point(Formula("20 mm"), Formula("0 mm"), Formula("40 mm")),
+                ),
+            ],
+        )
+        schema = LightingPresetSchema()
+
+        dumped = schema.dump(lighting_preset)
+
+        self.assertEqual(
+            [light["type"] for light in dumped["lights"]],
+            ["ambient", "directional", "point"],
+        )
+        self.assertEqual(schema.load(dumped), lighting_preset)
 
     def test_formula_field_rejects_non_formula_expression(self) -> None:
         with self.assertRaises(ValidationError):

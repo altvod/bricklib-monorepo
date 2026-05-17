@@ -50,3 +50,9 @@ class UnsupportedRenderMaterialError(RenderingError):
     """
     Raised when a renderer cannot interpret a material or materialization.
     """
+
+
+class UnsupportedRenderFramingError(RenderingError):
+    """
+    Raised when a renderer cannot apply the requested camera framing.
+    """

@@ -86,6 +86,8 @@ class ProjectRegistryBrickInstantiatorTest(unittest.TestCase):
                     materialization=self.materialization,
                 )
             ],
+            camera_presets=[],
+            lighting_presets=[],
             variable_definitions=[],
         )
 
@@ -165,6 +167,8 @@ class ProjectRegistryBrickInstantiatorTest(unittest.TestCase):
                     materialization=self.materialization,
                 )
             ],
+            camera_presets=[],
+            lighting_presets=[],
             variable_definitions=[],
         )
         instantiator = ProjectRegistryBrickInstantiator(registry)

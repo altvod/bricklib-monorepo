@@ -81,3 +81,11 @@ class ExampleProjectTest(unittest.TestCase):
             ],
             ["brick-01-block", "brick-02-connector"],
         )
+        self.assertEqual(
+            [camera_preset.id.value for camera_preset in registry.camera_presets],
+            ["default-isometric"],
+        )
+        self.assertEqual(
+            [lighting_preset.id.value for lighting_preset in registry.lighting_presets],
+            ["default-studio"],
+        )

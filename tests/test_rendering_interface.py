@@ -10,12 +10,12 @@ from bricklib.registry.material import MaterialId
 from bricklib.registry.materialization import SingleMaterial
 from bricklib.rendering import (
     AmbientLight,
-    CameraFit,
     Color,
     DirectionalCamera,
-    FitObjects,
-    FitVisibleObjects,
-    FitWholeScene,
+    FitCameraFraming,
+    FrameObjects,
+    FrameVisibleObjects,
+    FrameWholeScene,
     ImageSize,
     OutputResolution,
     PhysicalPadding,
@@ -114,14 +114,14 @@ class RenderingInterfaceTest(unittest.TestCase):
                 resolution=OutputResolution(100),
             ).resolve()
 
-    def test_camera_fit_uses_margin_ratio(self) -> None:
-        fit = CameraFit(FitWholeScene(), margin_ratio=0.25)
+    def test_camera_framing_uses_margin_ratio(self) -> None:
+        framing = FitCameraFraming(FrameWholeScene(), margin_ratio=0.25)
 
-        self.assertEqual(fit.margin_ratio, 0.25)
+        self.assertEqual(framing.margin_ratio, 0.25)
         with self.assertRaises(ValueError):
-            CameraFit(FitWholeScene(), margin_ratio=-0.1)
+            FitCameraFraming(FrameWholeScene(), margin_ratio=-0.1)
 
-    def test_render_scene_selects_fit_objects(self) -> None:
+    def test_render_scene_selects_framing_objects(self) -> None:
         first = self._render_object("first")
         hidden = self._render_object("hidden", style=RenderStyle(visible=False))
         second = self._render_object("second")
@@ -131,17 +131,20 @@ class RenderingInterfaceTest(unittest.TestCase):
         )
 
         self.assertEqual(
-            scene.get_fit_objects(FitWholeScene()),
+            scene.get_framing_objects(FrameWholeScene()),
             (first, hidden, second),
         )
-        self.assertEqual(scene.get_fit_objects(FitVisibleObjects()), (first, second))
         self.assertEqual(
-            scene.get_fit_objects(FitObjects(("second", "first"))),
+            scene.get_framing_objects(FrameVisibleObjects()),
+            (first, second),
+        )
+        self.assertEqual(
+            scene.get_framing_objects(FrameObjects(("second", "first"))),
             (second, first),
         )
 
         with self.assertRaises(UnknownRenderObjectError):
-            scene.get_fit_objects(FitObjects(("missing",)))
+            scene.get_framing_objects(FrameObjects(("missing",)))
 
     def _render_request(self, output) -> RenderRequest:
         return RenderRequest(
@@ -159,8 +162,8 @@ class RenderingInterfaceTest(unittest.TestCase):
                         self._none("1"),
                     ),
                     up=Vector(self._none("0"), self._none("0"), self._none("1")),
-                    fit=CameraFit(FitWholeScene()),
                 ),
+                framing=FitCameraFraming(FrameWholeScene()),
                 lights=(AmbientLight(Color(1.0, 1.0, 1.0), intensity=0.5),),
             ),
         )
