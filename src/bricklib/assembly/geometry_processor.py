@@ -1,5 +1,9 @@
 from __future__ import annotations
 
+import dataclasses
+import decimal
+import math
+
 from bricklib.assembly.brick import BrickInstance, BrickInstanceId
 from bricklib.assembly.connection_rotation import (
     ConnectionRotation,
@@ -31,21 +35,27 @@ from bricklib.assembly.state import (
     AssemblyPartId,
     AssemblyState,
     BrickConnectionReference,
+    ConnectionInstance,
     PlacedBrick,
 )
 from bricklib.expression.primitives.base import Unit
+from bricklib.expression.primitives.number import Number
+from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.geometry import Geometry
+from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.transformation import (
     BasicTransformation,
     ComplexTransformation,
     NullTransformation,
+    Rotation,
     Transformation,
+    Translation,
 )
+from bricklib.geometry.primitives.vector import Vector
 from bricklib.registry.brick_geometry import BrickConnectionName, BrickGeometry
 from bricklib.registry.connection import (
     ConnectionPort,
     ConnectionPrimitive,
-    ConnectionPrimitiveId,
     ContinuousRotationSymmetry,
     DiscreteRotationSymmetry,
     RotationSymmetry,
@@ -169,8 +179,12 @@ class AssemblyGeometryProcessor:
         reference_instance = self._get_registered_instance(
             placement.reference.brick_instance_id
         )
-        self._get_placed_transform(placement.reference.brick_instance_id)
-        self._get_brick_assembly_part(placement.reference.brick_instance_id)
+        reference_transform = self._get_placed_transform(
+            placement.reference.brick_instance_id
+        )
+        reference_assembly_part_id = self._get_brick_assembly_part(
+            placement.reference.brick_instance_id
+        )
 
         moving_reference = BrickConnectionReference(
             brick_instance_id,
@@ -187,7 +201,7 @@ class AssemblyGeometryProcessor:
             reference_instance,
             placement.reference.connection_name,
         )
-        primitive = _get_compatible_primitive(
+        compatible = _get_compatible_primitive(
             moving_instance,
             moving_connection,
             reference_instance,
@@ -195,11 +209,27 @@ class AssemblyGeometryProcessor:
         )
         _validate_connection_rotation(
             placement.rotation,
-            primitive.rotation_symmetry,
+            compatible.primitive.rotation_symmetry,
         )
-
-        raise UnsupportedPlacementError(
-            "Connected placement transform solving is not implemented yet"
+        self._place(
+            brick_instance_id,
+            reference_assembly_part_id,
+            _solve_connected_transform(
+                reference_transform=reference_transform,
+                reference_connection=reference_connection,
+                reference_primitive_placement=compatible.reference_placement,
+                moving_connection=moving_connection,
+                moving_primitive_placement=compatible.moving_placement,
+                rotation=placement.rotation,
+                rotation_symmetry=compatible.primitive.rotation_symmetry,
+            ),
+        )
+        self.state.connections.append(
+            ConnectionInstance(
+                first=moving_reference,
+                second=placement.reference,
+                rotation=placement.rotation,
+            )
         )
 
     def _place(
@@ -284,7 +314,15 @@ def _compose_transformations(
     first: Transformation,
     second: Transformation,
 ) -> Transformation:
-    steps = [*_flatten_transformation(first), *_flatten_transformation(second)]
+    return _compose_many_transformations(first, second)
+
+
+def _compose_many_transformations(*transformations: Transformation) -> Transformation:
+    steps = [
+        step
+        for transformation in transformations
+        for step in _flatten_transformation(transformation)
+    ]
 
     if not steps:
         return NullTransformation()
@@ -313,6 +351,34 @@ def _flatten_transformation(
 
     raise UnsupportedPlacementError(
         f"Unsupported transformation type {type(transformation).__name__}"
+    )
+
+
+def _invert_transformation(transformation: Transformation) -> Transformation:
+    inverted_steps = [
+        _invert_basic_transformation(step)
+        for step in reversed(_flatten_transformation(transformation))
+    ]
+    return _compose_many_transformations(*inverted_steps)
+
+
+def _invert_basic_transformation(
+    transformation: BasicTransformation,
+) -> BasicTransformation:
+    if isinstance(transformation, NullTransformation):
+        return NullTransformation()
+
+    if isinstance(transformation, Translation):
+        return Translation(_negate_vector(transformation.vector))
+
+    if isinstance(transformation, Rotation):
+        return dataclasses.replace(
+            transformation,
+            angle=_negate_number(_expect_number(transformation.angle)),
+        )
+
+    raise UnsupportedPlacementError(
+        f"Unsupported basic transformation type {type(transformation).__name__}"
     )
 
 
@@ -351,31 +417,44 @@ def _get_connection_port(
         ) from None
 
 
+@dataclasses.dataclass(frozen=True)
+class _CompatiblePrimitive:
+    """
+    Resolved compatible primitive and placements for a connected placement.
+    """
+
+    primitive: ConnectionPrimitive
+    moving_placement: ConnectionPort.ConnectionPrimitivePlacement
+    reference_placement: ConnectionPort.ConnectionPrimitivePlacement
+
+
 def _get_compatible_primitive(
     moving_instance: BrickInstance,
     moving_connection: BrickGeometry.OffsetConnection,
     reference_instance: BrickInstance,
     reference_connection: BrickGeometry.OffsetConnection,
-) -> ConnectionPrimitive:
+) -> _CompatiblePrimitive:
     moving_port = _get_connection_port(moving_instance, moving_connection)
     reference_port = _get_connection_port(reference_instance, reference_connection)
 
-    primitive_id = _find_compatible_primitive_id(
+    placement_pair = _find_compatible_primitive_placements(
         moving_port.provided_primitives,
         reference_port.accepted_primitives,
     )
-    if primitive_id is None:
-        primitive_id = _find_compatible_primitive_id(
+    if placement_pair is None:
+        placement_pair = _find_compatible_primitive_placements(
             moving_port.accepted_primitives,
             reference_port.provided_primitives,
         )
 
-    if primitive_id is None:
+    if placement_pair is None:
         raise IncompatibleConnectionError(
             "No compatible provided/accepted primitive pair found for "
             f"{moving_connection.name.name!r} and {reference_connection.name.name!r}"
         )
 
+    moving_placement, reference_placement = placement_pair
+    primitive_id = moving_placement.primitive_id
     primitive = moving_instance.spec.connection_primitives.get(
         primitive_id
     ) or reference_instance.spec.connection_primitives.get(primitive_id)
@@ -384,13 +463,23 @@ def _get_compatible_primitive(
             f"Connection primitive {primitive_id.value!r} is not resolved"
         )
 
-    return primitive
+    return _CompatiblePrimitive(
+        primitive=primitive,
+        moving_placement=moving_placement,
+        reference_placement=reference_placement,
+    )
 
 
-def _find_compatible_primitive_id(
+def _find_compatible_primitive_placements(
     provided,
     accepted,
-) -> ConnectionPrimitiveId | None:
+) -> (
+    tuple[
+        ConnectionPort.ConnectionPrimitivePlacement,
+        ConnectionPort.ConnectionPrimitivePlacement,
+    ]
+    | None
+):
     accepted_ids = {placement.primitive_id for placement in accepted}
     for placement in provided:
         _ensure_evaluated_geometry(placement.axis)
@@ -410,9 +499,8 @@ def _find_compatible_primitive_id(
                             f"{accepted_placement.primitive_id.value!r} has "
                             "unevaluated rotation offset"
                         )
-                    break
 
-            return placement.primitive_id
+                    return placement, accepted_placement
 
     return None
 
@@ -452,3 +540,231 @@ def _validate_connection_rotation(
     raise InvalidConnectionRotationError(
         f"Unsupported rotation symmetry {type(symmetry).__name__}"
     )
+
+
+def _solve_connected_transform(
+    reference_transform: Transformation,
+    reference_connection: BrickGeometry.OffsetConnection,
+    reference_primitive_placement: ConnectionPort.ConnectionPrimitivePlacement,
+    moving_connection: BrickGeometry.OffsetConnection,
+    moving_primitive_placement: ConnectionPort.ConnectionPrimitivePlacement,
+    rotation: ConnectionRotation | None,
+    rotation_symmetry: RotationSymmetry,
+) -> Transformation:
+    return _compose_many_transformations(
+        reference_transform,
+        reference_connection.offset,
+        _primitive_placement_transform(reference_primitive_placement),
+        _connection_rotation_transform(rotation, rotation_symmetry),
+        _connection_side_flip_transform(),
+        _invert_transformation(
+            _primitive_placement_transform(moving_primitive_placement)
+        ),
+        _invert_transformation(moving_connection.offset),
+    )
+
+
+def _primitive_placement_transform(
+    placement: ConnectionPort.ConnectionPrimitivePlacement,
+) -> Transformation:
+    return _compose_many_transformations(
+        _rotation_between_vectors(_z_axis_vector(), placement.axis.vector),
+        _rotation_around_axis(placement.axis.vector, placement.rotation_offset),
+        _translation_from_point(placement.axis.origin),
+    )
+
+
+def _connection_rotation_transform(
+    rotation: ConnectionRotation | None,
+    symmetry: RotationSymmetry,
+) -> Transformation:
+    if rotation is None:
+        return NullTransformation()
+
+    if isinstance(rotation, ContinuousConnectionRotation):
+        return _rotation_around_axis(_z_axis_vector(), rotation.angle)
+
+    if isinstance(rotation, DiscreteConnectionRotation) and isinstance(
+        symmetry, DiscreteRotationSymmetry
+    ):
+        return _rotation_around_axis(
+            _z_axis_vector(),
+            Number(
+                decimal.Decimal(rotation.index)
+                * decimal.Decimal("360")
+                / decimal.Decimal(symmetry.rotation_count),
+                Unit.DEGREES,
+            ),
+        )
+
+    raise InvalidConnectionRotationError(
+        f"Unsupported connection rotation {type(rotation).__name__}"
+    )
+
+
+def _connection_side_flip_transform() -> Transformation:
+    return _rotation_around_axis(
+        _x_axis_vector(),
+        Number(decimal.Decimal("180"), Unit.DEGREES),
+    )
+
+
+def _rotation_between_vectors(source: Vector, target: Vector) -> Transformation:
+    source_tuple = _normalize(_vector_to_tuple(source))
+    target_tuple = _normalize(_vector_to_tuple(target))
+    dot = _clamp(_dot(source_tuple, target_tuple), -1.0, 1.0)
+
+    if math.isclose(dot, 1.0, abs_tol=1e-12):
+        return NullTransformation()
+
+    if math.isclose(dot, -1.0, abs_tol=1e-12):
+        axis = _perpendicular_axis(source_tuple)
+        return _rotation_around_axis(
+            _tuple_to_vector(axis),
+            Number(decimal.Decimal("180"), Unit.DEGREES),
+        )
+
+    axis = _cross(source_tuple, target_tuple)
+    angle = math.degrees(math.acos(dot))
+    return _rotation_around_axis(
+        _tuple_to_vector(axis),
+        Number(decimal.Decimal(str(angle)), Unit.DEGREES),
+    )
+
+
+def _rotation_around_axis(axis_vector: Vector, angle: Number) -> Transformation:
+    if _is_zero_angle(angle):
+        return NullTransformation()
+
+    return Rotation(
+        Axis(_zero_point(), axis_vector),
+        angle,
+    )
+
+
+def _translation_from_point(point: Point) -> Transformation:
+    if (
+        _is_zero_number(point.x)
+        and _is_zero_number(point.y)
+        and _is_zero_number(point.z)
+    ):
+        return NullTransformation()
+
+    return Translation(
+        Vector(
+            _expect_number(point.x),
+            _expect_number(point.y),
+            _expect_number(point.z),
+        )
+    )
+
+
+def _negate_vector(vector: Vector) -> Vector:
+    return Vector(
+        _negate_number(_expect_number(vector.dx)),
+        _negate_number(_expect_number(vector.dy)),
+        _negate_number(_expect_number(vector.dz)),
+    )
+
+
+def _negate_number(number: Number) -> Number:
+    return Number(-number.value, number.unit)
+
+
+def _expect_number(value) -> Number:
+    if not isinstance(value, Number):
+        raise UnevaluatedGeometryError(f"Expected evaluated number, got {value!r}")
+
+    return value
+
+
+def _is_zero_angle(angle: Number) -> bool:
+    return angle.value == 0
+
+
+def _is_zero_number(value) -> bool:
+    return _expect_number(value).value == 0
+
+
+def _zero_point() -> Point:
+    return Point(_number("0"), _number("0"), _number("0"))
+
+
+def _x_axis_vector() -> Vector:
+    return Vector(_number("1"), _number("0"), _number("0"))
+
+
+def _z_axis_vector() -> Vector:
+    return Vector(_number("0"), _number("0"), _number("1"))
+
+
+def _number(value: str) -> Number:
+    return Number(decimal.Decimal(value), Unit.NONE)
+
+
+def _tuple_to_vector(values: tuple[float, float, float]) -> Vector:
+    return Vector(
+        _number_from_float(values[0]),
+        _number_from_float(values[1]),
+        _number_from_float(values[2]),
+    )
+
+
+def _number_from_float(value: float) -> Number:
+    return Number(decimal.Decimal(str(value)), Unit.NONE)
+
+
+def _vector_to_tuple(vector: Vector) -> tuple[float, float, float]:
+    return (
+        _number_to_float(_expect_number(vector.dx)),
+        _number_to_float(_expect_number(vector.dy)),
+        _number_to_float(_expect_number(vector.dz)),
+    )
+
+
+def _number_to_float(number: Number) -> float:
+    if number.unit == Unit.METERS:
+        return float(number.value * decimal.Decimal("1000"))
+
+    return float(number.value)
+
+
+def _normalize(values: tuple[float, float, float]) -> tuple[float, float, float]:
+    length = math.sqrt(_dot(values, values))
+    if math.isclose(length, 0.0, abs_tol=1e-12):
+        raise UnevaluatedGeometryError("Cannot use zero-length vector as an axis")
+
+    return (values[0] / length, values[1] / length, values[2] / length)
+
+
+def _perpendicular_axis(
+    values: tuple[float, float, float],
+) -> tuple[float, float, float]:
+    if abs(values[0]) < 0.9:
+        candidate = (1.0, 0.0, 0.0)
+    else:
+        candidate = (0.0, 1.0, 0.0)
+
+    return _normalize(_cross(values, candidate))
+
+
+def _dot(
+    left: tuple[float, float, float],
+    right: tuple[float, float, float],
+) -> float:
+    return left[0] * right[0] + left[1] * right[1] + left[2] * right[2]
+
+
+def _cross(
+    left: tuple[float, float, float],
+    right: tuple[float, float, float],
+) -> tuple[float, float, float]:
+    return (
+        left[1] * right[2] - left[2] * right[1],
+        left[2] * right[0] - left[0] * right[2],
+        left[0] * right[1] - left[1] * right[0],
+    )
+
+
+def _clamp(value: float, minimum: float, maximum: float) -> float:
+    return max(minimum, min(maximum, value))

@@ -25,7 +25,6 @@ from bricklib.assembly import (
     UnknownAssemblyPartError,
     UnknownBrickInstanceError,
     UnplacedBrickError,
-    UnsupportedPlacementError,
 )
 from bricklib.expression.primitives.base import Unit
 from bricklib.expression.primitives.formula import Formula
@@ -275,7 +274,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
                 RelativePlacement(self.first_instance.id, NullTransformation()),
             )
 
-    def test_place_brick_connected_validates_and_reaches_transform_solver(self) -> None:
+    def test_place_brick_connected_places_brick_and_records_connection(self) -> None:
         processor = self._processor_with_registered_instances(
             self.reference_socket_instance,
             self.moving_plug_instance,
@@ -284,19 +283,128 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             self.reference_socket_instance.id,
             AbsolutePlacement(self.part_id, NullTransformation()),
         )
+        placement = ConnectedPlacement(
+            moving_connection_name=BrickConnectionName("plug"),
+            reference=BrickConnectionReference(
+                self.reference_socket_instance.id,
+                BrickConnectionName("socket"),
+            ),
+            rotation=DiscreteConnectionRotation(0),
+        )
 
-        with self.assertRaises(UnsupportedPlacementError):
-            processor.place_brick(
-                self.moving_plug_instance.id,
-                ConnectedPlacement(
-                    moving_connection_name=BrickConnectionName("plug"),
-                    reference=BrickConnectionReference(
-                        self.reference_socket_instance.id,
-                        BrickConnectionName("socket"),
+        processor.place_brick(self.moving_plug_instance.id, placement)
+
+        self.assertEqual(
+            processor.state.brick_instance_transforms[self.moving_plug_instance.id],
+            self._rotation(self._degrees("180"), self._x_axis_vector()),
+        )
+        self.assertEqual(
+            processor.state.brick_instance_assembly_parts[self.moving_plug_instance.id],
+            self.part_id,
+        )
+        self.assertEqual(
+            processor.state.connections,
+            [
+                ConnectionInstance(
+                    first=BrickConnectionReference(
+                        self.moving_plug_instance.id,
+                        BrickConnectionName("plug"),
                     ),
-                    rotation=DiscreteConnectionRotation(0),
+                    second=placement.reference,
+                    rotation=placement.rotation,
+                )
+            ],
+        )
+
+    def test_place_brick_connected_applies_reference_and_discrete_rotation(
+        self,
+    ) -> None:
+        processor = self._processor_with_registered_instances(
+            self.reference_socket_instance,
+            self.moving_plug_instance,
+        )
+        reference_transform = self._translation(self.zero, self.zero, self._mm("10"))
+        processor.place_brick(
+            self.reference_socket_instance.id,
+            AbsolutePlacement(self.part_id, reference_transform),
+        )
+
+        processor.place_brick(
+            self.moving_plug_instance.id,
+            ConnectedPlacement(
+                moving_connection_name=BrickConnectionName("plug"),
+                reference=BrickConnectionReference(
+                    self.reference_socket_instance.id,
+                    BrickConnectionName("socket"),
                 ),
-            )
+                rotation=DiscreteConnectionRotation(1),
+            ),
+        )
+
+        self.assertEqual(
+            processor.state.brick_instance_transforms[self.moving_plug_instance.id],
+            ComplexTransformation(
+                [
+                    reference_transform,
+                    self._rotation(self._degrees("90")),
+                    self._rotation(self._degrees("180"), self._x_axis_vector()),
+                ]
+            ),
+        )
+
+    def test_place_brick_connected_uses_connection_offsets(self) -> None:
+        reference_connection = BrickGeometry.OffsetConnection(
+            name=BrickConnectionName("socket"),
+            offset=self._translation(self.zero, self.zero, self._mm("10")),
+            connection_port_id=self.socket_port_id,
+        )
+        moving_connection = BrickGeometry.OffsetConnection(
+            name=BrickConnectionName("plug"),
+            offset=self._rotation(self._degrees("180"), self._x_axis_vector()),
+            connection_port_id=self.plug_port_id,
+        )
+        reference_instance = self._make_instance(
+            "reference-offset",
+            connections=(reference_connection,),
+            ports={self.socket_port_id: self.socket_port},
+            primitives={self.primitive_id: self.primitive},
+        )
+        moving_instance = self._make_instance(
+            "moving-offset",
+            connections=(moving_connection,),
+            ports={self.plug_port_id: self.plug_port},
+            primitives={self.primitive_id: self.primitive},
+        )
+        processor = self._processor_with_registered_instances(
+            reference_instance,
+            moving_instance,
+        )
+        processor.place_brick(
+            reference_instance.id,
+            AbsolutePlacement(self.part_id, NullTransformation()),
+        )
+
+        processor.place_brick(
+            moving_instance.id,
+            ConnectedPlacement(
+                moving_connection_name=BrickConnectionName("plug"),
+                reference=BrickConnectionReference(
+                    reference_instance.id,
+                    BrickConnectionName("socket"),
+                ),
+            ),
+        )
+
+        self.assertEqual(
+            processor.state.brick_instance_transforms[moving_instance.id],
+            ComplexTransformation(
+                [
+                    reference_connection.offset,
+                    self._rotation(self._degrees("180"), self._x_axis_vector()),
+                    self._rotation(self._degrees("-180"), self._x_axis_vector()),
+                ]
+            ),
+        )
 
     def test_place_brick_connected_rejects_invalid_rotation_spec(self) -> None:
         processor = self._processor_with_registered_instances(
@@ -425,14 +533,22 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
     def _translation(self, dx: Number, dy: Number, dz: Number) -> Translation:
         return Translation(Vector(dx, dy, dz))
 
-    def _rotation(self, angle: Number) -> Rotation:
+    def _rotation(self, angle: Number, vector: Vector | None = None) -> Rotation:
         return Rotation(
             Axis(
                 Point(self.zero, self.zero, self.zero),
-                Vector(self.zero, self.zero, Number(decimal.Decimal("1"), Unit.NONE)),
+                vector
+                or Vector(
+                    self.zero,
+                    self.zero,
+                    Number(decimal.Decimal("1"), Unit.NONE),
+                ),
             ),
             angle,
         )
+
+    def _x_axis_vector(self) -> Vector:
+        return Vector(Number(decimal.Decimal("1"), Unit.NONE), self.zero, self.zero)
 
     def _mm(self, value: str) -> Number:
         return Number(decimal.Decimal(value), Unit.MILLIMETERS)
