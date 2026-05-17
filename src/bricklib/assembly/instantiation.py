@@ -48,6 +48,10 @@ class ProjectRegistryBrickInstantiator:
     def __init__(self, registry: ProjectRegistry) -> None:
         self._materialized_bricks = self._map_items_by_id(registry.materialized_bricks)
         self._brick_geometries = self._map_items_by_id(registry.brick_geometries)
+        self._connection_ports = self._map_items_by_id(registry.connection_ports)
+        self._connection_primitives = self._map_items_by_id(
+            registry.connection_primitives
+        )
         self._instances: dict[BrickInstanceId, BrickInstance] = {}
         self._instance_sources: dict[BrickInstanceId, MaterializedBrickId] = {}
         self._instances_by_source: dict[MaterializedBrickId, set[BrickInstanceId]] = {}
@@ -71,6 +75,8 @@ class ProjectRegistryBrickInstantiator:
                 model=ModelReference(brick_geometry.filename),
                 materialization=materialized_brick.materialization,
                 connections=tuple(brick_geometry.connections),
+                connection_ports=dict(self._connection_ports),
+                connection_primitives=dict(self._connection_primitives),
             ),
         )
         self._instances[brick_instance_id] = instance

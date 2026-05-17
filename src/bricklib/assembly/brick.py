@@ -3,6 +3,12 @@ from __future__ import annotations
 import dataclasses
 
 from bricklib.registry.brick_geometry import BrickGeometry
+from bricklib.registry.connection import (
+    ConnectionPort,
+    ConnectionPortId,
+    ConnectionPrimitive,
+    ConnectionPrimitiveId,
+)
 from bricklib.registry.materialization import Materialization
 
 
@@ -33,6 +39,12 @@ class BrickInstanceSpec:
     model: ModelReference
     materialization: Materialization
     connections: tuple[BrickGeometry.OffsetConnection, ...]
+    connection_ports: dict[ConnectionPortId, ConnectionPort] = dataclasses.field(
+        default_factory=dict
+    )
+    connection_primitives: dict[ConnectionPrimitiveId, ConnectionPrimitive] = (
+        dataclasses.field(default_factory=dict)
+    )
 
 
 @dataclasses.dataclass(frozen=True)

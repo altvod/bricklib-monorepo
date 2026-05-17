@@ -58,6 +58,18 @@ class IncompatibleConnectionError(AssemblyError):
     """
 
 
+class InvalidConnectionRotationError(AssemblyError):
+    """
+    Raised when a connection rotation does not match the port symmetry.
+    """
+
+
+class UnevaluatedGeometryError(AssemblyError):
+    """
+    Raised when assembly placement receives symbolic, unevaluated geometry.
+    """
+
+
 class UnsupportedPlacementError(AssemblyError):
     """
     Raised when a placement type is recognized but not yet supported.

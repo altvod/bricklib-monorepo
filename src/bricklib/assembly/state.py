@@ -3,8 +3,7 @@ from __future__ import annotations
 import dataclasses
 
 from bricklib.assembly.brick import BrickInstance, BrickInstanceId, ModelReference
-from bricklib.expression.primitives.base import Expression
-from bricklib.expression.primitives.formula import Formula
+from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.registry.brick_geometry import BrickConnectionName
 from bricklib.registry.materialization import Materialization
@@ -47,7 +46,7 @@ class ConnectionInstance:
 
     first: BrickConnectionReference
     second: BrickConnectionReference
-    rotation: Expression = dataclasses.field(default_factory=lambda: Formula("0 deg"))
+    rotation: ConnectionRotation | None = None
 
 
 @dataclasses.dataclass(frozen=True)

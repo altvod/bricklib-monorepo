@@ -4,13 +4,20 @@ from bricklib.assembly.brick import (
     BrickInstanceSpec,
     ModelReference,
 )
+from bricklib.assembly.connection_rotation import (
+    ConnectionRotation,
+    ContinuousConnectionRotation,
+    DiscreteConnectionRotation,
+)
 from bricklib.assembly.errors import (
     AlreadyPlacedBrickError,
     AssemblyError,
     DuplicateAssemblyPartError,
     DuplicateBrickInstanceError,
     IncompatibleConnectionError,
+    InvalidConnectionRotationError,
     OccupiedConnectionError,
+    UnevaluatedGeometryError,
     UnknownAssemblyPartError,
     UnknownBrickInstanceError,
     UnknownConnectionError,
@@ -55,9 +62,13 @@ __all__ = [
     "BrickPlacement",
     "ConnectedPlacement",
     "ConnectionInstance",
+    "ConnectionRotation",
+    "ContinuousConnectionRotation",
+    "DiscreteConnectionRotation",
     "DuplicateAssemblyPartError",
     "DuplicateBrickInstanceError",
     "IncompatibleConnectionError",
+    "InvalidConnectionRotationError",
     "ModelReference",
     "OccupiedConnectionError",
     "PlacedBrick",
@@ -68,6 +79,7 @@ __all__ = [
     "UnknownBrickInstanceError",
     "UnknownConnectionError",
     "UnknownMaterializedBrickError",
+    "UnevaluatedGeometryError",
     "UnplacedBrickError",
     "UnsupportedPlacementError",
 ]

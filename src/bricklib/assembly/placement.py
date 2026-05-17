@@ -3,9 +3,8 @@ from __future__ import annotations
 import dataclasses
 
 from bricklib.assembly.brick import BrickInstanceId
+from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.assembly.state import AssemblyPartId, BrickConnectionReference
-from bricklib.expression.primitives.base import Expression
-from bricklib.expression.primitives.formula import Formula
 from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.registry.brick_geometry import BrickConnectionName
 
@@ -44,4 +43,4 @@ class ConnectedPlacement(BrickPlacement):
 
     moving_connection_name: BrickConnectionName
     reference: BrickConnectionReference
-    rotation: Expression = dataclasses.field(default_factory=lambda: Formula("0 deg"))
+    rotation: ConnectionRotation | None = None

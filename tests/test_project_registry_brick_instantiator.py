@@ -102,6 +102,14 @@ class ProjectRegistryBrickInstantiatorTest(unittest.TestCase):
         self.assertEqual(instance.spec.model, ModelReference("bricks/block.3mf"))
         self.assertEqual(instance.spec.materialization, self.materialization)
         self.assertEqual(instance.spec.connections, (self.connection,))
+        self.assertEqual(
+            set(instance.spec.connection_ports),
+            {ConnectionPortId("socket")},
+        )
+        self.assertEqual(
+            set(instance.spec.connection_primitives),
+            {ConnectionPrimitiveId("stud")},
+        )
         self.assertIs(instantiator.get_instance(brick_instance_id), instance)
 
     def test_tracks_instance_source_and_usage_counts(self) -> None:

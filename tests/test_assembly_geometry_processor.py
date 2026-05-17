@@ -1,3 +1,4 @@
+import decimal
 import unittest
 
 from bricklib.assembly import (
@@ -10,17 +11,25 @@ from bricklib.assembly import (
     BrickInstanceId,
     BrickInstanceSpec,
     ConnectedPlacement,
+    ConnectionInstance,
+    ContinuousConnectionRotation,
+    DiscreteConnectionRotation,
     DuplicateAssemblyPartError,
     DuplicateBrickInstanceError,
+    InvalidConnectionRotationError,
     ModelReference,
+    OccupiedConnectionError,
     PlacedBrick,
     RelativePlacement,
+    UnevaluatedGeometryError,
     UnknownAssemblyPartError,
     UnknownBrickInstanceError,
     UnplacedBrickError,
     UnsupportedPlacementError,
 )
+from bricklib.expression.primitives.base import Unit
 from bricklib.expression.primitives.formula import Formula
+from bricklib.expression.primitives.number import Number
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.transformation import (
@@ -30,7 +39,14 @@ from bricklib.geometry.primitives.transformation import (
     Translation,
 )
 from bricklib.geometry.primitives.vector import Vector
-from bricklib.registry.brick_geometry import BrickConnectionName
+from bricklib.registry.brick_geometry import BrickConnectionName, BrickGeometry
+from bricklib.registry.connection import (
+    ConnectionPort,
+    ConnectionPortId,
+    ConnectionPrimitive,
+    ConnectionPrimitiveId,
+    DiscreteRotationSymmetry,
+)
 from bricklib.registry.material import MaterialId
 from bricklib.registry.materialization import SingleMaterial
 
@@ -38,8 +54,49 @@ from bricklib.registry.materialization import SingleMaterial
 class AssemblyGeometryProcessorTest(unittest.TestCase):
     def setUp(self) -> None:
         self.materialization = SingleMaterial(MaterialId("red"))
+        self.zero = Number(decimal.Decimal("0"), Unit.NONE)
+        self.zero_degrees = Number(decimal.Decimal("0"), Unit.DEGREES)
+        self.primitive_id = ConnectionPrimitiveId("keyed-star")
+        self.socket_port_id = ConnectionPortId("socket")
+        self.plug_port_id = ConnectionPortId("plug")
+        self.primitive = ConnectionPrimitive(
+            self.primitive_id,
+            DiscreteRotationSymmetry(rotation_count=4),
+        )
+        self.socket_port = ConnectionPort(
+            id=self.socket_port_id,
+            provided_primitives=[],
+            accepted_primitives=[self._primitive_placement()],
+        )
+        self.plug_port = ConnectionPort(
+            id=self.plug_port_id,
+            provided_primitives=[self._primitive_placement()],
+            accepted_primitives=[],
+        )
+        self.socket_connection = BrickGeometry.OffsetConnection(
+            name=BrickConnectionName("socket"),
+            offset=NullTransformation(),
+            connection_port_id=self.socket_port_id,
+        )
+        self.plug_connection = BrickGeometry.OffsetConnection(
+            name=BrickConnectionName("plug"),
+            offset=NullTransformation(),
+            connection_port_id=self.plug_port_id,
+        )
         self.first_instance = self._make_instance("first")
         self.second_instance = self._make_instance("second")
+        self.reference_socket_instance = self._make_instance(
+            "reference",
+            connections=(self.socket_connection,),
+            ports={self.socket_port_id: self.socket_port},
+            primitives={self.primitive_id: self.primitive},
+        )
+        self.moving_plug_instance = self._make_instance(
+            "moving",
+            connections=(self.plug_connection,),
+            ports={self.plug_port_id: self.plug_port},
+            primitives={self.primitive_id: self.primitive},
+        )
         self.part_id = AssemblyPartId("main")
 
     def test_register_brick_adds_unplaced_instance(self) -> None:
@@ -79,7 +136,11 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
 
     def test_place_brick_absolute_adds_transform_and_part_membership(self) -> None:
         processor = self._processor_with_registered_instances(self.first_instance)
-        transform = self._translation("1 mm", "2 mm", "3 mm")
+        transform = self._translation(
+            self._mm("1"),
+            self._mm("2"),
+            self._mm("3"),
+        )
 
         processor.place_brick(
             self.first_instance.id,
@@ -98,6 +159,18 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             processor.state.assembly_parts[self.part_id].brick_instance_ids,
             {self.first_instance.id},
         )
+
+    def test_place_brick_absolute_rejects_unevaluated_transform(self) -> None:
+        processor = self._processor_with_registered_instances(self.first_instance)
+
+        with self.assertRaises(UnevaluatedGeometryError):
+            processor.place_brick(
+                self.first_instance.id,
+                AbsolutePlacement(
+                    self.part_id,
+                    Translation(Vector(Formula("1 mm"), self.zero, self.zero)),
+                ),
+            )
 
     def test_place_brick_absolute_requires_registered_brick(self) -> None:
         processor = AssemblyGeometryProcessor()
@@ -137,8 +210,8 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             self.first_instance,
             self.second_instance,
         )
-        reference_transform = self._translation("1 mm", "0", "0")
-        relative_transform = self._rotation("90 deg")
+        reference_transform = self._translation(self._mm("1"), self.zero, self.zero)
+        relative_transform = self._rotation(self._degrees("90"))
 
         processor.place_brick(
             self.first_instance.id,
@@ -165,7 +238,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             self.first_instance,
             self.second_instance,
         )
-        relative_transform = self._translation("0", "1 mm", "0")
+        relative_transform = self._translation(self.zero, self._mm("1"), self.zero)
         processor.place_brick(
             self.first_instance.id,
             AbsolutePlacement(self.part_id, NullTransformation()),
@@ -202,18 +275,81 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
                 RelativePlacement(self.first_instance.id, NullTransformation()),
             )
 
-    def test_place_brick_connected_is_explicitly_unsupported(self) -> None:
-        processor = self._processor_with_registered_instances(self.first_instance)
+    def test_place_brick_connected_validates_and_reaches_transform_solver(self) -> None:
+        processor = self._processor_with_registered_instances(
+            self.reference_socket_instance,
+            self.moving_plug_instance,
+        )
+        processor.place_brick(
+            self.reference_socket_instance.id,
+            AbsolutePlacement(self.part_id, NullTransformation()),
+        )
 
         with self.assertRaises(UnsupportedPlacementError):
             processor.place_brick(
-                self.first_instance.id,
+                self.moving_plug_instance.id,
                 ConnectedPlacement(
-                    moving_connection_name=BrickConnectionName("bottom"),
+                    moving_connection_name=BrickConnectionName("plug"),
                     reference=BrickConnectionReference(
-                        BrickInstanceId("reference"),
-                        BrickConnectionName("top"),
+                        self.reference_socket_instance.id,
+                        BrickConnectionName("socket"),
                     ),
+                    rotation=DiscreteConnectionRotation(0),
+                ),
+            )
+
+    def test_place_brick_connected_rejects_invalid_rotation_spec(self) -> None:
+        processor = self._processor_with_registered_instances(
+            self.reference_socket_instance,
+            self.moving_plug_instance,
+        )
+        processor.place_brick(
+            self.reference_socket_instance.id,
+            AbsolutePlacement(self.part_id, NullTransformation()),
+        )
+
+        with self.assertRaises(InvalidConnectionRotationError):
+            processor.place_brick(
+                self.moving_plug_instance.id,
+                ConnectedPlacement(
+                    moving_connection_name=BrickConnectionName("plug"),
+                    reference=BrickConnectionReference(
+                        self.reference_socket_instance.id,
+                        BrickConnectionName("socket"),
+                    ),
+                    rotation=ContinuousConnectionRotation(self._degrees("0")),
+                ),
+            )
+
+    def test_place_brick_connected_rejects_occupied_connection(self) -> None:
+        processor = self._processor_with_registered_instances(
+            self.reference_socket_instance,
+            self.moving_plug_instance,
+        )
+        processor.place_brick(
+            self.reference_socket_instance.id,
+            AbsolutePlacement(self.part_id, NullTransformation()),
+        )
+        reference = BrickConnectionReference(
+            self.reference_socket_instance.id,
+            BrickConnectionName("socket"),
+        )
+        processor.state.connections.append(
+            ConnectionInstance(
+                first=reference,
+                second=BrickConnectionReference(
+                    BrickInstanceId("other"),
+                    BrickConnectionName("plug"),
+                ),
+            )
+        )
+
+        with self.assertRaises(OccupiedConnectionError):
+            processor.place_brick(
+                self.moving_plug_instance.id,
+                ConnectedPlacement(
+                    moving_connection_name=BrickConnectionName("plug"),
+                    reference=reference,
                 ),
             )
 
@@ -222,7 +358,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             self.first_instance,
             self.second_instance,
         )
-        transform = self._translation("1 mm", "0", "0")
+        transform = self._translation(self._mm("1"), self.zero, self.zero)
         processor.place_brick(
             self.first_instance.id,
             AbsolutePlacement(self.part_id, transform),
@@ -258,24 +394,48 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
 
         return processor
 
-    def _make_instance(self, value: str) -> BrickInstance:
+    def _make_instance(
+        self,
+        value: str,
+        connections=(),
+        ports=None,
+        primitives=None,
+    ) -> BrickInstance:
         return BrickInstance(
             BrickInstanceId(value),
             BrickInstanceSpec(
                 model=ModelReference(f"bricks/{value}.3mf"),
                 materialization=self.materialization,
-                connections=(),
+                connections=connections,
+                connection_ports=ports or {},
+                connection_primitives=primitives or {},
             ),
         )
 
-    def _translation(self, dx: str, dy: str, dz: str) -> Translation:
-        return Translation(Vector(Formula(dx), Formula(dy), Formula(dz)))
+    def _primitive_placement(self) -> ConnectionPort.ConnectionPrimitivePlacement:
+        return ConnectionPort.ConnectionPrimitivePlacement(
+            primitive_id=self.primitive_id,
+            axis=Axis(
+                Point(self.zero, self.zero, self.zero),
+                Vector(self.zero, self.zero, Number(decimal.Decimal("1"), Unit.NONE)),
+            ),
+            rotation_offset=self.zero_degrees,
+        )
 
-    def _rotation(self, angle: str) -> Rotation:
+    def _translation(self, dx: Number, dy: Number, dz: Number) -> Translation:
+        return Translation(Vector(dx, dy, dz))
+
+    def _rotation(self, angle: Number) -> Rotation:
         return Rotation(
             Axis(
-                Point(Formula("0"), Formula("0"), Formula("0")),
-                Vector(Formula("0"), Formula("0"), Formula("1")),
+                Point(self.zero, self.zero, self.zero),
+                Vector(self.zero, self.zero, Number(decimal.Decimal("1"), Unit.NONE)),
             ),
-            Formula(angle),
+            angle,
         )
+
+    def _mm(self, value: str) -> Number:
+        return Number(decimal.Decimal(value), Unit.MILLIMETERS)
+
+    def _degrees(self, value: str) -> Number:
+        return Number(decimal.Decimal(value), Unit.DEGREES)
