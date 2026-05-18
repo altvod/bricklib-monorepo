@@ -6,6 +6,7 @@ from bricklib.assembly import (
     AlreadyPlacedBrickError,
     AssemblyGeometryProcessor,
     AssemblyPartId,
+    AssemblyState,
     BrickConnectionReference,
     BrickInstance,
     BrickInstanceId,
@@ -461,7 +462,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
                 ),
             )
 
-    def test_get_objects_returns_placed_bricks(self) -> None:
+    def test_state_get_objects_returns_placed_bricks(self) -> None:
         processor = self._processor_with_registered_instances(
             self.first_instance,
             self.second_instance,
@@ -473,7 +474,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
 
         self.assertEqual(
-            processor.get_objects(),
+            processor.state.get_objects(),
             [
                 PlacedBrick(
                     brick_instance_id=self.first_instance.id,
@@ -483,13 +484,16 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
                 )
             ],
         )
-        self.assertEqual(processor.get_objects(self.part_id), processor.get_objects())
+        self.assertEqual(
+            processor.state.get_objects(self.part_id),
+            processor.state.get_objects(),
+        )
 
-    def test_get_objects_requires_existing_part(self) -> None:
-        processor = AssemblyGeometryProcessor()
+    def test_state_get_objects_requires_existing_part(self) -> None:
+        state = AssemblyState.empty()
 
         with self.assertRaises(UnknownAssemblyPartError):
-            processor.get_objects(self.part_id)
+            state.get_objects(self.part_id)
 
     def _processor_with_registered_instances(
         self,

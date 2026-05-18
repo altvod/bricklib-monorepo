@@ -36,7 +36,6 @@ from bricklib.assembly.state import (
     AssemblyState,
     BrickConnectionReference,
     ConnectionInstance,
-    PlacedBrick,
 )
 from bricklib.expression.primitives.base import Unit
 from bricklib.expression.primitives.number import Number
@@ -64,7 +63,7 @@ from bricklib.registry.connection import (
 
 class AssemblyGeometryProcessor:
     """
-    Mutates assembly state by registering bricks, placing them, and exposing objects.
+    Mutates assembly state by registering and placing bricks.
     """
 
     def __init__(self, state: AssemblyState | None = None) -> None:
@@ -118,32 +117,6 @@ class AssemblyGeometryProcessor:
         raise UnsupportedPlacementError(
             f"Unsupported placement type {type(placement).__name__}"
         )
-
-    def get_objects(
-        self,
-        assembly_part_id: AssemblyPartId | None = None,
-    ) -> list[PlacedBrick]:
-        """
-        Return render-ready placed bricks, optionally filtered by assembly part.
-        """
-        if assembly_part_id is None:
-            brick_instance_ids = [
-                brick_instance_id
-                for brick_instance_id in self.state.brick_instances
-                if brick_instance_id in self.state.brick_instance_transforms
-            ]
-        else:
-            assembly_part = self._get_assembly_part(assembly_part_id)
-            brick_instance_ids = [
-                brick_instance_id
-                for brick_instance_id in self.state.brick_instances
-                if brick_instance_id in assembly_part.brick_instance_ids
-            ]
-
-        return [
-            self._make_placed_brick(brick_instance_id)
-            for brick_instance_id in brick_instance_ids
-        ]
 
     def _place_absolute(
         self, brick_instance_id: BrickInstanceId, placement: AbsolutePlacement
@@ -244,15 +217,6 @@ class AssemblyGeometryProcessor:
         )
         self.state.brick_instance_assembly_parts[brick_instance_id] = assembly_part_id
         self.state.brick_instance_transforms[brick_instance_id] = transform
-
-    def _make_placed_brick(self, brick_instance_id: BrickInstanceId) -> PlacedBrick:
-        instance = self._get_registered_instance(brick_instance_id)
-        return PlacedBrick(
-            brick_instance_id=brick_instance_id,
-            model=instance.spec.model,
-            materialization=instance.spec.materialization,
-            transform=self.state.brick_instance_transforms[brick_instance_id],
-        )
 
     def _get_registered_instance(
         self, brick_instance_id: BrickInstanceId

@@ -1,0 +1,147 @@
+import decimal
+import unittest
+
+from bricklib.assembly import (
+    AssemblyPart,
+    AssemblyPartId,
+    AssemblyRenderSceneBuilder,
+    AssemblyRenderSceneSpec,
+    AssemblyState,
+    BrickInstance,
+    BrickInstanceId,
+    BrickInstanceSpec,
+    ModelReference,
+)
+from bricklib.expression.primitives.base import Unit
+from bricklib.expression.primitives.number import Number
+from bricklib.geometry.primitives.transformation import NullTransformation, Translation
+from bricklib.geometry.primitives.vector import Vector
+from bricklib.registry.material import MaterialId
+from bricklib.registry.materialization import SingleMaterial
+from bricklib.rendering import Color, RenderObject, RenderStyle
+
+
+class AssemblyRenderSceneBuilderTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.materialization = SingleMaterial(MaterialId("red"))
+        self.main_part_id = AssemblyPartId("main")
+        self.other_part_id = AssemblyPartId("other")
+        self.first_instance = self._make_instance("first")
+        self.second_instance = self._make_instance("second")
+        self.first_transform = NullTransformation()
+        self.second_transform = Translation(
+            Vector(self._mm("20"), self._mm("0"), self._mm("0"))
+        )
+        self.background = Color(0.95, 0.95, 0.95)
+
+    def test_build_scene_converts_placed_bricks_to_render_objects(self) -> None:
+        state = self._make_state()
+
+        scene = AssemblyRenderSceneBuilder().build_scene(
+            state,
+            AssemblyRenderSceneSpec(background=self.background),
+        )
+
+        self.assertEqual(scene.background, self.background)
+        self.assertEqual(
+            scene.objects,
+            (
+                RenderObject(
+                    id=self.first_instance.id.value,
+                    model=self.first_instance.spec.model,
+                    materialization=self.first_instance.spec.materialization,
+                    transform=self.first_transform,
+                    style=RenderStyle(),
+                ),
+                RenderObject(
+                    id=self.second_instance.id.value,
+                    model=self.second_instance.spec.model,
+                    materialization=self.second_instance.spec.materialization,
+                    transform=self.second_transform,
+                    style=RenderStyle(),
+                ),
+            ),
+        )
+
+    def test_build_scene_can_filter_by_assembly_part(self) -> None:
+        state = self._make_state()
+
+        scene = AssemblyRenderSceneBuilder().build_scene(
+            state,
+            AssemblyRenderSceneSpec(
+                background=self.background,
+                assembly_part_id=self.main_part_id,
+            ),
+        )
+
+        self.assertEqual(
+            scene.objects,
+            (
+                RenderObject(
+                    id=self.first_instance.id.value,
+                    model=self.first_instance.spec.model,
+                    materialization=self.first_instance.spec.materialization,
+                    transform=self.first_transform,
+                    style=RenderStyle(),
+                ),
+            ),
+        )
+
+    def test_build_scene_applies_style_overrides_by_brick_instance_id(self) -> None:
+        state = self._make_state()
+        style = RenderStyle(
+            visible=False,
+            opacity_multiplier=0.4,
+            highlight=Color(1.0, 0.0, 0.0),
+            ghosted=True,
+        )
+
+        scene = AssemblyRenderSceneBuilder().build_scene(
+            state,
+            AssemblyRenderSceneSpec(
+                background=self.background,
+                styles={self.second_instance.id: style},
+            ),
+        )
+
+        self.assertEqual(scene.objects[0].style, RenderStyle())
+        self.assertEqual(scene.objects[1].style, style)
+
+    def _make_state(self) -> AssemblyState:
+        return AssemblyState(
+            brick_instances={
+                self.first_instance.id: self.first_instance,
+                self.second_instance.id: self.second_instance,
+            },
+            assembly_parts={
+                self.main_part_id: AssemblyPart(
+                    self.main_part_id,
+                    {self.first_instance.id},
+                ),
+                self.other_part_id: AssemblyPart(
+                    self.other_part_id,
+                    {self.second_instance.id},
+                ),
+            },
+            brick_instance_transforms={
+                self.first_instance.id: self.first_transform,
+                self.second_instance.id: self.second_transform,
+            },
+            brick_instance_assembly_parts={
+                self.first_instance.id: self.main_part_id,
+                self.second_instance.id: self.other_part_id,
+            },
+        )
+
+    def _make_instance(self, value: str) -> BrickInstance:
+        return BrickInstance(
+            BrickInstanceId(value),
+            BrickInstanceSpec(
+                model=ModelReference(f"bricks/{value}.3mf"),
+                materialization=self.materialization,
+                connections=(),
+            ),
+        )
+
+    def _mm(self, value: str) -> Number:
+        return Number(decimal.Decimal(value), Unit.MILLIMETERS)

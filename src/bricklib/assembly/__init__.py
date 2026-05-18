@@ -37,6 +37,10 @@ from bricklib.assembly.placement import (
     ConnectedPlacement,
     RelativePlacement,
 )
+from bricklib.assembly.render_scene import (
+    AssemblyRenderSceneBuilder,
+    AssemblyRenderSceneSpec,
+)
 from bricklib.assembly.state import (
     AssemblyPart,
     AssemblyPartId,
@@ -53,6 +57,8 @@ __all__ = [
     "AssemblyGeometryProcessor",
     "AssemblyPart",
     "AssemblyPartId",
+    "AssemblyRenderSceneBuilder",
+    "AssemblyRenderSceneSpec",
     "AssemblyState",
     "BrickInstance",
     "BrickInstanceId",
