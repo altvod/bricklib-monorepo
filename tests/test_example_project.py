@@ -122,7 +122,7 @@ class ExampleProjectTest(unittest.TestCase):
         )
         self.assertEqual(
             [camera_preset.id.value for camera_preset in registry.camera_presets],
-            ["default-isometric"],
+            ["default-isometric", "default-trimetric"],
         )
         self.assertEqual(
             [lighting_preset.id.value for lighting_preset in registry.lighting_presets],

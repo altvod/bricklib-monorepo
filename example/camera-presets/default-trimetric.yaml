@@ -1,0 +1,11 @@
+id: default-trimetric
+camera:
+  type: directional
+  direction:
+    dx: "1"
+    dy: "-0.65"
+    dz: "0.45"
+  up:
+    dx: "0"
+    dy: "0"
+    dz: "1"

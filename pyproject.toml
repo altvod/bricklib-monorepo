@@ -64,35 +64,15 @@ where = ["src"]
 "bricklib.expression.parser.lark" = ["grammar.lark"]
 
 [tool.setuptools.data-files]
-"example" = ["example/variables.yaml"]
-"example/bricks" = [
-  "example/bricks/block.3mf",
-  "example/bricks/connector.3mf",
-  "example/bricks/sliced_block.3mf",
-]
-"example/connection-primitives" = [
-  "example/connection-primitives/keyed-star-8.yaml",
-]
-"example/connection-ports" = [
-  "example/connection-ports/block-socket.yaml",
-  "example/connection-ports/connector-half.yaml",
-]
-"example/brick-geometries" = [
-  "example/brick-geometries/brick-01-block.yaml",
-  "example/brick-geometries/brick-02-connector.yaml",
-  "example/brick-geometries/brick-03-sliced-block.yaml",
-]
-"example/materials" = [
-  "example/materials/example-accent-material.yaml",
-  "example/materials/example-material.yaml",
-]
-"example/materialized-bricks" = [
-  "example/materialized-bricks/brick-01-block.yaml",
-  "example/materialized-bricks/brick-02-connector.yaml",
-  "example/materialized-bricks/brick-03-sliced-block.yaml",
-]
-"example/camera-presets" = ["example/camera-presets/default-isometric.yaml"]
-"example/lighting-presets" = ["example/lighting-presets/default-studio.yaml"]
+"example" = ["example/*.yaml"]
+"example/bricks" = ["example/bricks/*"]
+"example/connection-primitives" = ["example/connection-primitives/*"]
+"example/connection-ports" = ["example/connection-ports/*"]
+"example/brick-geometries" = ["example/brick-geometries/*"]
+"example/materials" = ["example/materials/*"]
+"example/materialized-bricks" = ["example/materialized-bricks/*"]
+"example/camera-presets" = ["example/camera-presets/*"]
+"example/lighting-presets" = ["example/lighting-presets/*"]
 
 [tool.ruff]
 line-length = 88
