@@ -91,6 +91,10 @@ class ExampleProjectTest(unittest.TestCase):
             ["example-accent-material", "example-material"],
         )
         self.assertEqual(
+            [material.representation.opacity for material in registry.materials],
+            [1.0, 1.0],
+        )
+        self.assertEqual(
             [
                 materialized_brick.id.value
                 for materialized_brick in registry.materialized_bricks

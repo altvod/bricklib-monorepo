@@ -37,6 +37,7 @@ class ProjectLoaderTest(unittest.TestCase):
         self.assertEqual(registry.connection_ports[0].id, ConnectionPortId("studs"))
         self.assertEqual(registry.brick_geometries[0].id, BrickGeometryId("brick-2x4"))
         self.assertEqual(registry.materials[0].id, MaterialId("red-pla"))
+        self.assertEqual(registry.materials[0].representation.opacity, 0.8)
         self.assertEqual(
             registry.materialized_bricks[0].materialization,
             SingleMaterial(MaterialId("red-pla")),
@@ -108,6 +109,7 @@ class ProjectLoaderTest(unittest.TestCase):
             representation:
               color:
                 hex: "#cc2222"
+              opacity: 0.8
             """,
         )
         self._write(

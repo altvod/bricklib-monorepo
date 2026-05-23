@@ -76,7 +76,10 @@ class ProjectRegistryBrickInstantiatorTest(unittest.TestCase):
                         vendor_material_id=None,
                         vendor_material_name="Red PLA",
                     ),
-                    representation=MaterialRepresentation(MaterialColor("#cc2222")),
+                    representation=MaterialRepresentation(
+                        MaterialColor("#cc2222"),
+                        opacity=1.0,
+                    ),
                 )
             ],
             materialized_bricks=[

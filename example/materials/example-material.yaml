@@ -8,3 +8,4 @@ vendor_info:
 representation:
   color:
     hex: "#cccccc"
+  opacity: 1.0

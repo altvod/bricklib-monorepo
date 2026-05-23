@@ -26,6 +26,7 @@ class MaterialRepresentation:
     """
 
     color: MaterialColor
+    opacity: float = 1.0
 
 
 @dataclasses.dataclass(frozen=True)

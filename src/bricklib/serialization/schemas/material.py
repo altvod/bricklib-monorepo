@@ -1,4 +1,4 @@
-from marshmallow import fields
+from marshmallow import fields, validate
 
 from bricklib.registry.material import (
     Material,
@@ -29,6 +29,10 @@ class MaterialRepresentationSchema(DataclassSchema):
     dataclass_type = MaterialRepresentation
 
     color = fields.Nested(MaterialColorSchema, required=True)
+    opacity = fields.Float(
+        load_default=1.0,
+        validate=validate.Range(min=0.0, max=1.0),
+    )
 
 
 class MaterialVendorInfoSchema(DataclassSchema):

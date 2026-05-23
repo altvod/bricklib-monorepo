@@ -101,13 +101,36 @@ class SerializationSchemaTest(unittest.TestCase):
                 vendor_material_id=None,
                 vendor_material_name="Red PLA",
             ),
-            representation=MaterialRepresentation(MaterialColor("#ff0000")),
+            representation=MaterialRepresentation(
+                MaterialColor("#ff0000"), opacity=0.75
+            ),
         )
         schema = MaterialSchema()
         dumped = schema.dump(material)
 
         self.assertEqual(dumped["id"], "mat-red")
+        self.assertEqual(dumped["representation"]["opacity"], 0.75)
         self.assertEqual(schema.load(dumped), material)
+
+    def test_material_schema_defaults_and_validates_opacity(self) -> None:
+        serialized = {
+            "id": "mat-red",
+            "type": {"value": "pla"},
+            "vendor_info": {
+                "vendor_name": "Acme",
+                "vendor_material_id": None,
+                "vendor_material_name": "Red PLA",
+            },
+            "representation": {"color": {"hex": "#ff0000"}},
+        }
+
+        self.assertEqual(
+            MaterialSchema().load(serialized).representation.opacity,
+            1.0,
+        )
+        serialized["representation"]["opacity"] = 1.1
+        with self.assertRaises(ValidationError):
+            MaterialSchema().load(serialized)
 
     def test_connection_schemas_round_trip(self) -> None:
         primitive = ConnectionPrimitive(
