@@ -1,0 +1,9 @@
+id: brick-03-two-color
+geometry_id: brick-03
+materialization:
+  type: multi
+  materialized_parts:
+    - part_id: "2"
+      material_id: example-material
+    - part_id: "3"
+      material_id: example-accent-material

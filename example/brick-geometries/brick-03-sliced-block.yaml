@@ -1,0 +1,124 @@
+id: brick-03
+filename: bricks/sliced_block.3mf
+offset:
+  type: null
+connections:
+  - name:
+      name: top
+    offset:
+      type: translation
+      vector:
+        dx: "0"
+        dy: "0"
+        dz: "[block_size] / 2"
+    connection_port_id: block-socket
+  - name:
+      name: bottom
+    offset:
+      type: complex
+      steps:
+        - type: rotation
+          axis:
+            origin:
+              x: "0"
+              y: "0"
+              z: "0"
+            vector:
+              dx: "1"
+              dy: "0"
+              dz: "0"
+          angle: 180 deg
+        - type: translation
+          vector:
+            dx: "0"
+            dy: "0"
+            dz: "-[block_size] / 2"
+    connection_port_id: block-socket
+  - name:
+      name: right
+    offset:
+      type: complex
+      steps:
+        - type: rotation
+          axis:
+            origin:
+              x: "0"
+              y: "0"
+              z: "0"
+            vector:
+              dx: "0"
+              dy: "1"
+              dz: "0"
+          angle: 90 deg
+        - type: translation
+          vector:
+            dx: "[block_size] / 2"
+            dy: "0"
+            dz: "0"
+    connection_port_id: block-socket
+  - name:
+      name: left
+    offset:
+      type: complex
+      steps:
+        - type: rotation
+          axis:
+            origin:
+              x: "0"
+              y: "0"
+              z: "0"
+            vector:
+              dx: "0"
+              dy: "1"
+              dz: "0"
+          angle: -90 deg
+        - type: translation
+          vector:
+            dx: "-[block_size] / 2"
+            dy: "0"
+            dz: "0"
+    connection_port_id: block-socket
+  - name:
+      name: back
+    offset:
+      type: complex
+      steps:
+        - type: rotation
+          axis:
+            origin:
+              x: "0"
+              y: "0"
+              z: "0"
+            vector:
+              dx: "1"
+              dy: "0"
+              dz: "0"
+          angle: -90 deg
+        - type: translation
+          vector:
+            dx: "0"
+            dy: "[block_size] / 2"
+            dz: "0"
+    connection_port_id: block-socket
+  - name:
+      name: front
+    offset:
+      type: complex
+      steps:
+        - type: rotation
+          axis:
+            origin:
+              x: "0"
+              y: "0"
+              z: "0"
+            vector:
+              dx: "1"
+              dy: "0"
+              dz: "0"
+          angle: 90 deg
+        - type: translation
+          vector:
+            dx: "0"
+            dy: "-[block_size] / 2"
+            dz: "0"
+    connection_port_id: block-socket

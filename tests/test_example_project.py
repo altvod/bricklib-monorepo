@@ -4,6 +4,8 @@ from pathlib import Path
 from bricklib.expression.primitives.formula import Formula
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.registry.connection import DiscreteRotationSymmetry
+from bricklib.registry.material import MaterialId
+from bricklib.registry.materialization import MultiMaterial
 
 
 class ExampleProjectTest(unittest.TestCase):
@@ -14,11 +16,11 @@ class ExampleProjectTest(unittest.TestCase):
 
         self.assertEqual(
             [brick_geometry.id.value for brick_geometry in registry.brick_geometries],
-            ["brick-01-block", "brick-02-connector"],
+            ["brick-01", "brick-02", "brick-03"],
         )
         self.assertEqual(
             [brick_geometry.filename for brick_geometry in registry.brick_geometries],
-            ["bricks/block.3mf", "bricks/connector.3mf"],
+            ["bricks/block.3mf", "bricks/connector.3mf", "bricks/sliced_block.3mf"],
         )
         self.assertEqual(
             [
@@ -65,6 +67,20 @@ class ExampleProjectTest(unittest.TestCase):
         )
         self.assertEqual(
             [
+                connection.name.name
+                for connection in registry.brick_geometries[2].connections
+            ],
+            ["top", "bottom", "right", "left", "back", "front"],
+        )
+        self.assertEqual(
+            [
+                connection.connection_port_id.value
+                for connection in registry.brick_geometries[2].connections
+            ],
+            ["block-socket"] * 6,
+        )
+        self.assertEqual(
+            [
                 (variable_definition.name.name, variable_definition.value)
                 for variable_definition in registry.variable_definitions
             ],
@@ -72,14 +88,33 @@ class ExampleProjectTest(unittest.TestCase):
         )
         self.assertEqual(
             [material.id.value for material in registry.materials],
-            ["example-material"],
+            ["example-accent-material", "example-material"],
+        )
+        self.assertEqual(
+            [
+                materialized_brick.id.value
+                for materialized_brick in registry.materialized_bricks
+            ],
+            ["brick-01-default", "brick-02-default", "brick-03-two-color"],
         )
         self.assertEqual(
             [
                 materialized_brick.geometry_id.value
                 for materialized_brick in registry.materialized_bricks
             ],
-            ["brick-01-block", "brick-02-connector"],
+            ["brick-01", "brick-02", "brick-03"],
+        )
+        self.assertEqual(
+            registry.materialized_bricks[2].materialization,
+            MultiMaterial(
+                [
+                    MultiMaterial.MaterializedPart("2", MaterialId("example-material")),
+                    MultiMaterial.MaterializedPart(
+                        "3",
+                        MaterialId("example-accent-material"),
+                    ),
+                ]
+            ),
         )
         self.assertEqual(
             [camera_preset.id.value for camera_preset in registry.camera_presets],

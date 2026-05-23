@@ -1,5 +1,5 @@
-id: brick-02-connector-default
-geometry_id: brick-02-connector
+id: brick-02-default
+geometry_id: brick-02
 materialization:
   type: single
   material_id: example-material

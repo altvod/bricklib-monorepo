@@ -68,6 +68,7 @@ where = ["src"]
 "example/bricks" = [
   "example/bricks/block.3mf",
   "example/bricks/connector.3mf",
+  "example/bricks/sliced_block.3mf",
 ]
 "example/connection-primitives" = [
   "example/connection-primitives/keyed-star-8.yaml",
@@ -79,11 +80,16 @@ where = ["src"]
 "example/brick-geometries" = [
   "example/brick-geometries/brick-01-block.yaml",
   "example/brick-geometries/brick-02-connector.yaml",
+  "example/brick-geometries/brick-03-sliced-block.yaml",
 ]
-"example/materials" = ["example/materials/example-material.yaml"]
+"example/materials" = [
+  "example/materials/example-accent-material.yaml",
+  "example/materials/example-material.yaml",
+]
 "example/materialized-bricks" = [
   "example/materialized-bricks/brick-01-block.yaml",
   "example/materialized-bricks/brick-02-connector.yaml",
+  "example/materialized-bricks/brick-03-sliced-block.yaml",
 ]
 "example/camera-presets" = ["example/camera-presets/default-isometric.yaml"]
 "example/lighting-presets" = ["example/lighting-presets/default-studio.yaml"]
