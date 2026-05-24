@@ -17,13 +17,11 @@ from bricklib.expression.primitives.number import Number
 from bricklib.expression.primitives.variable import VariableReference
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.vector import Vector
+from bricklib.ids.registry import CameraPresetId, LightingPresetId, RenderPresetId
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.registry.rendering import (
     CameraPreset,
-    CameraPresetId,
     LightingPreset,
-    LightingPresetId,
-    RenderPresetId,
 )
 from bricklib.registry.rendering import (
     RenderPreset as ProjectRenderPreset,

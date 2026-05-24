@@ -1,15 +1,8 @@
 import dataclasses
 
-from bricklib.registry.brick_geometry import BrickGeometryId
+from bricklib.ids.registry import BrickGeometryId, MaterializedBrickId
 from bricklib.registry.materialization import Materialization
-from bricklib.registry.registry_item import RegistryItem, RegistryItemId
-
-
-@dataclasses.dataclass(frozen=True)
-class MaterializedBrickId(RegistryItemId):
-    """
-    Defines a unique ID for a materialized brick.
-    """
+from bricklib.registry.registry_item import RegistryItem
 
 
 @dataclasses.dataclass(frozen=True)

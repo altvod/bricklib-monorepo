@@ -1,13 +1,7 @@
 import dataclasses
 
-from bricklib.registry.registry_item import RegistryItem, RegistryItemId
-
-
-@dataclasses.dataclass(frozen=True)
-class MaterialId(RegistryItemId):
-    """
-    Defines a unique ID for a material.
-    """
+from bricklib.ids.registry import MaterialId
+from bricklib.registry.registry_item import RegistryItem
 
 
 @dataclasses.dataclass(frozen=True)

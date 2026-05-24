@@ -1,13 +1,12 @@
 import decimal
 import unittest
 
-from bricklib.assembly import ModelReference
 from bricklib.expression.primitives.base import Unit
 from bricklib.expression.primitives.number import Number
 from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.geometry.primitives.vector import Vector
-from bricklib.registry.material import MaterialId
-from bricklib.registry.materialization import SingleMaterial
+from bricklib.ids.registry import MaterialId
+from bricklib.models.reference import ModelReference
 from bricklib.rendering import (
     AmbientLight,
     Color,
@@ -37,6 +36,7 @@ from bricklib.rendering import (
     RenderStyle,
 )
 from bricklib.rendering.errors import InvalidRenderOutputError, UnknownRenderObjectError
+from bricklib.rendering.materialization import SingleRenderMaterial
 
 
 class FakeRenderer(Renderer):
@@ -219,7 +219,7 @@ class RenderingInterfaceTest(unittest.TestCase):
         return RenderObject(
             id=value,
             model=ModelReference(f"{value}.3mf"),
-            materialization=SingleMaterial(MaterialId("red")),
+            materialization=SingleRenderMaterial(MaterialId("red")),
             transform=NullTransformation(),
             style=style or RenderStyle(),
         )

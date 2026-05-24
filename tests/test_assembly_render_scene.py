@@ -1,23 +1,24 @@
 import decimal
 import unittest
 
-from bricklib.assembly import (
+from bricklib.assembly.brick import BrickInstance, BrickInstanceSpec
+from bricklib.assembly.state import (
     AssemblyPart,
-    AssemblyPartId,
+    AssemblyState,
+)
+from bricklib.converters.assembly_to_rendering import (
     AssemblyRenderSceneBuilder,
     AssemblyRenderSceneSpec,
-    AssemblyState,
-    BrickInstance,
-    BrickInstanceId,
-    BrickInstanceSpec,
-    ModelReference,
+    MissingRenderReferenceError,
 )
+from bricklib.converters.render_reference import BrickRenderReference
 from bricklib.expression.primitives.base import Unit
 from bricklib.expression.primitives.number import Number
 from bricklib.geometry.primitives.transformation import NullTransformation, Translation
 from bricklib.geometry.primitives.vector import Vector
-from bricklib.registry.material import MaterialId
-from bricklib.registry.materialization import SingleMaterial
+from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
+from bricklib.ids.registry import MaterialId
+from bricklib.models.reference import ModelReference
 from bricklib.rendering import (
     Color,
     EdgeStyle,
@@ -25,11 +26,12 @@ from bricklib.rendering import (
     RenderObject,
     RenderStyle,
 )
+from bricklib.rendering.materialization import SingleRenderMaterial
 
 
 class AssemblyRenderSceneBuilderTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.materialization = SingleMaterial(MaterialId("red"))
+        self.materialization = SingleRenderMaterial(MaterialId("red"))
         self.main_part_id = AssemblyPartId("main")
         self.other_part_id = AssemblyPartId("other")
         self.first_instance = self._make_instance("first")
@@ -45,7 +47,10 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
 
         scene = AssemblyRenderSceneBuilder().build_scene(
             state,
-            AssemblyRenderSceneSpec(background=self.background),
+            AssemblyRenderSceneSpec(
+                background=self.background,
+                render_references=self._render_references(),
+            ),
         )
 
         self.assertEqual(scene.background, self.background)
@@ -55,14 +60,14 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
                 RenderObject(
                     id=self.first_instance.id.value,
                     model=self.first_instance.spec.model,
-                    materialization=self.first_instance.spec.materialization,
+                    materialization=self.materialization,
                     transform=self.first_transform,
                     style=RenderStyle(),
                 ),
                 RenderObject(
                     id=self.second_instance.id.value,
                     model=self.second_instance.spec.model,
-                    materialization=self.second_instance.spec.materialization,
+                    materialization=self.materialization,
                     transform=self.second_transform,
                     style=RenderStyle(),
                 ),
@@ -76,6 +81,7 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
             state,
             AssemblyRenderSceneSpec(
                 background=self.background,
+                render_references=self._render_references(),
                 assembly_part_id=self.main_part_id,
             ),
         )
@@ -86,7 +92,7 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
                 RenderObject(
                     id=self.first_instance.id.value,
                     model=self.first_instance.spec.model,
-                    materialization=self.first_instance.spec.materialization,
+                    materialization=self.materialization,
                     transform=self.first_transform,
                     style=RenderStyle(),
                 ),
@@ -107,12 +113,25 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
             state,
             AssemblyRenderSceneSpec(
                 background=self.background,
+                render_references=self._render_references(),
                 styles={self.second_instance.id: style},
             ),
         )
 
         self.assertEqual(scene.objects[0].style, RenderStyle())
         self.assertEqual(scene.objects[1].style, style)
+
+    def test_build_scene_requires_render_references_for_placed_bricks(self) -> None:
+        state = self._make_state()
+
+        with self.assertRaises(MissingRenderReferenceError):
+            AssemblyRenderSceneBuilder().build_scene(
+                state,
+                AssemblyRenderSceneSpec(
+                    background=self.background,
+                    render_references={},
+                ),
+            )
 
     def _make_state(self) -> AssemblyState:
         return AssemblyState(
@@ -145,10 +164,21 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
             BrickInstanceId(value),
             BrickInstanceSpec(
                 model=ModelReference(f"bricks/{value}.3mf"),
-                materialization=self.materialization,
                 connections=(),
             ),
         )
+
+    def _render_references(self):
+        return {
+            self.first_instance.id: BrickRenderReference(
+                model=self.first_instance.spec.model,
+                materialization=self.materialization,
+            ),
+            self.second_instance.id: BrickRenderReference(
+                model=self.second_instance.spec.model,
+                materialization=self.materialization,
+            ),
+        }
 
     def _mm(self, value: str) -> Number:
         return Number(decimal.Decimal(value), Unit.MILLIMETERS)

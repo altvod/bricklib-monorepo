@@ -3,15 +3,7 @@ from __future__ import annotations
 import dataclasses
 from typing import Generic, TypeVar
 
-
-@dataclasses.dataclass(frozen=True)
-class RegistryItemId:
-    """
-    Base value object for registry item identifiers.
-    """
-
-    value: str
-
+from bricklib.ids.base import RegistryItemId
 
 _ITEM_ID_TV = TypeVar("_ITEM_ID_TV", bound=RegistryItemId)
 

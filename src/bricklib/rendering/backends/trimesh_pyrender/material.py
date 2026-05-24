@@ -3,14 +3,14 @@ from __future__ import annotations
 import dataclasses
 from typing import Any
 
-from bricklib.registry.material import MaterialId
-from bricklib.registry.materialization import (
-    Materialization,
-    MultiMaterial,
-    SingleMaterial,
-)
+from bricklib.ids.registry import MaterialId
 from bricklib.rendering.errors import UnsupportedRenderMaterialError
 from bricklib.rendering.material import RenderMaterial, RenderMaterialLibrary
+from bricklib.rendering.materialization import (
+    MultiRenderMaterial,
+    RenderMaterialization,
+    SingleRenderMaterial,
+)
 from bricklib.rendering.scene import RenderStyle
 
 _GHOSTED_OPACITY_MULTIPLIER = 0.35
@@ -35,7 +35,7 @@ class RenderMaterialResolver:
 
     def resolve(
         self,
-        materialization: Materialization,
+        materialization: RenderMaterialization,
         style: RenderStyle,
         part_id: str | None = None,
     ) -> ResolvedPbrMaterial:
@@ -64,13 +64,13 @@ class RenderMaterialResolver:
 
     def _resolve_material(
         self,
-        materialization: Materialization,
+        materialization: RenderMaterialization,
         part_id: str | None,
     ) -> RenderMaterial:
-        if isinstance(materialization, SingleMaterial):
+        if isinstance(materialization, SingleRenderMaterial):
             return self._get_material(materialization.material_id)
 
-        if isinstance(materialization, MultiMaterial):
+        if isinstance(materialization, MultiRenderMaterial):
             if part_id is None:
                 raise UnsupportedRenderMaterialError(
                     "Multi-material objects require named model parts"

@@ -2,7 +2,8 @@ from typing import Any
 
 from marshmallow import Schema, ValidationError, fields, validate
 
-from bricklib.registry.brick_geometry import BrickConnectionName, BrickGeometry
+from bricklib.ids.registry import BrickConnectionName
+from bricklib.registry.brick_geometry import BrickGeometry
 from bricklib.registry.connection import (
     ConnectionPort,
     ConnectionPrimitive,

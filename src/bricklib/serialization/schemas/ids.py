@@ -1,12 +1,17 @@
 from marshmallow import ValidationError, fields
 
-from bricklib.registry.brick_geometry import BrickGeometryId
-from bricklib.registry.connection import ConnectionPortId, ConnectionPrimitiveId
-from bricklib.registry.material import MaterialId
-from bricklib.registry.materialized_brick import MaterializedBrickId
-from bricklib.registry.registry_item import RegistryItemId
-from bricklib.registry.rendering import CameraPresetId, LightingPresetId, RenderPresetId
-from bricklib.registry.variable_definition import VariableDefinitionId
+from bricklib.ids.base import RegistryItemId
+from bricklib.ids.registry import (
+    BrickGeometryId,
+    CameraPresetId,
+    ConnectionPortId,
+    ConnectionPrimitiveId,
+    LightingPresetId,
+    MaterialId,
+    MaterializedBrickId,
+    RenderPresetId,
+    VariableDefinitionId,
+)
 
 
 class RegistryItemIdSchema(fields.Field):

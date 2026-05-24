@@ -2,24 +2,16 @@ from __future__ import annotations
 
 import dataclasses
 
-from bricklib.assembly.brick import BrickInstance, BrickInstanceId, ModelReference
+from bricklib.assembly.brick import BrickInstance
 from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.assembly.errors import (
     UnknownAssemblyPartError,
     UnknownBrickInstanceError,
 )
 from bricklib.geometry.primitives.transformation import Transformation
-from bricklib.registry.brick_geometry import BrickConnectionName
-from bricklib.registry.materialization import Materialization
-
-
-@dataclasses.dataclass(frozen=True)
-class AssemblyPartId:
-    """
-    Identifies a named group of placed brick instances.
-    """
-
-    value: str
+from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
+from bricklib.ids.registry import BrickConnectionName
+from bricklib.models.reference import ModelReference
 
 
 @dataclasses.dataclass
@@ -56,12 +48,11 @@ class ConnectionInstance:
 @dataclasses.dataclass(frozen=True)
 class PlacedBrick:
     """
-    Render-ready brick instance with model, materialization, and transform.
+    Placed assembly brick with its model reference and transform.
     """
 
     brick_instance_id: BrickInstanceId
     model: ModelReference
-    materialization: Materialization
     transform: Transformation
 
 
@@ -97,7 +88,7 @@ class AssemblyState:
         assembly_part_id: AssemblyPartId | None = None,
     ) -> list[PlacedBrick]:
         """
-        Return render-ready placed bricks, optionally filtered by assembly part.
+        Return placed assembly bricks, optionally filtered by assembly part.
         """
         if assembly_part_id is None:
             brick_instance_ids = [
@@ -123,7 +114,6 @@ class AssemblyState:
         return PlacedBrick(
             brick_instance_id=brick_instance_id,
             model=instance.spec.model,
-            materialization=instance.spec.materialization,
             transform=self.brick_instance_transforms[brick_instance_id],
         )
 

@@ -2,14 +2,8 @@ import dataclasses
 
 from bricklib.expression.primitives.base import Expression
 from bricklib.expression.primitives.variable import VariableName
-from bricklib.registry.registry_item import RegistryItem, RegistryItemId
-
-
-@dataclasses.dataclass(frozen=True)
-class VariableDefinitionId(RegistryItemId):
-    """
-    Defines a unique ID for a materialized brick.
-    """
+from bricklib.ids.registry import VariableDefinitionId
+from bricklib.registry.registry_item import RegistryItem
 
 
 @dataclasses.dataclass(frozen=True)

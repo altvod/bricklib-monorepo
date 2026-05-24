@@ -1,0 +1,263 @@
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping
+from types import MappingProxyType
+
+from bricklib.assembly.brick import BrickInstance, BrickInstanceSpec
+from bricklib.assembly.connection import (
+    AssemblyConnectionPort,
+    AssemblyConnectionPrimitive,
+    AssemblyConnectionPrimitivePlacement,
+    AssemblyOffsetConnection,
+    AssemblyRotationSymmetry,
+    ContinuousAssemblyRotationSymmetry,
+    DiscreteAssemblyRotationSymmetry,
+)
+from bricklib.assembly.errors import (
+    AssemblyError,
+    DuplicateBrickInstanceError,
+    UnknownBrickInstanceError,
+)
+from bricklib.converters.registry_to_rendering import convert_materialization
+from bricklib.converters.render_reference import BrickRenderReference
+from bricklib.ids.assembly import BrickInstanceId
+from bricklib.ids.registry import (
+    BrickGeometryId,
+    MaterializedBrickId,
+)
+from bricklib.models.reference import ModelReference
+from bricklib.project.model.registry import ProjectRegistry
+from bricklib.registry.brick_geometry import BrickGeometry
+from bricklib.registry.connection import (
+    ConnectionPort,
+    ConnectionPrimitive,
+    ContinuousRotationSymmetry,
+    DiscreteRotationSymmetry,
+    RotationSymmetry,
+)
+from bricklib.registry.materialized_brick import MaterializedBrick
+
+
+class BrickInstantiationError(AssemblyError):
+    """
+    Base class for project-registry brick instantiation failures.
+    """
+
+
+class UnknownBrickGeometryError(BrickInstantiationError):
+    """
+    Raised when a materialized brick references a missing brick geometry.
+    """
+
+
+class UnknownMaterializedBrickError(BrickInstantiationError):
+    """
+    Raised when a requested materialized brick is absent from the registry.
+    """
+
+
+class ProjectRegistryBrickInstantiator:
+    """
+    Creates assembly brick instances from a project registry and tracks origins.
+    """
+
+    def __init__(self, registry: ProjectRegistry) -> None:
+        self._materialized_bricks = self._map_items_by_id(registry.materialized_bricks)
+        self._brick_geometries = self._map_items_by_id(registry.brick_geometries)
+        self._connection_ports = {
+            connection_port_id: _convert_connection_port(connection_port)
+            for connection_port_id, connection_port in self._map_items_by_id(
+                registry.connection_ports
+            ).items()
+        }
+        self._connection_primitives = {
+            connection_primitive_id: _convert_connection_primitive(connection_primitive)
+            for connection_primitive_id, connection_primitive in self._map_items_by_id(
+                registry.connection_primitives
+            ).items()
+        }
+        self._instances: dict[BrickInstanceId, BrickInstance] = {}
+        self._instance_sources: dict[BrickInstanceId, MaterializedBrickId] = {}
+        self._instances_by_source: dict[MaterializedBrickId, set[BrickInstanceId]] = {}
+        self._render_references: dict[BrickInstanceId, BrickRenderReference] = {}
+
+    def instantiate(
+        self,
+        materialized_brick_id: MaterializedBrickId,
+        brick_instance_id: BrickInstanceId,
+    ) -> BrickInstance:
+        """
+        Instantiate a materialized brick as an assembly brick instance.
+        """
+        if brick_instance_id in self._instances:
+            raise DuplicateBrickInstanceError(
+                f"Brick instance {brick_instance_id.value!r} already exists"
+            )
+
+        materialized_brick = self._get_materialized_brick(materialized_brick_id)
+        brick_geometry = self._get_brick_geometry(materialized_brick.geometry_id)
+        model = ModelReference(brick_geometry.filename)
+        render_materialization = convert_materialization(
+            materialized_brick.materialization
+        )
+
+        instance = BrickInstance(
+            id=brick_instance_id,
+            spec=BrickInstanceSpec(
+                model=model,
+                connections=_convert_offset_connections(brick_geometry.connections),
+                connection_ports=self._connection_ports,
+                connection_primitives=self._connection_primitives,
+            ),
+        )
+        self._instances[brick_instance_id] = instance
+        self._instance_sources[brick_instance_id] = materialized_brick_id
+        self._instances_by_source.setdefault(materialized_brick_id, set()).add(
+            brick_instance_id
+        )
+        self._render_references[brick_instance_id] = BrickRenderReference(
+            model=model,
+            materialization=render_materialization,
+        )
+
+        return instance
+
+    def get_instance(self, brick_instance_id: BrickInstanceId) -> BrickInstance:
+        """
+        Return a previously instantiated brick instance.
+        """
+        try:
+            return self._instances[brick_instance_id]
+        except KeyError:
+            raise UnknownBrickInstanceError(
+                f"Unknown brick instance {brick_instance_id.value!r}"
+            ) from None
+
+    def get_source(self, brick_instance_id: BrickInstanceId) -> MaterializedBrickId:
+        """
+        Return the materialized brick ID used to create an instance.
+        """
+        try:
+            return self._instance_sources[brick_instance_id]
+        except KeyError:
+            raise UnknownBrickInstanceError(
+                f"Unknown brick instance {brick_instance_id.value!r}"
+            ) from None
+
+    def get_render_reference(
+        self,
+        brick_instance_id: BrickInstanceId,
+    ) -> BrickRenderReference:
+        """
+        Return renderer-facing assets for a previously instantiated brick.
+        """
+        try:
+            return self._render_references[brick_instance_id]
+        except KeyError:
+            raise UnknownBrickInstanceError(
+                f"Unknown brick instance {brick_instance_id.value!r}"
+            ) from None
+
+    def get_render_references(self) -> Mapping[BrickInstanceId, BrickRenderReference]:
+        """
+        Return renderer-facing assets for all instantiated bricks.
+        """
+        return MappingProxyType(dict(self._render_references))
+
+    def get_instances_of(
+        self, materialized_brick_id: MaterializedBrickId
+    ) -> set[BrickInstanceId]:
+        """
+        Return all instance IDs created from a materialized brick ID.
+        """
+        return set(self._instances_by_source.get(materialized_brick_id, set()))
+
+    def count_instances_of(self, materialized_brick_id: MaterializedBrickId) -> int:
+        """
+        Count instances created from a materialized brick ID.
+        """
+        return len(self._instances_by_source.get(materialized_brick_id, set()))
+
+    def _get_materialized_brick(
+        self, materialized_brick_id: MaterializedBrickId
+    ) -> MaterializedBrick:
+        try:
+            return self._materialized_bricks[materialized_brick_id]
+        except KeyError:
+            raise UnknownMaterializedBrickError(
+                f"Unknown materialized brick {materialized_brick_id.value!r}"
+            ) from None
+
+    def _get_brick_geometry(self, brick_geometry_id: BrickGeometryId) -> BrickGeometry:
+        try:
+            return self._brick_geometries[brick_geometry_id]
+        except KeyError:
+            raise UnknownBrickGeometryError(
+                f"Unknown brick geometry {brick_geometry_id.value!r}"
+            ) from None
+
+    @staticmethod
+    def _map_items_by_id(items):
+        return {item.id: item for item in items}
+
+
+def _convert_offset_connections(
+    connections: Iterable[BrickGeometry.OffsetConnection],
+) -> tuple[AssemblyOffsetConnection, ...]:
+    return tuple(
+        AssemblyOffsetConnection(
+            name=connection.name,
+            offset=connection.offset,
+            connection_port_id=connection.connection_port_id,
+        )
+        for connection in connections
+    )
+
+
+def _convert_connection_port(connection_port: ConnectionPort) -> AssemblyConnectionPort:
+    return AssemblyConnectionPort(
+        provided_primitives=_convert_primitive_placements(
+            connection_port.provided_primitives
+        ),
+        accepted_primitives=_convert_primitive_placements(
+            connection_port.accepted_primitives
+        ),
+    )
+
+
+def _convert_primitive_placements(
+    placements: Iterable[ConnectionPort.ConnectionPrimitivePlacement],
+) -> tuple[AssemblyConnectionPrimitivePlacement, ...]:
+    return tuple(
+        AssemblyConnectionPrimitivePlacement(
+            primitive_id=placement.primitive_id,
+            axis=placement.axis,
+            rotation_offset=placement.rotation_offset,
+        )
+        for placement in placements
+    )
+
+
+def _convert_connection_primitive(
+    connection_primitive: ConnectionPrimitive,
+) -> AssemblyConnectionPrimitive:
+    return AssemblyConnectionPrimitive(
+        id=connection_primitive.id,
+        rotation_symmetry=_convert_rotation_symmetry(
+            connection_primitive.rotation_symmetry
+        ),
+    )
+
+
+def _convert_rotation_symmetry(
+    rotation_symmetry: RotationSymmetry,
+) -> AssemblyRotationSymmetry:
+    if isinstance(rotation_symmetry, ContinuousRotationSymmetry):
+        return ContinuousAssemblyRotationSymmetry()
+
+    if isinstance(rotation_symmetry, DiscreteRotationSymmetry):
+        return DiscreteAssemblyRotationSymmetry(rotation_symmetry.rotation_count)
+
+    raise BrickInstantiationError(
+        f"Unsupported rotation symmetry {type(rotation_symmetry).__name__}"
+    )

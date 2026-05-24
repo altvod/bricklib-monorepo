@@ -1,33 +1,17 @@
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Mapping
+from types import MappingProxyType
 
-from bricklib.registry.brick_geometry import BrickGeometry
-from bricklib.registry.connection import (
-    ConnectionPort,
-    ConnectionPortId,
-    ConnectionPrimitive,
-    ConnectionPrimitiveId,
+from bricklib.assembly.connection import (
+    AssemblyConnectionPort,
+    AssemblyConnectionPrimitive,
+    AssemblyOffsetConnection,
 )
-from bricklib.registry.materialization import Materialization
-
-
-@dataclasses.dataclass(frozen=True)
-class ModelReference:
-    """
-    Identifies a 3D model without loading or interpreting its geometry.
-    """
-
-    filename: str
-
-
-@dataclasses.dataclass(frozen=True)
-class BrickInstanceId:
-    """
-    Identifies one concrete brick occurrence in an assembly.
-    """
-
-    value: str
+from bricklib.ids.assembly import BrickInstanceId
+from bricklib.ids.registry import ConnectionPortId, ConnectionPrimitiveId
+from bricklib.models.reference import ModelReference
 
 
 @dataclasses.dataclass(frozen=True)
@@ -37,14 +21,27 @@ class BrickInstanceSpec:
     """
 
     model: ModelReference
-    materialization: Materialization
-    connections: tuple[BrickGeometry.OffsetConnection, ...]
-    connection_ports: dict[ConnectionPortId, ConnectionPort] = dataclasses.field(
-        default_factory=dict
-    )
-    connection_primitives: dict[ConnectionPrimitiveId, ConnectionPrimitive] = (
+    connections: tuple[AssemblyOffsetConnection, ...]
+    connection_ports: Mapping[ConnectionPortId, AssemblyConnectionPort] = (
         dataclasses.field(default_factory=dict)
     )
+    connection_primitives: Mapping[
+        ConnectionPrimitiveId,
+        AssemblyConnectionPrimitive,
+    ] = dataclasses.field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "connections", tuple(self.connections))
+        object.__setattr__(
+            self,
+            "connection_ports",
+            MappingProxyType(dict(self.connection_ports)),
+        )
+        object.__setattr__(
+            self,
+            "connection_primitives",
+            MappingProxyType(dict(self.connection_primitives)),
+        )
 
 
 @dataclasses.dataclass(frozen=True)

@@ -4,7 +4,7 @@ import dataclasses
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from bricklib.registry.material import MaterialId
+from bricklib.ids.registry import MaterialId
 
 
 @dataclasses.dataclass(frozen=True)

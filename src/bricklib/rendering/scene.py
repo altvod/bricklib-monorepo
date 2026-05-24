@@ -3,9 +3,8 @@ from __future__ import annotations
 import abc
 import dataclasses
 
-from bricklib.assembly.brick import ModelReference
 from bricklib.geometry.primitives.transformation import Transformation
-from bricklib.registry.materialization import Materialization
+from bricklib.models.reference import ModelReference
 from bricklib.rendering.camera import Camera
 from bricklib.rendering.errors import UnknownRenderObjectError
 from bricklib.rendering.framing import (
@@ -17,6 +16,7 @@ from bricklib.rendering.framing import (
 )
 from bricklib.rendering.lighting import Light
 from bricklib.rendering.material import Color
+from bricklib.rendering.materialization import RenderMaterialization
 from bricklib.rendering.output import RenderOutput
 
 
@@ -114,7 +114,7 @@ class RenderObject:
 
     id: str
     model: ModelReference
-    materialization: Materialization
+    materialization: RenderMaterialization
     transform: Transformation
     style: RenderStyle = dataclasses.field(default_factory=RenderStyle)
 

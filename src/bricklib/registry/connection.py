@@ -5,14 +5,8 @@ import dataclasses
 
 from bricklib.expression.primitives.base import Expression
 from bricklib.geometry.primitives.axis import Axis
-from bricklib.registry.registry_item import RegistryItem, RegistryItemId
-
-
-@dataclasses.dataclass(frozen=True)
-class ConnectionPrimitiveId(RegistryItemId):
-    """
-    Defines a unique ID for a connection primitive.
-    """
+from bricklib.ids.registry import ConnectionPortId, ConnectionPrimitiveId
+from bricklib.registry.registry_item import RegistryItem
 
 
 @dataclasses.dataclass(frozen=True)
@@ -58,13 +52,6 @@ class ConnectionPrimitive:
 
     id: ConnectionPrimitiveId
     rotation_symmetry: RotationSymmetry
-
-
-@dataclasses.dataclass(frozen=True)
-class ConnectionPortId(RegistryItemId):
-    """
-    Defines a unique ID for a connection port.
-    """
 
 
 @dataclasses.dataclass(frozen=True)

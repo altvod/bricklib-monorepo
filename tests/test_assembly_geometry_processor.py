@@ -1,31 +1,40 @@
 import decimal
 import unittest
 
-from bricklib.assembly import (
-    AbsolutePlacement,
-    AlreadyPlacedBrickError,
-    AssemblyGeometryProcessor,
-    AssemblyPartId,
-    AssemblyState,
-    BrickConnectionReference,
-    BrickInstance,
-    BrickInstanceId,
-    BrickInstanceSpec,
-    ConnectedPlacement,
-    ConnectionInstance,
+from bricklib.assembly.brick import BrickInstance, BrickInstanceSpec
+from bricklib.assembly.connection import (
+    AssemblyConnectionPort,
+    AssemblyConnectionPrimitive,
+    AssemblyConnectionPrimitivePlacement,
+    AssemblyOffsetConnection,
+    DiscreteAssemblyRotationSymmetry,
+)
+from bricklib.assembly.connection_rotation import (
     ContinuousConnectionRotation,
     DiscreteConnectionRotation,
+)
+from bricklib.assembly.errors import (
+    AlreadyPlacedBrickError,
     DuplicateAssemblyPartError,
     DuplicateBrickInstanceError,
     InvalidConnectionRotationError,
-    ModelReference,
     OccupiedConnectionError,
-    PlacedBrick,
-    RelativePlacement,
     UnevaluatedGeometryError,
     UnknownAssemblyPartError,
     UnknownBrickInstanceError,
     UnplacedBrickError,
+)
+from bricklib.assembly.geometry_processor import AssemblyGeometryProcessor
+from bricklib.assembly.placement import (
+    AbsolutePlacement,
+    ConnectedPlacement,
+    RelativePlacement,
+)
+from bricklib.assembly.state import (
+    AssemblyState,
+    BrickConnectionReference,
+    ConnectionInstance,
+    PlacedBrick,
 )
 from bricklib.expression.primitives.base import Unit
 from bricklib.expression.primitives.formula import Formula
@@ -39,46 +48,40 @@ from bricklib.geometry.primitives.transformation import (
     Translation,
 )
 from bricklib.geometry.primitives.vector import Vector
-from bricklib.registry.brick_geometry import BrickConnectionName, BrickGeometry
-from bricklib.registry.connection import (
-    ConnectionPort,
+from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
+from bricklib.ids.registry import (
+    BrickConnectionName,
     ConnectionPortId,
-    ConnectionPrimitive,
     ConnectionPrimitiveId,
-    DiscreteRotationSymmetry,
 )
-from bricklib.registry.material import MaterialId
-from bricklib.registry.materialization import SingleMaterial
+from bricklib.models.reference import ModelReference
 
 
 class AssemblyGeometryProcessorTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.materialization = SingleMaterial(MaterialId("red"))
         self.zero = Number(decimal.Decimal("0"), Unit.NONE)
         self.zero_degrees = Number(decimal.Decimal("0"), Unit.DEGREES)
         self.primitive_id = ConnectionPrimitiveId("keyed-star")
         self.socket_port_id = ConnectionPortId("socket")
         self.plug_port_id = ConnectionPortId("plug")
-        self.primitive = ConnectionPrimitive(
+        self.primitive = AssemblyConnectionPrimitive(
             self.primitive_id,
-            DiscreteRotationSymmetry(rotation_count=4),
+            DiscreteAssemblyRotationSymmetry(rotation_count=4),
         )
-        self.socket_port = ConnectionPort(
-            id=self.socket_port_id,
+        self.socket_port = AssemblyConnectionPort(
             provided_primitives=[],
             accepted_primitives=[self._primitive_placement()],
         )
-        self.plug_port = ConnectionPort(
-            id=self.plug_port_id,
+        self.plug_port = AssemblyConnectionPort(
             provided_primitives=[self._primitive_placement()],
             accepted_primitives=[],
         )
-        self.socket_connection = BrickGeometry.OffsetConnection(
+        self.socket_connection = AssemblyOffsetConnection(
             name=BrickConnectionName("socket"),
             offset=NullTransformation(),
             connection_port_id=self.socket_port_id,
         )
-        self.plug_connection = BrickGeometry.OffsetConnection(
+        self.plug_connection = AssemblyOffsetConnection(
             name=BrickConnectionName("plug"),
             offset=NullTransformation(),
             connection_port_id=self.plug_port_id,
@@ -354,12 +357,12 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
 
     def test_place_brick_connected_uses_connection_offsets(self) -> None:
-        reference_connection = BrickGeometry.OffsetConnection(
+        reference_connection = AssemblyOffsetConnection(
             name=BrickConnectionName("socket"),
             offset=self._translation(self.zero, self.zero, self._mm("10")),
             connection_port_id=self.socket_port_id,
         )
-        moving_connection = BrickGeometry.OffsetConnection(
+        moving_connection = AssemblyOffsetConnection(
             name=BrickConnectionName("plug"),
             offset=self._rotation(self._degrees("180"), self._x_axis_vector()),
             connection_port_id=self.plug_port_id,
@@ -479,7 +482,6 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
                 PlacedBrick(
                     brick_instance_id=self.first_instance.id,
                     model=self.first_instance.spec.model,
-                    materialization=self.first_instance.spec.materialization,
                     transform=transform,
                 )
             ],
@@ -517,15 +519,14 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             BrickInstanceId(value),
             BrickInstanceSpec(
                 model=ModelReference(f"bricks/{value}.3mf"),
-                materialization=self.materialization,
                 connections=connections,
                 connection_ports=ports or {},
                 connection_primitives=primitives or {},
             ),
         )
 
-    def _primitive_placement(self) -> ConnectionPort.ConnectionPrimitivePlacement:
-        return ConnectionPort.ConnectionPrimitivePlacement(
+    def _primitive_placement(self) -> AssemblyConnectionPrimitivePlacement:
+        return AssemblyConnectionPrimitivePlacement(
             primitive_id=self.primitive_id,
             axis=Axis(
                 Point(self.zero, self.zero, self.zero),

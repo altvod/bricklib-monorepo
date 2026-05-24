@@ -2,7 +2,6 @@ import decimal
 import types
 import unittest
 
-from bricklib.assembly import ModelReference
 from bricklib.expression.primitives.base import Unit
 from bricklib.expression.primitives.number import Number
 from bricklib.geometry.primitives.axis import Axis
@@ -13,8 +12,8 @@ from bricklib.geometry.primitives.transformation import (
     Translation,
 )
 from bricklib.geometry.primitives.vector import Vector
-from bricklib.registry.material import MaterialId
-from bricklib.registry.materialization import MultiMaterial, SingleMaterial
+from bricklib.ids.registry import MaterialId
+from bricklib.models.reference import ModelReference
 from bricklib.rendering.backends.trimesh_pyrender import TrimeshPyrenderRenderer
 from bricklib.rendering.backends.trimesh_pyrender.dependencies import (
     TrimeshPyrenderDependencies,
@@ -42,6 +41,7 @@ from bricklib.rendering.errors import (
     UnsupportedRenderMaterialError,
 )
 from bricklib.rendering.material import Color, RenderMaterial, RenderMaterialLibrary
+from bricklib.rendering.materialization import MultiRenderMaterial, SingleRenderMaterial
 from bricklib.rendering.renderer import Renderer
 from bricklib.rendering.scene import (
     EdgeStyle,
@@ -135,7 +135,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         )
 
         material = resolver.resolve(
-            SingleMaterial(material_id),
+            SingleRenderMaterial(material_id),
             RenderStyle(
                 opacity_multiplier=0.5,
                 highlight=Color(0.0, 1.0, 0.0, alpha=0.6),
@@ -157,10 +157,10 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         )
 
         material = resolver.resolve(
-            MultiMaterial(
+            MultiRenderMaterial(
                 [
-                    MultiMaterial.MaterializedPart("first-part", first_id),
-                    MultiMaterial.MaterializedPart("second-part", second_id),
+                    MultiRenderMaterial.MaterializedPart("first-part", first_id),
+                    MultiRenderMaterial.MaterializedPart("second-part", second_id),
                 ]
             ),
             RenderStyle(),
@@ -170,7 +170,9 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         self.assertEqual(material.rgba, (0.0, 0.0, 1.0, 1.0))
         with self.assertRaises(UnsupportedRenderMaterialError):
             resolver.resolve(
-                MultiMaterial([MultiMaterial.MaterializedPart("first-part", first_id)]),
+                MultiRenderMaterial(
+                    [MultiRenderMaterial.MaterializedPart("first-part", first_id)]
+                ),
                 RenderStyle(),
                 part_id="missing",
             )

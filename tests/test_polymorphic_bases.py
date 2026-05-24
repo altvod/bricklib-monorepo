@@ -1,5 +1,6 @@
 import unittest
 
+from bricklib.assembly.connection import AssemblyRotationSymmetry
 from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.assembly.placement import BrickPlacement
 from bricklib.expression.primitives.base import Expression, RawExpression
@@ -10,6 +11,7 @@ from bricklib.geometry.primitives.transformation import (
 )
 from bricklib.registry.connection import RotationSymmetry
 from bricklib.registry.materialization import Materialization
+from bricklib.rendering.materialization import RenderMaterialization
 
 
 class PolymorphicBasesTest(unittest.TestCase):
@@ -24,6 +26,8 @@ class PolymorphicBasesTest(unittest.TestCase):
             RotationSymmetry,
             Transformation,
             BasicTransformation,
+            AssemblyRotationSymmetry,
+            RenderMaterialization,
         ):
             with self.subTest(base_type=base_type.__name__):
                 with self.assertRaises(TypeError):

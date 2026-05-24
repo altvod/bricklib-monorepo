@@ -4,7 +4,16 @@ import dataclasses
 import decimal
 import math
 
-from bricklib.assembly.brick import BrickInstance, BrickInstanceId
+from bricklib.assembly.brick import BrickInstance
+from bricklib.assembly.connection import (
+    AssemblyConnectionPort,
+    AssemblyConnectionPrimitive,
+    AssemblyConnectionPrimitivePlacement,
+    AssemblyOffsetConnection,
+    AssemblyRotationSymmetry,
+    ContinuousAssemblyRotationSymmetry,
+    DiscreteAssemblyRotationSymmetry,
+)
 from bricklib.assembly.connection_rotation import (
     ConnectionRotation,
     ContinuousConnectionRotation,
@@ -32,7 +41,6 @@ from bricklib.assembly.placement import (
 )
 from bricklib.assembly.state import (
     AssemblyPart,
-    AssemblyPartId,
     AssemblyState,
     BrickConnectionReference,
     ConnectionInstance,
@@ -50,14 +58,8 @@ from bricklib.geometry.primitives.transformation import (
     Translation,
 )
 from bricklib.geometry.primitives.vector import Vector
-from bricklib.registry.brick_geometry import BrickConnectionName, BrickGeometry
-from bricklib.registry.connection import (
-    ConnectionPort,
-    ConnectionPrimitive,
-    ContinuousRotationSymmetry,
-    DiscreteRotationSymmetry,
-    RotationSymmetry,
-)
+from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
+from bricklib.ids.registry import BrickConnectionName
 
 _TRANSFORMATION_PREPROCESSOR = TransformationPreprocessor()
 
@@ -292,7 +294,7 @@ def _ensure_evaluated_geometry(geometry: Geometry) -> None:
 def _get_connection(
     instance: BrickInstance,
     connection_name: BrickConnectionName,
-) -> BrickGeometry.OffsetConnection:
+) -> AssemblyOffsetConnection:
     for connection in instance.spec.connections:
         if connection.name == connection_name:
             _ensure_evaluated_geometry(connection.offset)
@@ -306,8 +308,8 @@ def _get_connection(
 
 def _get_connection_port(
     instance: BrickInstance,
-    connection: BrickGeometry.OffsetConnection,
-) -> ConnectionPort:
+    connection: AssemblyOffsetConnection,
+) -> AssemblyConnectionPort:
     try:
         return instance.spec.connection_ports[connection.connection_port_id]
     except KeyError:
@@ -323,16 +325,16 @@ class _CompatiblePrimitive:
     Resolved compatible primitive and placements for a connected placement.
     """
 
-    primitive: ConnectionPrimitive
-    moving_placement: ConnectionPort.ConnectionPrimitivePlacement
-    reference_placement: ConnectionPort.ConnectionPrimitivePlacement
+    primitive: AssemblyConnectionPrimitive
+    moving_placement: AssemblyConnectionPrimitivePlacement
+    reference_placement: AssemblyConnectionPrimitivePlacement
 
 
 def _get_compatible_primitive(
     moving_instance: BrickInstance,
-    moving_connection: BrickGeometry.OffsetConnection,
+    moving_connection: AssemblyOffsetConnection,
     reference_instance: BrickInstance,
-    reference_connection: BrickGeometry.OffsetConnection,
+    reference_connection: AssemblyOffsetConnection,
 ) -> _CompatiblePrimitive:
     moving_port = _get_connection_port(moving_instance, moving_connection)
     reference_port = _get_connection_port(reference_instance, reference_connection)
@@ -375,8 +377,8 @@ def _find_compatible_primitive_placements(
     accepted,
 ) -> (
     tuple[
-        ConnectionPort.ConnectionPrimitivePlacement,
-        ConnectionPort.ConnectionPrimitivePlacement,
+        AssemblyConnectionPrimitivePlacement,
+        AssemblyConnectionPrimitivePlacement,
     ]
     | None
 ):
@@ -407,12 +409,12 @@ def _find_compatible_primitive_placements(
 
 def _validate_connection_rotation(
     rotation: ConnectionRotation | None,
-    symmetry: RotationSymmetry,
+    symmetry: AssemblyRotationSymmetry,
 ) -> None:
     if rotation is None:
         return
 
-    if isinstance(symmetry, ContinuousRotationSymmetry):
+    if isinstance(symmetry, ContinuousAssemblyRotationSymmetry):
         if not isinstance(rotation, ContinuousConnectionRotation):
             raise InvalidConnectionRotationError(
                 "Continuous rotation symmetry requires ContinuousConnectionRotation"
@@ -424,7 +426,7 @@ def _validate_connection_rotation(
             )
         return
 
-    if isinstance(symmetry, DiscreteRotationSymmetry):
+    if isinstance(symmetry, DiscreteAssemblyRotationSymmetry):
         if not isinstance(rotation, DiscreteConnectionRotation):
             raise InvalidConnectionRotationError(
                 "Discrete rotation symmetry requires DiscreteConnectionRotation"
@@ -444,12 +446,12 @@ def _validate_connection_rotation(
 
 def _solve_connected_transform(
     reference_transform: Transformation,
-    reference_connection: BrickGeometry.OffsetConnection,
-    reference_primitive_placement: ConnectionPort.ConnectionPrimitivePlacement,
-    moving_connection: BrickGeometry.OffsetConnection,
-    moving_primitive_placement: ConnectionPort.ConnectionPrimitivePlacement,
+    reference_connection: AssemblyOffsetConnection,
+    reference_primitive_placement: AssemblyConnectionPrimitivePlacement,
+    moving_connection: AssemblyOffsetConnection,
+    moving_primitive_placement: AssemblyConnectionPrimitivePlacement,
     rotation: ConnectionRotation | None,
-    rotation_symmetry: RotationSymmetry,
+    rotation_symmetry: AssemblyRotationSymmetry,
 ) -> Transformation:
     return _TRANSFORMATION_PREPROCESSOR.compose(
         reference_transform,
@@ -463,7 +465,7 @@ def _solve_connected_transform(
 
 
 def _primitive_placement_transform(
-    placement: ConnectionPort.ConnectionPrimitivePlacement,
+    placement: AssemblyConnectionPrimitivePlacement,
 ) -> Transformation:
     return _TRANSFORMATION_PREPROCESSOR.compose(
         _rotation_between_vectors(_z_axis_vector(), placement.axis.vector),
@@ -474,7 +476,7 @@ def _primitive_placement_transform(
 
 def _connection_rotation_transform(
     rotation: ConnectionRotation | None,
-    symmetry: RotationSymmetry,
+    symmetry: AssemblyRotationSymmetry,
 ) -> Transformation:
     if rotation is None:
         return NullTransformation()
@@ -483,7 +485,7 @@ def _connection_rotation_transform(
         return _rotation_around_axis(_z_axis_vector(), rotation.angle)
 
     if isinstance(rotation, DiscreteConnectionRotation) and isinstance(
-        symmetry, DiscreteRotationSymmetry
+        symmetry, DiscreteAssemblyRotationSymmetry
     ):
         return _rotation_around_axis(
             _z_axis_vector(),

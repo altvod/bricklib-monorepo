@@ -8,24 +8,12 @@ from __future__ import annotations
 import dataclasses
 
 from bricklib.geometry.primitives.transformation import Transformation
-from bricklib.registry.connection import ConnectionPortId
-from bricklib.registry.registry_item import RegistryItem, RegistryItemId
-
-
-@dataclasses.dataclass(frozen=True)
-class BrickGeometryId(RegistryItemId):
-    """
-    Defines a unique ID for a brick geometry.
-    """
-
-
-@dataclasses.dataclass(frozen=True)
-class BrickConnectionName:
-    """
-    Names one connection location on a brick geometry.
-    """
-
-    name: str
+from bricklib.ids.registry import (
+    BrickConnectionName,
+    BrickGeometryId,
+    ConnectionPortId,
+)
+from bricklib.registry.registry_item import RegistryItem
 
 
 @dataclasses.dataclass(frozen=True)

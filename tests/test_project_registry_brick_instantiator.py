@@ -1,15 +1,18 @@
 import unittest
 
-from bricklib.assembly import (
-    BrickInstanceId,
+from bricklib.assembly.connection import AssemblyOffsetConnection
+from bricklib.assembly.errors import (
     DuplicateBrickInstanceError,
-    ModelReference,
+    UnknownBrickInstanceError,
+)
+from bricklib.converters.registry_to_assembly import (
     ProjectRegistryBrickInstantiator,
     UnknownBrickGeometryError,
-    UnknownBrickInstanceError,
     UnknownMaterializedBrickError,
 )
 from bricklib.geometry.primitives.transformation import NullTransformation
+from bricklib.ids.assembly import BrickInstanceId
+from bricklib.models.reference import ModelReference
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.registry.brick_geometry import (
     BrickConnectionName,
@@ -33,6 +36,7 @@ from bricklib.registry.material import (
 )
 from bricklib.registry.materialization import SingleMaterial
 from bricklib.registry.materialized_brick import MaterializedBrick, MaterializedBrickId
+from bricklib.rendering.materialization import SingleRenderMaterial
 
 
 class ProjectRegistryBrickInstantiatorTest(unittest.TestCase):
@@ -105,8 +109,20 @@ class ProjectRegistryBrickInstantiatorTest(unittest.TestCase):
 
         self.assertEqual(instance.id, brick_instance_id)
         self.assertEqual(instance.spec.model, ModelReference("bricks/block.3mf"))
-        self.assertEqual(instance.spec.materialization, self.materialization)
-        self.assertEqual(instance.spec.connections, (self.connection,))
+        self.assertEqual(
+            instantiator.get_render_reference(brick_instance_id).materialization,
+            SingleRenderMaterial(MaterialId("red")),
+        )
+        self.assertEqual(
+            instance.spec.connections,
+            (
+                AssemblyOffsetConnection(
+                    name=self.connection.name,
+                    offset=self.connection.offset,
+                    connection_port_id=self.connection.connection_port_id,
+                ),
+            ),
+        )
         self.assertEqual(
             set(instance.spec.connection_ports),
             {ConnectionPortId("socket")},

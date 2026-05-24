@@ -3,11 +3,11 @@ from __future__ import annotations
 import abc
 import dataclasses
 
-from bricklib.assembly.brick import BrickInstanceId
 from bricklib.assembly.connection_rotation import ConnectionRotation
-from bricklib.assembly.state import AssemblyPartId, BrickConnectionReference
+from bricklib.assembly.state import BrickConnectionReference
 from bricklib.geometry.primitives.transformation import Transformation
-from bricklib.registry.brick_geometry import BrickConnectionName
+from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
+from bricklib.ids.registry import BrickConnectionName
 
 
 class BrickPlacement(abc.ABC):

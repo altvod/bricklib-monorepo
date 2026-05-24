@@ -3,7 +3,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import Any
 
-from bricklib.assembly.brick import ModelReference
+from bricklib.models.reference import ModelReference
 from bricklib.rendering.backends.trimesh_pyrender.dependencies import (
     TrimeshPyrenderDependencies,
     import_trimesh_pyrender_dependencies,
