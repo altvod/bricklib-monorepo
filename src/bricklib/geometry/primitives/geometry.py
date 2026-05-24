@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import abc
 import dataclasses
 from collections.abc import Callable, Mapping, Sequence
 from typing import Any, TypeVar
@@ -11,10 +12,16 @@ GEOMETRY_TV = TypeVar("GEOMETRY_TV", bound="Geometry")
 
 
 @dataclasses.dataclass(frozen=True)
-class Geometry:
+class Geometry(abc.ABC):
     """
     Base class for geometry objects containing nested geometry or expressions.
     """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize a geometry object.
+        """
 
     def _get_nested_attributes_of_type(
         self, requested_type: type[ATTRIBUTE_TV]

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import abc
 import dataclasses
 
 from bricklib.assembly.brick import BrickInstanceId
@@ -9,10 +10,16 @@ from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.registry.brick_geometry import BrickConnectionName
 
 
-class BrickPlacement:
+class BrickPlacement(abc.ABC):
     """
     Base class for brick placement instructions.
     """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize a brick placement instruction.
+        """
 
 
 @dataclasses.dataclass(frozen=True)

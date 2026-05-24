@@ -1,14 +1,21 @@
 from __future__ import annotations
 
+import abc
 import dataclasses
 
 from bricklib.expression.primitives.number import Number
 
 
-class ConnectionRotation:
+class ConnectionRotation(abc.ABC):
     """
     Base class for concrete rotation choices in a connection.
     """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize a connection rotation choice.
+        """
 
 
 @dataclasses.dataclass(frozen=True)

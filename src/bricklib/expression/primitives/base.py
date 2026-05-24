@@ -1,3 +1,4 @@
+import abc
 import dataclasses
 import enum
 
@@ -15,10 +16,16 @@ class Unit(enum.IntEnum):
 
 
 @dataclasses.dataclass(frozen=True)
-class Expression:
+class Expression(abc.ABC):
     """
     Base class for symbolic and evaluated expressions.
     """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize an expression.
+        """
 
     def is_evaluated(self) -> bool:
         return False

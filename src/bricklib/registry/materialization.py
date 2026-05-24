@@ -1,15 +1,22 @@
 from __future__ import annotations
 
+import abc
 import dataclasses
 
 from bricklib.registry.material import MaterialId
 
 
 @dataclasses.dataclass(frozen=True)
-class Materialization:
+class Materialization(abc.ABC):
     """
     Base class for materializations.
     """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize a materialization definition.
+        """
 
 
 @dataclasses.dataclass(frozen=True)

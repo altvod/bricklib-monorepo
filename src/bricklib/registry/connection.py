@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import abc
 import dataclasses
 
 from bricklib.expression.primitives.base import Expression
@@ -15,10 +16,16 @@ class ConnectionPrimitiveId(RegistryItemId):
 
 
 @dataclasses.dataclass(frozen=True)
-class RotationSymmetry:
+class RotationSymmetry(abc.ABC):
     """
     Defines how a connection primive supports rotation.
     """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize a rotation symmetry definition.
+        """
 
 
 @dataclasses.dataclass(frozen=True)
@@ -70,8 +77,20 @@ class ConnectionPort(RegistryItem[ConnectionPortId]):
     - accepts version 2 male connector of type A with rotation offset of 30 deg
     """
 
-    provided_primitives: list[ConnectionPrimitivePlacement]
-    accepted_primitives: list[ConnectionPrimitivePlacement]
+    provided_primitives: tuple[ConnectionPrimitivePlacement, ...]
+    accepted_primitives: tuple[ConnectionPrimitivePlacement, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "provided_primitives",
+            tuple(self.provided_primitives),
+        )
+        object.__setattr__(
+            self,
+            "accepted_primitives",
+            tuple(self.accepted_primitives),
+        )
 
     @dataclasses.dataclass(frozen=True)
     class ConnectionPrimitivePlacement:

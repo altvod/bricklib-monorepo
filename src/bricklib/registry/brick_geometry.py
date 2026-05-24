@@ -40,7 +40,10 @@ class BrickGeometry(RegistryItem[BrickGeometryId]):
 
     filename: str
     offset: Transformation
-    connections: list[OffsetConnection]
+    connections: tuple[OffsetConnection, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "connections", tuple(self.connections))
 
     @dataclasses.dataclass(frozen=True)
     class OffsetConnection:

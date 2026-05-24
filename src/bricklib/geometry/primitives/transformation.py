@@ -8,17 +8,29 @@ from bricklib.geometry.primitives.vector import Vector
 
 
 @dataclasses.dataclass(frozen=True)
-class Transformation(Geometry, metaclass=abc.ABCMeta):
+class Transformation(Geometry):
     """
     Base class for geometry transformations, which in their own right are geometries.
     """
 
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize a transformation.
+        """
+
 
 @dataclasses.dataclass(frozen=True)
-class BasicTransformation(Transformation, metaclass=abc.ABCMeta):
+class BasicTransformation(Transformation):
     """
     A base class for basic transformations.
     """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize a basic transformation.
+        """
 
 
 @dataclasses.dataclass(frozen=True)
@@ -54,4 +66,7 @@ class ComplexTransformation(Transformation):
     such as translations and rotations.
     """
 
-    steps: list[BasicTransformation]
+    steps: tuple[BasicTransformation, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "steps", tuple(self.steps))

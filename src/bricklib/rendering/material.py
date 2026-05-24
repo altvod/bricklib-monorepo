@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Mapping
+from types import MappingProxyType
 
 from bricklib.registry.material import MaterialId
 
@@ -43,4 +45,7 @@ class RenderMaterialLibrary:
     Mapping of registry material IDs to renderer-facing materials.
     """
 
-    materials: dict[MaterialId, RenderMaterial]
+    materials: Mapping[MaterialId, RenderMaterial]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "materials", MappingProxyType(dict(self.materials)))
