@@ -2,8 +2,8 @@ from typing import Any
 
 from marshmallow import ValidationError, fields
 
-from bricklib.expression.primitives.formula import Formula
-from bricklib.expression.primitives.variable import VariableName
+from bricklib.formula.formula import Formula
+from bricklib.formula.variable import VariableName
 from bricklib.serialization.schemas.base import DataclassSchema
 
 

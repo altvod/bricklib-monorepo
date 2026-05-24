@@ -1,17 +1,17 @@
 import decimal
 import unittest
 
-from bricklib.exc import EvaluationError, UnitResolutionError
-from bricklib.expression.evaluation.strategy import (
+from bricklib.evaluation.functions.function import Function
+from bricklib.evaluation.functions.registry import FUNCTION_REGISTRY
+from bricklib.evaluation.functions.strategy import (
     FixedUnitStrategy,
     IndexedArgumentUnitStrategy,
     ProductUnitStrategy,
     QuotientUnitStrategy,
     SameUnitArgumentStrategy,
 )
-from bricklib.expression.function.function import Function
-from bricklib.expression.function.registry import FUNCTION_REGISTRY
-from bricklib.expression.primitives.base import Unit
+from bricklib.evaluation.quantity import Unit
+from bricklib.exc import EvaluationError, UnitResolutionError
 
 
 class FunctionRegistryTest(unittest.TestCase):

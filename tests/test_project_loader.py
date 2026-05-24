@@ -3,8 +3,8 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from bricklib.expression.primitives.formula import Formula
-from bricklib.geometry.primitives.transformation import NullTransformation
+from bricklib.formula.formula import Formula
+from bricklib.geometry.raw.transformation import RawNullTransformation
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.registry.brick_geometry import BrickGeometryId
@@ -43,7 +43,7 @@ class ProjectLoaderTest(unittest.TestCase):
             SingleMaterial(MaterialId("red-pla")),
         )
         self.assertEqual(registry.variable_definitions[0].value, Formula("9.6 mm"))
-        self.assertEqual(registry.brick_geometries[0].offset, NullTransformation())
+        self.assertEqual(registry.brick_geometries[0].offset, RawNullTransformation())
         self.assertEqual(registry.camera_presets[0].id, CameraPresetId("isometric"))
         self.assertEqual(registry.lighting_presets[0].id, LightingPresetId("studio"))
         self.assertEqual(registry.render_presets[0].id, RenderPresetId("default"))

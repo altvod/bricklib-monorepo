@@ -3,8 +3,8 @@ from __future__ import annotations
 import abc
 import dataclasses
 
-from bricklib.expression.primitives.base import Expression
-from bricklib.geometry.primitives.axis import Axis
+from bricklib.formula.formula import Formula
+from bricklib.geometry.raw.axis import RawAxis
 from bricklib.ids.registry import ConnectionPortId, ConnectionPrimitiveId
 from bricklib.registry.registry_item import RegistryItem
 
@@ -86,5 +86,5 @@ class ConnectionPort(RegistryItem[ConnectionPortId]):
         """
 
         primitive_id: ConnectionPrimitiveId
-        axis: Axis
-        rotation_offset: Expression
+        axis: RawAxis
+        rotation_offset: Formula

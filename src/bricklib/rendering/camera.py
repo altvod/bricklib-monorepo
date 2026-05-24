@@ -3,9 +3,9 @@ from __future__ import annotations
 import abc
 import dataclasses
 
-from bricklib.expression.primitives.number import Number
 from bricklib.geometry.primitives.point import Point
-from bricklib.geometry.primitives.vector import Vector
+from bricklib.geometry.primitives.quantity import Angle
+from bricklib.geometry.primitives.vector import DirectionVector
 
 
 class Camera(abc.ABC):
@@ -28,8 +28,8 @@ class PositionalCamera(Camera):
 
     position: Point
     target: Point
-    up: Vector
-    field_of_view: Number | None = None
+    up: DirectionVector
+    field_of_view: Angle | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -38,5 +38,5 @@ class DirectionalCamera(Camera):
     Camera defined by a reusable view direction.
     """
 
-    direction: Vector
-    up: Vector
+    direction: DirectionVector
+    up: DirectionVector

@@ -3,21 +3,19 @@ import unittest
 
 from marshmallow import ValidationError
 
-from bricklib.expression.function.function import Function
-from bricklib.expression.primitives.base import Unit
-from bricklib.expression.primitives.formula import Formula
-from bricklib.expression.primitives.function_call import FunctionCall
-from bricklib.expression.primitives.number import Number
-from bricklib.expression.primitives.variable import VariableName
-from bricklib.geometry.primitives.axis import Axis
-from bricklib.geometry.primitives.point import Point
-from bricklib.geometry.primitives.transformation import (
-    ComplexTransformation,
-    NullTransformation,
-    Rotation,
-    Translation,
+from bricklib.evaluation.quantity import EvaluatedNumber, Unit
+from bricklib.formula.formula import Formula
+from bricklib.formula.variable import VariableName
+from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
+from bricklib.geometry.raw.axis import RawAxis
+from bricklib.geometry.raw.point import RawPoint
+from bricklib.geometry.raw.transformation import (
+    RawComplexTransformation,
+    RawNullTransformation,
+    RawRotation,
+    RawTranslation,
 )
-from bricklib.geometry.primitives.vector import Vector
+from bricklib.geometry.raw.vector import RawDirectionVector, RawDistanceVector
 from bricklib.registry.brick_geometry import (
     BrickConnectionName,
     BrickGeometry,
@@ -45,10 +43,15 @@ from bricklib.registry.materialized_brick import (
     MaterializedBrickId,
 )
 from bricklib.registry.rendering import (
+    AmbientLightDefinition,
     CameraPreset,
     CameraPresetId,
+    DirectionalCameraDefinition,
+    DirectionalLightDefinition,
     LightingPreset,
     LightingPresetId,
+    PointLightDefinition,
+    PositionalCameraDefinition,
     RenderPreset,
     RenderPresetId,
 )
@@ -56,9 +59,8 @@ from bricklib.registry.variable_definition import (
     VariableDefinition,
     VariableDefinitionId,
 )
-from bricklib.rendering.camera import DirectionalCamera, PositionalCamera
-from bricklib.rendering.lighting import AmbientLight, DirectionalLight, PointLight
 from bricklib.rendering.material import Color
+from bricklib.rendering.output import PhysicalPadding, PhysicalSize
 from bricklib.rendering.scene import EdgeStyle, RelativeEdgeShading
 from bricklib.serialization.schemas import (
     BrickGeometrySchema,
@@ -72,6 +74,10 @@ from bricklib.serialization.schemas import (
     RenderPresetSchema,
     VariableDefinitionSchema,
 )
+from bricklib.serialization.schemas.rendering import (
+    PhysicalPaddingSchema,
+    PhysicalSizeSchema,
+)
 
 
 class SerializationSchemaTest(unittest.TestCase):
@@ -83,17 +89,17 @@ class SerializationSchemaTest(unittest.TestCase):
         one = Formula("1")
         two = Formula("2")
         three = Formula("3")
-        vector = Vector(one, two, Formula("1 + 2"))
-        point = Point(one, two, three)
-        self.axis = Axis(point, Vector(one, two, three))
+        vector = RawDistanceVector(one, two, Formula("1 + 2"))
+        point = RawPoint(one, two, three)
+        self.axis = RawAxis(point, RawDirectionVector(one, two, three))
 
-        self.translation = Translation(vector)
-        self.rotation = Rotation(
+        self.translation = RawTranslation(vector)
+        self.rotation = RawRotation(
             self.axis,
             Formula("90 deg"),
         )
-        self.complex_transformation = ComplexTransformation(
-            [NullTransformation(), self.translation, self.rotation]
+        self.complex_transformation = RawComplexTransformation(
+            [RawNullTransformation(), self.translation, self.rotation]
         )
 
     def test_material_schema_round_trip(self) -> None:
@@ -256,17 +262,25 @@ class SerializationSchemaTest(unittest.TestCase):
     def test_camera_preset_schema_round_trip(self) -> None:
         directional = CameraPreset(
             id=CameraPresetId("isometric"),
-            camera=DirectionalCamera(
-                direction=Vector(Formula("1"), Formula("-1"), Formula("0.8")),
-                up=Vector(Formula("0"), Formula("0"), Formula("1")),
+            camera=DirectionalCameraDefinition(
+                direction=RawDirectionVector(
+                    Formula("1"),
+                    Formula("-1"),
+                    Formula("0.8"),
+                ),
+                up=RawDirectionVector(Formula("0"), Formula("0"), Formula("1")),
             ),
         )
         positional = CameraPreset(
             id=CameraPresetId("close-up"),
-            camera=PositionalCamera(
-                position=Point(Formula("40 mm"), Formula("-40 mm"), Formula("30 mm")),
-                target=Point(Formula("0 mm"), Formula("0 mm"), Formula("0 mm")),
-                up=Vector(Formula("0"), Formula("0"), Formula("1")),
+            camera=PositionalCameraDefinition(
+                position=RawPoint(
+                    Formula("40 mm"),
+                    Formula("-40 mm"),
+                    Formula("30 mm"),
+                ),
+                target=RawPoint(Formula("0 mm"), Formula("0 mm"), Formula("0 mm")),
+                up=RawDirectionVector(Formula("0"), Formula("0"), Formula("1")),
                 field_of_view=Formula("45 deg"),
             ),
         )
@@ -285,16 +299,24 @@ class SerializationSchemaTest(unittest.TestCase):
         lighting_preset = LightingPreset(
             id=LightingPresetId("studio"),
             lights=[
-                AmbientLight(Color(1.0, 1.0, 1.0), intensity=0.4),
-                DirectionalLight(
+                AmbientLightDefinition(Color(1.0, 1.0, 1.0), intensity=0.4),
+                DirectionalLightDefinition(
                     Color(1.0, 0.95, 0.9),
                     intensity=1.5,
-                    direction=Vector(Formula("-1"), Formula("-1"), Formula("-2")),
+                    direction=RawDirectionVector(
+                        Formula("-1"),
+                        Formula("-1"),
+                        Formula("-2"),
+                    ),
                 ),
-                PointLight(
+                PointLightDefinition(
                     Color(0.8, 0.9, 1.0, alpha=0.75),
                     intensity=0.8,
-                    position=Point(Formula("20 mm"), Formula("0 mm"), Formula("40 mm")),
+                    position=RawPoint(
+                        Formula("20 mm"),
+                        Formula("0 mm"),
+                        Formula("40 mm"),
+                    ),
                 ),
             ],
         )
@@ -330,19 +352,34 @@ class SerializationSchemaTest(unittest.TestCase):
         self.assertEqual(dumped["edge_style"]["shading"]["type"], "relative")
         self.assertEqual(schema.load(dumped), render_preset)
 
-    def test_formula_field_rejects_non_formula_expression(self) -> None:
+    def test_physical_size_and_padding_schema_use_evaluated_distances(self) -> None:
+        size = PhysicalSize(self._mm("50.8"), self._mm("25.4"))
+        padding = PhysicalPadding(
+            self._mm("1"),
+            self._mm("2"),
+            self._mm("3"),
+            self._mm("4"),
+        )
+
+        self.assertEqual(
+            PhysicalSizeSchema().load(PhysicalSizeSchema().dump(size)),
+            size,
+        )
+        self.assertEqual(
+            PhysicalPaddingSchema().load(PhysicalPaddingSchema().dump(padding)),
+            padding,
+        )
+
+    def test_formula_field_rejects_non_formula_value(self) -> None:
         with self.assertRaises(ValidationError):
             FormulaField().serialize(
                 "value",
                 VariableDefinition(
                     id=VariableDefinitionId("height"),
                     name=VariableName("height"),
-                    value=FunctionCall(
-                        Function.MUL.value,
-                        (
-                            Number(decimal.Decimal("2"), Unit.NONE),
-                            Number(decimal.Decimal("3"), Unit.MILLIMETERS),
-                        ),
-                    ),
+                    value=EvaluatedNumber(decimal.Decimal("2"), Unit.MILLIMETERS),
                 ),
             )
+
+    def _mm(self, value: str) -> Distance:
+        return Distance(decimal.Decimal(value), DistanceUnit.MILLIMETERS)

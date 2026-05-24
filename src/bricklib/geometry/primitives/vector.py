@@ -2,16 +2,27 @@ from __future__ import annotations
 
 import dataclasses
 
-from bricklib.expression.primitives.base import Expression
 from bricklib.geometry.primitives.geometry import Geometry
+from bricklib.geometry.primitives.quantity import Distance, Number
 
 
 @dataclasses.dataclass(frozen=True)
-class Vector(Geometry):
+class DistanceVector(Geometry):
     """
-    Defines a 3D-vector.
+    Defines a 3D vector whose components are distances.
     """
 
-    dx: Expression
-    dy: Expression
-    dz: Expression
+    dx: Distance
+    dy: Distance
+    dz: Distance
+
+
+@dataclasses.dataclass(frozen=True)
+class DirectionVector(Geometry):
+    """
+    Defines a 3D vector whose components are unitless direction values.
+    """
+
+    dx: Number
+    dy: Number
+    dz: Number

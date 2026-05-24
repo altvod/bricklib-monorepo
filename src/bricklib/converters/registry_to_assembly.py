@@ -20,12 +20,14 @@ from bricklib.assembly.errors import (
 )
 from bricklib.converters.registry_to_rendering import convert_materialization
 from bricklib.converters.render_reference import BrickRenderReference
+from bricklib.evaluation.geometry_evaluator import GeometryEvaluator
 from bricklib.ids.assembly import BrickInstanceId
 from bricklib.ids.registry import (
     BrickGeometryId,
     MaterializedBrickId,
 )
 from bricklib.models.reference import ModelReference
+from bricklib.project.formula_evaluator import ProjectFormulaEvaluator
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.registry.brick_geometry import BrickGeometry
 from bricklib.registry.connection import (
@@ -62,10 +64,13 @@ class ProjectRegistryBrickInstantiator:
     """
 
     def __init__(self, registry: ProjectRegistry) -> None:
+        self._geometry_evaluator = GeometryEvaluator(
+            ProjectFormulaEvaluator(registry.variable_definitions)
+        )
         self._materialized_bricks = self._map_items_by_id(registry.materialized_bricks)
         self._brick_geometries = self._map_items_by_id(registry.brick_geometries)
         self._connection_ports = {
-            connection_port_id: _convert_connection_port(connection_port)
+            connection_port_id: self._convert_connection_port(connection_port)
             for connection_port_id, connection_port in self._map_items_by_id(
                 registry.connection_ports
             ).items()
@@ -105,7 +110,9 @@ class ProjectRegistryBrickInstantiator:
             id=brick_instance_id,
             spec=BrickInstanceSpec(
                 model=model,
-                connections=_convert_offset_connections(brick_geometry.connections),
+                connections=self._convert_offset_connections(
+                    brick_geometry.connections
+                ),
                 connection_ports=self._connection_ports,
                 connection_primitives=self._connection_primitives,
             ),
@@ -200,42 +207,51 @@ class ProjectRegistryBrickInstantiator:
     def _map_items_by_id(items):
         return {item.id: item for item in items}
 
-
-def _convert_offset_connections(
-    connections: Iterable[BrickGeometry.OffsetConnection],
-) -> tuple[AssemblyOffsetConnection, ...]:
-    return tuple(
-        AssemblyOffsetConnection(
-            name=connection.name,
-            offset=connection.offset,
-            connection_port_id=connection.connection_port_id,
+    def _convert_offset_connections(
+        self,
+        connections: Iterable[BrickGeometry.OffsetConnection],
+    ) -> tuple[AssemblyOffsetConnection, ...]:
+        return tuple(
+            AssemblyOffsetConnection(
+                name=connection.name,
+                offset=self._geometry_evaluator.evaluate_transformation(
+                    connection.offset
+                ),
+                connection_port_id=connection.connection_port_id,
+            )
+            for connection in connections
         )
-        for connection in connections
-    )
 
-
-def _convert_connection_port(connection_port: ConnectionPort) -> AssemblyConnectionPort:
-    return AssemblyConnectionPort(
-        provided_primitives=_convert_primitive_placements(
-            connection_port.provided_primitives
-        ),
-        accepted_primitives=_convert_primitive_placements(
-            connection_port.accepted_primitives
-        ),
-    )
-
-
-def _convert_primitive_placements(
-    placements: Iterable[ConnectionPort.ConnectionPrimitivePlacement],
-) -> tuple[AssemblyConnectionPrimitivePlacement, ...]:
-    return tuple(
-        AssemblyConnectionPrimitivePlacement(
-            primitive_id=placement.primitive_id,
-            axis=placement.axis,
-            rotation_offset=placement.rotation_offset,
+    def _convert_connection_port(
+        self, connection_port: ConnectionPort
+    ) -> AssemblyConnectionPort:
+        return AssemblyConnectionPort(
+            provided_primitives=self._convert_primitive_placements(
+                connection_port.provided_primitives
+            ),
+            accepted_primitives=self._convert_primitive_placements(
+                connection_port.accepted_primitives
+            ),
         )
-        for placement in placements
-    )
+
+    def _convert_primitive_placements(
+        self,
+        placements: Iterable[ConnectionPort.ConnectionPrimitivePlacement],
+    ) -> tuple[AssemblyConnectionPrimitivePlacement, ...]:
+        return tuple(
+            AssemblyConnectionPrimitivePlacement(
+                primitive_id=placement.primitive_id,
+                axis=self._geometry_evaluator.evaluate_axis(placement.axis),
+                rotation_offset=(
+                    self._geometry_evaluator.quantity_resolver.resolve_angle(
+                        self._geometry_evaluator.formula_evaluator.evaluate(
+                            placement.rotation_offset
+                        )
+                    )
+                ),
+            )
+            for placement in placements
+        )
 
 
 def _convert_connection_primitive(

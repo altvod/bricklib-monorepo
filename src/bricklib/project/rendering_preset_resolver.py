@@ -1,32 +1,31 @@
 from __future__ import annotations
 
 import dataclasses
-from typing import cast
 
-from bricklib.exc import EvaluationError
-from bricklib.expression.evaluation.expression_evaluator import ExpressionEvaluator
-from bricklib.expression.evaluation.geometry_evaluator import GeometryEvaluator
-from bricklib.expression.function.function import Function
-from bricklib.expression.function.registry import FUNCTION_REGISTRY
-from bricklib.expression.parser.base import FormulaParser
-from bricklib.expression.parser.lark import LarkFormulaParser
-from bricklib.expression.primitives.base import Expression
-from bricklib.expression.primitives.formula import Formula
-from bricklib.expression.primitives.function_call import FunctionCall
-from bricklib.expression.primitives.number import Number
-from bricklib.expression.primitives.variable import VariableReference
-from bricklib.geometry.primitives.point import Point
-from bricklib.geometry.primitives.vector import Vector
+from bricklib.evaluation.geometry_evaluator import GeometryEvaluator
+from bricklib.evaluation.parser.base import FormulaParser
+from bricklib.evaluation.parser.lark.parser import LarkFormulaParser
 from bricklib.ids.registry import CameraPresetId, LightingPresetId, RenderPresetId
+from bricklib.project.formula_evaluator import (
+    CircularVariableReferenceError,
+    DuplicateVariableDefinitionError,
+    ProjectFormulaEvaluator,
+    UnknownVariableError,
+)
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.registry.rendering import (
+    AmbientLightDefinition,
     CameraPreset,
+    DirectionalCameraDefinition,
+    DirectionalLightDefinition,
+    LightDefinition,
     LightingPreset,
+    PointLightDefinition,
+    PositionalCameraDefinition,
 )
 from bricklib.registry.rendering import (
     RenderPreset as ProjectRenderPreset,
 )
-from bricklib.registry.variable_definition import VariableDefinition
 from bricklib.rendering.camera import Camera, DirectionalCamera, PositionalCamera
 from bricklib.rendering.lighting import (
     AmbientLight,
@@ -73,24 +72,6 @@ class UnknownRenderPresetError(RenderingPresetResolutionError):
     """
 
 
-class DuplicateVariableDefinitionError(RenderingPresetResolutionError):
-    """
-    Raised when the registry contains multiple definitions for one variable name.
-    """
-
-
-class UnknownVariableError(RenderingPresetResolutionError):
-    """
-    Raised when a project formula references an undefined variable.
-    """
-
-
-class CircularVariableReferenceError(RenderingPresetResolutionError):
-    """
-    Raised when project variables reference each other cyclically.
-    """
-
-
 @dataclasses.dataclass(frozen=True)
 class ResolvedRenderingPresets:
     """
@@ -111,15 +92,15 @@ class ProjectRenderingPresetResolver:
         registry: ProjectRegistry,
         formula_parser: FormulaParser | None = None,
     ) -> None:
-        expression_evaluator = _ProjectExpressionEvaluator(
+        formula_evaluator = ProjectFormulaEvaluator(
             registry.variable_definitions,
             formula_parser or LarkFormulaParser(),
         )
         self._camera_presets = _map_items_by_id(registry.camera_presets)
         self._lighting_presets = _map_items_by_id(registry.lighting_presets)
         self._render_presets = _map_items_by_id(registry.render_presets)
-        self._expression_evaluator = expression_evaluator
-        self._geometry_evaluator = GeometryEvaluator(expression_evaluator)
+        self._formula_evaluator = formula_evaluator
+        self._geometry_evaluator = GeometryEvaluator(formula_evaluator)
 
     def resolve(
         self,
@@ -198,24 +179,28 @@ class ProjectRenderingPresetResolver:
                 f"Unknown render preset {render_preset_id.value!r}"
             ) from None
 
-    def _evaluate_camera(self, camera: Camera) -> Camera:
-        if isinstance(camera, DirectionalCamera):
-            return dataclasses.replace(
-                camera,
-                direction=self._evaluate_vector(camera.direction),
-                up=self._evaluate_vector(camera.up),
+    def _evaluate_camera(self, camera) -> Camera:
+        if isinstance(camera, DirectionalCameraDefinition):
+            return DirectionalCamera(
+                direction=self._geometry_evaluator.evaluate_direction_vector(
+                    camera.direction
+                ),
+                up=self._geometry_evaluator.evaluate_direction_vector(camera.up),
             )
 
-        if isinstance(camera, PositionalCamera):
+        if isinstance(camera, PositionalCameraDefinition):
             field_of_view = camera.field_of_view
             if field_of_view is not None:
-                field_of_view = self._evaluate_number(field_of_view)
+                field_of_view = (
+                    self._geometry_evaluator.quantity_resolver.resolve_angle(
+                        self._formula_evaluator.evaluate(field_of_view)
+                    )
+                )
 
-            return dataclasses.replace(
-                camera,
-                position=self._evaluate_point(camera.position),
-                target=self._evaluate_point(camera.target),
-                up=self._evaluate_vector(camera.up),
+            return PositionalCamera(
+                position=self._geometry_evaluator.evaluate_point(camera.position),
+                target=self._geometry_evaluator.evaluate_point(camera.target),
+                up=self._geometry_evaluator.evaluate_direction_vector(camera.up),
                 field_of_view=field_of_view,
             )
 
@@ -223,157 +208,30 @@ class ProjectRenderingPresetResolver:
             f"Unsupported camera type {type(camera).__name__}"
         )
 
-    def _evaluate_light(self, light: Light) -> Light:
-        if isinstance(light, AmbientLight):
-            return light
+    def _evaluate_light(self, light: LightDefinition) -> Light:
+        if isinstance(light, AmbientLightDefinition):
+            return AmbientLight(light.color, light.intensity)
 
-        if isinstance(light, DirectionalLight):
-            return dataclasses.replace(
-                light,
-                direction=self._evaluate_vector(light.direction),
+        if isinstance(light, DirectionalLightDefinition):
+            return DirectionalLight(
+                color=light.color,
+                intensity=light.intensity,
+                direction=self._geometry_evaluator.evaluate_direction_vector(
+                    light.direction
+                ),
             )
 
-        if isinstance(light, PointLight):
-            return dataclasses.replace(
-                light,
-                position=self._evaluate_point(light.position),
+        if isinstance(light, PointLightDefinition):
+            return PointLight(
+                color=light.color,
+                intensity=light.intensity,
+                position=self._geometry_evaluator.evaluate_point(light.position),
             )
 
         raise RenderingPresetResolutionError(
             f"Unsupported light type {type(light).__name__}"
         )
 
-    def _evaluate_point(self, point: Point) -> Point:
-        return cast(Point, self._geometry_evaluator.evaluate(point))
-
-    def _evaluate_vector(self, vector: Vector) -> Vector:
-        return cast(Vector, self._geometry_evaluator.evaluate(vector))
-
-    def _evaluate_number(self, expression: Expression) -> Number:
-        evaluated_expression = self._expression_evaluator.evaluate(expression)
-        if not isinstance(evaluated_expression, Number):
-            raise EvaluationError(
-                f"Expected expression {expression!r} to evaluate to a number"
-            )
-
-        return evaluated_expression
-
-
-class _ProjectExpressionEvaluator(ExpressionEvaluator):
-    """
-    Evaluates project formulas with access to project variable definitions.
-    """
-
-    def __init__(
-        self,
-        variable_definitions: list[VariableDefinition],
-        formula_parser: FormulaParser,
-    ) -> None:
-        self._formula_parser = formula_parser
-        self._variables = _map_variables_by_name(variable_definitions)
-
-    def evaluate(self, expression: Expression) -> Expression:
-        """
-        Evaluate a project expression.
-        """
-        return self._evaluate(expression, ())
-
-    def _evaluate(
-        self,
-        expression: Expression,
-        variable_stack: tuple[str, ...],
-    ) -> Expression:
-        if expression.is_evaluated():
-            return expression
-
-        if isinstance(expression, Formula):
-            return self._evaluate(
-                self._formula_parser.parse(expression.body),
-                variable_stack,
-            )
-
-        if isinstance(expression, VariableReference):
-            return self._evaluate_variable(expression, variable_stack)
-
-        if isinstance(expression, FunctionCall):
-            return self._evaluate_function_call(expression, variable_stack)
-
-        raise EvaluationError(f"Cannot evaluate expression {expression!r}")
-
-    def _evaluate_variable(
-        self,
-        expression: VariableReference,
-        variable_stack: tuple[str, ...],
-    ) -> Expression:
-        variable_name = expression.variable.name
-        if variable_name in variable_stack:
-            cycle = " -> ".join((*variable_stack, variable_name))
-            raise CircularVariableReferenceError(
-                f"Circular variable reference detected: {cycle}"
-            )
-
-        try:
-            variable_expression = self._variables[variable_name]
-        except KeyError:
-            raise UnknownVariableError(
-                f"Unknown project variable {variable_name!r}"
-            ) from None
-
-        return self._evaluate(variable_expression, (*variable_stack, variable_name))
-
-    def _evaluate_function_call(
-        self,
-        expression: FunctionCall,
-        variable_stack: tuple[str, ...],
-    ) -> Number:
-        try:
-            function_name = Function(expression.function_name)
-        except ValueError:
-            raise EvaluationError(
-                f"Unknown function name '{expression.function_name}'"
-            ) from None
-
-        definition = FUNCTION_REGISTRY.get_function(function_name)
-        if len(expression.arguments) != definition.arity:
-            raise EvaluationError(
-                f"Function '{definition.name}' expects {definition.arity} arguments, "
-                f"got {len(expression.arguments)}"
-            )
-
-        arguments = [
-            self._evaluate(argument, variable_stack)
-            for argument in expression.arguments
-        ]
-        if not all(isinstance(argument, Number) for argument in arguments):
-            raise EvaluationError(
-                f"Function '{definition.name}' arguments must evaluate to numbers"
-            )
-
-        numbers = [cast(Number, argument) for argument in arguments]
-        values = [argument.value for argument in numbers]
-        units = [argument.unit for argument in numbers]
-
-        return Number(
-            definition.implementation(*values),
-            definition.strategy.evaluate_units(units),
-        )
-
 
 def _map_items_by_id(items):
     return {item.id: item for item in items}
-
-
-def _map_variables_by_name(
-    variable_definitions: list[VariableDefinition],
-) -> dict[str, Expression]:
-    variables: dict[str, Expression] = {}
-    for variable_definition in variable_definitions:
-        variable_name = variable_definition.name.name
-        if variable_name in variables:
-            raise DuplicateVariableDefinitionError(
-                f"Duplicate project variable {variable_name!r}"
-            )
-
-        variables[variable_name] = variable_definition.value
-
-    return variables

@@ -3,8 +3,8 @@ from __future__ import annotations
 import abc
 import dataclasses
 
-from bricklib.expression.primitives.base import Expression
 from bricklib.geometry.primitives.axis import Axis
+from bricklib.geometry.primitives.quantity import Angle
 from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.ids.registry import (
     BrickConnectionName,
@@ -60,7 +60,7 @@ class AssemblyConnectionPrimitivePlacement:
 
     primitive_id: ConnectionPrimitiveId
     axis: Axis
-    rotation_offset: Expression
+    rotation_offset: Angle
 
 
 @dataclasses.dataclass(frozen=True)

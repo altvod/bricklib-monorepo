@@ -3,10 +3,15 @@ from __future__ import annotations
 import math
 from typing import TypeAlias
 
-from bricklib.expression.primitives.base import Unit
-from bricklib.expression.primitives.number import Number
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
+from bricklib.geometry.primitives.quantity import (
+    Angle,
+    AngleUnit,
+    Distance,
+    DistanceUnit,
+    Number,
+)
 from bricklib.geometry.primitives.transformation import (
     BasicTransformation,
     ComplexTransformation,
@@ -15,9 +20,8 @@ from bricklib.geometry.primitives.transformation import (
     Transformation,
     Translation,
 )
-from bricklib.geometry.primitives.vector import Vector
+from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.rendering.errors import (
-    UnevaluatedRenderGeometryError,
     UnsupportedRenderGeometryError,
 )
 
@@ -35,7 +39,6 @@ def transformation_to_matrix(transformation: Transformation) -> Matrix4:
     """
     Convert an evaluated bricklib transformation to a 4x4 column-vector matrix.
     """
-    _ensure_evaluated(transformation)
     if isinstance(transformation, NullTransformation):
         return identity_matrix()
 
@@ -60,65 +63,62 @@ def point_to_tuple(point: Point) -> Vector3:
     """
     Convert an evaluated point to renderer units.
     """
-    _ensure_evaluated(point)
     return (
-        number_to_length(_expect_number(point.x)),
-        number_to_length(_expect_number(point.y)),
-        number_to_length(_expect_number(point.z)),
+        distance_to_length(point.x),
+        distance_to_length(point.y),
+        distance_to_length(point.z),
     )
 
 
-def vector_to_tuple(vector: Vector) -> Vector3:
+def vector_to_tuple(vector: DistanceVector) -> Vector3:
     """
     Convert an evaluated vector to renderer units.
     """
-    _ensure_evaluated(vector)
     return (
-        number_to_length(_expect_number(vector.dx)),
-        number_to_length(_expect_number(vector.dy)),
-        number_to_length(_expect_number(vector.dz)),
+        distance_to_length(vector.dx),
+        distance_to_length(vector.dy),
+        distance_to_length(vector.dz),
     )
 
 
-def direction_to_tuple(vector: Vector) -> Vector3:
+def direction_to_tuple(vector: DirectionVector) -> Vector3:
     """
     Convert an evaluated direction vector to unitless scalar components.
     """
-    _ensure_evaluated(vector)
     return (
-        number_to_scalar(_expect_number(vector.dx)),
-        number_to_scalar(_expect_number(vector.dy)),
-        number_to_scalar(_expect_number(vector.dz)),
+        number_to_scalar(vector.dx),
+        number_to_scalar(vector.dy),
+        number_to_scalar(vector.dz),
     )
 
 
-def number_to_length(number: Number) -> float:
+def distance_to_length(distance: Distance) -> float:
     """
-    Convert a length number to millimeters, the renderer's model-space unit.
+    Convert a distance to millimeters, the renderer's model-space unit.
     """
-    if number.unit == Unit.METERS:
-        return float(number.value * 1000)
+    if distance.unit == DistanceUnit.METERS:
+        return float(distance.value * 1000)
 
-    if number.unit in (Unit.MILLIMETERS, Unit.NONE):
-        return float(number.value)
+    if distance.unit == DistanceUnit.MILLIMETERS:
+        return float(distance.value)
 
     raise UnsupportedRenderGeometryError(
-        f"Expected length unit, got {number.unit.name}"
+        f"Expected distance unit, got {distance.unit.name}"
     )
 
 
-def number_to_angle_radians(number: Number) -> float:
+def number_to_angle_radians(angle: Angle) -> float:
     """
-    Convert an angular number to radians.
+    Convert an angle to radians.
     """
-    if number.unit == Unit.RADIANS:
-        return float(number.value)
+    if angle.unit == AngleUnit.RADIANS:
+        return float(angle.value)
 
-    if number.unit == Unit.DEGREES:
-        return math.radians(float(number.value))
+    if angle.unit == AngleUnit.DEGREES:
+        return math.radians(float(angle.value))
 
     raise UnsupportedRenderGeometryError(
-        f"Expected angular unit, got {number.unit.name}"
+        f"Expected angular unit, got {angle.unit.name}"
     )
 
 
@@ -126,12 +126,7 @@ def number_to_scalar(number: Number) -> float:
     """
     Convert a unitless number to a scalar value.
     """
-    if number.unit == Unit.NONE:
-        return float(number.value)
-
-    raise UnsupportedRenderGeometryError(
-        f"Expected unitless value, got {number.unit.name}"
-    )
+    return float(number.value)
 
 
 def identity_matrix() -> Matrix4:
@@ -328,7 +323,7 @@ def _basic_transformation_to_matrix(transformation: BasicTransformation) -> Matr
     if isinstance(transformation, Rotation):
         return _rotation_around_axis_matrix(
             transformation.axis,
-            _expect_number(transformation.angle),
+            transformation.angle,
         )
 
     raise UnsupportedRenderGeometryError(
@@ -345,9 +340,9 @@ def _translation_matrix(vector: Vector3) -> Matrix4:
     )
 
 
-def _rotation_around_axis_matrix(axis: Axis, angle: Number) -> Matrix4:
+def _rotation_around_axis_matrix(axis: Axis, angle: Angle) -> Matrix4:
     origin = point_to_tuple(axis.origin)
-    direction = normalize(direction_to_tuple(axis.vector))
+    direction = normalize(direction_to_tuple(axis.direction))
     rotation = _rotation_matrix(direction, number_to_angle_radians(angle))
     return multiply_matrices(
         _translation_matrix(origin),
@@ -390,19 +385,3 @@ def _bounds_corners(bounds: Bounds) -> list[Vector3]:
         for y in (bounds[0][1], bounds[1][1])
         for z in (bounds[0][2], bounds[1][2])
     ]
-
-
-def _ensure_evaluated(value) -> None:
-    if not value.is_evaluated():
-        raise UnevaluatedRenderGeometryError(
-            f"Geometry {value!r} contains unevaluated expressions"
-        )
-
-
-def _expect_number(value) -> Number:
-    if not isinstance(value, Number):
-        raise UnevaluatedRenderGeometryError(
-            f"Expected evaluated number, got {value!r}"
-        )
-
-    return value

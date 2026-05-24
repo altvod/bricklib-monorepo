@@ -63,7 +63,7 @@ package-dir = { "" = "src" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-"bricklib.expression.parser.lark" = ["grammar.lark"]
+"bricklib.evaluation.parser.lark" = ["grammar.lark"]
 
 [tool.setuptools.data-files]
 "example" = ["example/*.yaml"]

@@ -1,17 +1,17 @@
-import dataclasses
+from __future__ import annotations
 
-from bricklib.expression.primitives.base import Expression, RawExpression
+import dataclasses
 
 
 @dataclasses.dataclass(frozen=True)
-class Formula(RawExpression):
+class Formula:
     """
-    Unevaluated expression represented as formula source text.
+    Unevaluated user formula source text.
     """
 
     body: str
 
-    def negate(self) -> Expression:
+    def negate(self) -> Formula:
         """
         Return formula source text wrapped in unary negation.
         """

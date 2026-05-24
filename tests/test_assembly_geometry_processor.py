@@ -19,7 +19,6 @@ from bricklib.assembly.errors import (
     DuplicateBrickInstanceError,
     InvalidConnectionRotationError,
     OccupiedConnectionError,
-    UnevaluatedGeometryError,
     UnknownAssemblyPartError,
     UnknownBrickInstanceError,
     UnplacedBrickError,
@@ -36,18 +35,22 @@ from bricklib.assembly.state import (
     ConnectionInstance,
     PlacedBrick,
 )
-from bricklib.expression.primitives.base import Unit
-from bricklib.expression.primitives.formula import Formula
-from bricklib.expression.primitives.number import Number
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
+from bricklib.geometry.primitives.quantity import (
+    Angle,
+    AngleUnit,
+    Distance,
+    DistanceUnit,
+    Number,
+)
 from bricklib.geometry.primitives.transformation import (
     ComplexTransformation,
     NullTransformation,
     Rotation,
     Translation,
 )
-from bricklib.geometry.primitives.vector import Vector
+from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
 from bricklib.ids.registry import (
     BrickConnectionName,
@@ -59,8 +62,9 @@ from bricklib.models.reference import ModelReference
 
 class AssemblyGeometryProcessorTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.zero = Number(decimal.Decimal("0"), Unit.NONE)
-        self.zero_degrees = Number(decimal.Decimal("0"), Unit.DEGREES)
+        self.zero_distance = Distance(decimal.Decimal("0"), DistanceUnit.MILLIMETERS)
+        self.zero_number = Number(decimal.Decimal("0"))
+        self.zero_degrees = Angle(decimal.Decimal("0"), AngleUnit.DEGREES)
         self.primitive_id = ConnectionPrimitiveId("keyed-star")
         self.socket_port_id = ConnectionPortId("socket")
         self.plug_port_id = ConnectionPortId("plug")
@@ -163,18 +167,6 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             {self.first_instance.id},
         )
 
-    def test_place_brick_absolute_rejects_unevaluated_transform(self) -> None:
-        processor = self._processor_with_registered_instances(self.first_instance)
-
-        with self.assertRaises(UnevaluatedGeometryError):
-            processor.place_brick(
-                self.first_instance.id,
-                AbsolutePlacement(
-                    self.part_id,
-                    Translation(Vector(Formula("1 mm"), self.zero, self.zero)),
-                ),
-            )
-
     def test_place_brick_absolute_requires_registered_brick(self) -> None:
         processor = AssemblyGeometryProcessor()
         processor.initialize_assembly_part(self.part_id)
@@ -213,7 +205,11 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             self.first_instance,
             self.second_instance,
         )
-        reference_transform = self._translation(self._mm("1"), self.zero, self.zero)
+        reference_transform = self._translation(
+            self._mm("1"),
+            self.zero_distance,
+            self.zero_distance,
+        )
         relative_transform = self._rotation(self._degrees("90"))
 
         processor.place_brick(
@@ -241,7 +237,11 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             self.first_instance,
             self.second_instance,
         )
-        relative_transform = self._translation(self.zero, self._mm("1"), self.zero)
+        relative_transform = self._translation(
+            self.zero_distance,
+            self._mm("1"),
+            self.zero_distance,
+        )
         processor.place_brick(
             self.first_instance.id,
             AbsolutePlacement(self.part_id, NullTransformation()),
@@ -327,7 +327,11 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             self.reference_socket_instance,
             self.moving_plug_instance,
         )
-        reference_transform = self._translation(self.zero, self.zero, self._mm("10"))
+        reference_transform = self._translation(
+            self.zero_distance,
+            self.zero_distance,
+            self._mm("10"),
+        )
         processor.place_brick(
             self.reference_socket_instance.id,
             AbsolutePlacement(self.part_id, reference_transform),
@@ -359,7 +363,11 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
     def test_place_brick_connected_uses_connection_offsets(self) -> None:
         reference_connection = AssemblyOffsetConnection(
             name=BrickConnectionName("socket"),
-            offset=self._translation(self.zero, self.zero, self._mm("10")),
+            offset=self._translation(
+                self.zero_distance,
+                self.zero_distance,
+                self._mm("10"),
+            ),
             connection_port_id=self.socket_port_id,
         )
         moving_connection = AssemblyOffsetConnection(
@@ -470,7 +478,11 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             self.first_instance,
             self.second_instance,
         )
-        transform = self._translation(self._mm("1"), self.zero, self.zero)
+        transform = self._translation(
+            self._mm("1"),
+            self.zero_distance,
+            self.zero_distance,
+        )
         processor.place_brick(
             self.first_instance.id,
             AbsolutePlacement(self.part_id, transform),
@@ -529,34 +541,54 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         return AssemblyConnectionPrimitivePlacement(
             primitive_id=self.primitive_id,
             axis=Axis(
-                Point(self.zero, self.zero, self.zero),
-                Vector(self.zero, self.zero, Number(decimal.Decimal("1"), Unit.NONE)),
+                Point(
+                    self.zero_distance,
+                    self.zero_distance,
+                    self.zero_distance,
+                ),
+                DirectionVector(
+                    self.zero_number,
+                    self.zero_number,
+                    Number(decimal.Decimal("1")),
+                ),
             ),
             rotation_offset=self.zero_degrees,
         )
 
-    def _translation(self, dx: Number, dy: Number, dz: Number) -> Translation:
-        return Translation(Vector(dx, dy, dz))
+    def _translation(self, dx: Distance, dy: Distance, dz: Distance) -> Translation:
+        return Translation(DistanceVector(dx, dy, dz))
 
-    def _rotation(self, angle: Number, vector: Vector | None = None) -> Rotation:
+    def _rotation(
+        self,
+        angle: Angle,
+        vector: DirectionVector | None = None,
+    ) -> Rotation:
         return Rotation(
             Axis(
-                Point(self.zero, self.zero, self.zero),
+                Point(
+                    self.zero_distance,
+                    self.zero_distance,
+                    self.zero_distance,
+                ),
                 vector
-                or Vector(
-                    self.zero,
-                    self.zero,
-                    Number(decimal.Decimal("1"), Unit.NONE),
+                or DirectionVector(
+                    self.zero_number,
+                    self.zero_number,
+                    Number(decimal.Decimal("1")),
                 ),
             ),
             angle,
         )
 
-    def _x_axis_vector(self) -> Vector:
-        return Vector(Number(decimal.Decimal("1"), Unit.NONE), self.zero, self.zero)
+    def _x_axis_vector(self) -> DirectionVector:
+        return DirectionVector(
+            Number(decimal.Decimal("1")),
+            self.zero_number,
+            self.zero_number,
+        )
 
-    def _mm(self, value: str) -> Number:
-        return Number(decimal.Decimal(value), Unit.MILLIMETERS)
+    def _mm(self, value: str) -> Distance:
+        return Distance(decimal.Decimal(value), DistanceUnit.MILLIMETERS)
 
-    def _degrees(self, value: str) -> Number:
-        return Number(decimal.Decimal(value), Unit.DEGREES)
+    def _degrees(self, value: str) -> Angle:
+        return Angle(decimal.Decimal(value), AngleUnit.DEGREES)

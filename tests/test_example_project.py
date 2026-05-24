@@ -1,12 +1,15 @@
 import unittest
 from pathlib import Path
 
-from bricklib.expression.primitives.formula import Formula
+from bricklib.formula.formula import Formula
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.registry.connection import DiscreteRotationSymmetry
 from bricklib.registry.material import MaterialId
 from bricklib.registry.materialization import MultiMaterial
-from bricklib.rendering.lighting import AmbientLight, DirectionalLight
+from bricklib.registry.rendering import (
+    AmbientLightDefinition,
+    DirectionalLightDefinition,
+)
 from bricklib.rendering.scene import RelativeEdgeShading
 
 
@@ -152,10 +155,10 @@ class ExampleProjectTest(unittest.TestCase):
         )
         studio_lights = registry.lighting_presets[0].lights
         self.assertEqual(len(studio_lights), 3)
-        self.assertIsInstance(studio_lights[0], AmbientLight)
+        self.assertIsInstance(studio_lights[0], AmbientLightDefinition)
         self.assertEqual(studio_lights[0].intensity, 0.25)
-        self.assertIsInstance(studio_lights[1], DirectionalLight)
+        self.assertIsInstance(studio_lights[1], DirectionalLightDefinition)
         self.assertEqual(studio_lights[1].intensity, 2)
-        self.assertIsInstance(studio_lights[2], DirectionalLight)
+        self.assertIsInstance(studio_lights[2], DirectionalLightDefinition)
         self.assertEqual(studio_lights[2].intensity, 0.5)
         self.assertEqual(studio_lights[2].direction.dz, Formula("-1"))

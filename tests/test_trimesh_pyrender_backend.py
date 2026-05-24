@@ -2,16 +2,21 @@ import decimal
 import types
 import unittest
 
-from bricklib.expression.primitives.base import Unit
-from bricklib.expression.primitives.number import Number
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
+from bricklib.geometry.primitives.quantity import (
+    Angle,
+    AngleUnit,
+    Distance,
+    DistanceUnit,
+    Number,
+)
 from bricklib.geometry.primitives.transformation import (
     ComplexTransformation,
     Rotation,
     Translation,
 )
-from bricklib.geometry.primitives.vector import Vector
+from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.ids.registry import MaterialId
 from bricklib.models.reference import ModelReference
 from bricklib.rendering.backends.trimesh_pyrender import TrimeshPyrenderRenderer
@@ -36,10 +41,7 @@ from bricklib.rendering.backends.trimesh_pyrender.renderer import (
     _relative_edge_color,
     _shared_mesh_edge_keys,
 )
-from bricklib.rendering.errors import (
-    UnsupportedRenderGeometryError,
-    UnsupportedRenderMaterialError,
-)
+from bricklib.rendering.errors import UnsupportedRenderMaterialError
 from bricklib.rendering.material import Color, RenderMaterial, RenderMaterialLibrary
 from bricklib.rendering.materialization import MultiRenderMaterial, SingleRenderMaterial
 from bricklib.rendering.renderer import Renderer
@@ -89,11 +91,17 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
     ) -> None:
         transformation = ComplexTransformation(
             [
-                Translation(Vector(self._mm("1"), self._mm("0"), self._mm("0"))),
+                Translation(
+                    DistanceVector(self._mm("1"), self._mm("0"), self._mm("0"))
+                ),
                 Rotation(
                     Axis(
                         Point(self._mm("0"), self._mm("0"), self._mm("0")),
-                        Vector(self._none("0"), self._none("0"), self._none("1")),
+                        DirectionVector(
+                            self._none("0"),
+                            self._none("0"),
+                            self._none("1"),
+                        ),
                     ),
                     self._degrees("90"),
                 ),
@@ -108,18 +116,6 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         self.assertAlmostEqual(point[0], 0.0)
         self.assertAlmostEqual(point[1], 1.0)
         self.assertAlmostEqual(point[2], 0.0)
-
-    def test_transformation_matrix_rejects_unitless_rotation_angles(self) -> None:
-        rotation = Rotation(
-            Axis(
-                Point(self._mm("0"), self._mm("0"), self._mm("0")),
-                Vector(self._none("0"), self._none("0"), self._none("1")),
-            ),
-            self._none("90"),
-        )
-
-        with self.assertRaises(UnsupportedRenderGeometryError):
-            transformation_to_matrix(rotation)
 
     def test_material_resolver_applies_style_opacity_and_highlight(self) -> None:
         material_id = MaterialId("red")
@@ -430,14 +426,14 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         self.assertTrue(natural_is_shaded)
         self.assertEqual(natural_material.baseColorFactor, object_material.rgba)
 
-    def _mm(self, value: str) -> Number:
-        return Number(decimal.Decimal(value), Unit.MILLIMETERS)
+    def _mm(self, value: str) -> Distance:
+        return Distance(decimal.Decimal(value), DistanceUnit.MILLIMETERS)
 
-    def _degrees(self, value: str) -> Number:
-        return Number(decimal.Decimal(value), Unit.DEGREES)
+    def _degrees(self, value: str) -> Angle:
+        return Angle(decimal.Decimal(value), AngleUnit.DEGREES)
 
     def _none(self, value: str) -> Number:
-        return Number(decimal.Decimal(value), Unit.NONE)
+        return Number(decimal.Decimal(value))
 
 
 class _FakeScene:

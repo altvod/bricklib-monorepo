@@ -1,7 +1,7 @@
 import dataclasses
 
-from bricklib.expression.primitives.base import Expression
-from bricklib.expression.primitives.variable import VariableName
+from bricklib.formula.formula import Formula
+from bricklib.formula.variable import VariableName
 from bricklib.ids.registry import VariableDefinitionId
 from bricklib.registry.registry_item import RegistryItem
 
@@ -13,4 +13,4 @@ class VariableDefinition(RegistryItem[VariableDefinitionId]):
     """
 
     name: VariableName
-    value: Expression
+    value: Formula

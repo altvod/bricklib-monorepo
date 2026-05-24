@@ -44,7 +44,8 @@ Guidelines for automated contributors working in this repository.
 ## Parser
 
 - The built-in formula parser uses Lark with LALR.
-- Keep parser implementations self-contained in subpackages under `bricklib.expression.parser` so additional parsers can be plugged in later.
+- Keep parser implementations self-contained in subpackages under `bricklib.evaluation.parser` so additional parsers can be plugged in later.
+- Keep raw formula text in `bricklib.formula`; parsed formula nodes and unit resolution belong to `bricklib.evaluation`.
 - Variable references in formulas use bracket syntax, for example `[block_size]`.
 
 ## Examples

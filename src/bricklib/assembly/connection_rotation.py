@@ -3,7 +3,7 @@ from __future__ import annotations
 import abc
 import dataclasses
 
-from bricklib.expression.primitives.number import Number
+from bricklib.geometry.primitives.quantity import Angle
 
 
 class ConnectionRotation(abc.ABC):
@@ -24,7 +24,7 @@ class ContinuousConnectionRotation(ConnectionRotation):
     Rotation choice for continuously rotating connections.
     """
 
-    angle: Number
+    angle: Angle
 
 
 @dataclasses.dataclass(frozen=True)

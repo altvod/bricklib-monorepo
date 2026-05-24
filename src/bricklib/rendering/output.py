@@ -4,8 +4,7 @@ import abc
 import dataclasses
 import decimal
 
-from bricklib.expression.primitives.base import Unit
-from bricklib.expression.primitives.number import Number
+from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.rendering.errors import InvalidRenderOutputError
 
 
@@ -29,8 +28,8 @@ class PhysicalSize:
     Physical output dimensions.
     """
 
-    width: Number
-    height: Number
+    width: Distance
+    height: Distance
 
 
 @dataclasses.dataclass(frozen=True)
@@ -75,17 +74,17 @@ class PhysicalPadding:
     Output padding measured in physical units.
     """
 
-    top: Number
-    right: Number
-    bottom: Number
-    left: Number
+    top: Distance
+    right: Distance
+    bottom: Distance
+    left: Distance
 
     @classmethod
     def zero(cls) -> PhysicalPadding:
         """
         Create zero physical padding.
         """
-        zero = Number(decimal.Decimal("0"), Unit.MILLIMETERS)
+        zero = Distance(decimal.Decimal("0"), DistanceUnit.MILLIMETERS)
         return cls(zero, zero, zero, zero)
 
 
@@ -168,19 +167,19 @@ class PhysicalRenderOutput(RenderOutput):
         )
 
 
-def _physical_number_to_pixels(value: Number, resolution: OutputResolution) -> int:
+def _physical_number_to_pixels(value: Distance, resolution: OutputResolution) -> int:
     inches = _physical_number_to_inches(value)
     return int((inches * decimal.Decimal(resolution.dpi)).to_integral_value())
 
 
-def _physical_number_to_inches(value: Number) -> decimal.Decimal:
+def _physical_number_to_inches(value: Distance) -> decimal.Decimal:
     if value.value < 0:
         raise InvalidRenderOutputError("Physical output values cannot be negative")
 
-    if value.unit == Unit.MILLIMETERS:
+    if value.unit == DistanceUnit.MILLIMETERS:
         return value.value / decimal.Decimal("25.4")
 
-    if value.unit == Unit.METERS:
+    if value.unit == DistanceUnit.METERS:
         return value.value * decimal.Decimal("1000") / decimal.Decimal("25.4")
 
     raise InvalidRenderOutputError(

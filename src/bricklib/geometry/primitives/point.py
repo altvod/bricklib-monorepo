@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import dataclasses
 
-from bricklib.expression.primitives.base import Expression
 from bricklib.geometry.primitives.geometry import Geometry
+from bricklib.geometry.primitives.quantity import Distance
 
 
 @dataclasses.dataclass(frozen=True)
@@ -12,6 +12,6 @@ class Point(Geometry):
     Defines a fixed point in 3D space.
     """
 
-    x: Expression
-    y: Expression
-    z: Expression
+    x: Distance
+    y: Distance
+    z: Distance

@@ -3,14 +3,20 @@ import unittest
 from bricklib.assembly.connection import AssemblyRotationSymmetry
 from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.assembly.placement import BrickPlacement
-from bricklib.expression.primitives.base import Expression, RawExpression
+from bricklib.evaluation.nodes import FormulaNode
 from bricklib.geometry.primitives.geometry import Geometry
 from bricklib.geometry.primitives.transformation import (
     BasicTransformation,
     Transformation,
 )
+from bricklib.geometry.raw.geometry import RawGeometry
+from bricklib.geometry.raw.transformation import (
+    RawBasicTransformation,
+    RawTransformation,
+)
 from bricklib.registry.connection import RotationSymmetry
 from bricklib.registry.materialization import Materialization
+from bricklib.registry.rendering import CameraDefinition, LightDefinition
 from bricklib.rendering.materialization import RenderMaterialization
 
 
@@ -19,11 +25,15 @@ class PolymorphicBasesTest(unittest.TestCase):
         for base_type in (
             BrickPlacement,
             ConnectionRotation,
-            Expression,
-            RawExpression,
+            FormulaNode,
             Geometry,
+            RawGeometry,
+            RawTransformation,
+            RawBasicTransformation,
             Materialization,
             RotationSymmetry,
+            CameraDefinition,
+            LightDefinition,
             Transformation,
             BasicTransformation,
             AssemblyRotationSymmetry,

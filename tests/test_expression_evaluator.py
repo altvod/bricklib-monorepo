@@ -1,38 +1,23 @@
 import decimal
 import unittest
 
+from bricklib.evaluation.formula_evaluator import FormulaEvaluator
+from bricklib.evaluation.functions.function import Function
+from bricklib.evaluation.nodes import FunctionCallNode, NumberNode, VariableNode
+from bricklib.evaluation.quantity import EvaluatedNumber, Unit
 from bricklib.exc import EvaluationError, UnitResolutionError
-from bricklib.expression.evaluation.expression_evaluator import ExpressionEvaluator
-from bricklib.expression.function.function import Function
-from bricklib.expression.primitives.base import Unit
-from bricklib.expression.primitives.formula import Formula
-from bricklib.expression.primitives.function_call import FunctionCall
-from bricklib.expression.primitives.number import Number
-from bricklib.expression.primitives.variable import VariableName, VariableReference
+from bricklib.formula.formula import Formula
+from bricklib.formula.variable import VariableName
 
 
-class ExpressionEvaluatorTest(unittest.TestCase):
+class FormulaEvaluatorTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.evaluator = ExpressionEvaluator()
+        self.evaluator = FormulaEvaluator()
 
-    def test_evaluate_number_returns_number(self) -> None:
-        number = Number(decimal.Decimal("2"), Unit.METERS)
+    def test_evaluate_evaluated_number_returns_number(self) -> None:
+        number = EvaluatedNumber(decimal.Decimal("2"), Unit.METERS)
 
         self.assertIs(self.evaluator.evaluate(number), number)
-
-    def test_negate_number_negates_value_directly(self) -> None:
-        self.assertEqual(
-            Number(decimal.Decimal("2"), Unit.METERS).negate(),
-            Number(decimal.Decimal("-2"), Unit.METERS),
-        )
-
-    def test_negate_raw_expression_wraps_function_call(self) -> None:
-        variable = VariableReference(VariableName("x"))
-
-        self.assertEqual(
-            variable.negate(),
-            FunctionCall(Function.NEG.value, (variable,)),
-        )
 
     def test_negate_formula_preserves_formula_expression(self) -> None:
         self.assertEqual(
@@ -47,65 +32,68 @@ class ExpressionEvaluatorTest(unittest.TestCase):
         )
 
     def test_evaluate_function_call(self) -> None:
-        expression = FunctionCall(
+        expression = FunctionCallNode(
             Function.PLUS.value,
             (
-                Number(decimal.Decimal("2"), Unit.MILLIMETERS),
-                Number(decimal.Decimal("3"), Unit.MILLIMETERS),
+                NumberNode(decimal.Decimal("2"), Unit.MILLIMETERS),
+                NumberNode(decimal.Decimal("3"), Unit.MILLIMETERS),
             ),
         )
 
         self.assertEqual(
             self.evaluator.evaluate(expression),
-            Number(decimal.Decimal("5"), Unit.MILLIMETERS),
+            EvaluatedNumber(decimal.Decimal("5"), Unit.MILLIMETERS),
         )
 
     def test_evaluate_nested_function_call(self) -> None:
-        expression = FunctionCall(
+        expression = FunctionCallNode(
             Function.MUL.value,
             (
-                FunctionCall(
+                FunctionCallNode(
                     Function.PLUS.value,
                     (
-                        Number(decimal.Decimal("2"), Unit.NONE),
-                        Number(decimal.Decimal("3"), Unit.NONE),
+                        NumberNode(decimal.Decimal("2"), Unit.NONE),
+                        NumberNode(decimal.Decimal("3"), Unit.NONE),
                     ),
                 ),
-                Number(decimal.Decimal("4"), Unit.METERS),
+                NumberNode(decimal.Decimal("4"), Unit.METERS),
             ),
         )
 
         self.assertEqual(
             self.evaluator.evaluate(expression),
-            Number(decimal.Decimal("20"), Unit.METERS),
+            EvaluatedNumber(decimal.Decimal("20"), Unit.METERS),
+        )
+
+    def test_evaluate_formula_parses_before_evaluating(self) -> None:
+        self.assertEqual(
+            self.evaluator.evaluate(Formula("sqrt(9) + 2 * 3")),
+            EvaluatedNumber(decimal.Decimal("9"), Unit.NONE),
         )
 
     def test_unknown_function_raises_evaluation_error(self) -> None:
         with self.assertRaises(EvaluationError):
-            self.evaluator.evaluate(FunctionCall("unknown", ()))
+            self.evaluator.evaluate(FunctionCallNode("unknown", ()))
 
     def test_wrong_arity_raises_evaluation_error(self) -> None:
-        expression = FunctionCall(
+        expression = FunctionCallNode(
             Function.PLUS.value,
-            (Number(decimal.Decimal("2"), Unit.NONE),),
+            (NumberNode(decimal.Decimal("2"), Unit.NONE),),
         )
 
         with self.assertRaises(EvaluationError):
             self.evaluator.evaluate(expression)
 
-    def test_unevaluated_expression_raises_evaluation_error(self) -> None:
+    def test_unevaluated_variable_raises_evaluation_error(self) -> None:
         with self.assertRaises(EvaluationError):
-            self.evaluator.evaluate(VariableReference(VariableName("x")))
-
-        with self.assertRaises(EvaluationError):
-            self.evaluator.evaluate(Formula("x + 1"))
+            self.evaluator.evaluate(VariableNode(VariableName("x")))
 
     def test_unit_resolution_error_is_propagated(self) -> None:
-        expression = FunctionCall(
+        expression = FunctionCallNode(
             Function.PLUS.value,
             (
-                Number(decimal.Decimal("2"), Unit.MILLIMETERS),
-                Number(decimal.Decimal("3"), Unit.METERS),
+                NumberNode(decimal.Decimal("2"), Unit.MILLIMETERS),
+                NumberNode(decimal.Decimal("3"), Unit.METERS),
             ),
         )
 

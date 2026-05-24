@@ -1,10 +1,10 @@
 import decimal
 import unittest
 
-from bricklib.expression.primitives.base import Unit
-from bricklib.expression.primitives.formula import Formula
-from bricklib.expression.primitives.number import Number
-from bricklib.geometry.primitives.vector import Vector
+from bricklib.formula.formula import Formula
+from bricklib.geometry.primitives.quantity import Number
+from bricklib.geometry.primitives.vector import DirectionVector
+from bricklib.geometry.raw.vector import RawDirectionVector
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.project.render_request_builder import (
     ProjectRenderPresetFactory,
@@ -14,8 +14,10 @@ from bricklib.project.render_request_builder import (
 )
 from bricklib.project.rendering_preset_resolver import ProjectRenderingPresetResolver
 from bricklib.registry.rendering import (
+    AmbientLightDefinition,
     CameraPreset,
     CameraPresetId,
+    DirectionalCameraDefinition,
     LightingPreset,
     LightingPresetId,
     RenderPresetId,
@@ -54,20 +56,24 @@ class ProjectRenderRequestBuilderTest(unittest.TestCase):
             camera_presets=[
                 CameraPreset(
                     self.camera_preset_id,
-                    DirectionalCamera(
-                        direction=Vector(
+                    DirectionalCameraDefinition(
+                        direction=RawDirectionVector(
                             Formula("1"),
                             Formula("-1"),
                             Formula("1"),
                         ),
-                        up=Vector(Formula("0"), Formula("0"), Formula("1")),
+                        up=RawDirectionVector(
+                            Formula("0"),
+                            Formula("0"),
+                            Formula("1"),
+                        ),
                     ),
                 )
             ],
             lighting_presets=[
                 LightingPreset(
                     self.lighting_preset_id,
-                    [AmbientLight(Color(1.0, 1.0, 1.0), intensity=0.4)],
+                    [AmbientLightDefinition(Color(1.0, 1.0, 1.0), intensity=0.4)],
                 )
             ],
             variable_definitions=[],
@@ -93,12 +99,12 @@ class ProjectRenderRequestBuilderTest(unittest.TestCase):
             RenderPreset(
                 name="default-render",
                 camera=DirectionalCamera(
-                    direction=Vector(
+                    direction=DirectionVector(
                         self._number("1"),
                         self._number("-1"),
                         self._number("1"),
                     ),
-                    up=Vector(
+                    up=DirectionVector(
                         self._number("0"),
                         self._number("0"),
                         self._number("1"),
@@ -153,4 +159,4 @@ class ProjectRenderRequestBuilderTest(unittest.TestCase):
         return ProjectRenderPresetFactory(ProjectRenderingPresetResolver(self.registry))
 
     def _number(self, value: str) -> Number:
-        return Number(decimal.Decimal(value), Unit.NONE)
+        return Number(decimal.Decimal(value))

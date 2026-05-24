@@ -1,31 +1,27 @@
 import abc
 import dataclasses
 
+from bricklib.evaluation.quantity import Unit
 from bricklib.exc import UnitResolutionError
-from bricklib.expression.primitives.base import Unit
 
 
 @dataclasses.dataclass(frozen=True)
 class UnitEvaluationStrategy(abc.ABC):
     """
-    Unit evaluation strategy validates the types of arguments passed
-    to a function and resolves the units of the result returned
-    by the function based on the units of the arguments.
-
-    If the units of the arguments are inconsistent with the
-    function, then raise a `UnitResolutionError`.
+    Unit evaluation strategy for formula function arguments and results.
     """
 
     @abc.abstractmethod
     def evaluate_units(self, arg_units: list[Unit]) -> Unit:
-        pass
+        """
+        Validate argument units and return the result unit.
+        """
 
 
 @dataclasses.dataclass(frozen=True)
 class SameUnitArgumentStrategy(UnitEvaluationStrategy):
     """
-    Strategy that requires the arguments to have the same units.
-    The same unit is returned as the result.
+    Strategy that requires all arguments to have the same unit.
     """
 
     def evaluate_units(self, arg_units: list[Unit]) -> Unit:
@@ -42,8 +38,7 @@ class SameUnitArgumentStrategy(UnitEvaluationStrategy):
 @dataclasses.dataclass(frozen=True)
 class FixedUnitStrategy(UnitEvaluationStrategy):
     """
-    Strategy that requires the arguments to have the given unit.
-    The given result unit is returned.
+    Strategy that requires every argument to have a fixed unit.
     """
 
     arg_unit: Unit
@@ -61,8 +56,7 @@ class FixedUnitStrategy(UnitEvaluationStrategy):
 @dataclasses.dataclass(frozen=True)
 class IndexedArgumentUnitStrategy(UnitEvaluationStrategy):
     """
-    Strategy that returns the unit of the argument specified by
-    the given index. All other arguments must have the unit NONE.
+    Strategy that returns one argument's unit while all others must be unitless.
     """
 
     arg_position: int
@@ -87,8 +81,7 @@ class IndexedArgumentUnitStrategy(UnitEvaluationStrategy):
 @dataclasses.dataclass(frozen=True)
 class ProductUnitStrategy(UnitEvaluationStrategy):
     """
-    Strategy for multiplication with the simple unit model.
-    At most one argument may have a unit other than NONE.
+    Strategy for multiplication with the simple internal unit model.
     """
 
     def evaluate_units(self, arg_units: list[Unit]) -> Unit:
@@ -109,9 +102,7 @@ class ProductUnitStrategy(UnitEvaluationStrategy):
 @dataclasses.dataclass(frozen=True)
 class QuotientUnitStrategy(UnitEvaluationStrategy):
     """
-    Strategy for division with the simple unit model.
-    Division by a dimensionless value preserves the numerator unit.
-    Division by the same unit returns NONE.
+    Strategy for division with the simple internal unit model.
     """
 
     def evaluate_units(self, arg_units: list[Unit]) -> Unit:

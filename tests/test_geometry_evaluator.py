@@ -1,102 +1,115 @@
 import decimal
 import unittest
 
-from bricklib.expression.evaluation.expression_evaluator import ExpressionEvaluator
-from bricklib.expression.evaluation.geometry_evaluator import GeometryEvaluator
-from bricklib.expression.function.function import Function
-from bricklib.expression.primitives.base import Unit
-from bricklib.expression.primitives.function_call import FunctionCall
-from bricklib.expression.primitives.number import Number
+from bricklib.evaluation.formula_evaluator import FormulaEvaluator
+from bricklib.evaluation.geometry_evaluator import GeometryEvaluator
+from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
+from bricklib.geometry.primitives.quantity import (
+    Angle,
+    AngleUnit,
+    Distance,
+    DistanceUnit,
+    Number,
+)
 from bricklib.geometry.primitives.transformation import (
     ComplexTransformation,
     Rotation,
     Translation,
 )
-from bricklib.geometry.primitives.vector import Vector
+from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
+from bricklib.geometry.raw.axis import RawAxis
+from bricklib.geometry.raw.point import RawPoint
+from bricklib.geometry.raw.transformation import (
+    RawComplexTransformation,
+    RawRotation,
+    RawTranslation,
+)
+from bricklib.geometry.raw.vector import RawDirectionVector, RawDistanceVector
 
 
 class GeometryEvaluatorTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.evaluator = GeometryEvaluator(ExpressionEvaluator())
-        self.one = Number(decimal.Decimal("1"), Unit.NONE)
-        self.two = Number(decimal.Decimal("2"), Unit.NONE)
-        self.three = Number(decimal.Decimal("3"), Unit.NONE)
+        self.evaluator = GeometryEvaluator(FormulaEvaluator())
 
-    def test_evaluate_returns_evaluated_geometry_as_is(self) -> None:
-        point = Point(self.one, self.two, self.three)
-
-        self.assertIs(self.evaluator.evaluate(point), point)
-
-    def test_evaluate_direct_expressions(self) -> None:
-        point = Point(
-            FunctionCall(Function.PLUS.value, (self.one, self.two)),
-            self.two,
-            self.three,
+    def test_evaluate_point_resolves_distance_quantities(self) -> None:
+        point = RawPoint(
+            Formula("1 mm + 2 mm"),
+            Formula("2 mm"),
+            Formula("3 mm"),
         )
 
         self.assertEqual(
             self.evaluator.evaluate(point),
-            Point(Number(decimal.Decimal("3"), Unit.NONE), self.two, self.three),
+            Point(self._mm("3"), self._mm("2"), self._mm("3")),
         )
 
-    def test_evaluate_nested_geometry_expressions(self) -> None:
-        axis = Axis(
-            Point(
-                FunctionCall(Function.PLUS.value, (self.one, self.two)),
-                self.two,
-                self.three,
+    def test_evaluate_axis_resolves_point_and_direction_vector(self) -> None:
+        axis = RawAxis(
+            RawPoint(
+                Formula("1 mm + 2 mm"),
+                Formula("2 mm"),
+                Formula("3 mm"),
             ),
-            Vector(
-                self.one,
-                self.two,
-                FunctionCall(Function.MUL.value, (self.two, self.three)),
+            RawDirectionVector(
+                Formula("1"),
+                Formula("2"),
+                Formula("2 * 3"),
             ),
         )
 
         self.assertEqual(
             self.evaluator.evaluate(axis),
             Axis(
-                Point(Number(decimal.Decimal("3"), Unit.NONE), self.two, self.three),
-                Vector(self.one, self.two, Number(decimal.Decimal("6"), Unit.NONE)),
+                Point(self._mm("3"), self._mm("2"), self._mm("3")),
+                DirectionVector(
+                    self._number("1"),
+                    self._number("2"),
+                    self._number("6"),
+                ),
             ),
         )
 
-    def test_evaluate_sequence_geometry_expressions(self) -> None:
-        vector = Vector(
-            FunctionCall(Function.PLUS.value, (self.one, self.two)),
-            self.two,
-            self.three,
+    def test_evaluate_sequence_geometry_formulas(self) -> None:
+        vector = RawDistanceVector(
+            Formula("1 mm + 2 mm"),
+            Formula("2 mm"),
+            Formula("3 mm"),
         )
-        translation = Translation(vector)
-        rotation = Rotation(
-            Axis(Point(self.one, self.two, self.three), vector),
-            FunctionCall(Function.PLUS.value, (self.one, self.two)),
+        translation = RawTranslation(vector)
+        rotation = RawRotation(
+            RawAxis(
+                RawPoint(Formula("1 mm"), Formula("2 mm"), Formula("3 mm")),
+                RawDirectionVector(Formula("1"), Formula("0"), Formula("0")),
+            ),
+            Formula("1 deg + 2 deg"),
         )
 
         self.assertEqual(
-            self.evaluator.evaluate(ComplexTransformation([translation, rotation])),
+            self.evaluator.evaluate(RawComplexTransformation([translation, rotation])),
             ComplexTransformation(
                 [
                     Translation(
-                        Vector(
-                            Number(decimal.Decimal("3"), Unit.NONE),
-                            self.two,
-                            self.three,
-                        )
+                        DistanceVector(self._mm("3"), self._mm("2"), self._mm("3"))
                     ),
                     Rotation(
                         Axis(
-                            Point(self.one, self.two, self.three),
-                            Vector(
-                                Number(decimal.Decimal("3"), Unit.NONE),
-                                self.two,
-                                self.three,
+                            Point(self._mm("1"), self._mm("2"), self._mm("3")),
+                            DirectionVector(
+                                self._number("1"),
+                                self._number("0"),
+                                self._number("0"),
                             ),
                         ),
-                        Number(decimal.Decimal("3"), Unit.NONE),
+                        Angle(decimal.Decimal("3"), AngleUnit.DEGREES),
                     ),
                 ]
             ),
         )
+
+    def _number(self, value: str) -> Number:
+        return Number(decimal.Decimal(value))
+
+    def _mm(self, value: str) -> Distance:
+        return Distance(decimal.Decimal(value), DistanceUnit.MILLIMETERS)

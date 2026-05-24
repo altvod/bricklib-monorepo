@@ -2,7 +2,7 @@ import dataclasses
 import decimal
 from collections.abc import Callable
 
-from bricklib.expression.evaluation.strategy import UnitEvaluationStrategy
+from bricklib.evaluation.functions.strategy import UnitEvaluationStrategy
 
 
 @dataclasses.dataclass(frozen=True)

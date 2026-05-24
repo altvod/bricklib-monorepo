@@ -1,10 +1,10 @@
 import abc
 import dataclasses
 
-from bricklib.expression.primitives.base import Expression
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.geometry import Geometry
-from bricklib.geometry.primitives.vector import Vector
+from bricklib.geometry.primitives.quantity import Angle
+from bricklib.geometry.primitives.vector import DistanceVector
 
 
 @dataclasses.dataclass(frozen=True)
@@ -64,14 +64,14 @@ class Translation(BasicTransformation):
     A transformation that translates a geometry along the given vector.
     """
 
-    vector: Vector
+    vector: DistanceVector
 
     def invert(self) -> BasicTransformation:
         """
         Return the translation with the opposite vector.
         """
         return Translation(
-            Vector(
+            DistanceVector(
                 self.vector.dx.negate(),
                 self.vector.dy.negate(),
                 self.vector.dz.negate(),
@@ -86,7 +86,7 @@ class Rotation(BasicTransformation):
     """
 
     axis: Axis
-    angle: Expression
+    angle: Angle
 
     def invert(self) -> BasicTransformation:
         """

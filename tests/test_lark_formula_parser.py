@@ -1,14 +1,14 @@
 import decimal
 import unittest
 
+from bricklib.evaluation.formula_evaluator import FormulaEvaluator
+from bricklib.evaluation.functions.function import Function
+from bricklib.evaluation.nodes import FunctionCallNode, NumberNode, VariableNode
+from bricklib.evaluation.parser.lark.parser import LarkFormulaParser
+from bricklib.evaluation.quantity import EvaluatedNumber, Unit
 from bricklib.exc import EvaluationError
-from bricklib.expression.evaluation.expression_evaluator import ExpressionEvaluator
-from bricklib.expression.function.function import Function
-from bricklib.expression.parser.lark import LarkFormulaParser
-from bricklib.expression.primitives.base import Unit
-from bricklib.expression.primitives.function_call import FunctionCall
-from bricklib.expression.primitives.number import Number
-from bricklib.expression.primitives.variable import VariableName, VariableReference
+from bricklib.formula.formula import Formula
+from bricklib.formula.variable import VariableName
 
 
 class LarkFormulaParserTest(unittest.TestCase):
@@ -18,29 +18,35 @@ class LarkFormulaParserTest(unittest.TestCase):
     def test_parse_numbers_with_units(self) -> None:
         self.assertEqual(
             self.parser.parse("12"),
-            Number(decimal.Decimal("12"), Unit.NONE),
+            NumberNode(decimal.Decimal("12"), Unit.NONE),
         )
         self.assertEqual(
             self.parser.parse("30 mm"),
-            Number(decimal.Decimal("30"), Unit.MILLIMETERS),
+            NumberNode(decimal.Decimal("30"), Unit.MILLIMETERS),
         )
         self.assertEqual(
             self.parser.parse("45 m"),
-            Number(decimal.Decimal("45"), Unit.METERS),
+            NumberNode(decimal.Decimal("45"), Unit.METERS),
         )
         self.assertEqual(
             self.parser.parse("2 rad"),
-            Number(decimal.Decimal("2"), Unit.RADIANS),
+            NumberNode(decimal.Decimal("2"), Unit.RADIANS),
         )
         self.assertEqual(
             self.parser.parse("90 deg"),
-            Number(decimal.Decimal("90"), Unit.DEGREES),
+            NumberNode(decimal.Decimal("90"), Unit.DEGREES),
+        )
+
+    def test_parse_formula_object(self) -> None:
+        self.assertEqual(
+            self.parser.parse(Formula("12")),
+            NumberNode(decimal.Decimal("12"), Unit.NONE),
         )
 
     def test_parse_variable(self) -> None:
         self.assertEqual(
             self.parser.parse("[variable_name]"),
-            VariableReference(VariableName("variable_name")),
+            VariableNode(VariableName("variable_name")),
         )
 
     def test_parse_rejects_unbracketed_variable(self) -> None:
@@ -53,15 +59,15 @@ class LarkFormulaParserTest(unittest.TestCase):
     def test_parse_operator_precedence(self) -> None:
         self.assertEqual(
             self.parser.parse("1 + 2 * 3"),
-            FunctionCall(
+            FunctionCallNode(
                 Function.PLUS.value,
                 (
-                    Number(decimal.Decimal("1"), Unit.NONE),
-                    FunctionCall(
+                    NumberNode(decimal.Decimal("1"), Unit.NONE),
+                    FunctionCallNode(
                         Function.MUL.value,
                         (
-                            Number(decimal.Decimal("2"), Unit.NONE),
-                            Number(decimal.Decimal("3"), Unit.NONE),
+                            NumberNode(decimal.Decimal("2"), Unit.NONE),
+                            NumberNode(decimal.Decimal("3"), Unit.NONE),
                         ),
                     ),
                 ),
@@ -71,14 +77,14 @@ class LarkFormulaParserTest(unittest.TestCase):
     def test_parse_parentheses_and_unary_minus(self) -> None:
         self.assertEqual(
             self.parser.parse("-(1 + 2)"),
-            FunctionCall(
+            FunctionCallNode(
                 Function.NEG.value,
                 (
-                    FunctionCall(
+                    FunctionCallNode(
                         Function.PLUS.value,
                         (
-                            Number(decimal.Decimal("1"), Unit.NONE),
-                            Number(decimal.Decimal("2"), Unit.NONE),
+                            NumberNode(decimal.Decimal("1"), Unit.NONE),
+                            NumberNode(decimal.Decimal("2"), Unit.NONE),
                         ),
                     ),
                 ),
@@ -88,11 +94,11 @@ class LarkFormulaParserTest(unittest.TestCase):
     def test_parse_function_call(self) -> None:
         self.assertEqual(
             self.parser.parse("log([x], 10)"),
-            FunctionCall(
+            FunctionCallNode(
                 Function.LOG.value,
                 (
-                    VariableReference(VariableName("x")),
-                    Number(decimal.Decimal("10"), Unit.NONE),
+                    VariableNode(VariableName("x")),
+                    NumberNode(decimal.Decimal("10"), Unit.NONE),
                 ),
             ),
         )
@@ -100,21 +106,21 @@ class LarkFormulaParserTest(unittest.TestCase):
     def test_parse_ignores_comments(self) -> None:
         self.assertEqual(
             self.parser.parse("1 + # comment\n2"),
-            FunctionCall(
+            FunctionCallNode(
                 Function.PLUS.value,
                 (
-                    Number(decimal.Decimal("1"), Unit.NONE),
-                    Number(decimal.Decimal("2"), Unit.NONE),
+                    NumberNode(decimal.Decimal("1"), Unit.NONE),
+                    NumberNode(decimal.Decimal("2"), Unit.NONE),
                 ),
             ),
         )
 
-    def test_parsed_expression_can_be_evaluated(self) -> None:
+    def test_parsed_formula_can_be_evaluated(self) -> None:
         expression = self.parser.parse("sqrt(9) + 2 * 3")
 
         self.assertEqual(
-            ExpressionEvaluator().evaluate(expression),
-            Number(decimal.Decimal("9"), Unit.NONE),
+            FormulaEvaluator().evaluate(expression),
+            EvaluatedNumber(decimal.Decimal("9"), Unit.NONE),
         )
 
     def test_parse_error_raises_evaluation_error(self) -> None:

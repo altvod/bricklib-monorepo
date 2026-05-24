@@ -6,12 +6,13 @@ from bricklib.serialization.schemas.geometry import (
     AxisSchema,
     BasicTransformationSchema,
     ComplexTransformationSchema,
+    DirectionVectorSchema,
+    DistanceVectorSchema,
     NullTransformationSchema,
     PointSchema,
     RotationSchema,
     TransformationSchema,
     TranslationSchema,
-    VectorSchema,
 )
 from bricklib.serialization.schemas.ids import (
     BrickGeometryIdSchema,
@@ -37,6 +38,14 @@ from bricklib.serialization.schemas.materialization import (
     MaterializedPartSchema,
     MultiMaterialSchema,
     SingleMaterialSchema,
+)
+from bricklib.serialization.schemas.quantity import (
+    AngleSchema,
+    AngleUnitField,
+    DecimalStringField,
+    DistanceSchema,
+    DistanceUnitField,
+    NumberSchema,
 )
 from bricklib.serialization.schemas.registry import (
     BrickConnectionNameSchema,
@@ -87,6 +96,8 @@ from bricklib.serialization.schemas.rendering import (
 
 __all__ = [
     "AmbientLightSchema",
+    "AngleSchema",
+    "AngleUnitField",
     "AxisSchema",
     "BasicTransformationSchema",
     "BrickConnectionNameSchema",
@@ -104,8 +115,13 @@ __all__ = [
     "ConnectionPrimitivePlacementSchema",
     "ConnectionPrimitiveSchema",
     "ContinuousRotationSymmetrySchema",
+    "DecimalStringField",
+    "DirectionVectorSchema",
     "DirectionalCameraSchema",
     "DirectionalLightSchema",
+    "DistanceVectorSchema",
+    "DistanceSchema",
+    "DistanceUnitField",
     "DiscreteRotationSymmetrySchema",
     "EdgeShadingSchema",
     "EdgeStyleSchema",
@@ -134,6 +150,7 @@ __all__ = [
     "NaturalChamferShadingSchema",
     "NoEdgeShadingSchema",
     "NullTransformationSchema",
+    "NumberSchema",
     "OffsetConnectionSchema",
     "OutputResolutionSchema",
     "PhysicalPaddingSchema",
@@ -157,5 +174,4 @@ __all__ = [
     "VariableDefinitionIdSchema",
     "VariableDefinitionSchema",
     "VariableNameSchema",
-    "VectorSchema",
 ]

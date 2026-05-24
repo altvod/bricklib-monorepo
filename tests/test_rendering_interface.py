@@ -1,10 +1,15 @@
 import decimal
 import unittest
 
-from bricklib.expression.primitives.base import Unit
-from bricklib.expression.primitives.number import Number
+from bricklib.geometry.primitives.quantity import (
+    Angle,
+    AngleUnit,
+    Distance,
+    DistanceUnit,
+    Number,
+)
 from bricklib.geometry.primitives.transformation import NullTransformation
-from bricklib.geometry.primitives.vector import Vector
+from bricklib.geometry.primitives.vector import DirectionVector
 from bricklib.ids.registry import MaterialId
 from bricklib.models.reference import ModelReference
 from bricklib.rendering import (
@@ -198,12 +203,16 @@ class RenderingInterfaceTest(unittest.TestCase):
             preset=RenderPreset(
                 name="test",
                 camera=DirectionalCamera(
-                    direction=Vector(
+                    direction=DirectionVector(
                         self._none("1"),
                         self._none("-1"),
                         self._none("1"),
                     ),
-                    up=Vector(self._none("0"), self._none("0"), self._none("1")),
+                    up=DirectionVector(
+                        self._none("0"),
+                        self._none("0"),
+                        self._none("1"),
+                    ),
                 ),
                 lights=(AmbientLight(Color(1.0, 1.0, 1.0), intensity=0.5),),
             ),
@@ -224,11 +233,11 @@ class RenderingInterfaceTest(unittest.TestCase):
             style=style or RenderStyle(),
         )
 
-    def _mm(self, value: str) -> Number:
-        return Number(decimal.Decimal(value), Unit.MILLIMETERS)
+    def _mm(self, value: str) -> Distance:
+        return Distance(decimal.Decimal(value), DistanceUnit.MILLIMETERS)
 
-    def _degrees(self, value: str) -> Number:
-        return Number(decimal.Decimal(value), Unit.DEGREES)
+    def _degrees(self, value: str) -> Angle:
+        return Angle(decimal.Decimal(value), AngleUnit.DEGREES)
 
     def _none(self, value: str) -> Number:
-        return Number(decimal.Decimal(value), Unit.NONE)
+        return Number(decimal.Decimal(value))

@@ -4,7 +4,7 @@ import abc
 import dataclasses
 
 from bricklib.geometry.primitives.point import Point
-from bricklib.geometry.primitives.vector import Vector
+from bricklib.geometry.primitives.vector import DirectionVector
 from bricklib.rendering.material import Color
 
 
@@ -38,7 +38,7 @@ class DirectionalLight(Light):
 
     color: Color
     intensity: float
-    direction: Vector
+    direction: DirectionVector
 
 
 @dataclasses.dataclass(frozen=True)

@@ -26,7 +26,6 @@ from bricklib.assembly.errors import (
     IncompatibleConnectionError,
     InvalidConnectionRotationError,
     OccupiedConnectionError,
-    UnevaluatedGeometryError,
     UnknownAssemblyPartError,
     UnknownBrickInstanceError,
     UnknownConnectionError,
@@ -45,19 +44,23 @@ from bricklib.assembly.state import (
     BrickConnectionReference,
     ConnectionInstance,
 )
-from bricklib.expression.primitives.base import Unit
-from bricklib.expression.primitives.number import Number
 from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
 from bricklib.geometry.primitives.axis import Axis
-from bricklib.geometry.primitives.geometry import Geometry
 from bricklib.geometry.primitives.point import Point
+from bricklib.geometry.primitives.quantity import (
+    Angle,
+    AngleUnit,
+    Distance,
+    DistanceUnit,
+    Number,
+)
 from bricklib.geometry.primitives.transformation import (
     NullTransformation,
     Rotation,
     Transformation,
     Translation,
 )
-from bricklib.geometry.primitives.vector import Vector
+from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
 from bricklib.ids.registry import BrickConnectionName
 
@@ -125,7 +128,6 @@ class AssemblyGeometryProcessor:
         self, brick_instance_id: BrickInstanceId, placement: AbsolutePlacement
     ) -> None:
         self._get_assembly_part(placement.assembly_part_id)
-        _ensure_evaluated_geometry(placement.transform)
         self._place(
             brick_instance_id,
             placement.assembly_part_id,
@@ -135,7 +137,6 @@ class AssemblyGeometryProcessor:
     def _place_relative(
         self, brick_instance_id: BrickInstanceId, placement: RelativePlacement
     ) -> None:
-        _ensure_evaluated_geometry(placement.transform)
         reference_transform = self._get_placed_transform(
             placement.reference_brick_instance_id
         )
@@ -214,7 +215,6 @@ class AssemblyGeometryProcessor:
         assembly_part_id: AssemblyPartId,
         transform: Transformation,
     ) -> None:
-        _ensure_evaluated_geometry(transform)
         self.state.assembly_parts[assembly_part_id].brick_instance_ids.add(
             brick_instance_id
         )
@@ -284,20 +284,12 @@ def _compose_transformations(
     return _TRANSFORMATION_PREPROCESSOR.compose(first, second)
 
 
-def _ensure_evaluated_geometry(geometry: Geometry) -> None:
-    if not geometry.is_evaluated():
-        raise UnevaluatedGeometryError(
-            f"Geometry {geometry!r} contains unevaluated expressions"
-        )
-
-
 def _get_connection(
     instance: BrickInstance,
     connection_name: BrickConnectionName,
 ) -> AssemblyOffsetConnection:
     for connection in instance.spec.connections:
         if connection.name == connection_name:
-            _ensure_evaluated_geometry(connection.offset)
             return connection
 
     raise UnknownConnectionError(
@@ -384,24 +376,9 @@ def _find_compatible_primitive_placements(
 ):
     accepted_ids = {placement.primitive_id for placement in accepted}
     for placement in provided:
-        _ensure_evaluated_geometry(placement.axis)
-        if not placement.rotation_offset.is_evaluated():
-            raise UnevaluatedGeometryError(
-                f"Connection primitive {placement.primitive_id.value!r} has "
-                "unevaluated rotation offset"
-            )
-
         if placement.primitive_id in accepted_ids:
             for accepted_placement in accepted:
                 if accepted_placement.primitive_id == placement.primitive_id:
-                    _ensure_evaluated_geometry(accepted_placement.axis)
-                    if not accepted_placement.rotation_offset.is_evaluated():
-                        raise UnevaluatedGeometryError(
-                            "Compatible connection primitive "
-                            f"{accepted_placement.primitive_id.value!r} has "
-                            "unevaluated rotation offset"
-                        )
-
                     return placement, accepted_placement
 
     return None
@@ -418,11 +395,6 @@ def _validate_connection_rotation(
         if not isinstance(rotation, ContinuousConnectionRotation):
             raise InvalidConnectionRotationError(
                 "Continuous rotation symmetry requires ContinuousConnectionRotation"
-            )
-
-        if rotation.angle.unit not in (Unit.DEGREES, Unit.RADIANS):
-            raise InvalidConnectionRotationError(
-                "Continuous connection rotation angle must use angular units"
             )
         return
 
@@ -468,8 +440,8 @@ def _primitive_placement_transform(
     placement: AssemblyConnectionPrimitivePlacement,
 ) -> Transformation:
     return _TRANSFORMATION_PREPROCESSOR.compose(
-        _rotation_between_vectors(_z_axis_vector(), placement.axis.vector),
-        _rotation_around_axis(placement.axis.vector, placement.rotation_offset),
+        _rotation_between_vectors(_z_axis_vector(), placement.axis.direction),
+        _rotation_around_axis(placement.axis.direction, placement.rotation_offset),
         _translation_from_point(placement.axis.origin),
     )
 
@@ -489,11 +461,11 @@ def _connection_rotation_transform(
     ):
         return _rotation_around_axis(
             _z_axis_vector(),
-            Number(
+            Angle(
                 decimal.Decimal(rotation.index)
                 * decimal.Decimal("360")
                 / decimal.Decimal(symmetry.rotation_count),
-                Unit.DEGREES,
+                AngleUnit.DEGREES,
             ),
         )
 
@@ -505,11 +477,13 @@ def _connection_rotation_transform(
 def _connection_side_flip_transform() -> Transformation:
     return _rotation_around_axis(
         _x_axis_vector(),
-        Number(decimal.Decimal("180"), Unit.DEGREES),
+        Angle(decimal.Decimal("180"), AngleUnit.DEGREES),
     )
 
 
-def _rotation_between_vectors(source: Vector, target: Vector) -> Transformation:
+def _rotation_between_vectors(
+    source: DirectionVector, target: DirectionVector
+) -> Transformation:
     source_tuple = _normalize(_vector_to_tuple(source))
     target_tuple = _normalize(_vector_to_tuple(target))
     dot = _clamp(_dot(source_tuple, target_tuple), -1.0, 1.0)
@@ -521,18 +495,18 @@ def _rotation_between_vectors(source: Vector, target: Vector) -> Transformation:
         axis = _perpendicular_axis(source_tuple)
         return _rotation_around_axis(
             _tuple_to_vector(axis),
-            Number(decimal.Decimal("180"), Unit.DEGREES),
+            Angle(decimal.Decimal("180"), AngleUnit.DEGREES),
         )
 
     axis = _cross(source_tuple, target_tuple)
     angle = math.degrees(math.acos(dot))
     return _rotation_around_axis(
         _tuple_to_vector(axis),
-        Number(decimal.Decimal(str(angle)), Unit.DEGREES),
+        Angle(decimal.Decimal(str(angle)), AngleUnit.DEGREES),
     )
 
 
-def _rotation_around_axis(axis_vector: Vector, angle: Number) -> Transformation:
+def _rotation_around_axis(axis_vector: DirectionVector, angle: Angle) -> Transformation:
     if _is_zero_angle(angle):
         return NullTransformation()
 
@@ -544,54 +518,42 @@ def _rotation_around_axis(axis_vector: Vector, angle: Number) -> Transformation:
 
 def _translation_from_point(point: Point) -> Transformation:
     if (
-        _is_zero_number(point.x)
-        and _is_zero_number(point.y)
-        and _is_zero_number(point.z)
+        _is_zero_distance(point.x)
+        and _is_zero_distance(point.y)
+        and _is_zero_distance(point.z)
     ):
         return NullTransformation()
 
-    return Translation(
-        Vector(
-            _expect_number(point.x),
-            _expect_number(point.y),
-            _expect_number(point.z),
-        )
-    )
+    return Translation(DistanceVector(point.x, point.y, point.z))
 
 
-def _expect_number(value) -> Number:
-    if not isinstance(value, Number):
-        raise UnevaluatedGeometryError(f"Expected evaluated number, got {value!r}")
-
-    return value
-
-
-def _is_zero_angle(angle: Number) -> bool:
+def _is_zero_angle(angle: Angle) -> bool:
     return angle.value == 0
 
 
-def _is_zero_number(value) -> bool:
-    return _expect_number(value).value == 0
+def _is_zero_distance(value: Distance) -> bool:
+    return value.value == 0
 
 
 def _zero_point() -> Point:
-    return Point(_number("0"), _number("0"), _number("0"))
+    zero = Distance(decimal.Decimal("0"), DistanceUnit.MILLIMETERS)
+    return Point(zero, zero, zero)
 
 
-def _x_axis_vector() -> Vector:
-    return Vector(_number("1"), _number("0"), _number("0"))
+def _x_axis_vector() -> DirectionVector:
+    return DirectionVector(_number("1"), _number("0"), _number("0"))
 
 
-def _z_axis_vector() -> Vector:
-    return Vector(_number("0"), _number("0"), _number("1"))
+def _z_axis_vector() -> DirectionVector:
+    return DirectionVector(_number("0"), _number("0"), _number("1"))
 
 
 def _number(value: str) -> Number:
-    return Number(decimal.Decimal(value), Unit.NONE)
+    return Number(decimal.Decimal(value))
 
 
-def _tuple_to_vector(values: tuple[float, float, float]) -> Vector:
-    return Vector(
+def _tuple_to_vector(values: tuple[float, float, float]) -> DirectionVector:
+    return DirectionVector(
         _number_from_float(values[0]),
         _number_from_float(values[1]),
         _number_from_float(values[2]),
@@ -599,28 +561,25 @@ def _tuple_to_vector(values: tuple[float, float, float]) -> Vector:
 
 
 def _number_from_float(value: float) -> Number:
-    return Number(decimal.Decimal(str(value)), Unit.NONE)
+    return Number(decimal.Decimal(str(value)))
 
 
-def _vector_to_tuple(vector: Vector) -> tuple[float, float, float]:
+def _vector_to_tuple(vector: DirectionVector) -> tuple[float, float, float]:
     return (
-        _number_to_float(_expect_number(vector.dx)),
-        _number_to_float(_expect_number(vector.dy)),
-        _number_to_float(_expect_number(vector.dz)),
+        _number_to_float(vector.dx),
+        _number_to_float(vector.dy),
+        _number_to_float(vector.dz),
     )
 
 
 def _number_to_float(number: Number) -> float:
-    if number.unit == Unit.METERS:
-        return float(number.value * decimal.Decimal("1000"))
-
     return float(number.value)
 
 
 def _normalize(values: tuple[float, float, float]) -> tuple[float, float, float]:
     length = math.sqrt(_dot(values, values))
     if math.isclose(length, 0.0, abs_tol=1e-12):
-        raise UnevaluatedGeometryError("Cannot use zero-length vector as an axis")
+        raise IncompatibleConnectionError("Cannot use zero-length vector as an axis")
 
     return (values[0] / length, values[1] / length, values[2] / length)
 

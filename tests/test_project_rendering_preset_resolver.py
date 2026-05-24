@@ -1,12 +1,19 @@
 import decimal
 import unittest
 
-from bricklib.expression.primitives.base import Unit
-from bricklib.expression.primitives.formula import Formula
-from bricklib.expression.primitives.number import Number
-from bricklib.expression.primitives.variable import VariableName
+from bricklib.formula.formula import Formula
+from bricklib.formula.variable import VariableName
 from bricklib.geometry.primitives.point import Point
-from bricklib.geometry.primitives.vector import Vector
+from bricklib.geometry.primitives.quantity import (
+    Angle,
+    AngleUnit,
+    Distance,
+    DistanceUnit,
+    Number,
+)
+from bricklib.geometry.primitives.vector import DirectionVector
+from bricklib.geometry.raw.point import RawPoint
+from bricklib.geometry.raw.vector import RawDirectionVector
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.project.rendering_preset_resolver import (
     CircularVariableReferenceError,
@@ -18,10 +25,15 @@ from bricklib.project.rendering_preset_resolver import (
     UnknownVariableError,
 )
 from bricklib.registry.rendering import (
+    AmbientLightDefinition,
     CameraPreset,
     CameraPresetId,
+    DirectionalCameraDefinition,
+    DirectionalLightDefinition,
     LightingPreset,
     LightingPresetId,
+    PointLightDefinition,
+    PositionalCameraDefinition,
     RenderPresetId,
 )
 from bricklib.registry.rendering import (
@@ -43,29 +55,37 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
             camera_presets=[
                 CameraPreset(
                     CameraPresetId("isometric"),
-                    DirectionalCamera(
-                        direction=Vector(
+                    DirectionalCameraDefinition(
+                        direction=RawDirectionVector(
                             Formula("[direction_x]"),
                             Formula("-1"),
                             Formula("[direction_z]"),
                         ),
-                        up=Vector(Formula("0"), Formula("0"), Formula("1")),
+                        up=RawDirectionVector(
+                            Formula("0"),
+                            Formula("0"),
+                            Formula("1"),
+                        ),
                     ),
                 ),
                 CameraPreset(
                     CameraPresetId("close-up"),
-                    PositionalCamera(
-                        position=Point(
+                    PositionalCameraDefinition(
+                        position=RawPoint(
                             Formula("[half_distance]"),
                             Formula("0 mm"),
                             Formula("[distance]"),
                         ),
-                        target=Point(
+                        target=RawPoint(
                             Formula("0 mm"),
                             Formula("0 mm"),
                             Formula("0 mm"),
                         ),
-                        up=Vector(Formula("0"), Formula("0"), Formula("1")),
+                        up=RawDirectionVector(
+                            Formula("0"),
+                            Formula("0"),
+                            Formula("1"),
+                        ),
                         field_of_view=Formula("[field_of_view]"),
                     ),
                 ),
@@ -74,20 +94,23 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
                 LightingPreset(
                     LightingPresetId("studio"),
                     [
-                        AmbientLight(Color(1.0, 1.0, 1.0), intensity=0.4),
-                        DirectionalLight(
+                        AmbientLightDefinition(
+                            Color(1.0, 1.0, 1.0),
+                            intensity=0.4,
+                        ),
+                        DirectionalLightDefinition(
                             Color(1.0, 0.95, 0.9),
                             intensity=1.5,
-                            direction=Vector(
+                            direction=RawDirectionVector(
                                 Formula("-1"),
                                 Formula("-1"),
                                 Formula("-2"),
                             ),
                         ),
-                        PointLight(
+                        PointLightDefinition(
                             Color(0.8, 0.9, 1.0),
                             intensity=0.8,
-                            position=Point(
+                            position=RawPoint(
                                 Formula("[half_distance]"),
                                 Formula("0 mm"),
                                 Formula("[distance]"),
@@ -121,15 +144,15 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
         self.assertEqual(
             camera,
             DirectionalCamera(
-                direction=Vector(
-                    self._number("1", Unit.NONE),
-                    self._number("-1", Unit.NONE),
-                    self._number("1", Unit.NONE),
+                direction=DirectionVector(
+                    self._number("1"),
+                    self._number("-1"),
+                    self._number("1"),
                 ),
-                up=Vector(
-                    self._number("0", Unit.NONE),
-                    self._number("0", Unit.NONE),
-                    self._number("1", Unit.NONE),
+                up=DirectionVector(
+                    self._number("0"),
+                    self._number("0"),
+                    self._number("1"),
                 ),
             ),
         )
@@ -143,21 +166,21 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
             camera,
             PositionalCamera(
                 position=Point(
-                    self._number("20", Unit.MILLIMETERS),
-                    self._number("0", Unit.MILLIMETERS),
-                    self._number("40", Unit.MILLIMETERS),
+                    self._mm("20"),
+                    self._mm("0"),
+                    self._mm("40"),
                 ),
                 target=Point(
-                    self._number("0", Unit.MILLIMETERS),
-                    self._number("0", Unit.MILLIMETERS),
-                    self._number("0", Unit.MILLIMETERS),
+                    self._mm("0"),
+                    self._mm("0"),
+                    self._mm("0"),
                 ),
-                up=Vector(
-                    self._number("0", Unit.NONE),
-                    self._number("0", Unit.NONE),
-                    self._number("1", Unit.NONE),
+                up=DirectionVector(
+                    self._number("0"),
+                    self._number("0"),
+                    self._number("1"),
                 ),
-                field_of_view=self._number("45", Unit.DEGREES),
+                field_of_view=self._degrees("45"),
             ),
         )
 
@@ -173,19 +196,19 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
                 DirectionalLight(
                     Color(1.0, 0.95, 0.9),
                     intensity=1.5,
-                    direction=Vector(
-                        self._number("-1", Unit.NONE),
-                        self._number("-1", Unit.NONE),
-                        self._number("-2", Unit.NONE),
+                    direction=DirectionVector(
+                        self._number("-1"),
+                        self._number("-1"),
+                        self._number("-2"),
                     ),
                 ),
                 PointLight(
                     Color(0.8, 0.9, 1.0),
                     intensity=0.8,
                     position=Point(
-                        self._number("20", Unit.MILLIMETERS),
-                        self._number("0", Unit.MILLIMETERS),
-                        self._number("40", Unit.MILLIMETERS),
+                        self._mm("20"),
+                        self._mm("0"),
+                        self._mm("40"),
                     ),
                 ),
             ),
@@ -231,9 +254,17 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
             camera_presets=[
                 CameraPreset(
                     CameraPresetId("bad"),
-                    DirectionalCamera(
-                        Vector(Formula("[missing]"), Formula("0"), Formula("1")),
-                        Vector(Formula("0"), Formula("0"), Formula("1")),
+                    DirectionalCameraDefinition(
+                        RawDirectionVector(
+                            Formula("[missing]"),
+                            Formula("0"),
+                            Formula("1"),
+                        ),
+                        RawDirectionVector(
+                            Formula("0"),
+                            Formula("0"),
+                            Formula("1"),
+                        ),
                     ),
                 )
             ],
@@ -260,9 +291,17 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
             camera_presets=[
                 CameraPreset(
                     CameraPresetId("bad"),
-                    DirectionalCamera(
-                        Vector(Formula("[a]"), Formula("0"), Formula("1")),
-                        Vector(Formula("0"), Formula("0"), Formula("1")),
+                    DirectionalCameraDefinition(
+                        RawDirectionVector(
+                            Formula("[a]"),
+                            Formula("0"),
+                            Formula("1"),
+                        ),
+                        RawDirectionVector(
+                            Formula("0"),
+                            Formula("0"),
+                            Formula("1"),
+                        ),
                     ),
                 )
             ],
@@ -303,5 +342,11 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
             Formula(formula),
         )
 
-    def _number(self, value: str, unit: Unit) -> Number:
-        return Number(decimal.Decimal(value), unit)
+    def _number(self, value: str) -> Number:
+        return Number(decimal.Decimal(value))
+
+    def _mm(self, value: str) -> Distance:
+        return Distance(decimal.Decimal(value), DistanceUnit.MILLIMETERS)
+
+    def _degrees(self, value: str) -> Angle:
+        return Angle(decimal.Decimal(value), AngleUnit.DEGREES)

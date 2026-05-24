@@ -11,6 +11,7 @@ from bricklib.converters.registry_to_assembly import (
     UnknownMaterializedBrickError,
 )
 from bricklib.geometry.primitives.transformation import NullTransformation
+from bricklib.geometry.raw.transformation import RawNullTransformation
 from bricklib.ids.assembly import BrickInstanceId
 from bricklib.models.reference import ModelReference
 from bricklib.project.model.registry import ProjectRegistry
@@ -46,7 +47,7 @@ class ProjectRegistryBrickInstantiatorTest(unittest.TestCase):
         self.materialization = SingleMaterial(MaterialId("red"))
         self.connection = BrickGeometry.OffsetConnection(
             name=BrickConnectionName("top"),
-            offset=NullTransformation(),
+            offset=RawNullTransformation(),
             connection_port_id=ConnectionPortId("socket"),
         )
         self.registry = ProjectRegistry(
@@ -67,7 +68,7 @@ class ProjectRegistryBrickInstantiatorTest(unittest.TestCase):
                 BrickGeometry(
                     id=self.geometry_id,
                     filename="bricks/block.3mf",
-                    offset=NullTransformation(),
+                    offset=RawNullTransformation(),
                     connections=[self.connection],
                 )
             ],
@@ -118,7 +119,7 @@ class ProjectRegistryBrickInstantiatorTest(unittest.TestCase):
             (
                 AssemblyOffsetConnection(
                     name=self.connection.name,
-                    offset=self.connection.offset,
+                    offset=NullTransformation(),
                     connection_port_id=self.connection.connection_port_id,
                 ),
             ),

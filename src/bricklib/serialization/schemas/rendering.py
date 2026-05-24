@@ -4,8 +4,18 @@ from typing import Any
 
 from marshmallow import Schema, ValidationError, fields, post_load, validate
 
-from bricklib.registry.rendering import CameraPreset, LightingPreset, RenderPreset
-from bricklib.rendering.camera import Camera, DirectionalCamera, PositionalCamera
+from bricklib.registry.rendering import (
+    AmbientLightDefinition,
+    CameraDefinition,
+    CameraPreset,
+    DirectionalCameraDefinition,
+    DirectionalLightDefinition,
+    LightDefinition,
+    LightingPreset,
+    PointLightDefinition,
+    PositionalCameraDefinition,
+    RenderPreset,
+)
 from bricklib.rendering.framing import (
     CameraFraming,
     FitCameraFraming,
@@ -13,12 +23,6 @@ from bricklib.rendering.framing import (
     FrameVisibleObjects,
     FrameWholeScene,
     FramingTarget,
-)
-from bricklib.rendering.lighting import (
-    AmbientLight,
-    DirectionalLight,
-    Light,
-    PointLight,
 )
 from bricklib.rendering.material import Color
 from bricklib.rendering.output import (
@@ -41,12 +45,13 @@ from bricklib.rendering.scene import (
 )
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
 from bricklib.serialization.schemas.expression import FormulaField
-from bricklib.serialization.schemas.geometry import PointSchema, VectorSchema
+from bricklib.serialization.schemas.geometry import DirectionVectorSchema, PointSchema
 from bricklib.serialization.schemas.ids import (
     CameraPresetIdSchema,
     LightingPresetIdSchema,
     RenderPresetIdSchema,
 )
+from bricklib.serialization.schemas.quantity import DistanceSchema
 
 
 class ColorSchema(DataclassSchema):
@@ -98,8 +103,8 @@ class PhysicalSizeSchema(DataclassSchema):
 
     dataclass_type = PhysicalSize
 
-    width = FormulaField(required=True)
-    height = FormulaField(required=True)
+    width = fields.Nested(DistanceSchema, required=True)
+    height = fields.Nested(DistanceSchema, required=True)
 
 
 class PhysicalPaddingSchema(DataclassSchema):
@@ -109,10 +114,10 @@ class PhysicalPaddingSchema(DataclassSchema):
 
     dataclass_type = PhysicalPadding
 
-    top = FormulaField(required=True)
-    right = FormulaField(required=True)
-    bottom = FormulaField(required=True)
-    left = FormulaField(required=True)
+    top = fields.Nested(DistanceSchema, required=True)
+    right = fields.Nested(DistanceSchema, required=True)
+    bottom = fields.Nested(DistanceSchema, required=True)
+    left = fields.Nested(DistanceSchema, required=True)
 
 
 class OutputResolutionSchema(DataclassSchema):
@@ -211,12 +216,12 @@ class PositionalCameraSchema(TaggedDataclassSchema):
     Marshmallow schema for positional camera definitions.
     """
 
-    dataclass_type = PositionalCamera
+    dataclass_type = PositionalCameraDefinition
 
     type = fields.Constant("positional", dump_only=True)
     position = fields.Nested(PointSchema, required=True)
     target = fields.Nested(PointSchema, required=True)
-    up = fields.Nested(VectorSchema, required=True)
+    up = fields.Nested(DirectionVectorSchema, required=True)
     field_of_view = FormulaField(required=False, allow_none=True, load_default=None)
 
 
@@ -225,11 +230,11 @@ class DirectionalCameraSchema(TaggedDataclassSchema):
     Marshmallow schema for directional camera definitions.
     """
 
-    dataclass_type = DirectionalCamera
+    dataclass_type = DirectionalCameraDefinition
 
     type = fields.Constant("directional", dump_only=True)
-    direction = fields.Nested(VectorSchema, required=True)
-    up = fields.Nested(VectorSchema, required=True)
+    direction = fields.Nested(DirectionVectorSchema, required=True)
+    up = fields.Nested(DirectionVectorSchema, required=True)
 
 
 class CameraSchema(fields.Field):
@@ -237,16 +242,18 @@ class CameraSchema(fields.Field):
     Polymorphic field for user-defined camera definitions.
     """
 
-    _dump_schemas: dict[type[Camera], type[Schema]] = {
-        PositionalCamera: PositionalCameraSchema,
-        DirectionalCamera: DirectionalCameraSchema,
+    _dump_schemas: dict[type[CameraDefinition], type[Schema]] = {
+        PositionalCameraDefinition: PositionalCameraSchema,
+        DirectionalCameraDefinition: DirectionalCameraSchema,
     }
     _load_schemas = {
         "positional": PositionalCameraSchema,
         "directional": DirectionalCameraSchema,
     }
 
-    def _serialize(self, value: Camera, attr: str, obj: Any, **kwargs: Any) -> Any:
+    def _serialize(
+        self, value: CameraDefinition, attr: str, obj: Any, **kwargs: Any
+    ) -> Any:
         for camera_type, schema_type in self._dump_schemas.items():
             if isinstance(value, camera_type):
                 return schema_type().dump(value)
@@ -259,7 +266,7 @@ class CameraSchema(fields.Field):
         attr: str | None,
         data: Any,
         **kwargs: Any,
-    ) -> Camera:
+    ) -> CameraDefinition:
         if not isinstance(value, dict):
             raise ValidationError("Expected camera object")
 
@@ -277,7 +284,7 @@ class AmbientLightSchema(TaggedDataclassSchema):
     Marshmallow schema for ambient lights.
     """
 
-    dataclass_type = AmbientLight
+    dataclass_type = AmbientLightDefinition
 
     type = fields.Constant("ambient", dump_only=True)
     color = fields.Nested(ColorSchema, required=True)
@@ -289,12 +296,12 @@ class DirectionalLightSchema(TaggedDataclassSchema):
     Marshmallow schema for directional lights.
     """
 
-    dataclass_type = DirectionalLight
+    dataclass_type = DirectionalLightDefinition
 
     type = fields.Constant("directional", dump_only=True)
     color = fields.Nested(ColorSchema, required=True)
     intensity = fields.Float(required=True, validate=validate.Range(min=0))
-    direction = fields.Nested(VectorSchema, required=True)
+    direction = fields.Nested(DirectionVectorSchema, required=True)
 
 
 class PointLightSchema(TaggedDataclassSchema):
@@ -302,7 +309,7 @@ class PointLightSchema(TaggedDataclassSchema):
     Marshmallow schema for point lights.
     """
 
-    dataclass_type = PointLight
+    dataclass_type = PointLightDefinition
 
     type = fields.Constant("point", dump_only=True)
     color = fields.Nested(ColorSchema, required=True)
@@ -315,10 +322,10 @@ class LightSchema(fields.Field):
     Polymorphic field for user-defined light definitions.
     """
 
-    _dump_schemas: dict[type[Light], type[Schema]] = {
-        AmbientLight: AmbientLightSchema,
-        DirectionalLight: DirectionalLightSchema,
-        PointLight: PointLightSchema,
+    _dump_schemas: dict[type[LightDefinition], type[Schema]] = {
+        AmbientLightDefinition: AmbientLightSchema,
+        DirectionalLightDefinition: DirectionalLightSchema,
+        PointLightDefinition: PointLightSchema,
     }
     _load_schemas = {
         "ambient": AmbientLightSchema,
@@ -326,7 +333,9 @@ class LightSchema(fields.Field):
         "point": PointLightSchema,
     }
 
-    def _serialize(self, value: Light, attr: str, obj: Any, **kwargs: Any) -> Any:
+    def _serialize(
+        self, value: LightDefinition, attr: str, obj: Any, **kwargs: Any
+    ) -> Any:
         for light_type, schema_type in self._dump_schemas.items():
             if isinstance(value, light_type):
                 return schema_type().dump(value)
@@ -339,7 +348,7 @@ class LightSchema(fields.Field):
         attr: str | None,
         data: Any,
         **kwargs: Any,
-    ) -> Light:
+    ) -> LightDefinition:
         if not isinstance(value, dict):
             raise ValidationError("Expected light object")
 

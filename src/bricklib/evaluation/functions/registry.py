@@ -2,16 +2,16 @@ import dataclasses
 import decimal
 import math
 
-from bricklib.exc import EvaluationError
-from bricklib.expression.evaluation.strategy import (
+from bricklib.evaluation.functions.definition import FunctionDefinition
+from bricklib.evaluation.functions.function import Function
+from bricklib.evaluation.functions.strategy import (
     FixedUnitStrategy,
     ProductUnitStrategy,
     QuotientUnitStrategy,
     SameUnitArgumentStrategy,
 )
-from bricklib.expression.function.definition import FunctionDefinition
-from bricklib.expression.function.function import Function
-from bricklib.expression.primitives.base import Unit
+from bricklib.evaluation.quantity import Unit
+from bricklib.exc import EvaluationError
 
 
 @dataclasses.dataclass(frozen=True)
@@ -23,6 +23,9 @@ class FunctionRegistry:
     functions: dict[Function, FunctionDefinition]
 
     def get_function(self, function_name: Function) -> FunctionDefinition:
+        """
+        Return a registered formula function definition.
+        """
         try:
             return self.functions[function_name]
         except KeyError:

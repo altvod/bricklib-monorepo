@@ -12,10 +12,9 @@ from bricklib.converters.assembly_to_rendering import (
     MissingRenderReferenceError,
 )
 from bricklib.converters.render_reference import BrickRenderReference
-from bricklib.expression.primitives.base import Unit
-from bricklib.expression.primitives.number import Number
+from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.geometry.primitives.transformation import NullTransformation, Translation
-from bricklib.geometry.primitives.vector import Vector
+from bricklib.geometry.primitives.vector import DistanceVector
 from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
 from bricklib.ids.registry import MaterialId
 from bricklib.models.reference import ModelReference
@@ -38,7 +37,7 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
         self.second_instance = self._make_instance("second")
         self.first_transform = NullTransformation()
         self.second_transform = Translation(
-            Vector(self._mm("20"), self._mm("0"), self._mm("0"))
+            DistanceVector(self._mm("20"), self._mm("0"), self._mm("0"))
         )
         self.background = Color(0.95, 0.95, 0.95)
 
@@ -180,5 +179,5 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
             ),
         }
 
-    def _mm(self, value: str) -> Number:
-        return Number(decimal.Decimal(value), Unit.MILLIMETERS)
+    def _mm(self, value: str) -> Distance:
+        return Distance(decimal.Decimal(value), DistanceUnit.MILLIMETERS)

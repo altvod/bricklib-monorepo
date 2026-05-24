@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import dataclasses
 
-from bricklib.geometry.primitives.transformation import Transformation
+from bricklib.geometry.raw.transformation import RawTransformation
 from bricklib.ids.registry import (
     BrickConnectionName,
     BrickGeometryId,
@@ -27,7 +27,7 @@ class BrickGeometry(RegistryItem[BrickGeometryId]):
     """
 
     filename: str
-    offset: Transformation
+    offset: RawTransformation
     connections: tuple[OffsetConnection, ...]
 
     def __post_init__(self) -> None:
@@ -42,5 +42,5 @@ class BrickGeometry(RegistryItem[BrickGeometryId]):
         """
 
         name: BrickConnectionName
-        offset: Transformation
+        offset: RawTransformation
         connection_port_id: ConnectionPortId
