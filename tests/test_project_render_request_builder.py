@@ -4,7 +4,6 @@ import unittest
 from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.quantity import Number
 from bricklib.geometry.primitives.vector import DirectionVector
-from bricklib.geometry.raw.vector import RawDirectionVector
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.project.render_request_builder import (
     ProjectRenderPresetFactory,
@@ -13,6 +12,7 @@ from bricklib.project.render_request_builder import (
     ProjectRenderRequestSpec,
 )
 from bricklib.project.rendering_preset_resolver import ProjectRenderingPresetResolver
+from bricklib.registry.geometry.vector import RawDirectionVector
 from bricklib.registry.rendering import (
     AmbientLightDefinition,
     CameraPreset,

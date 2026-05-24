@@ -4,8 +4,8 @@ import abc
 import dataclasses
 
 from bricklib.formula.formula import Formula
-from bricklib.geometry.raw.axis import RawAxis
 from bricklib.ids.registry import ConnectionPortId, ConnectionPrimitiveId
+from bricklib.registry.geometry.axis import RawAxis
 from bricklib.registry.registry_item import RegistryItem
 
 

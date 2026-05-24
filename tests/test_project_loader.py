@@ -4,7 +4,6 @@ import unittest
 from pathlib import Path
 
 from bricklib.formula.formula import Formula
-from bricklib.geometry.raw.transformation import RawNullTransformation
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.registry.brick_geometry import BrickGeometryId
@@ -13,6 +12,7 @@ from bricklib.registry.connection import (
     ConnectionPrimitiveId,
     ContinuousRotationSymmetry,
 )
+from bricklib.registry.geometry.transformation import RawNullTransformation
 from bricklib.registry.material import MaterialId
 from bricklib.registry.materialization import SingleMaterial
 from bricklib.registry.rendering import CameraPresetId, LightingPresetId, RenderPresetId

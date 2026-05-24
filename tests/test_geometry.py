@@ -19,15 +19,15 @@ from bricklib.geometry.primitives.transformation import (
     Translation,
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
-from bricklib.geometry.raw.axis import RawAxis
-from bricklib.geometry.raw.point import RawPoint
-from bricklib.geometry.raw.transformation import (
+from bricklib.registry.geometry.axis import RawAxis
+from bricklib.registry.geometry.point import RawPoint
+from bricklib.registry.geometry.transformation import (
     RawComplexTransformation,
     RawNullTransformation,
     RawRotation,
     RawTranslation,
 )
-from bricklib.geometry.raw.vector import RawDirectionVector, RawDistanceVector
+from bricklib.registry.geometry.vector import RawDirectionVector, RawDistanceVector
 
 
 class GeometryTest(unittest.TestCase):

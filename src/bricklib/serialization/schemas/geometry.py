@@ -2,9 +2,9 @@ from typing import Any
 
 from marshmallow import Schema, ValidationError, fields
 
-from bricklib.geometry.raw.axis import RawAxis
-from bricklib.geometry.raw.point import RawPoint
-from bricklib.geometry.raw.transformation import (
+from bricklib.registry.geometry.axis import RawAxis
+from bricklib.registry.geometry.point import RawPoint
+from bricklib.registry.geometry.transformation import (
     RawBasicTransformation,
     RawComplexTransformation,
     RawNullTransformation,
@@ -12,7 +12,7 @@ from bricklib.geometry.raw.transformation import (
     RawTransformation,
     RawTranslation,
 )
-from bricklib.geometry.raw.vector import RawDirectionVector, RawDistanceVector
+from bricklib.registry.geometry.vector import RawDirectionVector, RawDistanceVector
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
 from bricklib.serialization.schemas.expression import FormulaField
 

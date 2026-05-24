@@ -11,7 +11,6 @@ from bricklib.converters.registry_to_assembly import (
     UnknownMaterializedBrickError,
 )
 from bricklib.geometry.primitives.transformation import NullTransformation
-from bricklib.geometry.raw.transformation import RawNullTransformation
 from bricklib.ids.assembly import BrickInstanceId
 from bricklib.models.reference import ModelReference
 from bricklib.project.model.registry import ProjectRegistry
@@ -27,6 +26,7 @@ from bricklib.registry.connection import (
     ConnectionPrimitiveId,
     ContinuousRotationSymmetry,
 )
+from bricklib.registry.geometry.transformation import RawNullTransformation
 from bricklib.registry.material import (
     Material,
     MaterialColor,

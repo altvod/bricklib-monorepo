@@ -2,9 +2,9 @@ import abc
 import dataclasses
 
 from bricklib.formula.formula import Formula
-from bricklib.geometry.raw.axis import RawAxis
-from bricklib.geometry.raw.geometry import RawGeometry
-from bricklib.geometry.raw.vector import RawDistanceVector
+from bricklib.registry.geometry.axis import RawAxis
+from bricklib.registry.geometry.geometry import RawGeometry
+from bricklib.registry.geometry.vector import RawDistanceVector
 
 
 @dataclasses.dataclass(frozen=True)

@@ -7,12 +7,12 @@ from __future__ import annotations
 
 import dataclasses
 
-from bricklib.geometry.raw.transformation import RawTransformation
 from bricklib.ids.registry import (
     BrickConnectionName,
     BrickGeometryId,
     ConnectionPortId,
 )
+from bricklib.registry.geometry.transformation import RawTransformation
 from bricklib.registry.registry_item import RegistryItem
 
 

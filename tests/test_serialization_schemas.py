@@ -7,15 +7,6 @@ from bricklib.evaluation.quantity import EvaluatedNumber, Unit
 from bricklib.formula.formula import Formula
 from bricklib.formula.variable import VariableName
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
-from bricklib.geometry.raw.axis import RawAxis
-from bricklib.geometry.raw.point import RawPoint
-from bricklib.geometry.raw.transformation import (
-    RawComplexTransformation,
-    RawNullTransformation,
-    RawRotation,
-    RawTranslation,
-)
-from bricklib.geometry.raw.vector import RawDirectionVector, RawDistanceVector
 from bricklib.registry.brick_geometry import (
     BrickConnectionName,
     BrickGeometry,
@@ -29,6 +20,15 @@ from bricklib.registry.connection import (
     ContinuousRotationSymmetry,
     DiscreteRotationSymmetry,
 )
+from bricklib.registry.geometry.axis import RawAxis
+from bricklib.registry.geometry.point import RawPoint
+from bricklib.registry.geometry.transformation import (
+    RawComplexTransformation,
+    RawNullTransformation,
+    RawRotation,
+    RawTranslation,
+)
+from bricklib.registry.geometry.vector import RawDirectionVector, RawDistanceVector
 from bricklib.registry.material import (
     Material,
     MaterialColor,

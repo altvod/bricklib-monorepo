@@ -4,9 +4,9 @@ import abc
 import dataclasses
 
 from bricklib.formula.formula import Formula
-from bricklib.geometry.raw.point import RawPoint
-from bricklib.geometry.raw.vector import RawDirectionVector
 from bricklib.ids.registry import CameraPresetId, LightingPresetId, RenderPresetId
+from bricklib.registry.geometry.point import RawPoint
+from bricklib.registry.geometry.vector import RawDirectionVector
 from bricklib.registry.registry_item import RegistryItem
 from bricklib.rendering.material import Color
 from bricklib.rendering.scene import EdgeStyle

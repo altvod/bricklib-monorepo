@@ -9,12 +9,12 @@ from bricklib.geometry.primitives.transformation import (
     BasicTransformation,
     Transformation,
 )
-from bricklib.geometry.raw.geometry import RawGeometry
-from bricklib.geometry.raw.transformation import (
+from bricklib.registry.connection import RotationSymmetry
+from bricklib.registry.geometry.geometry import RawGeometry
+from bricklib.registry.geometry.transformation import (
     RawBasicTransformation,
     RawTransformation,
 )
-from bricklib.registry.connection import RotationSymmetry
 from bricklib.registry.materialization import Materialization
 from bricklib.registry.rendering import CameraDefinition, LightDefinition
 from bricklib.rendering.materialization import RenderMaterialization

@@ -3,7 +3,7 @@ from __future__ import annotations
 import dataclasses
 
 from bricklib.formula.formula import Formula
-from bricklib.geometry.raw.geometry import RawGeometry
+from bricklib.registry.geometry.geometry import RawGeometry
 
 
 @dataclasses.dataclass(frozen=True)

@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import dataclasses
 
-from bricklib.geometry.raw.geometry import RawGeometry
-from bricklib.geometry.raw.point import RawPoint
-from bricklib.geometry.raw.vector import RawDirectionVector
+from bricklib.registry.geometry.geometry import RawGeometry
+from bricklib.registry.geometry.point import RawPoint
+from bricklib.registry.geometry.vector import RawDirectionVector
 
 
 @dataclasses.dataclass(frozen=True)

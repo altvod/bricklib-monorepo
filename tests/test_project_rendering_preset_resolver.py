@@ -12,8 +12,6 @@ from bricklib.geometry.primitives.quantity import (
     Number,
 )
 from bricklib.geometry.primitives.vector import DirectionVector
-from bricklib.geometry.raw.point import RawPoint
-from bricklib.geometry.raw.vector import RawDirectionVector
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.project.rendering_preset_resolver import (
     CircularVariableReferenceError,
@@ -24,6 +22,8 @@ from bricklib.project.rendering_preset_resolver import (
     UnknownRenderPresetError,
     UnknownVariableError,
 )
+from bricklib.registry.geometry.point import RawPoint
+from bricklib.registry.geometry.vector import RawDirectionVector
 from bricklib.registry.rendering import (
     AmbientLightDefinition,
     CameraPreset,
