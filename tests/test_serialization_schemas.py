@@ -49,6 +49,8 @@ from bricklib.registry.rendering import (
     CameraPresetId,
     LightingPreset,
     LightingPresetId,
+    RenderPreset,
+    RenderPresetId,
 )
 from bricklib.registry.variable_definition import (
     VariableDefinition,
@@ -57,6 +59,7 @@ from bricklib.registry.variable_definition import (
 from bricklib.rendering.camera import DirectionalCamera, PositionalCamera
 from bricklib.rendering.lighting import AmbientLight, DirectionalLight, PointLight
 from bricklib.rendering.material import Color
+from bricklib.rendering.scene import EdgeStyle, RelativeEdgeShading
 from bricklib.serialization.schemas import (
     BrickGeometrySchema,
     CameraPresetSchema,
@@ -66,6 +69,7 @@ from bricklib.serialization.schemas import (
     LightingPresetSchema,
     MaterializedBrickSchema,
     MaterialSchema,
+    RenderPresetSchema,
     VariableDefinitionSchema,
 )
 
@@ -304,6 +308,27 @@ class SerializationSchemaTest(unittest.TestCase):
             ["ambient", "directional", "point"],
         )
         self.assertEqual(schema.load(dumped), lighting_preset)
+
+    def test_render_preset_schema_round_trip(self) -> None:
+        render_preset = RenderPreset(
+            id=RenderPresetId("default"),
+            camera_preset_id=CameraPresetId("isometric"),
+            lighting_preset_id=LightingPresetId("studio"),
+            edge_style=EdgeStyle(
+                RelativeEdgeShading(-0.45),
+                crease_angle_degrees=35,
+                surface_offset_mm=0,
+                width_mm=0.15,
+            ),
+        )
+        schema = RenderPresetSchema()
+
+        dumped = schema.dump(render_preset)
+
+        self.assertEqual(dumped["id"], "default")
+        self.assertEqual(dumped["camera_preset_id"], "isometric")
+        self.assertEqual(dumped["edge_style"]["shading"]["type"], "relative")
+        self.assertEqual(schema.load(dumped), render_preset)
 
     def test_formula_field_rejects_non_formula_expression(self) -> None:
         with self.assertRaises(ValidationError):

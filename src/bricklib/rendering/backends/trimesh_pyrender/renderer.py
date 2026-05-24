@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import colorsys
 import dataclasses
 import io
 import math
@@ -12,12 +13,14 @@ from bricklib.rendering.backends.trimesh_pyrender.dependencies import (
 )
 from bricklib.rendering.backends.trimesh_pyrender.material import (
     RenderMaterialResolver,
+    ResolvedPbrMaterial,
     make_pyrender_material,
 )
 from bricklib.rendering.backends.trimesh_pyrender.matrix import (
     Bounds,
     Matrix4,
     Vector3,
+    add_vectors,
     bounds_center,
     combine_bounds,
     cross_vectors,
@@ -49,7 +52,22 @@ from bricklib.rendering.material import Color, RenderMaterialLibrary
 from bricklib.rendering.output import ResolvedRenderOutput
 from bricklib.rendering.renderer import Renderer
 from bricklib.rendering.result import RenderResult
-from bricklib.rendering.scene import RenderObject, RenderRequest
+from bricklib.rendering.scene import (
+    EdgeStyle,
+    FixedEdgeShading,
+    NaturalChamferShading,
+    NoEdgeShading,
+    RelativeEdgeShading,
+    RenderObject,
+    RenderPreset,
+    RenderRequest,
+)
+
+_EDGE_LINE_MODE = 1
+_EDGE_STRIP_MODE = 4
+_EDGE_KEY_DIGITS = 6
+_EDGE_DEPTH_BIAS = (-1.0, -1.0)
+_EDGE_DEPTH_BIAS_ATTRIBUTE = "_bricklib_edge_depth_bias"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -111,11 +129,11 @@ class TrimeshPyrenderRenderer(Renderer):
         Render the requested scene to PNG bytes.
         """
         dependencies = self.dependencies
-        resolved_output = request.preset.output.resolve()
+        resolved_output = request.output.resolve()
         _validate_content_area(resolved_output)
         loaded_objects = self._load_objects(request.scene.objects)
         pyrender_scene = self._create_pyrender_scene(request, dependencies)
-        self._add_mesh_nodes(pyrender_scene, loaded_objects, dependencies)
+        self._add_mesh_nodes(request, pyrender_scene, loaded_objects, dependencies)
         self._add_camera(
             pyrender_scene,
             request,
@@ -130,7 +148,8 @@ class TrimeshPyrenderRenderer(Renderer):
             viewport_height=resolved_output.pixel_size.height_px,
         )
         try:
-            color, _depth = renderer.render(
+            color, _depth = _render_with_edge_depth_bias(
+                renderer,
                 pyrender_scene,
                 flags=dependencies.pyrender.RenderFlags.RGBA,
             )
@@ -259,6 +278,7 @@ class TrimeshPyrenderRenderer(Renderer):
 
     def _add_mesh_nodes(
         self,
+        request: RenderRequest,
         pyrender_scene: Any,
         loaded_objects: tuple[_LoadedObject, ...],
         dependencies: TrimeshPyrenderDependencies,
@@ -268,6 +288,12 @@ class TrimeshPyrenderRenderer(Renderer):
             if not render_object.style.visible:
                 continue
 
+            edge_style = _effective_edge_style(render_object, request.preset)
+            shared_edge_keys = (
+                _shared_mesh_edge_keys(loaded_object.meshes)
+                if edge_style is not None and not _is_no_edge_shading(edge_style)
+                else set()
+            )
             pose = _matrix_to_numpy(loaded_object.transform, dependencies)
             for mesh in loaded_object.meshes:
                 material = self._material_resolver.resolve(
@@ -281,6 +307,16 @@ class TrimeshPyrenderRenderer(Renderer):
                     smooth=self._smooth,
                 )
                 pyrender_scene.add(pyrender_mesh, pose=pose)
+                if edge_style is not None:
+                    edge_mesh = _make_edge_mesh(
+                        mesh.mesh,
+                        edge_style,
+                        material,
+                        dependencies,
+                        shared_edge_keys,
+                    )
+                    if edge_mesh is not None:
+                        pyrender_scene.add(edge_mesh, pose=pose)
 
     def _add_camera(
         self,
@@ -372,7 +408,7 @@ def _create_directional_camera(
     resolved_output: ResolvedRenderOutput,
     dependencies: TrimeshPyrenderDependencies,
 ) -> tuple[Any, Matrix4]:
-    framing = _expect_fit_camera_framing(request.preset.framing)
+    framing = _expect_fit_camera_framing(request.framing)
     framing_object_ids = {
         render_object.id
         for render_object in request.scene.get_framing_objects(framing.target)
@@ -498,6 +534,399 @@ def _validate_content_area(resolved_output: ResolvedRenderOutput) -> None:
     )
     if content_width <= 0 or content_height <= 0:
         raise InvalidRenderOutputError("Render padding leaves no visible content area")
+
+
+def _effective_edge_style(
+    render_object: RenderObject,
+    render_preset: RenderPreset,
+) -> EdgeStyle | None:
+    if render_object.style.edge_style is not None:
+        return render_object.style.edge_style
+
+    return render_preset.edge_style
+
+
+def _render_with_edge_depth_bias(
+    offscreen_renderer: Any,
+    pyrender_scene: Any,
+    flags: int,
+) -> Any:
+    internal_renderer = getattr(offscreen_renderer, "_renderer", None)
+    if internal_renderer is None:
+        return offscreen_renderer.render(pyrender_scene, flags=flags)
+
+    original_draw_primitive = internal_renderer._bind_and_draw_primitive
+
+    def draw_primitive_with_edge_bias(
+        primitive: Any,
+        pose: Any,
+        program: Any,
+        flags: int,
+    ) -> Any:
+        edge_depth_bias = getattr(primitive, _EDGE_DEPTH_BIAS_ATTRIBUTE, None)
+        if edge_depth_bias is None:
+            return original_draw_primitive(primitive, pose, program, flags)
+
+        from OpenGL.GL import (  # noqa: PLC0415
+            GL_POLYGON_OFFSET_FILL,
+            GL_POLYGON_OFFSET_LINE,
+            glDisable,
+            glEnable,
+            glPolygonOffset,
+        )
+
+        offset_mode = (
+            GL_POLYGON_OFFSET_LINE
+            if getattr(primitive, "mode", None) == _EDGE_LINE_MODE
+            else GL_POLYGON_OFFSET_FILL
+        )
+        glEnable(offset_mode)
+        glPolygonOffset(*edge_depth_bias)
+        try:
+            return original_draw_primitive(primitive, pose, program, flags)
+        finally:
+            glPolygonOffset(0.0, 0.0)
+            glDisable(offset_mode)
+
+    internal_renderer._bind_and_draw_primitive = draw_primitive_with_edge_bias
+    try:
+        return offscreen_renderer.render(pyrender_scene, flags=flags)
+    finally:
+        internal_renderer._bind_and_draw_primitive = original_draw_primitive
+
+
+def _make_edge_mesh(
+    mesh: Any,
+    edge_style: EdgeStyle,
+    object_material: ResolvedPbrMaterial,
+    dependencies: TrimeshPyrenderDependencies,
+    shared_edge_keys: set[tuple[Vector3, Vector3]] | None = None,
+) -> Any | None:
+    if _is_no_edge_shading(edge_style):
+        return None
+
+    positions, normals, indices = _feature_edge_geometry(
+        mesh,
+        edge_style,
+        shared_edge_keys or set(),
+    )
+    if not indices:
+        return None
+
+    material, naturally_shaded = _make_edge_material(
+        edge_style,
+        object_material,
+        dependencies,
+    )
+    primitive = dependencies.pyrender.Primitive(
+        positions=dependencies.numpy.asarray(positions, dtype=float),
+        normals=(
+            dependencies.numpy.asarray(normals, dtype=float)
+            if naturally_shaded
+            else None
+        ),
+        indices=dependencies.numpy.asarray(indices, dtype=int),
+        material=material,
+        mode=_EDGE_LINE_MODE if edge_style.width_mm is None else _EDGE_STRIP_MODE,
+    )
+    setattr(primitive, _EDGE_DEPTH_BIAS_ATTRIBUTE, _EDGE_DEPTH_BIAS)
+    return dependencies.pyrender.Mesh(primitives=[primitive])
+
+
+def _feature_edge_geometry(
+    mesh: Any,
+    edge_style: EdgeStyle,
+    shared_edge_keys: set[tuple[Vector3, Vector3]] | None = None,
+) -> tuple[list[Vector3], list[Vector3], list[tuple[int, ...]]]:
+    if _is_no_edge_shading(edge_style):
+        return [], [], []
+
+    positions: list[Vector3] = []
+    normals: list[Vector3] = []
+    indices: list[tuple[int, ...]] = []
+    shared_edge_keys = shared_edge_keys or set()
+    normals_by_edge = _face_normals_by_edge(mesh)
+    interior_directions_by_edge = _face_interior_directions_by_edge(mesh)
+    vertices = getattr(mesh, "vertices", [])
+    for edge in _feature_edges(mesh, edge_style):
+        edge_key = tuple(sorted(edge))
+        normal = _edge_surface_normal(normals_by_edge.get(tuple(sorted(edge)), []))
+        offset = scale_vector(normal, edge_style.surface_offset_mm)
+        seam_side = (
+            _edge_seam_side(interior_directions_by_edge.get(edge_key, []))
+            if _position_edge_key(vertices, edge) in shared_edge_keys
+            else None
+        )
+        segment_positions, segment_indices = _make_edge_segment_geometry(
+            _translate_vertex(vertices[edge[0]], offset),
+            _translate_vertex(vertices[edge[1]], offset),
+            normal,
+            edge_style.width_mm,
+            len(positions),
+            seam_side,
+        )
+        positions.extend(segment_positions)
+        normals.extend([normal] * len(segment_positions))
+        indices.extend(segment_indices)
+
+    return positions, normals, indices
+
+
+def _shared_mesh_edge_keys(
+    meshes: tuple[_LoadedMesh, ...],
+) -> set[tuple[Vector3, Vector3]]:
+    counts: dict[tuple[Vector3, Vector3], int] = {}
+    for loaded_mesh in meshes:
+        vertices = getattr(loaded_mesh.mesh, "vertices", [])
+        keys = {
+            _position_edge_key(vertices, _edge_tuple(edge))
+            for edge in getattr(loaded_mesh.mesh, "edges_unique", [])
+        }
+        for key in keys:
+            counts[key] = counts.get(key, 0) + 1
+
+    return {key for key, count in counts.items() if count > 1}
+
+
+def _make_edge_segment_geometry(
+    start: Vector3,
+    end: Vector3,
+    normal: Vector3,
+    width_mm: float | None,
+    vertex_offset: int,
+    seam_side: Vector3 | None = None,
+) -> tuple[list[Vector3], list[tuple[int, ...]]]:
+    if width_mm is None:
+        return [start, end], [(vertex_offset, vertex_offset + 1)]
+
+    if seam_side is not None:
+        seam_width = scale_vector(seam_side, width_mm)
+        positions = [
+            start,
+            add_vectors(start, seam_width),
+            end,
+            add_vectors(end, seam_width),
+        ]
+        return positions, [
+            (vertex_offset, vertex_offset + 1, vertex_offset + 2),
+            (vertex_offset + 2, vertex_offset + 1, vertex_offset + 3),
+        ]
+
+    if seam_side is None:
+        edge_direction = normalize(subtract_vectors(end, start))
+        seam_side = normalize(cross_vectors(edge_direction, normal))
+
+    half_width = scale_vector(seam_side, width_mm / 2)
+    positions = [
+        subtract_vectors(start, half_width),
+        add_vectors(start, half_width),
+        subtract_vectors(end, half_width),
+        add_vectors(end, half_width),
+    ]
+    return positions, [
+        (vertex_offset, vertex_offset + 1, vertex_offset + 2),
+        (vertex_offset + 2, vertex_offset + 1, vertex_offset + 3),
+    ]
+
+
+def _feature_edges(mesh: Any, edge_style: EdgeStyle) -> list[tuple[int, int]]:
+    if _is_no_edge_shading(edge_style):
+        return []
+
+    threshold = math.radians(edge_style.crease_angle_degrees)
+    adjacency_edges = [
+        _edge_tuple(edge) for edge in getattr(mesh, "face_adjacency_edges", [])
+    ]
+    result = [
+        edge
+        for edge, angle in zip(
+            adjacency_edges,
+            getattr(mesh, "face_adjacency_angles", []),
+            strict=True,
+        )
+        if float(angle) >= threshold
+    ]
+
+    if edge_style.include_boundary_edges:
+        adjacent = {tuple(sorted(edge)) for edge in adjacency_edges}
+        result.extend(
+            edge
+            for edge in (
+                _edge_tuple(unique_edge)
+                for unique_edge in getattr(mesh, "edges_unique", [])
+            )
+            if tuple(sorted(edge)) not in adjacent
+        )
+
+    return result
+
+
+def _face_normals_by_edge(mesh: Any) -> dict[tuple[int, int], list[Vector3]]:
+    normals_by_edge: dict[tuple[int, int], list[Vector3]] = {}
+    for face, normal in zip(
+        getattr(mesh, "faces", []),
+        getattr(mesh, "face_normals", []),
+        strict=True,
+    ):
+        vector = _vector_tuple(normal)
+        for index in range(len(face)):
+            edge = tuple(sorted((int(face[index - 1]), int(face[index]))))
+            normals_by_edge.setdefault(edge, []).append(vector)
+
+    return normals_by_edge
+
+
+def _face_interior_directions_by_edge(
+    mesh: Any,
+) -> dict[tuple[int, int], list[Vector3]]:
+    directions_by_edge: dict[tuple[int, int], list[Vector3]] = {}
+    vertices = getattr(mesh, "vertices", [])
+    for face in getattr(mesh, "faces", []):
+        face_vertices = [int(index) for index in face]
+        centroid = _centroid(vertices, face_vertices)
+        for index in range(len(face_vertices)):
+            edge = (face_vertices[index - 1], face_vertices[index])
+            edge_key = tuple(sorted(edge))
+            edge_start = _vertex_tuple(vertices[edge[0]])
+            edge_end = _vertex_tuple(vertices[edge[1]])
+            edge_direction = normalize(subtract_vectors(edge_end, edge_start))
+            midpoint = scale_vector(add_vectors(edge_start, edge_end), 0.5)
+            direction = subtract_vectors(centroid, midpoint)
+            direction = subtract_vectors(
+                direction,
+                scale_vector(edge_direction, dot_vectors(direction, edge_direction)),
+            )
+            try:
+                directions_by_edge.setdefault(edge_key, []).append(normalize(direction))
+            except UnsupportedRenderGeometryError:
+                continue
+
+    return directions_by_edge
+
+
+def _edge_seam_side(directions: list[Vector3]) -> Vector3 | None:
+    if not directions:
+        return None
+
+    combined = (
+        sum(direction[0] for direction in directions),
+        sum(direction[1] for direction in directions),
+        sum(direction[2] for direction in directions),
+    )
+    try:
+        return normalize(combined)
+    except UnsupportedRenderGeometryError:
+        return directions[0]
+
+
+def _edge_surface_normal(normals: list[Vector3]) -> Vector3:
+    if not normals:
+        raise UnsupportedRenderGeometryError(
+            "Cannot render feature edges for a mesh without face normals"
+        )
+
+    combined = (
+        sum(normal[0] for normal in normals),
+        sum(normal[1] for normal in normals),
+        sum(normal[2] for normal in normals),
+    )
+    try:
+        return normalize(combined)
+    except UnsupportedRenderGeometryError:
+        return normalize(normals[0])
+
+
+def _make_edge_material(
+    edge_style: EdgeStyle,
+    object_material: ResolvedPbrMaterial,
+    dependencies: TrimeshPyrenderDependencies,
+) -> tuple[Any, bool]:
+    shading = edge_style.shading
+    if isinstance(shading, NoEdgeShading):
+        raise UnsupportedRenderGeometryError("No-edge shading has no render material")
+
+    if isinstance(shading, NaturalChamferShading):
+        return make_pyrender_material(dependencies.pyrender, object_material), True
+
+    if isinstance(shading, FixedEdgeShading):
+        color = _color_to_rgba(shading.color)
+        return _make_emissive_edge_material(color, dependencies), False
+
+    if isinstance(shading, RelativeEdgeShading):
+        color = _relative_edge_color(object_material.rgba, shading.lightness_delta)
+        return _make_emissive_edge_material(color, dependencies), False
+
+    raise UnsupportedRenderGeometryError(
+        f"Unsupported edge shading type {type(shading).__name__}"
+    )
+
+
+def _is_no_edge_shading(edge_style: EdgeStyle) -> bool:
+    return isinstance(edge_style.shading, NoEdgeShading)
+
+
+def _relative_edge_color(
+    rgba: tuple[float, float, float, float],
+    lightness_delta: float,
+) -> tuple[float, float, float, float]:
+    hue, lightness, saturation = colorsys.rgb_to_hls(*rgba[:3])
+    adjusted_lightness = min(1.0, max(0.0, lightness + lightness_delta))
+    red, green, blue = colorsys.hls_to_rgb(hue, adjusted_lightness, saturation)
+    return red, green, blue, rgba[3]
+
+
+def _make_emissive_edge_material(
+    color: tuple[float, float, float, float],
+    dependencies: TrimeshPyrenderDependencies,
+) -> Any:
+    emissive = tuple(channel**1.1 for channel in color[:3])
+    return dependencies.pyrender.MetallicRoughnessMaterial(
+        baseColorFactor=(0.0, 0.0, 0.0, color[3]),
+        emissiveFactor=emissive,
+        metallicFactor=0.0,
+        roughnessFactor=1.0,
+        alphaMode="BLEND" if color[3] < 1.0 else "OPAQUE",
+        doubleSided=True,
+    )
+
+
+def _translate_vertex(vertex: Any, offset: Vector3) -> Vector3:
+    return (
+        float(vertex[0]) + offset[0],
+        float(vertex[1]) + offset[1],
+        float(vertex[2]) + offset[2],
+    )
+
+
+def _vertex_tuple(vertex: Any) -> Vector3:
+    return float(vertex[0]), float(vertex[1]), float(vertex[2])
+
+
+def _centroid(vertices: Any, indices: list[int]) -> Vector3:
+    return (
+        sum(float(vertices[index][0]) for index in indices) / len(indices),
+        sum(float(vertices[index][1]) for index in indices) / len(indices),
+        sum(float(vertices[index][2]) for index in indices) / len(indices),
+    )
+
+
+def _vector_tuple(vector: Any) -> Vector3:
+    return float(vector[0]), float(vector[1]), float(vector[2])
+
+
+def _edge_tuple(edge: Any) -> tuple[int, int]:
+    return int(edge[0]), int(edge[1])
+
+
+def _position_edge_key(
+    vertices: Any,
+    edge: tuple[int, int],
+) -> tuple[Vector3, Vector3]:
+    points = sorted(
+        tuple(round(float(channel), _EDGE_KEY_DIGITS) for channel in vertices[index])
+        for index in edge
+    )
+    return points[0], points[1]
 
 
 def _mesh_bounds(mesh: Any) -> Bounds:

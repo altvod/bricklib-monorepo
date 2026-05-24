@@ -10,6 +10,8 @@ from bricklib.rendering.backends.trimesh_pyrender.dependencies import (
 )
 from bricklib.rendering.errors import ModelLoadError
 
+_RENDERER_LENGTH_UNIT = "millimeters"
+
 
 class TrimeshModelCache:
     """
@@ -67,11 +69,22 @@ class TrimeshModelCache:
             raise ModelLoadError(f"Could not load model {path}") from exc
 
         if isinstance(loaded, dependencies.trimesh.Scene):
-            return loaded
+            return self._convert_to_renderer_units(path, loaded)
 
         if isinstance(loaded, dependencies.trimesh.Trimesh):
-            return dependencies.trimesh.Scene(loaded)
+            return self._convert_to_renderer_units(
+                path,
+                dependencies.trimesh.Scene(loaded),
+            )
 
         raise ModelLoadError(
             f"Model {path} loaded as unsupported type {type(loaded).__name__}"
         )
+
+    def _convert_to_renderer_units(self, path: Path, scene: Any) -> Any:
+        try:
+            return scene.convert_units(_RENDERER_LENGTH_UNIT)
+        except Exception as exc:
+            raise ModelLoadError(
+                f"Could not convert model {path} to {_RENDERER_LENGTH_UNIT}"
+            ) from exc

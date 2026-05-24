@@ -5,6 +5,7 @@ import dataclasses
 from bricklib.registry.registry_item import RegistryItem, RegistryItemId
 from bricklib.rendering.camera import Camera
 from bricklib.rendering.lighting import Light
+from bricklib.rendering.scene import EdgeStyle
 
 
 @dataclasses.dataclass(frozen=True)
@@ -18,6 +19,13 @@ class CameraPresetId(RegistryItemId):
 class LightingPresetId(RegistryItemId):
     """
     Identifies a reusable user-defined lighting preset.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderPresetId(RegistryItemId):
+    """
+    Identifies a reusable user-defined render preset.
     """
 
 
@@ -37,3 +45,14 @@ class LightingPreset(RegistryItem[LightingPresetId]):
     """
 
     lights: list[Light]
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderPreset(RegistryItem[RenderPresetId]):
+    """
+    User-defined reusable render configuration.
+    """
+
+    camera_preset_id: CameraPresetId
+    lighting_preset_id: LightingPresetId
+    edge_style: EdgeStyle | None = None

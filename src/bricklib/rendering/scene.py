@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import abc
 import dataclasses
 
 from bricklib.assembly.brick import ModelReference
@@ -19,6 +20,79 @@ from bricklib.rendering.material import Color
 from bricklib.rendering.output import RenderOutput
 
 
+class EdgeShading(abc.ABC):
+    """
+    Base class for feature-edge rendering styles.
+    """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize an edge shading style.
+        """
+
+
+@dataclasses.dataclass(frozen=True)
+class FixedEdgeShading(EdgeShading):
+    """
+    Draw feature edges with one explicit color.
+    """
+
+    color: Color
+
+
+@dataclasses.dataclass(frozen=True)
+class RelativeEdgeShading(EdgeShading):
+    """
+    Draw feature edges by lightening or darkening their object's color.
+    """
+
+    lightness_delta: float = -0.25
+
+    def __post_init__(self) -> None:
+        if not -1.0 <= self.lightness_delta <= 1.0:
+            raise ValueError("Edge lightness delta must be between -1 and 1")
+
+
+@dataclasses.dataclass(frozen=True)
+class NaturalChamferShading(EdgeShading):
+    """
+    Shade feature edges as virtual chamfers under the scene lighting.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class NoEdgeShading(EdgeShading):
+    """
+    Do not draw feature-edge lines.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class EdgeStyle:
+    """
+    Per-object feature-edge overlay settings.
+
+    When ``width_mm`` is set, feature edges are rendered as narrow strips
+    centered on the edge in model-space millimeters. ``surface_offset_mm`` is
+    the only control that displaces those strips from the original geometry.
+    """
+
+    shading: EdgeShading
+    crease_angle_degrees: float = 30.0
+    include_boundary_edges: bool = True
+    surface_offset_mm: float = 0.03
+    width_mm: float | None = None
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.crease_angle_degrees <= 180.0:
+            raise ValueError("Edge crease angle must be between 0 and 180 degrees")
+        if self.surface_offset_mm < 0.0:
+            raise ValueError("Edge surface offset cannot be negative")
+        if self.width_mm is not None and self.width_mm <= 0.0:
+            raise ValueError("Edge width must be positive when configured")
+
+
 @dataclasses.dataclass(frozen=True)
 class RenderStyle:
     """
@@ -29,6 +103,7 @@ class RenderStyle:
     opacity_multiplier: float = 1.0
     highlight: Color | None = None
     ghosted: bool = False
+    edge_style: EdgeStyle | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -91,21 +166,22 @@ class RenderScene:
 @dataclasses.dataclass(frozen=True)
 class RenderPreset:
     """
-    Rendering settings shared across a render request.
+    Reusable visual settings shared across render requests.
     """
 
     name: str
-    output: RenderOutput
     camera: Camera
-    framing: CameraFraming | None
     lights: tuple[Light, ...]
+    edge_style: EdgeStyle | None = None
 
 
 @dataclasses.dataclass(frozen=True)
 class RenderRequest:
     """
-    Complete renderer input: scene plus selected render settings.
+    Complete renderer input: scene, visual settings, and request-local output.
     """
 
     scene: RenderScene
     preset: RenderPreset
+    output: RenderOutput
+    framing: CameraFraming | None = None

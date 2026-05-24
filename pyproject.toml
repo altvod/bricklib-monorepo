@@ -38,12 +38,14 @@ dev = [
   "twine>=5",
 ]
 rendering = [
+  "lxml>=5",
   "numpy>=1.26",
   "Pillow>=10",
   "pyrender>=0.1.45",
   "trimesh>=4",
 ]
 all = [
+  "lxml>=5",
   "numpy>=1.26",
   "Pillow>=10",
   "pyrender>=0.1.45",

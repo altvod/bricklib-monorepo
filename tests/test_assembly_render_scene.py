@@ -18,7 +18,13 @@ from bricklib.geometry.primitives.transformation import NullTransformation, Tran
 from bricklib.geometry.primitives.vector import Vector
 from bricklib.registry.material import MaterialId
 from bricklib.registry.materialization import SingleMaterial
-from bricklib.rendering import Color, RenderObject, RenderStyle
+from bricklib.rendering import (
+    Color,
+    EdgeStyle,
+    FixedEdgeShading,
+    RenderObject,
+    RenderStyle,
+)
 
 
 class AssemblyRenderSceneBuilderTest(unittest.TestCase):
@@ -94,6 +100,7 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
             opacity_multiplier=0.4,
             highlight=Color(1.0, 0.0, 0.0),
             ghosted=True,
+            edge_style=EdgeStyle(FixedEdgeShading(Color(0.0, 0.0, 0.0))),
         )
 
         scene = AssemblyRenderSceneBuilder().build_scene(

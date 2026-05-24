@@ -1,0 +1,10 @@
+id: default-trimetric
+camera_preset_id: default-trimetric
+lighting_preset_id: default-studio
+edge_style:
+  shading:
+    type: relative
+    lightness_delta: -0.45
+  crease_angle_degrees: 35
+  surface_offset_mm: 0
+  width_mm: 0.15

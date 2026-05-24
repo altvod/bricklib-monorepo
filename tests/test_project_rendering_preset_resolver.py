@@ -14,6 +14,7 @@ from bricklib.project.rendering_preset_resolver import (
     ProjectRenderingPresetResolver,
     UnknownCameraPresetError,
     UnknownLightingPresetError,
+    UnknownRenderPresetError,
     UnknownVariableError,
 )
 from bricklib.registry.rendering import (
@@ -21,6 +22,10 @@ from bricklib.registry.rendering import (
     CameraPresetId,
     LightingPreset,
     LightingPresetId,
+    RenderPresetId,
+)
+from bricklib.registry.rendering import (
+    RenderPreset as ProjectRenderPreset,
 )
 from bricklib.registry.variable_definition import (
     VariableDefinition,
@@ -29,6 +34,7 @@ from bricklib.registry.variable_definition import (
 from bricklib.rendering.camera import DirectionalCamera, PositionalCamera
 from bricklib.rendering.lighting import AmbientLight, DirectionalLight, PointLight
 from bricklib.rendering.material import Color
+from bricklib.rendering.scene import EdgeStyle, FixedEdgeShading, RenderPreset
 
 
 class ProjectRenderingPresetResolverTest(unittest.TestCase):
@@ -88,6 +94,14 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
                             ),
                         ),
                     ],
+                )
+            ],
+            render_presets=[
+                ProjectRenderPreset(
+                    id=RenderPresetId("default"),
+                    camera_preset_id=CameraPresetId("isometric"),
+                    lighting_preset_id=LightingPresetId("studio"),
+                    edge_style=EdgeStyle(FixedEdgeShading(Color(0.0, 0.0, 0.0))),
                 )
             ],
             variable_definitions=[
@@ -186,6 +200,20 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
         self.assertIsInstance(resolved.camera, DirectionalCamera)
         self.assertEqual(len(resolved.lights), 3)
 
+    def test_resolve_render_preset(self) -> None:
+        preset = ProjectRenderingPresetResolver(self.registry).resolve_render_preset(
+            RenderPresetId("default")
+        )
+
+        self.assertIsInstance(preset, RenderPreset)
+        self.assertEqual(preset.name, "default")
+        self.assertEqual(
+            preset.edge_style,
+            EdgeStyle(FixedEdgeShading(Color(0.0, 0.0, 0.0))),
+        )
+        self.assertIsInstance(preset.camera, DirectionalCamera)
+        self.assertEqual(len(preset.lights), 3)
+
     def test_rejects_unknown_presets(self) -> None:
         resolver = ProjectRenderingPresetResolver(self.registry)
 
@@ -194,6 +222,9 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
 
         with self.assertRaises(UnknownLightingPresetError):
             resolver.resolve_lighting_preset(LightingPresetId("missing"))
+
+        with self.assertRaises(UnknownRenderPresetError):
+            resolver.resolve_render_preset(RenderPresetId("missing"))
 
     def test_rejects_unknown_variable(self) -> None:
         registry = self._registry(
@@ -250,6 +281,7 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
         self,
         camera_presets=None,
         lighting_presets=None,
+        render_presets=None,
         variable_definitions=None,
     ) -> ProjectRegistry:
         return ProjectRegistry(
@@ -260,6 +292,7 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
             materialized_bricks=[],
             camera_presets=camera_presets or [],
             lighting_presets=lighting_presets or [],
+            render_presets=render_presets or [],
             variable_definitions=variable_definitions or [],
         )
 

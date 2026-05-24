@@ -23,6 +23,10 @@ from bricklib.registry.rendering import (
     CameraPresetId,
     LightingPreset,
     LightingPresetId,
+    RenderPresetId,
+)
+from bricklib.registry.rendering import (
+    RenderPreset as ProjectRenderPreset,
 )
 from bricklib.registry.variable_definition import VariableDefinition
 from bricklib.rendering.camera import Camera, DirectionalCamera, PositionalCamera
@@ -32,6 +36,7 @@ from bricklib.rendering.lighting import (
     Light,
     PointLight,
 )
+from bricklib.rendering.scene import RenderPreset
 
 __all__ = [
     "CircularVariableReferenceError",
@@ -41,6 +46,7 @@ __all__ = [
     "ResolvedRenderingPresets",
     "UnknownCameraPresetError",
     "UnknownLightingPresetError",
+    "UnknownRenderPresetError",
     "UnknownVariableError",
 ]
 
@@ -60,6 +66,12 @@ class UnknownCameraPresetError(RenderingPresetResolutionError):
 class UnknownLightingPresetError(RenderingPresetResolutionError):
     """
     Raised when a requested lighting preset is absent from the registry.
+    """
+
+
+class UnknownRenderPresetError(RenderingPresetResolutionError):
+    """
+    Raised when a requested render preset is absent from the registry.
     """
 
 
@@ -107,6 +119,7 @@ class ProjectRenderingPresetResolver:
         )
         self._camera_presets = _map_items_by_id(registry.camera_presets)
         self._lighting_presets = _map_items_by_id(registry.lighting_presets)
+        self._render_presets = _map_items_by_id(registry.render_presets)
         self._expression_evaluator = expression_evaluator
         self._geometry_evaluator = GeometryEvaluator(expression_evaluator)
 
@@ -141,6 +154,22 @@ class ProjectRenderingPresetResolver:
             for light in self._get_lighting_preset(lighting_preset_id).lights
         )
 
+    def resolve_render_preset(self, render_preset_id: RenderPresetId) -> RenderPreset:
+        """
+        Resolve and evaluate a full project render preset.
+        """
+        preset = self._get_render_preset(render_preset_id)
+        resolved = self.resolve(
+            camera_preset_id=preset.camera_preset_id,
+            lighting_preset_id=preset.lighting_preset_id,
+        )
+        return RenderPreset(
+            name=preset.id.value,
+            camera=resolved.camera,
+            lights=resolved.lights,
+            edge_style=preset.edge_style,
+        )
+
     def _get_camera_preset(self, camera_preset_id: CameraPresetId) -> CameraPreset:
         try:
             return self._camera_presets[camera_preset_id]
@@ -158,6 +187,17 @@ class ProjectRenderingPresetResolver:
         except KeyError:
             raise UnknownLightingPresetError(
                 f"Unknown lighting preset {lighting_preset_id.value!r}"
+            ) from None
+
+    def _get_render_preset(
+        self,
+        render_preset_id: RenderPresetId,
+    ) -> ProjectRenderPreset:
+        try:
+            return self._render_presets[render_preset_id]
+        except KeyError:
+            raise UnknownRenderPresetError(
+                f"Unknown render preset {render_preset_id.value!r}"
             ) from None
 
     def _evaluate_camera(self, camera: Camera) -> Camera:

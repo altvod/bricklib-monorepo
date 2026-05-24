@@ -16,6 +16,7 @@ from bricklib.serialization.schemas import (
     LightingPresetSchema,
     MaterializedBrickSchema,
     MaterialSchema,
+    RenderPresetSchema,
     VariableDefinitionSchema,
 )
 
@@ -85,6 +86,13 @@ class BricklibProjectFSchema(Schema):
             data_transformer=MarshmallowLoader(LightingPresetSchema()),
         ),
         fs_name="lighting-presets",
+    )
+    render_presets = ListDirectory(
+        File(
+            reader=YamlReader(),
+            data_transformer=MarshmallowLoader(RenderPresetSchema()),
+        ),
+        fs_name="render-presets",
     )
     variable_definitions = File(
         reader=YamlReader(),

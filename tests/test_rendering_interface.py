@@ -12,17 +12,22 @@ from bricklib.rendering import (
     AmbientLight,
     Color,
     DirectionalCamera,
+    EdgeShading,
+    EdgeStyle,
     FitCameraFraming,
+    FixedEdgeShading,
     FrameObjects,
     FrameVisibleObjects,
     FrameWholeScene,
     ImageSize,
+    NoEdgeShading,
     OutputResolution,
     PhysicalPadding,
     PhysicalRenderOutput,
     PhysicalSize,
     PixelPadding,
     PixelRenderOutput,
+    RelativeEdgeShading,
     Renderer,
     RenderObject,
     RenderPreset,
@@ -40,7 +45,7 @@ class FakeRenderer(Renderer):
     """
 
     def render(self, request: RenderRequest) -> RenderResult:
-        resolved_output = request.preset.output.resolve()
+        resolved_output = request.output.resolve()
         return RenderResult(
             image=b"fake-image",
             mime_type="image/png",
@@ -56,6 +61,17 @@ class RenderingInterfaceTest(unittest.TestCase):
             Renderer()
 
         self.assertIsInstance(FakeRenderer(), Renderer)
+
+    def test_edge_shading_base_requires_subclass_implementation(self) -> None:
+        with self.assertRaises(TypeError):
+            EdgeShading()
+
+        self.assertIsInstance(
+            FixedEdgeShading(Color(0.1, 0.2, 0.3)),
+            EdgeShading,
+        )
+        self.assertIsInstance(RelativeEdgeShading(), EdgeShading)
+        self.assertIsInstance(NoEdgeShading(), EdgeShading)
 
     def test_fake_renderer_returns_pixel_output_metadata(self) -> None:
         request = self._render_request(
@@ -73,7 +89,7 @@ class RenderingInterfaceTest(unittest.TestCase):
         self.assertIsNone(result.physical_size)
         self.assertIsNone(result.resolution)
         self.assertEqual(
-            request.preset.output.resolve().pixel_padding,
+            request.output.resolve().pixel_padding,
             PixelPadding(1, 2, 3, 4),
         )
 
@@ -121,6 +137,33 @@ class RenderingInterfaceTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             FitCameraFraming(FrameWholeScene(), margin_ratio=-0.1)
 
+    def test_edge_style_validates_settings(self) -> None:
+        edge_style = EdgeStyle(
+            FixedEdgeShading(Color(0.1, 0.2, 0.3)),
+            crease_angle_degrees=25,
+            surface_offset_mm=0.02,
+            width_mm=0.1,
+        )
+
+        self.assertEqual(edge_style.crease_angle_degrees, 25)
+        self.assertEqual(edge_style.surface_offset_mm, 0.02)
+        self.assertEqual(edge_style.width_mm, 0.1)
+        self.assertIsInstance(EdgeStyle(NoEdgeShading()).shading, NoEdgeShading)
+        with self.assertRaises(ValueError):
+            EdgeStyle(
+                FixedEdgeShading(Color(0.1, 0.2, 0.3)),
+                crease_angle_degrees=181,
+            )
+        with self.assertRaises(ValueError):
+            EdgeStyle(
+                FixedEdgeShading(Color(0.1, 0.2, 0.3)),
+                surface_offset_mm=-0.01,
+            )
+        with self.assertRaises(ValueError):
+            EdgeStyle(FixedEdgeShading(Color(0.1, 0.2, 0.3)), width_mm=0.0)
+        with self.assertRaises(ValueError):
+            RelativeEdgeShading(lightness_delta=1.01)
+
     def test_render_scene_selects_framing_objects(self) -> None:
         first = self._render_object("first")
         hidden = self._render_object("hidden", style=RenderStyle(visible=False))
@@ -154,7 +197,6 @@ class RenderingInterfaceTest(unittest.TestCase):
             ),
             preset=RenderPreset(
                 name="test",
-                output=output,
                 camera=DirectionalCamera(
                     direction=Vector(
                         self._none("1"),
@@ -163,9 +205,10 @@ class RenderingInterfaceTest(unittest.TestCase):
                     ),
                     up=Vector(self._none("0"), self._none("0"), self._none("1")),
                 ),
-                framing=FitCameraFraming(FrameWholeScene()),
                 lights=(AmbientLight(Color(1.0, 1.0, 1.0), intensity=0.5),),
             ),
+            output=output,
+            framing=FitCameraFraming(FrameWholeScene()),
         )
 
     def _render_object(

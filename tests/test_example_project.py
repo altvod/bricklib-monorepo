@@ -6,6 +6,8 @@ from bricklib.project.project_loader import ProjectLoader
 from bricklib.registry.connection import DiscreteRotationSymmetry
 from bricklib.registry.material import MaterialId
 from bricklib.registry.materialization import MultiMaterial
+from bricklib.rendering.lighting import AmbientLight, DirectionalLight
+from bricklib.rendering.scene import RelativeEdgeShading
 
 
 class ExampleProjectTest(unittest.TestCase):
@@ -95,6 +97,10 @@ class ExampleProjectTest(unittest.TestCase):
             [1.0, 1.0],
         )
         self.assertEqual(
+            [material.representation.color.hex for material in registry.materials],
+            ["#ff8b32", "#3094ff"],
+        )
+        self.assertEqual(
             [
                 materialized_brick.id.value
                 for materialized_brick in registry.materialized_bricks
@@ -128,3 +134,28 @@ class ExampleProjectTest(unittest.TestCase):
             [lighting_preset.id.value for lighting_preset in registry.lighting_presets],
             ["default-studio"],
         )
+        self.assertEqual(
+            [render_preset.id.value for render_preset in registry.render_presets],
+            ["default-trimetric"],
+        )
+        self.assertEqual(
+            registry.render_presets[0].camera_preset_id.value,
+            "default-trimetric",
+        )
+        self.assertIsInstance(
+            registry.render_presets[0].edge_style.shading,
+            RelativeEdgeShading,
+        )
+        self.assertEqual(
+            registry.camera_presets[1].camera.direction.dz,
+            Formula("-0.45"),
+        )
+        studio_lights = registry.lighting_presets[0].lights
+        self.assertEqual(len(studio_lights), 3)
+        self.assertIsInstance(studio_lights[0], AmbientLight)
+        self.assertEqual(studio_lights[0].intensity, 0.25)
+        self.assertIsInstance(studio_lights[1], DirectionalLight)
+        self.assertEqual(studio_lights[1].intensity, 2)
+        self.assertIsInstance(studio_lights[2], DirectionalLight)
+        self.assertEqual(studio_lights[2].intensity, 0.5)
+        self.assertEqual(studio_lights[2].direction.dz, Formula("-1"))

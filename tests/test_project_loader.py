@@ -15,7 +15,7 @@ from bricklib.registry.connection import (
 )
 from bricklib.registry.material import MaterialId
 from bricklib.registry.materialization import SingleMaterial
-from bricklib.registry.rendering import CameraPresetId, LightingPresetId
+from bricklib.registry.rendering import CameraPresetId, LightingPresetId, RenderPresetId
 
 
 class ProjectLoaderTest(unittest.TestCase):
@@ -46,6 +46,11 @@ class ProjectLoaderTest(unittest.TestCase):
         self.assertEqual(registry.brick_geometries[0].offset, NullTransformation())
         self.assertEqual(registry.camera_presets[0].id, CameraPresetId("isometric"))
         self.assertEqual(registry.lighting_presets[0].id, LightingPresetId("studio"))
+        self.assertEqual(registry.render_presets[0].id, RenderPresetId("default"))
+        self.assertEqual(
+            registry.render_presets[0].camera_preset_id,
+            CameraPresetId("isometric"),
+        )
 
     def _write_project_fixture(self, project_path: Path) -> None:
         for directory in (
@@ -56,6 +61,7 @@ class ProjectLoaderTest(unittest.TestCase):
             "materialized-bricks",
             "camera-presets",
             "lighting-presets",
+            "render-presets",
         ):
             (project_path / directory).mkdir()
 
@@ -159,6 +165,23 @@ class ProjectLoaderTest(unittest.TestCase):
                   dx: "-1"
                   dy: "-1"
                   dz: "-2"
+            """,
+        )
+        self._write(
+            project_path / "render-presets" / "default.yaml",
+            """
+            id: default
+            camera_preset_id: isometric
+            lighting_preset_id: studio
+            edge_style:
+              shading:
+                type: fixed
+                color:
+                  red: 0
+                  green: 0
+                  blue: 0
+              surface_offset_mm: 0
+              width_mm: 0.15
             """,
         )
         self._write(

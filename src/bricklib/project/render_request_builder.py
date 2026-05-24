@@ -3,10 +3,10 @@ from __future__ import annotations
 import dataclasses
 
 from bricklib.project.rendering_preset_resolver import ProjectRenderingPresetResolver
-from bricklib.registry.rendering import CameraPresetId, LightingPresetId
+from bricklib.registry.rendering import CameraPresetId, LightingPresetId, RenderPresetId
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.output import RenderOutput
-from bricklib.rendering.scene import RenderPreset, RenderRequest, RenderScene
+from bricklib.rendering.scene import EdgeStyle, RenderPreset, RenderRequest, RenderScene
 
 __all__ = [
     "ProjectRenderPresetFactory",
@@ -19,14 +19,14 @@ __all__ = [
 @dataclasses.dataclass(frozen=True)
 class ProjectRenderPresetSpec:
     """
-    Project-level render preset selection plus request-local render settings.
+    Project-level render preset selection plus visual overrides.
     """
 
-    name: str
-    camera_preset_id: CameraPresetId
-    lighting_preset_id: LightingPresetId
-    output: RenderOutput
-    framing: CameraFraming | None
+    render_preset_id: RenderPresetId
+    name: str | None = None
+    camera_preset_id: CameraPresetId | None = None
+    lighting_preset_id: LightingPresetId | None = None
+    edge_style: EdgeStyle | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -37,6 +37,8 @@ class ProjectRenderRequestSpec:
 
     scene: RenderScene
     preset: ProjectRenderPresetSpec
+    output: RenderOutput
+    framing: CameraFraming | None = None
 
 
 class ProjectRenderPresetFactory:
@@ -49,18 +51,27 @@ class ProjectRenderPresetFactory:
 
     def build_preset(self, spec: ProjectRenderPresetSpec) -> RenderPreset:
         """
-        Build a renderer-ready preset from a project-level preset specification.
+        Build a renderer-ready preset from a project preset and request overrides.
         """
-        resolved = self._resolver.resolve(
-            camera_preset_id=spec.camera_preset_id,
-            lighting_preset_id=spec.lighting_preset_id,
+        preset = self._resolver.resolve_render_preset(spec.render_preset_id)
+        camera = (
+            self._resolver.resolve_camera_preset(spec.camera_preset_id)
+            if spec.camera_preset_id is not None
+            else preset.camera
         )
-        return RenderPreset(
-            name=spec.name,
-            output=spec.output,
-            camera=resolved.camera,
-            framing=spec.framing,
-            lights=resolved.lights,
+        lights = (
+            self._resolver.resolve_lighting_preset(spec.lighting_preset_id)
+            if spec.lighting_preset_id is not None
+            else preset.lights
+        )
+        return dataclasses.replace(
+            preset,
+            name=spec.name if spec.name is not None else preset.name,
+            camera=camera,
+            lights=lights,
+            edge_style=(
+                spec.edge_style if spec.edge_style is not None else preset.edge_style
+            ),
         )
 
 
@@ -79,4 +90,6 @@ class ProjectRenderRequestBuilder:
         return RenderRequest(
             scene=spec.scene,
             preset=self._preset_factory.build_preset(spec.preset),
+            output=spec.output,
+            framing=spec.framing,
         )
