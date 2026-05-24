@@ -19,6 +19,12 @@ class Transformation(Geometry):
         Initialize a transformation.
         """
 
+    @abc.abstractmethod
+    def invert(self) -> "Transformation":
+        """
+        Return the inverse transformation.
+        """
+
 
 @dataclasses.dataclass(frozen=True)
 class BasicTransformation(Transformation):
@@ -32,12 +38,24 @@ class BasicTransformation(Transformation):
         Initialize a basic transformation.
         """
 
+    @abc.abstractmethod
+    def invert(self) -> "BasicTransformation":
+        """
+        Return the inverse basic transformation.
+        """
+
 
 @dataclasses.dataclass(frozen=True)
 class NullTransformation(BasicTransformation):
     """
     A transformation that does nothing.
     """
+
+    def invert(self) -> BasicTransformation:
+        """
+        Return the inverse null transformation.
+        """
+        return self
 
 
 @dataclasses.dataclass(frozen=True)
@@ -48,6 +66,18 @@ class Translation(BasicTransformation):
 
     vector: Vector
 
+    def invert(self) -> BasicTransformation:
+        """
+        Return the translation with the opposite vector.
+        """
+        return Translation(
+            Vector(
+                self.vector.dx.negate(),
+                self.vector.dy.negate(),
+                self.vector.dz.negate(),
+            )
+        )
+
 
 @dataclasses.dataclass(frozen=True)
 class Rotation(BasicTransformation):
@@ -57,6 +87,12 @@ class Rotation(BasicTransformation):
 
     axis: Axis
     angle: Expression
+
+    def invert(self) -> BasicTransformation:
+        """
+        Return the rotation with the opposite angle.
+        """
+        return Rotation(self.axis, self.angle.negate())
 
 
 @dataclasses.dataclass(frozen=True)
@@ -70,3 +106,15 @@ class ComplexTransformation(Transformation):
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "steps", tuple(self.steps))
+
+    def invert(self) -> Transformation:
+        """
+        Return the inverse ordered transformation sequence.
+        """
+        from bricklib.geometry.preprocessing.transformation import (
+            TransformationPreprocessor,
+        )
+
+        return TransformationPreprocessor().compose(
+            *(step.invert() for step in reversed(self.steps))
+        )

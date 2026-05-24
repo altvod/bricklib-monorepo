@@ -39,12 +39,11 @@ from bricklib.assembly.state import (
 )
 from bricklib.expression.primitives.base import Unit
 from bricklib.expression.primitives.number import Number
+from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.geometry import Geometry
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.transformation import (
-    BasicTransformation,
-    ComplexTransformation,
     NullTransformation,
     Rotation,
     Transformation,
@@ -59,6 +58,8 @@ from bricklib.registry.connection import (
     DiscreteRotationSymmetry,
     RotationSymmetry,
 )
+
+_TRANSFORMATION_PREPROCESSOR = TransformationPreprocessor()
 
 
 class AssemblyGeometryProcessor:
@@ -278,72 +279,7 @@ def _compose_transformations(
     first: Transformation,
     second: Transformation,
 ) -> Transformation:
-    return _compose_many_transformations(first, second)
-
-
-def _compose_many_transformations(*transformations: Transformation) -> Transformation:
-    steps = [
-        step
-        for transformation in transformations
-        for step in _flatten_transformation(transformation)
-    ]
-
-    if not steps:
-        return NullTransformation()
-
-    if len(steps) == 1:
-        return steps[0]
-
-    return ComplexTransformation(steps)
-
-
-def _flatten_transformation(
-    transformation: Transformation,
-) -> list[BasicTransformation]:
-    if isinstance(transformation, NullTransformation):
-        return []
-
-    if isinstance(transformation, ComplexTransformation):
-        return [
-            step
-            for transformation_step in transformation.steps
-            for step in _flatten_transformation(transformation_step)
-        ]
-
-    if isinstance(transformation, BasicTransformation):
-        return [transformation]
-
-    raise UnsupportedPlacementError(
-        f"Unsupported transformation type {type(transformation).__name__}"
-    )
-
-
-def _invert_transformation(transformation: Transformation) -> Transformation:
-    inverted_steps = [
-        _invert_basic_transformation(step)
-        for step in reversed(_flatten_transformation(transformation))
-    ]
-    return _compose_many_transformations(*inverted_steps)
-
-
-def _invert_basic_transformation(
-    transformation: BasicTransformation,
-) -> BasicTransformation:
-    if isinstance(transformation, NullTransformation):
-        return NullTransformation()
-
-    if isinstance(transformation, Translation):
-        return Translation(_negate_vector(transformation.vector))
-
-    if isinstance(transformation, Rotation):
-        return dataclasses.replace(
-            transformation,
-            angle=_negate_number(_expect_number(transformation.angle)),
-        )
-
-    raise UnsupportedPlacementError(
-        f"Unsupported basic transformation type {type(transformation).__name__}"
-    )
+    return _TRANSFORMATION_PREPROCESSOR.compose(first, second)
 
 
 def _ensure_evaluated_geometry(geometry: Geometry) -> None:
@@ -515,23 +451,21 @@ def _solve_connected_transform(
     rotation: ConnectionRotation | None,
     rotation_symmetry: RotationSymmetry,
 ) -> Transformation:
-    return _compose_many_transformations(
+    return _TRANSFORMATION_PREPROCESSOR.compose(
         reference_transform,
         reference_connection.offset,
         _primitive_placement_transform(reference_primitive_placement),
         _connection_rotation_transform(rotation, rotation_symmetry),
         _connection_side_flip_transform(),
-        _invert_transformation(
-            _primitive_placement_transform(moving_primitive_placement)
-        ),
-        _invert_transformation(moving_connection.offset),
+        _primitive_placement_transform(moving_primitive_placement).invert(),
+        moving_connection.offset.invert(),
     )
 
 
 def _primitive_placement_transform(
     placement: ConnectionPort.ConnectionPrimitivePlacement,
 ) -> Transformation:
-    return _compose_many_transformations(
+    return _TRANSFORMATION_PREPROCESSOR.compose(
         _rotation_between_vectors(_z_axis_vector(), placement.axis.vector),
         _rotation_around_axis(placement.axis.vector, placement.rotation_offset),
         _translation_from_point(placement.axis.origin),
@@ -621,18 +555,6 @@ def _translation_from_point(point: Point) -> Transformation:
             _expect_number(point.z),
         )
     )
-
-
-def _negate_vector(vector: Vector) -> Vector:
-    return Vector(
-        _negate_number(_expect_number(vector.dx)),
-        _negate_number(_expect_number(vector.dy)),
-        _negate_number(_expect_number(vector.dz)),
-    )
-
-
-def _negate_number(number: Number) -> Number:
-    return Number(-number.value, number.unit)
 
 
 def _expect_number(value) -> Number:

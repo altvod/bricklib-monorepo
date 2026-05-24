@@ -15,3 +15,9 @@ class Number(Expression):
 
     def is_evaluated(self) -> bool:
         return True
+
+    def negate(self) -> Expression:
+        """
+        Return this number with its value negated.
+        """
+        return Number(-self.value, self.unit)

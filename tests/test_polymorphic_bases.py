@@ -2,7 +2,7 @@ import unittest
 
 from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.assembly.placement import BrickPlacement
-from bricklib.expression.primitives.base import Expression
+from bricklib.expression.primitives.base import Expression, RawExpression
 from bricklib.geometry.primitives.geometry import Geometry
 from bricklib.geometry.primitives.transformation import (
     BasicTransformation,
@@ -18,6 +18,7 @@ class PolymorphicBasesTest(unittest.TestCase):
             BrickPlacement,
             ConnectionRotation,
             Expression,
+            RawExpression,
             Geometry,
             Materialization,
             RotationSymmetry,

@@ -1,6 +1,6 @@
 import dataclasses
 
-from bricklib.expression.primitives.base import Expression
+from bricklib.expression.primitives.base import RawExpression
 
 
 @dataclasses.dataclass(frozen=True)
@@ -13,7 +13,7 @@ class VariableName:
 
 
 @dataclasses.dataclass(frozen=True)
-class VariableReference(Expression):
+class VariableReference(RawExpression):
     """
     Symbolic reference to a named variable.
     """

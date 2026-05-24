@@ -20,6 +20,32 @@ class ExpressionEvaluatorTest(unittest.TestCase):
 
         self.assertIs(self.evaluator.evaluate(number), number)
 
+    def test_negate_number_negates_value_directly(self) -> None:
+        self.assertEqual(
+            Number(decimal.Decimal("2"), Unit.METERS).negate(),
+            Number(decimal.Decimal("-2"), Unit.METERS),
+        )
+
+    def test_negate_raw_expression_wraps_function_call(self) -> None:
+        variable = VariableReference(VariableName("x"))
+
+        self.assertEqual(
+            variable.negate(),
+            FunctionCall(Function.NEG.value, (variable,)),
+        )
+
+    def test_negate_formula_preserves_formula_expression(self) -> None:
+        self.assertEqual(
+            Formula("[x] + 1 mm").negate(),
+            Formula("-([x] + 1 mm)"),
+        )
+
+    def test_negate_formula_with_comment_uses_multiline_wrapper(self) -> None:
+        self.assertEqual(
+            Formula("[x] + 1 mm # distance").negate(),
+            Formula("-(\n[x] + 1 mm # distance\n)"),
+        )
+
     def test_evaluate_function_call(self) -> None:
         expression = FunctionCall(
             Function.PLUS.value,
