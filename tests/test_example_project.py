@@ -171,6 +171,14 @@ class ExampleProjectTest(unittest.TestCase):
             RelativeEdgeShading,
         )
         self.assertEqual(
+            registry.camera_presets[1].camera.direction.dx,
+            Formula("-1"),
+        )
+        self.assertEqual(
+            registry.camera_presets[1].camera.direction.dy,
+            Formula("0.65"),
+        )
+        self.assertEqual(
             registry.camera_presets[1].camera.direction.dz,
             Formula("-0.45"),
         )
