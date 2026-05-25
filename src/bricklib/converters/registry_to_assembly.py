@@ -5,6 +5,7 @@ from types import MappingProxyType
 
 from bricklib.assembly.brick import BrickInstance, BrickInstanceSpec
 from bricklib.assembly.connection import (
+    AssemblyConnectionEnactment,
     AssemblyConnectionPort,
     AssemblyConnectionPrimitive,
     AssemblyConnectionPrimitivePlacement,
@@ -32,6 +33,7 @@ from bricklib.project.model.registry import ProjectRegistry
 from bricklib.registry.brick_geometry import BrickGeometry
 from bricklib.registry.connection import (
     ConnectionPort,
+    ConnectionPortEnactment,
     ConnectionPrimitive,
     ContinuousRotationSymmetry,
     DiscreteRotationSymmetry,
@@ -232,6 +234,23 @@ class ProjectRegistryBrickInstantiator:
             accepted_primitives=self._convert_primitive_placements(
                 connection_port.accepted_primitives
             ),
+            enactments=self._convert_enactments(connection_port.enactments),
+        )
+
+    def _convert_enactments(
+        self,
+        enactments: Iterable[ConnectionPortEnactment],
+    ) -> tuple[AssemblyConnectionEnactment, ...]:
+        return tuple(
+            AssemblyConnectionEnactment(
+                counterpart_port_id=enactment.counterpart_port_id,
+                subject_role=enactment.subject_role,
+                steps=tuple(
+                    self._geometry_evaluator.evaluate_basic_transformation(step)
+                    for step in enactment.steps
+                ),
+            )
+            for enactment in enactments
         )
 
     def _convert_primitive_placements(

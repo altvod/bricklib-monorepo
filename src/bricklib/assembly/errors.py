@@ -52,6 +52,30 @@ class OccupiedConnectionError(AssemblyError):
     """
 
 
+class DuplicateEnactmentError(AssemblyError):
+    """
+    Raised when an active connection enactment ID is reused.
+    """
+
+
+class UnknownEnactmentError(AssemblyError):
+    """
+    Raised when an active connection enactment ID is unknown.
+    """
+
+
+class MissingConnectionEnactmentError(AssemblyError):
+    """
+    Raised when an enacted placement cannot resolve a port-pair enactment.
+    """
+
+
+class AmbiguousConnectionEnactmentError(AssemblyError):
+    """
+    Raised when an enacted placement resolves multiple port-pair enactments.
+    """
+
+
 class IncompatibleConnectionError(AssemblyError):
     """
     Raised when two connection ports cannot be connected.

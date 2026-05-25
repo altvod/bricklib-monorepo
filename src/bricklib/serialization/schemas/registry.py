@@ -3,9 +3,11 @@ from typing import Any
 from marshmallow import Schema, ValidationError, fields, validate
 
 from bricklib.ids.registry import BrickConnectionName
+from bricklib.models.connection import ConnectionParticipantRole
 from bricklib.registry.brick_geometry import BrickGeometry
 from bricklib.registry.connection import (
     ConnectionPort,
+    ConnectionPortEnactment,
     ConnectionPrimitive,
     ContinuousRotationSymmetry,
     DiscreteRotationSymmetry,
@@ -15,7 +17,11 @@ from bricklib.registry.materialized_brick import MaterializedBrick
 from bricklib.registry.variable_definition import VariableDefinition
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
 from bricklib.serialization.schemas.expression import FormulaField, VariableNameSchema
-from bricklib.serialization.schemas.geometry import AxisSchema, TransformationSchema
+from bricklib.serialization.schemas.geometry import (
+    AxisSchema,
+    BasicTransformationSchema,
+    TransformationSchema,
+)
 from bricklib.serialization.schemas.ids import (
     BrickGeometryIdSchema,
     ConnectionPortIdSchema,
@@ -114,6 +120,50 @@ class ConnectionPrimitivePlacementSchema(DataclassSchema):
     rotation_offset = FormulaField(required=True)
 
 
+class ConnectionParticipantRoleField(fields.Field):
+    """
+    Marshmallow field for connection participant roles.
+    """
+
+    def _serialize(
+        self,
+        value: ConnectionParticipantRole,
+        attr: str,
+        obj: Any,
+        **kwargs: Any,
+    ) -> str:
+        return value.value
+
+    def _deserialize(
+        self,
+        value: Any,
+        attr: str | None,
+        data: Any,
+        **kwargs: Any,
+    ) -> ConnectionParticipantRole:
+        if not isinstance(value, str):
+            raise ValidationError("Expected connection participant role string")
+
+        try:
+            return ConnectionParticipantRole(value)
+        except ValueError:
+            raise ValidationError(
+                f"Unsupported connection participant role {value!r}"
+            ) from None
+
+
+class ConnectionPortEnactmentSchema(DataclassSchema):
+    """
+    Marshmallow schema for connection port enactments.
+    """
+
+    dataclass_type = ConnectionPortEnactment
+
+    counterpart_port_id = ConnectionPortIdSchema(required=True)
+    subject_role = ConnectionParticipantRoleField(required=True)
+    steps = fields.List(BasicTransformationSchema(), required=True)
+
+
 class ConnectionPortSchema(DataclassSchema):
     """
     Marshmallow schema for connection ports.
@@ -127,6 +177,10 @@ class ConnectionPortSchema(DataclassSchema):
     )
     accepted_primitives = fields.List(
         fields.Nested(ConnectionPrimitivePlacementSchema), required=True
+    )
+    enactments = fields.List(
+        fields.Nested(ConnectionPortEnactmentSchema),
+        load_default=list,
     )
 
 

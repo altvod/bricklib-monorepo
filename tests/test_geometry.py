@@ -2,6 +2,7 @@ import decimal
 import unittest
 
 from bricklib.formula.formula import Formula
+from bricklib.geometry.preprocessing.frame import FrameTransformationPreprocessor
 from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
@@ -177,4 +178,41 @@ class GeometryTest(unittest.TestCase):
                 ComplexTransformation([NullTransformation(), rotation]),
             ),
             ComplexTransformation([translation, rotation]),
+        )
+
+    def test_frame_transformation_preprocessor_lifts_local_steps(self) -> None:
+        zero_distance = Distance(decimal.Decimal("0"), DistanceUnit.MILLIMETERS)
+        zero_number = Number(decimal.Decimal("0"))
+        frame = Rotation(
+            Axis(
+                Point(zero_distance, zero_distance, zero_distance),
+                DirectionVector(zero_number, Number(decimal.Decimal("1")), zero_number),
+            ),
+            self.angle,
+        )
+        local_translation = Translation(
+            DistanceVector(zero_distance, zero_distance, self.distance)
+        )
+        local_rotation = Rotation(
+            Axis(
+                Point(zero_distance, zero_distance, self.distance),
+                DirectionVector(zero_number, zero_number, self.number),
+            ),
+            self.angle,
+        )
+        preprocessor = FrameTransformationPreprocessor()
+
+        self.assertEqual(
+            preprocessor.transform_basic_to_frame(local_translation, frame),
+            Translation(DistanceVector(self.distance, zero_distance, zero_distance)),
+        )
+        self.assertEqual(
+            preprocessor.transform_basic_to_frame(local_rotation, frame),
+            Rotation(
+                Axis(
+                    Point(self.distance, zero_distance, zero_distance),
+                    DirectionVector(self.number, zero_number, zero_number),
+                ),
+                self.angle,
+            ),
         )

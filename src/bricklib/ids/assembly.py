@@ -19,3 +19,12 @@ class AssemblyPartId:
     """
 
     value: str
+
+
+@dataclasses.dataclass(frozen=True)
+class AssemblyEnactmentId:
+    """
+    Identifies one active connection enactment in an assembly run.
+    """
+
+    value: str

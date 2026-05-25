@@ -1,11 +1,21 @@
+import decimal
 import unittest
 from pathlib import Path
 
+from bricklib.converters.registry_to_assembly import ProjectRegistryBrickInstantiator
 from bricklib.formula.formula import Formula
+from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
+from bricklib.geometry.primitives.transformation import Translation
+from bricklib.geometry.primitives.vector import DistanceVector
+from bricklib.ids.assembly import BrickInstanceId
+from bricklib.ids.registry import ConnectionPortId
+from bricklib.models.connection import ConnectionParticipantRole
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.registry.connection import DiscreteRotationSymmetry
+from bricklib.registry.geometry.transformation import RawTranslation
 from bricklib.registry.material import MaterialId
 from bricklib.registry.materialization import MultiMaterial
+from bricklib.registry.materialized_brick import MaterializedBrickId
 from bricklib.registry.rendering import (
     AmbientLightDefinition,
     DirectionalLightDefinition,
@@ -41,6 +51,17 @@ class ExampleProjectTest(unittest.TestCase):
         self.assertEqual(
             [connection_port.id.value for connection_port in registry.connection_ports],
             ["block-socket", "connector-half"],
+        )
+        connector_enactment = registry.connection_ports[1].enactments[0]
+        self.assertEqual(connector_enactment.counterpart_port_id.value, "block-socket")
+        self.assertEqual(
+            connector_enactment.subject_role,
+            ConnectionParticipantRole.PROVIDER,
+        )
+        self.assertIsInstance(connector_enactment.steps[0], RawTranslation)
+        self.assertEqual(
+            connector_enactment.steps[0].vector.dz,
+            Formula("[block_size]"),
         )
         self.assertEqual(
             [
@@ -162,3 +183,22 @@ class ExampleProjectTest(unittest.TestCase):
         self.assertIsInstance(studio_lights[2], DirectionalLightDefinition)
         self.assertEqual(studio_lights[2].intensity, 0.5)
         self.assertEqual(studio_lights[2].direction.dz, Formula("-1"))
+
+        instantiator = ProjectRegistryBrickInstantiator(registry)
+        connector_instance = instantiator.instantiate(
+            MaterializedBrickId("brick-02-default"),
+            BrickInstanceId("connector-1"),
+        )
+        connector_enactment = connector_instance.spec.connection_ports[
+            ConnectionPortId("connector-half")
+        ].enactments[0]
+        self.assertEqual(
+            connector_enactment.steps[0],
+            Translation(
+                DistanceVector(
+                    Distance(decimal.Decimal("0"), DistanceUnit.MILLIMETERS),
+                    Distance(decimal.Decimal("0"), DistanceUnit.MILLIMETERS),
+                    Distance(decimal.Decimal("20"), DistanceUnit.MILLIMETERS),
+                )
+            ),
+        )

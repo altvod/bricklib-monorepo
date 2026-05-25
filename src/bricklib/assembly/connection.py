@@ -5,12 +5,16 @@ import dataclasses
 
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.quantity import Angle
-from bricklib.geometry.primitives.transformation import Transformation
+from bricklib.geometry.primitives.transformation import (
+    BasicTransformation,
+    Transformation,
+)
 from bricklib.ids.registry import (
     BrickConnectionName,
     ConnectionPortId,
     ConnectionPrimitiveId,
 )
+from bricklib.models.connection import ConnectionParticipantRole
 
 
 @dataclasses.dataclass(frozen=True)
@@ -64,6 +68,20 @@ class AssemblyConnectionPrimitivePlacement:
 
 
 @dataclasses.dataclass(frozen=True)
+class AssemblyConnectionEnactment:
+    """
+    Assembly-local evaluated motion for demonstrating a port-to-port connection.
+    """
+
+    counterpart_port_id: ConnectionPortId
+    subject_role: ConnectionParticipantRole
+    steps: tuple[BasicTransformation, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "steps", tuple(self.steps))
+
+
+@dataclasses.dataclass(frozen=True)
 class AssemblyConnectionPort:
     """
     Assembly-local connection port with provided and accepted primitives.
@@ -71,6 +89,7 @@ class AssemblyConnectionPort:
 
     provided_primitives: tuple[AssemblyConnectionPrimitivePlacement, ...]
     accepted_primitives: tuple[AssemblyConnectionPrimitivePlacement, ...]
+    enactments: tuple[AssemblyConnectionEnactment, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -83,6 +102,7 @@ class AssemblyConnectionPort:
             "accepted_primitives",
             tuple(self.accepted_primitives),
         )
+        object.__setattr__(self, "enactments", tuple(self.enactments))
 
 
 @dataclasses.dataclass(frozen=True)

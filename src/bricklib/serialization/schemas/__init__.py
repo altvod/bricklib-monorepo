@@ -50,6 +50,8 @@ from bricklib.serialization.schemas.quantity import (
 from bricklib.serialization.schemas.registry import (
     BrickConnectionNameSchema,
     BrickGeometrySchema,
+    ConnectionParticipantRoleField,
+    ConnectionPortEnactmentSchema,
     ConnectionPortSchema,
     ConnectionPrimitivePlacementSchema,
     ConnectionPrimitiveSchema,
@@ -109,6 +111,8 @@ __all__ = [
     "CameraSchema",
     "ColorSchema",
     "ComplexTransformationSchema",
+    "ConnectionParticipantRoleField",
+    "ConnectionPortEnactmentSchema",
     "ConnectionPortIdSchema",
     "ConnectionPortSchema",
     "ConnectionPrimitiveIdSchema",

@@ -8,8 +8,11 @@ from bricklib.assembly.errors import (
     UnknownAssemblyPartError,
     UnknownBrickInstanceError,
 )
-from bricklib.geometry.primitives.transformation import Transformation
-from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
+from bricklib.geometry.primitives.transformation import (
+    BasicTransformation,
+    Transformation,
+)
+from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
 from bricklib.ids.registry import BrickConnectionName
 from bricklib.models.reference import ModelReference
 
@@ -46,6 +49,35 @@ class ConnectionInstance:
 
 
 @dataclasses.dataclass(frozen=True)
+class ActiveConnectionEnactment:
+    """
+    Tracks one in-progress enacted connection.
+    """
+
+    id: AssemblyEnactmentId
+    moving: BrickConnectionReference
+    reference: BrickConnectionReference
+    pending_connection: ConnectionInstance
+    assembly_part_id: AssemblyPartId
+    final_transform: Transformation
+    remaining_steps: tuple[BasicTransformation, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "remaining_steps", tuple(self.remaining_steps))
+
+
+@dataclasses.dataclass(frozen=True)
+class ConnectionEnactmentProgress:
+    """
+    Reports the result of advancing an active connection enactment by one step.
+    """
+
+    id: AssemblyEnactmentId
+    played_step: BasicTransformation
+    completed: bool
+
+
+@dataclasses.dataclass(frozen=True)
 class PlacedBrick:
     """
     Placed assembly brick with its model reference and transform.
@@ -75,6 +107,9 @@ class AssemblyState:
         dataclasses.field(default_factory=dict)
     )
     connections: list[ConnectionInstance] = dataclasses.field(default_factory=list)
+    active_connection_enactments: dict[
+        AssemblyEnactmentId, ActiveConnectionEnactment
+    ] = dataclasses.field(default_factory=dict)
 
     @classmethod
     def empty(cls) -> AssemblyState:

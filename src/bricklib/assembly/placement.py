@@ -6,7 +6,7 @@ import dataclasses
 from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.assembly.state import BrickConnectionReference
 from bricklib.geometry.primitives.transformation import Transformation
-from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
+from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
 from bricklib.ids.registry import BrickConnectionName
 
 
@@ -48,6 +48,18 @@ class ConnectedPlacement(BrickPlacement):
     Places a brick by aligning one of its connections to a reference connection.
     """
 
+    moving_connection_name: BrickConnectionName
+    reference: BrickConnectionReference
+    rotation: ConnectionRotation | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class EnactedConnectedPlacement(BrickPlacement):
+    """
+    Starts an explicit connection enactment instead of connecting immediately.
+    """
+
+    enactment_id: AssemblyEnactmentId
     moving_connection_name: BrickConnectionName
     reference: BrickConnectionReference
     rotation: ConnectionRotation | None = None

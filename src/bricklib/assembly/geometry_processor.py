@@ -6,6 +6,7 @@ import math
 
 from bricklib.assembly.brick import BrickInstance
 from bricklib.assembly.connection import (
+    AssemblyConnectionEnactment,
     AssemblyConnectionPort,
     AssemblyConnectionPrimitive,
     AssemblyConnectionPrimitivePlacement,
@@ -21,14 +22,18 @@ from bricklib.assembly.connection_rotation import (
 )
 from bricklib.assembly.errors import (
     AlreadyPlacedBrickError,
+    AmbiguousConnectionEnactmentError,
     DuplicateAssemblyPartError,
     DuplicateBrickInstanceError,
+    DuplicateEnactmentError,
     IncompatibleConnectionError,
     InvalidConnectionRotationError,
+    MissingConnectionEnactmentError,
     OccupiedConnectionError,
     UnknownAssemblyPartError,
     UnknownBrickInstanceError,
     UnknownConnectionError,
+    UnknownEnactmentError,
     UnplacedBrickError,
     UnsupportedPlacementError,
 )
@@ -36,14 +41,18 @@ from bricklib.assembly.placement import (
     AbsolutePlacement,
     BrickPlacement,
     ConnectedPlacement,
+    EnactedConnectedPlacement,
     RelativePlacement,
 )
 from bricklib.assembly.state import (
+    ActiveConnectionEnactment,
     AssemblyPart,
     AssemblyState,
     BrickConnectionReference,
+    ConnectionEnactmentProgress,
     ConnectionInstance,
 )
+from bricklib.geometry.preprocessing.frame import FrameTransformationPreprocessor
 from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
@@ -55,16 +64,19 @@ from bricklib.geometry.primitives.quantity import (
     Number,
 )
 from bricklib.geometry.primitives.transformation import (
+    BasicTransformation,
     NullTransformation,
     Rotation,
     Transformation,
     Translation,
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
-from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
+from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
 from bricklib.ids.registry import BrickConnectionName
+from bricklib.models.connection import ConnectionParticipantRole
 
 _TRANSFORMATION_PREPROCESSOR = TransformationPreprocessor()
+_FRAME_TRANSFORMATION_PREPROCESSOR = FrameTransformationPreprocessor()
 
 
 class AssemblyGeometryProcessor:
@@ -120,8 +132,50 @@ class AssemblyGeometryProcessor:
             self._place_connected(brick_instance_id, placement)
             return
 
+        if isinstance(placement, EnactedConnectedPlacement):
+            self._place_enacted_connected(brick_instance_id, placement)
+            return
+
         raise UnsupportedPlacementError(
             f"Unsupported placement type {type(placement).__name__}"
+        )
+
+    def continue_enactment(
+        self,
+        enactment_id: AssemblyEnactmentId,
+    ) -> ConnectionEnactmentProgress:
+        """
+        Advance an active connection enactment by one step.
+        """
+        active_enactment = self._get_active_enactment(enactment_id)
+        if not active_enactment.remaining_steps:
+            raise UnknownEnactmentError(
+                f"Connection enactment {enactment_id.value!r} has no remaining steps"
+            )
+
+        played_retreat_step = active_enactment.remaining_steps[-1]
+        remaining_steps = active_enactment.remaining_steps[:-1]
+        self.state.brick_instance_transforms[
+            active_enactment.moving.brick_instance_id
+        ] = _compose_transformations(
+            active_enactment.final_transform,
+            *remaining_steps,
+        )
+
+        completed = not remaining_steps
+        if completed:
+            self.state.connections.append(active_enactment.pending_connection)
+            del self.state.active_connection_enactments[enactment_id]
+        else:
+            self.state.active_connection_enactments[enactment_id] = dataclasses.replace(
+                active_enactment,
+                remaining_steps=remaining_steps,
+            )
+
+        return ConnectionEnactmentProgress(
+            id=enactment_id,
+            played_step=played_retreat_step.invert(),
+            completed=completed,
         )
 
     def _place_absolute(
@@ -152,61 +206,124 @@ class AssemblyGeometryProcessor:
     def _place_connected(
         self, brick_instance_id: BrickInstanceId, placement: ConnectedPlacement
     ) -> None:
+        resolved = self._resolve_connected_placement(
+            brick_instance_id=brick_instance_id,
+            moving_connection_name=placement.moving_connection_name,
+            reference=placement.reference,
+            rotation=placement.rotation,
+        )
+        self._place(
+            brick_instance_id,
+            resolved.reference_assembly_part_id,
+            resolved.final_transform,
+        )
+        self.state.connections.append(resolved.pending_connection)
+
+    def _place_enacted_connected(
+        self,
+        brick_instance_id: BrickInstanceId,
+        placement: EnactedConnectedPlacement,
+    ) -> None:
+        if placement.enactment_id in self.state.active_connection_enactments:
+            raise DuplicateEnactmentError(
+                f"Connection enactment {placement.enactment_id.value!r} already exists"
+            )
+
+        resolved = self._resolve_connected_placement(
+            brick_instance_id=brick_instance_id,
+            moving_connection_name=placement.moving_connection_name,
+            reference=placement.reference,
+            rotation=placement.rotation,
+        )
+        resolved_enactment = _resolve_connection_enactment(resolved)
+        local_steps = _adapt_enactment_steps(
+            resolved_enactment.enactment,
+            resolved.compatible.moving_role,
+        )
+        scene_steps = _transform_enactment_steps_to_scene(
+            local_steps,
+            _port_frame(
+                resolved_enactment.owner_transform,
+                resolved_enactment.owner_connection.offset,
+            ),
+        )
+        self._place(
+            brick_instance_id,
+            resolved.reference_assembly_part_id,
+            _compose_transformations(resolved.final_transform, *scene_steps),
+        )
+        self.state.active_connection_enactments[placement.enactment_id] = (
+            ActiveConnectionEnactment(
+                id=placement.enactment_id,
+                moving=resolved.moving_reference,
+                reference=placement.reference,
+                pending_connection=resolved.pending_connection,
+                assembly_part_id=resolved.reference_assembly_part_id,
+                final_transform=resolved.final_transform,
+                remaining_steps=scene_steps,
+            )
+        )
+
+    def _resolve_connected_placement(
+        self,
+        brick_instance_id: BrickInstanceId,
+        moving_connection_name: BrickConnectionName,
+        reference: BrickConnectionReference,
+        rotation: ConnectionRotation | None,
+    ) -> _ResolvedConnectedPlacement:
         moving_instance = self._get_registered_instance(brick_instance_id)
-        reference_instance = self._get_registered_instance(
-            placement.reference.brick_instance_id
-        )
-        reference_transform = self._get_placed_transform(
-            placement.reference.brick_instance_id
-        )
+        reference_instance = self._get_registered_instance(reference.brick_instance_id)
+        reference_transform = self._get_placed_transform(reference.brick_instance_id)
         reference_assembly_part_id = self._get_brick_assembly_part(
-            placement.reference.brick_instance_id
+            reference.brick_instance_id
         )
 
         moving_reference = BrickConnectionReference(
             brick_instance_id,
-            placement.moving_connection_name,
+            moving_connection_name,
         )
         self._ensure_connection_free(moving_reference)
-        self._ensure_connection_free(placement.reference)
+        self._ensure_connection_free(reference)
 
-        moving_connection = _get_connection(
-            moving_instance,
-            placement.moving_connection_name,
-        )
+        moving_connection = _get_connection(moving_instance, moving_connection_name)
         reference_connection = _get_connection(
             reference_instance,
-            placement.reference.connection_name,
+            reference.connection_name,
         )
+        moving_port = _get_connection_port(moving_instance, moving_connection)
+        reference_port = _get_connection_port(reference_instance, reference_connection)
         compatible = _get_compatible_primitive(
             moving_instance,
             moving_connection,
             reference_instance,
             reference_connection,
         )
-        _validate_connection_rotation(
-            placement.rotation,
-            compatible.primitive.rotation_symmetry,
+        _validate_connection_rotation(rotation, compatible.primitive.rotation_symmetry)
+        final_transform = _solve_connected_transform(
+            reference_transform=reference_transform,
+            reference_connection=reference_connection,
+            reference_primitive_placement=compatible.reference_placement,
+            moving_connection=moving_connection,
+            moving_primitive_placement=compatible.moving_placement,
+            rotation=rotation,
+            rotation_symmetry=compatible.primitive.rotation_symmetry,
         )
-        self._place(
-            brick_instance_id,
-            reference_assembly_part_id,
-            _solve_connected_transform(
-                reference_transform=reference_transform,
-                reference_connection=reference_connection,
-                reference_primitive_placement=compatible.reference_placement,
-                moving_connection=moving_connection,
-                moving_primitive_placement=compatible.moving_placement,
-                rotation=placement.rotation,
-                rotation_symmetry=compatible.primitive.rotation_symmetry,
-            ),
-        )
-        self.state.connections.append(
-            ConnectionInstance(
+        return _ResolvedConnectedPlacement(
+            moving_reference=moving_reference,
+            reference=reference,
+            pending_connection=ConnectionInstance(
                 first=moving_reference,
-                second=placement.reference,
-                rotation=placement.rotation,
-            )
+                second=reference,
+                rotation=rotation,
+            ),
+            reference_assembly_part_id=reference_assembly_part_id,
+            moving_connection=moving_connection,
+            reference_connection=reference_connection,
+            moving_port=moving_port,
+            reference_port=reference_port,
+            compatible=compatible,
+            reference_transform=reference_transform,
+            final_transform=final_transform,
         )
 
     def _place(
@@ -276,12 +393,101 @@ class AssemblyGeometryProcessor:
                     f"{reference.connection_name.name!r} is already occupied"
                 )
 
+        for enactment in self.state.active_connection_enactments.values():
+            if reference in (enactment.moving, enactment.reference):
+                raise OccupiedConnectionError(
+                    "Connection "
+                    f"{reference.brick_instance_id.value!r}."
+                    f"{reference.connection_name.name!r} is already reserved"
+                )
+
+    def _get_active_enactment(
+        self,
+        enactment_id: AssemblyEnactmentId,
+    ) -> ActiveConnectionEnactment:
+        try:
+            return self.state.active_connection_enactments[enactment_id]
+        except KeyError:
+            raise UnknownEnactmentError(
+                f"Unknown connection enactment {enactment_id.value!r}"
+            ) from None
+
 
 def _compose_transformations(
     first: Transformation,
-    second: Transformation,
+    *others: Transformation,
 ) -> Transformation:
-    return _TRANSFORMATION_PREPROCESSOR.compose(first, second)
+    return _TRANSFORMATION_PREPROCESSOR.compose(first, *others)
+
+
+def _resolve_connection_enactment(
+    resolved: _ResolvedConnectedPlacement,
+) -> _ResolvedConnectionEnactment:
+    matching_enactments = [
+        _ResolvedConnectionEnactment(
+            enactment=enactment,
+            owner_connection=resolved.moving_connection,
+            owner_transform=resolved.final_transform,
+        )
+        for enactment in resolved.moving_port.enactments
+        if enactment.counterpart_port_id
+        == resolved.reference_connection.connection_port_id
+    ]
+    matching_enactments.extend(
+        _ResolvedConnectionEnactment(
+            enactment=enactment,
+            owner_connection=resolved.reference_connection,
+            owner_transform=resolved.reference_transform,
+        )
+        for enactment in resolved.reference_port.enactments
+        if (
+            enactment.counterpart_port_id
+            == resolved.moving_connection.connection_port_id
+        )
+    )
+
+    if not matching_enactments:
+        raise MissingConnectionEnactmentError(
+            "No connection enactment found for ports "
+            f"{resolved.moving_connection.connection_port_id.value!r} and "
+            f"{resolved.reference_connection.connection_port_id.value!r}"
+        )
+
+    if len(matching_enactments) > 1:
+        raise AmbiguousConnectionEnactmentError(
+            "Multiple connection enactments found for ports "
+            f"{resolved.moving_connection.connection_port_id.value!r} and "
+            f"{resolved.reference_connection.connection_port_id.value!r}"
+        )
+
+    return matching_enactments[0]
+
+
+def _adapt_enactment_steps(
+    enactment: AssemblyConnectionEnactment,
+    moving_role: ConnectionParticipantRole,
+) -> tuple[BasicTransformation, ...]:
+    if enactment.subject_role == moving_role:
+        return enactment.steps
+
+    return tuple(step.invert() for step in enactment.steps)
+
+
+def _transform_enactment_steps_to_scene(
+    steps: tuple[BasicTransformation, ...],
+    port_frame: Transformation,
+) -> tuple[BasicTransformation, ...]:
+    return tuple(
+        _FRAME_TRANSFORMATION_PREPROCESSOR.transform_basic_to_frame(step, port_frame)
+        for step in steps
+    )
+
+
+def _port_frame(
+    brick_transform: Transformation,
+    connection_offset: Transformation,
+) -> Transformation:
+    return _compose_transformations(connection_offset, brick_transform)
 
 
 def _get_connection(
@@ -320,6 +526,38 @@ class _CompatiblePrimitive:
     primitive: AssemblyConnectionPrimitive
     moving_placement: AssemblyConnectionPrimitivePlacement
     reference_placement: AssemblyConnectionPrimitivePlacement
+    moving_role: ConnectionParticipantRole
+    reference_role: ConnectionParticipantRole
+
+
+@dataclasses.dataclass(frozen=True)
+class _ResolvedConnectedPlacement:
+    """
+    Fully resolved geometry and metadata for a connected placement.
+    """
+
+    moving_reference: BrickConnectionReference
+    reference: BrickConnectionReference
+    pending_connection: ConnectionInstance
+    reference_assembly_part_id: AssemblyPartId
+    moving_connection: AssemblyOffsetConnection
+    reference_connection: AssemblyOffsetConnection
+    moving_port: AssemblyConnectionPort
+    reference_port: AssemblyConnectionPort
+    compatible: _CompatiblePrimitive
+    reference_transform: Transformation
+    final_transform: Transformation
+
+
+@dataclasses.dataclass(frozen=True)
+class _ResolvedConnectionEnactment:
+    """
+    Connection enactment with the frame of the port that defined it.
+    """
+
+    enactment: AssemblyConnectionEnactment
+    owner_connection: AssemblyOffsetConnection
+    owner_transform: Transformation
 
 
 def _get_compatible_primitive(
@@ -335,11 +573,15 @@ def _get_compatible_primitive(
         moving_port.provided_primitives,
         reference_port.accepted_primitives,
     )
+    moving_role = ConnectionParticipantRole.PROVIDER
+    reference_role = ConnectionParticipantRole.ACCEPTOR
     if placement_pair is None:
         placement_pair = _find_compatible_primitive_placements(
             moving_port.accepted_primitives,
             reference_port.provided_primitives,
         )
+        moving_role = ConnectionParticipantRole.ACCEPTOR
+        reference_role = ConnectionParticipantRole.PROVIDER
 
     if placement_pair is None:
         raise IncompatibleConnectionError(
@@ -361,6 +603,8 @@ def _get_compatible_primitive(
         primitive=primitive,
         moving_placement=moving_placement,
         reference_placement=reference_placement,
+        moving_role=moving_role,
+        reference_role=reference_role,
     )
 
 

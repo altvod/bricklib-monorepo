@@ -5,7 +5,9 @@ import dataclasses
 
 from bricklib.formula.formula import Formula
 from bricklib.ids.registry import ConnectionPortId, ConnectionPrimitiveId
+from bricklib.models.connection import ConnectionParticipantRole
 from bricklib.registry.geometry.axis import RawAxis
+from bricklib.registry.geometry.transformation import RawBasicTransformation
 from bricklib.registry.registry_item import RegistryItem
 
 
@@ -55,6 +57,20 @@ class ConnectionPrimitive:
 
 
 @dataclasses.dataclass(frozen=True)
+class ConnectionPortEnactment:
+    """
+    Defines a port-local motion for demonstrating a connection to another port.
+    """
+
+    counterpart_port_id: ConnectionPortId
+    subject_role: ConnectionParticipantRole
+    steps: tuple[RawBasicTransformation, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "steps", tuple(self.steps))
+
+
+@dataclasses.dataclass(frozen=True)
 class ConnectionPort(RegistryItem[ConnectionPortId]):
     """
     Describes the full behavior of a connection of a brick.
@@ -66,6 +82,7 @@ class ConnectionPort(RegistryItem[ConnectionPortId]):
 
     provided_primitives: tuple[ConnectionPrimitivePlacement, ...]
     accepted_primitives: tuple[ConnectionPrimitivePlacement, ...]
+    enactments: tuple[ConnectionPortEnactment, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -78,6 +95,7 @@ class ConnectionPort(RegistryItem[ConnectionPortId]):
             "accepted_primitives",
             tuple(self.accepted_primitives),
         )
+        object.__setattr__(self, "enactments", tuple(self.enactments))
 
     @dataclasses.dataclass(frozen=True)
     class ConnectionPrimitivePlacement:

@@ -7,6 +7,7 @@ from bricklib.evaluation.quantity import EvaluatedNumber, Unit
 from bricklib.formula.formula import Formula
 from bricklib.formula.variable import VariableName
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
+from bricklib.models.connection import ConnectionParticipantRole
 from bricklib.registry.brick_geometry import (
     BrickConnectionName,
     BrickGeometry,
@@ -14,6 +15,7 @@ from bricklib.registry.brick_geometry import (
 )
 from bricklib.registry.connection import (
     ConnectionPort,
+    ConnectionPortEnactment,
     ConnectionPortId,
     ConnectionPrimitive,
     ConnectionPrimitiveId,
@@ -163,6 +165,13 @@ class SerializationSchemaTest(unittest.TestCase):
                     Formula("30 deg"),
                 )
             ],
+            enactments=[
+                ConnectionPortEnactment(
+                    counterpart_port_id=ConnectionPortId("socket-port"),
+                    subject_role=ConnectionParticipantRole.PROVIDER,
+                    steps=[self.translation],
+                )
+            ],
         )
         dumped_primitive = ConnectionPrimitiveSchema().dump(primitive)
         dumped_port = ConnectionPortSchema().dump(port)
@@ -173,6 +182,15 @@ class SerializationSchemaTest(unittest.TestCase):
         self.assertEqual(
             dumped_port["provided_primitives"][0]["primitive_id"],
             "stud",
+        )
+        self.assertEqual(
+            dumped_port["enactments"][0]["counterpart_port_id"],
+            "socket-port",
+        )
+        self.assertEqual(dumped_port["enactments"][0]["subject_role"], "provider")
+        self.assertEqual(
+            dumped_port["enactments"][0]["steps"][0]["type"],
+            "translation",
         )
         self.assertEqual(
             ConnectionPrimitiveSchema().load(dumped_primitive),

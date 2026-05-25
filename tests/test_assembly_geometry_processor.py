@@ -3,6 +3,7 @@ import unittest
 
 from bricklib.assembly.brick import BrickInstance, BrickInstanceSpec
 from bricklib.assembly.connection import (
+    AssemblyConnectionEnactment,
     AssemblyConnectionPort,
     AssemblyConnectionPrimitive,
     AssemblyConnectionPrimitivePlacement,
@@ -15,18 +16,23 @@ from bricklib.assembly.connection_rotation import (
 )
 from bricklib.assembly.errors import (
     AlreadyPlacedBrickError,
+    AmbiguousConnectionEnactmentError,
     DuplicateAssemblyPartError,
     DuplicateBrickInstanceError,
+    DuplicateEnactmentError,
     InvalidConnectionRotationError,
+    MissingConnectionEnactmentError,
     OccupiedConnectionError,
     UnknownAssemblyPartError,
     UnknownBrickInstanceError,
+    UnknownEnactmentError,
     UnplacedBrickError,
 )
 from bricklib.assembly.geometry_processor import AssemblyGeometryProcessor
 from bricklib.assembly.placement import (
     AbsolutePlacement,
     ConnectedPlacement,
+    EnactedConnectedPlacement,
     RelativePlacement,
 )
 from bricklib.assembly.state import (
@@ -51,12 +57,13 @@ from bricklib.geometry.primitives.transformation import (
     Translation,
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
-from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
+from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
 from bricklib.ids.registry import (
     BrickConnectionName,
     ConnectionPortId,
     ConnectionPrimitiveId,
 )
+from bricklib.models.connection import ConnectionParticipantRole
 from bricklib.models.reference import ModelReference
 
 
@@ -79,6 +86,44 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         self.plug_port = AssemblyConnectionPort(
             provided_primitives=[self._primitive_placement()],
             accepted_primitives=[],
+        )
+        self.enactment_step = self._translation(
+            self.zero_distance,
+            self.zero_distance,
+            self._mm("10"),
+        )
+        self.plug_port_with_enactment = AssemblyConnectionPort(
+            provided_primitives=[self._primitive_placement()],
+            accepted_primitives=[],
+            enactments=[
+                AssemblyConnectionEnactment(
+                    counterpart_port_id=self.socket_port_id,
+                    subject_role=ConnectionParticipantRole.PROVIDER,
+                    steps=[self.enactment_step],
+                )
+            ],
+        )
+        self.socket_port_with_provider_enactment = AssemblyConnectionPort(
+            provided_primitives=[],
+            accepted_primitives=[self._primitive_placement()],
+            enactments=[
+                AssemblyConnectionEnactment(
+                    counterpart_port_id=self.plug_port_id,
+                    subject_role=ConnectionParticipantRole.PROVIDER,
+                    steps=[self.enactment_step],
+                )
+            ],
+        )
+        self.socket_port_with_acceptor_enactment = AssemblyConnectionPort(
+            provided_primitives=[],
+            accepted_primitives=[self._primitive_placement()],
+            enactments=[
+                AssemblyConnectionEnactment(
+                    counterpart_port_id=self.plug_port_id,
+                    subject_role=ConnectionParticipantRole.ACCEPTOR,
+                    steps=[self.enactment_step],
+                )
+            ],
         )
         self.socket_connection = AssemblyOffsetConnection(
             name=BrickConnectionName("socket"),
@@ -473,6 +518,315 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
                 ),
             )
 
+    def test_place_brick_enacted_connected_starts_and_advances_enactment(self) -> None:
+        moving_instance = self._make_instance(
+            "moving-enacted",
+            connections=(self.plug_connection,),
+            ports={self.plug_port_id: self.plug_port_with_enactment},
+            primitives={self.primitive_id: self.primitive},
+        )
+        processor = self._processor_with_registered_instances(
+            self.reference_socket_instance,
+            moving_instance,
+        )
+        processor.place_brick(
+            self.reference_socket_instance.id,
+            AbsolutePlacement(self.part_id, NullTransformation()),
+        )
+        enactment_id = AssemblyEnactmentId("join-1")
+
+        processor.place_brick(
+            moving_instance.id,
+            EnactedConnectedPlacement(
+                enactment_id=enactment_id,
+                moving_connection_name=BrickConnectionName("plug"),
+                reference=BrickConnectionReference(
+                    self.reference_socket_instance.id,
+                    BrickConnectionName("socket"),
+                ),
+                rotation=DiscreteConnectionRotation(0),
+            ),
+        )
+
+        final_transform = self._rotation(self._degrees("180"), self._x_axis_vector())
+        retreat_step = self._translation(
+            self.zero_distance,
+            self.zero_distance,
+            self._mm("-10"),
+        )
+        self.assertEqual(
+            processor.state.brick_instance_transforms[moving_instance.id],
+            ComplexTransformation([final_transform, retreat_step]),
+        )
+        self.assertEqual(processor.state.connections, [])
+        self.assertIn(enactment_id, processor.state.active_connection_enactments)
+
+        progress = processor.continue_enactment(enactment_id)
+
+        self.assertEqual(
+            progress.played_step,
+            self._translation(
+                self.zero_distance,
+                self.zero_distance,
+                self._mm("10"),
+            ),
+        )
+        self.assertTrue(progress.completed)
+        self.assertEqual(
+            processor.state.brick_instance_transforms[moving_instance.id],
+            final_transform,
+        )
+        self.assertEqual(len(processor.state.connections), 1)
+        self.assertNotIn(enactment_id, processor.state.active_connection_enactments)
+
+    def test_place_brick_enacted_connected_uses_defining_port_frame(self) -> None:
+        reference_connection = AssemblyOffsetConnection(
+            name=BrickConnectionName("socket"),
+            offset=self._rotation(self._degrees("90"), self._y_axis_vector()),
+            connection_port_id=self.socket_port_id,
+        )
+        reference_instance = self._make_instance(
+            "reference-frame",
+            connections=(reference_connection,),
+            ports={self.socket_port_id: self.socket_port_with_provider_enactment},
+            primitives={self.primitive_id: self.primitive},
+        )
+        processor = self._processor_with_registered_instances(
+            reference_instance,
+            self.moving_plug_instance,
+        )
+        processor.place_brick(
+            reference_instance.id,
+            AbsolutePlacement(self.part_id, NullTransformation()),
+        )
+
+        processor.place_brick(
+            self.moving_plug_instance.id,
+            EnactedConnectedPlacement(
+                enactment_id=AssemblyEnactmentId("join-frame"),
+                moving_connection_name=BrickConnectionName("plug"),
+                reference=BrickConnectionReference(
+                    reference_instance.id,
+                    BrickConnectionName("socket"),
+                ),
+            ),
+        )
+
+        self.assertEqual(
+            processor.state.brick_instance_transforms[self.moving_plug_instance.id],
+            ComplexTransformation(
+                [
+                    reference_connection.offset,
+                    self._rotation(self._degrees("180"), self._x_axis_vector()),
+                    self._translation(
+                        self._mm("10"),
+                        self.zero_distance,
+                        self.zero_distance,
+                    ),
+                ]
+            ),
+        )
+
+    def test_place_brick_enacted_connected_inverts_counterpart_enactment(self) -> None:
+        reference_instance = self._make_instance(
+            "reference-acceptor-enactment",
+            connections=(self.socket_connection,),
+            ports={self.socket_port_id: self.socket_port_with_acceptor_enactment},
+            primitives={self.primitive_id: self.primitive},
+        )
+        processor = self._processor_with_registered_instances(
+            reference_instance,
+            self.moving_plug_instance,
+        )
+        processor.place_brick(
+            reference_instance.id,
+            AbsolutePlacement(self.part_id, NullTransformation()),
+        )
+
+        processor.place_brick(
+            self.moving_plug_instance.id,
+            EnactedConnectedPlacement(
+                enactment_id=AssemblyEnactmentId("join-inverted"),
+                moving_connection_name=BrickConnectionName("plug"),
+                reference=BrickConnectionReference(
+                    reference_instance.id,
+                    BrickConnectionName("socket"),
+                ),
+            ),
+        )
+
+        self.assertEqual(
+            processor.state.brick_instance_transforms[self.moving_plug_instance.id],
+            ComplexTransformation(
+                [
+                    self._rotation(self._degrees("180"), self._x_axis_vector()),
+                    self._translation(
+                        self.zero_distance,
+                        self.zero_distance,
+                        self._mm("-10"),
+                    ),
+                ]
+            ),
+        )
+
+    def test_place_brick_enacted_connected_rejects_missing_enactment(self) -> None:
+        processor = self._processor_with_registered_instances(
+            self.reference_socket_instance,
+            self.moving_plug_instance,
+        )
+        processor.place_brick(
+            self.reference_socket_instance.id,
+            AbsolutePlacement(self.part_id, NullTransformation()),
+        )
+
+        with self.assertRaises(MissingConnectionEnactmentError):
+            processor.place_brick(
+                self.moving_plug_instance.id,
+                EnactedConnectedPlacement(
+                    enactment_id=AssemblyEnactmentId("join-missing"),
+                    moving_connection_name=BrickConnectionName("plug"),
+                    reference=BrickConnectionReference(
+                        self.reference_socket_instance.id,
+                        BrickConnectionName("socket"),
+                    ),
+                ),
+            )
+
+    def test_place_brick_enacted_connected_rejects_ambiguous_enactment(self) -> None:
+        reference_instance = self._make_instance(
+            "reference-ambiguous",
+            connections=(self.socket_connection,),
+            ports={self.socket_port_id: self.socket_port_with_provider_enactment},
+            primitives={self.primitive_id: self.primitive},
+        )
+        moving_instance = self._make_instance(
+            "moving-ambiguous",
+            connections=(self.plug_connection,),
+            ports={self.plug_port_id: self.plug_port_with_enactment},
+            primitives={self.primitive_id: self.primitive},
+        )
+        processor = self._processor_with_registered_instances(
+            reference_instance,
+            moving_instance,
+        )
+        processor.place_brick(
+            reference_instance.id,
+            AbsolutePlacement(self.part_id, NullTransformation()),
+        )
+
+        with self.assertRaises(AmbiguousConnectionEnactmentError):
+            processor.place_brick(
+                moving_instance.id,
+                EnactedConnectedPlacement(
+                    enactment_id=AssemblyEnactmentId("join-ambiguous"),
+                    moving_connection_name=BrickConnectionName("plug"),
+                    reference=BrickConnectionReference(
+                        reference_instance.id,
+                        BrickConnectionName("socket"),
+                    ),
+                ),
+            )
+
+    def test_place_brick_enacted_connected_reserves_connections(self) -> None:
+        moving_instance = self._make_instance(
+            "moving-reserved",
+            connections=(self.plug_connection,),
+            ports={self.plug_port_id: self.plug_port_with_enactment},
+            primitives={self.primitive_id: self.primitive},
+        )
+        other_moving_instance = self._make_instance(
+            "other-moving-reserved",
+            connections=(self.plug_connection,),
+            ports={self.plug_port_id: self.plug_port},
+            primitives={self.primitive_id: self.primitive},
+        )
+        processor = self._processor_with_registered_instances(
+            self.reference_socket_instance,
+            moving_instance,
+            other_moving_instance,
+        )
+        reference = BrickConnectionReference(
+            self.reference_socket_instance.id,
+            BrickConnectionName("socket"),
+        )
+        processor.place_brick(
+            self.reference_socket_instance.id,
+            AbsolutePlacement(self.part_id, NullTransformation()),
+        )
+        processor.place_brick(
+            moving_instance.id,
+            EnactedConnectedPlacement(
+                enactment_id=AssemblyEnactmentId("join-reserved"),
+                moving_connection_name=BrickConnectionName("plug"),
+                reference=reference,
+            ),
+        )
+
+        with self.assertRaises(OccupiedConnectionError):
+            processor.place_brick(
+                other_moving_instance.id,
+                ConnectedPlacement(
+                    moving_connection_name=BrickConnectionName("plug"),
+                    reference=reference,
+                ),
+            )
+
+    def test_place_brick_enacted_connected_rejects_duplicate_enactment_id(
+        self,
+    ) -> None:
+        moving_instance = self._make_instance(
+            "moving-duplicate-enactment",
+            connections=(self.plug_connection,),
+            ports={self.plug_port_id: self.plug_port_with_enactment},
+            primitives={self.primitive_id: self.primitive},
+        )
+        other_moving_instance = self._make_instance(
+            "other-moving-duplicate-enactment",
+            connections=(self.plug_connection,),
+            ports={self.plug_port_id: self.plug_port_with_enactment},
+            primitives={self.primitive_id: self.primitive},
+        )
+        processor = self._processor_with_registered_instances(
+            self.reference_socket_instance,
+            moving_instance,
+            other_moving_instance,
+        )
+        processor.place_brick(
+            self.reference_socket_instance.id,
+            AbsolutePlacement(self.part_id, NullTransformation()),
+        )
+        enactment_id = AssemblyEnactmentId("join-duplicate")
+        processor.place_brick(
+            moving_instance.id,
+            EnactedConnectedPlacement(
+                enactment_id=enactment_id,
+                moving_connection_name=BrickConnectionName("plug"),
+                reference=BrickConnectionReference(
+                    self.reference_socket_instance.id,
+                    BrickConnectionName("socket"),
+                ),
+            ),
+        )
+
+        with self.assertRaises(DuplicateEnactmentError):
+            processor.place_brick(
+                other_moving_instance.id,
+                EnactedConnectedPlacement(
+                    enactment_id=enactment_id,
+                    moving_connection_name=BrickConnectionName("plug"),
+                    reference=BrickConnectionReference(
+                        self.reference_socket_instance.id,
+                        BrickConnectionName("socket"),
+                    ),
+                ),
+            )
+
+    def test_continue_enactment_rejects_unknown_enactment(self) -> None:
+        processor = AssemblyGeometryProcessor()
+
+        with self.assertRaises(UnknownEnactmentError):
+            processor.continue_enactment(AssemblyEnactmentId("missing"))
+
     def test_state_get_objects_returns_placed_bricks(self) -> None:
         processor = self._processor_with_registered_instances(
             self.first_instance,
@@ -584,6 +938,13 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         return DirectionVector(
             Number(decimal.Decimal("1")),
             self.zero_number,
+            self.zero_number,
+        )
+
+    def _y_axis_vector(self) -> DirectionVector:
+        return DirectionVector(
+            self.zero_number,
+            Number(decimal.Decimal("1")),
             self.zero_number,
         )
 
