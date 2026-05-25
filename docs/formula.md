@@ -1,7 +1,13 @@
 # Formula
 
 Variable definitions, transformations and other geometric entities
-support expressions in the form of formals.
+support expressions in the form of formulas.
+
+See also:
+
+- [Project configuration](project-configuration.md)
+- [Rendering concepts](rendering.md)
+- [Command-line interface](cli.md)
 
 ## Syntax
 

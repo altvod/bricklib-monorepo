@@ -1,0 +1,56 @@
+# bricklib Documentation
+
+`bricklib` is a library for rendering reusable 3D brick models and brick
+assemblies. It is meant for workflows where parts are connected step by step and
+the result needs to become clear, repeatable assembly-instruction images.
+
+The core idea is rendering bricks and assemblies for instruction workflows:
+
+- Bricks are defined as reusable 3D models with materials and named connection
+  ports.
+- Assemblies are built by placing bricks directly or by connecting compatible
+  ports.
+- Connection enactments can show how a brick moves from an initial position into
+  its connected state.
+- Render presets, cameras, lights, framing, and output sizing make it possible
+  to generate consistent images for manuals and other documentation.
+
+## Goals
+
+`bricklib` is aimed at instruction-generation workflows where correctness of
+geometry matters as much as the rendered image:
+
+- Load user-defined 3D brick models and material settings.
+- Describe compatible connection ports with rotation symmetries.
+- Place bricks absolutely, relatively, or by connecting ports.
+- Show explicit connection enactments, such as a connector moving into a socket.
+- Render single bricks, connected pairs, enactment steps, and larger assemblies.
+
+## Current Tools
+
+- Project loader based on YAML files and marshmallow schemas.
+- Formula parser and evaluator for dimensions, vectors, axes, transformations,
+  cameras, and lights.
+- Assembly geometry processor for connected placement and enactments.
+- Rendering interface plus a `trimesh` + `pyrender` backend.
+- `brickcli` command-line tool for validation and rendering.
+
+## Contents
+
+- [Project configuration](project-configuration.md): project directory layout,
+  registry files, `cli.yaml`, and common YAML patterns.
+- [Formula syntax](formula.md): numbers, units, variables, operators, and
+  supported functions.
+- [Rendering concepts](rendering.md): scene presets, cameras, lights, render
+  output, framing, edge styles, and materials.
+- [Command-line interface](cli.md): `brickcli` commands, arguments, and examples.
+
+## Suggested Reading Order
+
+1. Read [Project configuration](project-configuration.md) to understand how
+   brick definitions are organized.
+2. Use [Formula syntax](formula.md) when writing dimensions and transformations.
+3. Read [Rendering concepts](rendering.md) before configuring cameras, lights,
+   scene presets, or CLI render presets.
+4. Use [Command-line interface](cli.md) when validating a project or rendering
+   images from the shell.

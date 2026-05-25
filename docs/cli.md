@@ -1,0 +1,221 @@
+# Command-Line Interface
+
+`brickcli` is the project-scoped command-line tool for `bricklib`.
+
+The CLI is intentionally thin: it parses arguments, loads the project registry
+and optional `cli.yaml`, then calls the reusable application layer.
+
+## Project Selection
+
+Every command works against one project directory.
+
+Project directory precedence:
+
+1. `--project-dir` or `--project-path`
+2. `BRICKLIB_PROJECT_DIR`
+3. the current working directory
+
+Examples:
+
+```bash
+brickcli --project-dir example validate
+BRICKLIB_PROJECT_DIR=example brickcli validate
+cd example && brickcli validate
+```
+
+## Top-Level Commands
+
+```text
+brickcli [--project-dir PROJECT_DIR] {validate,render} ...
+```
+
+### `validate`
+
+Loads the project and resolves the registered data that can be checked without
+rendering an image.
+
+```bash
+brickcli --project-dir example validate
+```
+
+Successful output looks like:
+
+```text
+Project is valid: 3 materialized bricks, 3 brick geometries, 2 connection ports, 1 scene presets.
+```
+
+## Render Commands
+
+```text
+brickcli render {brick,connection,enactment,all} ...
+```
+
+All render commands use the same renderer option model:
+
+- Defaults come from built-in CLI defaults.
+- `cli.yaml` can define named `render-presets`.
+- CLI arguments override `cli.yaml`.
+
+See [Project CLI configuration](project-configuration.md#project-cli-configuration)
+for the `cli.yaml` format.
+
+### Common Render Arguments
+
+These arguments are available on all render subcommands:
+
+- `--render-preset NAME`: use a named project-level CLI render preset.
+- `--scene-preset ID`: choose a registry scene preset.
+- `--camera ID`: override the camera preset used by the scene preset.
+- `--lighting ID`: override the lighting preset used by the scene preset.
+- `--background COLOR`: set scene background color. Use `#RRGGBB` or
+  comma-separated `R,G,B` / `R,G,B,A` values between `0` and `1`.
+- `--margin-ratio VALUE`: frame visible objects with a proportional margin.
+- `--width-px N` and `--height-px N`: render to pixel dimensions.
+- `--padding-px N`: add equal pixel padding on all sides.
+- `--width-mm N`, `--height-mm N`, and `--dpi N`: render for physical output.
+- `--padding-mm N`: add equal physical padding on all sides. Requires physical
+  output options.
+
+Pixel and physical output sizing are mutually exclusive.
+
+If no output size is configured, the CLI uses a default pixel output. If no
+framing is configured, it fits the camera to visible objects.
+
+### `render brick`
+
+Renders one materialized brick in its initial orientation.
+
+```text
+brickcli render brick MATERIALIZED_BRICK_ID [options]
+```
+
+Single-image options:
+
+- `--output-file PATH`: output file path. Defaults to `out.png`.
+- `--open`: open the rendered image in the system default viewer.
+
+Examples:
+
+```bash
+brickcli --project-dir example render brick brick-01-default
+brickcli --project-dir example render brick brick-03-two-color --output-file sliced.png
+brickcli --project-dir example render brick brick-02-default --width-px 800 --height-px 600 --open
+```
+
+### `render connection`
+
+Renders two materialized bricks in the final connected state.
+
+```text
+brickcli render connection --base BRICK.PORT --moving BRICK.PORT [options]
+```
+
+Connection references use:
+
+```text
+<materialized-brick-id>.<connection-name>
+```
+
+Connection-specific options:
+
+- `--base BRICK.PORT`: already-placed reference brick and port.
+- `--moving BRICK.PORT`: brick and port to connect to the base.
+- `--rotation-index N`: discrete rotation choice for a discrete symmetry.
+- `--rotation-angle-deg N`: continuous rotation choice in degrees.
+
+Single-image options:
+
+- `--output-file PATH`: output file path. Defaults to `out.png`.
+- `--open`: open the rendered image in the system default viewer.
+
+Examples:
+
+```bash
+brickcli --project-dir example render connection \
+  --base brick-03-two-color.top \
+  --moving brick-02-default.bottom
+
+brickcli --project-dir example render connection \
+  --base brick-01-default.right \
+  --moving brick-02-default.top \
+  --rotation-index 2 \
+  --output-file connected.png
+```
+
+### `render enactment`
+
+Renders one step of an explicit connection enactment.
+
+```text
+brickcli render enactment --base BRICK.PORT --moving BRICK.PORT --step N [options]
+```
+
+Step `0` is the initial shown state. Each later step advances one configured
+enactment transformation toward the final connected state.
+
+Connection enactments are defined on connection ports in project configuration.
+They are written in the port's local coordinate system and interpreted as play
+steps from the initial shown placement to the connected placement.
+
+Connection-specific options:
+
+- `--base BRICK.PORT`: already-placed reference brick and port.
+- `--moving BRICK.PORT`: brick and port to connect to the base.
+- `--step N`: non-negative enactment step index to render.
+- `--rotation-index N`: discrete rotation choice for a discrete symmetry.
+- `--rotation-angle-deg N`: continuous rotation choice in degrees.
+
+Single-image options:
+
+- `--output-file PATH`: output file path. Defaults to `out.png`.
+- `--open`: open the rendered image in the system default viewer.
+
+Examples:
+
+```bash
+brickcli --project-dir example render enactment \
+  --base brick-03-two-color.top \
+  --moving brick-02-default.bottom \
+  --step 0
+
+brickcli --project-dir example render enactment \
+  --base brick-01-default.right \
+  --moving brick-02-default.top \
+  --step 0 \
+  --output-file enactment-start.png \
+  --open
+```
+
+### `render all`
+
+Renders every materialized brick in the project.
+
+```text
+brickcli render all --output-dir DIR [options]
+```
+
+Each output file is named from the materialized brick ID:
+
+```text
+<output-dir>/<materialized-brick-id>.png
+```
+
+Examples:
+
+```bash
+brickcli --project-dir example render all --output-dir renders
+brickcli --project-dir example render all --output-dir renders --render-preset manual-step
+```
+
+`render all` does not currently support `--open`; it writes a batch of files.
+
+## Viewer Support
+
+The `--open` flag uses the operating system's default viewer:
+
+- macOS: `open`
+- Windows: `os.startfile`
+- Linux: `xdg-open`, with `gio open` as a fallback
+
+If no opener is available, the render still produces the image, then the CLI
+reports the open failure.

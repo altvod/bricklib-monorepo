@@ -1,0 +1,405 @@
+# Project Configuration
+
+A `bricklib` project is a directory of YAML files. Most registry items live in
+their own file inside a type-specific subdirectory. Variables are the exception:
+all variable definitions live together in `variables.yaml`.
+
+The example project in [`../example`](../example) is the best executable
+reference for the current format.
+
+## Directory Layout
+
+```text
+project/
+  variables.yaml
+  cli.yaml
+  bricks/
+    block.3mf
+    connector.3mf
+  connection-primitives/
+    keyed-star-8.yaml
+  connection-ports/
+    block-socket.yaml
+    connector-half.yaml
+  brick-geometries/
+    brick-01-block.yaml
+  materials/
+    example-material.yaml
+  materialized-bricks/
+    brick-01-block.yaml
+  camera-presets/
+    default-trimetric.yaml
+  lighting-presets/
+    default-studio.yaml
+  scene-presets/
+    default-trimetric.yaml
+```
+
+Required registry sections:
+
+| Path | Contents |
+| --- | --- |
+| `variables.yaml` | Shared formula variables. |
+| `connection-primitives/` | Atomic connection capabilities and rotation symmetry. |
+| `connection-ports/` | Provided and accepted primitives, plus optional enactments. |
+| `brick-geometries/` | Model file references, model offsets, and named connections. |
+| `materials/` | Visual material definitions. |
+| `materialized-bricks/` | Brick geometries with materials applied. |
+| `camera-presets/` | Reusable camera definitions. |
+| `lighting-presets/` | Reusable lighting definitions. |
+| `scene-presets/` | Reusable visual scene styles. |
+
+Optional project-level tool configuration:
+
+| Path | Contents |
+| --- | --- |
+| `cli.yaml` | CLI defaults and named CLI render presets. |
+
+IDs are serialized as flat strings:
+
+```yaml
+id: brick-01
+```
+
+not as nested objects.
+
+## Variables
+
+`variables.yaml` contains a top-level `variables` list.
+
+```yaml
+variables:
+  - id: block-size
+    name:
+      name: block_size
+    value: 20 mm
+```
+
+Formulas reference variables with bracket syntax:
+
+```yaml
+dz: "[block_size] / 2"
+```
+
+See [Formula syntax](formula.md) for operators, units, and supported functions.
+
+## Transformations
+
+Transformations are used for brick model offsets, connection offsets, and
+connection enactment steps.
+
+Null transformation:
+
+```yaml
+type: null
+```
+
+Translation:
+
+```yaml
+type: translation
+vector:
+  dx: "0 mm"
+  dy: "0 mm"
+  dz: "[block_size] / 2"
+```
+
+Rotation:
+
+```yaml
+type: rotation
+axis:
+  origin:
+    x: "0"
+    y: "0"
+    z: "0"
+  vector:
+    dx: "1"
+    dy: "0"
+    dz: "0"
+angle: 180 deg
+```
+
+Complex transformation:
+
+```yaml
+type: complex
+steps:
+  - type: rotation
+    axis:
+      origin: {x: "0", y: "0", z: "0"}
+      vector: {dx: "1", dy: "0", dz: "0"}
+    angle: 180 deg
+  - type: translation
+    vector: {dx: "0 mm", dy: "0 mm", dz: "-[block_size] / 2"}
+```
+
+## Connection Primitives
+
+A connection primitive defines an atomic compatibility capability. Rotation
+symmetry controls the valid rotation choices when two compatible ports connect.
+
+Discrete rotation symmetry:
+
+```yaml
+id: keyed-star-8
+rotation_symmetry:
+  type: discrete
+  rotation_count: 8
+```
+
+Continuous rotation symmetry:
+
+```yaml
+id: free-pin
+rotation_symmetry:
+  type: continuous
+```
+
+## Connection Ports
+
+A connection port describes what a brick connection can provide or accept.
+
+```yaml
+id: connector-half
+provided_primitives:
+  - primitive_id: keyed-star-8
+    axis:
+      origin: {x: "0", y: "0", z: "0"}
+      vector: {dx: "0", dy: "0", dz: "1"}
+    rotation_offset: 0 deg
+accepted_primitives: []
+```
+
+An accepting socket uses the same primitive under `accepted_primitives`:
+
+```yaml
+id: block-socket
+provided_primitives: []
+accepted_primitives:
+  - primitive_id: keyed-star-8
+    axis:
+      origin: {x: "0", y: "0", z: "0"}
+      vector: {dx: "0", dy: "0", dz: "1"}
+    rotation_offset: 0 deg
+```
+
+### Connection Enactments
+
+Ports may define enactment steps for showing how a connection is made.
+
+```yaml
+enactments:
+  - counterpart_port_id: block-socket
+    subject_role: provider
+    steps:
+      - type: translation
+        vector:
+          dx: "0 mm"
+          dy: "0 mm"
+          dz: "[block_size]"
+```
+
+Important details:
+
+- Steps are written in the defining port's local coordinate system.
+- Steps describe motion from the initial shown placement to the connected
+  placement.
+- If the enactment is defined for the opposite participant role, the assembly
+  processor inverts the steps.
+- `subject_role` is `provider` or `acceptor`.
+
+## Brick Geometries
+
+A brick geometry points to a model file and names the connection locations on
+that model.
+
+```yaml
+id: brick-02
+filename: bricks/connector.3mf
+offset:
+  type: null
+connections:
+  - name:
+      name: top
+    offset:
+      type: null
+    connection_port_id: connector-half
+  - name:
+      name: bottom
+    offset:
+      type: complex
+      steps:
+        - type: rotation
+          axis:
+            origin: {x: "0", y: "0", z: "0"}
+            vector: {dx: "1", dy: "0", dz: "0"}
+          angle: 180 deg
+    connection_port_id: connector-half
+```
+
+`filename` is relative to the project root.
+
+The connection `offset` transforms from the brick's local coordinates to the
+connection port's local coordinates.
+
+## Materials
+
+Materials describe renderable appearance.
+
+```yaml
+id: example-material
+type:
+  value: pla
+vendor_info:
+  vendor_name: null
+  vendor_material_id: null
+  vendor_material_name: null
+representation:
+  color:
+    hex: "#3094ff"
+  opacity: 1
+```
+
+`opacity` is optional and defaults to `1.0`.
+
+## Materialized Bricks
+
+A materialized brick applies one or more materials to a brick geometry.
+
+Single material:
+
+```yaml
+id: brick-01-default
+geometry_id: brick-01
+materialization:
+  type: single
+  material_id: example-material
+```
+
+Multi-material:
+
+```yaml
+id: brick-03-two-color
+geometry_id: brick-03
+materialization:
+  type: multi
+  materialized_parts:
+    - part_id: "2"
+      material_id: example-material
+    - part_id: "3"
+      material_id: example-accent-material
+```
+
+For multi-material bricks, `part_id` must match a named part in the loaded model.
+
+## Camera Presets
+
+Directional camera:
+
+```yaml
+id: default-trimetric
+camera:
+  type: directional
+  direction:
+    dx: "-1"
+    dy: "0.65"
+    dz: "-0.45"
+  up:
+    dx: "0"
+    dy: "0"
+    dz: "1"
+```
+
+Positional camera:
+
+```yaml
+id: close-camera
+camera:
+  type: positional
+  position: {x: "40 mm", y: "-60 mm", z: "35 mm"}
+  target: {x: "0 mm", y: "0 mm", z: "0 mm"}
+  up: {dx: "0", dy: "0", dz: "1"}
+  field_of_view: 35 deg
+```
+
+## Lighting Presets
+
+```yaml
+id: default-studio
+lights:
+  - type: ambient
+    color: {red: 1, green: 1, blue: 1}
+    intensity: 0.25
+  - type: directional
+    color: {red: 1, green: 1, blue: 1}
+    intensity: 2
+    direction: {dx: "-1", dy: "0.5", dz: "-1"}
+```
+
+Supported light types:
+
+- `ambient`
+- `directional`
+- `point`
+
+## Scene Presets
+
+A scene preset is a reusable visual style. It references camera and lighting
+presets and can define edge styling.
+
+```yaml
+id: default-trimetric
+camera_preset_id: default-trimetric
+lighting_preset_id: default-studio
+edge_style:
+  shading:
+    type: relative
+    lightness_delta: -0.45
+  crease_angle_degrees: 35
+  surface_offset_mm: 0
+  width_mm: 0.15
+```
+
+Scene presets do not contain output size, padding, or camera framing target.
+Those are request-specific and belong in CLI render presets or explicit render
+requests.
+
+## Project CLI Configuration
+
+`cli.yaml` is optional. It can define defaults for CLI commands without changing
+the reusable project registry.
+
+```yaml
+version: 1
+defaults:
+  render-preset: manual-step
+render-presets:
+  manual-step:
+    scene-preset: default-trimetric
+    output:
+      type: pixel
+      size:
+        width_px: 200
+        height_px: 200
+    framing:
+      type: fit
+      target:
+        type: visible-objects
+      margin_ratio: 0.16
+    background:
+      red: 1
+      green: 1
+      blue: 1
+```
+
+CLI render presets may contain:
+
+- `scene-preset`
+- `camera`
+- `lighting`
+- `output`
+- `framing`
+- `background`
+
+Command-line arguments override values from `cli.yaml`.
