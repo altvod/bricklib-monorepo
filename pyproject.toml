@@ -56,6 +56,9 @@ all = [
 Homepage = "https://github.com/altvod/bricklib"
 Repository = "https://github.com/altvod/bricklib"
 
+[project.scripts]
+brickcli = "bricklib.cli.main:main"
+
 [tool.setuptools]
 package-dir = { "" = "src" }
 

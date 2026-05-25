@@ -1,0 +1,159 @@
+from __future__ import annotations
+
+import abc
+import dataclasses
+from pathlib import Path
+from typing import TYPE_CHECKING
+
+from bricklib.application.rendering import MaterializedBrickConnectionReference
+from bricklib.assembly.connection_rotation import ConnectionRotation
+from bricklib.ids.registry import (
+    CameraPresetId,
+    LightingPresetId,
+    MaterializedBrickId,
+    ScenePresetId,
+)
+from bricklib.rendering.framing import CameraFraming
+from bricklib.rendering.material import Color
+from bricklib.rendering.output import RenderOutput
+
+if TYPE_CHECKING:
+    from bricklib.cli.tool import BricklibCli
+
+
+@dataclasses.dataclass(frozen=True)
+class CliRenderOverrides:
+    """
+    Render options explicitly supplied on the command line.
+    """
+
+    render_preset_name: str | None = None
+    scene_preset_id: ScenePresetId | None = None
+    camera_preset_id: CameraPresetId | None = None
+    lighting_preset_id: LightingPresetId | None = None
+    output: RenderOutput | None = None
+    framing: CameraFraming | None = None
+    background: Color | None = None
+
+
+class CliCommand(abc.ABC):
+    """
+    Base class for parsed CLI command DTOs.
+    """
+
+    @abc.abstractmethod
+    def invoke(self, tool: BricklibCli) -> int:
+        """
+        Invoke this command against the configured CLI tool.
+        """
+
+
+@dataclasses.dataclass(frozen=True)
+class ValidateCommand(CliCommand):
+    """
+    Parsed CLI command for validating the project.
+    """
+
+    def invoke(self, tool: BricklibCli) -> int:
+        """
+        Validate the project with the configured CLI tool.
+        """
+        return tool.validate()
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderBrickCommand(CliCommand):
+    """
+    Parsed CLI command for rendering one materialized brick.
+    """
+
+    materialized_brick_id: MaterializedBrickId
+    output_file: Path
+    render_overrides: CliRenderOverrides
+    open_after_render: bool = False
+
+    def invoke(self, tool: BricklibCli) -> int:
+        """
+        Render one materialized brick with the configured CLI tool.
+        """
+        return tool.render_brick(
+            materialized_brick_id=self.materialized_brick_id,
+            output_file=self.output_file,
+            render_overrides=self.render_overrides,
+            open_after_render=self.open_after_render,
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderConnectionCommand(CliCommand):
+    """
+    Parsed CLI command for rendering two connected materialized bricks.
+    """
+
+    base: MaterializedBrickConnectionReference
+    moving: MaterializedBrickConnectionReference
+    output_file: Path
+    render_overrides: CliRenderOverrides
+    rotation: ConnectionRotation | None = None
+    open_after_render: bool = False
+
+    def invoke(self, tool: BricklibCli) -> int:
+        """
+        Render a connected pair with the configured CLI tool.
+        """
+        return tool.render_connection(
+            base=self.base,
+            moving=self.moving,
+            output_file=self.output_file,
+            render_overrides=self.render_overrides,
+            rotation=self.rotation,
+            open_after_render=self.open_after_render,
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderEnactmentCommand(CliCommand):
+    """
+    Parsed CLI command for rendering a connection enactment step.
+    """
+
+    base: MaterializedBrickConnectionReference
+    moving: MaterializedBrickConnectionReference
+    step_index: int
+    output_file: Path
+    render_overrides: CliRenderOverrides
+    rotation: ConnectionRotation | None = None
+    open_after_render: bool = False
+
+    def invoke(self, tool: BricklibCli) -> int:
+        """
+        Render one connection enactment step with the configured CLI tool.
+        """
+        return tool.render_enactment(
+            base=self.base,
+            moving=self.moving,
+            step_index=self.step_index,
+            output_file=self.output_file,
+            render_overrides=self.render_overrides,
+            rotation=self.rotation,
+            open_after_render=self.open_after_render,
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderAllCommand(CliCommand):
+    """
+    Parsed CLI command for rendering all materialized bricks.
+    """
+
+    output_dir: Path
+    render_overrides: CliRenderOverrides
+
+    def invoke(self, tool: BricklibCli) -> int:
+        """
+        Render all materialized bricks with the configured CLI tool.
+        """
+        return tool.render_all(
+            output_dir=self.output_dir,
+            render_overrides=self.render_overrides,
+        )

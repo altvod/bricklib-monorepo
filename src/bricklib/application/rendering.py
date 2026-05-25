@@ -1,0 +1,110 @@
+from __future__ import annotations
+
+import dataclasses
+from pathlib import Path
+
+from bricklib.assembly.connection_rotation import ConnectionRotation
+from bricklib.ids.registry import (
+    BrickConnectionName,
+    CameraPresetId,
+    LightingPresetId,
+    MaterializedBrickId,
+    ScenePresetId,
+)
+from bricklib.rendering.framing import CameraFraming
+from bricklib.rendering.material import Color
+from bricklib.rendering.output import (
+    ImageSize,
+    OutputResolution,
+    PhysicalSize,
+    RenderOutput,
+)
+
+
+@dataclasses.dataclass(frozen=True)
+class ApplicationRenderOptions:
+    """
+    Fully resolved reusable render options for one application render operation.
+    """
+
+    scene_preset_id: ScenePresetId
+    output: RenderOutput
+    background: Color
+    framing: CameraFraming | None = None
+    camera_preset_id: CameraPresetId | None = None
+    lighting_preset_id: LightingPresetId | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class MaterializedBrickConnectionReference:
+    """
+    References a connection on a materialized brick definition.
+    """
+
+    materialized_brick_id: MaterializedBrickId
+    connection_name: BrickConnectionName
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderBrickSpec:
+    """
+    Application request for rendering one materialized brick.
+    """
+
+    materialized_brick_id: MaterializedBrickId
+    output_file: Path
+    options: ApplicationRenderOptions
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderConnectionSpec:
+    """
+    Application request for rendering two connected materialized bricks.
+    """
+
+    base: MaterializedBrickConnectionReference
+    moving: MaterializedBrickConnectionReference
+    output_file: Path
+    options: ApplicationRenderOptions
+    rotation: ConnectionRotation | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderEnactmentSpec:
+    """
+    Application request for rendering one step of an explicit connection enactment.
+    """
+
+    base: MaterializedBrickConnectionReference
+    moving: MaterializedBrickConnectionReference
+    step_index: int
+    output_file: Path
+    options: ApplicationRenderOptions
+    rotation: ConnectionRotation | None = None
+
+    def __post_init__(self) -> None:
+        if self.step_index < 0:
+            raise ValueError("Enactment step index cannot be negative")
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderAllSpec:
+    """
+    Application request for rendering all materialized bricks in a project.
+    """
+
+    output_dir: Path
+    options: ApplicationRenderOptions
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderFileResult:
+    """
+    Metadata for one image file produced by the application renderer.
+    """
+
+    output_file: Path
+    mime_type: str
+    pixel_size: ImageSize
+    physical_size: PhysicalSize | None = None
+    resolution: OutputResolution | None = None

@@ -398,9 +398,9 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             processor.state.brick_instance_transforms[self.moving_plug_instance.id],
             ComplexTransformation(
                 [
-                    reference_transform,
-                    self._rotation(self._degrees("90")),
                     self._rotation(self._degrees("180"), self._x_axis_vector()),
+                    self._rotation(self._degrees("90")),
+                    reference_transform,
                 ]
             ),
         )
@@ -456,9 +456,9 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             processor.state.brick_instance_transforms[moving_instance.id],
             ComplexTransformation(
                 [
-                    reference_connection.offset,
-                    self._rotation(self._degrees("180"), self._x_axis_vector()),
                     self._rotation(self._degrees("-180"), self._x_axis_vector()),
+                    self._rotation(self._degrees("180"), self._x_axis_vector()),
+                    reference_connection.offset,
                 ]
             ),
         )
@@ -549,14 +549,14 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
 
         final_transform = self._rotation(self._degrees("180"), self._x_axis_vector())
-        retreat_step = self._translation(
+        initial_offset = self._translation(
             self.zero_distance,
             self.zero_distance,
-            self._mm("-10"),
+            self._mm("10"),
         )
         self.assertEqual(
             processor.state.brick_instance_transforms[moving_instance.id],
-            ComplexTransformation([final_transform, retreat_step]),
+            ComplexTransformation([final_transform, initial_offset]),
         )
         self.assertEqual(processor.state.connections, [])
         self.assertIn(enactment_id, processor.state.active_connection_enactments)
@@ -568,7 +568,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             self._translation(
                 self.zero_distance,
                 self.zero_distance,
-                self._mm("10"),
+                self._mm("-10"),
             ),
         )
         self.assertTrue(progress.completed)
@@ -616,10 +616,10 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             processor.state.brick_instance_transforms[self.moving_plug_instance.id],
             ComplexTransformation(
                 [
-                    reference_connection.offset,
                     self._rotation(self._degrees("180"), self._x_axis_vector()),
+                    reference_connection.offset,
                     self._translation(
-                        self._mm("10"),
+                        self._mm("-10.0"),
                         self.zero_distance,
                         self.zero_distance,
                     ),
@@ -663,7 +663,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
                     self._translation(
                         self.zero_distance,
                         self.zero_distance,
-                        self._mm("-10"),
+                        self._mm("10"),
                     ),
                 ]
             ),

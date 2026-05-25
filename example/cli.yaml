@@ -1,0 +1,20 @@
+version: 1
+defaults:
+  render-preset: manual-step
+render-presets:
+  manual-step:
+    scene-preset: default-trimetric
+    output:
+      type: pixel
+      size:
+        width_px: 200
+        height_px: 200
+    framing:
+      type: fit
+      target:
+        type: visible-objects
+      margin_ratio: 0.16
+    background:
+      red: 1
+      green: 1
+      blue: 1

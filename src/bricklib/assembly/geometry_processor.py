@@ -153,14 +153,11 @@ class AssemblyGeometryProcessor:
                 f"Connection enactment {enactment_id.value!r} has no remaining steps"
             )
 
-        played_retreat_step = active_enactment.remaining_steps[-1]
-        remaining_steps = active_enactment.remaining_steps[:-1]
+        played_step = active_enactment.remaining_steps[0]
+        remaining_steps = active_enactment.remaining_steps[1:]
         self.state.brick_instance_transforms[
             active_enactment.moving.brick_instance_id
-        ] = _compose_transformations(
-            active_enactment.final_transform,
-            *remaining_steps,
-        )
+        ] = _enactment_transform(active_enactment.final_transform, remaining_steps)
 
         completed = not remaining_steps
         if completed:
@@ -174,7 +171,7 @@ class AssemblyGeometryProcessor:
 
         return ConnectionEnactmentProgress(
             id=enactment_id,
-            played_step=played_retreat_step.invert(),
+            played_step=played_step,
             completed=completed,
         )
 
@@ -250,7 +247,7 @@ class AssemblyGeometryProcessor:
         self._place(
             brick_instance_id,
             resolved.reference_assembly_part_id,
-            _compose_transformations(resolved.final_transform, *scene_steps),
+            _enactment_transform(resolved.final_transform, scene_steps),
         )
         self.state.active_connection_enactments[placement.enactment_id] = (
             ActiveConnectionEnactment(
@@ -418,6 +415,16 @@ def _compose_transformations(
     *others: Transformation,
 ) -> Transformation:
     return _TRANSFORMATION_PREPROCESSOR.compose(first, *others)
+
+
+def _enactment_transform(
+    final_transform: Transformation,
+    remaining_play_steps: tuple[BasicTransformation, ...],
+) -> Transformation:
+    return _compose_transformations(
+        final_transform,
+        *(step.invert() for step in reversed(remaining_play_steps)),
+    )
 
 
 def _resolve_connection_enactment(
@@ -670,13 +677,13 @@ def _solve_connected_transform(
     rotation_symmetry: AssemblyRotationSymmetry,
 ) -> Transformation:
     return _TRANSFORMATION_PREPROCESSOR.compose(
-        reference_transform,
-        reference_connection.offset,
-        _primitive_placement_transform(reference_primitive_placement),
-        _connection_rotation_transform(rotation, rotation_symmetry),
-        _connection_side_flip_transform(),
-        _primitive_placement_transform(moving_primitive_placement).invert(),
         moving_connection.offset.invert(),
+        _primitive_placement_transform(moving_primitive_placement).invert(),
+        _connection_side_flip_transform(),
+        _connection_rotation_transform(rotation, rotation_symmetry),
+        _primitive_placement_transform(reference_primitive_placement),
+        reference_connection.offset,
+        reference_transform,
     )
 
 

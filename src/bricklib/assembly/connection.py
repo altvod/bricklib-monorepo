@@ -70,7 +70,7 @@ class AssemblyConnectionPrimitivePlacement:
 @dataclasses.dataclass(frozen=True)
 class AssemblyConnectionEnactment:
     """
-    Assembly-local evaluated motion for demonstrating a port-to-port connection.
+    Assembly-local evaluated motion from the initial shown placement to connection.
     """
 
     counterpart_port_id: ConnectionPortId

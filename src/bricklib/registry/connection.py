@@ -59,7 +59,7 @@ class ConnectionPrimitive:
 @dataclasses.dataclass(frozen=True)
 class ConnectionPortEnactment:
     """
-    Defines a port-local motion for demonstrating a connection to another port.
+    Defines port-local motion from the initial shown placement to connection.
     """
 
     counterpart_port_id: ConnectionPortId
