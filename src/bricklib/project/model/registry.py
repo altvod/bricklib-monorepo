@@ -4,7 +4,7 @@ from bricklib.registry.brick_geometry import BrickGeometry
 from bricklib.registry.connection import ConnectionPort, ConnectionPrimitive
 from bricklib.registry.material import Material
 from bricklib.registry.materialized_brick import MaterializedBrick
-from bricklib.registry.rendering import CameraPreset, LightingPreset, RenderPreset
+from bricklib.registry.rendering import CameraPreset, LightingPreset, ScenePreset
 from bricklib.registry.variable_definition import VariableDefinition
 
 
@@ -22,7 +22,7 @@ class ProjectRegistry:
     camera_presets: tuple[CameraPreset, ...]
     lighting_presets: tuple[LightingPreset, ...]
     variable_definitions: tuple[VariableDefinition, ...]
-    render_presets: tuple[RenderPreset, ...] = dataclasses.field(default_factory=tuple)
+    scene_presets: tuple[ScenePreset, ...] = dataclasses.field(default_factory=tuple)
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -45,4 +45,4 @@ class ProjectRegistry:
             "variable_definitions",
             tuple(self.variable_definitions),
         )
-        object.__setattr__(self, "render_presets", tuple(self.render_presets))
+        object.__setattr__(self, "scene_presets", tuple(self.scene_presets))

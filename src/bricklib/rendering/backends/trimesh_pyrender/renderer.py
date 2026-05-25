@@ -59,8 +59,8 @@ from bricklib.rendering.scene import (
     NoEdgeShading,
     RelativeEdgeShading,
     RenderObject,
-    RenderPreset,
     RenderRequest,
+    ScenePreset,
 )
 
 _EDGE_LINE_MODE = 1
@@ -288,7 +288,7 @@ class TrimeshPyrenderRenderer(Renderer):
             if not render_object.style.visible:
                 continue
 
-            edge_style = _effective_edge_style(render_object, request.preset)
+            edge_style = _effective_edge_style(render_object, request.scene_preset)
             shared_edge_keys = (
                 _shared_mesh_edge_keys(loaded_object.meshes)
                 if edge_style is not None and not _is_no_edge_shading(edge_style)
@@ -326,7 +326,7 @@ class TrimeshPyrenderRenderer(Renderer):
         resolved_output: ResolvedRenderOutput,
         dependencies: TrimeshPyrenderDependencies,
     ) -> None:
-        camera = request.preset.camera
+        camera = request.scene_preset.camera
         if isinstance(camera, PositionalCamera):
             pyrender_camera, pose = _create_positional_camera(camera, dependencies)
         elif isinstance(camera, DirectionalCamera):
@@ -350,7 +350,7 @@ class TrimeshPyrenderRenderer(Renderer):
         request: RenderRequest,
         dependencies: TrimeshPyrenderDependencies,
     ) -> None:
-        for light in request.preset.lights:
+        for light in request.scene_preset.lights:
             if isinstance(light, AmbientLight):
                 continue
 
@@ -538,12 +538,12 @@ def _validate_content_area(resolved_output: ResolvedRenderOutput) -> None:
 
 def _effective_edge_style(
     render_object: RenderObject,
-    render_preset: RenderPreset,
+    scene_preset: ScenePreset,
 ) -> EdgeStyle | None:
     if render_object.style.edge_style is not None:
         return render_object.style.edge_style
 
-    return render_preset.edge_style
+    return scene_preset.edge_style
 
 
 def _render_with_edge_depth_bias(
@@ -955,7 +955,7 @@ def _mesh_part_id(
 
 def _ambient_light(request: RenderRequest) -> tuple[float, float, float]:
     red = green = blue = 0.0
-    for light in request.preset.lights:
+    for light in request.scene_preset.lights:
         if isinstance(light, AmbientLight):
             red += light.color.red * light.intensity
             green += light.color.green * light.intensity

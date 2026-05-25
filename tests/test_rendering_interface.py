@@ -34,11 +34,11 @@ from bricklib.rendering import (
     RelativeEdgeShading,
     Renderer,
     RenderObject,
-    RenderPreset,
     RenderRequest,
     RenderResult,
     RenderScene,
     RenderStyle,
+    ScenePreset,
 )
 from bricklib.rendering.errors import InvalidRenderOutputError, UnknownRenderObjectError
 from bricklib.rendering.materialization import SingleRenderMaterial
@@ -200,7 +200,7 @@ class RenderingInterfaceTest(unittest.TestCase):
                 objects=(self._render_object("brick-1"),),
                 background=Color(0.95, 0.95, 0.95),
             ),
-            preset=RenderPreset(
+            scene_preset=ScenePreset(
                 name="test",
                 camera=DirectionalCamera(
                     direction=DirectionVector(

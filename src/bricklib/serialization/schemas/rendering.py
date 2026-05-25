@@ -14,7 +14,7 @@ from bricklib.registry.rendering import (
     LightingPreset,
     PointLightDefinition,
     PositionalCameraDefinition,
-    RenderPreset,
+    ScenePreset,
 )
 from bricklib.rendering.framing import (
     CameraFraming,
@@ -49,7 +49,7 @@ from bricklib.serialization.schemas.geometry import DirectionVectorSchema, Point
 from bricklib.serialization.schemas.ids import (
     CameraPresetIdSchema,
     LightingPresetIdSchema,
-    RenderPresetIdSchema,
+    ScenePresetIdSchema,
 )
 from bricklib.serialization.schemas.quantity import DistanceSchema
 
@@ -634,14 +634,14 @@ class LightingPresetSchema(DataclassSchema):
     lights = fields.List(LightSchema(), required=True)
 
 
-class RenderPresetSchema(DataclassSchema):
+class ScenePresetSchema(DataclassSchema):
     """
-    Marshmallow schema for user-defined render presets.
+    Marshmallow schema for user-defined scene presets.
     """
 
-    dataclass_type = RenderPreset
+    dataclass_type = ScenePreset
 
-    id = RenderPresetIdSchema(required=True)
+    id = ScenePresetIdSchema(required=True)
     camera_preset_id = CameraPresetIdSchema(required=True)
     lighting_preset_id = LightingPresetIdSchema(required=True)
     edge_style = fields.Nested(

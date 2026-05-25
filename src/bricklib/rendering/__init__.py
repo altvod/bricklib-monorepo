@@ -44,10 +44,10 @@ from bricklib.rendering.scene import (
     NoEdgeShading,
     RelativeEdgeShading,
     RenderObject,
-    RenderPreset,
     RenderRequest,
     RenderScene,
     RenderStyle,
+    ScenePreset,
 )
 
 __all__ = [
@@ -81,7 +81,7 @@ __all__ = [
     "RenderMaterialLibrary",
     "RenderObject",
     "RenderOutput",
-    "RenderPreset",
+    "ScenePreset",
     "RenderRequest",
     "RenderResult",
     "RenderScene",

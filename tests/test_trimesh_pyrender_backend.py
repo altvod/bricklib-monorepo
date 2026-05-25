@@ -364,7 +364,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
             )
         )
 
-    def test_object_edge_style_overrides_render_preset_edge_style(self) -> None:
+    def test_object_edge_style_overrides_scene_preset_edge_style(self) -> None:
         preset_style = EdgeStyle(FixedEdgeShading(Color(0.0, 0.0, 0.0)))
         object_style = EdgeStyle(NoEdgeShading())
 

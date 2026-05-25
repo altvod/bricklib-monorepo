@@ -13,13 +13,13 @@ from bricklib.geometry.primitives.quantity import (
 )
 from bricklib.geometry.primitives.vector import DirectionVector
 from bricklib.project.model.registry import ProjectRegistry
-from bricklib.project.rendering_preset_resolver import (
+from bricklib.project.scene_preset_resolver import (
     CircularVariableReferenceError,
     DuplicateVariableDefinitionError,
-    ProjectRenderingPresetResolver,
+    ProjectScenePresetResolver,
     UnknownCameraPresetError,
     UnknownLightingPresetError,
-    UnknownRenderPresetError,
+    UnknownScenePresetError,
     UnknownVariableError,
 )
 from bricklib.registry.geometry.point import RawPoint
@@ -34,10 +34,10 @@ from bricklib.registry.rendering import (
     LightingPresetId,
     PointLightDefinition,
     PositionalCameraDefinition,
-    RenderPresetId,
+    ScenePresetId,
 )
 from bricklib.registry.rendering import (
-    RenderPreset as ProjectRenderPreset,
+    ScenePreset as ProjectScenePreset,
 )
 from bricklib.registry.variable_definition import (
     VariableDefinition,
@@ -46,10 +46,10 @@ from bricklib.registry.variable_definition import (
 from bricklib.rendering.camera import DirectionalCamera, PositionalCamera
 from bricklib.rendering.lighting import AmbientLight, DirectionalLight, PointLight
 from bricklib.rendering.material import Color
-from bricklib.rendering.scene import EdgeStyle, FixedEdgeShading, RenderPreset
+from bricklib.rendering.scene import EdgeStyle, FixedEdgeShading, ScenePreset
 
 
-class ProjectRenderingPresetResolverTest(unittest.TestCase):
+class ProjectScenePresetResolverTest(unittest.TestCase):
     def setUp(self) -> None:
         self.registry = self._registry(
             camera_presets=[
@@ -119,9 +119,9 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
                     ],
                 )
             ],
-            render_presets=[
-                ProjectRenderPreset(
-                    id=RenderPresetId("default"),
+            scene_presets=[
+                ProjectScenePreset(
+                    id=ScenePresetId("default"),
                     camera_preset_id=CameraPresetId("isometric"),
                     lighting_preset_id=LightingPresetId("studio"),
                     edge_style=EdgeStyle(FixedEdgeShading(Color(0.0, 0.0, 0.0))),
@@ -137,7 +137,7 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
         )
 
     def test_resolve_directional_camera_preset(self) -> None:
-        camera = ProjectRenderingPresetResolver(self.registry).resolve_camera_preset(
+        camera = ProjectScenePresetResolver(self.registry).resolve_camera_preset(
             CameraPresetId("isometric")
         )
 
@@ -158,7 +158,7 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
         )
 
     def test_resolve_positional_camera_preset(self) -> None:
-        camera = ProjectRenderingPresetResolver(self.registry).resolve_camera_preset(
+        camera = ProjectScenePresetResolver(self.registry).resolve_camera_preset(
             CameraPresetId("close-up")
         )
 
@@ -185,7 +185,7 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
         )
 
     def test_resolve_lighting_preset(self) -> None:
-        lights = ProjectRenderingPresetResolver(self.registry).resolve_lighting_preset(
+        lights = ProjectScenePresetResolver(self.registry).resolve_lighting_preset(
             LightingPresetId("studio")
         )
 
@@ -215,7 +215,7 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
         )
 
     def test_resolve_bundle(self) -> None:
-        resolved = ProjectRenderingPresetResolver(self.registry).resolve(
+        resolved = ProjectScenePresetResolver(self.registry).resolve(
             CameraPresetId("isometric"),
             LightingPresetId("studio"),
         )
@@ -223,12 +223,12 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
         self.assertIsInstance(resolved.camera, DirectionalCamera)
         self.assertEqual(len(resolved.lights), 3)
 
-    def test_resolve_render_preset(self) -> None:
-        preset = ProjectRenderingPresetResolver(self.registry).resolve_render_preset(
-            RenderPresetId("default")
+    def test_resolve_scene_preset(self) -> None:
+        preset = ProjectScenePresetResolver(self.registry).resolve_scene_preset(
+            ScenePresetId("default")
         )
 
-        self.assertIsInstance(preset, RenderPreset)
+        self.assertIsInstance(preset, ScenePreset)
         self.assertEqual(preset.name, "default")
         self.assertEqual(
             preset.edge_style,
@@ -238,7 +238,7 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
         self.assertEqual(len(preset.lights), 3)
 
     def test_rejects_unknown_presets(self) -> None:
-        resolver = ProjectRenderingPresetResolver(self.registry)
+        resolver = ProjectScenePresetResolver(self.registry)
 
         with self.assertRaises(UnknownCameraPresetError):
             resolver.resolve_camera_preset(CameraPresetId("missing"))
@@ -246,8 +246,8 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
         with self.assertRaises(UnknownLightingPresetError):
             resolver.resolve_lighting_preset(LightingPresetId("missing"))
 
-        with self.assertRaises(UnknownRenderPresetError):
-            resolver.resolve_render_preset(RenderPresetId("missing"))
+        with self.assertRaises(UnknownScenePresetError):
+            resolver.resolve_scene_preset(ScenePresetId("missing"))
 
     def test_rejects_unknown_variable(self) -> None:
         registry = self._registry(
@@ -271,7 +271,7 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
         )
 
         with self.assertRaises(UnknownVariableError):
-            ProjectRenderingPresetResolver(registry).resolve_camera_preset(
+            ProjectScenePresetResolver(registry).resolve_camera_preset(
                 CameraPresetId("bad")
             )
 
@@ -284,7 +284,7 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
         )
 
         with self.assertRaises(DuplicateVariableDefinitionError):
-            ProjectRenderingPresetResolver(registry)
+            ProjectScenePresetResolver(registry)
 
     def test_rejects_circular_variable_reference(self) -> None:
         registry = self._registry(
@@ -312,7 +312,7 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
         )
 
         with self.assertRaises(CircularVariableReferenceError):
-            ProjectRenderingPresetResolver(registry).resolve_camera_preset(
+            ProjectScenePresetResolver(registry).resolve_camera_preset(
                 CameraPresetId("bad")
             )
 
@@ -320,7 +320,7 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
         self,
         camera_presets=None,
         lighting_presets=None,
-        render_presets=None,
+        scene_presets=None,
         variable_definitions=None,
     ) -> ProjectRegistry:
         return ProjectRegistry(
@@ -331,7 +331,7 @@ class ProjectRenderingPresetResolverTest(unittest.TestCase):
             materialized_bricks=[],
             camera_presets=camera_presets or [],
             lighting_presets=lighting_presets or [],
-            render_presets=render_presets or [],
+            scene_presets=scene_presets or [],
             variable_definitions=variable_definitions or [],
         )
 

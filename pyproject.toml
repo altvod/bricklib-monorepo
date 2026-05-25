@@ -75,6 +75,7 @@ where = ["src"]
 "example/materialized-bricks" = ["example/materialized-bricks/*"]
 "example/camera-presets" = ["example/camera-presets/*"]
 "example/lighting-presets" = ["example/lighting-presets/*"]
+"example/scene-presets" = ["example/scene-presets/*"]
 
 [tool.ruff]
 line-length = 88

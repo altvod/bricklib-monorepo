@@ -23,7 +23,7 @@ from bricklib.serialization.schemas.ids import (
     MaterialIdSchema,
     MaterializedBrickIdSchema,
     RegistryItemIdSchema,
-    RenderPresetIdSchema,
+    ScenePresetIdSchema,
     VariableDefinitionIdSchema,
 )
 from bricklib.serialization.schemas.material import (
@@ -93,7 +93,7 @@ from bricklib.serialization.schemas.rendering import (
     PositionalCameraSchema,
     RelativeEdgeShadingSchema,
     RenderOutputSchema,
-    RenderPresetSchema,
+    ScenePresetSchema,
 )
 
 __all__ = [
@@ -167,8 +167,8 @@ __all__ = [
     "PositionalCameraSchema",
     "RelativeEdgeShadingSchema",
     "RenderOutputSchema",
-    "RenderPresetIdSchema",
-    "RenderPresetSchema",
+    "ScenePresetIdSchema",
+    "ScenePresetSchema",
     "RegistryItemIdSchema",
     "RotationSchema",
     "RotationSymmetrySchema",

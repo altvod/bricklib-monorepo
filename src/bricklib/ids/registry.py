@@ -64,9 +64,9 @@ class LightingPresetId(RegistryItemId):
 
 
 @dataclasses.dataclass(frozen=True)
-class RenderPresetId(RegistryItemId):
+class ScenePresetId(RegistryItemId):
     """
-    Identifies a reusable user-defined render preset.
+    Identifies a reusable user-defined scene preset.
     """
 
 

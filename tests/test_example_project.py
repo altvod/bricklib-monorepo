@@ -159,15 +159,15 @@ class ExampleProjectTest(unittest.TestCase):
             ["default-studio"],
         )
         self.assertEqual(
-            [render_preset.id.value for render_preset in registry.render_presets],
+            [scene_preset.id.value for scene_preset in registry.scene_presets],
             ["default-trimetric"],
         )
         self.assertEqual(
-            registry.render_presets[0].camera_preset_id.value,
+            registry.scene_presets[0].camera_preset_id.value,
             "default-trimetric",
         )
         self.assertIsInstance(
-            registry.render_presets[0].edge_style.shading,
+            registry.scene_presets[0].edge_style.shading,
             RelativeEdgeShading,
         )
         self.assertEqual(

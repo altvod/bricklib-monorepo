@@ -164,7 +164,7 @@ class RenderScene:
 
 
 @dataclasses.dataclass(frozen=True)
-class RenderPreset:
+class ScenePreset:
     """
     Reusable visual settings shared across render requests.
     """
@@ -182,6 +182,6 @@ class RenderRequest:
     """
 
     scene: RenderScene
-    preset: RenderPreset
+    scene_preset: ScenePreset
     output: RenderOutput
     framing: CameraFraming | None = None

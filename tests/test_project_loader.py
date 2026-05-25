@@ -15,7 +15,7 @@ from bricklib.registry.connection import (
 from bricklib.registry.geometry.transformation import RawNullTransformation
 from bricklib.registry.material import MaterialId
 from bricklib.registry.materialization import SingleMaterial
-from bricklib.registry.rendering import CameraPresetId, LightingPresetId, RenderPresetId
+from bricklib.registry.rendering import CameraPresetId, LightingPresetId, ScenePresetId
 
 
 class ProjectLoaderTest(unittest.TestCase):
@@ -46,9 +46,9 @@ class ProjectLoaderTest(unittest.TestCase):
         self.assertEqual(registry.brick_geometries[0].offset, RawNullTransformation())
         self.assertEqual(registry.camera_presets[0].id, CameraPresetId("isometric"))
         self.assertEqual(registry.lighting_presets[0].id, LightingPresetId("studio"))
-        self.assertEqual(registry.render_presets[0].id, RenderPresetId("default"))
+        self.assertEqual(registry.scene_presets[0].id, ScenePresetId("default"))
         self.assertEqual(
-            registry.render_presets[0].camera_preset_id,
+            registry.scene_presets[0].camera_preset_id,
             CameraPresetId("isometric"),
         )
 
@@ -61,7 +61,7 @@ class ProjectLoaderTest(unittest.TestCase):
             "materialized-bricks",
             "camera-presets",
             "lighting-presets",
-            "render-presets",
+            "scene-presets",
         ):
             (project_path / directory).mkdir()
 
@@ -168,7 +168,7 @@ class ProjectLoaderTest(unittest.TestCase):
             """,
         )
         self._write(
-            project_path / "render-presets" / "default.yaml",
+            project_path / "scene-presets" / "default.yaml",
             """
             id: default
             camera_preset_id: isometric

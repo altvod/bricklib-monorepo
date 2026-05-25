@@ -4,7 +4,7 @@ import abc
 import dataclasses
 
 from bricklib.formula.formula import Formula
-from bricklib.ids.registry import CameraPresetId, LightingPresetId, RenderPresetId
+from bricklib.ids.registry import CameraPresetId, LightingPresetId, ScenePresetId
 from bricklib.registry.geometry.point import RawPoint
 from bricklib.registry.geometry.vector import RawDirectionVector
 from bricklib.registry.registry_item import RegistryItem
@@ -114,9 +114,9 @@ class LightingPreset(RegistryItem[LightingPresetId]):
 
 
 @dataclasses.dataclass(frozen=True)
-class RenderPreset(RegistryItem[RenderPresetId]):
+class ScenePreset(RegistryItem[ScenePresetId]):
     """
-    User-defined reusable render configuration.
+    User-defined reusable scene configuration.
     """
 
     camera_preset_id: CameraPresetId

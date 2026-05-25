@@ -2,27 +2,27 @@ from __future__ import annotations
 
 import dataclasses
 
-from bricklib.ids.registry import CameraPresetId, LightingPresetId, RenderPresetId
-from bricklib.project.rendering_preset_resolver import ProjectRenderingPresetResolver
+from bricklib.ids.registry import CameraPresetId, LightingPresetId, ScenePresetId
+from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.output import RenderOutput
-from bricklib.rendering.scene import EdgeStyle, RenderPreset, RenderRequest, RenderScene
+from bricklib.rendering.scene import EdgeStyle, RenderRequest, RenderScene, ScenePreset
 
 __all__ = [
-    "ProjectRenderPresetFactory",
-    "ProjectRenderPresetSpec",
+    "ProjectScenePresetFactory",
+    "ProjectScenePresetSpec",
     "ProjectRenderRequestBuilder",
     "ProjectRenderRequestSpec",
 ]
 
 
 @dataclasses.dataclass(frozen=True)
-class ProjectRenderPresetSpec:
+class ProjectScenePresetSpec:
     """
-    Project-level render preset selection plus visual overrides.
+    Project-level scene preset selection plus visual overrides.
     """
 
-    render_preset_id: RenderPresetId
+    scene_preset_id: ScenePresetId
     name: str | None = None
     camera_preset_id: CameraPresetId | None = None
     lighting_preset_id: LightingPresetId | None = None
@@ -36,24 +36,24 @@ class ProjectRenderRequestSpec:
     """
 
     scene: RenderScene
-    preset: ProjectRenderPresetSpec
+    scene_preset: ProjectScenePresetSpec
     output: RenderOutput
     framing: CameraFraming | None = None
 
 
-class ProjectRenderPresetFactory:
+class ProjectScenePresetFactory:
     """
-    Builds renderer-ready render presets from project preset IDs.
+    Builds renderer-ready scene presets from project preset IDs.
     """
 
-    def __init__(self, resolver: ProjectRenderingPresetResolver) -> None:
+    def __init__(self, resolver: ProjectScenePresetResolver) -> None:
         self._resolver = resolver
 
-    def build_preset(self, spec: ProjectRenderPresetSpec) -> RenderPreset:
+    def build_scene_preset(self, spec: ProjectScenePresetSpec) -> ScenePreset:
         """
-        Build a renderer-ready preset from a project preset and request overrides.
+        Build a renderer-ready scene preset from a project preset and overrides.
         """
-        preset = self._resolver.resolve_render_preset(spec.render_preset_id)
+        preset = self._resolver.resolve_scene_preset(spec.scene_preset_id)
         camera = (
             self._resolver.resolve_camera_preset(spec.camera_preset_id)
             if spec.camera_preset_id is not None
@@ -80,7 +80,7 @@ class ProjectRenderRequestBuilder:
     Builds renderer-ready render requests from project preset IDs.
     """
 
-    def __init__(self, preset_factory: ProjectRenderPresetFactory) -> None:
+    def __init__(self, preset_factory: ProjectScenePresetFactory) -> None:
         self._preset_factory = preset_factory
 
     def build_request(self, spec: ProjectRenderRequestSpec) -> RenderRequest:
@@ -89,7 +89,7 @@ class ProjectRenderRequestBuilder:
         """
         return RenderRequest(
             scene=spec.scene,
-            preset=self._preset_factory.build_preset(spec.preset),
+            scene_preset=self._preset_factory.build_scene_preset(spec.scene_preset),
             output=spec.output,
             framing=spec.framing,
         )

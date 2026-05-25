@@ -54,8 +54,8 @@ from bricklib.registry.rendering import (
     LightingPresetId,
     PointLightDefinition,
     PositionalCameraDefinition,
-    RenderPreset,
-    RenderPresetId,
+    ScenePreset,
+    ScenePresetId,
 )
 from bricklib.registry.variable_definition import (
     VariableDefinition,
@@ -73,7 +73,7 @@ from bricklib.serialization.schemas import (
     LightingPresetSchema,
     MaterializedBrickSchema,
     MaterialSchema,
-    RenderPresetSchema,
+    ScenePresetSchema,
     VariableDefinitionSchema,
 )
 from bricklib.serialization.schemas.rendering import (
@@ -349,9 +349,9 @@ class SerializationSchemaTest(unittest.TestCase):
         )
         self.assertEqual(schema.load(dumped), lighting_preset)
 
-    def test_render_preset_schema_round_trip(self) -> None:
-        render_preset = RenderPreset(
-            id=RenderPresetId("default"),
+    def test_scene_preset_schema_round_trip(self) -> None:
+        scene_preset = ScenePreset(
+            id=ScenePresetId("default"),
             camera_preset_id=CameraPresetId("isometric"),
             lighting_preset_id=LightingPresetId("studio"),
             edge_style=EdgeStyle(
@@ -361,14 +361,14 @@ class SerializationSchemaTest(unittest.TestCase):
                 width_mm=0.15,
             ),
         )
-        schema = RenderPresetSchema()
+        schema = ScenePresetSchema()
 
-        dumped = schema.dump(render_preset)
+        dumped = schema.dump(scene_preset)
 
         self.assertEqual(dumped["id"], "default")
         self.assertEqual(dumped["camera_preset_id"], "isometric")
         self.assertEqual(dumped["edge_style"]["shading"]["type"], "relative")
-        self.assertEqual(schema.load(dumped), render_preset)
+        self.assertEqual(schema.load(dumped), scene_preset)
 
     def test_physical_size_and_padding_schema_use_evaluated_distances(self) -> None:
         size = PhysicalSize(self._mm("50.8"), self._mm("25.4"))

@@ -5,7 +5,7 @@ import dataclasses
 from bricklib.evaluation.geometry_evaluator import GeometryEvaluator
 from bricklib.evaluation.parser.base import FormulaParser
 from bricklib.evaluation.parser.lark.parser import LarkFormulaParser
-from bricklib.ids.registry import CameraPresetId, LightingPresetId, RenderPresetId
+from bricklib.ids.registry import CameraPresetId, LightingPresetId, ScenePresetId
 from bricklib.project.formula_evaluator import (
     CircularVariableReferenceError,
     DuplicateVariableDefinitionError,
@@ -24,7 +24,7 @@ from bricklib.registry.rendering import (
     PositionalCameraDefinition,
 )
 from bricklib.registry.rendering import (
-    RenderPreset as ProjectRenderPreset,
+    ScenePreset as ProjectScenePreset,
 )
 from bricklib.rendering.camera import Camera, DirectionalCamera, PositionalCamera
 from bricklib.rendering.lighting import (
@@ -33,47 +33,47 @@ from bricklib.rendering.lighting import (
     Light,
     PointLight,
 )
-from bricklib.rendering.scene import RenderPreset
+from bricklib.rendering.scene import ScenePreset
 
 __all__ = [
     "CircularVariableReferenceError",
     "DuplicateVariableDefinitionError",
-    "ProjectRenderingPresetResolver",
-    "RenderingPresetResolutionError",
-    "ResolvedRenderingPresets",
+    "ProjectScenePresetResolver",
+    "ScenePresetResolutionError",
+    "ResolvedScenePresets",
     "UnknownCameraPresetError",
     "UnknownLightingPresetError",
-    "UnknownRenderPresetError",
+    "UnknownScenePresetError",
     "UnknownVariableError",
 ]
 
 
-class RenderingPresetResolutionError(Exception):
+class ScenePresetResolutionError(Exception):
     """
-    Base class for project rendering preset resolution failures.
+    Base class for project scene preset resolution failures.
     """
 
 
-class UnknownCameraPresetError(RenderingPresetResolutionError):
+class UnknownCameraPresetError(ScenePresetResolutionError):
     """
     Raised when a requested camera preset is absent from the registry.
     """
 
 
-class UnknownLightingPresetError(RenderingPresetResolutionError):
+class UnknownLightingPresetError(ScenePresetResolutionError):
     """
     Raised when a requested lighting preset is absent from the registry.
     """
 
 
-class UnknownRenderPresetError(RenderingPresetResolutionError):
+class UnknownScenePresetError(ScenePresetResolutionError):
     """
-    Raised when a requested render preset is absent from the registry.
+    Raised when a requested scene preset is absent from the registry.
     """
 
 
 @dataclasses.dataclass(frozen=True)
-class ResolvedRenderingPresets:
+class ResolvedScenePresets:
     """
     Renderer-ready camera and lighting presets resolved from a project registry.
     """
@@ -82,7 +82,7 @@ class ResolvedRenderingPresets:
     lights: tuple[Light, ...]
 
 
-class ProjectRenderingPresetResolver:
+class ProjectScenePresetResolver:
     """
     Resolves user-defined camera and lighting presets from a project registry.
     """
@@ -98,7 +98,7 @@ class ProjectRenderingPresetResolver:
         )
         self._camera_presets = _map_items_by_id(registry.camera_presets)
         self._lighting_presets = _map_items_by_id(registry.lighting_presets)
-        self._render_presets = _map_items_by_id(registry.render_presets)
+        self._scene_presets = _map_items_by_id(registry.scene_presets)
         self._formula_evaluator = formula_evaluator
         self._geometry_evaluator = GeometryEvaluator(formula_evaluator)
 
@@ -106,11 +106,11 @@ class ProjectRenderingPresetResolver:
         self,
         camera_preset_id: CameraPresetId,
         lighting_preset_id: LightingPresetId,
-    ) -> ResolvedRenderingPresets:
+    ) -> ResolvedScenePresets:
         """
         Resolve a camera preset and a lighting preset as one render-ready bundle.
         """
-        return ResolvedRenderingPresets(
+        return ResolvedScenePresets(
             camera=self.resolve_camera_preset(camera_preset_id),
             lights=self.resolve_lighting_preset(lighting_preset_id),
         )
@@ -133,16 +133,16 @@ class ProjectRenderingPresetResolver:
             for light in self._get_lighting_preset(lighting_preset_id).lights
         )
 
-    def resolve_render_preset(self, render_preset_id: RenderPresetId) -> RenderPreset:
+    def resolve_scene_preset(self, scene_preset_id: ScenePresetId) -> ScenePreset:
         """
-        Resolve and evaluate a full project render preset.
+        Resolve and evaluate a full project scene preset.
         """
-        preset = self._get_render_preset(render_preset_id)
+        preset = self._get_scene_preset(scene_preset_id)
         resolved = self.resolve(
             camera_preset_id=preset.camera_preset_id,
             lighting_preset_id=preset.lighting_preset_id,
         )
-        return RenderPreset(
+        return ScenePreset(
             name=preset.id.value,
             camera=resolved.camera,
             lights=resolved.lights,
@@ -168,15 +168,15 @@ class ProjectRenderingPresetResolver:
                 f"Unknown lighting preset {lighting_preset_id.value!r}"
             ) from None
 
-    def _get_render_preset(
+    def _get_scene_preset(
         self,
-        render_preset_id: RenderPresetId,
-    ) -> ProjectRenderPreset:
+        scene_preset_id: ScenePresetId,
+    ) -> ProjectScenePreset:
         try:
-            return self._render_presets[render_preset_id]
+            return self._scene_presets[scene_preset_id]
         except KeyError:
-            raise UnknownRenderPresetError(
-                f"Unknown render preset {render_preset_id.value!r}"
+            raise UnknownScenePresetError(
+                f"Unknown scene preset {scene_preset_id.value!r}"
             ) from None
 
     def _evaluate_camera(self, camera) -> Camera:
@@ -204,7 +204,7 @@ class ProjectRenderingPresetResolver:
                 field_of_view=field_of_view,
             )
 
-        raise RenderingPresetResolutionError(
+        raise ScenePresetResolutionError(
             f"Unsupported camera type {type(camera).__name__}"
         )
 
@@ -228,7 +228,7 @@ class ProjectRenderingPresetResolver:
                 position=self._geometry_evaluator.evaluate_point(light.position),
             )
 
-        raise RenderingPresetResolutionError(
+        raise ScenePresetResolutionError(
             f"Unsupported light type {type(light).__name__}"
         )
 

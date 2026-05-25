@@ -9,7 +9,7 @@ from bricklib.ids.registry import (
     LightingPresetId,
     MaterialId,
     MaterializedBrickId,
-    RenderPresetId,
+    ScenePresetId,
     VariableDefinitionId,
 )
 
@@ -107,12 +107,12 @@ class LightingPresetIdSchema(RegistryItemIdSchema):
     dataclass_type = LightingPresetId
 
 
-class RenderPresetIdSchema(RegistryItemIdSchema):
+class ScenePresetIdSchema(RegistryItemIdSchema):
     """
-    Marshmallow field for render preset IDs.
+    Marshmallow field for scene preset IDs.
     """
 
-    dataclass_type = RenderPresetId
+    dataclass_type = ScenePresetId
 
 
 class VariableDefinitionIdSchema(RegistryItemIdSchema):
