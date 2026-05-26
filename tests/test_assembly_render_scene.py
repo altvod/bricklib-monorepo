@@ -21,6 +21,7 @@ from bricklib.models.reference import ModelReference
 from bricklib.rendering import (
     Color,
     EdgeStyle,
+    Faded,
     FixedEdgeShading,
     RenderObject,
     RenderStyle,
@@ -101,10 +102,7 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
     def test_build_scene_applies_style_overrides_by_brick_instance_id(self) -> None:
         state = self._make_state()
         style = RenderStyle(
-            visible=False,
-            opacity_multiplier=0.4,
-            highlight=Color(1.0, 0.0, 0.0),
-            ghosted=True,
+            emphasis=Faded(Color(1.0, 0.0, 0.0), 1.0),
             edge_style=EdgeStyle(FixedEdgeShading(Color(0.0, 0.0, 0.0))),
         )
 

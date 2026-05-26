@@ -18,6 +18,7 @@ from bricklib.registry.geometry.transformation import (
 from bricklib.registry.materialization import Materialization
 from bricklib.registry.rendering import CameraDefinition, LightDefinition
 from bricklib.rendering.materialization import RenderMaterialization
+from bricklib.rendering.scene import Emphasis
 
 
 class PolymorphicBasesTest(unittest.TestCase):
@@ -38,6 +39,7 @@ class PolymorphicBasesTest(unittest.TestCase):
             BasicTransformation,
             AssemblyRotationSymmetry,
             RenderMaterialization,
+            Emphasis,
         ):
             with self.subTest(base_type=base_type.__name__):
                 with self.assertRaises(TypeError):

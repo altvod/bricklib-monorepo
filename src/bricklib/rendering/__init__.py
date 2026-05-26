@@ -39,15 +39,20 @@ from bricklib.rendering.result import RenderResult
 from bricklib.rendering.scene import (
     EdgeShading,
     EdgeStyle,
+    Emphasis,
+    Faded,
     FixedEdgeShading,
+    Invisible,
     NaturalChamferShading,
     NoEdgeShading,
+    Normal,
     RelativeEdgeShading,
     RenderObject,
     RenderRequest,
     RenderScene,
     RenderStyle,
     ScenePreset,
+    Transparent,
 )
 
 __all__ = [
@@ -59,6 +64,8 @@ __all__ = [
     "DirectionalLight",
     "EdgeShading",
     "EdgeStyle",
+    "Emphasis",
+    "Faded",
     "FixedEdgeShading",
     "FitCameraFraming",
     "FrameObjects",
@@ -66,9 +73,11 @@ __all__ = [
     "FrameWholeScene",
     "FramingTarget",
     "ImageSize",
+    "Invisible",
     "Light",
     "NaturalChamferShading",
     "NoEdgeShading",
+    "Normal",
     "OutputResolution",
     "PhysicalPadding",
     "PhysicalRenderOutput",
@@ -90,4 +99,5 @@ __all__ = [
     "Renderer",
     "ResolvedRenderOutput",
     "TextureReference",
+    "Transparent",
 ]

@@ -285,7 +285,7 @@ class TrimeshPyrenderRenderer(Renderer):
     ) -> None:
         for loaded_object in loaded_objects:
             render_object = loaded_object.render_object
-            if not render_object.style.visible:
+            if not render_object.style.emphasis.is_visible():
                 continue
 
             edge_style = _effective_edge_style(render_object, request.scene_preset)

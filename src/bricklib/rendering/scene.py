@@ -93,16 +93,155 @@ class EdgeStyle:
             raise ValueError("Edge width must be positive when configured")
 
 
+class Emphasis(abc.ABC):
+    """
+    Base class for per-object visual emphasis.
+    """
+
+    @abc.abstractmethod
+    def is_visible(self) -> bool:
+        """
+        Return whether an object with this emphasis should be rendered.
+        """
+
+    @abc.abstractmethod
+    def apply_to_color(self, color: Color) -> Color:
+        """
+        Return the color adjusted by this emphasis.
+        """
+
+    @abc.abstractmethod
+    def apply_to_opacity(self, opacity: float) -> float:
+        """
+        Return the opacity adjusted by this emphasis.
+        """
+
+
+@dataclasses.dataclass(frozen=True)
+class Invisible(Emphasis):
+    """
+    Hide an object from rendering and visible-object framing.
+    """
+
+    def is_visible(self) -> bool:
+        """
+        Return whether an invisible object should be rendered.
+        """
+        return False
+
+    def apply_to_color(self, color: Color) -> Color:
+        """
+        Leave color unchanged for invisible objects.
+        """
+        return color
+
+    def apply_to_opacity(self, opacity: float) -> float:
+        """
+        Collapse opacity to zero for invisible objects.
+        """
+        return 0.0
+
+
+@dataclasses.dataclass(frozen=True)
+class Normal(Emphasis):
+    """
+    Render an object with its regular material color and opacity.
+    """
+
+    def is_visible(self) -> bool:
+        """
+        Return whether a normally emphasized object should be rendered.
+        """
+        return True
+
+    def apply_to_color(self, color: Color) -> Color:
+        """
+        Leave color unchanged.
+        """
+        return color
+
+    def apply_to_opacity(self, opacity: float) -> float:
+        """
+        Leave opacity unchanged.
+        """
+        return opacity
+
+
+@dataclasses.dataclass(frozen=True)
+class Transparent(Emphasis):
+    """
+    Render an object with a material opacity multiplier.
+    """
+
+    opacity: float
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.opacity <= 1.0:
+            raise ValueError("Transparent opacity must be between 0 and 1")
+
+    def is_visible(self) -> bool:
+        """
+        Return whether the transparency leaves the object visible.
+        """
+        return self.opacity > 0.0
+
+    def apply_to_color(self, color: Color) -> Color:
+        """
+        Leave color unchanged.
+        """
+        return color
+
+    def apply_to_opacity(self, opacity: float) -> float:
+        """
+        Apply the configured opacity multiplier.
+        """
+        return opacity * self.opacity
+
+
+@dataclasses.dataclass(frozen=True)
+class Faded(Emphasis):
+    """
+    Blend an object's material color toward a target color.
+    """
+
+    target_color: Color
+    coefficient: float
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.coefficient <= 1.0:
+            raise ValueError("Faded coefficient must be between 0 and 1")
+
+    def is_visible(self) -> bool:
+        """
+        Return whether a faded object should be rendered.
+        """
+        return True
+
+    def apply_to_color(self, color: Color) -> Color:
+        """
+        Linearly blend color channels toward the target color.
+        """
+        return Color(
+            _blend(color.red, self.target_color.red, self.coefficient),
+            _blend(color.green, self.target_color.green, self.coefficient),
+            _blend(color.blue, self.target_color.blue, self.coefficient),
+            _blend(color.alpha, self.target_color.alpha, self.coefficient),
+        )
+
+    def apply_to_opacity(self, opacity: float) -> float:
+        """
+        Leave opacity unchanged.
+        """
+        return opacity
+
+
 @dataclasses.dataclass(frozen=True)
 class RenderStyle:
     """
     Per-object rendering style overrides.
     """
 
-    visible: bool = True
-    opacity_multiplier: float = 1.0
-    highlight: Color | None = None
-    ghosted: bool = False
+    emphasis: Emphasis = dataclasses.field(default_factory=Normal)
     edge_style: EdgeStyle | None = None
 
 
@@ -139,7 +278,7 @@ class RenderScene:
             return tuple(
                 render_object
                 for render_object in self.objects
-                if render_object.style.visible
+                if render_object.style.emphasis.is_visible()
             )
 
         if isinstance(target, FrameObjects):
@@ -185,3 +324,7 @@ class RenderRequest:
     scene_preset: ScenePreset
     output: RenderOutput
     framing: CameraFraming | None = None
+
+
+def _blend(start: float, end: float, coefficient: float) -> float:
+    return start + (end - start) * coefficient

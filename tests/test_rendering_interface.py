@@ -18,13 +18,17 @@ from bricklib.rendering import (
     DirectionalCamera,
     EdgeShading,
     EdgeStyle,
+    Emphasis,
+    Faded,
     FitCameraFraming,
     FixedEdgeShading,
     FrameObjects,
     FrameVisibleObjects,
     FrameWholeScene,
     ImageSize,
+    Invisible,
     NoEdgeShading,
+    Normal,
     OutputResolution,
     PhysicalPadding,
     PhysicalRenderOutput,
@@ -39,6 +43,7 @@ from bricklib.rendering import (
     RenderScene,
     RenderStyle,
     ScenePreset,
+    Transparent,
 )
 from bricklib.rendering.errors import InvalidRenderOutputError, UnknownRenderObjectError
 from bricklib.rendering.materialization import SingleRenderMaterial
@@ -77,6 +82,37 @@ class RenderingInterfaceTest(unittest.TestCase):
         )
         self.assertIsInstance(RelativeEdgeShading(), EdgeShading)
         self.assertIsInstance(NoEdgeShading(), EdgeShading)
+
+    def test_emphasis_base_requires_subclass_implementation(self) -> None:
+        with self.assertRaises(TypeError):
+            Emphasis()
+
+    def test_emphasis_applies_visibility_color_and_opacity(self) -> None:
+        color = Color(0.0, 0.5, 1.0, alpha=0.5)
+
+        self.assertTrue(Normal().is_visible())
+        self.assertEqual(Normal().apply_to_color(color), color)
+        self.assertEqual(Normal().apply_to_opacity(0.5), 0.5)
+
+        self.assertFalse(Invisible().is_visible())
+        self.assertEqual(Invisible().apply_to_opacity(0.5), 0.0)
+
+        self.assertFalse(Transparent(0.0).is_visible())
+        self.assertTrue(Transparent(0.4).is_visible())
+        self.assertEqual(Transparent(0.4).apply_to_opacity(0.5), 0.2)
+
+        self.assertEqual(
+            Faded(Color(1.0, 0.5, 0.0, alpha=1.0), 0.5).apply_to_color(color),
+            Color(0.5, 0.5, 0.5, alpha=0.75),
+        )
+        self.assertEqual(
+            Faded(Color(1.0, 0.5, 0.0, alpha=1.0), 0.5).apply_to_opacity(0.5),
+            0.5,
+        )
+        with self.assertRaises(ValueError):
+            Transparent(-0.1)
+        with self.assertRaises(ValueError):
+            Faded(Color(1.0, 1.0, 1.0), 1.1)
 
     def test_fake_renderer_returns_pixel_output_metadata(self) -> None:
         request = self._render_request(
@@ -171,16 +207,20 @@ class RenderingInterfaceTest(unittest.TestCase):
 
     def test_render_scene_selects_framing_objects(self) -> None:
         first = self._render_object("first")
-        hidden = self._render_object("hidden", style=RenderStyle(visible=False))
+        hidden = self._render_object("hidden", style=RenderStyle(Invisible()))
+        transparent = self._render_object(
+            "transparent",
+            style=RenderStyle(Transparent(0.0)),
+        )
         second = self._render_object("second")
         scene = RenderScene(
-            objects=(first, hidden, second),
+            objects=(first, hidden, transparent, second),
             background=Color(1.0, 1.0, 1.0),
         )
 
         self.assertEqual(
             scene.get_framing_objects(FrameWholeScene()),
-            (first, hidden, second),
+            (first, hidden, transparent, second),
         )
         self.assertEqual(
             scene.get_framing_objects(FrameVisibleObjects()),

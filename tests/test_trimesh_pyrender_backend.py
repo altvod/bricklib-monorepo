@@ -47,11 +47,13 @@ from bricklib.rendering.materialization import MultiRenderMaterial, SingleRender
 from bricklib.rendering.renderer import Renderer
 from bricklib.rendering.scene import (
     EdgeStyle,
+    Faded,
     FixedEdgeShading,
     NaturalChamferShading,
     NoEdgeShading,
     RelativeEdgeShading,
     RenderStyle,
+    Transparent,
 )
 
 
@@ -117,7 +119,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         self.assertAlmostEqual(point[1], 1.0)
         self.assertAlmostEqual(point[2], 0.0)
 
-    def test_material_resolver_applies_style_opacity_and_highlight(self) -> None:
+    def test_material_resolver_applies_transparent_emphasis(self) -> None:
         material_id = MaterialId("red")
         resolver = RenderMaterialResolver(
             RenderMaterialLibrary(
@@ -132,13 +134,30 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
 
         material = resolver.resolve(
             SingleRenderMaterial(material_id),
-            RenderStyle(
-                opacity_multiplier=0.5,
-                highlight=Color(0.0, 1.0, 0.0, alpha=0.6),
-            ),
+            RenderStyle(Transparent(0.5)),
         )
 
-        self.assertEqual(material.rgba, (0.0, 1.0, 0.0, 0.15))
+        self.assertEqual(material.rgba, (1.0, 0.0, 0.0, 0.2))
+
+    def test_material_resolver_applies_faded_emphasis(self) -> None:
+        material_id = MaterialId("red")
+        resolver = RenderMaterialResolver(
+            RenderMaterialLibrary(
+                {
+                    material_id: RenderMaterial(
+                        color=Color(1.0, 0.0, 0.0, alpha=0.8),
+                        opacity=0.5,
+                    )
+                }
+            )
+        )
+
+        material = resolver.resolve(
+            SingleRenderMaterial(material_id),
+            RenderStyle(Faded(Color(0.0, 1.0, 0.0, alpha=0.6), 1.0)),
+        )
+
+        self.assertEqual(material.rgba, (0.0, 1.0, 0.0, 0.3))
 
     def test_material_resolver_supports_named_model_parts(self) -> None:
         first_id = MaterialId("first")

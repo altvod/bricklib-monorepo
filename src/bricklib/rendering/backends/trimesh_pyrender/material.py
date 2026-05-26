@@ -13,8 +13,6 @@ from bricklib.rendering.materialization import (
 )
 from bricklib.rendering.scene import RenderStyle
 
-_GHOSTED_OPACITY_MULTIPLIER = 0.35
-
 
 @dataclasses.dataclass(frozen=True)
 class ResolvedPbrMaterial:
@@ -48,10 +46,9 @@ class RenderMaterialResolver:
                 "Textures are not supported by the trimesh/pyrender backend yet"
             )
 
-        color = style.highlight or material.color
-        alpha = color.alpha * material.opacity * style.opacity_multiplier
-        if style.ghosted:
-            alpha *= _GHOSTED_OPACITY_MULTIPLIER
+        color = style.emphasis.apply_to_color(material.color)
+        opacity = style.emphasis.apply_to_opacity(material.opacity)
+        alpha = color.alpha * opacity
 
         return ResolvedPbrMaterial(
             rgba=(
