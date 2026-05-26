@@ -16,9 +16,33 @@ class UnknownBrickReferenceError(ManualError):
     """
 
 
+class DuplicateAssemblyPartNameError(ManualError):
+    """
+    Raised when a manual assembly part name is bound more than once.
+    """
+
+
+class UnknownAssemblyPartNameError(ManualError):
+    """
+    Raised when a manual assembly part name cannot be resolved.
+    """
+
+
+class InvalidAssemblyPartNameError(ManualError):
+    """
+    Raised when a manual assembly part name is malformed.
+    """
+
+
 class InvalidBrickReferenceError(ManualError):
     """
     Raised when a manual brick reference is malformed.
+    """
+
+
+class InvalidManualStepError(ManualError):
+    """
+    Raised when a manual step lifecycle operation is invalid.
     """
 
 

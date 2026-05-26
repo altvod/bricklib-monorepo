@@ -9,8 +9,14 @@ from bricklib.geometry.primitives.transformation import (
     BasicTransformation,
     Transformation,
 )
+from bricklib.manual.id_generation import (
+    AssemblyEnactmentIdGenerator,
+    AssemblyPartIdGenerator,
+    BrickInstanceIdGenerator,
+)
 from bricklib.manual.output import BufferLayout, BufferView, StepOutput
 from bricklib.manual.references import BrickReference
+from bricklib.manual.requests import ManualProcessorRequest, StepOutputRequest
 from bricklib.registry.connection import RotationSymmetry
 from bricklib.registry.geometry.geometry import RawGeometry
 from bricklib.registry.geometry.transformation import (
@@ -46,6 +52,11 @@ class PolymorphicBasesTest(unittest.TestCase):
             StepOutput,
             BufferLayout,
             BufferView,
+            ManualProcessorRequest,
+            StepOutputRequest,
+            BrickInstanceIdGenerator,
+            AssemblyPartIdGenerator,
+            AssemblyEnactmentIdGenerator,
         ):
             with self.subTest(base_type=base_type.__name__):
                 with self.assertRaises(TypeError):
