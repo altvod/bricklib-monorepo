@@ -14,7 +14,7 @@ from bricklib.manual.buffer import BufferedBrickItem
 from bricklib.manual.output import BufferView
 from bricklib.manual.references import BrickReference
 from bricklib.rendering.material import Color
-from bricklib.rendering.scene import Emphasis, Faded, Normal, Transparent
+from bricklib.rendering.scene import Faded, RenderStyle, Transparent
 
 
 class ManualProcessorRequest(abc.ABC):
@@ -143,26 +143,28 @@ class ContinueEnactmentRequest(ManualProcessorRequest):
 @dataclasses.dataclass(frozen=True)
 class EmphasizeBricksRequest(ManualProcessorRequest):
     """
-    Request to emphasize newly placed bricks and optionally de-emphasize others.
+    Request to style newly placed bricks and optionally style others.
     """
 
-    new_brick_emphasis: Emphasis = dataclasses.field(default_factory=Normal)
-    other_brick_emphasis: Emphasis | None = dataclasses.field(
-        default_factory=lambda: Transparent(0.35)
+    new_brick_style: RenderStyle = dataclasses.field(default_factory=RenderStyle)
+    other_brick_style: RenderStyle | None = dataclasses.field(
+        default_factory=lambda: RenderStyle(Transparent(0.35))
     )
 
 
 @dataclasses.dataclass(frozen=True)
 class EmphasizeEnactmentRequest(ManualProcessorRequest):
     """
-    Request to emphasize bricks participating in the active enactment.
+    Request to style bricks participating in the active enactment.
     """
 
-    subject_emphasis: Emphasis = dataclasses.field(default_factory=Normal)
-    other_brick_emphasis: Emphasis | None = dataclasses.field(
-        default_factory=lambda: Faded(
-            target_color=_DEFAULT_FADED_TARGET,
-            coefficient=0.45,
+    subject_style: RenderStyle = dataclasses.field(default_factory=RenderStyle)
+    other_brick_style: RenderStyle | None = dataclasses.field(
+        default_factory=lambda: RenderStyle(
+            Faded(
+                target_color=_DEFAULT_FADED_TARGET,
+                coefficient=0.45,
+            )
         )
     )
 

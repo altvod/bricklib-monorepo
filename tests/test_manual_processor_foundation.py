@@ -47,7 +47,7 @@ from bricklib.manual.requests import (
     TakeBrickRequest,
 )
 from bricklib.models.reference import ModelReference
-from bricklib.rendering.scene import Faded, Normal, Transparent
+from bricklib.rendering.scene import Faded, RenderStyle, Transparent
 
 
 class FakeInstantiator:
@@ -116,10 +116,13 @@ class ManualRequestDtoTest(unittest.TestCase):
         )
         self.assertEqual(ContinueEnactmentRequest().step_count, 1)
         self.assertIsInstance(
-            EmphasizeBricksRequest().other_brick_emphasis,
+            EmphasizeBricksRequest().other_brick_style.emphasis,
             Transparent,
         )
-        self.assertIsInstance(EmphasizeEnactmentRequest().other_brick_emphasis, Faded)
+        self.assertIsInstance(
+            EmphasizeEnactmentRequest().other_brick_style.emphasis,
+            Faded,
+        )
         self.assertEqual(
             MultiplyAssemblyPartRequest(
                 part_name, [AssemblyPartName("copy")]
@@ -209,7 +212,11 @@ class ManualIdGenerationTest(unittest.TestCase):
 
 class ManualStepProcessorFoundationTest(unittest.TestCase):
     def test_public_methods_accept_single_request_dto(self) -> None:
-        for method_name in ("initialize_step", "allocate_bricks", "take_brick"):
+        for method_name in (
+            "initialize_step",
+            "allocate_bricks",
+            "take_brick",
+        ):
             signature = inspect.signature(getattr(ManualStepProcessor, method_name))
             self.assertEqual(list(signature.parameters), ["self", "request"])
 
@@ -269,10 +276,10 @@ class ManualStepProcessorFoundationTest(unittest.TestCase):
         processor = ManualStepProcessor(FakeInstantiator())
         processor.current_step_name = "old"
         processor.new_brick_ids.append(BrickInstanceId("old-brick"))
-        processor.emphasis[BrickInstanceId("old-brick")] = Normal()
+        processor.styles[BrickInstanceId("old-brick")] = RenderStyle()
 
         processor.initialize_step(InitializeStepRequest("new"))
 
         self.assertEqual(processor.current_step_name, "new")
         self.assertEqual(processor.new_brick_ids, [])
-        self.assertEqual(processor.emphasis, {})
+        self.assertEqual(processor.styles, {})

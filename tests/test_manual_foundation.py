@@ -41,7 +41,7 @@ from bricklib.manual.slots import (
     PendingBrickSlot,
 )
 from bricklib.models.reference import ModelReference
-from bricklib.rendering.scene import Invisible, Normal
+from bricklib.rendering.scene import Invisible, RenderStyle
 
 
 class ManualReferenceTest(unittest.TestCase):
@@ -197,19 +197,19 @@ class ManualOutputTest(unittest.TestCase):
             model=ModelReference("bricks/block.3mf"),
             transform=NullTransformation(),
         )
-        emphasis = {brick_instance_id: Normal()}
+        styles = {brick_instance_id: RenderStyle()}
 
         output = AssemblyPartStepOutput(
             assembly_part_name="main",
             objects=[snapshot],
-            emphasis=emphasis,
+            styles=styles,
         )
-        emphasis[BrickInstanceId("other")] = Invisible()
+        styles[BrickInstanceId("other")] = RenderStyle(Invisible())
 
         self.assertEqual(output.objects, (snapshot,))
-        self.assertEqual(output.emphasis, {brick_instance_id: Normal()})
+        self.assertEqual(output.styles, {brick_instance_id: RenderStyle()})
         with self.assertRaises(TypeError):
-            output.emphasis[BrickInstanceId("other")] = Invisible()
+            output.styles[BrickInstanceId("other")] = RenderStyle(Invisible())
         with self.assertRaises(ValueError):
             AssemblyPartStepOutput("", ())
 

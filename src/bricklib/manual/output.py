@@ -10,7 +10,7 @@ from bricklib.ids.assembly import BrickInstanceId
 from bricklib.ids.registry import MaterializedBrickId
 from bricklib.manual.buffer import BufferedBrickItem
 from bricklib.models.reference import ModelReference
-from bricklib.rendering.scene import Emphasis
+from bricklib.rendering.scene import RenderStyle
 
 
 class StepOutput(abc.ABC):
@@ -52,7 +52,7 @@ class AssemblyPartStepOutput(StepOutput):
 
     assembly_part_name: str
     objects: tuple[AssemblyObjectSnapshot, ...]
-    emphasis: Mapping[BrickInstanceId, Emphasis] = dataclasses.field(
+    styles: Mapping[BrickInstanceId, RenderStyle] = dataclasses.field(
         default_factory=dict
     )
 
@@ -61,7 +61,7 @@ class AssemblyPartStepOutput(StepOutput):
             raise ValueError("Assembly part output name cannot be empty")
 
         object.__setattr__(self, "objects", tuple(self.objects))
-        object.__setattr__(self, "emphasis", MappingProxyType(dict(self.emphasis)))
+        object.__setattr__(self, "styles", MappingProxyType(dict(self.styles)))
 
 
 class BufferLayout(abc.ABC):
