@@ -29,6 +29,7 @@ from bricklib.manual.processor import ManualStepProcessor
 from bricklib.manual.references import RecentBrickReference
 from bricklib.manual.requests import (
     AllocateBricksRequest,
+    AssemblyPartMultiplicationStepOutputRequest,
     BrickAllocation,
     BufferStepOutputRequest,
     ContinueEnactmentRequest,
@@ -130,8 +131,19 @@ class ManualRequestDtoTest(unittest.TestCase):
             (AssemblyPartName("copy"),),
         )
         self.assertEqual(
+            MultiplyAssemblyPartRequest(
+                part_name,
+                [AssemblyPartName("copy")],
+            ).total_count,
+            2,
+        )
+        self.assertEqual(
             FinalizeStepRequest(NoStepOutputRequest()).output,
             NoStepOutputRequest(),
+        )
+        self.assertEqual(
+            AssemblyPartMultiplicationStepOutputRequest(),
+            AssemblyPartMultiplicationStepOutputRequest(),
         )
 
         with self.assertRaises(ValueError):
@@ -146,6 +158,11 @@ class ManualRequestDtoTest(unittest.TestCase):
             ContinueEnactmentRequest(step_count=0)
         with self.assertRaises(ValueError):
             MultiplyAssemblyPartRequest(part_name, [])
+        with self.assertRaises(ValueError):
+            MultiplyAssemblyPartRequest(
+                part_name,
+                [AssemblyPartName("copy"), AssemblyPartName("copy")],
+            )
 
     def test_buffer_output_request_keeps_item_override_snapshot(self) -> None:
         request = BufferStepOutputRequest(

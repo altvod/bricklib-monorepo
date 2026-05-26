@@ -33,16 +33,33 @@ from bricklib.ids.registry import (
     MaterializedBrickId,
 )
 from bricklib.manual.assembly_parts import AssemblyPartName
-from bricklib.manual.errors import InvalidManualStepError
+from bricklib.manual.errors import (
+    DuplicateAssemblyPartNameError,
+    InvalidManualStepError,
+)
+from bricklib.manual.output import (
+    AssemblyPartMultiplicationStepOutput,
+    AssemblyPartStepOutput,
+    BufferStepOutput,
+    CountedBrickTypeBufferView,
+    HorizontalBufferLayout,
+    NoStepOutput,
+)
 from bricklib.manual.processor import ManualStepProcessor
 from bricklib.manual.references import NamedBrickReference, RecentBrickReference
 from bricklib.manual.requests import (
     AllocateBricksRequest,
+    AssemblyPartMultiplicationStepOutputRequest,
+    AssemblyPartStepOutputRequest,
     BrickAllocation,
+    BufferStepOutputRequest,
     ContinueEnactmentRequest,
     EmphasizeBricksRequest,
     EmphasizeEnactmentRequest,
+    FinalizeStepRequest,
     InitializeStepRequest,
+    MultiplyAssemblyPartRequest,
+    NoStepOutputRequest,
     PlaceBrickRequest,
     PlaceBrickWithEnactmentRequest,
     SelectAssemblyPartRequest,
@@ -68,16 +85,24 @@ class FakeInstantiator:
 
     def __init__(self, specs: Mapping[MaterializedBrickId, BrickInstanceSpec]) -> None:
         self._specs = dict(specs)
+        self._sources = {}
 
     def instantiate(
         self,
         materialized_brick_id: MaterializedBrickId,
         brick_instance_id: BrickInstanceId,
     ) -> BrickInstance:
+        self._sources[brick_instance_id] = materialized_brick_id
         return BrickInstance(
             id=brick_instance_id,
             spec=self._specs[materialized_brick_id],
         )
+
+    def get_source(self, brick_instance_id: BrickInstanceId) -> MaterializedBrickId:
+        """
+        Return the materialized brick ID used to instantiate a brick.
+        """
+        return self._sources[brick_instance_id]
 
 
 class ManualStepProcessorPlacementTest(unittest.TestCase):
@@ -141,6 +166,8 @@ class ManualStepProcessorPlacementTest(unittest.TestCase):
             "continue_enactment",
             "emphasize_bricks",
             "emphasize_enactment",
+            "multiply_assembly_part",
+            "finalize_step",
         ):
             signature = inspect.signature(getattr(ManualStepProcessor, method_name))
             self.assertEqual(list(signature.parameters), ["self", "request"])
@@ -387,6 +414,12 @@ class ManualStepProcessorPlacementTest(unittest.TestCase):
                 )
             ),
             lambda: processor.emphasize_bricks(EmphasizeBricksRequest()),
+            lambda: processor.multiply_assembly_part(
+                MultiplyAssemblyPartRequest(
+                    source_assembly_part_name=self.part_name,
+                    new_assembly_part_names=(AssemblyPartName("copy"),),
+                )
+            ),
         )
 
         for action in blocked_actions:
@@ -397,6 +430,149 @@ class ManualStepProcessorPlacementTest(unittest.TestCase):
         self.assertTrue(
             processor.continue_enactment(ContinueEnactmentRequest()).completed
         )
+
+    def test_finalize_assembly_part_output_snapshots_objects_and_styles(self) -> None:
+        processor = self._processor()
+        self._take_block(processor, name="base")
+        processor.start_assembly_part(StartAssemblyPartRequest(self.part_name))
+        style = RenderStyle(emphasis=Transparent(0.35))
+        processor.styles[BrickInstanceId("brick-1")] = style
+
+        result = processor.finalize_step(
+            FinalizeStepRequest(AssemblyPartStepOutputRequest(self.part_name))
+        )
+
+        self.assertEqual(result.step_name, "step-1")
+        self.assertIsInstance(result.output, AssemblyPartStepOutput)
+        self.assertEqual(result.output.assembly_part_name, "main")
+        self.assertEqual(len(result.output.objects), 1)
+        self.assertEqual(
+            result.output.objects[0].brick_instance_id,
+            BrickInstanceId("brick-1"),
+        )
+        self.assertEqual(result.output.objects[0].materialized_brick_id, self.block_id)
+        self.assertEqual(result.output.styles, {BrickInstanceId("brick-1"): style})
+        self.assertIsNone(processor.current_step_name)
+        self.assertEqual(processor.new_brick_ids, [])
+        self.assertEqual(processor.styles, {})
+
+    def test_finalize_rejects_pending_bricks(self) -> None:
+        processor = self._processor()
+        self._take_block(processor)
+
+        with self.assertRaises(InvalidManualStepError):
+            processor.finalize_step(FinalizeStepRequest(NoStepOutputRequest()))
+
+    def test_finalize_buffer_output_uses_buffer_snapshot(self) -> None:
+        processor = self._processor()
+        processor.allocate_bricks(
+            AllocateBricksRequest([BrickAllocation(self.connector_id, 3)])
+        )
+
+        result = processor.finalize_step(
+            FinalizeStepRequest(
+                BufferStepOutputRequest(
+                    CountedBrickTypeBufferView(HorizontalBufferLayout())
+                )
+            )
+        )
+
+        self.assertIsInstance(result.output, BufferStepOutput)
+        self.assertEqual(
+            result.output.items[0].materialized_brick_id,
+            self.connector_id,
+        )
+        self.assertEqual(result.output.items[0].count, 3)
+        self.assertEqual(processor.brick_buffer.count(self.connector_id), 3)
+
+    def test_finalize_no_output_is_allowed_while_enactment_is_active(self) -> None:
+        processor = self._processor()
+        self._take_block(processor, name="base")
+        processor.start_assembly_part(StartAssemblyPartRequest(self.part_name))
+        self._take_connector(processor, self.enacted_connector_id, name="moving")
+        processor.place_brick_with_enactment(
+            PlaceBrickWithEnactmentRequest(
+                moving_connection_name=BrickConnectionName("plug"),
+                base_brick=NamedBrickReference("base"),
+                base_connection_name=BrickConnectionName("socket"),
+            )
+        )
+
+        result = processor.finalize_step(FinalizeStepRequest(NoStepOutputRequest()))
+
+        self.assertEqual(result.output, NoStepOutput())
+        self.assertEqual(
+            processor.enactment_slot.peek(),
+            AssemblyEnactmentId("enactment-1"),
+        )
+
+    def test_multiply_assembly_part_copies_state_and_outputs_visible_count(
+        self,
+    ) -> None:
+        processor = self._processor()
+        self._take_block(processor, name="base")
+        processor.start_assembly_part(StartAssemblyPartRequest(self.part_name))
+        self._take_connector(processor, self.connector_id, name="moving")
+        processor.place_brick(
+            PlaceBrickRequest(
+                moving_connection_name=BrickConnectionName("plug"),
+                base_brick=NamedBrickReference("base"),
+                base_connection_name=BrickConnectionName("socket"),
+            )
+        )
+        processor.initialize_step(InitializeStepRequest("multiply"))
+
+        processor.multiply_assembly_part(
+            MultiplyAssemblyPartRequest(
+                source_assembly_part_name=self.part_name,
+                new_assembly_part_names=(
+                    AssemblyPartName("copy-1"),
+                    AssemblyPartName("copy-2"),
+                ),
+            )
+        )
+
+        self.assertEqual(
+            processor.assembly_parts.resolve_name(AssemblyPartName("copy-1")),
+            AssemblyPartId("assembly-part-2"),
+        )
+        self.assertEqual(
+            len(processor.state.get_objects(AssemblyPartId("assembly-part-2"))),
+            2,
+        )
+        self.assertEqual(
+            len(processor.state.get_objects(AssemblyPartId("assembly-part-3"))),
+            2,
+        )
+        self.assertEqual(len(processor.state.connections), 3)
+
+        result = processor.finalize_step(
+            FinalizeStepRequest(AssemblyPartMultiplicationStepOutputRequest())
+        )
+
+        self.assertIsInstance(result.output, AssemblyPartMultiplicationStepOutput)
+        self.assertEqual(result.output.assembly_part_name, "main")
+        self.assertEqual(result.output.total_count, 3)
+        self.assertEqual(len(result.output.objects), 2)
+        self.assertTrue(processor.assembly_part_multiplication_slot.is_empty())
+
+    def test_multiplication_validates_names_and_output_slot(self) -> None:
+        processor = self._processor()
+        self._take_block(processor, name="base")
+        processor.start_assembly_part(StartAssemblyPartRequest(self.part_name))
+        processor.initialize_step(InitializeStepRequest("multiply"))
+
+        with self.assertRaises(DuplicateAssemblyPartNameError):
+            processor.multiply_assembly_part(
+                MultiplyAssemblyPartRequest(
+                    source_assembly_part_name=self.part_name,
+                    new_assembly_part_names=(self.part_name,),
+                )
+            )
+        with self.assertRaises(InvalidManualStepError):
+            processor.finalize_step(
+                FinalizeStepRequest(AssemblyPartMultiplicationStepOutputRequest())
+            )
 
     def _processor(self) -> ManualStepProcessor:
         processor = ManualStepProcessor(

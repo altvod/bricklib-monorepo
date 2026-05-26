@@ -125,6 +125,13 @@ class AssemblyPartMultiplication:
         """
         return len(self.new_assembly_part_ids)
 
+    @property
+    def total_count(self) -> int:
+        """
+        Return the visible total count, including the source assembly part.
+        """
+        return 1 + len(self.new_assembly_part_ids)
+
 
 class AssemblyPartMultiplicationSlot(GenericSlot[AssemblyPartMultiplication]):
     """

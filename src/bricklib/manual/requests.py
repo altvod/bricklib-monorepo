@@ -186,6 +186,15 @@ class MultiplyAssemblyPartRequest(ManualProcessorRequest):
         )
         if not self.new_assembly_part_names:
             raise ValueError("Assembly part multiplication needs at least one target")
+        if len(set(self.new_assembly_part_names)) != len(self.new_assembly_part_names):
+            raise ValueError("Assembly part multiplication target names must be unique")
+
+    @property
+    def total_count(self) -> int:
+        """
+        Return the visible total assembly-part count.
+        """
+        return 1 + len(self.new_assembly_part_names)
 
 
 class StepOutputRequest(abc.ABC):
@@ -214,6 +223,13 @@ class AssemblyPartStepOutputRequest(StepOutputRequest):
     """
 
     assembly_part_name: AssemblyPartName
+
+
+@dataclasses.dataclass(frozen=True)
+class AssemblyPartMultiplicationStepOutputRequest(StepOutputRequest):
+    """
+    Request output for the current assembly part multiplication.
+    """
 
 
 @dataclasses.dataclass(frozen=True)

@@ -15,6 +15,7 @@ from bricklib.manual.errors import (
 )
 from bricklib.manual.output import (
     AssemblyObjectSnapshot,
+    AssemblyPartMultiplicationStepOutput,
     AssemblyPartStepOutput,
     BufferStepOutput,
     CountedBrickTypeBufferView,
@@ -212,6 +213,29 @@ class ManualOutputTest(unittest.TestCase):
             output.styles[BrickInstanceId("other")] = RenderStyle(Invisible())
         with self.assertRaises(ValueError):
             AssemblyPartStepOutput("", ())
+
+    def test_assembly_part_multiplication_output_carries_total_count(self) -> None:
+        brick_instance_id = BrickInstanceId("block-1")
+        snapshot = AssemblyObjectSnapshot(
+            brick_instance_id=brick_instance_id,
+            materialized_brick_id=MaterializedBrickId("block"),
+            model=ModelReference("bricks/block.3mf"),
+            transform=NullTransformation(),
+        )
+        output = AssemblyPartMultiplicationStepOutput(
+            assembly_part_name="main",
+            objects=[snapshot],
+            total_count=4,
+            styles={brick_instance_id: RenderStyle()},
+        )
+
+        self.assertEqual(output.objects, (snapshot,))
+        self.assertEqual(output.total_count, 4)
+        self.assertEqual(output.styles, {brick_instance_id: RenderStyle()})
+        with self.assertRaises(TypeError):
+            output.styles[BrickInstanceId("other")] = RenderStyle()
+        with self.assertRaises(ValueError):
+            AssemblyPartMultiplicationStepOutput("main", (), total_count=1)
 
     def test_buffer_output_describes_loose_and_counted_buffer_views(self) -> None:
         block = MaterializedBrickId("block")
