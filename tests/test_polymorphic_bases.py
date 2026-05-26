@@ -25,6 +25,13 @@ from bricklib.registry.geometry.transformation import (
 )
 from bricklib.registry.materialization import Materialization
 from bricklib.registry.rendering import CameraDefinition, LightDefinition
+from bricklib.rendering.composition.composer import ImageComposer
+from bricklib.rendering.composition.model import (
+    CollageLayout,
+    ImageAnchor,
+    ImageAnnotation,
+    TextAnchor,
+)
 from bricklib.rendering.materialization import RenderMaterialization
 from bricklib.rendering.scene import Emphasis
 
@@ -57,6 +64,11 @@ class PolymorphicBasesTest(unittest.TestCase):
             BrickInstanceIdGenerator,
             AssemblyPartIdGenerator,
             AssemblyEnactmentIdGenerator,
+            ImageComposer,
+            ImageAnchor,
+            TextAnchor,
+            ImageAnnotation,
+            CollageLayout,
         ):
             with self.subTest(base_type=base_type.__name__):
                 with self.assertRaises(TypeError):

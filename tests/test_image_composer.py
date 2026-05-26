@@ -1,0 +1,211 @@
+import io
+import unittest
+
+from bricklib.rendering.composition.composer import ImageComposer
+from bricklib.rendering.composition.model import (
+    BottomRightTextAnchor,
+    CanvasSpec,
+    CollageLayout,
+    GridCollageLayout,
+    HorizontalCollageLayout,
+    ImageAnchor,
+    ImageCollageRequest,
+    ImageCompositionRequest,
+    ImageLayer,
+    ImagePlacement,
+    ImageTile,
+    RasterImage,
+    TextAnchor,
+    TextAnnotation,
+    TextPlacement,
+    TextStyle,
+    TopLeftTextAnchor,
+    TopRightImageAnchor,
+)
+from bricklib.rendering.composition.pillow import (
+    ImageCompositionError,
+    PillowImageComposer,
+    import_pillow_image_composer_dependencies,
+)
+from bricklib.rendering.material import Color
+from bricklib.rendering.output import ImageSize, PixelPadding
+
+
+class ImageComposerTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.dependencies = import_pillow_image_composer_dependencies()
+        self.composer = PillowImageComposer(self.dependencies)
+
+    def test_base_classes_are_abstract(self) -> None:
+        for base_type in (ImageComposer, ImageAnchor, TextAnchor, CollageLayout):
+            with self.subTest(base_type=base_type.__name__):
+                with self.assertRaises(TypeError):
+                    base_type()
+
+    def test_composes_layer_with_anchor_and_offset(self) -> None:
+        red = self._solid_raster(10, 10, (255, 0, 0, 255))
+
+        result = self.composer.compose(
+            ImageCompositionRequest(
+                canvas=CanvasSpec(
+                    size=ImageSize(100, 80),
+                    background=Color(1.0, 1.0, 1.0),
+                ),
+                layers=(
+                    ImageLayer(
+                        image=red,
+                        placement=ImagePlacement(
+                            anchor=TopRightImageAnchor(),
+                            offset_x_px=-5,
+                            offset_y_px=4,
+                        ),
+                    ),
+                ),
+            )
+        )
+
+        image = self._open_rgba(result.image)
+        self.assertEqual(result.mime_type, "image/png")
+        self.assertEqual(result.pixel_size, ImageSize(100, 80))
+        self.assertEqual(image.getpixel((84, 4)), (255, 255, 255, 255))
+        self.assertEqual(image.getpixel((85, 4)), (255, 0, 0, 255))
+        self.assertEqual(image.getpixel((94, 13)), (255, 0, 0, 255))
+        self.assertEqual(image.getpixel((95, 13)), (255, 255, 255, 255))
+
+    def test_composes_text_with_anchor_and_offset(self) -> None:
+        result = self.composer.compose(
+            ImageCompositionRequest(
+                canvas=CanvasSpec(
+                    size=ImageSize(80, 50),
+                    background=Color(1.0, 1.0, 1.0),
+                ),
+                annotations=(
+                    TextAnnotation(
+                        text="x",
+                        placement=TextPlacement(
+                            anchor=TopLeftTextAnchor(),
+                            offset_x_px=8,
+                            offset_y_px=9,
+                        ),
+                        style=TextStyle(
+                            color=Color(0.0, 0.0, 0.0),
+                            font_size_px=16,
+                        ),
+                    ),
+                ),
+            )
+        )
+
+        dark_pixels = self._dark_pixels(self._open_rgba(result.image))
+        self.assertGreater(len(dark_pixels), 0)
+        self.assertGreaterEqual(min(x for x, _ in dark_pixels), 8)
+        self.assertGreaterEqual(min(y for _, y in dark_pixels), 9)
+
+    def test_composes_horizontal_collage_with_padding_and_centering(self) -> None:
+        red = self._solid_raster(10, 10, (255, 0, 0, 255))
+        blue = self._solid_raster(5, 8, (0, 0, 255, 255))
+
+        result = self.composer.compose_collage(
+            ImageCollageRequest(
+                tiles=(ImageTile(red), ImageTile(blue)),
+                layout=HorizontalCollageLayout(spacing_px=7),
+                background=Color(1.0, 1.0, 1.0),
+                padding=PixelPadding(top_px=2, right_px=4, bottom_px=5, left_px=3),
+            )
+        )
+
+        image = self._open_rgba(result.image)
+        self.assertEqual(result.pixel_size, ImageSize(29, 17))
+        self.assertEqual(image.getpixel((3, 2)), (255, 0, 0, 255))
+        self.assertEqual(image.getpixel((12, 11)), (255, 0, 0, 255))
+        self.assertEqual(image.getpixel((20, 3)), (0, 0, 255, 255))
+        self.assertEqual(image.getpixel((24, 10)), (0, 0, 255, 255))
+
+    def test_composes_tile_label_with_offset_from_tile_corner(self) -> None:
+        white = self._solid_raster(60, 40, (255, 255, 255, 255))
+
+        result = self.composer.compose_collage(
+            ImageCollageRequest(
+                tiles=(
+                    ImageTile(
+                        image=white,
+                        label="x 4",
+                        label_placement=TextPlacement(
+                            anchor=BottomRightTextAnchor(),
+                            offset_x_px=-4,
+                            offset_y_px=-4,
+                        ),
+                    ),
+                ),
+                layout=GridCollageLayout(columns=1),
+                background=Color(1.0, 1.0, 1.0),
+                tile_label_style=TextStyle(
+                    color=Color(0.0, 0.0, 0.0),
+                    font_size_px=16,
+                ),
+            )
+        )
+
+        dark_pixels = self._dark_pixels(self._open_rgba(result.image))
+        self.assertGreater(len(dark_pixels), 0)
+        self.assertGreater(min(x for x, _ in dark_pixels), 20)
+        self.assertGreater(min(y for _, y in dark_pixels), 15)
+
+    def test_validates_inputs_and_declared_raster_size(self) -> None:
+        raster = self._solid_raster(10, 10, (255, 0, 0, 255))
+
+        with self.assertRaises(ValueError):
+            RasterImage(b"", "image/png", ImageSize(1, 1))
+        with self.assertRaises(ValueError):
+            ImageLayer(raster, opacity=1.1)
+        with self.assertRaises(ValueError):
+            HorizontalCollageLayout(spacing_px=-1)
+        with self.assertRaises(ValueError):
+            GridCollageLayout(columns=0)
+        with self.assertRaises(ValueError):
+            ImageTile(raster, label="")
+        with self.assertRaises(ValueError):
+            ImageCollageRequest((), GridCollageLayout(columns=1), Color(1.0, 1.0, 1.0))
+
+        with self.assertRaises(ImageCompositionError):
+            self.composer.compose(
+                ImageCompositionRequest(
+                    canvas=CanvasSpec(ImageSize(20, 20), Color(1.0, 1.0, 1.0)),
+                    layers=(
+                        ImageLayer(
+                            RasterImage(
+                                image=raster.image,
+                                mime_type="image/png",
+                                pixel_size=ImageSize(9, 10),
+                            )
+                        ),
+                    ),
+                )
+            )
+
+    def _solid_raster(
+        self,
+        width_px: int,
+        height_px: int,
+        rgba: tuple[int, int, int, int],
+    ) -> RasterImage:
+        image = self.dependencies.image.new("RGBA", (width_px, height_px), rgba)
+        output = io.BytesIO()
+        image.save(output, format="PNG")
+        return RasterImage(
+            image=output.getvalue(),
+            mime_type="image/png",
+            pixel_size=ImageSize(width_px, height_px),
+        )
+
+    def _open_rgba(self, image: bytes):
+        return self.dependencies.image.open(io.BytesIO(image)).convert("RGBA")
+
+    def _dark_pixels(self, image) -> list[tuple[int, int]]:
+        dark_pixels = []
+        for y_px in range(image.height):
+            for x_px in range(image.width):
+                red, green, blue, alpha = image.getpixel((x_px, y_px))
+                if alpha and red < 100 and green < 100 and blue < 100:
+                    dark_pixels.append((x_px, y_px))
+        return dark_pixels

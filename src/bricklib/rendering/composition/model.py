@@ -1,0 +1,343 @@
+from __future__ import annotations
+
+import abc
+import dataclasses
+
+from bricklib.rendering.material import Color
+from bricklib.rendering.output import (
+    ImageSize,
+    OutputResolution,
+    PhysicalSize,
+    PixelPadding,
+)
+
+
+@dataclasses.dataclass(frozen=True)
+class RasterImage:
+    """
+    Raster image bytes with rendering metadata.
+    """
+
+    image: bytes
+    mime_type: str
+    pixel_size: ImageSize
+    physical_size: PhysicalSize | None = None
+    resolution: OutputResolution | None = None
+
+    def __post_init__(self) -> None:
+        if not self.image:
+            raise ValueError("Raster image bytes cannot be empty")
+        if not self.mime_type:
+            raise ValueError("Raster image MIME type cannot be empty")
+
+
+@dataclasses.dataclass(frozen=True)
+class CanvasSpec:
+    """
+    Pixel canvas and output metadata for image composition.
+    """
+
+    size: ImageSize
+    background: Color
+    physical_size: PhysicalSize | None = None
+    resolution: OutputResolution | None = None
+
+
+class ImageAnchor(abc.ABC):
+    """
+    Base class for image layer anchors.
+    """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize an image anchor.
+        """
+
+
+@dataclasses.dataclass(frozen=True)
+class TopLeftImageAnchor(ImageAnchor):
+    """
+    Anchor an image layer to a container's top-left corner.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class TopRightImageAnchor(ImageAnchor):
+    """
+    Anchor an image layer to a container's top-right corner.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class BottomLeftImageAnchor(ImageAnchor):
+    """
+    Anchor an image layer to a container's bottom-left corner.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class BottomRightImageAnchor(ImageAnchor):
+    """
+    Anchor an image layer to a container's bottom-right corner.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class CenterImageAnchor(ImageAnchor):
+    """
+    Anchor an image layer to a container's center.
+    """
+
+
+class TextAnchor(abc.ABC):
+    """
+    Base class for text anchors.
+    """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize a text anchor.
+        """
+
+
+@dataclasses.dataclass(frozen=True)
+class TopLeftTextAnchor(TextAnchor):
+    """
+    Anchor text to a container's top-left corner.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class TopRightTextAnchor(TextAnchor):
+    """
+    Anchor text to a container's top-right corner.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class BottomLeftTextAnchor(TextAnchor):
+    """
+    Anchor text to a container's bottom-left corner.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class BottomRightTextAnchor(TextAnchor):
+    """
+    Anchor text to a container's bottom-right corner.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class CenterTextAnchor(TextAnchor):
+    """
+    Anchor text to a container's center.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class ImagePlacement:
+    """
+    Places an image layer using an anchor and pixel offsets.
+    """
+
+    anchor: ImageAnchor = dataclasses.field(default_factory=TopLeftImageAnchor)
+    offset_x_px: int = 0
+    offset_y_px: int = 0
+
+
+@dataclasses.dataclass(frozen=True)
+class TextPlacement:
+    """
+    Places text using an anchor and pixel offsets.
+    """
+
+    anchor: TextAnchor = dataclasses.field(default_factory=TopLeftTextAnchor)
+    offset_x_px: int = 0
+    offset_y_px: int = 0
+
+
+@dataclasses.dataclass(frozen=True)
+class ImageLayer:
+    """
+    One raster image layer to draw onto a composition canvas.
+    """
+
+    image: RasterImage
+    placement: ImagePlacement = dataclasses.field(default_factory=ImagePlacement)
+    opacity: float = 1.0
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.opacity <= 1.0:
+            raise ValueError("Image layer opacity must be between 0 and 1")
+
+
+class ImageAnnotation(abc.ABC):
+    """
+    Base class for 2D annotations drawn over composed images.
+    """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize an image annotation.
+        """
+
+
+@dataclasses.dataclass(frozen=True)
+class TextStyle:
+    """
+    Text drawing style for image annotations.
+    """
+
+    color: Color
+    font_size_px: int = 24
+    font_filename: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.font_size_px <= 0:
+            raise ValueError("Text font size must be positive")
+
+
+@dataclasses.dataclass(frozen=True)
+class TextAnnotation(ImageAnnotation):
+    """
+    Text annotation drawn over a composed image.
+    """
+
+    text: str
+    placement: TextPlacement
+    style: TextStyle
+
+    def __post_init__(self) -> None:
+        if not self.text:
+            raise ValueError("Text annotation cannot be empty")
+
+
+@dataclasses.dataclass(frozen=True)
+class ImageCompositionRequest:
+    """
+    Request to compose image layers and annotations on a canvas.
+    """
+
+    canvas: CanvasSpec
+    layers: tuple[ImageLayer, ...] = ()
+    annotations: tuple[ImageAnnotation, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "layers", tuple(self.layers))
+        object.__setattr__(self, "annotations", tuple(self.annotations))
+
+
+@dataclasses.dataclass(frozen=True)
+class ImageCompositionResult:
+    """
+    Image composition result with output metadata.
+    """
+
+    image: bytes
+    mime_type: str
+    pixel_size: ImageSize
+    physical_size: PhysicalSize | None = None
+    resolution: OutputResolution | None = None
+
+
+class CollageLayout(abc.ABC):
+    """
+    Base class for collage layout strategies.
+    """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize a collage layout.
+        """
+
+
+@dataclasses.dataclass(frozen=True)
+class HorizontalCollageLayout(CollageLayout):
+    """
+    Place collage tiles in one horizontal row.
+    """
+
+    spacing_px: int = 24
+
+    def __post_init__(self) -> None:
+        _validate_non_negative_spacing(self.spacing_px)
+
+
+@dataclasses.dataclass(frozen=True)
+class VerticalCollageLayout(CollageLayout):
+    """
+    Place collage tiles in one vertical column.
+    """
+
+    spacing_px: int = 24
+
+    def __post_init__(self) -> None:
+        _validate_non_negative_spacing(self.spacing_px)
+
+
+@dataclasses.dataclass(frozen=True)
+class GridCollageLayout(CollageLayout):
+    """
+    Place collage tiles in a fixed-column grid.
+    """
+
+    columns: int
+    spacing_px: int = 24
+
+    def __post_init__(self) -> None:
+        if self.columns <= 0:
+            raise ValueError("Grid collage column count must be positive")
+        _validate_non_negative_spacing(self.spacing_px)
+
+
+@dataclasses.dataclass(frozen=True)
+class ImageTile:
+    """
+    One image tile for collage composition.
+    """
+
+    image: RasterImage
+    label: str | None = None
+    label_placement: TextPlacement = dataclasses.field(
+        default_factory=lambda: TextPlacement(
+            anchor=BottomRightTextAnchor(),
+            offset_x_px=-12,
+            offset_y_px=-10,
+        )
+    )
+
+    def __post_init__(self) -> None:
+        if self.label == "":
+            raise ValueError("Image tile label cannot be empty")
+
+
+@dataclasses.dataclass(frozen=True)
+class ImageCollageRequest:
+    """
+    Request to compose image tiles into a collage.
+    """
+
+    tiles: tuple[ImageTile, ...]
+    layout: CollageLayout
+    background: Color
+    padding: PixelPadding = dataclasses.field(default_factory=PixelPadding.zero)
+    tile_label_style: TextStyle = dataclasses.field(
+        default_factory=lambda: TextStyle(Color(0.0, 0.0, 0.0), font_size_px=24)
+    )
+    physical_size: PhysicalSize | None = None
+    resolution: OutputResolution | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "tiles", tuple(self.tiles))
+        if not self.tiles:
+            raise ValueError("Image collage request needs at least one tile")
+
+
+def _validate_non_negative_spacing(spacing_px: int) -> None:
+    if spacing_px < 0:
+        raise ValueError("Collage spacing cannot be negative")
