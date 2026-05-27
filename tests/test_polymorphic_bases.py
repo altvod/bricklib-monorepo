@@ -16,6 +16,8 @@ from bricklib.manual.id_generation import (
 )
 from bricklib.manual.output import BufferLayout, BufferView, StepOutput
 from bricklib.manual.references import BrickReference
+from bricklib.manual.rendering.assets import StepRenderAssetResolver
+from bricklib.manual.rendering.renderer import StepOutputRenderer
 from bricklib.manual.requests import ManualProcessorRequest, StepOutputRequest
 from bricklib.registry.connection import RotationSymmetry
 from bricklib.registry.geometry.geometry import RawGeometry
@@ -69,6 +71,8 @@ class PolymorphicBasesTest(unittest.TestCase):
             TextAnchor,
             ImageAnnotation,
             CollageLayout,
+            StepRenderAssetResolver,
+            StepOutputRenderer,
         ):
             with self.subTest(base_type=base_type.__name__):
                 with self.assertRaises(TypeError):
