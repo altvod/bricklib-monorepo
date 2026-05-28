@@ -11,9 +11,9 @@ from bricklib.manual.rendering.request import StepOutputRenderOverrides
 
 
 @dataclasses.dataclass(frozen=True)
-class ManualScriptSettings:
+class ManualPlanSettings:
     """
-    Script-level settings applied while interpreting a manual script.
+    Plan-level settings applied while running a manual plan.
     """
 
     render_overrides: StepOutputRenderOverrides | None = None
@@ -24,7 +24,7 @@ def merge_step_render_overrides(
     override: StepOutputRenderOverrides | None,
 ) -> StepOutputRenderOverrides | None:
     """
-    Merge step render overrides over script-level render overrides.
+    Merge step render overrides over plan-level render overrides.
     """
     if base is None:
         return override

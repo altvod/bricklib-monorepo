@@ -1,7 +1,5 @@
 from __future__ import annotations
 
-from collections.abc import Iterable
-
 from bricklib.assembly.brick import BrickInstance
 from bricklib.assembly.geometry_processor import AssemblyGeometryProcessor
 from bricklib.assembly.placement import (
@@ -16,65 +14,46 @@ from bricklib.assembly.state import (
     ConnectionInstance,
 )
 from bricklib.converters.registry_to_assembly import ProjectRegistryBrickInstantiator
-from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
+from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
 from bricklib.ids.registry import MaterializedBrickId
-from bricklib.manual.assembly_parts import AssemblyPartName, AssemblyPartNameResolver
 from bricklib.manual.buffer import BrickBuffer
-from bricklib.manual.errors import (
-    DuplicateAssemblyPartNameError,
-    DuplicateBrickReferenceError,
-    EmptySlotError,
-    InvalidManualStepError,
-    OccupiedSlotError,
-)
-from bricklib.manual.id_generation import (
-    AssemblyEnactmentIdGenerator,
-    AssemblyPartIdGenerator,
-    BrickInstanceIdGenerator,
-    CounterAssemblyEnactmentIdGenerator,
-    CounterAssemblyPartIdGenerator,
-    CounterBrickInstanceIdGenerator,
+from bricklib.manual.errors import InvalidManualStepError
+from bricklib.manual.handles import (
+    AssemblyPartCopyPlan,
+    AssemblyPartHandle,
+    BrickHandle,
 )
 from bricklib.manual.output import (
     AssemblyObjectSnapshot,
     AssemblyPartMultiplicationStepOutput,
     AssemblyPartStepOutput,
     BufferStepOutput,
-    ManualStepResult,
+    ManualPlanProcessorStepResult,
     NoStepOutput,
     StepOutput,
 )
-from bricklib.manual.references import BrickReferenceResolver
 from bricklib.manual.requests import (
+    AllocateBrickRequest,
     AllocateBricksRequest,
     AssemblyPartMultiplicationStepOutputRequest,
     AssemblyPartStepOutputRequest,
+    AssertExhaustedRequest,
     BufferStepOutputRequest,
+    ConnectBricksRequest,
     ContinueEnactmentRequest,
     EmphasizeBricksRequest,
     EmphasizeEnactmentRequest,
+    EnactConnectionRequest,
     FinalizeStepRequest,
     InitializeStepRequest,
     MultiplyAssemblyPartRequest,
     NoStepOutputRequest,
-    PlaceBrickRequest,
-    PlaceBrickWithEnactmentRequest,
-    SelectAssemblyPartRequest,
     StartAssemblyPartRequest,
-    TakeBrickRequest,
-)
-from bricklib.manual.slots import (
-    AssemblyPartMultiplication,
-    AssemblyPartMultiplicationSlot,
-    AssemblyPartSlot,
-    EnactmentSlot,
-    PendingBrick,
-    PendingBrickSlot,
 )
 from bricklib.rendering.scene import RenderStyle
 
 
-class ManualStepProcessor:
+class ManualPlanProcessor:
     """
     Mutates manual assembly state and prepares declarative step outputs.
     """
@@ -83,180 +62,125 @@ class ManualStepProcessor:
         self,
         instantiator: ProjectRegistryBrickInstantiator,
         state: AssemblyState | None = None,
-        brick_instance_id_generator: BrickInstanceIdGenerator | None = None,
-        assembly_part_id_generator: AssemblyPartIdGenerator | None = None,
-        assembly_enactment_id_generator: AssemblyEnactmentIdGenerator | None = None,
     ) -> None:
         self.state = state or AssemblyState.empty()
         self.geometry_processor = AssemblyGeometryProcessor(self.state)
         self.instantiator = instantiator
         self.brick_buffer = BrickBuffer()
-        self.pending_brick_slot = PendingBrickSlot()
-        self.enactment_slot = EnactmentSlot()
-        self.assembly_part_slot = AssemblyPartSlot()
-        self.assembly_part_multiplication_slot = AssemblyPartMultiplicationSlot()
-        self.brick_references = BrickReferenceResolver()
-        self.assembly_parts = AssemblyPartNameResolver()
         self.new_brick_ids: list[BrickInstanceId] = []
         self.styles: dict[BrickInstanceId, RenderStyle] = {}
         self.materialized_brick_ids: dict[BrickInstanceId, MaterializedBrickId] = {}
+        self.brick_handles_by_id: dict[BrickInstanceId, BrickHandle] = {}
         self.current_step_name: str | None = None
-        self._brick_instance_id_generator = (
-            brick_instance_id_generator or CounterBrickInstanceIdGenerator()
-        )
-        self._assembly_part_id_generator = (
-            assembly_part_id_generator or CounterAssemblyPartIdGenerator()
-        )
-        self._assembly_enactment_id_generator = (
-            assembly_enactment_id_generator or CounterAssemblyEnactmentIdGenerator()
-        )
 
     def initialize_step(self, request: InitializeStepRequest) -> None:
         """
-        Start collecting manual actions for a new step.
+        Start collecting manual actions for a new plan step.
         """
         self.current_step_name = request.step_name
         self.new_brick_ids.clear()
         self.styles.clear()
-        self.assembly_part_multiplication_slot.clear()
 
-    def allocate_bricks(self, request: AllocateBricksRequest) -> None:
+    def allocate_brick(self, request: AllocateBrickRequest) -> BrickHandle:
         """
-        Allocate materialized bricks into the manual brick buffer.
+        Instantiate one concrete brick and put it in the live buffer.
         """
         self._ensure_step_initialized()
-        self._ensure_no_active_enactment()
-        for allocation in request.allocations:
-            self.brick_buffer.put_brick(
-                allocation.materialized_brick_id,
-                count=allocation.count,
-            )
+        self._ensure_no_active_enactments()
+        self._allocate_brick(request.brick)
+        return request.brick
 
-    def take_brick(self, request: TakeBrickRequest) -> PendingBrick:
-        """
-        Take one brick from the buffer and prepare it as the pending brick.
-        """
-        self._ensure_step_initialized()
-        self._ensure_no_active_enactment()
-        if not self.pending_brick_slot.is_empty():
-            raise OccupiedSlotError("A pending brick is already waiting for placement")
-        if self.brick_buffer.count(request.materialized_brick_id) <= 0:
-            self.brick_buffer.take_brick(request.materialized_brick_id)
-
-        brick_instance_id = self._brick_instance_id_generator.generate(
-            request.materialized_brick_id,
-            name=request.name,
-        )
-        instance = self.instantiator.instantiate(
-            request.materialized_brick_id,
-            brick_instance_id,
-        )
-        self.geometry_processor.register_brick(instance)
-        self.brick_buffer.take_brick(request.materialized_brick_id)
-
-        pending_brick = PendingBrick(
-            materialized_brick_id=request.materialized_brick_id,
-            brick_instance_id=brick_instance_id,
-            name=request.name,
-        )
-        self.pending_brick_slot.put(pending_brick)
-        return pending_brick
-
-    def start_assembly_part(self, request: StartAssemblyPartRequest) -> None:
-        """
-        Start a new assembly part with the pending brick as its first brick.
-        """
-        self._ensure_step_initialized()
-        self._ensure_no_active_enactment()
-        pending_brick = self.pending_brick_slot.peek()
-        self._ensure_brick_name_available(pending_brick)
-        if request.assembly_part_name in self.assembly_parts.names:
-            raise DuplicateAssemblyPartNameError(
-                f"Assembly part name {request.assembly_part_name.value!r} "
-                "is already bound"
-            )
-
-        assembly_part_id = self._assembly_part_id_generator.generate(
-            request.assembly_part_name
-        )
-        self.geometry_processor.initialize_assembly_part(assembly_part_id)
-        self.assembly_parts.bind_name(request.assembly_part_name, assembly_part_id)
-        self._select_assembly_part(assembly_part_id)
-        self.geometry_processor.place_brick(
-            pending_brick.brick_instance_id,
-            AbsolutePlacement(assembly_part_id, request.transform),
-        )
-        self.pending_brick_slot.clear()
-        self._record_placed_brick(pending_brick)
-
-    def select_assembly_part(self, request: SelectAssemblyPartRequest) -> None:
-        """
-        Select an existing assembly part for later manual operations.
-        """
-        self._ensure_step_initialized()
-        self._ensure_no_active_enactment()
-        self._select_assembly_part(
-            self.assembly_parts.resolve_name(request.assembly_part_name)
-        )
-
-    def place_brick(self, request: PlaceBrickRequest) -> None:
-        """
-        Connect the pending brick to a referenced brick in the assembly.
-        """
-        self._ensure_step_initialized()
-        self._ensure_no_active_enactment()
-        pending_brick = self.pending_brick_slot.peek()
-        self._ensure_brick_name_available(pending_brick)
-        self.geometry_processor.place_brick(
-            pending_brick.brick_instance_id,
-            ConnectedPlacement(
-                moving_connection_name=request.moving_connection_name,
-                reference=self._connection_reference(request),
-                rotation=request.rotation,
-            ),
-        )
-        self.pending_brick_slot.clear()
-        self._record_placed_brick(pending_brick)
-
-    def place_brick_with_enactment(
+    def allocate_bricks(
         self,
-        request: PlaceBrickWithEnactmentRequest,
-    ) -> None:
+        request: AllocateBricksRequest,
+    ) -> tuple[BrickHandle, ...]:
         """
-        Start an enacted connection for the pending brick.
+        Instantiate concrete bricks and put them in the live buffer.
         """
         self._ensure_step_initialized()
-        self._ensure_no_active_enactment()
-        pending_brick = self.pending_brick_slot.peek()
-        self._ensure_brick_name_available(pending_brick)
-        enactment_id = self._assembly_enactment_id_generator.generate()
+        self._ensure_no_active_enactments()
+        for brick in request.bricks:
+            self._allocate_brick(brick)
+
+        return request.bricks
+
+    def start_assembly_part(
+        self,
+        request: StartAssemblyPartRequest,
+    ) -> AssemblyPartHandle:
+        """
+        Start a new assembly part with a buffered brick as its first brick.
+        """
+        self._ensure_step_initialized()
+        self._ensure_no_active_enactments()
+        self.brick_buffer.ensure_contains(request.brick)
+        self.geometry_processor.initialize_assembly_part(
+            request.assembly_part.assembly_part_id
+        )
         self.geometry_processor.place_brick(
-            pending_brick.brick_instance_id,
-            EnactedConnectedPlacement(
-                enactment_id=enactment_id,
-                moving_connection_name=request.moving_connection_name,
-                reference=self._connection_reference(request),
+            request.brick.brick_instance_id,
+            AbsolutePlacement(
+                request.assembly_part.assembly_part_id,
+                request.transform,
+            ),
+        )
+        self.brick_buffer.consume(request.brick)
+        self._record_placed_brick(request.brick)
+        return request.assembly_part
+
+    def connect_bricks(self, request: ConnectBricksRequest) -> BrickHandle:
+        """
+        Connect a buffered moving brick to a placed base brick.
+        """
+        self._ensure_step_initialized()
+        self._ensure_no_active_enactments()
+        self.brick_buffer.ensure_contains(request.moving.brick)
+        self.geometry_processor.place_brick(
+            request.moving.brick.brick_instance_id,
+            ConnectedPlacement(
+                moving_connection_name=request.moving.connection_name,
+                reference=self._connection_reference(request.base),
                 rotation=request.rotation,
             ),
         )
-        self.enactment_slot.put(enactment_id)
-        self.pending_brick_slot.clear()
-        self._record_placed_brick(pending_brick)
+        self.brick_buffer.consume(request.moving.brick)
+        self._record_placed_brick(request.moving.brick)
+        return request.moving.brick
+
+    def enact_connection(self, request: EnactConnectionRequest):
+        """
+        Start an enacted connection for a buffered moving brick.
+        """
+        self._ensure_step_initialized()
+        self._ensure_no_active_enactments()
+        self.brick_buffer.ensure_contains(request.moving.brick)
+        self.geometry_processor.place_brick(
+            request.moving.brick.brick_instance_id,
+            EnactedConnectedPlacement(
+                enactment_id=request.enactment.enactment_id,
+                moving_connection_name=request.moving.connection_name,
+                reference=self._connection_reference(request.base),
+                rotation=request.rotation,
+            ),
+        )
+        self.brick_buffer.consume(request.moving.brick)
+        self._record_placed_brick(request.moving.brick)
+        return request.enactment
 
     def continue_enactment(
         self,
         request: ContinueEnactmentRequest,
     ) -> ConnectionEnactmentProgress:
         """
-        Advance the active connection enactment.
+        Advance an active connection enactment.
         """
         self._ensure_step_initialized()
         progress = None
         for _ in range(request.step_count):
-            enactment_id = self._active_enactment_id()
-            progress = self.geometry_processor.continue_enactment(enactment_id)
+            progress = self.geometry_processor.continue_enactment(
+                request.enactment.enactment_id
+            )
             if progress.completed:
-                self.enactment_slot.clear()
                 break
 
         if progress is None:
@@ -269,7 +193,7 @@ class ManualStepProcessor:
         Apply render styles to newly placed bricks and optionally to older bricks.
         """
         self._ensure_step_initialized()
-        self._ensure_no_active_enactment()
+        self._ensure_no_active_enactments()
         new_brick_ids = set(self.new_brick_ids)
         for brick_instance_id in self._placed_brick_ids():
             if brick_instance_id in new_brick_ids:
@@ -283,7 +207,7 @@ class ManualStepProcessor:
         """
         self._ensure_step_initialized()
         active_enactment = self.state.active_connection_enactments.get(
-            self._active_enactment_id()
+            request.enactment.enactment_id
         )
         if active_enactment is None:
             raise InvalidManualStepError("Active connection enactment cannot be found")
@@ -298,166 +222,148 @@ class ManualStepProcessor:
             elif request.other_brick_style is not None:
                 self.styles[brick_instance_id] = request.other_brick_style
 
-    def multiply_assembly_part(self, request: MultiplyAssemblyPartRequest) -> None:
+    def multiply_assembly_part(
+        self,
+        request: MultiplyAssemblyPartRequest,
+    ):
         """
-        Create named internal copies of an assembly part for manual multiplication.
+        Create explicit handled copies of one assembly part.
         """
         self._ensure_step_initialized()
-        self._ensure_no_active_enactment()
-        if not self.assembly_part_multiplication_slot.is_empty():
-            raise OccupiedSlotError("An assembly part multiplication is already active")
+        self._ensure_no_active_enactments()
+        source_assembly_part_id = request.multiplication.source_assembly_part
+        self._get_assembly_part(source_assembly_part_id.assembly_part_id)
+        for copy in request.multiplication.copies:
+            self._copy_assembly_part(source_assembly_part_id, copy)
 
-        source_assembly_part_id = self.assembly_parts.resolve_name(
-            request.source_assembly_part_name
-        )
-        self._ensure_new_assembly_part_names_available(request.new_assembly_part_names)
-        new_assembly_part_ids = tuple(
-            self._copy_assembly_part(request.source_assembly_part_name, target_name)
-            for target_name in request.new_assembly_part_names
-        )
-        self.assembly_part_multiplication_slot.put(
-            AssemblyPartMultiplication(
-                source_assembly_part_id=source_assembly_part_id,
-                new_assembly_part_ids=new_assembly_part_ids,
-            )
-        )
+        return request.multiplication
 
-    def finalize_step(self, request: FinalizeStepRequest) -> ManualStepResult:
+    def assert_exhausted(self, request: AssertExhaustedRequest) -> None:
+        """
+        Assert that no allocated bricks remain in the live buffer.
+        """
+        self._ensure_step_initialized()
+        self.brick_buffer.assert_exhausted()
+
+    def finalize_step(
+        self,
+        request: FinalizeStepRequest,
+    ) -> ManualPlanProcessorStepResult:
         """
         Finalize the current manual step and return a declarative output snapshot.
         """
         self._ensure_step_initialized()
-        self._ensure_no_pending_brick()
         step_name = self.current_step_name
         if step_name is None:
             raise InvalidManualStepError("No manual step has been initialized")
 
         output = self._make_step_output(request)
         self._clear_step_local_state()
-        return ManualStepResult(step_name=step_name, output=output)
+        return ManualPlanProcessorStepResult(step_name=step_name, output=output)
+
+    def _allocate_brick(self, brick: BrickHandle) -> None:
+        instance = self.instantiator.instantiate(
+            brick.materialized_brick_id,
+            brick.brick_instance_id,
+        )
+        self.geometry_processor.register_brick(instance)
+        self.materialized_brick_ids[brick.brick_instance_id] = (
+            brick.materialized_brick_id
+        )
+        self.brick_handles_by_id[brick.brick_instance_id] = brick
+        self.brick_buffer.put(brick)
 
     def _ensure_step_initialized(self) -> None:
         if self.current_step_name is None:
             raise InvalidManualStepError("No manual step has been initialized")
 
-    def _ensure_no_active_enactment(self) -> None:
-        if self.enactment_slot.peek_or_none() is not None:
+    def _ensure_no_active_enactments(self) -> None:
+        if self.state.active_connection_enactments:
             raise InvalidManualStepError(
-                "Only enactment continuation is allowed while an enactment is active"
+                "Only enactment continuation and checks are allowed while an "
+                "enactment is active"
             )
 
-    def _active_enactment_id(self) -> AssemblyEnactmentId:
-        try:
-            return self.enactment_slot.peek()
-        except EmptySlotError:
-            raise InvalidManualStepError(
-                "No active connection enactment to continue"
-            ) from None
-
-    def _connection_reference(
-        self,
-        request: PlaceBrickRequest | PlaceBrickWithEnactmentRequest,
-    ) -> BrickConnectionReference:
+    def _connection_reference(self, reference) -> BrickConnectionReference:
         return BrickConnectionReference(
-            brick_instance_id=self.brick_references.resolve(request.base_brick),
-            connection_name=request.base_connection_name,
+            brick_instance_id=reference.brick.brick_instance_id,
+            connection_name=reference.connection_name,
         )
-
-    def _select_assembly_part(self, assembly_part_id: AssemblyPartId) -> None:
-        self.assembly_part_slot.clear()
-        self.assembly_part_slot.put(assembly_part_id)
 
     def _placed_brick_ids(self) -> set[BrickInstanceId]:
         return {
             placed_brick.brick_instance_id for placed_brick in self.state.get_objects()
         }
 
-    def _record_placed_brick(self, pending_brick: PendingBrick) -> None:
-        self.materialized_brick_ids[pending_brick.brick_instance_id] = (
-            pending_brick.materialized_brick_id
+    def _record_placed_brick(self, brick: BrickHandle) -> None:
+        self.materialized_brick_ids[brick.brick_instance_id] = (
+            brick.materialized_brick_id
         )
-        if pending_brick.name is not None:
-            self.brick_references.bind_name(
-                pending_brick.name,
-                pending_brick.brick_instance_id,
-            )
-        self.brick_references.remember(pending_brick.brick_instance_id)
-        self.new_brick_ids.append(pending_brick.brick_instance_id)
-
-    def _ensure_brick_name_available(self, pending_brick: PendingBrick) -> None:
-        if (
-            pending_brick.name is not None
-            and pending_brick.name in self.brick_references.names
-        ):
-            raise DuplicateBrickReferenceError(
-                f"Brick reference name {pending_brick.name!r} is already bound"
-            )
-
-    def _ensure_no_pending_brick(self) -> None:
-        if not self.pending_brick_slot.is_empty():
-            raise InvalidManualStepError(
-                "Cannot finalize a step while a pending brick is unplaced"
-            )
-
-    def _ensure_new_assembly_part_names_available(
-        self,
-        assembly_part_names: Iterable[AssemblyPartName],
-    ) -> None:
-        seen_names = set()
-        for assembly_part_name in assembly_part_names:
-            if assembly_part_name in seen_names:
-                raise DuplicateAssemblyPartNameError(
-                    f"Assembly part name {assembly_part_name.value!r} is duplicated"
-                )
-            seen_names.add(assembly_part_name)
-            if assembly_part_name in self.assembly_parts.names:
-                raise DuplicateAssemblyPartNameError(
-                    f"Assembly part name {assembly_part_name.value!r} is already bound"
-                )
+        self.brick_handles_by_id[brick.brick_instance_id] = brick
+        self.new_brick_ids.append(brick.brick_instance_id)
 
     def _copy_assembly_part(
         self,
-        source_assembly_part_name: AssemblyPartName,
-        target_assembly_part_name: AssemblyPartName,
+        source_assembly_part: AssemblyPartHandle,
+        copy: AssemblyPartCopyPlan,
     ) -> AssemblyPartId:
-        source_assembly_part_id = self.assembly_parts.resolve_name(
-            source_assembly_part_name
+        self.geometry_processor.initialize_assembly_part(
+            copy.assembly_part.assembly_part_id
         )
-        target_assembly_part_id = self._assembly_part_id_generator.generate(
-            target_assembly_part_name
-        )
-        source_objects = self.state.get_objects(source_assembly_part_id)
+        source_objects = self.state.get_objects(source_assembly_part.assembly_part_id)
         brick_id_map: dict[BrickInstanceId, BrickInstanceId] = {}
 
-        self.geometry_processor.initialize_assembly_part(target_assembly_part_id)
-        self.assembly_parts.bind_name(
-            target_assembly_part_name,
-            target_assembly_part_id,
-        )
         for placed_brick in source_objects:
+            source_handle = self._get_brick_handle(placed_brick.brick_instance_id)
+            target_handle = self._get_copy_target_handle(copy, source_handle)
+            self._ensure_copy_handle_matches_source(source_handle, target_handle)
             source_instance = self.state.brick_instances[placed_brick.brick_instance_id]
-            materialized_brick_id = self._get_materialized_brick_id(
-                placed_brick.brick_instance_id
-            )
-            target_brick_instance_id = self._brick_instance_id_generator.generate(
-                materialized_brick_id
-            )
             target_instance = BrickInstance(
-                id=target_brick_instance_id,
+                id=target_handle.brick_instance_id,
                 spec=source_instance.spec,
             )
             self.geometry_processor.register_brick(target_instance)
             self.geometry_processor.place_brick(
-                target_brick_instance_id,
-                AbsolutePlacement(target_assembly_part_id, placed_brick.transform),
+                target_handle.brick_instance_id,
+                AbsolutePlacement(
+                    copy.assembly_part.assembly_part_id,
+                    placed_brick.transform,
+                ),
             )
-            self.materialized_brick_ids[target_brick_instance_id] = (
-                materialized_brick_id
+            self.materialized_brick_ids[target_handle.brick_instance_id] = (
+                target_handle.materialized_brick_id
             )
-            brick_id_map[placed_brick.brick_instance_id] = target_brick_instance_id
+            self.brick_handles_by_id[target_handle.brick_instance_id] = target_handle
+            self.new_brick_ids.append(target_handle.brick_instance_id)
+            brick_id_map[placed_brick.brick_instance_id] = (
+                target_handle.brick_instance_id
+            )
 
         self._copy_internal_connections(brick_id_map)
-        return target_assembly_part_id
+        return copy.assembly_part.assembly_part_id
+
+    def _get_copy_target_handle(
+        self,
+        copy: AssemblyPartCopyPlan,
+        source_handle: BrickHandle,
+    ) -> BrickHandle:
+        try:
+            return copy.brick_handles[source_handle]
+        except KeyError:
+            raise InvalidManualStepError(
+                f"No copy brick handle supplied for "
+                f"{source_handle.brick_instance_id.value!r}"
+            ) from None
+
+    def _ensure_copy_handle_matches_source(
+        self,
+        source_handle: BrickHandle,
+        target_handle: BrickHandle,
+    ) -> None:
+        if target_handle.materialized_brick_id != source_handle.materialized_brick_id:
+            raise InvalidManualStepError(
+                "Assembly part copy brick handles must preserve materialized brick IDs"
+            )
 
     def _copy_internal_connections(
         self,
@@ -494,7 +400,7 @@ class ManualStepProcessor:
             return self._make_assembly_part_output(request.output)
 
         if isinstance(request.output, AssemblyPartMultiplicationStepOutputRequest):
-            return self._make_assembly_part_multiplication_output()
+            return self._make_assembly_part_multiplication_output(request.output)
 
         if isinstance(request.output, BufferStepOutputRequest):
             return BufferStepOutput(
@@ -514,32 +420,26 @@ class ManualStepProcessor:
         self,
         request: AssemblyPartStepOutputRequest,
     ) -> AssemblyPartStepOutput:
-        assembly_part_id = self.assembly_parts.resolve_name(request.assembly_part_name)
         return AssemblyPartStepOutput(
-            assembly_part_name=request.assembly_part_name.value,
-            objects=self._snapshot_assembly_part_objects(assembly_part_id),
-            styles=self._snapshot_styles(assembly_part_id),
+            assembly_part_name=request.assembly_part.display_name,
+            objects=self._snapshot_assembly_part_objects(
+                request.assembly_part.assembly_part_id
+            ),
+            styles=self._snapshot_styles(request.assembly_part.assembly_part_id),
         )
 
     def _make_assembly_part_multiplication_output(
         self,
+        request: AssemblyPartMultiplicationStepOutputRequest,
     ) -> AssemblyPartMultiplicationStepOutput:
-        try:
-            multiplication = self.assembly_part_multiplication_slot.peek()
-        except EmptySlotError:
-            raise InvalidManualStepError(
-                "No assembly part multiplication is active"
-            ) from None
-        source_name = self._assembly_part_name_for_id(
-            multiplication.source_assembly_part_id
-        )
+        source_assembly_part = request.multiplication.source_assembly_part
         return AssemblyPartMultiplicationStepOutput(
-            assembly_part_name=source_name.value,
+            assembly_part_name=source_assembly_part.display_name,
             objects=self._snapshot_assembly_part_objects(
-                multiplication.source_assembly_part_id
+                source_assembly_part.assembly_part_id
             ),
-            total_count=multiplication.total_count,
-            styles=self._snapshot_styles(multiplication.source_assembly_part_id),
+            total_count=request.multiplication.total_count,
+            styles=self._snapshot_styles(source_assembly_part.assembly_part_id),
         )
 
     def _snapshot_assembly_part_objects(
@@ -583,23 +483,23 @@ class ManualStepProcessor:
             self.materialized_brick_ids[brick_instance_id] = materialized_brick_id
             return materialized_brick_id
 
-    def _assembly_part_name_for_id(
-        self,
-        assembly_part_id: AssemblyPartId,
-    ) -> AssemblyPartName:
-        for (
-            assembly_part_name,
-            known_assembly_part_id,
-        ) in self.assembly_parts.names.items():
-            if known_assembly_part_id == assembly_part_id:
-                return assembly_part_name
+    def _get_brick_handle(self, brick_instance_id: BrickInstanceId) -> BrickHandle:
+        try:
+            return self.brick_handles_by_id[brick_instance_id]
+        except KeyError:
+            raise InvalidManualStepError(
+                f"Unknown manual brick handle for {brick_instance_id.value!r}"
+            ) from None
 
-        raise InvalidManualStepError(
-            f"Assembly part ID {assembly_part_id.value!r} has no manual name"
-        )
+    def _get_assembly_part(self, assembly_part_id: AssemblyPartId):
+        try:
+            return self.state.assembly_parts[assembly_part_id]
+        except KeyError:
+            raise InvalidManualStepError(
+                f"Unknown assembly part {assembly_part_id.value!r}"
+            ) from None
 
     def _clear_step_local_state(self) -> None:
         self.current_step_name = None
         self.new_brick_ids.clear()
         self.styles.clear()
-        self.assembly_part_multiplication_slot.clear()

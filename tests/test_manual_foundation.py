@@ -1,17 +1,24 @@
 import unittest
 
 from bricklib.geometry.primitives.transformation import NullTransformation
-from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
+from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
 from bricklib.ids.registry import MaterializedBrickId
 from bricklib.manual.buffer import BrickBuffer, BufferedBrickItem
 from bricklib.manual.errors import (
     DuplicateBrickReferenceError,
-    EmptySlotError,
-    InsufficientBufferedBricksError,
+    DuplicateBufferedBrickError,
     InvalidBrickReferenceError,
     InvalidBufferQuantityError,
-    OccupiedSlotError,
+    NonExhaustedBrickBufferError,
     UnknownBrickReferenceError,
+    UnknownBufferedBrickError,
+)
+from bricklib.manual.handles import (
+    AssemblyPartCopyPlan,
+    AssemblyPartHandle,
+    AssemblyPartMultiplicationHandle,
+    BrickHandle,
+    BrickHandleSequence,
 )
 from bricklib.manual.output import (
     AssemblyObjectSnapshot,
@@ -22,7 +29,7 @@ from bricklib.manual.output import (
     GridBufferLayout,
     HorizontalBufferLayout,
     LooseBrickBufferView,
-    ManualStepResult,
+    ManualPlanProcessorStepResult,
     NoStepOutput,
     VerticalBufferLayout,
 )
@@ -31,15 +38,6 @@ from bricklib.manual.references import (
     BrickReferenceResolver,
     NamedBrickReference,
     RecentBrickReference,
-)
-from bricklib.manual.slots import (
-    AssemblyPartMultiplication,
-    AssemblyPartMultiplicationSlot,
-    AssemblyPartSlot,
-    EnactmentSlot,
-    GenericSlot,
-    PendingBrick,
-    PendingBrickSlot,
 )
 from bricklib.models.reference import ModelReference
 from bricklib.rendering.scene import Invisible, RenderStyle
@@ -82,18 +80,22 @@ class ManualReferenceTest(unittest.TestCase):
 
 
 class BrickBufferTest(unittest.TestCase):
-    def test_puts_takes_and_snapshots_brick_counts(self) -> None:
+    def test_puts_consumes_and_snapshots_concrete_bricks(self) -> None:
         block = MaterializedBrickId("block")
         connector = MaterializedBrickId("connector")
+        first_block = BrickHandle(block, BrickInstanceId("block-1"))
+        second_block = BrickHandle(block, BrickInstanceId("block-2"))
+        first_connector = BrickHandle(connector, BrickInstanceId("connector-1"))
         buffer = BrickBuffer()
 
-        buffer.put_brick(block, count=2)
-        buffer.put_brick(block)
-        buffer.put_brick(connector)
-        buffer.take_bricks(block, count=2)
+        buffer.put(first_block)
+        buffer.put(second_block)
+        buffer.put(first_connector)
+        buffer.consume(first_block)
 
         self.assertEqual(buffer.count(block), 1)
         self.assertEqual(buffer.count(connector), 1)
+        self.assertEqual(buffer.handles(), (second_block, first_connector))
         self.assertEqual(
             buffer.items(),
             (
@@ -102,90 +104,58 @@ class BrickBufferTest(unittest.TestCase):
             ),
         )
 
-        buffer.take_brick(block)
+        buffer.consume(second_block)
         self.assertEqual(buffer.count(block), 0)
         self.assertEqual(buffer.items(), (BufferedBrickItem(connector, 1),))
 
-    def test_rejects_invalid_or_unavailable_buffer_counts(self) -> None:
+    def test_rejects_invalid_duplicate_unknown_and_nonempty_buffers(self) -> None:
         buffer = BrickBuffer()
         block = MaterializedBrickId("block")
+        brick = BrickHandle(block, BrickInstanceId("block-1"))
 
-        with self.assertRaises(InvalidBufferQuantityError):
-            buffer.put_brick(block, count=0)
-        with self.assertRaises(InvalidBufferQuantityError):
-            buffer.take_bricks(block, count=-1)
         with self.assertRaises(InvalidBufferQuantityError):
             BufferedBrickItem(block, 0)
-        with self.assertRaises(InsufficientBufferedBricksError):
-            buffer.take_brick(block)
+
+        buffer.put(brick)
+        with self.assertRaises(DuplicateBufferedBrickError):
+            buffer.put(brick)
+        with self.assertRaises(UnknownBufferedBrickError):
+            buffer.consume(BrickHandle(block, BrickInstanceId("missing")))
+        with self.assertRaises(NonExhaustedBrickBufferError):
+            buffer.assert_exhausted()
+
+        buffer.consume(brick)
+        buffer.assert_exhausted()
 
 
-class ManualSlotTest(unittest.TestCase):
-    def test_generic_slot_stores_peeks_takes_and_clears_one_value(self) -> None:
-        slot = GenericSlot[str]()
-
-        self.assertTrue(slot.is_empty())
-        self.assertIsNone(slot.peek_or_none())
-        with self.assertRaises(EmptySlotError):
-            slot.peek()
-
-        slot.put("value")
-
-        self.assertFalse(slot.is_empty())
-        self.assertEqual(slot.peek(), "value")
-        self.assertEqual(slot.peek_or_none(), "value")
-        with self.assertRaises(OccupiedSlotError):
-            slot.put("other")
-
-        self.assertEqual(slot.take(), "value")
-        self.assertTrue(slot.is_empty())
-
-        slot.put("value")
-        slot.clear()
-        self.assertTrue(slot.is_empty())
-
-    def test_specialized_slots_accept_their_domain_values(self) -> None:
-        pending = PendingBrick(
-            materialized_brick_id=MaterializedBrickId("block"),
-            brick_instance_id=BrickInstanceId("block-1"),
-            name="anchor",
-        )
-        pending_slot = PendingBrickSlot()
-        enactment_slot = EnactmentSlot()
-        assembly_part_slot = AssemblyPartSlot()
-        multiplication_slot = AssemblyPartMultiplicationSlot()
-
-        pending_slot.put(pending)
-        enactment_slot.put(AssemblyEnactmentId("enactment-1"))
-        assembly_part_slot.put(AssemblyPartId("main"))
-        multiplication_slot.put(
-            AssemblyPartMultiplication(
-                source_assembly_part_id=AssemblyPartId("main"),
-                new_assembly_part_ids=[AssemblyPartId("copy-1")],
-            )
+class ManualHandleTest(unittest.TestCase):
+    def test_handle_values_validate_and_report_names(self) -> None:
+        block = MaterializedBrickId("block")
+        brick = BrickHandle(block, BrickInstanceId("block-1"))
+        part = AssemblyPartHandle(AssemblyPartId("main"), name="Main")
+        sequence = BrickHandleSequence((brick,))
+        multiplication = AssemblyPartMultiplicationHandle(
+            source_assembly_part=part,
+            copies=(
+                # Empty copy maps are allowed at value level; the processor validates
+                # whether a specific copy can be performed.
+                AssemblyPartCopyPlan(
+                    AssemblyPartHandle(AssemblyPartId("copy")),
+                    {},
+                ),
+            ),
         )
 
-        self.assertEqual(pending_slot.peek(), pending)
-        self.assertEqual(enactment_slot.peek(), AssemblyEnactmentId("enactment-1"))
-        self.assertEqual(assembly_part_slot.peek(), AssemblyPartId("main"))
-        self.assertEqual(multiplication_slot.peek().count, 1)
-        self.assertEqual(
-            multiplication_slot.peek().new_assembly_part_ids,
-            (AssemblyPartId("copy-1"),),
-        )
+        self.assertEqual(sequence.bricks, (brick,))
+        self.assertEqual(part.display_name, "Main")
+        self.assertEqual(multiplication.total_count, 2)
 
-    def test_rejects_invalid_pending_brick_and_multiplication_values(self) -> None:
         with self.assertRaises(ValueError):
-            PendingBrick(
-                materialized_brick_id=MaterializedBrickId("block"),
-                brick_instance_id=BrickInstanceId("block-1"),
-                name="",
-            )
+            AssemblyPartHandle(AssemblyPartId("bad"), name="")
         with self.assertRaises(ValueError):
-            AssemblyPartMultiplication(
-                source_assembly_part_id=AssemblyPartId("main"),
-                new_assembly_part_ids=[],
-            )
+            BrickHandleSequence(())
+        with self.assertRaises(ValueError):
+            AssemblyPartMultiplicationHandle(part, ())
 
 
 class ManualOutputTest(unittest.TestCase):
@@ -268,8 +238,8 @@ class ManualOutputTest(unittest.TestCase):
             GridBufferLayout(columns=0)
 
     def test_manual_step_result_accepts_visible_or_hidden_output(self) -> None:
-        result = ManualStepResult("prepare-hidden", NoStepOutput())
+        result = ManualPlanProcessorStepResult("prepare-hidden", NoStepOutput())
 
         self.assertEqual(result.output, NoStepOutput())
         with self.assertRaises(ValueError):
-            ManualStepResult("", NoStepOutput())
+            ManualPlanProcessorStepResult("", NoStepOutput())

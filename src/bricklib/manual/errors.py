@@ -58,13 +58,19 @@ class InsufficientBufferedBricksError(ManualError):
     """
 
 
-class EmptySlotError(ManualError):
+class DuplicateBufferedBrickError(ManualError):
     """
-    Raised when reading or consuming an empty manual slot.
+    Raised when the same concrete brick handle is added to the buffer twice.
     """
 
 
-class OccupiedSlotError(ManualError):
+class UnknownBufferedBrickError(ManualError):
     """
-    Raised when writing to a manual slot that already contains a value.
+    Raised when a concrete brick handle is absent from the live buffer.
+    """
+
+
+class NonExhaustedBrickBufferError(ManualError):
+    """
+    Raised when a manual buffer exhaustion assertion fails.
     """

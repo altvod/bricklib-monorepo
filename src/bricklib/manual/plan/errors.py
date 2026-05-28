@@ -1,15 +1,15 @@
 from __future__ import annotations
 
 
-class ManualScriptError(Exception):
+class ManualPlanError(Exception):
     """
-    Base class for manual script errors.
+    Base class for manual plan errors.
     """
 
 
-class ManualScriptExecutionError(ManualScriptError):
+class ManualPlanExecutionError(ManualPlanError):
     """
-    Raised when a manual script step or action fails during interpretation.
+    Raised when a manual plan step or action fails during execution.
     """
 
     def __init__(

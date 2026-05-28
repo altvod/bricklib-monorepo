@@ -2,32 +2,32 @@ from __future__ import annotations
 
 import dataclasses
 
-from bricklib.manual.output import ManualStepResult
+from bricklib.manual.output import ManualPlanProcessorStepResult
 from bricklib.rendering.composition.model import RasterImage
 
 
 @dataclasses.dataclass(frozen=True)
-class ManualScriptStepResult:
+class ManualPlanStepResult:
     """
-    Result of executing and rendering one manual script step.
+    Result of executing and rendering one manual plan step.
     """
 
     step_name: str
-    manual_result: ManualStepResult
+    processor_result: ManualPlanProcessorStepResult
     image: RasterImage | None = None
 
     def __post_init__(self) -> None:
         if not self.step_name:
-            raise ValueError("Manual script step result name cannot be empty")
+            raise ValueError("Manual plan step result name cannot be empty")
 
 
 @dataclasses.dataclass(frozen=True)
-class ManualScriptRunResult:
+class ManualPlanResult:
     """
-    Complete result of interpreting a manual script.
+    Complete result of running a manual plan.
     """
 
-    steps: tuple[ManualScriptStepResult, ...]
+    steps: tuple[ManualPlanStepResult, ...]
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "steps", tuple(self.steps))

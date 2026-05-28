@@ -3,8 +3,8 @@ from __future__ import annotations
 import abc
 import dataclasses
 
-from bricklib.manual.assembly_parts import AssemblyPartName
 from bricklib.manual.buffer import BufferedBrickItem
+from bricklib.manual.handles import AssemblyPartHandle, AssemblyPartMultiplicationHandle
 from bricklib.manual.output import BufferView
 from bricklib.manual.requests import (
     AssemblyPartMultiplicationStepOutputRequest,
@@ -17,20 +17,20 @@ from bricklib.manual.requests import (
 
 class ManualStepOutputSpec(abc.ABC):
     """
-    Base class for script-level manual step output declarations.
+    Base class for manual plan step output declarations.
     """
 
     @abc.abstractmethod
     def to_processor_request(self) -> StepOutputRequest:
         """
-        Convert this script output declaration to a processor request.
+        Convert this output declaration to a processor request.
         """
 
 
 @dataclasses.dataclass(frozen=True)
 class NoManualStepOutputSpec(ManualStepOutputSpec):
     """
-    Declares that a script step intentionally produces no visible output.
+    Declares that a manual plan step intentionally produces no visible output.
     """
 
     def to_processor_request(self) -> StepOutputRequest:
@@ -43,29 +43,31 @@ class NoManualStepOutputSpec(ManualStepOutputSpec):
 @dataclasses.dataclass(frozen=True)
 class AssemblyPartManualStepOutputSpec(ManualStepOutputSpec):
     """
-    Declares output that renders one named assembly part.
+    Declares output that renders one assembly part.
     """
 
-    assembly_part_name: AssemblyPartName
+    assembly_part: AssemblyPartHandle
 
     def to_processor_request(self) -> StepOutputRequest:
         """
         Convert this declaration to an assembly-part processor request.
         """
-        return AssemblyPartStepOutputRequest(self.assembly_part_name)
+        return AssemblyPartStepOutputRequest(self.assembly_part)
 
 
 @dataclasses.dataclass(frozen=True)
 class AssemblyPartMultiplicationManualStepOutputSpec(ManualStepOutputSpec):
     """
-    Declares output for the active assembly-part multiplication slot.
+    Declares output for an assembly-part multiplication operation.
     """
+
+    multiplication: AssemblyPartMultiplicationHandle
 
     def to_processor_request(self) -> StepOutputRequest:
         """
         Convert this declaration to an assembly-part multiplication request.
         """
-        return AssemblyPartMultiplicationStepOutputRequest()
+        return AssemblyPartMultiplicationStepOutputRequest(self.multiplication)
 
 
 @dataclasses.dataclass(frozen=True)

@@ -8,18 +8,22 @@ from bricklib.geometry.primitives.transformation import (
     NullTransformation,
     Transformation,
 )
-from bricklib.ids.registry import BrickConnectionName, MaterializedBrickId
-from bricklib.manual.assembly_parts import AssemblyPartName
 from bricklib.manual.buffer import BufferedBrickItem
+from bricklib.manual.handles import (
+    AssemblyPartHandle,
+    AssemblyPartMultiplicationHandle,
+    BrickHandle,
+    EnactmentHandle,
+    PortReference,
+)
 from bricklib.manual.output import BufferView
-from bricklib.manual.references import BrickReference
 from bricklib.rendering.material import Color
 from bricklib.rendering.scene import Faded, RenderStyle, Transparent
 
 
 class ManualProcessorRequest(abc.ABC):
     """
-    Base class for request DTOs consumed by the manual step processor.
+    Base class for request DTOs consumed by the manual plan processor.
     """
 
     @abc.abstractmethod
@@ -32,107 +36,82 @@ class ManualProcessorRequest(abc.ABC):
 @dataclasses.dataclass(frozen=True)
 class InitializeStepRequest(ManualProcessorRequest):
     """
-    Request to start collecting actions for a manual step.
+    Request to start collecting actions for a manual plan step.
     """
 
     step_name: str
 
     def __post_init__(self) -> None:
         if not self.step_name:
-            raise ValueError("Manual step name cannot be empty")
+            raise ValueError("Manual plan step name cannot be empty")
 
 
 @dataclasses.dataclass(frozen=True)
-class BrickAllocation:
+class AllocateBrickRequest(ManualProcessorRequest):
     """
-    Request item describing how many bricks of one type to allocate to the buffer.
+    Request to allocate one concrete brick handle into the live buffer.
     """
 
-    materialized_brick_id: MaterializedBrickId
-    count: int
-
-    def __post_init__(self) -> None:
-        if self.count <= 0:
-            raise ValueError("Allocated brick count must be positive")
+    brick: BrickHandle
 
 
 @dataclasses.dataclass(frozen=True)
 class AllocateBricksRequest(ManualProcessorRequest):
     """
-    Request to allocate materialized bricks into the manual brick buffer.
+    Request to allocate concrete brick handles into the live buffer.
     """
 
-    allocations: tuple[BrickAllocation, ...]
+    bricks: tuple[BrickHandle, ...]
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "allocations", tuple(self.allocations))
-        if not self.allocations:
+        object.__setattr__(self, "bricks", tuple(self.bricks))
+        if not self.bricks:
             raise ValueError("Brick allocation request cannot be empty")
-
-
-@dataclasses.dataclass(frozen=True)
-class TakeBrickRequest(ManualProcessorRequest):
-    """
-    Request to take one concrete brick from the buffer for placement.
-    """
-
-    materialized_brick_id: MaterializedBrickId
-    name: str | None = None
-
-    def __post_init__(self) -> None:
-        if self.name == "":
-            raise ValueError("Taken brick name cannot be empty")
+        if len(set(self.bricks)) != len(self.bricks):
+            raise ValueError("Brick allocation request cannot contain duplicates")
 
 
 @dataclasses.dataclass(frozen=True)
 class StartAssemblyPartRequest(ManualProcessorRequest):
     """
-    Request to start a new assembly part from the pending brick.
+    Request to start a new assembly part from a buffered brick.
     """
 
-    assembly_part_name: AssemblyPartName
+    assembly_part: AssemblyPartHandle
+    brick: BrickHandle
     transform: Transformation = dataclasses.field(default_factory=NullTransformation)
 
 
 @dataclasses.dataclass(frozen=True)
-class SelectAssemblyPartRequest(ManualProcessorRequest):
+class ConnectBricksRequest(ManualProcessorRequest):
     """
-    Request to select an existing assembly part for later operations.
-    """
-
-    assembly_part_name: AssemblyPartName
-
-
-@dataclasses.dataclass(frozen=True)
-class PlaceBrickRequest(ManualProcessorRequest):
-    """
-    Request to connect the pending brick to a brick already in the assembly.
+    Request to connect a buffered moving brick to an already placed base brick.
     """
 
-    moving_connection_name: BrickConnectionName
-    base_brick: BrickReference
-    base_connection_name: BrickConnectionName
+    base: PortReference
+    moving: PortReference
     rotation: ConnectionRotation | None = None
 
 
 @dataclasses.dataclass(frozen=True)
-class PlaceBrickWithEnactmentRequest(ManualProcessorRequest):
+class EnactConnectionRequest(ManualProcessorRequest):
     """
-    Request to start an enacted connection for the pending brick.
+    Request to start an enacted connection between two brick ports.
     """
 
-    moving_connection_name: BrickConnectionName
-    base_brick: BrickReference
-    base_connection_name: BrickConnectionName
+    enactment: EnactmentHandle
+    base: PortReference
+    moving: PortReference
     rotation: ConnectionRotation | None = None
 
 
 @dataclasses.dataclass(frozen=True)
 class ContinueEnactmentRequest(ManualProcessorRequest):
     """
-    Request to advance the active connection enactment.
+    Request to advance an active connection enactment.
     """
 
+    enactment: EnactmentHandle
     step_count: int = 1
 
     def __post_init__(self) -> None:
@@ -155,9 +134,10 @@ class EmphasizeBricksRequest(ManualProcessorRequest):
 @dataclasses.dataclass(frozen=True)
 class EmphasizeEnactmentRequest(ManualProcessorRequest):
     """
-    Request to style bricks participating in the active enactment.
+    Request to style bricks participating in an active enactment.
     """
 
+    enactment: EnactmentHandle
     subject_style: RenderStyle = dataclasses.field(default_factory=RenderStyle)
     other_brick_style: RenderStyle | None = dataclasses.field(
         default_factory=lambda: RenderStyle(
@@ -172,29 +152,17 @@ class EmphasizeEnactmentRequest(ManualProcessorRequest):
 @dataclasses.dataclass(frozen=True)
 class MultiplyAssemblyPartRequest(ManualProcessorRequest):
     """
-    Request to duplicate one assembly part into named copies.
+    Request to duplicate an assembly part with explicitly supplied handles.
     """
 
-    source_assembly_part_name: AssemblyPartName
-    new_assembly_part_names: tuple[AssemblyPartName, ...]
+    multiplication: AssemblyPartMultiplicationHandle
 
-    def __post_init__(self) -> None:
-        object.__setattr__(
-            self,
-            "new_assembly_part_names",
-            tuple(self.new_assembly_part_names),
-        )
-        if not self.new_assembly_part_names:
-            raise ValueError("Assembly part multiplication needs at least one target")
-        if len(set(self.new_assembly_part_names)) != len(self.new_assembly_part_names):
-            raise ValueError("Assembly part multiplication target names must be unique")
 
-    @property
-    def total_count(self) -> int:
-        """
-        Return the visible total assembly-part count.
-        """
-        return 1 + len(self.new_assembly_part_names)
+@dataclasses.dataclass(frozen=True)
+class AssertExhaustedRequest(ManualProcessorRequest):
+    """
+    Request to assert that the manual brick buffer is empty.
+    """
 
 
 class StepOutputRequest(abc.ABC):
@@ -219,17 +187,19 @@ class NoStepOutputRequest(StepOutputRequest):
 @dataclasses.dataclass(frozen=True)
 class AssemblyPartStepOutputRequest(StepOutputRequest):
     """
-    Request output for a named assembly part.
+    Request output for an assembly part.
     """
 
-    assembly_part_name: AssemblyPartName
+    assembly_part: AssemblyPartHandle
 
 
 @dataclasses.dataclass(frozen=True)
 class AssemblyPartMultiplicationStepOutputRequest(StepOutputRequest):
     """
-    Request output for the current assembly part multiplication.
+    Request output for an assembly-part multiplication handle.
     """
+
+    multiplication: AssemblyPartMultiplicationHandle
 
 
 @dataclasses.dataclass(frozen=True)
@@ -253,7 +223,7 @@ class BufferStepOutputRequest(StepOutputRequest):
 @dataclasses.dataclass(frozen=True)
 class FinalizeStepRequest(ManualProcessorRequest):
     """
-    Request to finalize the current manual step.
+    Request to finalize the current manual plan step.
     """
 
     output: StepOutputRequest

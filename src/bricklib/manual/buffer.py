@@ -4,9 +4,12 @@ import dataclasses
 
 from bricklib.ids.registry import MaterializedBrickId
 from bricklib.manual.errors import (
-    InsufficientBufferedBricksError,
+    DuplicateBufferedBrickError,
     InvalidBufferQuantityError,
+    NonExhaustedBrickBufferError,
+    UnknownBufferedBrickError,
 )
+from bricklib.manual.handles import BrickHandle
 
 
 @dataclasses.dataclass(frozen=True)
@@ -22,75 +25,116 @@ class BufferedBrickItem:
         _validate_positive_count(self.count)
 
 
+@dataclasses.dataclass(frozen=True)
+class BufferedBrick:
+    """
+    One concrete brick currently held in a manual brick buffer.
+    """
+
+    handle: BrickHandle
+
+    @property
+    def materialized_brick_id(self) -> MaterializedBrickId:
+        """
+        Return the materialized brick type for this buffered brick.
+        """
+        return self.handle.materialized_brick_id
+
+
 @dataclasses.dataclass
 class BrickBuffer:
     """
-    Mutable storage of materialized brick counts for manual preparation steps.
+    Mutable storage of concrete allocated bricks not yet sent to an assembly.
     """
 
-    _counts: dict[MaterializedBrickId, int] = dataclasses.field(default_factory=dict)
+    _bricks: dict[BrickHandle, BufferedBrick] = dataclasses.field(default_factory=dict)
 
-    def put_brick(
-        self,
-        materialized_brick_id: MaterializedBrickId,
-        count: int = 1,
-    ) -> None:
+    def put(self, handle: BrickHandle) -> None:
         """
-        Add one or more bricks of the given materialized type to the buffer.
+        Add one concrete brick handle to the buffer.
         """
-        _validate_positive_count(count)
-        self._counts[materialized_brick_id] = (
-            self._counts.get(materialized_brick_id, 0) + count
-        )
-
-    def take_brick(self, materialized_brick_id: MaterializedBrickId) -> None:
-        """
-        Remove one brick of the given materialized type from the buffer.
-        """
-        self.take_bricks(materialized_brick_id, count=1)
-
-    def take_bricks(
-        self,
-        materialized_brick_id: MaterializedBrickId,
-        count: int,
-    ) -> None:
-        """
-        Remove one or more bricks of the given materialized type from the buffer.
-        """
-        _validate_positive_count(count)
-        current_count = self._counts.get(materialized_brick_id, 0)
-        if current_count < count:
-            raise InsufficientBufferedBricksError(
-                f"Cannot take {count} buffered bricks of "
-                f"{materialized_brick_id.value!r}; only {current_count} available"
+        if handle in self._bricks:
+            raise DuplicateBufferedBrickError(
+                f"Buffered brick {handle.brick_instance_id.value!r} already exists"
             )
 
-        remaining_count = current_count - count
-        if remaining_count:
-            self._counts[materialized_brick_id] = remaining_count
-        else:
-            del self._counts[materialized_brick_id]
+        self._bricks[handle] = BufferedBrick(handle)
+
+    def put_many(self, handles: tuple[BrickHandle, ...]) -> None:
+        """
+        Add multiple concrete brick handles to the buffer.
+        """
+        for handle in handles:
+            self.put(handle)
+
+    def consume(self, handle: BrickHandle) -> None:
+        """
+        Remove one concrete brick handle from the live buffer.
+        """
+        try:
+            del self._bricks[handle]
+        except KeyError:
+            raise UnknownBufferedBrickError(
+                f"Brick {handle.brick_instance_id.value!r} is not in the buffer"
+            ) from None
+
+    def ensure_contains(self, handle: BrickHandle) -> None:
+        """
+        Validate that a concrete brick handle is currently buffered.
+        """
+        if handle not in self._bricks:
+            raise UnknownBufferedBrickError(
+                f"Brick {handle.brick_instance_id.value!r} is not in the buffer"
+            )
 
     def count(self, materialized_brick_id: MaterializedBrickId) -> int:
         """
         Return the buffered count for one materialized brick type.
         """
-        return self._counts.get(materialized_brick_id, 0)
+        return sum(
+            1
+            for buffered_brick in self._bricks.values()
+            if buffered_brick.materialized_brick_id == materialized_brick_id
+        )
+
+    def handles(self) -> tuple[BrickHandle, ...]:
+        """
+        Return a snapshot of all buffered brick handles.
+        """
+        return tuple(self._bricks)
 
     def items(self) -> tuple[BufferedBrickItem, ...]:
         """
-        Return a snapshot of all non-empty buffer counts.
+        Return a snapshot of all non-empty buffer counts grouped by brick type.
         """
+        counts: dict[MaterializedBrickId, int] = {}
+        for buffered_brick in self._bricks.values():
+            counts[buffered_brick.materialized_brick_id] = (
+                counts.get(buffered_brick.materialized_brick_id, 0) + 1
+            )
+
         return tuple(
             BufferedBrickItem(materialized_brick_id, count)
-            for materialized_brick_id, count in self._counts.items()
+            for materialized_brick_id, count in counts.items()
         )
+
+    def assert_exhausted(self) -> None:
+        """
+        Validate that no allocated bricks remain buffered.
+        """
+        if self._bricks:
+            buffered_ids = ", ".join(
+                handle.brick_instance_id.value for handle in self._bricks
+            )
+            raise NonExhaustedBrickBufferError(
+                f"Manual brick buffer is not exhausted: {buffered_ids}"
+            )
 
     def is_empty(self) -> bool:
         """
         Return whether the buffer contains no bricks.
         """
-        return not self._counts
+        return not self._bricks
 
 
 def _validate_positive_count(count: int) -> None:

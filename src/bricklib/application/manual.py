@@ -8,7 +8,8 @@ from bricklib.converters.registry_to_assembly import ProjectRegistryBrickInstant
 from bricklib.converters.registry_to_manual_rendering import (
     ProjectRegistryStepRenderAssetResolver,
 )
-from bricklib.manual.processor import ManualStepProcessor
+from bricklib.manual.plan.runner import ManualPlanRunner
+from bricklib.manual.processor import ManualPlanProcessor
 from bricklib.manual.rendering.config import (
     AssemblyPartMultiplicationOutputRenderConfig,
     AssemblyPartOutputRenderConfig,
@@ -19,7 +20,6 @@ from bricklib.manual.rendering.renderer import (
     DefaultStepOutputRenderer,
     StepOutputRenderer,
 )
-from bricklib.manual.script.interpreter import ManualScriptInterpreter
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.project.render_material_library_builder import (
     ProjectRenderMaterialLibraryBuilder,
@@ -49,19 +49,19 @@ class MissingManualScenePresetError(ManualRuntimeError):
 
 
 @dataclasses.dataclass(frozen=True)
-class ManualScriptRuntime:
+class ManualPlanRuntime:
     """
-    Project-backed runtime services for interpreting a manual script.
+    Project-backed runtime services for running a manual plan.
     """
 
-    interpreter: ManualScriptInterpreter
-    processor: ManualStepProcessor
+    runner: ManualPlanRunner
+    processor: ManualPlanProcessor
     step_output_renderer: StepOutputRenderer
 
 
 class ProjectManualRuntimeFactory:
     """
-    Builds project-backed runtime services for manual script interpretation.
+    Builds project-backed runtime services for manual plan execution.
     """
 
     def __init__(
@@ -80,12 +80,12 @@ class ProjectManualRuntimeFactory:
         )
         self._render_config = render_config
 
-    def build_runtime(self) -> ManualScriptRuntime:
+    def build_runtime(self) -> ManualPlanRuntime:
         """
-        Build a complete manual script runtime.
+        Build a complete manual plan runtime.
         """
         instantiator = ProjectRegistryBrickInstantiator(self.registry)
-        processor = ManualStepProcessor(instantiator)
+        processor = ManualPlanProcessor(instantiator)
         render_config = self._render_config or self._make_default_render_config()
         step_output_renderer = DefaultStepOutputRenderer(
             renderer=self._renderer_factory(self.project_dir, self.registry),
@@ -93,8 +93,8 @@ class ProjectManualRuntimeFactory:
             asset_resolver=ProjectRegistryStepRenderAssetResolver(self.registry),
             config=render_config,
         )
-        return ManualScriptRuntime(
-            interpreter=ManualScriptInterpreter(processor, step_output_renderer),
+        return ManualPlanRuntime(
+            runner=ManualPlanRunner(processor, step_output_renderer),
             processor=processor,
             step_output_renderer=step_output_renderer,
         )

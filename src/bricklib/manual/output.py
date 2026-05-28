@@ -185,9 +185,9 @@ class BufferStepOutput(StepOutput):
 
 
 @dataclasses.dataclass(frozen=True)
-class ManualStepResult:
+class ManualPlanProcessorStepResult:
     """
-    Result of finalizing one manual-processing step.
+    Result of finalizing one manual plan processor step.
     """
 
     step_name: str
@@ -195,7 +195,7 @@ class ManualStepResult:
 
     def __post_init__(self) -> None:
         if not self.step_name:
-            raise ValueError("Manual step name cannot be empty")
+            raise ValueError("Manual plan processor step name cannot be empty")
 
 
 def _validate_non_negative_spacing(spacing_px: int) -> None:

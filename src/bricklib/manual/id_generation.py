@@ -5,102 +5,131 @@ import dataclasses
 
 from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
 from bricklib.ids.registry import MaterializedBrickId
-from bricklib.manual.assembly_parts import AssemblyPartName
+from bricklib.manual.handles import (
+    AssemblyPartHandle,
+    BrickHandle,
+    BrickHandleSequence,
+    EnactmentHandle,
+)
 
 
-class BrickInstanceIdGenerator(abc.ABC):
+class ManualHandleGenerator(abc.ABC):
     """
-    Base class for internal brick instance ID generators.
+    Base class for manual runtime handle generators.
     """
 
     @abc.abstractmethod
-    def generate(
+    def generate_brick(
         self,
         materialized_brick_id: MaterializedBrickId,
         name: str | None = None,
-    ) -> BrickInstanceId:
+    ) -> BrickHandle:
         """
-        Generate an internal brick instance ID.
+        Generate a concrete brick handle.
         """
-
-
-class AssemblyPartIdGenerator(abc.ABC):
-    """
-    Base class for internal assembly part ID generators.
-    """
 
     @abc.abstractmethod
-    def generate(self, name: AssemblyPartName) -> AssemblyPartId:
+    def generate_bricks(
+        self,
+        materialized_brick_id: MaterializedBrickId,
+        count: int,
+        name: str | None = None,
+    ) -> BrickHandleSequence:
         """
-        Generate an internal assembly part ID.
+        Generate a sequence of concrete brick handles.
         """
-
-
-class AssemblyEnactmentIdGenerator(abc.ABC):
-    """
-    Base class for internal connection enactment ID generators.
-    """
 
     @abc.abstractmethod
-    def generate(self) -> AssemblyEnactmentId:
+    def generate_assembly_part(
+        self,
+        name: str | None = None,
+    ) -> AssemblyPartHandle:
         """
-        Generate an internal assembly enactment ID.
+        Generate an assembly part handle.
+        """
+
+    @abc.abstractmethod
+    def generate_enactment(self) -> EnactmentHandle:
+        """
+        Generate an enactment handle.
         """
 
 
 @dataclasses.dataclass
-class CounterBrickInstanceIdGenerator(BrickInstanceIdGenerator):
+class CounterManualHandleGenerator(ManualHandleGenerator):
     """
-    Generates brick instance IDs from a prefix and an incrementing counter.
+    Generates deterministic manual handles from incrementing counters.
     """
 
-    prefix: str = "brick"
-    _next_number: int = 1
+    brick_prefix: str = "brick"
+    assembly_part_prefix: str = "assembly-part"
+    enactment_prefix: str = "enactment"
+    _next_brick_number: int = 1
+    _next_assembly_part_number: int = 1
+    _next_enactment_number: int = 1
 
-    def generate(
+    def generate_brick(
         self,
         materialized_brick_id: MaterializedBrickId,
         name: str | None = None,
-    ) -> BrickInstanceId:
+    ) -> BrickHandle:
         """
-        Generate the next brick instance ID.
+        Generate a concrete brick handle.
         """
-        return BrickInstanceId(_next_counter_value(self))
+        value = _next_counter_value(self.brick_prefix, self._next_brick_number)
+        self._next_brick_number += 1
+        return BrickHandle(
+            materialized_brick_id=materialized_brick_id,
+            brick_instance_id=BrickInstanceId(value if name is None else name),
+        )
 
-
-@dataclasses.dataclass
-class CounterAssemblyPartIdGenerator(AssemblyPartIdGenerator):
-    """
-    Generates assembly part IDs from a prefix and an incrementing counter.
-    """
-
-    prefix: str = "assembly-part"
-    _next_number: int = 1
-
-    def generate(self, name: AssemblyPartName) -> AssemblyPartId:
+    def generate_bricks(
+        self,
+        materialized_brick_id: MaterializedBrickId,
+        count: int,
+        name: str | None = None,
+    ) -> BrickHandleSequence:
         """
-        Generate the next assembly part ID.
+        Generate a sequence of concrete brick handles.
         """
-        return AssemblyPartId(_next_counter_value(self))
+        if count <= 0:
+            raise ValueError("Brick handle sequence count must be positive")
 
+        return BrickHandleSequence(
+            tuple(
+                self.generate_brick(
+                    materialized_brick_id,
+                    name=f"{name}-{index + 1}" if name is not None else None,
+                )
+                for index in range(count)
+            )
+        )
 
-@dataclasses.dataclass
-class CounterAssemblyEnactmentIdGenerator(AssemblyEnactmentIdGenerator):
-    """
-    Generates assembly enactment IDs from a prefix and an incrementing counter.
-    """
-
-    prefix: str = "enactment"
-    _next_number: int = 1
-
-    def generate(self) -> AssemblyEnactmentId:
+    def generate_assembly_part(
+        self,
+        name: str | None = None,
+    ) -> AssemblyPartHandle:
         """
-        Generate the next assembly enactment ID.
+        Generate an assembly part handle.
         """
-        return AssemblyEnactmentId(_next_counter_value(self))
+        value = _next_counter_value(
+            self.assembly_part_prefix,
+            self._next_assembly_part_number,
+        )
+        self._next_assembly_part_number += 1
+        return AssemblyPartHandle(
+            assembly_part_id=AssemblyPartId(value if name is None else name),
+            name=name,
+        )
+
+    def generate_enactment(self) -> EnactmentHandle:
+        """
+        Generate an enactment handle.
+        """
+        value = _next_counter_value(self.enactment_prefix, self._next_enactment_number)
+        self._next_enactment_number += 1
+        return EnactmentHandle(AssemblyEnactmentId(value))
 
 
-def _next_counter_value(generator) -> str:
-    value = f"{generator.prefix}-{generator._next_number}"
-    generator._next_number += 1
-    return value
+def _next_counter_value(prefix: str, number: int) -> str:
+    return f"{prefix}-{number}"
