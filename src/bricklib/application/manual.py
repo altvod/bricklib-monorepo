@@ -1,0 +1,157 @@
+from __future__ import annotations
+
+import dataclasses
+from collections.abc import Callable
+from pathlib import Path
+
+from bricklib.converters.registry_to_assembly import ProjectRegistryBrickInstantiator
+from bricklib.converters.registry_to_manual_rendering import (
+    ProjectRegistryStepRenderAssetResolver,
+)
+from bricklib.manual.processor import ManualStepProcessor
+from bricklib.manual.rendering.config import (
+    AssemblyPartMultiplicationOutputRenderConfig,
+    AssemblyPartOutputRenderConfig,
+    BufferOutputRenderConfig,
+    StepOutputRendererConfig,
+)
+from bricklib.manual.rendering.renderer import (
+    DefaultStepOutputRenderer,
+    StepOutputRenderer,
+)
+from bricklib.manual.script.interpreter import ManualScriptInterpreter
+from bricklib.project.model.registry import ProjectRegistry
+from bricklib.project.render_material_library_builder import (
+    ProjectRenderMaterialLibraryBuilder,
+)
+from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
+from bricklib.rendering.composition.composer import ImageComposer
+from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
+from bricklib.rendering.material import Color
+from bricklib.rendering.output import ImageSize, PixelRenderOutput
+from bricklib.rendering.renderer import Renderer
+from bricklib.rendering.scene import ScenePreset
+
+RendererFactory = Callable[[Path, ProjectRegistry], Renderer]
+ImageComposerFactory = Callable[[], ImageComposer]
+
+
+class ManualRuntimeError(Exception):
+    """
+    Base class for project-backed manual runtime construction errors.
+    """
+
+
+class MissingManualScenePresetError(ManualRuntimeError):
+    """
+    Raised when a manual runtime needs a scene preset and none is configured.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class ManualScriptRuntime:
+    """
+    Project-backed runtime services for interpreting a manual script.
+    """
+
+    interpreter: ManualScriptInterpreter
+    processor: ManualStepProcessor
+    step_output_renderer: StepOutputRenderer
+
+
+class ProjectManualRuntimeFactory:
+    """
+    Builds project-backed runtime services for manual script interpretation.
+    """
+
+    def __init__(
+        self,
+        project_dir: str | Path,
+        registry: ProjectRegistry,
+        renderer_factory: RendererFactory | None = None,
+        image_composer_factory: ImageComposerFactory | None = None,
+        render_config: StepOutputRendererConfig | None = None,
+    ) -> None:
+        self.project_dir = Path(project_dir)
+        self.registry = registry
+        self._renderer_factory = renderer_factory or _make_default_renderer
+        self._image_composer_factory = (
+            image_composer_factory or _make_default_image_composer
+        )
+        self._render_config = render_config
+
+    def build_runtime(self) -> ManualScriptRuntime:
+        """
+        Build a complete manual script runtime.
+        """
+        instantiator = ProjectRegistryBrickInstantiator(self.registry)
+        processor = ManualStepProcessor(instantiator)
+        render_config = self._render_config or self._make_default_render_config()
+        step_output_renderer = DefaultStepOutputRenderer(
+            renderer=self._renderer_factory(self.project_dir, self.registry),
+            image_composer=self._image_composer_factory(),
+            asset_resolver=ProjectRegistryStepRenderAssetResolver(self.registry),
+            config=render_config,
+        )
+        return ManualScriptRuntime(
+            interpreter=ManualScriptInterpreter(processor, step_output_renderer),
+            processor=processor,
+            step_output_renderer=step_output_renderer,
+        )
+
+    def _make_default_render_config(self) -> StepOutputRendererConfig:
+        scene_preset = self._default_scene_preset()
+        framing = FitCameraFraming(FrameVisibleObjects(), margin_ratio=0.12)
+        white = Color(1.0, 1.0, 1.0)
+        return StepOutputRendererConfig(
+            assembly_part=AssemblyPartOutputRenderConfig(
+                scene_preset=scene_preset,
+                output=PixelRenderOutput(ImageSize(width_px=1200, height_px=900)),
+                background=white,
+                framing=framing,
+            ),
+            buffer=BufferOutputRenderConfig(
+                scene_preset=scene_preset,
+                tile_output=PixelRenderOutput(ImageSize(width_px=420, height_px=320)),
+                tile_background=white,
+                tile_framing=framing,
+                collage_background=white,
+            ),
+            assembly_part_multiplication=AssemblyPartMultiplicationOutputRenderConfig(
+                scene_preset=scene_preset,
+                tile_output=PixelRenderOutput(ImageSize(width_px=1200, height_px=900)),
+                tile_background=white,
+                tile_framing=framing,
+                collage_background=white,
+            ),
+        )
+
+    def _default_scene_preset(self) -> ScenePreset:
+        if not self.registry.scene_presets:
+            raise MissingManualScenePresetError(
+                "No scene preset configured for manual rendering"
+            )
+
+        return ProjectScenePresetResolver(self.registry).resolve_scene_preset(
+            self.registry.scene_presets[0].id
+        )
+
+
+def _make_default_renderer(project_dir: Path, registry: ProjectRegistry) -> Renderer:
+    material_library = ProjectRenderMaterialLibraryBuilder(registry).build_library()
+
+    from bricklib.rendering.backends.trimesh_pyrender import TrimeshPyrenderRenderer
+
+    return TrimeshPyrenderRenderer(
+        model_base_path=project_dir,
+        material_library=material_library,
+    )
+
+
+def _make_default_image_composer() -> ImageComposer:
+    from bricklib.rendering.composition.pillow import (
+        PillowImageComposer,
+        import_pillow_image_composer_dependencies,
+    )
+
+    return PillowImageComposer(import_pillow_image_composer_dependencies())
