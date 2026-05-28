@@ -1,0 +1,259 @@
+# Architecture
+
+This section is for contributors and advanced users who want to understand how
+`bricklib` is organized internally. It is not required reading for writing
+project YAML, formulas, or BAMS scripts.
+
+## Component Map
+
+`bricklib` is split into layers that keep user configuration, runtime state, and
+renderer-specific details separate.
+
+```mermaid
+flowchart TD
+    project["Project YAML"]
+    registry["Project registry DTOs"]
+    formula["Formula and evaluation"]
+    assembly["Assembly state and geometry processor"]
+    rendering["Rendering requests and backends"]
+    manual["Manual plan processor"]
+    bams["BAMS parser and interpreter"]
+    compiled["Compiled manual bundle"]
+
+    project --> registry
+    registry --> formula
+    formula --> assembly
+    registry --> assembly
+    registry --> rendering
+    assembly --> rendering
+    bams --> manual
+    manual --> assembly
+    manual --> rendering
+    manual --> compiled
+```
+
+## Project Registry
+
+The project loader reads YAML files into registry DTOs. The registry contains
+user-configured reusable definitions:
+
+- variables
+- connection primitives and ports
+- brick geometries
+- materials and materialized bricks
+- camera, lighting, and scene presets
+
+Registry objects describe user data. They should not own runtime state, renderer
+objects, or loaded 3D resources.
+
+## Formula And Evaluation
+
+Formula text is kept separate from evaluated quantities.
+
+- `bricklib.formula` stores raw formulas.
+- `bricklib.evaluation` parses and evaluates formula expressions.
+- The evaluated results are resolved into concrete geometry quantities before
+  leaving the evaluation layer.
+
+This separation lets registry data stay formula-based while assembly and
+rendering code work with already-resolved values.
+
+## Assembly Runtime
+
+The assembly layer owns low-level placement and connection geometry.
+
+- `AssemblyState` is mutable runtime state.
+- `AssemblyGeometryProcessor` places bricks, connects ports, and advances
+  connection enactments.
+- Assembly objects use evaluated geometry and concrete IDs, not raw registry
+  formulas.
+
+Registry bricks cross into this layer through an instantiator, such as
+`ProjectRegistryBrickInstantiator`, rather than through direct coupling.
+
+## Rendering Runtime
+
+Rendering is described by renderer-independent DTOs and executed by renderer
+implementations.
+
+- Scene presets describe reusable visual style: camera, lights, and edge style.
+- Render requests add context-specific choices: output size, padding, framing,
+  background, and objects.
+- Registry materials are converted into renderer materials before rendering.
+- The current concrete backend uses `trimesh` and `pyrender`.
+
+Renderer extension should happen through renderer base classes and inheritance.
+
+## Manual Runtime
+
+Manual generation is layered so script processing, assembly mutation, rendering,
+and output storage can evolve independently.
+
+```mermaid
+flowchart LR
+    source[".bams source"]
+    parser["BAMS parser"]
+    interpreter["BAMS interpreter"]
+    plan["ManualPlan"]
+    compiler["ManualCompiler"]
+    runner["ManualPlanRunner"]
+    processor["ManualPlanProcessor"]
+    step_renderer["StepOutputRenderer"]
+    store["CompiledManualStore"]
+
+    source --> parser --> interpreter --> plan
+    plan --> compiler --> runner
+    compiler --> store
+    runner --> processor
+    runner --> step_renderer
+```
+
+The user-facing BAMS syntax is documented in [BAMS manual scripts](../bams.md).
+
+### BAMS Parser
+
+The built-in BAMS parser is implemented with Lark and LALR. It parses source
+text into syntax nodes. Parser-specific code is kept in a parser subpackage so
+future parser implementations can be added without spreading parser details
+through the manual layer.
+
+### BAMS Interpreter
+
+The interpreter turns parsed BAMS into a `ManualPlan`. It resolves BAMS
+variables, step references, port references, helper calls, and action calls into
+processor-facing DTOs.
+
+The interpreter is responsible for script-level conveniences such as:
+
+- named step values
+- `.steps` and `.last`
+- brick sequence cursors
+- allocation handle generation
+- conversion of quoted formulas into evaluated quantities where needed
+
+### Manual Plan
+
+`ManualPlan` is the processor-facing representation. It contains ordered
+`ManualPlanStep` objects. Each step contains concrete actions and a declarative
+output spec.
+
+This plan layer is intentionally lower-level than BAMS. It should remain usable
+from other future frontends, not only from the current script syntax.
+
+### Manual Compiler
+
+`ManualCompiler` coordinates plan execution with compiled-manual storage. It
+streams step results from the runner into a `CompiledManualStore`, so output can
+be written one step image at a time.
+
+### Manual Plan Processor
+
+`ManualPlanProcessor` mutates manual assembly state. It owns:
+
+- the active assembly state
+- the live brick buffer
+- newly placed brick tracking
+- active connection enactments
+- render styles for step outputs
+
+It produces declarative `StepOutput` snapshots. It does not write files and does
+not know how images are composed.
+
+### Step Output Renderer
+
+`StepOutputRenderer` consumes declarative step outputs and turns them into
+raster images. It delegates 3D rendering to a renderer backend and 2D text or
+collage work to an image composer.
+
+This separation keeps the processor focused on manual state changes and the
+renderer focused on presentation.
+
+## Compiled Manual Bundles
+
+Compiled manuals are stored as a streaming image bundle:
+
+```text
+compiled-manual/
+  manual-manifest.yaml
+  images/
+    0001-first_step.png
+    0002-second_step.png
+```
+
+The manifest records:
+
+- schema version
+- source name, if provided
+- step indexes and names
+- output kind
+- visibility
+- relative image paths
+- image metadata, such as pixel size, physical size, and resolution
+
+The store has both read and write operations. Step images are written and read at
+single-image granularity so large manuals do not need to keep every image in
+memory at once.
+
+Document generation is intentionally separate from step image compilation. The
+same compiled image bundle can later be reused to experiment with several PDF or
+document layouts without rerendering the 3D scene.
+
+### Compiling From CLI
+
+The `brickcli manual compile` command wraps the parser, interpreter, runner,
+renderer, and compiled-manual store:
+
+```bash
+brickcli --project-dir example manual compile \
+  manuals/three-block-line.bams \
+  --output-dir reports/three-block-line-manual
+```
+
+Use `brickcli manual validate --syntax-only` to check only grammar, or
+`brickcli manual validate` to parse, interpret, and execute the plan without
+rendering images.
+
+### Compiling From Python
+
+The same pipeline is available through the Python API for custom frontends and
+automation.
+
+```python
+from pathlib import Path
+
+from bricklib.application.manual import ProjectManualRuntimeFactory
+from bricklib.manual.compilation.compiler import (
+    ManualCompilationRequest,
+    ManualCompiler,
+)
+from bricklib.manual.compilation.filesystem import FileSystemCompiledManualStore
+from bricklib.manual.compilation.model import CompiledManualBuildInfo
+from bricklib.project.project_loader import ProjectLoader
+
+project_dir = Path("example")
+source_path = project_dir / "manuals" / "three-block-line.bams"
+output_dir = Path("reports") / "three-block-line-manual"
+
+registry = ProjectLoader().load_project(str(project_dir))
+runtime = ProjectManualRuntimeFactory(project_dir, registry).build_runtime()
+compiler = ManualCompiler(
+    plan_runner=runtime.runner,
+    store=FileSystemCompiledManualStore(output_dir),
+    parser=runtime.dsl_runner.parser,
+    interpreter=runtime.dsl_runner.interpreter,
+)
+
+compiler.compile_source(
+    ManualCompilationRequest(
+        source=source_path.read_text(),
+        build_info=CompiledManualBuildInfo(source_name=str(source_path)),
+    )
+)
+```
+
+## Documentation Expectations
+
+When public behavior, config format, DSL syntax, generated artifacts, CLI
+surface, or architecture changes, update the relevant documentation in the same
+change. Architectural changes should update this section so the component map
+stays useful.

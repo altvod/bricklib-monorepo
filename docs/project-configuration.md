@@ -33,6 +33,8 @@ project/
     default-studio.yaml
   scene-presets/
     default-trimetric.yaml
+  manuals/
+    three-block-line.bams
 ```
 
 Required registry sections:
@@ -54,6 +56,12 @@ Optional project-level tool configuration:
 | Path | Contents |
 | --- | --- |
 | `cli.yaml` | CLI defaults and named CLI render presets. |
+
+Optional manual source files:
+
+| Path | Contents |
+| --- | --- |
+| `manuals/` | BAMS manual scripts with the `.bams` extension. |
 
 IDs are serialized as flat strings:
 
@@ -403,3 +411,15 @@ CLI render presets may contain:
 - `background`
 
 Command-line arguments override values from `cli.yaml`.
+
+## Manual Scripts
+
+Assembly manual scripts usually live in `manuals/` and use the `.bams`
+extension:
+
+```text
+manuals/three-block-line.bams
+```
+
+BAMS files reference materialized brick IDs, connection names, and project
+formulas. See [BAMS manual scripts](bams.md) for the script syntax.

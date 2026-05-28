@@ -2,8 +2,18 @@ import io
 import unittest
 from pathlib import Path
 
+from bricklib.application.manuals import (
+    CompileManualSpec,
+    ManualCompilationFileResult,
+    ManualValidationResult,
+    ValidateManualSpec,
+)
 from bricklib.application.rendering import RenderFileResult
-from bricklib.cli.commands import CliRenderOverrides
+from bricklib.cli.commands import (
+    CliRenderOverrides,
+    ManualCompileCommand,
+    ManualValidateCommand,
+)
 from bricklib.cli.config import BricklibCliConfigLoader
 from bricklib.cli.tool import BricklibCli, _build_parser
 from bricklib.cli.viewer import FileOpener
@@ -95,6 +105,41 @@ class BricklibCliTest(unittest.TestCase):
 
         self.assertTrue(command.open_after_render)
 
+    def test_manual_validate_command_is_parsed(self) -> None:
+        parser = _build_parser()
+
+        namespace = parser.parse_args(
+            [
+                "manual",
+                "validate",
+                "manuals/three-block-line.bams",
+                "--syntax-only",
+            ]
+        )
+        command = namespace.command_factory(namespace)
+
+        self.assertIsInstance(command, ManualValidateCommand)
+        self.assertEqual(command.source_file, Path("manuals/three-block-line.bams"))
+        self.assertTrue(command.syntax_only)
+
+    def test_manual_compile_command_is_parsed(self) -> None:
+        parser = _build_parser()
+
+        namespace = parser.parse_args(
+            [
+                "manual",
+                "compile",
+                "manuals/three-block-line.bams",
+                "--output-dir",
+                "reports/manual",
+            ]
+        )
+        command = namespace.command_factory(namespace)
+
+        self.assertIsInstance(command, ManualCompileCommand)
+        self.assertEqual(command.source_file, Path("manuals/three-block-line.bams"))
+        self.assertEqual(command.output_dir, Path("reports/manual"))
+
     def test_render_brick_opens_result_when_requested(self) -> None:
         stdout = io.StringIO()
         app = FakeCliApplication()
@@ -111,6 +156,38 @@ class BricklibCliTest(unittest.TestCase):
         self.assertEqual(exit_code, 0)
         self.assertEqual(opener.opened_paths, [Path("rendered.png")])
         self.assertIn("Opened rendered.png", stdout.getvalue())
+
+    def test_manual_validate_writes_summary(self) -> None:
+        stdout = io.StringIO()
+        app = FakeCliApplication()
+        tool = BricklibCli(app, stdout=stdout)
+
+        exit_code = tool.validate_manual(
+            ValidateManualSpec(source_file=Path("manuals/three-block-line.bams"))
+        )
+
+        self.assertEqual(exit_code, 0)
+        self.assertIn("Manual is valid", stdout.getvalue())
+        self.assertIn("10 steps, 10 visible outputs", stdout.getvalue())
+
+    def test_manual_compile_writes_summary(self) -> None:
+        stdout = io.StringIO()
+        app = FakeCliApplication()
+        tool = BricklibCli(app, stdout=stdout)
+
+        exit_code = tool.compile_manual(
+            CompileManualSpec(
+                source_file=Path("manuals/three-block-line.bams"),
+                output_dir=Path("reports/manual"),
+            )
+        )
+
+        self.assertEqual(exit_code, 0)
+        self.assertIn(
+            "Compiled manual reports/manual/manual-manifest.yaml",
+            stdout.getvalue(),
+        )
+        self.assertIn("10 steps, 10 images", stdout.getvalue())
 
     def test_cli_config_loader_reads_example_render_preset(self) -> None:
         config = BricklibCliConfigLoader().load(self.project_path)
@@ -146,6 +223,29 @@ class FakeCliApplication:
             output_file=spec.output_file,
             mime_type="image/png",
             pixel_size=ImageSize(10, 10),
+        )
+
+    def validate_manual(self, spec) -> ManualValidationResult:
+        """
+        Return deterministic manual validation metadata.
+        """
+        return ManualValidationResult(
+            source_file=spec.source_file,
+            syntax_only=spec.syntax_only,
+            step_count=10,
+            visible_output_count=None if spec.syntax_only else 10,
+        )
+
+    def compile_manual(self, spec) -> ManualCompilationFileResult:
+        """
+        Return deterministic manual compilation metadata.
+        """
+        return ManualCompilationFileResult(
+            source_file=spec.source_file,
+            output_dir=spec.output_dir,
+            manifest_file=spec.output_dir / "manual-manifest.yaml",
+            step_count=10,
+            image_count=10,
         )
 
 

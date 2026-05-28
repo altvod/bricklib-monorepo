@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from bricklib.application.app import BricklibApplication
+from bricklib.application.manuals import ValidateManualSpec
 from bricklib.application.rendering import (
     ApplicationRenderOptions,
     MaterializedBrickConnectionReference,
@@ -49,6 +50,28 @@ class BricklibApplicationTest(unittest.TestCase):
         self.assertEqual(result.materialized_bricks, 3)
         self.assertEqual(result.scene_presets, 1)
         self.assertEqual(result.connection_ports, 2)
+
+    def test_validate_manual_syntax_only_parses_bams_script(self) -> None:
+        result = self.app.validate_manual(
+            ValidateManualSpec(
+                source_file=Path("manuals/three-block-line.bams"),
+                syntax_only=True,
+            )
+        )
+
+        self.assertTrue(result.syntax_only)
+        self.assertEqual(result.step_count, 10)
+        self.assertIsNone(result.visible_output_count)
+
+    def test_validate_manual_executes_bams_script_without_rendering(self) -> None:
+        result = self.app.validate_manual(
+            ValidateManualSpec(source_file=Path("manuals/three-block-line.bams"))
+        )
+
+        self.assertFalse(result.syntax_only)
+        self.assertEqual(result.step_count, 10)
+        self.assertEqual(result.visible_output_count, 10)
+        self.assertEqual(self.renderer.requests, [])
 
     def test_render_brick_writes_renderer_result(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

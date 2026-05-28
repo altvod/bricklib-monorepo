@@ -9,6 +9,11 @@ from pathlib import Path
 from typing import TextIO
 
 from bricklib.application.app import BricklibApplication
+from bricklib.application.manuals import (
+    CompileManualSpec,
+    ManualValidationResult,
+    ValidateManualSpec,
+)
 from bricklib.application.rendering import (
     ApplicationRenderOptions,
     MaterializedBrickConnectionReference,
@@ -26,6 +31,8 @@ from bricklib.assembly.connection_rotation import (
 from bricklib.cli.commands import (
     CliCommand,
     CliRenderOverrides,
+    ManualCompileCommand,
+    ManualValidateCommand,
     RenderAllCommand,
     RenderBrickCommand,
     RenderConnectionCommand,
@@ -164,6 +171,27 @@ class BricklibCli:
         )
         return 0
 
+    def validate_manual(self, spec: ValidateManualSpec) -> int:
+        """
+        Validate one BAMS manual script.
+        """
+        result = self._app.validate_manual(spec)
+        self._write_manual_validation_result(result)
+        return 0
+
+    def compile_manual(self, spec: CompileManualSpec) -> int:
+        """
+        Compile one BAMS manual script into a reusable image bundle.
+        """
+        result = self._app.compile_manual(spec)
+        self._stdout.write(
+            "Compiled manual "
+            f"{result.manifest_file}: "
+            f"{result.step_count} steps, "
+            f"{result.image_count} images.\n"
+        )
+        return 0
+
     def render_brick(
         self,
         materialized_brick_id: MaterializedBrickId,
@@ -299,6 +327,25 @@ class BricklibCli:
             self._file_opener.open(result.output_file)
             self._stdout.write(f"Opened {result.output_file}.\n")
 
+    def _write_manual_validation_result(
+        self,
+        result: ManualValidationResult,
+    ) -> None:
+        if result.syntax_only:
+            self._stdout.write(
+                "Manual syntax is valid: "
+                f"{result.source_file} "
+                f"({result.step_count} steps).\n"
+            )
+            return
+
+        self._stdout.write(
+            "Manual is valid: "
+            f"{result.source_file}: "
+            f"{result.step_count} steps, "
+            f"{result.visible_output_count} visible outputs.\n"
+        )
+
 
 def _build_parser() -> _ArgumentParser:
     parser = _ArgumentParser(prog="brickcli")
@@ -392,6 +439,35 @@ def _build_parser() -> _ArgumentParser:
     _add_render_arguments(all_parser)
     all_parser.set_defaults(command_factory=_make_render_all_command)
 
+    manual_parser = subparsers.add_parser(
+        "manual",
+        help="validate or compile BAMS manual scripts",
+    )
+    manual_subparsers = manual_parser.add_subparsers(
+        dest="manual_command_name",
+        required=True,
+    )
+
+    manual_validate_parser = manual_subparsers.add_parser(
+        "validate",
+        help="validate a BAMS manual script",
+    )
+    manual_validate_parser.add_argument("source_file", type=Path)
+    manual_validate_parser.add_argument(
+        "--syntax-only",
+        action="store_true",
+        help="parse the script without resolving or executing it",
+    )
+    manual_validate_parser.set_defaults(command_factory=_make_manual_validate_command)
+
+    manual_compile_parser = manual_subparsers.add_parser(
+        "compile",
+        help="compile a BAMS manual script into an image bundle",
+    )
+    manual_compile_parser.add_argument("source_file", type=Path)
+    manual_compile_parser.add_argument("--output-dir", type=Path, required=True)
+    manual_compile_parser.set_defaults(command_factory=_make_manual_compile_command)
+
     return parser
 
 
@@ -452,6 +528,20 @@ def _make_render_all_command(namespace) -> RenderAllCommand:
     return RenderAllCommand(
         output_dir=namespace.output_dir,
         render_overrides=_make_render_overrides(namespace),
+    )
+
+
+def _make_manual_validate_command(namespace) -> ManualValidateCommand:
+    return ManualValidateCommand(
+        source_file=namespace.source_file,
+        syntax_only=namespace.syntax_only,
+    )
+
+
+def _make_manual_compile_command(namespace) -> ManualCompileCommand:
+    return ManualCompileCommand(
+        source_file=namespace.source_file,
+        output_dir=namespace.output_dir,
     )
 
 

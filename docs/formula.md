@@ -7,6 +7,7 @@ See also:
 
 - [Project configuration](project-configuration.md)
 - [Rendering concepts](rendering.md)
+- [BAMS manual scripts](bams.md)
 - [Command-line interface](cli.md)
 
 ## Syntax
@@ -42,6 +43,12 @@ Parentheses (`()`) may be used for grouping and controlling operation order: `[x
 ### Variables
 
 Variable references are enclosed in brackets (`[]`): `[variable_name] + 8`
+
+BAMS quoted formula literals use this same syntax:
+
+```bams
+move = translate(dx="0 mm", dy="0 mm", dz="[block_size]")
+```
 
 ### Functions:
 

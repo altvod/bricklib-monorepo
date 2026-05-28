@@ -214,3 +214,17 @@ current material representation supports:
 
 Materialized bricks may use a single material for the whole model or assign
 materials to named model parts.
+
+## Manual Step Rendering
+
+Manual scripts render declarative step outputs:
+
+- buffer steps, showing staged bricks before they are assembled
+- assembly-part steps, showing the current assembly state
+- assembly-part multiplication steps, showing that a part should be repeated
+- no-output steps, which are intentionally hidden
+
+Compiled manual images keep their raster metadata alongside the image files.
+That metadata includes pixel size and, when available, physical size and
+resolution. This allows later document-generation code to place already-rendered
+manual images without rerendering the 3D scene.

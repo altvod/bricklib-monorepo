@@ -4,6 +4,14 @@ import dataclasses
 from collections.abc import Callable
 from pathlib import Path
 
+from bricklib.application.manual import ProjectManualRuntimeFactory
+from bricklib.application.manuals import (
+    CompileManualSpec,
+    ManualCompilationFileResult,
+    ManualValidationResult,
+    ValidateManualSpec,
+    ValidationStepOutputRenderer,
+)
 from bricklib.application.rendering import (
     ApplicationRenderOptions,
     RenderAllSpec,
@@ -27,6 +35,21 @@ from bricklib.converters.registry_to_assembly import ProjectRegistryBrickInstant
 from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
 from bricklib.ids.registry import ScenePresetId
+from bricklib.manual.compilation.compiler import (
+    ManualCompilationRequest,
+    ManualCompiler,
+)
+from bricklib.manual.compilation.filesystem import FileSystemCompiledManualStore
+from bricklib.manual.compilation.model import (
+    DEFAULT_MANUAL_MANIFEST_FILENAME,
+    CompiledManualBuildInfo,
+)
+from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
+from bricklib.manual.interpreter.interpreter import ManualDslInterpreter
+from bricklib.manual.output import NoStepOutput
+from bricklib.manual.plan.runner import ManualPlanRunner
+from bricklib.manual.processor import ManualPlanProcessor
+from bricklib.project.formula_evaluator import ProjectFormulaEvaluator
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.project.render_material_library_builder import (
     ProjectRenderMaterialLibraryBuilder,
@@ -133,6 +156,73 @@ class BricklibApplication:
             lighting_presets=len(self.registry.lighting_presets),
             scene_presets=len(self.registry.scene_presets),
             variable_definitions=len(self.registry.variable_definitions),
+        )
+
+    def validate_manual(self, spec: ValidateManualSpec) -> ManualValidationResult:
+        """
+        Validate a BAMS manual script against the loaded project.
+        """
+        source_file = self._resolve_project_file(spec.source_file)
+        source = source_file.read_text()
+        parser = LarkManualDslParser()
+        document = parser.parse(source)
+        if spec.syntax_only:
+            return ManualValidationResult(
+                source_file=source_file,
+                syntax_only=True,
+                step_count=len(document.steps),
+            )
+
+        interpreter = self._make_manual_interpreter()
+        plan = interpreter.interpret(document)
+        runner = ManualPlanRunner(
+            ManualPlanProcessor(ProjectRegistryBrickInstantiator(self.registry)),
+            ValidationStepOutputRenderer(),
+        )
+        visible_output_count = 0
+        for step_result in runner.iter_steps(plan):
+            if not isinstance(step_result.processor_result.output, NoStepOutput):
+                visible_output_count += 1
+
+        return ManualValidationResult(
+            source_file=source_file,
+            syntax_only=False,
+            step_count=len(plan.steps),
+            visible_output_count=visible_output_count,
+        )
+
+    def compile_manual(self, spec: CompileManualSpec) -> ManualCompilationFileResult:
+        """
+        Compile a BAMS manual script into a reusable image bundle.
+        """
+        source_file = self._resolve_project_file(spec.source_file)
+        output_dir = Path(spec.output_dir)
+        runtime = ProjectManualRuntimeFactory(
+            self.project_dir,
+            self.registry,
+            renderer_factory=self._renderer_factory,
+        ).build_runtime()
+        result = ManualCompiler(
+            plan_runner=runtime.runner,
+            store=FileSystemCompiledManualStore(output_dir),
+            parser=runtime.dsl_runner.parser,
+            interpreter=runtime.dsl_runner.interpreter,
+        ).compile_source(
+            ManualCompilationRequest(
+                source=source_file.read_text(),
+                build_info=CompiledManualBuildInfo(
+                    source_name=self._project_relative_name(source_file)
+                ),
+            )
+        )
+        return ManualCompilationFileResult(
+            source_file=source_file,
+            output_dir=output_dir,
+            manifest_file=output_dir / DEFAULT_MANUAL_MANIFEST_FILENAME,
+            step_count=len(result.manifest.steps),
+            image_count=sum(
+                1 for step in result.manifest.steps if step.image is not None
+            ),
         )
 
     def render_brick(self, spec: RenderBrickSpec) -> RenderFileResult:
@@ -320,6 +410,25 @@ class BricklibApplication:
             self._renderer = self._renderer_factory(self.project_dir, self.registry)
 
         return self._renderer
+
+    def _make_manual_interpreter(self) -> ManualDslInterpreter:
+        return ManualDslInterpreter(
+            formula_evaluator=ProjectFormulaEvaluator(
+                list(self.registry.variable_definitions)
+            )
+        )
+
+    def _resolve_project_file(self, path: Path) -> Path:
+        if path.is_absolute():
+            return path
+
+        return self.project_dir / path
+
+    def _project_relative_name(self, path: Path) -> str:
+        try:
+            return str(path.resolve().relative_to(self.project_dir.resolve()))
+        except ValueError:
+            return str(path)
 
 
 def _make_default_renderer(project_dir: Path, registry: ProjectRegistry) -> Renderer:

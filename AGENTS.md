@@ -13,6 +13,7 @@ Guidelines for automated contributors working in this repository.
 - Prefer small, focused changes that match the surrounding code style.
 - Do not revert user changes or unrelated work in the tree.
 - Run the project verification command appropriate for the current local setup.
+- Keep documentation current when changing public behavior, config formats, DSL syntax, CLI commands, generated artifacts, or architecture.
 
 ## Python Design Preferences
 
@@ -29,6 +30,7 @@ Guidelines for automated contributors working in this repository.
 - Keep reusable definitions separate from context-specific request DTOs. For example, project presets should contain reusable style/configuration, while per-call choices such as target objects, framing, output size, or generated instance IDs should live in request/state objects.
 - Prefer explicit transformation or adapter layers when data crosses package boundaries. For example, use an instantiator, resolver, evaluator, or converter rather than making one domain object know how another domain works.
 - Keep DTOs focused on carrying data for one layer or boundary. Avoid mixing loaded external resources, user config, runtime state, and renderer-specific objects in the same model unless the design explicitly calls for that bridge.
+- Keep the architecture docs updated with an overview of internal component boundaries and data flow when adding or reshaping major subsystems.
 
 ## Registry And Project Data
 

@@ -26,7 +26,7 @@ cd example && brickcli validate
 ## Top-Level Commands
 
 ```text
-brickcli [--project-dir PROJECT_DIR] {validate,render} ...
+brickcli [--project-dir PROJECT_DIR] {validate,render,manual} ...
 ```
 
 ### `validate`
@@ -208,6 +208,69 @@ brickcli --project-dir example render all --output-dir renders --render-preset m
 ```
 
 `render all` does not currently support `--open`; it writes a batch of files.
+
+## Manual Commands
+
+```text
+brickcli manual {validate,compile} ...
+```
+
+Manual commands operate on `.bams` scripts. Source paths are project-relative
+unless an absolute path is supplied.
+
+See [BAMS manual scripts](bams.md) for the script syntax and
+[Architecture](architecture/index.md#manual-runtime) for the internal pipeline.
+
+### `manual validate`
+
+Validates a BAMS manual script.
+
+```text
+brickcli manual validate SOURCE_FILE [--syntax-only]
+```
+
+Arguments:
+
+- `SOURCE_FILE`: project-relative or absolute path to a `.bams` script.
+- `--syntax-only`: parse the script without interpreting it or executing the
+  resulting plan.
+
+Without `--syntax-only`, validation parses the script, interprets it into a
+manual plan, and executes the plan without rendering images. This catches syntax
+errors, unknown variables, registry reference errors, invalid port names,
+connection placement errors, enactment errors, and buffer exhaustion failures.
+
+Examples:
+
+```bash
+brickcli --project-dir example manual validate manuals/three-block-line.bams --syntax-only
+brickcli --project-dir example manual validate manuals/three-block-line.bams
+```
+
+### `manual compile`
+
+Compiles a BAMS manual script into a reusable image bundle.
+
+```text
+brickcli manual compile SOURCE_FILE --output-dir DIR
+```
+
+Arguments:
+
+- `SOURCE_FILE`: project-relative or absolute path to a `.bams` script.
+- `--output-dir DIR`: directory where the compiled bundle should be written.
+
+The output directory contains `manual-manifest.yaml` and an `images/`
+subdirectory. These compiled images can later be reused by document generators
+without re-rendering the 3D scenes.
+
+Example:
+
+```bash
+brickcli --project-dir example manual compile \
+  manuals/three-block-line.bams \
+  --output-dir reports/three-block-line-manual
+```
 
 ## Viewer Support
 

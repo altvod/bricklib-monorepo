@@ -1,0 +1,474 @@
+# BAMS Manual Scripts
+
+BAMS means "Bricklib assembly manual script". A `.bams` file describes an
+assembly manual as a sequence of steps. Each step allocates bricks, starts or
+continues assemblies, connects ports, and chooses what should be shown for that
+step.
+
+This page is about writing scripts. Internal processing details live in
+[Architecture](architecture/index.md).
+
+See also:
+
+- [Project configuration](project-configuration.md)
+- [Formula syntax](formula.md)
+- [Rendering concepts](rendering.md)
+- [Command-line interface](cli.md)
+
+## File Extension
+
+Manual scripts use the `.bams` extension:
+
+```text
+example/manuals/three-block-line.bams
+```
+
+## Steps
+
+A script is made of one or more `step` blocks.
+
+Named steps can be referenced by later steps:
+
+```bams
+parts = step {
+    block = allocate($brick-01-default)
+}
+
+assembly_step = step {
+    assembly = new_assembly(parts.block)
+}
+```
+
+Anonymous steps are allowed. They get generated names such as `step-1`, but
+named steps are usually clearer for manuals that reference earlier work.
+
+```bams
+step {
+    block = allocate($brick-01-default)
+}
+```
+
+## Statements
+
+Step bodies contain assignments or expression statements.
+
+```bams
+block = allocate($brick-01-default)
+assert_exhausted()
+```
+
+Statements may be separated by newlines or semicolons:
+
+```bams
+step {
+    block = allocate($brick-01-default); assert_exhausted()
+}
+```
+
+Comments start with `#` and continue to the end of the line:
+
+```bams
+# Stage the first two parts.
+parts = step {
+    block = allocate($brick-01-default)
+}
+```
+
+## Values
+
+### Registry IDs
+
+Registry IDs use `$`:
+
+```bams
+block = allocate($brick-01-default)
+connector = allocate($brick-02-default)
+```
+
+The value after `$` is a materialized brick ID from the project registry.
+
+### Formulas
+
+Double-quoted strings are formulas. They use the same syntax described in
+[Formula syntax](formula.md).
+
+```bams
+move = translate(dx="0 mm", dy="0 mm", dz="[block_size]")
+turn = rotate(
+    axis=axis(
+        origin=point("0 mm", "0 mm", "0 mm"),
+        direction=direction("0", "0", "1"),
+    ),
+    angle="45 deg",
+)
+```
+
+Formula variables still use bracket syntax, for example `[block_size]`.
+
+### Integers
+
+Integers are used for counts, indexes, and discrete rotations:
+
+```bams
+blocks = allocate($brick-01-default, 3)
+turn = discrete_rotation(1)
+```
+
+## Scope
+
+Variables assigned inside a step are local to that step.
+
+```bams
+parts = step {
+    block = allocate($brick-01-default)
+}
+```
+
+Later steps can access variables captured by a named step using attribute access:
+
+```bams
+assembly_step = step {
+    assembly = new_assembly(parts.block)
+}
+```
+
+Named steps themselves become globally available after they finish. A step cannot
+reference a future step.
+
+## Special Variables
+
+Two built-in dotted variables are available:
+
+- `.steps`: the sequence of completed steps.
+- `.last`: the most recently placed brick.
+
+Examples:
+
+```bams
+previous = .steps[-1]
+latest_brick = .last
+```
+
+`.last` is only available after at least one brick has been placed in an
+assembly.
+
+## Sequences And Indexing
+
+Allocating with a count returns a brick sequence:
+
+```bams
+parts = step {
+    blocks = allocate($brick-01-default, 3)
+}
+```
+
+Sequences can be indexed:
+
+```bams
+first_block = parts.blocks[0]
+last_block = parts.blocks[-1]
+```
+
+Use `next(sequence_variable)` to consume the next brick from a local sequence
+variable:
+
+```bams
+line = step {
+    blocks = parts.blocks
+    first = next(blocks)
+    second = next(blocks)
+}
+```
+
+`next(...)` expects a local variable name. If the sequence comes from an earlier
+step, first assign it to a local variable as shown above.
+
+## Port References
+
+Ports are referenced with `@`:
+
+```bams
+block@right
+connector@bottom
+```
+
+The port name must match a connection name in the brick geometry.
+
+## Allocating Bricks
+
+`allocate(materialized_brick_id)` puts one brick into the step buffer and returns
+a brick handle.
+
+```bams
+parts = step {
+    block = allocate($brick-01-default)
+}
+```
+
+`allocate(materialized_brick_id, count)` puts several bricks into the buffer and
+returns a sequence.
+
+```bams
+parts = step {
+    blocks = allocate($brick-01-default, 3)
+}
+```
+
+Current convention: allocate only the bricks that will be used in the immediately
+following assembly step. This keeps buffer images meaningful and makes
+`assert_exhausted()` useful.
+
+## Starting An Assembly
+
+`new_assembly(brick)` consumes an allocated brick and starts a new assembly part.
+
+```bams
+parts = step {
+    block = allocate($brick-01-default)
+}
+
+start = step {
+    assembly = new_assembly(parts.block)
+}
+```
+
+An optional transformation may place the initial brick:
+
+```bams
+start = step {
+    assembly = new_assembly(
+        parts.block,
+        rotate(
+            axis=axis(
+                origin=point("0 mm", "0 mm", "0 mm"),
+                direction=direction("0", "0", "1"),
+            ),
+            angle="15 deg",
+        ),
+    )
+}
+```
+
+## Connecting Bricks
+
+`connect(base_port, moving_port)` consumes the moving brick and connects it to an
+already placed base brick.
+
+```bams
+connector_parts = step {
+    connector = allocate($brick-02-default)
+}
+
+connector_step = step {
+    connector = connect(parts.block@right, connector_parts.connector@bottom)
+}
+```
+
+The function returns the moving brick after placement, so it can be referenced
+again:
+
+```bams
+block_parts = step {
+    block = allocate($brick-01-default)
+}
+
+next_step = step {
+    block = connect(connector_step.connector@top, block_parts.block@left)
+}
+```
+
+An optional rotation chooses how compatible ports are aligned.
+
+For discrete symmetry, use an index:
+
+```bams
+block = connect(
+    connector_step.connector@top,
+    block_parts.block@left,
+    discrete_rotation(4),
+)
+```
+
+For continuous symmetry, use an angle:
+
+```bams
+pin = connect(
+    base@socket,
+    moving@pin,
+    continuous_rotation("30 deg"),
+)
+```
+
+## Enacted Connections
+
+`enact_connection(base_port, moving_port)` starts an explicit connection
+enactment instead of immediately showing the final connected state. The moving
+brick is consumed from the buffer and placed at the initial shown position for
+the enactment.
+
+```bams
+connector_parts = step {
+    connector = allocate($brick-02-default)
+}
+
+start_connection = step {
+    enactment = enact_connection(parts.block@right, connector_parts.connector@bottom)
+}
+```
+
+`continue_enactment(enactment)` advances the enactment.
+
+```bams
+finish_connection = step {
+    continue_enactment(start_connection.enactment)
+}
+```
+
+The optional second argument advances more than one enactment step:
+
+```bams
+continue_enactment(start_connection.enactment, 2)
+```
+
+Most current example enactments have one configured transformation, so one
+continuation reaches the final connected state.
+
+## Buffer Checks
+
+`assert_exhausted()` validates that no allocated bricks remain in the live
+buffer.
+
+```bams
+finish = step {
+    continue_enactment(top_attachment.enactment)
+    assert_exhausted()
+}
+```
+
+`exhausted()` is an alias.
+
+## Transformations
+
+BAMS can build transformation values for `new_assembly`.
+
+```bams
+move_up = translate(dx="0 mm", dy="0 mm", dz="20 mm")
+
+turn = rotate(
+    axis=axis(
+        origin=point("0 mm", "0 mm", "0 mm"),
+        direction=direction("0", "0", "1"),
+    ),
+    angle="45 deg",
+)
+
+combined = compose(move_up, turn)
+```
+
+Supported helpers:
+
+- `point(x, y, z)` or `point(x=..., y=..., z=...)`
+- `direction(dx, dy, dz)` or `direction(dx=..., dy=..., dz=...)`
+- `vector(dx, dy, dz)` / `distance_vector(dx, dy, dz)`
+- `axis(origin, direction)` or `axis(origin=..., direction=...)`
+- `translate(vector)` or `translate(dx=..., dy=..., dz=...)`
+- `rotate(axis, angle)` or `rotate(axis=..., angle=...)`
+- `compose(...)` / `transform(...)`
+- `null_transform()` / `null_transformation()`
+
+## Multiplying Assembly Parts
+
+`multiply_assembly_part(assembly_part, total_count)` records that the same
+assembly part should be built multiple times.
+
+```bams
+repeat = step {
+    copies = multiply_assembly_part(start.assembly, 4)
+}
+```
+
+`total_count` includes the original part. For example, `4` means one original
+and three additional copies.
+
+## Complete Example
+
+This is a compact version of the example manual. It stages only the bricks that
+will be used in the following step.
+
+```bams
+first_connection_parts = step {
+    left_block = allocate($brick-01-default)
+    first_connector = allocate($brick-02-default)
+}
+
+first_connection = step {
+    assembly = new_assembly(first_connection_parts.left_block)
+    enactment = enact_connection(
+        first_connection_parts.left_block@right,
+        first_connection_parts.first_connector@bottom,
+    )
+}
+
+first_connection_finished = step {
+    continue_enactment(first_connection.enactment)
+}
+
+line_parts = step {
+    middle_block = allocate($brick-01-default)
+    second_connector = allocate($brick-02-default)
+    right_block = allocate($brick-01-default)
+}
+
+line = step {
+    middle_block = connect(
+        first_connection_parts.first_connector@top,
+        line_parts.middle_block@left,
+        discrete_rotation(4),
+    )
+    second_connector = connect(
+        middle_block@right,
+        line_parts.second_connector@bottom,
+    )
+    right_block = connect(
+        second_connector@top,
+        line_parts.right_block@left,
+        discrete_rotation(4),
+    )
+}
+
+top_connector_parts = step {
+    top_connector = allocate($brick-02-default)
+}
+
+top_connector_attachment = step {
+    top_connector = connect(
+        line.middle_block@top,
+        top_connector_parts.top_connector@bottom,
+    )
+}
+
+top_block_parts = step {
+    top_block = allocate($brick-03-two-color)
+}
+
+top_attachment = step {
+    enactment = enact_connection(
+        top_connector_attachment.top_connector@top,
+        top_block_parts.top_block@bottom,
+        discrete_rotation(1),
+    )
+}
+
+top_attachment_finished = step {
+    continue_enactment(top_attachment.enactment)
+    assert_exhausted()
+}
+```
+
+## Current Limitations
+
+- BAMS has built-in functions only; user-defined functions are not implemented
+  yet.
+- Render settings for individual BAMS steps are represented in lower-level plan
+  objects, but there is no BAMS syntax for them yet.
+- `next(...)` only accepts a local sequence variable.

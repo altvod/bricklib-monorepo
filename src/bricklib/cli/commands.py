@@ -5,6 +5,7 @@ import dataclasses
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from bricklib.application.manuals import CompileManualSpec, ValidateManualSpec
 from bricklib.application.rendering import MaterializedBrickConnectionReference
 from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.ids.registry import (
@@ -156,4 +157,46 @@ class RenderAllCommand(CliCommand):
         return tool.render_all(
             output_dir=self.output_dir,
             render_overrides=self.render_overrides,
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class ManualValidateCommand(CliCommand):
+    """
+    Parsed CLI command for validating one BAMS manual script.
+    """
+
+    source_file: Path
+    syntax_only: bool = False
+
+    def invoke(self, tool: BricklibCli) -> int:
+        """
+        Validate a BAMS manual script with the configured CLI tool.
+        """
+        return tool.validate_manual(
+            ValidateManualSpec(
+                source_file=self.source_file,
+                syntax_only=self.syntax_only,
+            )
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class ManualCompileCommand(CliCommand):
+    """
+    Parsed CLI command for compiling one BAMS manual script.
+    """
+
+    source_file: Path
+    output_dir: Path
+
+    def invoke(self, tool: BricklibCli) -> int:
+        """
+        Compile a BAMS manual script with the configured CLI tool.
+        """
+        return tool.compile_manual(
+            CompileManualSpec(
+                source_file=self.source_file,
+                output_dir=self.output_dir,
+            )
         )

@@ -12,6 +12,7 @@ The core idea is rendering bricks and assemblies for instruction workflows:
   ports.
 - Connection enactments can show how a brick moves from an initial position into
   its connected state.
+- BAMS manual scripts describe step-by-step assembly instructions.
 - Render presets, cameras, lights, framing, and output sizing make it possible
   to generate consistent images for manuals and other documentation.
 
@@ -33,6 +34,8 @@ geometry matters as much as the rendered image:
   cameras, and lights.
 - Assembly geometry processor for connected placement and enactments.
 - Rendering interface plus a `trimesh` + `pyrender` backend.
+- BAMS manual script parser and interpreter for assembly manuals.
+- Manual step image compilation to reusable image bundles.
 - `brickcli` command-line tool for validation and rendering.
 
 ## Contents
@@ -43,7 +46,11 @@ geometry matters as much as the rendered image:
   supported functions.
 - [Rendering concepts](rendering.md): scene presets, cameras, lights, render
   output, framing, edge styles, and materials.
+- [BAMS manual scripts](bams.md): writing `.bams` files for step-by-step
+  assembly manuals.
 - [Command-line interface](cli.md): `brickcli` commands, arguments, and examples.
+- [Architecture](architecture/index.md): internal component boundaries and data
+  flow for contributors and advanced users.
 
 ## Suggested Reading Order
 
@@ -52,5 +59,9 @@ geometry matters as much as the rendered image:
 2. Use [Formula syntax](formula.md) when writing dimensions and transformations.
 3. Read [Rendering concepts](rendering.md) before configuring cameras, lights,
    scene presets, or CLI render presets.
-4. Use [Command-line interface](cli.md) when validating a project or rendering
+4. Read [BAMS manual scripts](bams.md) when writing assembly manuals.
+5. Use [Command-line interface](cli.md) when validating a project or rendering
    images from the shell.
+
+For contributor-oriented internals, read [Architecture](architecture/index.md)
+after the user-facing pages.

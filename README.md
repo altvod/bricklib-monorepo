@@ -12,6 +12,7 @@ The project is early-stage, but the current toolkit already includes:
 - Assembly geometry processing for absolute placement, connected placement, and
   connection enactments.
 - Rendering interfaces plus a `trimesh` + `pyrender` backend.
+- BAMS manual scripts for step-by-step assembly instructions.
 - A `brickcli` command-line tool for validating projects and rendering images.
 
 ## Documentation
@@ -21,7 +22,9 @@ Start with the [documentation index](docs/index.md).
 - [Project configuration](docs/project-configuration.md)
 - [Formula syntax](docs/formula.md)
 - [Rendering concepts](docs/rendering.md)
+- [BAMS manual scripts](docs/bams.md)
 - [Command-line interface](docs/cli.md)
+- [Architecture](docs/architecture/index.md)
 
 ## Contribute
 
@@ -49,8 +52,8 @@ The local `.make.env` file is ignored by git and can contain machine-specific
 values:
 
 ```make
-PYTHON = venv-bricklib-3.14/bin/python
-RUFF = venv-bricklib-3.14/bin/ruff
+PYTHON = .venv/bin/python
+RUFF = .venv/bin/ruff
 ```
 
 ### Checking
