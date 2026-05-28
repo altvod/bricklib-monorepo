@@ -1,9 +1,7 @@
 # Command-Line Interface
 
-`brickcli` is the project-scoped command-line tool for `bricklib`.
-
-The CLI is intentionally thin: it parses arguments, loads the project registry
-and optional `cli.yaml`, then calls the reusable application layer.
+`brickcli` is the project-scoped command-line tool for `bricklib`. It validates
+projects, renders bricks and connections, and compiles BAMS manuals.
 
 ## Project Selection
 
@@ -219,7 +217,8 @@ Manual commands operate on `.bams` scripts. Source paths are project-relative
 unless an absolute path is supplied.
 
 See [BAMS manual scripts](bams.md) for the script syntax and
-[Architecture](architecture/index.md#manual-runtime) for the internal pipeline.
+[Architecture](architecture/index.md#manual-runtime) for contributor-oriented
+details about manual compilation.
 
 ### `manual validate`
 
@@ -232,13 +231,12 @@ brickcli manual validate SOURCE_FILE [--syntax-only]
 Arguments:
 
 - `SOURCE_FILE`: project-relative or absolute path to a `.bams` script.
-- `--syntax-only`: parse the script without interpreting it or executing the
-  resulting plan.
+- `--syntax-only`: check only the BAMS syntax, without checking project
+  references or assembly behavior.
 
-Without `--syntax-only`, validation parses the script, interprets it into a
-manual plan, and executes the plan without rendering images. This catches syntax
-errors, unknown variables, registry reference errors, invalid port names,
-connection placement errors, enactment errors, and buffer exhaustion failures.
+Without `--syntax-only`, validation also checks unknown variables, registry
+reference errors, invalid port names, connection placement errors, enactment
+errors, and buffer exhaustion failures. It does not render images.
 
 Examples:
 

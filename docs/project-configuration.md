@@ -213,8 +213,8 @@ Important details:
 - Steps are written in the defining port's local coordinate system.
 - Steps describe motion from the initial shown placement to the connected
   placement.
-- If the enactment is defined for the opposite participant role, the assembly
-  processor inverts the steps.
+- If the enactment is defined for the opposite participant role, the steps are
+  applied inverted.
 - `subject_role` is `provider` or `acceptor`.
 
 ## Brick Geometries

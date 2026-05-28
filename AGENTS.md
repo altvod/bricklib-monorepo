@@ -23,6 +23,7 @@ Guidelines for automated contributors working in this repository.
 - Add docstrings to new classes.
 - Do not put logic in `__init__.py` files for any package or subpackage unless it is absolutely unavoidable.
 - Avoid formula expressions in low-level assembly/runtime structures. Assembly geometry should operate on already-resolved values.
+- Keep user-facing docs focused on observable syntax, commands, artifacts, and behavior. Put implementation details such as parser/interpreter/plan/processor/schema internals in architecture docs instead.
 
 ## Architecture Boundaries
 

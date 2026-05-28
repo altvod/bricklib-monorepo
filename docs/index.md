@@ -29,13 +29,14 @@ geometry matters as much as the rendered image:
 
 ## Current Tools
 
-- Project loader based on YAML files and marshmallow schemas.
-- Formula parser and evaluator for dimensions, vectors, axes, transformations,
-  cameras, and lights.
-- Assembly geometry processor for connected placement and enactments.
-- Rendering interface plus a `trimesh` + `pyrender` backend.
-- BAMS manual script parser and interpreter for assembly manuals.
-- Manual step image compilation to reusable image bundles.
+- YAML project configuration for bricks, materials, connections, cameras, lights,
+  and scene styles.
+- Formula support for dimensions, vectors, axes, transformations, cameras, and
+  lights.
+- Connected brick placement and explicit connection enactments.
+- Image rendering with a `trimesh` + `pyrender` backend.
+- BAMS manual scripts for assembly manuals.
+- Manual image bundles that can be reused when generating documents.
 - `brickcli` command-line tool for validation and rendering.
 
 ## Contents

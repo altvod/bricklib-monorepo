@@ -217,7 +217,7 @@ materials to named model parts.
 
 ## Manual Step Rendering
 
-Manual scripts render declarative step outputs:
+Manual rendering can produce:
 
 - buffer steps, showing staged bricks before they are assembled
 - assembly-part steps, showing the current assembly state

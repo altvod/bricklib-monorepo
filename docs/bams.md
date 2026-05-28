@@ -39,8 +39,8 @@ assembly_step = step {
 }
 ```
 
-Anonymous steps are allowed. They get generated names such as `step-1`, but
-named steps are usually clearer for manuals that reference earlier work.
+Anonymous steps are allowed, but they cannot be referenced by name. Use a named
+step when later steps need access to values assigned inside it.
 
 ```bams
 step {
@@ -469,6 +469,5 @@ top_attachment_finished = step {
 
 - BAMS has built-in functions only; user-defined functions are not implemented
   yet.
-- Render settings for individual BAMS steps are represented in lower-level plan
-  objects, but there is no BAMS syntax for them yet.
+- BAMS has no syntax for per-step render settings yet.
 - `next(...)` only accepts a local sequence variable.
