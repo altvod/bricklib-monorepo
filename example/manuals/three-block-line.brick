@@ -27,12 +27,17 @@ line = step {
     middle_block = connect(
         first_connection_parts.first_connector@top,
         line_parts.middle_block@left,
+        discrete_rotation(4),
     )
     second_connector = connect(
         middle_block@right,
         line_parts.second_connector@bottom,
     )
-    right_block = connect(second_connector@top, line_parts.right_block@left)
+    right_block = connect(
+        second_connector@top,
+        line_parts.right_block@left,
+        discrete_rotation(4),
+    )
 }
 
 top_connector_parts = step {
