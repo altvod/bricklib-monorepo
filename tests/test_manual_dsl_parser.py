@@ -1,0 +1,212 @@
+import unittest
+
+from bricklib.manual.dsl.ast import (
+    AssignmentStatement,
+    AttributeExpression,
+    ExpressionStatement,
+    FormulaLiteralExpression,
+    FunctionCallExpression,
+    IndexExpression,
+    IntegerLiteralExpression,
+    KeywordArgument,
+    ManualDslNode,
+    PortReferenceExpression,
+    PositionalArgument,
+    RegistryIdExpression,
+    SpecialReferenceExpression,
+    VariableReferenceExpression,
+)
+from bricklib.manual.dsl.errors import ManualDslParseError
+from bricklib.manual.dsl.parser.base import ManualDslParser
+from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
+
+
+class LarkManualDslParserTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.parser = LarkManualDslParser()
+
+    def test_base_classes_are_abstract(self) -> None:
+        for base_type in (ManualDslNode, ManualDslParser):
+            with self.subTest(base_type=base_type.__name__):
+                with self.assertRaises(TypeError):
+                    base_type()
+
+    def test_parse_named_and_anonymous_steps(self) -> None:
+        document = self.parser.parse(
+            """
+            step_1 = step {
+                block = allocate($brick-03-two-color)
+            }
+
+            step {
+                continue_enactment(enactment)
+            }
+            """
+        )
+
+        self.assertEqual(len(document.steps), 2)
+        self.assertEqual(document.steps[0].name, "step_1")
+        self.assertIsNone(document.steps[1].name)
+        self.assertEqual(len(document.steps[0].statements), 1)
+        self.assertEqual(len(document.steps[1].statements), 1)
+
+    def test_parse_assignment_to_registry_id_function_call(self) -> None:
+        document = self.parser.parse(
+            """
+            step {
+                block = allocate($brick-03-two-color)
+            }
+            """
+        )
+
+        statement = document.steps[0].statements[0]
+        self.assertEqual(
+            statement,
+            AssignmentStatement(
+                target="block",
+                value=FunctionCallExpression(
+                    name="allocate",
+                    arguments=(
+                        PositionalArgument(RegistryIdExpression("brick-03-two-color")),
+                    ),
+                ),
+            ),
+        )
+
+    def test_parse_multiline_function_call_with_keyword_arguments(self) -> None:
+        document = self.parser.parse(
+            """
+            step {
+                assembly_1 = new_assembly(
+                    block,
+                    rotate(
+                        axis=axis(
+                            origin=point("0", "0", "0"),
+                            direction=direction("0", "0", "1"),
+                        ),
+                        angle="15 deg",
+                    ),
+                )
+            }
+            """
+        )
+
+        statement = document.steps[0].statements[0]
+        self.assertIsInstance(statement, AssignmentStatement)
+        call = statement.value
+        self.assertIsInstance(call, FunctionCallExpression)
+        self.assertEqual(call.name, "new_assembly")
+        self.assertEqual(
+            call.arguments[0],
+            PositionalArgument(VariableReferenceExpression("block")),
+        )
+
+        rotate = call.arguments[1].value
+        self.assertIsInstance(rotate, FunctionCallExpression)
+        self.assertEqual(rotate.name, "rotate")
+        self.assertEqual(len(rotate.arguments), 2)
+        self.assertEqual(rotate.arguments[0].name, "axis")
+        self.assertEqual(
+            rotate.arguments[1],
+            KeywordArgument("angle", FormulaLiteralExpression("15 deg")),
+        )
+
+    def test_parse_special_references_indexes_attributes_and_ports(self) -> None:
+        document = self.parser.parse(
+            """
+            step {
+                blocks = .steps[-1].blocks
+                first_block = connect(.last@top, next(blocks)@left)
+            }
+            """
+        )
+
+        blocks_assignment = document.steps[0].statements[0]
+        self.assertEqual(
+            blocks_assignment,
+            AssignmentStatement(
+                target="blocks",
+                value=AttributeExpression(
+                    subject=IndexExpression(
+                        subject=SpecialReferenceExpression("steps"),
+                        index=-1,
+                    ),
+                    attribute="blocks",
+                ),
+            ),
+        )
+
+        connect_assignment = document.steps[0].statements[1]
+        self.assertIsInstance(connect_assignment, AssignmentStatement)
+        connect = connect_assignment.value
+        self.assertIsInstance(connect, FunctionCallExpression)
+        self.assertEqual(
+            connect.arguments[0],
+            PositionalArgument(
+                PortReferenceExpression(
+                    SpecialReferenceExpression("last"),
+                    "top",
+                )
+            ),
+        )
+        self.assertEqual(
+            connect.arguments[1],
+            PositionalArgument(
+                PortReferenceExpression(
+                    FunctionCallExpression(
+                        name="next",
+                        arguments=(
+                            PositionalArgument(VariableReferenceExpression("blocks")),
+                        ),
+                    ),
+                    "left",
+                )
+            ),
+        )
+
+    def test_parse_integer_literals_and_expression_statements(self) -> None:
+        document = self.parser.parse(
+            """
+            step {
+                allocate($brick-02-default, 3)
+            }
+            """
+        )
+
+        self.assertEqual(
+            document.steps[0].statements,
+            (
+                ExpressionStatement(
+                    FunctionCallExpression(
+                        name="allocate",
+                        arguments=(
+                            PositionalArgument(
+                                RegistryIdExpression("brick-02-default")
+                            ),
+                            PositionalArgument(IntegerLiteralExpression(3)),
+                        ),
+                    )
+                ),
+            ),
+        )
+
+    def test_parse_ignores_comments(self) -> None:
+        document = self.parser.parse(
+            """
+            # prepare block
+            step {
+                block = allocate($brick-03-two-color) # inline comment
+            }
+            """
+        )
+
+        self.assertEqual(len(document.steps), 1)
+        self.assertEqual(len(document.steps[0].statements), 1)
+
+    def test_parse_error_raises_manual_dsl_parse_error(self) -> None:
+        with self.assertRaises(ManualDslParseError):
+            self.parser.parse("step { block = }")
+
+
+if __name__ == "__main__":
+    unittest.main()

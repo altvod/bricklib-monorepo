@@ -1,3 +1,4 @@
+import decimal
 import unittest
 from pathlib import Path
 
@@ -5,6 +6,9 @@ from bricklib.application.manual import ProjectManualRuntimeFactory
 from bricklib.converters.registry_to_manual_rendering import (
     ProjectRegistryStepRenderAssetResolver,
 )
+from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
+from bricklib.geometry.primitives.transformation import Translation
+from bricklib.geometry.primitives.vector import DistanceVector
 from bricklib.ids.assembly import BrickInstanceId
 from bricklib.ids.registry import MaterialId, MaterializedBrickId
 from bricklib.manual.handles import BrickHandle
@@ -124,6 +128,44 @@ class ManualPlanRunnerTest(unittest.TestCase):
             step_output,
         )
 
+    def test_iter_steps_streams_steps_without_collecting_full_result(self) -> None:
+        first = BrickHandle(MaterializedBrickId("first"), BrickInstanceId("first-1"))
+        second = BrickHandle(MaterializedBrickId("second"), BrickInstanceId("second-1"))
+        processor = FakeManualPlanProcessor()
+        output_renderer = FakeStepOutputRenderer()
+        plan = ManualPlan(
+            steps=(
+                ManualPlanStep(
+                    name="first",
+                    actions=(AllocateBrickAction(first),),
+                ),
+                ManualPlanStep(
+                    name="second",
+                    actions=(AllocateBrickAction(second),),
+                ),
+            )
+        )
+
+        iterator = ManualPlanRunner(processor, output_renderer).iter_steps(plan)
+        first_result = next(iterator)
+
+        self.assertEqual(first_result.step_name, "first")
+        self.assertEqual(
+            processor.calls,
+            [
+                InitializeStepRequest("first"),
+                AllocateBrickRequest(first),
+                FinalizeStepRequest(NoStepOutputRequest()),
+            ],
+        )
+
+        second_result = next(iterator)
+
+        self.assertEqual(second_result.step_name, "second")
+        self.assertEqual(processor.calls[3], InitializeStepRequest("second"))
+        with self.assertRaises(StopIteration):
+            next(iterator)
+
     def test_wraps_action_errors_with_step_and_action_context(self) -> None:
         processor = FakeManualPlanProcessor()
         output_renderer = FakeStepOutputRenderer()
@@ -171,8 +213,44 @@ class ProjectManualRuntimeTest(unittest.TestCase):
         ).build_runtime()
 
         self.assertIsNotNone(runtime.runner)
+        self.assertIsNotNone(runtime.dsl_runner)
         self.assertIsNotNone(runtime.processor)
         self.assertIsNotNone(runtime.step_output_renderer)
+
+    def test_project_backed_manual_runtime_compiles_dsl_with_project_variables(
+        self,
+    ) -> None:
+        project_path = Path(__file__).resolve().parents[1] / "example"
+        registry = ProjectLoader().load_project(str(project_path))
+        runtime = ProjectManualRuntimeFactory(
+            project_dir=project_path,
+            registry=registry,
+            renderer_factory=lambda _project_dir, _registry: FakeRenderer(),
+            image_composer_factory=FakeImageComposer,
+        ).build_runtime()
+
+        compilation = runtime.dsl_runner.compile_source(
+            """
+            step {
+                block = allocate($brick-01-default)
+                assembly = new_assembly(
+                    block,
+                    translate(dx="[block_size]", dy="0", dz="0"),
+                )
+            }
+            """
+        )
+
+        self.assertEqual(
+            compilation.plan.steps[0].actions[1].transform,
+            Translation(
+                DistanceVector(
+                    Distance(decimal.Decimal("20"), DistanceUnit.MILLIMETERS),
+                    Distance(decimal.Decimal("0"), DistanceUnit.MILLIMETERS),
+                    Distance(decimal.Decimal("0"), DistanceUnit.MILLIMETERS),
+                )
+            ),
+        )
 
 
 class FakeManualPlanProcessor:

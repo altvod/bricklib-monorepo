@@ -67,6 +67,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "bricklib.evaluation.parser.lark" = ["grammar.lark"]
+"bricklib.manual.dsl.parser.lark" = ["grammar.lark"]
 
 [tool.setuptools.data-files]
 "example" = ["example/*.yaml"]

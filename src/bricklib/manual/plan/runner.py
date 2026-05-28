@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+from collections.abc import Iterator
 
 from bricklib.manual.plan.errors import ManualPlanExecutionError
 from bricklib.manual.plan.model import ManualPlan, ManualPlanStep
@@ -38,10 +39,15 @@ class ManualPlanRunner:
         """
         Execute and render every step in a manual plan.
         """
+        return ManualPlanResult(tuple(self.iter_steps(plan)))
+
+    def iter_steps(self, plan: ManualPlan) -> Iterator[ManualPlanStepResult]:
+        """
+        Execute and render each manual plan step as soon as it is available.
+        """
         context = ManualPlanExecutionContext(processor=self._processor)
-        return ManualPlanResult(
-            tuple(self._run_step(plan, step, context) for step in plan.steps)
-        )
+        for step in plan.steps:
+            yield self._run_step(plan, step, context)
 
     def _run_step(
         self,

@@ -8,6 +8,9 @@ from bricklib.converters.registry_to_assembly import ProjectRegistryBrickInstant
 from bricklib.converters.registry_to_manual_rendering import (
     ProjectRegistryStepRenderAssetResolver,
 )
+from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
+from bricklib.manual.interpreter.interpreter import ManualDslInterpreter
+from bricklib.manual.interpreter.runner import ManualDslRunner
 from bricklib.manual.plan.runner import ManualPlanRunner
 from bricklib.manual.processor import ManualPlanProcessor
 from bricklib.manual.rendering.config import (
@@ -20,6 +23,7 @@ from bricklib.manual.rendering.renderer import (
     DefaultStepOutputRenderer,
     StepOutputRenderer,
 )
+from bricklib.project.formula_evaluator import ProjectFormulaEvaluator
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.project.render_material_library_builder import (
     ProjectRenderMaterialLibraryBuilder,
@@ -55,6 +59,7 @@ class ManualPlanRuntime:
     """
 
     runner: ManualPlanRunner
+    dsl_runner: ManualDslRunner
     processor: ManualPlanProcessor
     step_output_renderer: StepOutputRenderer
 
@@ -93,8 +98,18 @@ class ProjectManualRuntimeFactory:
             asset_resolver=ProjectRegistryStepRenderAssetResolver(self.registry),
             config=render_config,
         )
+        plan_runner = ManualPlanRunner(processor, step_output_renderer)
         return ManualPlanRuntime(
-            runner=ManualPlanRunner(processor, step_output_renderer),
+            runner=plan_runner,
+            dsl_runner=ManualDslRunner(
+                plan_runner=plan_runner,
+                parser=LarkManualDslParser(),
+                interpreter=ManualDslInterpreter(
+                    formula_evaluator=ProjectFormulaEvaluator(
+                        list(self.registry.variable_definitions)
+                    )
+                ),
+            ),
             processor=processor,
             step_output_renderer=step_output_renderer,
         )

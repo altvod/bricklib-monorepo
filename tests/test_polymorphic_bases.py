@@ -9,9 +9,21 @@ from bricklib.geometry.primitives.transformation import (
     BasicTransformation,
     Transformation,
 )
+from bricklib.manual.compilation.store import (
+    CompiledManualStore,
+    CompiledManualWriteSession,
+)
+from bricklib.manual.dsl.ast import (
+    Expression,
+    FunctionArgument,
+    ManualDslNode,
+    Statement,
+)
+from bricklib.manual.dsl.parser.base import ManualDslParser
 from bricklib.manual.id_generation import (
     ManualHandleGenerator,
 )
+from bricklib.manual.interpreter.values import ManualDslValue
 from bricklib.manual.output import BufferLayout, BufferView, StepOutput
 from bricklib.manual.plan.actions import ManualStepAction
 from bricklib.manual.plan.output import ManualStepOutputSpec
@@ -73,6 +85,14 @@ class PolymorphicBasesTest(unittest.TestCase):
             StepOutputRenderer,
             ManualStepAction,
             ManualStepOutputSpec,
+            ManualDslNode,
+            Statement,
+            Expression,
+            FunctionArgument,
+            ManualDslParser,
+            ManualDslValue,
+            CompiledManualStore,
+            CompiledManualWriteSession,
         ):
             with self.subTest(base_type=base_type.__name__):
                 with self.assertRaises(TypeError):

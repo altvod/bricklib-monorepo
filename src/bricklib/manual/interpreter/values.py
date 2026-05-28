@@ -1,0 +1,194 @@
+from __future__ import annotations
+
+import abc
+import dataclasses
+from collections.abc import Mapping
+from types import MappingProxyType
+
+from bricklib.assembly.connection_rotation import ConnectionRotation
+from bricklib.formula.formula import Formula
+from bricklib.geometry.primitives.geometry import Geometry
+from bricklib.geometry.primitives.transformation import Transformation
+from bricklib.ids.registry import MaterializedBrickId
+from bricklib.manual.handles import (
+    AssemblyPartHandle,
+    AssemblyPartMultiplicationHandle,
+    BrickHandle,
+    EnactmentHandle,
+    PortReference,
+)
+
+
+class ManualDslValue(abc.ABC):
+    """
+    Base class for runtime values produced while interpreting manual DSL.
+    """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize a manual DSL runtime value.
+        """
+
+
+@dataclasses.dataclass(frozen=True)
+class NoValue(ManualDslValue):
+    """
+    Runtime placeholder for expressions that intentionally return no value.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class RegistryIdValue(ManualDslValue):
+    """
+    Runtime value wrapping a materialized brick registry id.
+    """
+
+    materialized_brick_id: MaterializedBrickId
+
+
+@dataclasses.dataclass(frozen=True)
+class FormulaValue(ManualDslValue):
+    """
+    Runtime value holding raw formula text for later typed resolution.
+    """
+
+    formula: Formula
+
+
+@dataclasses.dataclass(frozen=True)
+class IntegerValue(ManualDslValue):
+    """
+    Runtime value holding an integer literal.
+    """
+
+    value: int
+
+
+@dataclasses.dataclass(frozen=True)
+class BrickValue(ManualDslValue):
+    """
+    Runtime value referencing one concrete brick handle.
+    """
+
+    brick: BrickHandle
+
+
+@dataclasses.dataclass(frozen=True)
+class BrickSequenceValue(ManualDslValue):
+    """
+    Runtime value referencing an ordered sequence of concrete brick handles.
+    """
+
+    bricks: tuple[BrickHandle, ...]
+    next_index: int = 0
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "bricks", tuple(self.bricks))
+        if self.next_index < 0:
+            raise ValueError("Brick sequence cursor cannot be negative")
+        if self.next_index > len(self.bricks):
+            raise ValueError("Brick sequence cursor cannot exceed sequence length")
+
+    def next_brick(self) -> tuple[BrickValue, BrickSequenceValue]:
+        """
+        Return the next brick value and an advanced sequence value.
+        """
+        if self.next_index >= len(self.bricks):
+            raise ValueError("Brick sequence is exhausted")
+
+        return (
+            BrickValue(self.bricks[self.next_index]),
+            BrickSequenceValue(self.bricks, self.next_index + 1),
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class PortValue(ManualDslValue):
+    """
+    Runtime value referencing one concrete brick connection port.
+    """
+
+    port: PortReference
+
+
+@dataclasses.dataclass(frozen=True)
+class AssemblyPartValue(ManualDslValue):
+    """
+    Runtime value referencing one assembly part handle.
+    """
+
+    assembly_part: AssemblyPartHandle
+
+
+@dataclasses.dataclass(frozen=True)
+class EnactmentValue(ManualDslValue):
+    """
+    Runtime value referencing one connection enactment handle.
+    """
+
+    enactment: EnactmentHandle
+
+
+@dataclasses.dataclass(frozen=True)
+class AssemblyPartMultiplicationValue(ManualDslValue):
+    """
+    Runtime value referencing an assembly-part multiplication operation.
+    """
+
+    multiplication: AssemblyPartMultiplicationHandle
+
+
+@dataclasses.dataclass(frozen=True)
+class StepValue(ManualDslValue):
+    """
+    Runtime value exposing variables captured at the end of a manual step.
+    """
+
+    name: str
+    variables: Mapping[str, ManualDslValue]
+
+    def __post_init__(self) -> None:
+        if not self.name:
+            raise ValueError("Manual DSL step value name cannot be empty")
+
+        object.__setattr__(self, "variables", MappingProxyType(dict(self.variables)))
+
+
+@dataclasses.dataclass(frozen=True)
+class StepSequenceValue(ManualDslValue):
+    """
+    Runtime value exposing the already interpreted manual steps.
+    """
+
+    steps: tuple[StepValue, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "steps", tuple(self.steps))
+
+
+@dataclasses.dataclass(frozen=True)
+class GeometryValue(ManualDslValue):
+    """
+    Runtime value wrapping an evaluated geometry primitive.
+    """
+
+    geometry: Geometry
+
+
+@dataclasses.dataclass(frozen=True)
+class TransformationValue(ManualDslValue):
+    """
+    Runtime value wrapping an evaluated geometry transformation.
+    """
+
+    transformation: Transformation
+
+
+@dataclasses.dataclass(frozen=True)
+class ConnectionRotationValue(ManualDslValue):
+    """
+    Runtime value wrapping a connection rotation choice.
+    """
+
+    rotation: ConnectionRotation

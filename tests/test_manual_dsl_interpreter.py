@@ -1,0 +1,249 @@
+import decimal
+import unittest
+
+from bricklib.geometry.primitives.axis import Axis
+from bricklib.geometry.primitives.point import Point
+from bricklib.geometry.primitives.quantity import (
+    Angle,
+    AngleUnit,
+    Distance,
+    DistanceUnit,
+    Number,
+)
+from bricklib.geometry.primitives.transformation import NullTransformation, Rotation
+from bricklib.geometry.primitives.vector import DirectionVector
+from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
+from bricklib.ids.registry import BrickConnectionName, MaterializedBrickId
+from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
+from bricklib.manual.handles import (
+    AssemblyPartHandle,
+    BrickHandle,
+    EnactmentHandle,
+    PortReference,
+)
+from bricklib.manual.interpreter.errors import (
+    UnknownManualDslFunctionError,
+    UnknownManualDslVariableError,
+)
+from bricklib.manual.interpreter.interpreter import ManualDslInterpreter
+from bricklib.manual.interpreter.values import ManualDslValue
+from bricklib.manual.output import (
+    CountedBrickTypeBufferView,
+    HorizontalBufferLayout,
+)
+from bricklib.manual.plan.actions import (
+    AllocateBrickAction,
+    AllocateBricksAction,
+    AssertExhaustedAction,
+    ConnectBricksAction,
+    ContinueEnactmentAction,
+    EnactConnectionAction,
+    StartAssemblyPartAction,
+)
+from bricklib.manual.plan.output import (
+    AssemblyPartManualStepOutputSpec,
+    BufferManualStepOutputSpec,
+)
+
+
+class ManualDslInterpreterTest(unittest.TestCase):
+    def setUp(self) -> None:
+        self.parser = LarkManualDslParser()
+        self.interpreter = ManualDslInterpreter()
+
+    def test_value_base_class_is_abstract(self) -> None:
+        with self.assertRaises(TypeError):
+            ManualDslValue()
+
+    def test_interprets_allocation_assembly_enactment_and_continuation(self) -> None:
+        plan = self._interpret(
+            """
+            step_1 = step {
+                block = allocate($brick-03-two-color)
+                connector = allocate($brick-02-default)
+
+                assembly_1 = new_assembly(block)
+                enactment = enact_connection(block@right, connector@bottom)
+
+                assert_exhausted()
+            }
+
+            step {
+                continue_enactment(step_1.enactment)
+            }
+            """
+        )
+
+        block = BrickHandle(
+            MaterializedBrickId("brick-03-two-color"),
+            BrickInstanceId("block"),
+        )
+        connector = BrickHandle(
+            MaterializedBrickId("brick-02-default"),
+            BrickInstanceId("connector"),
+        )
+        assembly = AssemblyPartHandle(AssemblyPartId("assembly_1"), "assembly_1")
+        enactment = EnactmentHandle(AssemblyEnactmentId("enactment-1"))
+
+        self.assertEqual(len(plan.steps), 2)
+        self.assertEqual(plan.steps[0].name, "step_1")
+        self.assertEqual(plan.steps[1].name, "step-2")
+        self.assertEqual(
+            plan.steps[0].actions,
+            (
+                AllocateBrickAction(block),
+                AllocateBrickAction(connector),
+                StartAssemblyPartAction(
+                    assembly_part=assembly,
+                    brick=block,
+                    transform=NullTransformation(),
+                ),
+                EnactConnectionAction(
+                    enactment=enactment,
+                    base=PortReference(block, BrickConnectionName("right")),
+                    moving=PortReference(connector, BrickConnectionName("bottom")),
+                ),
+                AssertExhaustedAction(),
+            ),
+        )
+        self.assertEqual(
+            plan.steps[0].output,
+            AssemblyPartManualStepOutputSpec(assembly),
+        )
+        self.assertEqual(
+            plan.steps[1].actions,
+            (ContinueEnactmentAction(enactment),),
+        )
+        self.assertEqual(
+            plan.steps[1].output,
+            AssemblyPartManualStepOutputSpec(assembly),
+        )
+
+    def test_interprets_previous_step_values_sequences_next_and_last(self) -> None:
+        plan = self._interpret(
+            """
+            step {
+                blocks = allocate($brick-03-two-color, 2)
+            }
+
+            step {
+                blocks = .steps[-1].blocks
+                assembly = new_assembly(next(blocks))
+                connect(.last@right, next(blocks)@left)
+                assert_exhausted()
+            }
+            """
+        )
+
+        block_1 = BrickHandle(
+            MaterializedBrickId("brick-03-two-color"),
+            BrickInstanceId("blocks-1"),
+        )
+        block_2 = BrickHandle(
+            MaterializedBrickId("brick-03-two-color"),
+            BrickInstanceId("blocks-2"),
+        )
+        assembly = AssemblyPartHandle(AssemblyPartId("assembly"), "assembly")
+
+        self.assertEqual(
+            plan.steps[0].actions,
+            (AllocateBricksAction((block_1, block_2)),),
+        )
+        self.assertEqual(
+            plan.steps[0].output,
+            BufferManualStepOutputSpec(
+                CountedBrickTypeBufferView(HorizontalBufferLayout())
+            ),
+        )
+        self.assertEqual(
+            plan.steps[1].actions,
+            (
+                StartAssemblyPartAction(assembly, block_1, NullTransformation()),
+                ConnectBricksAction(
+                    base=PortReference(block_1, BrickConnectionName("right")),
+                    moving=PortReference(block_2, BrickConnectionName("left")),
+                ),
+                AssertExhaustedAction(),
+            ),
+        )
+        self.assertEqual(
+            plan.steps[1].output,
+            AssemblyPartManualStepOutputSpec(assembly),
+        )
+
+    def test_interprets_rotation_helper_for_start_transform(self) -> None:
+        plan = self._interpret(
+            """
+            step {
+                block = allocate($brick-03-two-color)
+                assembly = new_assembly(
+                    block,
+                    rotate(
+                        axis=axis(
+                            origin=point("0", "0", "0"),
+                            direction=direction("0", "0", "1"),
+                        ),
+                        angle="15 deg",
+                    ),
+                )
+            }
+            """
+        )
+
+        expected_transform = Rotation(
+            Axis(
+                Point(self._mm("0"), self._mm("0"), self._mm("0")),
+                DirectionVector(
+                    Number(decimal.Decimal("0")),
+                    Number(decimal.Decimal("0")),
+                    Number(decimal.Decimal("1")),
+                ),
+            ),
+            Angle(decimal.Decimal("15"), AngleUnit.DEGREES),
+        )
+
+        self.assertEqual(
+            plan.steps[0].actions[1],
+            StartAssemblyPartAction(
+                AssemblyPartHandle(AssemblyPartId("assembly"), "assembly"),
+                BrickHandle(
+                    MaterializedBrickId("brick-03-two-color"),
+                    BrickInstanceId("block"),
+                ),
+                expected_transform,
+            ),
+        )
+
+    def test_step_local_variables_do_not_leak_into_later_steps(self) -> None:
+        with self.assertRaises(UnknownManualDslVariableError):
+            self._interpret(
+                """
+                step {
+                    block = allocate($brick-03-two-color)
+                }
+
+                step {
+                    new_assembly(block)
+                }
+                """
+            )
+
+    def test_unknown_function_raises_clear_error(self) -> None:
+        with self.assertRaises(UnknownManualDslFunctionError):
+            self._interpret(
+                """
+                step {
+                    unknown_builtin()
+                }
+                """
+            )
+
+    def _interpret(self, source: str):
+        return self.interpreter.interpret(self.parser.parse(source))
+
+    def _mm(self, value: str) -> Distance:
+        return Distance(decimal.Decimal(value), DistanceUnit.MILLIMETERS)
+
+
+if __name__ == "__main__":
+    unittest.main()

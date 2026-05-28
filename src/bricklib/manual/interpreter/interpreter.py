@@ -1,0 +1,1200 @@
+from __future__ import annotations
+
+import dataclasses
+import decimal
+
+from bricklib.assembly.connection_rotation import (
+    ConnectionRotation,
+    ContinuousConnectionRotation,
+    DiscreteConnectionRotation,
+)
+from bricklib.evaluation.formula_evaluator import FormulaEvaluator
+from bricklib.evaluation.quantity import EvaluatedNumber, Unit
+from bricklib.evaluation.quantity_resolver import QuantityResolver
+from bricklib.formula.formula import Formula
+from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
+from bricklib.geometry.primitives.axis import Axis
+from bricklib.geometry.primitives.point import Point
+from bricklib.geometry.primitives.transformation import (
+    NullTransformation,
+    Rotation,
+    Transformation,
+    Translation,
+)
+from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
+from bricklib.ids.registry import BrickConnectionName, MaterializedBrickId
+from bricklib.manual.dsl.ast import (
+    AssignmentStatement,
+    AttributeExpression,
+    Expression,
+    ExpressionStatement,
+    FormulaLiteralExpression,
+    FunctionArgument,
+    FunctionCallExpression,
+    IndexExpression,
+    IntegerLiteralExpression,
+    KeywordArgument,
+    ManualDslDocument,
+    PortReferenceExpression,
+    PositionalArgument,
+    RegistryIdExpression,
+    SpecialReferenceExpression,
+    Statement,
+    StepBlock,
+    VariableReferenceExpression,
+)
+from bricklib.manual.handles import (
+    AssemblyPartCopyPlan,
+    AssemblyPartHandle,
+    AssemblyPartMultiplicationHandle,
+    BrickHandle,
+    EnactmentHandle,
+    PortReference,
+)
+from bricklib.manual.id_generation import (
+    CounterManualHandleGenerator,
+    ManualHandleGenerator,
+)
+from bricklib.manual.interpreter.errors import (
+    InvalidManualDslCallError,
+    InvalidManualDslValueError,
+    ManualDslInterpretationError,
+    UnknownManualDslFunctionError,
+    UnknownManualDslVariableError,
+)
+from bricklib.manual.interpreter.scope import ManualDslScope
+from bricklib.manual.interpreter.values import (
+    AssemblyPartMultiplicationValue,
+    AssemblyPartValue,
+    BrickSequenceValue,
+    BrickValue,
+    ConnectionRotationValue,
+    EnactmentValue,
+    FormulaValue,
+    GeometryValue,
+    IntegerValue,
+    ManualDslValue,
+    NoValue,
+    PortValue,
+    RegistryIdValue,
+    StepSequenceValue,
+    StepValue,
+    TransformationValue,
+)
+from bricklib.manual.output import (
+    CountedBrickTypeBufferView,
+    HorizontalBufferLayout,
+)
+from bricklib.manual.plan.actions import (
+    AllocateBrickAction,
+    AllocateBricksAction,
+    AssertExhaustedAction,
+    ConnectBricksAction,
+    ContinueEnactmentAction,
+    EnactConnectionAction,
+    ManualStepAction,
+    MultiplyAssemblyPartAction,
+    StartAssemblyPartAction,
+)
+from bricklib.manual.plan.model import ManualPlan, ManualPlanStep
+from bricklib.manual.plan.output import (
+    AssemblyPartManualStepOutputSpec,
+    AssemblyPartMultiplicationManualStepOutputSpec,
+    BufferManualStepOutputSpec,
+    ManualStepOutputSpec,
+    NoManualStepOutputSpec,
+)
+from bricklib.manual.plan.settings import ManualPlanSettings
+
+
+@dataclasses.dataclass
+class ManualDslInterpreter:
+    """
+    Interprets manual DSL syntax nodes into processor-facing manual plans.
+    """
+
+    handle_generator: ManualHandleGenerator = dataclasses.field(
+        default_factory=CounterManualHandleGenerator
+    )
+    formula_evaluator: FormulaEvaluator = dataclasses.field(
+        default_factory=FormulaEvaluator
+    )
+    quantity_resolver: QuantityResolver = dataclasses.field(
+        default_factory=QuantityResolver
+    )
+    settings: ManualPlanSettings = dataclasses.field(default_factory=ManualPlanSettings)
+
+    def interpret(self, document: ManualDslDocument) -> ManualPlan:
+        """
+        Interpret a manual DSL document into a manual plan.
+        """
+        state = _InterpretationState(
+            handle_generator=self.handle_generator,
+            formula_evaluator=self.formula_evaluator,
+            quantity_resolver=self.quantity_resolver,
+        )
+        steps = tuple(
+            self._interpret_step(step, index, state)
+            for index, step in enumerate(document.steps, start=1)
+        )
+        return ManualPlan(steps=steps, settings=self.settings)
+
+    def _interpret_step(
+        self,
+        step: StepBlock,
+        index: int,
+        state: _InterpretationState,
+    ) -> ManualPlanStep:
+        step_name = step.name or f"step-{index}"
+        if step_name in state.step_names:
+            raise ManualDslInterpretationError(
+                f"Duplicate manual DSL step name {step_name!r}"
+            )
+
+        frame = _StepFrame(name=step_name)
+        try:
+            for statement in step.statements:
+                self._interpret_statement(statement, frame, state)
+        except ManualDslInterpretationError:
+            raise
+        except Exception as exc:
+            raise ManualDslInterpretationError(
+                f"Could not interpret manual DSL step {step_name!r}"
+            ) from exc
+
+        state.step_names.add(step_name)
+        step_value = StepValue(step_name, frame.scope.snapshot())
+        state.completed_steps.append(step_value)
+        if step.name is not None:
+            state.global_scope.set(step.name, step_value)
+
+        return ManualPlanStep(
+            name=step_name,
+            actions=tuple(frame.actions),
+            output=frame.output,
+        )
+
+    def _interpret_statement(
+        self,
+        statement: Statement,
+        frame: _StepFrame,
+        state: _InterpretationState,
+    ) -> None:
+        if isinstance(statement, AssignmentStatement):
+            value = self._evaluate_expression(
+                statement.value,
+                frame,
+                state,
+                assignment_target=statement.target,
+            )
+            frame.scope.set(statement.target, value)
+            return
+
+        if isinstance(statement, ExpressionStatement):
+            self._evaluate_expression(
+                statement.expression,
+                frame,
+                state,
+                assignment_target=None,
+            )
+            return
+
+        raise ManualDslInterpretationError(
+            f"Unsupported manual DSL statement type {type(statement).__name__}"
+        )
+
+    def _evaluate_expression(
+        self,
+        expression: Expression,
+        frame: _StepFrame,
+        state: _InterpretationState,
+        *,
+        assignment_target: str | None,
+    ) -> ManualDslValue:
+        if isinstance(expression, VariableReferenceExpression):
+            return self._resolve_variable(expression.name, frame, state)
+
+        if isinstance(expression, SpecialReferenceExpression):
+            return self._resolve_special_reference(expression.name, state)
+
+        if isinstance(expression, RegistryIdExpression):
+            return RegistryIdValue(MaterializedBrickId(expression.value))
+
+        if isinstance(expression, FormulaLiteralExpression):
+            return FormulaValue(Formula(expression.source))
+
+        if isinstance(expression, IntegerLiteralExpression):
+            return IntegerValue(expression.value)
+
+        if isinstance(expression, FunctionCallExpression):
+            return self._evaluate_function_call(
+                expression,
+                frame,
+                state,
+                assignment_target=assignment_target,
+            )
+
+        if isinstance(expression, IndexExpression):
+            return self._evaluate_index(expression, frame, state)
+
+        if isinstance(expression, AttributeExpression):
+            return self._evaluate_attribute(expression, frame, state)
+
+        if isinstance(expression, PortReferenceExpression):
+            brick = self._as_brick_value(
+                self._evaluate_expression(
+                    expression.subject,
+                    frame,
+                    state,
+                    assignment_target=None,
+                ),
+                "port reference",
+            )
+            return PortValue(
+                PortReference(
+                    brick=brick.brick,
+                    connection_name=BrickConnectionName(expression.port_name),
+                )
+            )
+
+        raise ManualDslInterpretationError(
+            f"Unsupported manual DSL expression type {type(expression).__name__}"
+        )
+
+    def _evaluate_function_call(
+        self,
+        call: FunctionCallExpression,
+        frame: _StepFrame,
+        state: _InterpretationState,
+        *,
+        assignment_target: str | None,
+    ) -> ManualDslValue:
+        if call.name == "next":
+            return self._evaluate_next(call, frame, state)
+
+        positional, keywords = self._evaluate_arguments(call, frame, state)
+
+        if call.name == "allocate":
+            return self._evaluate_allocate(
+                call.name,
+                positional,
+                keywords,
+                frame,
+                state,
+                assignment_target=assignment_target,
+            )
+
+        if call.name == "new_assembly":
+            return self._evaluate_new_assembly(
+                call.name,
+                positional,
+                keywords,
+                frame,
+                state,
+                assignment_target=assignment_target,
+            )
+
+        if call.name == "connect":
+            return self._evaluate_connect(call.name, positional, keywords, frame, state)
+
+        if call.name == "enact_connection":
+            return self._evaluate_enact_connection(
+                call.name,
+                positional,
+                keywords,
+                frame,
+                state,
+            )
+
+        if call.name == "continue_enactment":
+            return self._evaluate_continue_enactment(
+                call.name,
+                positional,
+                keywords,
+                frame,
+                state,
+            )
+
+        if call.name in {"assert_exhausted", "exhausted"}:
+            return self._evaluate_assert_exhausted(
+                call.name,
+                positional,
+                keywords,
+                frame,
+            )
+
+        if call.name == "point":
+            return self._evaluate_point(call.name, positional, keywords, state)
+
+        if call.name == "direction":
+            return self._evaluate_direction(call.name, positional, keywords, state)
+
+        if call.name in {"distance_vector", "vector"}:
+            return self._evaluate_distance_vector(
+                call.name,
+                positional,
+                keywords,
+                state,
+            )
+
+        if call.name == "axis":
+            return self._evaluate_axis(call.name, positional, keywords)
+
+        if call.name == "rotate":
+            return self._evaluate_rotate(call.name, positional, keywords, state)
+
+        if call.name == "translate":
+            return self._evaluate_translate(call.name, positional, keywords, state)
+
+        if call.name in {"compose", "transform"}:
+            return self._evaluate_compose(call.name, positional, keywords)
+
+        if call.name in {"null_transform", "null_transformation"}:
+            self._require_argument_count(call.name, positional, keywords, 0)
+            return TransformationValue(NullTransformation())
+
+        if call.name == "discrete_rotation":
+            return self._evaluate_discrete_rotation(call.name, positional, keywords)
+
+        if call.name == "continuous_rotation":
+            return self._evaluate_continuous_rotation(
+                call.name,
+                positional,
+                keywords,
+                state,
+            )
+
+        if call.name == "multiply_assembly_part":
+            return self._evaluate_multiply_assembly_part(
+                call.name,
+                positional,
+                keywords,
+                frame,
+                state,
+            )
+
+        raise UnknownManualDslFunctionError(
+            f"Unknown manual DSL function {call.name!r}"
+        )
+
+    def _evaluate_allocate(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+        frame: _StepFrame,
+        state: _InterpretationState,
+        *,
+        assignment_target: str | None,
+    ) -> ManualDslValue:
+        self._require_no_keywords(function_name, keywords)
+        if len(positional) not in {1, 2}:
+            raise InvalidManualDslCallError(
+                "allocate expects materialized brick id and optional count"
+            )
+
+        materialized_brick_id = self._as_registry_id(positional[0], function_name)
+        if len(positional) == 1:
+            brick = state.handle_generator.generate_brick(
+                materialized_brick_id,
+                name=assignment_target,
+            )
+            frame.actions.append(AllocateBrickAction(brick))
+            self._set_buffer_output(frame)
+            return BrickValue(brick)
+
+        count = self._as_integer(positional[1], function_name)
+        bricks = state.handle_generator.generate_bricks(
+            materialized_brick_id,
+            count=count,
+            name=assignment_target,
+        )
+        frame.actions.append(AllocateBricksAction(bricks.bricks))
+        self._set_buffer_output(frame)
+        return BrickSequenceValue(bricks.bricks)
+
+    def _evaluate_new_assembly(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+        frame: _StepFrame,
+        state: _InterpretationState,
+        *,
+        assignment_target: str | None,
+    ) -> AssemblyPartValue:
+        self._require_no_keywords(function_name, keywords)
+        if len(positional) not in {1, 2}:
+            raise InvalidManualDslCallError(
+                "new_assembly expects a brick and optional transformation"
+            )
+
+        brick = self._as_brick_value(positional[0], function_name)
+        transform = (
+            NullTransformation()
+            if len(positional) == 1
+            else self._as_transformation(positional[1], function_name)
+        )
+        assembly_part = state.handle_generator.generate_assembly_part(
+            name=assignment_target
+        )
+
+        frame.actions.append(
+            StartAssemblyPartAction(
+                assembly_part=assembly_part,
+                brick=brick.brick,
+                transform=transform,
+            )
+        )
+        state.brick_assembly_parts[brick.brick] = assembly_part
+        state.assembly_part_bricks[assembly_part] = [brick.brick]
+        state.last_brick = brick.brick
+        frame.output = AssemblyPartManualStepOutputSpec(assembly_part)
+        return AssemblyPartValue(assembly_part)
+
+    def _evaluate_connect(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+        frame: _StepFrame,
+        state: _InterpretationState,
+    ) -> BrickValue:
+        self._require_no_keywords(function_name, keywords)
+        if len(positional) not in {2, 3}:
+            raise InvalidManualDslCallError(
+                "connect expects base port, moving port, and optional rotation"
+            )
+
+        base = self._as_port_value(positional[0], function_name)
+        moving = self._as_port_value(positional[1], function_name)
+        rotation = (
+            None
+            if len(positional) == 2
+            else self._as_connection_rotation(positional[2], function_name)
+        )
+        assembly_part = self._assembly_part_for_brick(base.port.brick, state)
+
+        frame.actions.append(
+            ConnectBricksAction(
+                base=base.port,
+                moving=moving.port,
+                rotation=rotation,
+            )
+        )
+        self._add_brick_to_assembly_part(moving.port.brick, assembly_part, state)
+        state.last_brick = moving.port.brick
+        frame.output = AssemblyPartManualStepOutputSpec(assembly_part)
+        return BrickValue(moving.port.brick)
+
+    def _evaluate_enact_connection(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+        frame: _StepFrame,
+        state: _InterpretationState,
+    ) -> EnactmentValue:
+        self._require_no_keywords(function_name, keywords)
+        if len(positional) not in {2, 3}:
+            raise InvalidManualDslCallError(
+                "enact_connection expects base port, moving port, and optional rotation"
+            )
+
+        base = self._as_port_value(positional[0], function_name)
+        moving = self._as_port_value(positional[1], function_name)
+        rotation = (
+            None
+            if len(positional) == 2
+            else self._as_connection_rotation(positional[2], function_name)
+        )
+        assembly_part = self._assembly_part_for_brick(base.port.brick, state)
+        enactment = state.handle_generator.generate_enactment()
+
+        frame.actions.append(
+            EnactConnectionAction(
+                enactment=enactment,
+                base=base.port,
+                moving=moving.port,
+                rotation=rotation,
+            )
+        )
+        self._add_brick_to_assembly_part(moving.port.brick, assembly_part, state)
+        state.enactment_assembly_parts[enactment] = assembly_part
+        state.last_brick = moving.port.brick
+        frame.output = AssemblyPartManualStepOutputSpec(assembly_part)
+        return EnactmentValue(enactment)
+
+    def _evaluate_continue_enactment(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+        frame: _StepFrame,
+        state: _InterpretationState,
+    ) -> EnactmentValue:
+        self._require_no_keywords(function_name, keywords)
+        if len(positional) not in {1, 2}:
+            raise InvalidManualDslCallError(
+                "continue_enactment expects enactment and optional step count"
+            )
+
+        enactment = self._as_enactment_value(positional[0], function_name)
+        step_count = (
+            1
+            if len(positional) == 1
+            else self._as_integer(
+                positional[1],
+                function_name,
+            )
+        )
+        try:
+            assembly_part = state.enactment_assembly_parts[enactment.enactment]
+        except KeyError:
+            raise InvalidManualDslValueError(
+                "Cannot continue an enactment not produced by this DSL document"
+            ) from None
+
+        frame.actions.append(
+            ContinueEnactmentAction(
+                enactment=enactment.enactment,
+                step_count=step_count,
+            )
+        )
+        frame.output = AssemblyPartManualStepOutputSpec(assembly_part)
+        return enactment
+
+    def _evaluate_assert_exhausted(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+        frame: _StepFrame,
+    ) -> NoValue:
+        self._require_argument_count(function_name, positional, keywords, 0)
+        frame.actions.append(AssertExhaustedAction())
+        return NoValue()
+
+    def _evaluate_next(
+        self,
+        call: FunctionCallExpression,
+        frame: _StepFrame,
+        state: _InterpretationState,
+    ) -> BrickValue:
+        if len(call.arguments) != 1 or not isinstance(
+            call.arguments[0],
+            PositionalArgument,
+        ):
+            raise InvalidManualDslCallError("next expects one sequence variable")
+
+        argument = call.arguments[0].value
+        if not isinstance(argument, VariableReferenceExpression):
+            raise InvalidManualDslCallError("next expects a brick sequence variable")
+
+        value = self._resolve_variable(argument.name, frame, state)
+        if not isinstance(value, BrickSequenceValue):
+            raise InvalidManualDslValueError(
+                f"next expects a brick sequence, got {type(value).__name__}"
+            )
+
+        try:
+            brick, advanced = value.next_brick()
+        except ValueError as exc:
+            raise InvalidManualDslValueError(str(exc)) from exc
+
+        frame.scope.set(argument.name, advanced)
+        return brick
+
+    def _evaluate_point(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+        state: _InterpretationState,
+    ) -> GeometryValue:
+        values = self._component_values(
+            function_name, positional, keywords, "x", "y", "z"
+        )
+        return GeometryValue(
+            Point(*(self._as_distance(value, state) for value in values))
+        )
+
+    def _evaluate_direction(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+        state: _InterpretationState,
+    ) -> GeometryValue:
+        values = self._component_values(
+            function_name, positional, keywords, "dx", "dy", "dz"
+        )
+        return GeometryValue(
+            DirectionVector(*(self._as_number(value, state) for value in values))
+        )
+
+    def _evaluate_distance_vector(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+        state: _InterpretationState,
+    ) -> GeometryValue:
+        values = self._component_values(
+            function_name, positional, keywords, "dx", "dy", "dz"
+        )
+        return GeometryValue(
+            DistanceVector(*(self._as_distance(value, state) for value in values))
+        )
+
+    def _evaluate_axis(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+    ) -> GeometryValue:
+        origin_value, direction_value = self._component_values(
+            function_name,
+            positional,
+            keywords,
+            "origin",
+            "direction",
+        )
+        origin = self._as_geometry(origin_value, Point, function_name)
+        direction = self._as_geometry(direction_value, DirectionVector, function_name)
+        return GeometryValue(Axis(origin=origin, direction=direction))
+
+    def _evaluate_rotate(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+        state: _InterpretationState,
+    ) -> TransformationValue:
+        axis_value, angle_value = self._component_values(
+            function_name,
+            positional,
+            keywords,
+            "axis",
+            "angle",
+        )
+        axis = self._as_geometry(axis_value, Axis, function_name)
+        angle = self._as_angle(angle_value, state)
+        return TransformationValue(Rotation(axis, angle))
+
+    def _evaluate_translate(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+        state: _InterpretationState,
+    ) -> TransformationValue:
+        if len(positional) == 1 and not keywords:
+            vector = self._as_geometry(positional[0], DistanceVector, function_name)
+        else:
+            values = self._component_values(
+                function_name,
+                positional,
+                keywords,
+                "dx",
+                "dy",
+                "dz",
+            )
+            vector = DistanceVector(
+                *(self._as_distance(value, state) for value in values)
+            )
+
+        return TransformationValue(Translation(vector))
+
+    def _evaluate_compose(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+    ) -> TransformationValue:
+        self._require_no_keywords(function_name, keywords)
+        return TransformationValue(
+            TransformationPreprocessor().compose(
+                *(self._as_transformation(value, function_name) for value in positional)
+            )
+        )
+
+    def _evaluate_discrete_rotation(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+    ) -> ConnectionRotationValue:
+        index_value = self._single_component_value(
+            function_name,
+            positional,
+            keywords,
+            "index",
+        )
+        return ConnectionRotationValue(
+            DiscreteConnectionRotation(self._as_integer(index_value, function_name))
+        )
+
+    def _evaluate_continuous_rotation(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+        state: _InterpretationState,
+    ) -> ConnectionRotationValue:
+        angle_value = self._single_component_value(
+            function_name,
+            positional,
+            keywords,
+            "angle",
+        )
+        return ConnectionRotationValue(
+            ContinuousConnectionRotation(self._as_angle(angle_value, state))
+        )
+
+    def _evaluate_multiply_assembly_part(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+        frame: _StepFrame,
+        state: _InterpretationState,
+    ) -> AssemblyPartMultiplicationValue:
+        self._require_no_keywords(function_name, keywords)
+        if len(positional) != 2:
+            raise InvalidManualDslCallError(
+                "multiply_assembly_part expects assembly part and total count"
+            )
+
+        assembly_part = self._as_assembly_part_value(positional[0], function_name)
+        total_count = self._as_integer(positional[1], function_name)
+        if total_count <= 1:
+            raise InvalidManualDslCallError(
+                "Assembly part multiplication count must be greater than 1"
+            )
+
+        try:
+            source_bricks = tuple(
+                state.assembly_part_bricks[assembly_part.assembly_part]
+            )
+        except KeyError:
+            raise InvalidManualDslValueError(
+                "Cannot multiply an assembly part not produced by this DSL document"
+            ) from None
+
+        copies = tuple(
+            self._generate_assembly_part_copy(
+                assembly_part.assembly_part,
+                source_bricks,
+                state,
+            )
+            for _ in range(total_count - 1)
+        )
+        multiplication = AssemblyPartMultiplicationHandle(
+            source_assembly_part=assembly_part.assembly_part,
+            copies=copies,
+        )
+        frame.actions.append(MultiplyAssemblyPartAction(multiplication))
+        frame.output = AssemblyPartMultiplicationManualStepOutputSpec(multiplication)
+        return AssemblyPartMultiplicationValue(multiplication)
+
+    def _generate_assembly_part_copy(
+        self,
+        source_assembly_part: AssemblyPartHandle,
+        source_bricks: tuple[BrickHandle, ...],
+        state: _InterpretationState,
+    ) -> AssemblyPartCopyPlan:
+        assembly_part = state.handle_generator.generate_assembly_part()
+        brick_handles = {
+            brick: state.handle_generator.generate_brick(brick.materialized_brick_id)
+            for brick in source_bricks
+        }
+        state.assembly_part_bricks[assembly_part] = list(brick_handles.values())
+        for brick in brick_handles.values():
+            state.brick_assembly_parts[brick] = assembly_part
+
+        return AssemblyPartCopyPlan(assembly_part, brick_handles)
+
+    def _evaluate_arguments(
+        self,
+        call: FunctionCallExpression,
+        frame: _StepFrame,
+        state: _InterpretationState,
+    ) -> tuple[tuple[ManualDslValue, ...], dict[str, ManualDslValue]]:
+        positional: list[ManualDslValue] = []
+        keywords: dict[str, ManualDslValue] = {}
+        seen_keyword = False
+        for argument in call.arguments:
+            if isinstance(argument, PositionalArgument):
+                if seen_keyword:
+                    raise InvalidManualDslCallError(
+                        f"{call.name} cannot receive positional arguments "
+                        "after keyword arguments"
+                    )
+                positional.append(
+                    self._evaluate_expression(
+                        argument.value,
+                        frame,
+                        state,
+                        assignment_target=None,
+                    )
+                )
+            elif isinstance(argument, KeywordArgument):
+                seen_keyword = True
+                if argument.name in keywords:
+                    raise InvalidManualDslCallError(
+                        f"{call.name} got duplicate keyword {argument.name!r}"
+                    )
+                keywords[argument.name] = self._evaluate_expression(
+                    argument.value,
+                    frame,
+                    state,
+                    assignment_target=None,
+                )
+            else:
+                self._raise_unknown_argument_type(argument)
+
+        return tuple(positional), keywords
+
+    def _evaluate_index(
+        self,
+        expression: IndexExpression,
+        frame: _StepFrame,
+        state: _InterpretationState,
+    ) -> ManualDslValue:
+        subject = self._evaluate_expression(
+            expression.subject,
+            frame,
+            state,
+            assignment_target=None,
+        )
+        if isinstance(subject, StepSequenceValue):
+            return _index_tuple(subject.steps, expression.index, "step sequence")
+
+        if isinstance(subject, BrickSequenceValue):
+            return BrickValue(
+                _index_tuple(subject.bricks, expression.index, "brick sequence")
+            )
+
+        raise InvalidManualDslValueError(
+            f"Cannot index value of type {type(subject).__name__}"
+        )
+
+    def _evaluate_attribute(
+        self,
+        expression: AttributeExpression,
+        frame: _StepFrame,
+        state: _InterpretationState,
+    ) -> ManualDslValue:
+        subject = self._evaluate_expression(
+            expression.subject,
+            frame,
+            state,
+            assignment_target=None,
+        )
+        if isinstance(subject, StepValue):
+            try:
+                return subject.variables[expression.attribute]
+            except KeyError:
+                raise UnknownManualDslVariableError(
+                    f"Step {subject.name!r} has no variable {expression.attribute!r}"
+                ) from None
+
+        raise InvalidManualDslValueError(
+            f"Cannot access attribute on value of type {type(subject).__name__}"
+        )
+
+    def _resolve_variable(
+        self,
+        name: str,
+        frame: _StepFrame,
+        state: _InterpretationState,
+    ) -> ManualDslValue:
+        if frame.scope.contains(name):
+            return frame.scope.get(name)
+        if state.global_scope.contains(name):
+            return state.global_scope.get(name)
+
+        raise UnknownManualDslVariableError(f"Unknown manual DSL variable {name!r}")
+
+    def _resolve_special_reference(
+        self,
+        name: str,
+        state: _InterpretationState,
+    ) -> ManualDslValue:
+        if name == "steps":
+            return StepSequenceValue(tuple(state.completed_steps))
+
+        if name == "last":
+            if state.last_brick is None:
+                raise UnknownManualDslVariableError(".last is not available yet")
+            return BrickValue(state.last_brick)
+
+        raise UnknownManualDslVariableError(
+            f"Unknown manual DSL special variable .{name}"
+        )
+
+    def _component_values(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+        *names: str,
+    ) -> tuple[ManualDslValue, ...]:
+        if positional and keywords:
+            raise InvalidManualDslCallError(
+                f"{function_name} cannot mix positional and keyword arguments"
+            )
+
+        if positional:
+            if len(positional) != len(names):
+                raise InvalidManualDslCallError(
+                    f"{function_name} expects {len(names)} arguments"
+                )
+            return positional
+
+        missing = [name for name in names if name not in keywords]
+        extra = [name for name in keywords if name not in names]
+        if missing or extra:
+            raise InvalidManualDslCallError(
+                f"{function_name} expects keyword arguments {', '.join(names)}"
+            )
+
+        return tuple(keywords[name] for name in names)
+
+    def _single_component_value(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+        name: str,
+    ) -> ManualDslValue:
+        return self._component_values(function_name, positional, keywords, name)[0]
+
+    def _require_argument_count(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+        count: int,
+    ) -> None:
+        self._require_no_keywords(function_name, keywords)
+        if len(positional) != count:
+            raise InvalidManualDslCallError(
+                f"{function_name} expects {count} arguments"
+            )
+
+    def _require_no_keywords(
+        self,
+        function_name: str,
+        keywords: dict[str, ManualDslValue],
+    ) -> None:
+        if keywords:
+            names = ", ".join(sorted(keywords))
+            raise InvalidManualDslCallError(
+                f"{function_name} does not accept keyword arguments: {names}"
+            )
+
+    def _set_buffer_output(self, frame: _StepFrame) -> None:
+        frame.output = BufferManualStepOutputSpec(
+            CountedBrickTypeBufferView(HorizontalBufferLayout())
+        )
+
+    def _add_brick_to_assembly_part(
+        self,
+        brick: BrickHandle,
+        assembly_part: AssemblyPartHandle,
+        state: _InterpretationState,
+    ) -> None:
+        state.brick_assembly_parts[brick] = assembly_part
+        state.assembly_part_bricks.setdefault(assembly_part, []).append(brick)
+
+    def _assembly_part_for_brick(
+        self,
+        brick: BrickHandle,
+        state: _InterpretationState,
+    ) -> AssemblyPartHandle:
+        try:
+            return state.brick_assembly_parts[brick]
+        except KeyError:
+            raise InvalidManualDslValueError(
+                "Base brick is not part of an assembly yet"
+            ) from None
+
+    def _as_registry_id(
+        self,
+        value: ManualDslValue,
+        context: str,
+    ) -> MaterializedBrickId:
+        if isinstance(value, RegistryIdValue):
+            return value.materialized_brick_id
+
+        raise InvalidManualDslValueError(
+            f"{context} expects a registry id, got {type(value).__name__}"
+        )
+
+    def _as_integer(self, value: ManualDslValue, context: str) -> int:
+        if isinstance(value, IntegerValue):
+            return value.value
+
+        raise InvalidManualDslValueError(
+            f"{context} expects an integer, got {type(value).__name__}"
+        )
+
+    def _as_brick_value(self, value: ManualDslValue, context: str) -> BrickValue:
+        if isinstance(value, BrickValue):
+            return value
+
+        raise InvalidManualDslValueError(
+            f"{context} expects a brick, got {type(value).__name__}"
+        )
+
+    def _as_port_value(self, value: ManualDslValue, context: str) -> PortValue:
+        if isinstance(value, PortValue):
+            return value
+
+        raise InvalidManualDslValueError(
+            f"{context} expects a port reference, got {type(value).__name__}"
+        )
+
+    def _as_assembly_part_value(
+        self,
+        value: ManualDslValue,
+        context: str,
+    ) -> AssemblyPartValue:
+        if isinstance(value, AssemblyPartValue):
+            return value
+
+        raise InvalidManualDslValueError(
+            f"{context} expects an assembly part, got {type(value).__name__}"
+        )
+
+    def _as_enactment_value(
+        self,
+        value: ManualDslValue,
+        context: str,
+    ) -> EnactmentValue:
+        if isinstance(value, EnactmentValue):
+            return value
+
+        raise InvalidManualDslValueError(
+            f"{context} expects an enactment, got {type(value).__name__}"
+        )
+
+    def _as_connection_rotation(
+        self,
+        value: ManualDslValue,
+        context: str,
+    ) -> ConnectionRotation:
+        if isinstance(value, ConnectionRotationValue):
+            return value.rotation
+
+        raise InvalidManualDslValueError(
+            f"{context} expects a connection rotation, got {type(value).__name__}"
+        )
+
+    def _as_geometry(self, value: ManualDslValue, geometry_type, context: str):
+        if isinstance(value, GeometryValue) and isinstance(
+            value.geometry, geometry_type
+        ):
+            return value.geometry
+
+        raise InvalidManualDslValueError(
+            f"{context} expects {geometry_type.__name__}, got {type(value).__name__}"
+        )
+
+    def _as_transformation(
+        self,
+        value: ManualDslValue,
+        context: str,
+    ) -> Transformation:
+        if isinstance(value, TransformationValue):
+            return value.transformation
+
+        raise InvalidManualDslValueError(
+            f"{context} expects a transformation, got {type(value).__name__}"
+        )
+
+    def _as_number(self, value: ManualDslValue, state: _InterpretationState):
+        return state.quantity_resolver.resolve_number(
+            self._evaluate_formula(value, state)
+        )
+
+    def _as_distance(self, value: ManualDslValue, state: _InterpretationState):
+        return state.quantity_resolver.resolve_distance(
+            self._evaluate_formula(value, state)
+        )
+
+    def _as_angle(self, value: ManualDslValue, state: _InterpretationState):
+        return state.quantity_resolver.resolve_angle(
+            self._evaluate_formula(value, state)
+        )
+
+    def _evaluate_formula(
+        self,
+        value: ManualDslValue,
+        state: _InterpretationState,
+    ) -> EvaluatedNumber:
+        if isinstance(value, FormulaValue):
+            return state.formula_evaluator.evaluate(value.formula)
+
+        if isinstance(value, IntegerValue):
+            return EvaluatedNumber(decimal.Decimal(value.value), Unit.NONE)
+
+        raise InvalidManualDslValueError(
+            f"Expected formula value, got {type(value).__name__}"
+        )
+
+    def _raise_unknown_argument_type(self, argument: FunctionArgument) -> None:
+        raise InvalidManualDslCallError(
+            f"Unsupported function argument type {type(argument).__name__}"
+        )
+
+
+@dataclasses.dataclass
+class _StepFrame:
+    """
+    Mutable accumulator for one interpreted manual DSL step.
+    """
+
+    name: str
+    scope: ManualDslScope = dataclasses.field(default_factory=ManualDslScope)
+    actions: list[ManualStepAction] = dataclasses.field(default_factory=list)
+    output: ManualStepOutputSpec = dataclasses.field(
+        default_factory=NoManualStepOutputSpec
+    )
+
+
+@dataclasses.dataclass
+class _InterpretationState:
+    """
+    Mutable cross-step state used during one manual DSL interpretation run.
+    """
+
+    handle_generator: ManualHandleGenerator
+    formula_evaluator: FormulaEvaluator
+    quantity_resolver: QuantityResolver
+    completed_steps: list[StepValue] = dataclasses.field(default_factory=list)
+    step_names: set[str] = dataclasses.field(default_factory=set)
+    global_scope: ManualDslScope = dataclasses.field(default_factory=ManualDslScope)
+    last_brick: BrickHandle | None = None
+    brick_assembly_parts: dict[BrickHandle, AssemblyPartHandle] = dataclasses.field(
+        default_factory=dict
+    )
+    assembly_part_bricks: dict[
+        AssemblyPartHandle,
+        list[BrickHandle],
+    ] = dataclasses.field(default_factory=dict)
+    enactment_assembly_parts: dict[
+        EnactmentHandle,
+        AssemblyPartHandle,
+    ] = dataclasses.field(default_factory=dict)
+
+
+def _index_tuple(values: tuple, index: int, context: str):
+    try:
+        return values[index]
+    except IndexError:
+        raise InvalidManualDslValueError(
+            f"{context} index {index} is out of range"
+        ) from None
