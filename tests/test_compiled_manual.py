@@ -65,11 +65,11 @@ class CompiledManualModelTest(unittest.TestCase):
         )
         manifest = CompiledManualManifest(
             steps=[step],
-            build_info=CompiledManualBuildInfo(source_name="manual.brick"),
+            build_info=CompiledManualBuildInfo(source_name="manual.bams"),
         )
 
         self.assertEqual(manifest.steps, (step,))
-        self.assertEqual(manifest.build_info.source_name, "manual.brick")
+        self.assertEqual(manifest.build_info.source_name, "manual.bams")
 
         with self.assertRaises(ValueError):
             CompiledManualStep(
@@ -106,7 +106,7 @@ class CompiledManualModelTest(unittest.TestCase):
 
     def test_manifest_serializes_to_expected_yaml_shape(self) -> None:
         manifest = CompiledManualManifest(
-            build_info=CompiledManualBuildInfo(source_name="example/manual.brick"),
+            build_info=CompiledManualBuildInfo(source_name="example/manual.bams"),
             steps=(
                 CompiledManualStep(
                     index=1,
@@ -133,7 +133,7 @@ class CompiledManualModelTest(unittest.TestCase):
         source = dump_manifest_yaml(manifest)
 
         self.assertIn("schema_version: 1", source)
-        self.assertIn("source_name: example/manual.brick", source)
+        self.assertIn("source_name: example/manual.bams", source)
         self.assertIn("output_kind: assembly-part", source)
         self.assertIn("path: images/0001-step_1.png", source)
         self.assertIn("image: null", source)
@@ -199,7 +199,7 @@ class CompiledManualStoreTest(unittest.TestCase):
             store = FileSystemCompiledManualStore(Path(directory))
             session = store.begin_write(
                 BeginCompiledManualWriteRequest(
-                    CompiledManualBuildInfo(source_name="manual.brick")
+                    CompiledManualBuildInfo(source_name="manual.bams")
                 )
             )
 

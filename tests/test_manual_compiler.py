@@ -85,12 +85,12 @@ class ManualCompilerTest(unittest.TestCase):
                         assert_exhausted()
                     }
                     """,
-                    build_info=CompiledManualBuildInfo(source_name="manual.brick"),
+                    build_info=CompiledManualBuildInfo(source_name="manual.bams"),
                 )
             )
 
             self.assertIs(plan_runner.plan, result.plan)
-            self.assertEqual(result.manifest.build_info.source_name, "manual.brick")
+            self.assertEqual(result.manifest.build_info.source_name, "manual.bams")
             self.assertEqual(
                 result.manifest.steps[0].output_kind,
                 StepOutputKind.BUFFER,
