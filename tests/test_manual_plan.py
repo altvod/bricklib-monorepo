@@ -24,6 +24,7 @@ from bricklib.manual.plan.runner import ManualPlanExecutionContext, ManualPlanRu
 from bricklib.manual.plan.settings import ManualPlanSettings
 from bricklib.manual.rendering.config import (
     AssemblyPartOutputRenderOverrides,
+    BufferTileScaleMode,
 )
 from bricklib.manual.rendering.renderer import StepOutputRenderer
 from bricklib.manual.rendering.request import (
@@ -39,6 +40,7 @@ from bricklib.manual.requests import (
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
+    CollageContentFitMode,
     ImageCollageRequest,
     ImageCompositionRequest,
     ImageCompositionResult,
@@ -216,6 +218,20 @@ class ProjectManualRuntimeTest(unittest.TestCase):
         self.assertIsNotNone(runtime.dsl_runner)
         self.assertIsNotNone(runtime.processor)
         self.assertIsNotNone(runtime.step_output_renderer)
+        config = runtime.step_output_renderer._config
+        self.assertEqual(
+            config.buffer.collage_output.resolve().pixel_size,
+            config.assembly_part.output.resolve().pixel_size,
+        )
+        self.assertIsNone(config.buffer.tile_output)
+        self.assertEqual(
+            config.buffer.tile_scale_mode,
+            BufferTileScaleMode.SAME_SCALE_STEP,
+        )
+        self.assertEqual(
+            config.buffer.collage_content_fit,
+            CollageContentFitMode.SHRINK_TO_FIT,
+        )
 
     def test_project_backed_manual_runtime_compiles_dsl_with_project_variables(
         self,

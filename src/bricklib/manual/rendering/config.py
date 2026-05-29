@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import dataclasses
+import enum
 
 from bricklib.rendering.composition.model import (
     BottomRightTextAnchor,
+    CollageContentFitMode,
     TextPlacement,
     TextStyle,
 )
@@ -49,6 +51,15 @@ class AssemblyPartOutputRenderOverrides:
     framing: CameraFraming | None = None
 
 
+class BufferTileScaleMode(enum.Enum):
+    """
+    Controls how individual buffered brick tiles are scaled.
+    """
+
+    FIT_EACH = "fit-each"
+    SAME_SCALE_STEP = "same-scale-step"
+
+
 @dataclasses.dataclass(frozen=True)
 class BufferOutputRenderConfig:
     """
@@ -56,9 +67,12 @@ class BufferOutputRenderConfig:
     """
 
     scene_preset: ScenePreset
-    tile_output: RenderOutput
     tile_background: Color
+    tile_output: RenderOutput | None = None
     tile_framing: CameraFraming | None = None
+    tile_scale_mode: BufferTileScaleMode = BufferTileScaleMode.SAME_SCALE_STEP
+    collage_output: RenderOutput | None = None
+    collage_content_fit: CollageContentFitMode = CollageContentFitMode.SHRINK_TO_FIT
     collage_background: Color = dataclasses.field(
         default_factory=lambda: Color(1.0, 1.0, 1.0)
     )
@@ -79,6 +93,9 @@ class BufferOutputRenderOverrides:
     tile_output: RenderOutput | None = None
     tile_background: Color | None = None
     tile_framing: CameraFraming | None = None
+    tile_scale_mode: BufferTileScaleMode | None = None
+    collage_output: RenderOutput | None = None
+    collage_content_fit: CollageContentFitMode | None = None
     collage_background: Color | None = None
     collage_padding: PixelPadding | None = None
     label_style: TextStyle | None = None
@@ -168,6 +185,13 @@ def merge_buffer_config(
             overrides.tile_framing
             if overrides.tile_framing is not None
             else config.tile_framing
+        ),
+        tile_scale_mode=overrides.tile_scale_mode or config.tile_scale_mode,
+        collage_output=overrides.collage_output or config.collage_output,
+        collage_content_fit=(
+            overrides.collage_content_fit
+            if overrides.collage_content_fit is not None
+            else config.collage_content_fit
         ),
         collage_background=overrides.collage_background or config.collage_background,
         collage_padding=overrides.collage_padding or config.collage_padding,

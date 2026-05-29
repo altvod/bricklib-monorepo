@@ -5,6 +5,7 @@ from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
     BottomRightTextAnchor,
     CanvasSpec,
+    CollageContentFitMode,
     CollageLayout,
     GridCollageLayout,
     HorizontalCollageLayout,
@@ -120,6 +121,65 @@ class ImageComposerTest(unittest.TestCase):
         self.assertEqual(image.getpixel((12, 11)), (255, 0, 0, 255))
         self.assertEqual(image.getpixel((20, 3)), (0, 0, 255, 255))
         self.assertEqual(image.getpixel((24, 10)), (0, 0, 255, 255))
+
+    def test_composes_collage_inside_fixed_canvas(self) -> None:
+        red = self._solid_raster(10, 10, (255, 0, 0, 255))
+
+        result = self.composer.compose_collage(
+            ImageCollageRequest(
+                tiles=(ImageTile(red),),
+                layout=HorizontalCollageLayout(spacing_px=0),
+                background=Color(1.0, 1.0, 1.0),
+                canvas=CanvasSpec(
+                    size=ImageSize(50, 40),
+                    background=Color(0.0, 0.0, 1.0),
+                ),
+            )
+        )
+
+        image = self._open_rgba(result.image)
+        self.assertEqual(result.pixel_size, ImageSize(50, 40))
+        self.assertEqual(image.getpixel((0, 0)), (0, 0, 255, 255))
+        self.assertEqual(image.getpixel((20, 15)), (255, 0, 0, 255))
+        self.assertEqual(image.getpixel((29, 24)), (255, 0, 0, 255))
+
+    def test_shrinks_fixed_canvas_collage_to_fit(self) -> None:
+        red = self._solid_raster(100, 50, (255, 0, 0, 255))
+
+        result = self.composer.compose_collage(
+            ImageCollageRequest(
+                tiles=(ImageTile(red),),
+                layout=HorizontalCollageLayout(spacing_px=0),
+                background=Color(1.0, 1.0, 1.0),
+                canvas=CanvasSpec(
+                    size=ImageSize(50, 50),
+                    background=Color(0.0, 0.0, 1.0),
+                ),
+            )
+        )
+
+        image = self._open_rgba(result.image)
+        self.assertEqual(result.pixel_size, ImageSize(50, 50))
+        self.assertEqual(image.getpixel((0, 12)), (255, 0, 0, 255))
+        self.assertEqual(image.getpixel((49, 36)), (255, 0, 0, 255))
+        self.assertEqual(image.getpixel((0, 0)), (0, 0, 255, 255))
+
+    def test_none_fit_rejects_oversized_fixed_canvas_collage(self) -> None:
+        red = self._solid_raster(100, 50, (255, 0, 0, 255))
+
+        with self.assertRaises(ImageCompositionError):
+            self.composer.compose_collage(
+                ImageCollageRequest(
+                    tiles=(ImageTile(red),),
+                    layout=HorizontalCollageLayout(spacing_px=0),
+                    background=Color(1.0, 1.0, 1.0),
+                    canvas=CanvasSpec(
+                        size=ImageSize(50, 50),
+                        background=Color(0.0, 0.0, 1.0),
+                    ),
+                    content_fit=CollageContentFitMode.NONE,
+                )
+            )
 
     def test_composes_tile_label_with_offset_from_tile_corner(self) -> None:
         white = self._solid_raster(60, 40, (255, 255, 255, 255))

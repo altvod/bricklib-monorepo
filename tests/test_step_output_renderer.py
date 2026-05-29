@@ -25,6 +25,7 @@ from bricklib.manual.rendering.config import (
     AssemblyPartOutputRenderOverrides,
     BufferOutputRenderConfig,
     BufferOutputRenderOverrides,
+    BufferTileScaleMode,
     StepOutputRendererConfig,
 )
 from bricklib.manual.rendering.renderer import DefaultStepOutputRenderer
@@ -36,6 +37,8 @@ from bricklib.models.reference import ModelReference
 from bricklib.rendering.camera import DirectionalCamera
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
+    CanvasSpec,
+    CollageContentFitMode,
     GridCollageLayout,
     HorizontalCollageLayout,
     ImageCollageRequest,
@@ -43,7 +46,11 @@ from bricklib.rendering.composition.model import (
     ImageCompositionResult,
     RasterImage,
 )
-from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
+from bricklib.rendering.framing import (
+    FitCameraFraming,
+    FrameObjects,
+    FrameVisibleObjects,
+)
 from bricklib.rendering.lighting import AmbientLight
 from bricklib.rendering.material import Color
 from bricklib.rendering.materialization import SingleRenderMaterial
@@ -170,6 +177,7 @@ class StepOutputRendererTest(unittest.TestCase):
                 scene_preset=self.default_scene_preset,
                 tile_output=PixelRenderOutput(ImageSize(48, 48)),
                 tile_background=Color(1.0, 1.0, 1.0),
+                tile_scale_mode=BufferTileScaleMode.FIT_EACH,
             ),
             assembly_part_multiplication=(
                 AssemblyPartMultiplicationOutputRenderConfig(
@@ -297,6 +305,170 @@ class StepOutputRendererTest(unittest.TestCase):
         self.assertEqual(
             [tile.image.image for tile in collage_request.tiles],
             [b"render-1", b"render-2"],
+        )
+
+    def test_renders_buffer_collage_on_fixed_output_canvas(self) -> None:
+        collage_output = PixelRenderOutput(
+            ImageSize(300, 200),
+            padding=PixelPadding(top_px=1, right_px=2, bottom_px=3, left_px=4),
+        )
+        padding = PixelPadding(top_px=5, right_px=6, bottom_px=7, left_px=8)
+
+        result = self.step_renderer.render(
+            StepOutputRenderRequest(
+                BufferStepOutput(
+                    items=(BufferedBrickItem(self.block_id, 1),),
+                    view=CountedBrickTypeBufferView(
+                        GridBufferLayout(columns=1, spacing_px=0)
+                    ),
+                ),
+                overrides=StepOutputRenderOverrides(
+                    buffer=BufferOutputRenderOverrides(
+                        collage_output=collage_output,
+                        collage_background=Color(0.2, 0.3, 0.4),
+                        collage_padding=padding,
+                        collage_content_fit=CollageContentFitMode.FIT_TO_CANVAS,
+                    )
+                ),
+            )
+        )
+
+        self.assertIsInstance(result, RasterImage)
+        collage_request = self.image_composer.collage_requests[0]
+        self.assertEqual(
+            collage_request.canvas,
+            CanvasSpec(
+                size=ImageSize(300, 200),
+                background=Color(0.2, 0.3, 0.4),
+            ),
+        )
+        self.assertEqual(
+            collage_request.padding,
+            PixelPadding(top_px=6, right_px=8, bottom_px=10, left_px=12),
+        )
+        self.assertEqual(
+            collage_request.content_fit,
+            CollageContentFitMode.FIT_TO_CANVAS,
+        )
+
+    def test_renders_same_scale_buffer_tiles_with_shared_framing(self) -> None:
+        framing = FitCameraFraming(FrameVisibleObjects(), margin_ratio=0.23)
+
+        result = self.step_renderer.render(
+            StepOutputRenderRequest(
+                BufferStepOutput(
+                    items=(
+                        BufferedBrickItem(self.block_id, 1),
+                        BufferedBrickItem(self.connector_id, 1),
+                    ),
+                    view=CountedBrickTypeBufferView(
+                        GridBufferLayout(columns=2, spacing_px=0)
+                    ),
+                ),
+                overrides=StepOutputRenderOverrides(
+                    buffer=BufferOutputRenderOverrides(
+                        tile_scale_mode=BufferTileScaleMode.SAME_SCALE_STEP,
+                        tile_framing=framing,
+                    )
+                ),
+            )
+        )
+
+        self.assertIsInstance(result, RasterImage)
+        self.assertEqual(len(self.renderer.requests), 2)
+        first_request = self.renderer.requests[0]
+        second_request = self.renderer.requests[1]
+        self.assertEqual(
+            [render_object.id for render_object in first_request.scene.objects],
+            ["buffer-scale-block", "buffer-scale-connector"],
+        )
+        self.assertEqual(
+            first_request.framing,
+            FitCameraFraming(
+                FrameObjects(("buffer-scale-block", "buffer-scale-connector")),
+                margin_ratio=0.23,
+            ),
+        )
+        self.assertTrue(first_request.scene.objects[0].style.emphasis.is_visible())
+        self.assertFalse(first_request.scene.objects[1].style.emphasis.is_visible())
+        self.assertFalse(second_request.scene.objects[0].style.emphasis.is_visible())
+        self.assertTrue(second_request.scene.objects[1].style.emphasis.is_visible())
+
+    def test_derives_buffer_tile_output_from_fixed_collage_output(self) -> None:
+        renderer = DefaultStepOutputRenderer(
+            renderer=self.renderer,
+            image_composer=self.image_composer,
+            asset_resolver=self.asset_resolver,
+            config=StepOutputRendererConfig(
+                assembly_part=self.config.assembly_part,
+                buffer=BufferOutputRenderConfig(
+                    scene_preset=self.default_scene_preset,
+                    tile_background=Color(1.0, 1.0, 1.0),
+                    tile_scale_mode=BufferTileScaleMode.FIT_EACH,
+                    collage_output=PixelRenderOutput(ImageSize(1200, 900)),
+                ),
+                assembly_part_multiplication=(self.config.assembly_part_multiplication),
+            ),
+        )
+
+        result = renderer.render(
+            StepOutputRenderRequest(
+                BufferStepOutput(
+                    items=(BufferedBrickItem(self.block_id, 1),),
+                    view=CountedBrickTypeBufferView(
+                        HorizontalBufferLayout(spacing_px=24)
+                    ),
+                )
+            )
+        )
+
+        self.assertIsInstance(result, RasterImage)
+        self.assertEqual(
+            self.renderer.requests[0].output,
+            PixelRenderOutput(ImageSize(1200, 900)),
+        )
+        self.assertEqual(
+            self.image_composer.collage_requests[0].canvas,
+            CanvasSpec(ImageSize(1200, 900), Color(1.0, 1.0, 1.0)),
+        )
+
+    def test_derives_buffer_tile_output_cells_for_horizontal_layout(self) -> None:
+        renderer = DefaultStepOutputRenderer(
+            renderer=self.renderer,
+            image_composer=self.image_composer,
+            asset_resolver=self.asset_resolver,
+            config=StepOutputRendererConfig(
+                assembly_part=self.config.assembly_part,
+                buffer=BufferOutputRenderConfig(
+                    scene_preset=self.default_scene_preset,
+                    tile_background=Color(1.0, 1.0, 1.0),
+                    tile_scale_mode=BufferTileScaleMode.FIT_EACH,
+                    collage_output=PixelRenderOutput(ImageSize(1200, 900)),
+                ),
+                assembly_part_multiplication=(self.config.assembly_part_multiplication),
+            ),
+        )
+
+        renderer.render(
+            StepOutputRenderRequest(
+                BufferStepOutput(
+                    items=(
+                        BufferedBrickItem(self.block_id, 1),
+                        BufferedBrickItem(self.connector_id, 1),
+                    ),
+                    view=CountedBrickTypeBufferView(
+                        HorizontalBufferLayout(spacing_px=24)
+                    ),
+                )
+            )
+        )
+
+        self.assertEqual(
+            [request.output for request in self.renderer.requests],
+            [
+                PixelRenderOutput(ImageSize(588, 900)),
+                PixelRenderOutput(ImageSize(588, 900)),
+            ],
         )
 
     def test_renders_loose_buffer_as_repeated_unlabeled_tiles(self) -> None:

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import abc
 import dataclasses
+import enum
 
 from bricklib.rendering.material import Color
 from bricklib.rendering.output import (
@@ -168,6 +169,7 @@ class ImageLayer:
     image: RasterImage
     placement: ImagePlacement = dataclasses.field(default_factory=ImagePlacement)
     opacity: float = 1.0
+    target_size: ImageSize | None = None
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.opacity <= 1.0:
@@ -256,6 +258,16 @@ class CollageLayout(abc.ABC):
         """
 
 
+class CollageContentFitMode(enum.Enum):
+    """
+    Controls how collage content is fitted inside a fixed canvas.
+    """
+
+    NONE = "none"
+    SHRINK_TO_FIT = "shrink-to-fit"
+    FIT_TO_CANVAS = "fit-to-canvas"
+
+
 @dataclasses.dataclass(frozen=True)
 class HorizontalCollageLayout(CollageLayout):
     """
@@ -326,6 +338,9 @@ class ImageCollageRequest:
     layout: CollageLayout
     background: Color
     padding: PixelPadding = dataclasses.field(default_factory=PixelPadding.zero)
+    canvas: CanvasSpec | None = None
+    content_anchor: ImageAnchor = dataclasses.field(default_factory=CenterImageAnchor)
+    content_fit: CollageContentFitMode = CollageContentFitMode.SHRINK_TO_FIT
     tile_label_style: TextStyle = dataclasses.field(
         default_factory=lambda: TextStyle(Color(0.0, 0.0, 0.0), font_size_px=24)
     )

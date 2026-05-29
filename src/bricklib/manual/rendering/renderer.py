@@ -5,6 +5,7 @@ from collections.abc import Mapping
 
 from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.ids.assembly import BrickInstanceId
+from bricklib.ids.registry import MaterializedBrickId
 from bricklib.manual.buffer import BufferedBrickItem
 from bricklib.manual.output import (
     AssemblyObjectSnapshot,
@@ -24,6 +25,7 @@ from bricklib.manual.rendering.config import (
     AssemblyPartMultiplicationOutputRenderConfig,
     AssemblyPartOutputRenderConfig,
     BufferOutputRenderConfig,
+    BufferTileScaleMode,
     StepOutputRendererConfig,
     merge_assembly_part_config,
     merge_assembly_part_multiplication_config,
@@ -32,6 +34,7 @@ from bricklib.manual.rendering.config import (
 from bricklib.manual.rendering.request import StepOutputRenderRequest
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
+    CanvasSpec,
     CollageLayout,
     GridCollageLayout,
     HorizontalCollageLayout,
@@ -42,9 +45,17 @@ from bricklib.rendering.composition.model import (
     VerticalCollageLayout,
 )
 from bricklib.rendering.errors import RenderingError
+from bricklib.rendering.framing import FitCameraFraming, FrameObjects
+from bricklib.rendering.output import (
+    ImageSize,
+    PixelPadding,
+    PixelRenderOutput,
+    RenderOutput,
+)
 from bricklib.rendering.renderer import Renderer
 from bricklib.rendering.result import RenderResult
 from bricklib.rendering.scene import (
+    Invisible,
     RenderObject,
     RenderRequest,
     RenderScene,
@@ -137,13 +148,16 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
             self._config.buffer,
             request.overrides.buffer if request.overrides else None,
         )
-        tiles = self._make_buffer_tiles(output, config)
+        tile_output = _buffer_tile_output(output, config)
+        tiles = self._make_buffer_tiles(output, config, tile_output)
         result = self._image_composer.compose_collage(
             ImageCollageRequest(
                 tiles=tiles,
                 layout=_map_buffer_layout(output.view.layout),
                 background=config.collage_background,
-                padding=config.collage_padding,
+                canvas=_collage_canvas(config),
+                padding=_collage_padding(config),
+                content_fit=config.collage_content_fit,
                 tile_label_style=config.label_style,
             )
         )
@@ -236,10 +250,19 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
         self,
         output: BufferStepOutput,
         config: BufferOutputRenderConfig,
+        tile_output: RenderOutput,
     ) -> tuple[ImageTile, ...]:
+        scale_ids = _unique_buffer_materialized_brick_ids(output.items)
         if isinstance(output.view, LooseBrickBufferView):
             return tuple(
-                ImageTile(image=self._render_materialized_brick_tile(item, config))
+                ImageTile(
+                    image=self._render_materialized_brick_tile(
+                        item,
+                        config,
+                        scale_ids,
+                        tile_output,
+                    )
+                )
                 for item in output.items
                 for _ in range(item.count)
             )
@@ -247,7 +270,12 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
         if isinstance(output.view, CountedBrickTypeBufferView):
             return tuple(
                 ImageTile(
-                    image=self._render_materialized_brick_tile(item, config),
+                    image=self._render_materialized_brick_tile(
+                        item,
+                        config,
+                        scale_ids,
+                        tile_output,
+                    ),
                     label=f"x {item.count}" if output.view.show_count_labels else None,
                     label_placement=config.label_placement,
                 )
@@ -262,7 +290,22 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
         self,
         item: BufferedBrickItem,
         config: BufferOutputRenderConfig,
+        scale_ids,
+        tile_output: RenderOutput,
     ) -> RasterImage:
+        if config.tile_scale_mode == BufferTileScaleMode.SAME_SCALE_STEP:
+            return self._render_same_scale_materialized_brick_tile(
+                item,
+                config,
+                scale_ids,
+                tile_output,
+            )
+
+        if config.tile_scale_mode != BufferTileScaleMode.FIT_EACH:
+            raise StepOutputRenderError(
+                f"Unsupported buffer tile scale mode {config.tile_scale_mode!r}"
+            )
+
         asset = self._asset_resolver.resolve_asset(item.materialized_brick_id)
         render_result = self._renderer.render(
             RenderRequest(
@@ -278,11 +321,53 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
                     background=config.tile_background,
                 ),
                 scene_preset=config.scene_preset,
-                output=config.tile_output,
+                output=tile_output,
                 framing=config.tile_framing,
             )
         )
         return _render_result_to_raster(render_result)
+
+    def _render_same_scale_materialized_brick_tile(
+        self,
+        item: BufferedBrickItem,
+        config: BufferOutputRenderConfig,
+        scale_ids,
+        tile_output: RenderOutput,
+    ) -> RasterImage:
+        render_result = self._renderer.render(
+            RenderRequest(
+                scene=RenderScene(
+                    objects=tuple(
+                        self._make_same_scale_buffer_object(
+                            materialized_brick_id,
+                            item.materialized_brick_id,
+                        )
+                        for materialized_brick_id in scale_ids
+                    ),
+                    background=config.tile_background,
+                ),
+                scene_preset=config.scene_preset,
+                output=tile_output,
+                framing=_same_scale_framing(config, scale_ids),
+            )
+        )
+        return _render_result_to_raster(render_result)
+
+    def _make_same_scale_buffer_object(
+        self,
+        materialized_brick_id,
+        visible_materialized_brick_id,
+    ) -> RenderObject:
+        asset = self._asset_resolver.resolve_asset(materialized_brick_id)
+        return RenderObject(
+            id=_buffer_scale_object_id(materialized_brick_id),
+            model=asset.model,
+            materialization=asset.materialization,
+            transform=NullTransformation(),
+            style=RenderStyle()
+            if materialized_brick_id == visible_materialized_brick_id
+            else RenderStyle(emphasis=Invisible()),
+        )
 
 
 def _map_buffer_layout(layout: BufferLayout) -> CollageLayout:
@@ -299,6 +384,163 @@ def _map_buffer_layout(layout: BufferLayout) -> CollageLayout:
         )
 
     raise StepOutputRenderError(f"Unsupported buffer layout {type(layout).__name__}")
+
+
+def _buffer_tile_output(
+    output: BufferStepOutput,
+    config: BufferOutputRenderConfig,
+) -> RenderOutput:
+    if config.tile_output is not None:
+        return config.tile_output
+
+    canvas = _collage_canvas(config)
+    if canvas is None:
+        raise StepOutputRenderError(
+            "Buffer tile output must be configured when no fixed collage output exists"
+        )
+
+    padding = _collage_padding(config)
+    content_width = canvas.size.width_px - padding.left_px - padding.right_px
+    content_height = canvas.size.height_px - padding.top_px - padding.bottom_px
+    if content_width <= 0 or content_height <= 0:
+        raise StepOutputRenderError("Buffer collage padding leaves no tile area")
+
+    tile_count = _buffer_tile_count(output)
+    width_px, height_px = _layout_cell_size(
+        output.view.layout,
+        tile_count,
+        content_width,
+        content_height,
+    )
+    return PixelRenderOutput(ImageSize(width_px=width_px, height_px=height_px))
+
+
+def _buffer_tile_count(output: BufferStepOutput) -> int:
+    if isinstance(output.view, LooseBrickBufferView):
+        count = sum(item.count for item in output.items)
+    elif isinstance(output.view, CountedBrickTypeBufferView):
+        count = len(output.items)
+    else:
+        raise StepOutputRenderError(
+            f"Unsupported buffer view {type(output.view).__name__}"
+        )
+
+    if count <= 0:
+        raise StepOutputRenderError("Buffer rendering needs at least one tile")
+
+    return count
+
+
+def _layout_cell_size(
+    layout: BufferLayout,
+    tile_count: int,
+    content_width: int,
+    content_height: int,
+) -> tuple[int, int]:
+    if isinstance(layout, HorizontalBufferLayout):
+        return _spaced_cell_size(
+            total_width=content_width,
+            total_height=content_height,
+            columns=tile_count,
+            rows=1,
+            spacing_px=layout.spacing_px,
+        )
+
+    if isinstance(layout, VerticalBufferLayout):
+        return _spaced_cell_size(
+            total_width=content_width,
+            total_height=content_height,
+            columns=1,
+            rows=tile_count,
+            spacing_px=layout.spacing_px,
+        )
+
+    if isinstance(layout, GridBufferLayout):
+        columns = min(layout.columns, tile_count)
+        rows = (tile_count + columns - 1) // columns
+        return _spaced_cell_size(
+            total_width=content_width,
+            total_height=content_height,
+            columns=columns,
+            rows=rows,
+            spacing_px=layout.spacing_px,
+        )
+
+    raise StepOutputRenderError(f"Unsupported buffer layout {type(layout).__name__}")
+
+
+def _spaced_cell_size(
+    *,
+    total_width: int,
+    total_height: int,
+    columns: int,
+    rows: int,
+    spacing_px: int,
+) -> tuple[int, int]:
+    width_px = (total_width - (columns - 1) * spacing_px) // columns
+    height_px = (total_height - (rows - 1) * spacing_px) // rows
+    if width_px <= 0 or height_px <= 0:
+        raise StepOutputRenderError("Buffer layout leaves no tile area")
+
+    return width_px, height_px
+
+
+def _collage_canvas(config: BufferOutputRenderConfig) -> CanvasSpec | None:
+    if config.collage_output is None:
+        return None
+
+    resolved_output = config.collage_output.resolve()
+    return CanvasSpec(
+        size=resolved_output.pixel_size,
+        background=config.collage_background,
+        physical_size=resolved_output.physical_size,
+        resolution=resolved_output.resolution,
+    )
+
+
+def _collage_padding(config: BufferOutputRenderConfig) -> PixelPadding:
+    if config.collage_output is None:
+        return config.collage_padding
+
+    resolved_output = config.collage_output.resolve()
+    output_padding = resolved_output.pixel_padding
+    return PixelPadding(
+        top_px=config.collage_padding.top_px + output_padding.top_px,
+        right_px=config.collage_padding.right_px + output_padding.right_px,
+        bottom_px=config.collage_padding.bottom_px + output_padding.bottom_px,
+        left_px=config.collage_padding.left_px + output_padding.left_px,
+    )
+
+
+def _unique_buffer_materialized_brick_ids(
+    items: tuple[BufferedBrickItem, ...],
+) -> tuple[MaterializedBrickId, ...]:
+    return tuple(dict.fromkeys(item.materialized_brick_id for item in items))
+
+
+def _same_scale_framing(
+    config: BufferOutputRenderConfig,
+    scale_ids: tuple[MaterializedBrickId, ...],
+) -> FitCameraFraming:
+    if isinstance(config.tile_framing, FitCameraFraming):
+        margin_ratio = config.tile_framing.margin_ratio
+    elif config.tile_framing is None:
+        margin_ratio = 0.1
+    else:
+        raise StepOutputRenderError(
+            "Same-scale buffer rendering requires fit camera framing"
+        )
+
+    return FitCameraFraming(
+        target=FrameObjects(
+            tuple(_buffer_scale_object_id(item_id) for item_id in scale_ids)
+        ),
+        margin_ratio=margin_ratio,
+    )
+
+
+def _buffer_scale_object_id(materialized_brick_id: MaterializedBrickId) -> str:
+    return f"buffer-scale-{materialized_brick_id.value}"
 
 
 def _render_result_to_raster(result: RenderResult) -> RasterImage:

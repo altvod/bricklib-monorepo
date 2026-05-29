@@ -17,6 +17,7 @@ from bricklib.manual.rendering.config import (
     AssemblyPartMultiplicationOutputRenderConfig,
     AssemblyPartOutputRenderConfig,
     BufferOutputRenderConfig,
+    BufferTileScaleMode,
     StepOutputRendererConfig,
 )
 from bricklib.manual.rendering.renderer import (
@@ -117,19 +118,21 @@ class ProjectManualRuntimeFactory:
     def _make_default_render_config(self) -> StepOutputRendererConfig:
         scene_preset = self._default_scene_preset()
         framing = FitCameraFraming(FrameVisibleObjects(), margin_ratio=0.12)
+        assembly_output = PixelRenderOutput(ImageSize(width_px=1200, height_px=900))
         white = Color(1.0, 1.0, 1.0)
         return StepOutputRendererConfig(
             assembly_part=AssemblyPartOutputRenderConfig(
                 scene_preset=scene_preset,
-                output=PixelRenderOutput(ImageSize(width_px=1200, height_px=900)),
+                output=assembly_output,
                 background=white,
                 framing=framing,
             ),
             buffer=BufferOutputRenderConfig(
                 scene_preset=scene_preset,
-                tile_output=PixelRenderOutput(ImageSize(width_px=420, height_px=320)),
                 tile_background=white,
                 tile_framing=framing,
+                tile_scale_mode=BufferTileScaleMode.SAME_SCALE_STEP,
+                collage_output=assembly_output,
                 collage_background=white,
             ),
             assembly_part_multiplication=AssemblyPartMultiplicationOutputRenderConfig(

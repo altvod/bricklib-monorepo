@@ -224,6 +224,16 @@ Manual rendering can produce:
 - assembly-part multiplication steps, showing that a part should be repeated
 - no-output steps, which are intentionally hidden
 
+By default, buffer images use the same final image size as assembly images. Tile
+sizes are derived from that output size and the chosen buffer layout. If the
+arranged buffer contents are smaller than the output image, the surrounding area
+is filled with the background color. If the contents are too large, they are
+reduced to fit.
+
+Buffer pieces are shown at the same scale within each buffer image by default,
+so a small connector remains visibly smaller than a larger block instead of each
+piece filling its own tile independently.
+
 Compiled manual images keep their raster metadata alongside the image files.
 That metadata includes pixel size and, when available, physical size and
 resolution. This allows later document-generation code to place already-rendered

@@ -75,6 +75,12 @@ def _merge_buffer_overrides(
         tile_output=_select(override.tile_output, base.tile_output),
         tile_background=_select(override.tile_background, base.tile_background),
         tile_framing=_select(override.tile_framing, base.tile_framing),
+        tile_scale_mode=_select(override.tile_scale_mode, base.tile_scale_mode),
+        collage_output=_select(override.collage_output, base.collage_output),
+        collage_content_fit=_select(
+            override.collage_content_fit,
+            base.collage_content_fit,
+        ),
         collage_background=_select(
             override.collage_background,
             base.collage_background,

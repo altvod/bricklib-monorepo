@@ -14,6 +14,7 @@ from bricklib.rendering.composition.model import (
     CanvasSpec,
     CenterImageAnchor,
     CenterTextAnchor,
+    CollageContentFitMode,
     CollageLayout,
     GridCollageLayout,
     HorizontalCollageLayout,
@@ -103,29 +104,29 @@ class PillowImageComposer(ImageComposer):
         """
         Compose image tiles into a collage.
         """
-        tile_positions, canvas_size = _layout_tiles(request.tiles, request.layout)
-        canvas = CanvasSpec(
-            size=ImageSize(
-                width_px=(
-                    request.padding.left_px
-                    + canvas_size.width_px
-                    + request.padding.right_px
-                ),
-                height_px=(
-                    request.padding.top_px
-                    + canvas_size.height_px
-                    + request.padding.bottom_px
-                ),
+        tile_positions, content_size = _layout_tiles(request.tiles, request.layout)
+        canvas = _collage_canvas(request, content_size)
+        content_area = _content_area(request, canvas)
+        scale = _collage_scale(request, content_size, content_area)
+        scaled_content_size = _scale_image_size(content_size, scale)
+        content_x, content_y = _resolve_image_position(
+            container_origin=(content_area.x_px, content_area.y_px),
+            container_size=(
+                content_area.width_px,
+                content_area.height_px,
             ),
-            background=request.background,
-            physical_size=request.physical_size,
-            resolution=request.resolution,
+            image_size=(
+                scaled_content_size.width_px,
+                scaled_content_size.height_px,
+            ),
+            placement=ImagePlacement(anchor=request.content_anchor),
         )
         layers = []
         annotations = []
         for tile, position in zip(request.tiles, tile_positions, strict=True):
-            tile_x = request.padding.left_px + position.x_px
-            tile_y = request.padding.top_px + position.y_px
+            tile_size = _scale_image_size(tile.image.pixel_size, scale)
+            tile_x = content_x + _scale_coordinate(position.x_px, scale)
+            tile_y = content_y + _scale_coordinate(position.y_px, scale)
             layers.append(
                 ImageLayer(
                     image=tile.image,
@@ -134,6 +135,7 @@ class PillowImageComposer(ImageComposer):
                         offset_x_px=tile_x,
                         offset_y_px=tile_y,
                     ),
+                    target_size=tile_size if scale != 1.0 else None,
                 )
             )
             if tile.label is not None:
@@ -143,6 +145,7 @@ class PillowImageComposer(ImageComposer):
                         request.tile_label_style,
                         tile_x,
                         tile_y,
+                        tile_size,
                     )
                 )
 
@@ -156,6 +159,11 @@ class PillowImageComposer(ImageComposer):
 
     def _draw_layer(self, canvas_image, layer: ImageLayer) -> None:
         layer_image = self._load_layer_image(layer.image)
+        if layer.target_size is not None:
+            layer_image = layer_image.resize(
+                (layer.target_size.width_px, layer.target_size.height_px),
+                resample=self._dependencies.image.Resampling.LANCZOS,
+            )
         if layer.opacity < 1.0:
             layer_image = _apply_opacity(layer_image, layer.opacity)
 
@@ -238,6 +246,7 @@ class PillowImageComposer(ImageComposer):
         style: TextStyle,
         tile_x: int,
         tile_y: int,
+        tile_size: ImageSize,
     ) -> TextAnnotation:
         font = self._load_font(style)
         probe = self._dependencies.image.new("RGBA", (1, 1))
@@ -251,8 +260,8 @@ class PillowImageComposer(ImageComposer):
         label_x, label_y = _resolve_text_position(
             container_origin=(tile_x, tile_y),
             container_size=(
-                tile.image.pixel_size.width_px,
-                tile.image.pixel_size.height_px,
+                tile_size.width_px,
+                tile_size.height_px,
             ),
             text_size=text_size,
             placement=tile.label_placement,
@@ -272,6 +281,14 @@ class PillowImageComposer(ImageComposer):
 class _Point:
     x_px: int
     y_px: int
+
+
+@dataclasses.dataclass(frozen=True)
+class _ContentArea:
+    x_px: int
+    y_px: int
+    width_px: int
+    height_px: int
 
 
 def import_pillow_image_composer_dependencies() -> PillowImageComposerDependencies:
@@ -338,6 +355,90 @@ def _resolve_text_position(
         offset_x_px=placement.offset_x_px,
         offset_y_px=placement.offset_y_px,
     )
+
+
+def _collage_canvas(
+    request: ImageCollageRequest,
+    content_size: ImageSize,
+) -> CanvasSpec:
+    if request.canvas is not None:
+        return request.canvas
+
+    return CanvasSpec(
+        size=ImageSize(
+            width_px=(
+                request.padding.left_px
+                + content_size.width_px
+                + request.padding.right_px
+            ),
+            height_px=(
+                request.padding.top_px
+                + content_size.height_px
+                + request.padding.bottom_px
+            ),
+        ),
+        background=request.background,
+        physical_size=request.physical_size,
+        resolution=request.resolution,
+    )
+
+
+def _content_area(
+    request: ImageCollageRequest,
+    canvas: CanvasSpec,
+) -> _ContentArea:
+    width_px = canvas.size.width_px - request.padding.left_px - request.padding.right_px
+    height_px = (
+        canvas.size.height_px - request.padding.top_px - request.padding.bottom_px
+    )
+    if width_px <= 0 or height_px <= 0:
+        raise ImageCompositionError("Collage padding leaves no content area")
+
+    return _ContentArea(
+        x_px=request.padding.left_px,
+        y_px=request.padding.top_px,
+        width_px=width_px,
+        height_px=height_px,
+    )
+
+
+def _collage_scale(
+    request: ImageCollageRequest,
+    content_size: ImageSize,
+    content_area: _ContentArea,
+) -> float:
+    width_scale = content_area.width_px / content_size.width_px
+    height_scale = content_area.height_px / content_size.height_px
+    fit_scale = min(width_scale, height_scale)
+
+    if request.canvas is None:
+        return 1.0
+
+    if request.content_fit == CollageContentFitMode.NONE:
+        if fit_scale < 1.0:
+            raise ImageCompositionError("Collage content does not fit fixed canvas")
+        return 1.0
+
+    if request.content_fit == CollageContentFitMode.SHRINK_TO_FIT:
+        return min(1.0, fit_scale)
+
+    if request.content_fit == CollageContentFitMode.FIT_TO_CANVAS:
+        return fit_scale
+
+    raise ImageCompositionError(
+        f"Unsupported collage content fit {request.content_fit!r}"
+    )
+
+
+def _scale_image_size(size: ImageSize, scale: float) -> ImageSize:
+    return ImageSize(
+        width_px=max(1, round(size.width_px * scale)),
+        height_px=max(1, round(size.height_px * scale)),
+    )
+
+
+def _scale_coordinate(value: int, scale: float) -> int:
+    return round(value * scale)
 
 
 def _resolve_position(
