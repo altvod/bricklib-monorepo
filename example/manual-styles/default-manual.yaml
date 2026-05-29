@@ -4,8 +4,8 @@ assembly:
   output:
     type: pixel
     size:
-      width_px: 400
-      height_px: 300
+      width_px: 640
+      height_px: 480
   background: "#FFFFFFFF"
   framing:
     type: fit
@@ -18,15 +18,31 @@ buffer:
     layout:
       type: horizontal
       spacing_px: 24
-    count_label_mode: only_multiple
+  count_label:
+    mode: only_multiple
+    style:
+      color: "#262626FF"
+      font_size_px: 42
+      font:
+        type: system
+        family: system-sans
+        fallbacks:
+          - Arial
+          - DejaVu Sans
+        weight: bold
+        slant: roman
+    placement:
+      anchor: bottom-right
+      offset_x_px: -20
+      offset_y_px: -50
   scene_preset_id: default-trimetric
   tile_background: "#FFE3AEFF"
   tile_scale_mode: same-scale-step
   collage_output:
     type: pixel
     size:
-      width_px: 400
-      height_px: 300
+      width_px: 640
+      height_px: 480
   collage_content_fit: shrink-to-fit
   collage_background: "#FFE3AEFF"
   collage_padding:

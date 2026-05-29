@@ -34,6 +34,7 @@ from bricklib.registry.geometry.vector import RawDirectionVector, RawDistanceVec
 from bricklib.registry.manual import (
     HorizontalManualBufferLayout,
     ManualAssemblyStyle,
+    ManualBufferCountLabel,
     ManualBufferStyle,
     ManualBufferViewDefinition,
     ManualBufferViewKind,
@@ -72,6 +73,14 @@ from bricklib.registry.rendering import (
 from bricklib.registry.variable_definition import (
     VariableDefinition,
     VariableDefinitionId,
+)
+from bricklib.rendering.composition.model import (
+    BottomRightTextAnchor,
+    FontSlant,
+    FontWeight,
+    SystemFont,
+    TextPlacement,
+    TextStyle,
 )
 from bricklib.rendering.material import Color
 from bricklib.rendering.output import (
@@ -432,7 +441,24 @@ class SerializationSchemaTest(unittest.TestCase):
                 view=ManualBufferViewDefinition(
                     kind=ManualBufferViewKind.COUNTED,
                     layout=HorizontalManualBufferLayout(spacing_px=12),
-                    count_label_mode=ManualCountLabelMode.ONLY_MULTIPLE,
+                ),
+                count_label=ManualBufferCountLabel(
+                    mode=ManualCountLabelMode.ONLY_MULTIPLE,
+                    style=TextStyle(
+                        color=Color(26 / 255, 51 / 255, 76 / 255),
+                        font_size_px=30,
+                        font=SystemFont(
+                            family="system-sans",
+                            fallbacks=("DejaVu Sans",),
+                            weight=FontWeight.BOLD,
+                            slant=FontSlant.ROMAN,
+                        ),
+                    ),
+                    placement=TextPlacement(
+                        anchor=BottomRightTextAnchor(),
+                        offset_x_px=-15,
+                        offset_y_px=-11,
+                    ),
                 ),
                 collage_content_fit=ManualCollageContentFitMode.FIT_TO_CANVAS,
             ),
@@ -449,8 +475,21 @@ class SerializationSchemaTest(unittest.TestCase):
         self.assertEqual(dumped["assembly"]["background"], "#FFFFFFFF")
         self.assertEqual(dumped["buffer"]["view"]["kind"], "counted")
         self.assertEqual(
-            dumped["buffer"]["view"]["count_label_mode"],
+            dumped["buffer"]["count_label"]["mode"],
             "only_multiple",
+        )
+        self.assertEqual(dumped["buffer"]["count_label"]["style"]["color"], "#1A334CFF")
+        self.assertEqual(
+            dumped["buffer"]["count_label"]["style"]["font"]["type"],
+            "system",
+        )
+        self.assertEqual(
+            dumped["buffer"]["count_label"]["style"]["font"]["weight"],
+            "bold",
+        )
+        self.assertEqual(
+            dumped["buffer"]["count_label"]["placement"]["anchor"],
+            "bottom-right",
         )
         self.assertEqual(dumped["emphasis"]["old"]["emphasis"]["type"], "faded")
         self.assertEqual(

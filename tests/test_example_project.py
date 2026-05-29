@@ -168,7 +168,7 @@ class ExampleProjectTest(unittest.TestCase):
             ["default-manual"],
         )
         self.assertEqual(
-            registry.manual_styles[0].buffer.view.count_label_mode,
+            registry.manual_styles[0].buffer.count_label.mode,
             ManualCountLabelMode.ONLY_MULTIPLE,
         )
         self.assertEqual(

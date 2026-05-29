@@ -14,7 +14,6 @@ from bricklib.manual.output import (
     BufferLayout,
     BufferStepOutput,
     CountedBrickTypeBufferView,
-    CountLabelMode,
     GridBufferLayout,
     HorizontalBufferLayout,
     LooseBrickBufferView,
@@ -27,6 +26,7 @@ from bricklib.manual.rendering.config import (
     AssemblyPartOutputRenderConfig,
     BufferOutputRenderConfig,
     BufferTileScaleMode,
+    CountLabelMode,
     StepOutputRendererConfig,
     merge_assembly_part_config,
     merge_assembly_part_multiplication_config,
@@ -159,7 +159,7 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
                 canvas=_collage_canvas(config),
                 padding=_collage_padding(config),
                 content_fit=config.collage_content_fit,
-                tile_label_style=config.label_style,
+                tile_label_style=config.count_label.style,
             )
         )
         return _composition_result_to_raster(result)
@@ -277,8 +277,8 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
                         scale_ids,
                         tile_output,
                     ),
-                    label=_count_label(output.view.count_label_mode, item.count),
-                    label_placement=config.label_placement,
+                    label=_count_label(config.count_label.mode, item.count),
+                    label_placement=config.count_label.placement,
                 )
                 for item in output.items
             )

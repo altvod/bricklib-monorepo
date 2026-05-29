@@ -140,7 +140,10 @@ class BricklibApplication:
         scene_resolver = ProjectScenePresetResolver(self.registry)
         for scene_preset in self.registry.scene_presets:
             scene_resolver.resolve_scene_preset(scene_preset.id)
-        manual_style_resolver = ProjectManualStyleResolver(self.registry)
+        manual_style_resolver = ProjectManualStyleResolver(
+            self.registry,
+            self.project_dir,
+        )
         for manual_style in self.registry.manual_styles:
             manual_style_resolver.resolve(manual_style.id)
 
@@ -420,7 +423,7 @@ class BricklibApplication:
 
     def _make_manual_interpreter(self, manual_style_id=None) -> ManualDslInterpreter:
         settings = (
-            ProjectManualStyleResolver(self.registry)
+            ProjectManualStyleResolver(self.registry, self.project_dir)
             .resolve(manual_style_id)
             .plan_settings
             if manual_style_id is not None or self.registry.manual_styles

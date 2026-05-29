@@ -131,7 +131,7 @@ class ProjectManualRuntimeFactory:
             )
 
         if self._manual_style_id is not None or self.registry.manual_styles:
-            return ProjectManualStyleResolver(self.registry).resolve(
+            return ProjectManualStyleResolver(self.registry, self.project_dir).resolve(
                 self._manual_style_id
             )
 

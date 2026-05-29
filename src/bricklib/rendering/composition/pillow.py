@@ -1,8 +1,11 @@
 from __future__ import annotations
 
 import dataclasses
+import functools
 import importlib
 import io
+import os
+from pathlib import Path
 from typing import Any
 
 from bricklib.rendering.composition.composer import ImageComposer
@@ -16,6 +19,10 @@ from bricklib.rendering.composition.model import (
     CenterTextAnchor,
     CollageContentFitMode,
     CollageLayout,
+    DefaultFont,
+    FontFile,
+    FontSlant,
+    FontWeight,
     GridCollageLayout,
     HorizontalCollageLayout,
     ImageAnnotation,
@@ -26,6 +33,7 @@ from bricklib.rendering.composition.model import (
     ImagePlacement,
     ImageTile,
     RasterImage,
+    SystemFont,
     TextAnnotation,
     TextPlacement,
     TextStyle,
@@ -40,6 +48,20 @@ from bricklib.rendering.material import Color
 from bricklib.rendering.output import ImageSize
 
 _PNG_MIME_TYPE = "image/png"
+_FONT_EXTENSIONS = frozenset((".otf", ".ttc", ".ttf"))
+_SYSTEM_FONT_ALIASES = {
+    "systemsans": ("Helvetica Neue", "Arial", "DejaVu Sans", "Liberation Sans"),
+    "sans": ("Helvetica Neue", "Arial", "DejaVu Sans", "Liberation Sans"),
+    "sansserif": ("Helvetica Neue", "Arial", "DejaVu Sans", "Liberation Sans"),
+    "systemserif": ("Times New Roman", "Times", "DejaVu Serif", "Liberation Serif"),
+    "serif": ("Times New Roman", "Times", "DejaVu Serif", "Liberation Serif"),
+    "systemmono": ("Menlo", "Consolas", "DejaVu Sans Mono", "Liberation Mono"),
+    "monospace": ("Menlo", "Consolas", "DejaVu Sans Mono", "Liberation Mono"),
+    "mono": ("Menlo", "Consolas", "DejaVu Sans Mono", "Liberation Mono"),
+}
+_BOLD_MARKERS = frozenset(("bold", "black", "heavy", "semibold", "demibold"))
+_ITALIC_MARKERS = frozenset(("italic", "ital", "it"))
+_OBLIQUE_MARKERS = frozenset(("oblique", "obl"))
 
 
 class ImageCompositionError(RenderingError):
@@ -229,16 +251,51 @@ class PillowImageComposer(ImageComposer):
         )
 
     def _load_font(self, style: TextStyle):
-        if style.font_filename is not None:
-            return self._dependencies.image_font.truetype(
-                style.font_filename,
-                style.font_size_px,
-            )
+        if isinstance(style.font, DefaultFont):
+            return self._load_default_font(style.font_size_px)
 
+        if isinstance(style.font, FontFile):
+            return self._load_truetype_font(style.font.path, style.font_size_px)
+
+        if isinstance(style.font, SystemFont):
+            return self._load_system_font(style.font, style.font_size_px)
+
+        raise ImageCompositionError(f"Unsupported font selector {type(style.font)!r}")
+
+    def _load_default_font(self, font_size_px: int):
         try:
-            return self._dependencies.image_font.load_default(size=style.font_size_px)
+            return self._dependencies.image_font.load_default(size=font_size_px)
         except TypeError:
             return self._dependencies.image_font.load_default()
+
+    def _load_truetype_font(self, filename: str, font_size_px: int):
+        try:
+            return self._dependencies.image_font.truetype(filename, font_size_px)
+        except OSError as exc:
+            raise ImageCompositionError(
+                f"Could not load font file {filename!r}"
+            ) from exc
+
+    def _load_system_font(self, font: SystemFont, font_size_px: int):
+        for family in _system_font_family_names(font):
+            for font_path in _matching_system_font_paths(
+                family,
+                font.weight,
+                font.slant,
+            ):
+                try:
+                    return self._dependencies.image_font.truetype(
+                        str(font_path),
+                        font_size_px,
+                    )
+                except OSError:
+                    continue
+
+        raise ImageCompositionError(
+            "Could not resolve system font "
+            f"{font.family!r} with weight {font.weight.value!r} "
+            f"and slant {font.slant.value!r}"
+        )
 
     def _make_tile_label_annotation(
         self,
@@ -309,6 +366,110 @@ def import_pillow_image_composer_dependencies() -> PillowImageComposerDependenci
         image_draw=pillow_image_draw,
         image_font=pillow_image_font,
     )
+
+
+def _system_font_family_names(font: SystemFont) -> tuple[str, ...]:
+    normalized_family = _normalize_font_name(font.family)
+    family_names = _SYSTEM_FONT_ALIASES.get(normalized_family, (font.family,))
+    return family_names + font.fallbacks
+
+
+def _matching_system_font_paths(
+    family: str,
+    weight: FontWeight,
+    slant: FontSlant,
+) -> tuple[Path, ...]:
+    normalized_family = _normalize_font_name(family)
+    scored_paths = []
+    for font_path in _system_font_files():
+        normalized_stem = _normalize_font_name(font_path.stem)
+        if normalized_family not in normalized_stem:
+            continue
+
+        scored_paths.append(
+            (
+                _system_font_score(
+                    normalized_stem,
+                    normalized_family,
+                    weight,
+                    slant,
+                ),
+                str(font_path),
+                font_path,
+            )
+        )
+
+    scored_paths.sort()
+    return tuple(font_path for _, _, font_path in scored_paths)
+
+
+def _system_font_score(
+    normalized_stem: str,
+    normalized_family: str,
+    weight: FontWeight,
+    slant: FontSlant,
+) -> int:
+    score = 0 if normalized_stem.startswith(normalized_family) else 20
+
+    if weight == FontWeight.BOLD:
+        score += 0 if _contains_any(normalized_stem, _BOLD_MARKERS) else 10
+    else:
+        score += 10 if _contains_any(normalized_stem, _BOLD_MARKERS) else 0
+
+    if slant == FontSlant.ITALIC:
+        score += 0 if _contains_any(normalized_stem, _ITALIC_MARKERS) else 10
+    elif slant == FontSlant.OBLIQUE:
+        score += 0 if _contains_any(normalized_stem, _OBLIQUE_MARKERS) else 10
+    else:
+        score += (
+            10
+            if _contains_any(normalized_stem, _ITALIC_MARKERS | _OBLIQUE_MARKERS)
+            else 0
+        )
+
+    return score
+
+
+def _contains_any(value: str, markers: frozenset[str]) -> bool:
+    return any(marker in value for marker in markers)
+
+
+@functools.cache
+def _system_font_files() -> tuple[Path, ...]:
+    paths: list[Path] = []
+    for root in _system_font_roots():
+        if not root.exists() or not root.is_dir():
+            continue
+
+        try:
+            for path in root.rglob("*"):
+                if path.is_file() and path.suffix.lower() in _FONT_EXTENSIONS:
+                    paths.append(path)
+        except OSError:
+            continue
+
+    return tuple(paths)
+
+
+def _system_font_roots() -> tuple[Path, ...]:
+    home = Path.home()
+    roots = [
+        Path("/System/Library/Fonts"),
+        Path("/Library/Fonts"),
+        home / "Library" / "Fonts",
+        Path("/usr/share/fonts"),
+        Path("/usr/local/share/fonts"),
+        home / ".fonts",
+        home / ".local" / "share" / "fonts",
+    ]
+    if os.name == "nt":
+        roots.append(Path(os.environ.get("WINDIR", "C:/Windows")) / "Fonts")
+
+    return tuple(roots)
+
+
+def _normalize_font_name(value: str) -> str:
+    return "".join(character.lower() for character in value if character.isalnum())
 
 
 def _encode_png(image) -> bytes:

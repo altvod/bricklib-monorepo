@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import abc
 import dataclasses
-import enum
 from collections.abc import Mapping
 from types import MappingProxyType
 
@@ -153,16 +152,6 @@ class BufferView(abc.ABC):
         """
 
 
-class CountLabelMode(enum.Enum):
-    """
-    Controls when counted buffer views show quantity labels.
-    """
-
-    NONE = "none"
-    ALL = "all"
-    ONLY_MULTIPLE = "only_multiple"
-
-
 @dataclasses.dataclass(frozen=True)
 class LooseBrickBufferView(BufferView):
     """
@@ -179,7 +168,6 @@ class CountedBrickTypeBufferView(BufferView):
     """
 
     layout: BufferLayout
-    count_label_mode: CountLabelMode = CountLabelMode.ALL
 
 
 @dataclasses.dataclass(frozen=True)

@@ -13,7 +13,6 @@ from bricklib.manual.output import (
     AssemblyPartStepOutput,
     BufferStepOutput,
     CountedBrickTypeBufferView,
-    CountLabelMode,
     GridBufferLayout,
     HorizontalBufferLayout,
     LooseBrickBufferView,
@@ -27,6 +26,8 @@ from bricklib.manual.rendering.config import (
     BufferOutputRenderConfig,
     BufferOutputRenderOverrides,
     BufferTileScaleMode,
+    CountLabelConfig,
+    CountLabelMode,
     StepOutputRendererConfig,
 )
 from bricklib.manual.rendering.renderer import DefaultStepOutputRenderer
@@ -38,6 +39,7 @@ from bricklib.models.reference import ModelReference
 from bricklib.rendering.camera import DirectionalCamera
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
+    BottomLeftTextAnchor,
     CanvasSpec,
     CollageContentFitMode,
     GridCollageLayout,
@@ -46,6 +48,8 @@ from bricklib.rendering.composition.model import (
     ImageCompositionRequest,
     ImageCompositionResult,
     RasterImage,
+    TextPlacement,
+    TextStyle,
 )
 from bricklib.rendering.framing import (
     FitCameraFraming,
@@ -321,7 +325,19 @@ class StepOutputRendererTest(unittest.TestCase):
                     renderer=renderer,
                     image_composer=image_composer,
                     asset_resolver=self.asset_resolver,
-                    config=self.config,
+                    config=StepOutputRendererConfig(
+                        assembly_part=self.config.assembly_part,
+                        buffer=BufferOutputRenderConfig(
+                            scene_preset=self.config.buffer.scene_preset,
+                            tile_output=self.config.buffer.tile_output,
+                            tile_background=self.config.buffer.tile_background,
+                            tile_scale_mode=self.config.buffer.tile_scale_mode,
+                            count_label=CountLabelConfig(mode=mode),
+                        ),
+                        assembly_part_multiplication=(
+                            self.config.assembly_part_multiplication
+                        ),
+                    ),
                 )
 
                 step_renderer.render(
@@ -331,10 +347,7 @@ class StepOutputRendererTest(unittest.TestCase):
                                 BufferedBrickItem(self.block_id, 3),
                                 BufferedBrickItem(self.connector_id, 1),
                             ),
-                            view=CountedBrickTypeBufferView(
-                                HorizontalBufferLayout(),
-                                count_label_mode=mode,
-                            ),
+                            view=CountedBrickTypeBufferView(HorizontalBufferLayout()),
                         )
                     )
                 )
@@ -344,6 +357,47 @@ class StepOutputRendererTest(unittest.TestCase):
                     [tile.label for tile in collage_request.tiles],
                     expected_labels,
                 )
+
+    def test_counted_buffer_uses_configured_label_style_and_placement(self) -> None:
+        label_style = TextStyle(Color(0.2, 0.3, 0.4), font_size_px=31)
+        label_placement = TextPlacement(
+            anchor=BottomLeftTextAnchor(),
+            offset_x_px=7,
+            offset_y_px=-8,
+        )
+        step_renderer = DefaultStepOutputRenderer(
+            renderer=self.renderer,
+            image_composer=self.image_composer,
+            asset_resolver=self.asset_resolver,
+            config=StepOutputRendererConfig(
+                assembly_part=self.config.assembly_part,
+                buffer=BufferOutputRenderConfig(
+                    scene_preset=self.default_scene_preset,
+                    tile_output=PixelRenderOutput(ImageSize(48, 48)),
+                    tile_background=Color(1.0, 1.0, 1.0),
+                    tile_scale_mode=BufferTileScaleMode.FIT_EACH,
+                    count_label=CountLabelConfig(
+                        mode=CountLabelMode.ALL,
+                        style=label_style,
+                        placement=label_placement,
+                    ),
+                ),
+                assembly_part_multiplication=(self.config.assembly_part_multiplication),
+            ),
+        )
+
+        step_renderer.render(
+            StepOutputRenderRequest(
+                BufferStepOutput(
+                    items=(BufferedBrickItem(self.block_id, 2),),
+                    view=CountedBrickTypeBufferView(HorizontalBufferLayout()),
+                )
+            )
+        )
+
+        collage_request = self.image_composer.collage_requests[0]
+        self.assertEqual(collage_request.tile_label_style, label_style)
+        self.assertEqual(collage_request.tiles[0].label_placement, label_placement)
 
     def test_renders_buffer_collage_on_fixed_output_canvas(self) -> None:
         collage_output = PixelRenderOutput(

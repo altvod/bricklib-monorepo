@@ -188,6 +188,79 @@ class ImageAnnotation(abc.ABC):
         """
 
 
+class FontWeight(enum.Enum):
+    """
+    Text font weight requested from a selected font source.
+    """
+
+    NORMAL = "normal"
+    BOLD = "bold"
+
+
+class FontSlant(enum.Enum):
+    """
+    Text font slant requested from a selected font source.
+    """
+
+    ROMAN = "roman"
+    ITALIC = "italic"
+    OBLIQUE = "oblique"
+
+
+class FontSelector(abc.ABC):
+    """
+    Base class for selecting fonts used by image composition text.
+    """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize a font selector.
+        """
+
+
+@dataclasses.dataclass(frozen=True)
+class DefaultFont(FontSelector):
+    """
+    Select the image composer's built-in default font.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class FontFile(FontSelector):
+    """
+    Select a font from an explicit font file path.
+    """
+
+    path: str
+
+    def __post_init__(self) -> None:
+        if not self.path:
+            raise ValueError("Font file path cannot be empty")
+
+
+@dataclasses.dataclass(frozen=True)
+class SystemFont(FontSelector):
+    """
+    Select an installed system font by family name and requested style.
+    """
+
+    family: str
+    fallbacks: tuple[str, ...] = ()
+    weight: FontWeight = FontWeight.NORMAL
+    slant: FontSlant = FontSlant.ROMAN
+
+    def __post_init__(self) -> None:
+        if not self.family:
+            raise ValueError("System font family cannot be empty")
+
+        fallbacks = tuple(self.fallbacks)
+        if any(not fallback for fallback in fallbacks):
+            raise ValueError("System font fallback family cannot be empty")
+
+        object.__setattr__(self, "fallbacks", fallbacks)
+
+
 @dataclasses.dataclass(frozen=True)
 class TextStyle:
     """
@@ -196,7 +269,7 @@ class TextStyle:
 
     color: Color
     font_size_px: int = 24
-    font_filename: str | None = None
+    font: FontSelector = dataclasses.field(default_factory=DefaultFont)
 
     def __post_init__(self) -> None:
         if self.font_size_px <= 0:

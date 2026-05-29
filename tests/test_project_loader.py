@@ -50,7 +50,7 @@ class ProjectLoaderTest(unittest.TestCase):
         self.assertEqual(registry.scene_presets[0].id, ScenePresetId("default"))
         self.assertEqual(registry.manual_styles[0].id, ManualStyleId("manual"))
         self.assertEqual(
-            registry.manual_styles[0].buffer.view.count_label_mode,
+            registry.manual_styles[0].buffer.count_label.mode,
             ManualCountLabelMode.ONLY_MULTIPLE,
         )
         self.assertEqual(
@@ -199,7 +199,20 @@ class ProjectLoaderTest(unittest.TestCase):
                 kind: counted
                 layout:
                   type: horizontal
-                count_label_mode: only_multiple
+              count_label:
+                mode: only_multiple
+                style:
+                  color: "#202020FF"
+                  font_size_px: 26
+                  font:
+                    type: system
+                    family: system-sans
+                    weight: bold
+                    slant: roman
+                placement:
+                  anchor: bottom-right
+                  offset_x_px: -14
+                  offset_y_px: -10
             """,
         )
         self._write(

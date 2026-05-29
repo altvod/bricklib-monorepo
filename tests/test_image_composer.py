@@ -7,6 +7,8 @@ from bricklib.rendering.composition.model import (
     CanvasSpec,
     CollageContentFitMode,
     CollageLayout,
+    FontFile,
+    FontSelector,
     GridCollageLayout,
     HorizontalCollageLayout,
     ImageAnchor,
@@ -38,7 +40,13 @@ class ImageComposerTest(unittest.TestCase):
         self.composer = PillowImageComposer(self.dependencies)
 
     def test_base_classes_are_abstract(self) -> None:
-        for base_type in (ImageComposer, ImageAnchor, TextAnchor, CollageLayout):
+        for base_type in (
+            ImageComposer,
+            ImageAnchor,
+            TextAnchor,
+            FontSelector,
+            CollageLayout,
+        ):
             with self.subTest(base_type=base_type.__name__):
                 with self.assertRaises(TypeError):
                     base_type()
@@ -101,6 +109,27 @@ class ImageComposerTest(unittest.TestCase):
         self.assertGreater(len(dark_pixels), 0)
         self.assertGreaterEqual(min(x for x, _ in dark_pixels), 8)
         self.assertGreaterEqual(min(y for _, y in dark_pixels), 9)
+
+    def test_rejects_missing_font_file(self) -> None:
+        with self.assertRaises(ImageCompositionError):
+            self.composer.compose(
+                ImageCompositionRequest(
+                    canvas=CanvasSpec(
+                        size=ImageSize(80, 50),
+                        background=Color(1.0, 1.0, 1.0),
+                    ),
+                    annotations=(
+                        TextAnnotation(
+                            text="x",
+                            placement=TextPlacement(anchor=TopLeftTextAnchor()),
+                            style=TextStyle(
+                                color=Color(0.0, 0.0, 0.0),
+                                font=FontFile("missing-font-file.ttf"),
+                            ),
+                        ),
+                    ),
+                )
+            )
 
     def test_composes_horizontal_collage_with_padding_and_centering(self) -> None:
         red = self._solid_raster(10, 10, (255, 0, 0, 255))

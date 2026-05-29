@@ -14,7 +14,6 @@ from bricklib.ids.registry import MaterialId, MaterializedBrickId
 from bricklib.manual.handles import BrickHandle
 from bricklib.manual.output import (
     CountedBrickTypeBufferView,
-    CountLabelMode,
     ManualPlanProcessorStepResult,
     NoStepOutput,
 )
@@ -30,6 +29,7 @@ from bricklib.manual.plan.settings import ManualPlanSettings
 from bricklib.manual.rendering.config import (
     AssemblyPartOutputRenderOverrides,
     BufferTileScaleMode,
+    CountLabelMode,
 )
 from bricklib.manual.rendering.renderer import StepOutputRenderer
 from bricklib.manual.rendering.request import (
@@ -240,7 +240,7 @@ class ProjectManualRuntimeTest(unittest.TestCase):
         buffer_view = runtime.dsl_runner.interpreter.settings.default_buffer_view
         self.assertIsInstance(buffer_view, CountedBrickTypeBufferView)
         self.assertEqual(
-            buffer_view.count_label_mode,
+            config.buffer.count_label.mode,
             CountLabelMode.ONLY_MULTIPLE,
         )
 

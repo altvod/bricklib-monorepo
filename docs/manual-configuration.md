@@ -52,7 +52,23 @@ buffer:
     layout:
       type: horizontal
       spacing_px: 24
-    count_label_mode: only_multiple
+  count_label:
+    mode: only_multiple
+    style:
+      color: "#262626FF"
+      font_size_px: 28
+      font:
+        type: system
+        family: system-sans
+        fallbacks:
+          - Arial
+          - DejaVu Sans
+        weight: bold
+        slant: roman
+    placement:
+      anchor: bottom-right
+      offset_x_px: -16
+      offset_y_px: -14
   scene_preset_id: default-trimetric
   tile_background: "#F5FAFFFF"
   tile_scale_mode: same-scale-step
@@ -114,6 +130,7 @@ use `#RRGGBBAA` so alpha is explicit.
 - `tile_background`: background used while rendering each brick tile.
 - `tile_framing`: optional framing for individual tiles.
 - `tile_scale_mode`: `same-scale-step` or `fit-each`.
+- `count_label`: count-label mode, text style, and placement for counted views.
 - `collage_output`: final buffer image size.
 - `collage_content_fit`: `none`, `shrink-to-fit`, or `fit-to-canvas`.
 - `collage_background`: background used for the composed buffer image.
@@ -135,6 +152,48 @@ Count labels are used only by counted buffer views:
 - `none`: never show count labels.
 - `all`: always show labels, including `x 1`.
 - `only_multiple`: show labels only when the count is greater than one.
+
+The count-label `placement.anchor` values are `top-left`, `top-right`,
+`bottom-left`, `bottom-right`, and `center`. Offsets are pixels relative to that
+anchor on the rendered tile. Negative offsets move inward from right or bottom
+anchors.
+
+Text styles support:
+
+- `color`: `#RRGGBB` or `#RRGGBBAA`.
+- `font_size_px`: font size in pixels.
+- `font`: a font selector.
+
+Font selectors support:
+
+```yaml
+font:
+  type: default
+```
+
+```yaml
+font:
+  type: file
+  path: fonts/Inter-Bold.ttf
+```
+
+```yaml
+font:
+  type: system
+  family: system-sans
+  fallbacks:
+    - Arial
+    - DejaVu Sans
+  weight: bold
+  slant: roman
+```
+
+Font file paths in project manual styles are resolved relative to the project
+directory. System fonts are resolved from fonts installed on the rendering
+machine, so font files are more portable when exact output matters. Supported
+font weights are `normal` and `bold`; supported slants are `roman`, `italic`,
+and `oblique`. Generic system families `system-sans`, `system-serif`, and
+`system-mono` are supported as convenience aliases.
 
 ## Emphasis
 

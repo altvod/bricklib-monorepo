@@ -8,6 +8,7 @@ from bricklib.registry.manual import (
     GridManualBufferLayout,
     HorizontalManualBufferLayout,
     ManualAssemblyStyle,
+    ManualBufferCountLabel,
     ManualBufferLayoutDefinition,
     ManualBufferStyle,
     ManualBufferTileScaleMode,
@@ -21,6 +22,10 @@ from bricklib.registry.manual import (
 )
 from bricklib.rendering.output import PixelPadding
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
+from bricklib.serialization.schemas.composition import (
+    TextPlacementSchema,
+    TextStyleSchema,
+)
 from bricklib.serialization.schemas.ids import ManualStyleIdSchema, ScenePresetIdSchema
 from bricklib.serialization.schemas.rendering import (
     CameraFramingSchema,
@@ -126,11 +131,30 @@ class ManualBufferViewDefinitionSchema(DataclassSchema):
 
     kind = fields.Enum(ManualBufferViewKind, by_value=True, required=True)
     layout = ManualBufferLayoutSchema(required=True)
-    count_label_mode = fields.Enum(
+
+
+class ManualBufferCountLabelSchema(DataclassSchema):
+    """
+    Marshmallow schema for counted manual buffer label settings.
+    """
+
+    dataclass_type = ManualBufferCountLabel
+
+    mode = fields.Enum(
         ManualCountLabelMode,
         by_value=True,
         required=False,
         load_default=ManualCountLabelMode.ALL,
+    )
+    style = fields.Nested(
+        TextStyleSchema,
+        required=False,
+        load_default=lambda: ManualBufferCountLabel().style,
+    )
+    placement = fields.Nested(
+        TextPlacementSchema,
+        required=False,
+        load_default=lambda: ManualBufferCountLabel().placement,
     )
 
 
@@ -155,6 +179,11 @@ class ManualBufferStyleSchema(DataclassSchema):
     dataclass_type = ManualBufferStyle
 
     view = fields.Nested(ManualBufferViewDefinitionSchema, required=True)
+    count_label = fields.Nested(
+        ManualBufferCountLabelSchema,
+        required=False,
+        load_default=ManualBufferCountLabel,
+    )
     scene_preset_id = ScenePresetIdSchema(
         required=False,
         allow_none=True,

@@ -103,8 +103,7 @@ def _merge_buffer_overrides(
             base.collage_background,
         ),
         collage_padding=_select(override.collage_padding, base.collage_padding),
-        label_style=_select(override.label_style, base.label_style),
-        label_placement=_select(override.label_placement, base.label_placement),
+        count_label=_select(override.count_label, base.count_label),
     )
 
 

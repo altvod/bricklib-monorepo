@@ -6,6 +6,11 @@ import enum
 
 from bricklib.ids.registry import ManualStyleId, ScenePresetId
 from bricklib.registry.registry_item import RegistryItem
+from bricklib.rendering.composition.model import (
+    BottomRightTextAnchor,
+    TextPlacement,
+    TextStyle,
+)
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.material import Color
 from bricklib.rendering.output import PixelPadding, RenderOutput
@@ -109,7 +114,25 @@ class ManualBufferViewDefinition:
 
     kind: ManualBufferViewKind
     layout: ManualBufferLayoutDefinition
-    count_label_mode: ManualCountLabelMode = ManualCountLabelMode.ALL
+
+
+@dataclasses.dataclass(frozen=True)
+class ManualBufferCountLabel:
+    """
+    User-defined count-label rendering settings for counted buffer views.
+    """
+
+    mode: ManualCountLabelMode = ManualCountLabelMode.ALL
+    style: TextStyle = dataclasses.field(
+        default_factory=lambda: TextStyle(Color(0.0, 0.0, 0.0), font_size_px=24)
+    )
+    placement: TextPlacement = dataclasses.field(
+        default_factory=lambda: TextPlacement(
+            anchor=BottomRightTextAnchor(),
+            offset_x_px=-12,
+            offset_y_px=-10,
+        )
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -131,6 +154,9 @@ class ManualBufferStyle:
     """
 
     view: ManualBufferViewDefinition
+    count_label: ManualBufferCountLabel = dataclasses.field(
+        default_factory=ManualBufferCountLabel
+    )
     scene_preset_id: ScenePresetId | None = None
     tile_output: RenderOutput | None = None
     tile_background: Color | None = None

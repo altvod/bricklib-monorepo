@@ -1,12 +1,12 @@
 from __future__ import annotations
 
 import dataclasses
+from pathlib import Path
 
 from bricklib.converters.registry_to_rendering import convert_materialization
 from bricklib.ids.registry import BrickGeometryId, ManualStyleId, MaterializedBrickId
 from bricklib.manual.output import (
     CountedBrickTypeBufferView,
-    CountLabelMode,
     GridBufferLayout,
     HorizontalBufferLayout,
     LooseBrickBufferView,
@@ -19,6 +19,8 @@ from bricklib.manual.rendering.config import (
     AssemblyPartOutputRenderConfig,
     BufferOutputRenderConfig,
     BufferTileScaleMode,
+    CountLabelConfig,
+    CountLabelMode,
     StepOutputRendererConfig,
 )
 from bricklib.models.reference import ModelReference
@@ -28,6 +30,7 @@ from bricklib.registry.brick_geometry import BrickGeometry
 from bricklib.registry.manual import (
     GridManualBufferLayout,
     HorizontalManualBufferLayout,
+    ManualBufferCountLabel,
     ManualBufferTileScaleMode,
     ManualBufferViewDefinition,
     ManualBufferViewKind,
@@ -37,7 +40,12 @@ from bricklib.registry.manual import (
     VerticalManualBufferLayout,
 )
 from bricklib.registry.materialized_brick import MaterializedBrick
-from bricklib.rendering.composition.model import CollageContentFitMode
+from bricklib.rendering.composition.model import (
+    CollageContentFitMode,
+    FontFile,
+    FontSelector,
+    TextStyle,
+)
 from bricklib.rendering.errors import RenderingError
 
 
@@ -113,8 +121,13 @@ class ProjectManualStyleResolver:
     Resolves project manual styles into manual runtime configuration.
     """
 
-    def __init__(self, registry: ProjectRegistry) -> None:
+    def __init__(
+        self,
+        registry: ProjectRegistry,
+        project_dir: str | Path | None = None,
+    ) -> None:
         self._registry = registry
+        self._project_dir = Path(project_dir) if project_dir is not None else None
         self._manual_styles = {item.id: item for item in registry.manual_styles}
         self._scene_resolver = ProjectScenePresetResolver(registry)
 
@@ -163,6 +176,10 @@ class ProjectManualStyleResolver:
                         style.buffer.collage_background or style.assembly.background
                     ),
                     collage_padding=style.buffer.collage_padding,
+                    count_label=_convert_count_label(
+                        style.buffer.count_label,
+                        self._project_dir,
+                    ),
                 ),
                 assembly_part_multiplication=(
                     AssemblyPartMultiplicationOutputRenderConfig(
@@ -203,10 +220,7 @@ def _convert_buffer_view(view: ManualBufferViewDefinition):
         return LooseBrickBufferView(layout)
 
     if view.kind == ManualBufferViewKind.COUNTED:
-        return CountedBrickTypeBufferView(
-            layout=layout,
-            count_label_mode=_convert_count_label_mode(view.count_label_mode),
-        )
+        return CountedBrickTypeBufferView(layout=layout)
 
     raise ManualStyleResolutionError(f"Unsupported buffer view kind {view.kind!r}")
 
@@ -239,6 +253,36 @@ def _convert_count_label_mode(mode: ManualCountLabelMode) -> CountLabelMode:
         return CountLabelMode.ONLY_MULTIPLE
 
     raise ManualStyleResolutionError(f"Unsupported count label mode {mode!r}")
+
+
+def _convert_count_label(
+    count_label: ManualBufferCountLabel,
+    project_dir: Path | None,
+) -> CountLabelConfig:
+    return CountLabelConfig(
+        mode=_convert_count_label_mode(count_label.mode),
+        style=_convert_text_style(count_label.style, project_dir),
+        placement=count_label.placement,
+    )
+
+
+def _convert_text_style(style: TextStyle, project_dir: Path | None) -> TextStyle:
+    return TextStyle(
+        color=style.color,
+        font_size_px=style.font_size_px,
+        font=_resolve_font(style.font, project_dir),
+    )
+
+
+def _resolve_font(font: FontSelector, project_dir: Path | None) -> FontSelector:
+    if not isinstance(font, FontFile):
+        return font
+
+    font_path = Path(font.path).expanduser()
+    if font_path.is_absolute() or project_dir is None:
+        return FontFile(str(font_path))
+
+    return FontFile(str((project_dir / font_path).resolve()))
 
 
 def _convert_tile_scale_mode(mode: ManualBufferTileScaleMode) -> BufferTileScaleMode:

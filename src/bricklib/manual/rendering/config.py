@@ -60,6 +60,29 @@ class BufferTileScaleMode(enum.Enum):
     SAME_SCALE_STEP = "same-scale-step"
 
 
+class CountLabelMode(enum.Enum):
+    """
+    Controls when counted buffer outputs show quantity labels.
+    """
+
+    NONE = "none"
+    ALL = "all"
+    ONLY_MULTIPLE = "only_multiple"
+
+
+@dataclasses.dataclass(frozen=True)
+class CountLabelConfig:
+    """
+    Text styling and placement for counted buffer quantity labels.
+    """
+
+    mode: CountLabelMode = CountLabelMode.ALL
+    style: TextStyle = dataclasses.field(default_factory=_default_label_style)
+    placement: TextPlacement = dataclasses.field(
+        default_factory=_default_label_placement
+    )
+
+
 @dataclasses.dataclass(frozen=True)
 class BufferOutputRenderConfig:
     """
@@ -77,10 +100,7 @@ class BufferOutputRenderConfig:
         default_factory=lambda: Color(1.0, 1.0, 1.0)
     )
     collage_padding: PixelPadding = dataclasses.field(default_factory=PixelPadding.zero)
-    label_style: TextStyle = dataclasses.field(default_factory=_default_label_style)
-    label_placement: TextPlacement = dataclasses.field(
-        default_factory=_default_label_placement
-    )
+    count_label: CountLabelConfig = dataclasses.field(default_factory=CountLabelConfig)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -98,8 +118,7 @@ class BufferOutputRenderOverrides:
     collage_content_fit: CollageContentFitMode | None = None
     collage_background: Color | None = None
     collage_padding: PixelPadding | None = None
-    label_style: TextStyle | None = None
-    label_placement: TextPlacement | None = None
+    count_label: CountLabelConfig | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -195,8 +214,7 @@ def merge_buffer_config(
         ),
         collage_background=overrides.collage_background or config.collage_background,
         collage_padding=overrides.collage_padding or config.collage_padding,
-        label_style=overrides.label_style or config.label_style,
-        label_placement=overrides.label_placement or config.label_placement,
+        count_label=overrides.count_label or config.count_label,
     )
 
 

@@ -43,6 +43,7 @@ from bricklib.registry.rendering import CameraDefinition, LightDefinition
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
     CollageLayout,
+    FontSelector,
     ImageAnchor,
     ImageAnnotation,
     TextAnchor,
@@ -80,6 +81,7 @@ class PolymorphicBasesTest(unittest.TestCase):
             ImageComposer,
             ImageAnchor,
             TextAnchor,
+            FontSelector,
             ImageAnnotation,
             CollageLayout,
             StepRenderAssetResolver,
