@@ -4,8 +4,8 @@ assembly:
   output:
     type: pixel
     size:
-      width_px: 1200
-      height_px: 900
+      width_px: 400
+      height_px: 300
   background: "#FFFFFFFF"
   framing:
     type: fit
@@ -20,15 +20,15 @@ buffer:
       spacing_px: 24
     count_label_mode: only_multiple
   scene_preset_id: default-trimetric
-  tile_background: "#F5FAFFFF"
+  tile_background: "#FFE3AEFF"
   tile_scale_mode: same-scale-step
   collage_output:
     type: pixel
     size:
-      width_px: 1200
-      height_px: 900
+      width_px: 400
+      height_px: 300
   collage_content_fit: shrink-to-fit
-  collage_background: "#F5FAFFFF"
+  collage_background: "#FFE3AEFF"
   collage_padding:
     top_px: 0
     right_px: 0
@@ -42,12 +42,12 @@ emphasis:
     emphasis:
       type: faded
       target_color: "#DBDBDBFF"
-      coefficient: 0.4
+      coefficient: 0.7
   enactment-base:
     emphasis:
       type: faded
       target_color: "#DBDBDBFF"
-      coefficient: 0.25
+      coefficient: 0.5
   enactment-moving:
     emphasis:
       type: normal
