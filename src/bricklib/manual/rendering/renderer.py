@@ -14,6 +14,7 @@ from bricklib.manual.output import (
     BufferLayout,
     BufferStepOutput,
     CountedBrickTypeBufferView,
+    CountLabelMode,
     GridBufferLayout,
     HorizontalBufferLayout,
     LooseBrickBufferView,
@@ -276,7 +277,7 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
                         scale_ids,
                         tile_output,
                     ),
-                    label=f"x {item.count}" if output.view.show_count_labels else None,
+                    label=_count_label(output.view.count_label_mode, item.count),
                     label_placement=config.label_placement,
                 )
                 for item in output.items
@@ -541,6 +542,19 @@ def _same_scale_framing(
 
 def _buffer_scale_object_id(materialized_brick_id: MaterializedBrickId) -> str:
     return f"buffer-scale-{materialized_brick_id.value}"
+
+
+def _count_label(mode: CountLabelMode, count: int) -> str | None:
+    if mode == CountLabelMode.NONE:
+        return None
+
+    if mode == CountLabelMode.ALL:
+        return f"x {count}"
+
+    if mode == CountLabelMode.ONLY_MULTIPLE:
+        return f"x {count}" if count > 1 else None
+
+    raise StepOutputRenderError(f"Unsupported count label mode {mode!r}")
 
 
 def _render_result_to_raster(result: RenderResult) -> RasterImage:

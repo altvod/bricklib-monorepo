@@ -13,6 +13,7 @@ from bricklib.manual.output import (
     AssemblyPartStepOutput,
     BufferStepOutput,
     CountedBrickTypeBufferView,
+    CountLabelMode,
     GridBufferLayout,
     HorizontalBufferLayout,
     LooseBrickBufferView,
@@ -306,6 +307,43 @@ class StepOutputRendererTest(unittest.TestCase):
             [tile.image.image for tile in collage_request.tiles],
             [b"render-1", b"render-2"],
         )
+
+    def test_counted_buffer_label_modes_control_labels(self) -> None:
+        for mode, expected_labels in (
+            (CountLabelMode.NONE, [None, None]),
+            (CountLabelMode.ALL, ["x 3", "x 1"]),
+            (CountLabelMode.ONLY_MULTIPLE, ["x 3", None]),
+        ):
+            with self.subTest(mode=mode):
+                renderer = FakeRenderer()
+                image_composer = FakeImageComposer()
+                step_renderer = DefaultStepOutputRenderer(
+                    renderer=renderer,
+                    image_composer=image_composer,
+                    asset_resolver=self.asset_resolver,
+                    config=self.config,
+                )
+
+                step_renderer.render(
+                    StepOutputRenderRequest(
+                        BufferStepOutput(
+                            items=(
+                                BufferedBrickItem(self.block_id, 3),
+                                BufferedBrickItem(self.connector_id, 1),
+                            ),
+                            view=CountedBrickTypeBufferView(
+                                HorizontalBufferLayout(),
+                                count_label_mode=mode,
+                            ),
+                        )
+                    )
+                )
+
+                collage_request = image_composer.collage_requests[0]
+                self.assertEqual(
+                    [tile.label for tile in collage_request.tiles],
+                    expected_labels,
+                )
 
     def test_renders_buffer_collage_on_fixed_output_canvas(self) -> None:
         collage_output = PixelRenderOutput(

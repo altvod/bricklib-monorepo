@@ -234,6 +234,9 @@ Buffer pieces are shown at the same scale within each buffer image by default,
 so a small connector remains visibly smaller than a larger block instead of each
 piece filling its own tile independently.
 
+Counted buffer views can show quantity labels for every tile, only for counts
+greater than one, or not at all.
+
 Compiled manual images keep their raster metadata alongside the image files.
 That metadata includes pixel size and, when available, physical size and
 resolution. This allows later document-generation code to place already-rendered
