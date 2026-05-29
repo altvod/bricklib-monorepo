@@ -109,6 +109,8 @@ flowchart LR
 ```
 
 The user-facing BAMS syntax is documented in [BAMS manual scripts](../bams.md).
+User-facing manual style files are documented in
+[Manual style configuration](../manual-configuration.md).
 
 ### BAMS Parser
 
@@ -122,6 +124,10 @@ through the manual layer.
 The interpreter turns parsed BAMS into a `ManualPlan`. It resolves BAMS
 variables, step references, port references, helper calls, and action calls into
 processor-facing DTOs.
+
+Project manual styles are resolved before interpretation. They supply default
+buffer output views and plan-level style settings without making the BAMS source
+depend on a specific visual preset.
 
 The interpreter is responsible for script-level conveniences such as:
 

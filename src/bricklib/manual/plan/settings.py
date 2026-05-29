@@ -2,12 +2,22 @@ from __future__ import annotations
 
 import dataclasses
 
+from bricklib.manual.output import (
+    BufferView,
+    CountedBrickTypeBufferView,
+    HorizontalBufferLayout,
+)
 from bricklib.manual.rendering.config import (
     AssemblyPartMultiplicationOutputRenderOverrides,
     AssemblyPartOutputRenderOverrides,
     BufferOutputRenderOverrides,
 )
 from bricklib.manual.rendering.request import StepOutputRenderOverrides
+from bricklib.rendering.scene import RenderStyle
+
+
+def _default_buffer_view() -> BufferView:
+    return CountedBrickTypeBufferView(HorizontalBufferLayout())
 
 
 @dataclasses.dataclass(frozen=True)
@@ -17,6 +27,13 @@ class ManualPlanSettings:
     """
 
     render_overrides: StepOutputRenderOverrides | None = None
+    default_buffer_view: BufferView = dataclasses.field(
+        default_factory=_default_buffer_view
+    )
+    new_brick_style: RenderStyle | None = None
+    old_brick_style: RenderStyle | None = None
+    enactment_base_style: RenderStyle | None = None
+    enactment_moving_style: RenderStyle | None = None
 
 
 def merge_step_render_overrides(

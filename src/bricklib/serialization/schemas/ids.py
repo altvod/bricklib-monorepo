@@ -7,6 +7,7 @@ from bricklib.ids.registry import (
     ConnectionPortId,
     ConnectionPrimitiveId,
     LightingPresetId,
+    ManualStyleId,
     MaterialId,
     MaterializedBrickId,
     ScenePresetId,
@@ -28,6 +29,9 @@ class RegistryItemIdSchema(fields.Field):
         obj,
         **kwargs,
     ) -> str:
+        if value is None:
+            return None
+
         if not isinstance(value, self.dataclass_type):
             raise ValidationError(
                 f"Expected {self.dataclass_type.__name__}, got {type(value).__name__}"
@@ -42,6 +46,9 @@ class RegistryItemIdSchema(fields.Field):
         data,
         **kwargs,
     ) -> RegistryItemId:
+        if value is None:
+            return None
+
         if isinstance(value, dict) and set(value) == {"value"}:
             value = value["value"]
 
@@ -113,6 +120,14 @@ class ScenePresetIdSchema(RegistryItemIdSchema):
     """
 
     dataclass_type = ScenePresetId
+
+
+class ManualStyleIdSchema(RegistryItemIdSchema):
+    """
+    Marshmallow field for manual style IDs.
+    """
+
+    dataclass_type = ManualStyleId
 
 
 class VariableDefinitionIdSchema(RegistryItemIdSchema):

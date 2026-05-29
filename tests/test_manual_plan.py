@@ -12,7 +12,12 @@ from bricklib.geometry.primitives.vector import DistanceVector
 from bricklib.ids.assembly import BrickInstanceId
 from bricklib.ids.registry import MaterialId, MaterializedBrickId
 from bricklib.manual.handles import BrickHandle
-from bricklib.manual.output import ManualPlanProcessorStepResult, NoStepOutput
+from bricklib.manual.output import (
+    CountedBrickTypeBufferView,
+    CountLabelMode,
+    ManualPlanProcessorStepResult,
+    NoStepOutput,
+)
 from bricklib.manual.plan.actions import (
     AllocateBrickAction,
     ManualStepAction,
@@ -231,6 +236,12 @@ class ProjectManualRuntimeTest(unittest.TestCase):
         self.assertEqual(
             config.buffer.collage_content_fit,
             CollageContentFitMode.SHRINK_TO_FIT,
+        )
+        buffer_view = runtime.dsl_runner.interpreter.settings.default_buffer_view
+        self.assertIsInstance(buffer_view, CountedBrickTypeBufferView)
+        self.assertEqual(
+            buffer_view.count_label_mode,
+            CountLabelMode.ONLY_MULTIPLE,
         )
 
     def test_project_backed_manual_runtime_compiles_dsl_with_project_variables(

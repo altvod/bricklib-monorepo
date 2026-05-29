@@ -3,6 +3,13 @@ from __future__ import annotations
 import dataclasses
 from collections.abc import Iterator
 
+from bricklib.manual.plan.actions import (
+    ConnectBricksAction,
+    ContinueEnactmentAction,
+    EnactConnectionAction,
+    MultiplyAssemblyPartAction,
+    StartAssemblyPartAction,
+)
 from bricklib.manual.plan.errors import ManualPlanExecutionError
 from bricklib.manual.plan.model import ManualPlan, ManualPlanStep
 from bricklib.manual.plan.results import ManualPlanResult, ManualPlanStepResult
@@ -10,7 +17,13 @@ from bricklib.manual.plan.settings import merge_step_render_overrides
 from bricklib.manual.processor import ManualPlanProcessor
 from bricklib.manual.rendering.renderer import StepOutputRenderer
 from bricklib.manual.rendering.request import StepOutputRenderRequest
-from bricklib.manual.requests import FinalizeStepRequest, InitializeStepRequest
+from bricklib.manual.requests import (
+    EmphasizeBricksRequest,
+    EmphasizeEnactmentRequest,
+    FinalizeStepRequest,
+    InitializeStepRequest,
+)
+from bricklib.rendering.scene import RenderStyle
 
 
 @dataclasses.dataclass(frozen=True)
@@ -57,9 +70,26 @@ class ManualPlanRunner:
     ) -> ManualPlanStepResult:
         try:
             self._processor.initialize_step(InitializeStepRequest(step.name))
+            should_emphasize_bricks = False
+            has_enactment_action = False
             for index, action in enumerate(step.actions):
                 try:
+                    if isinstance(action, ContinueEnactmentAction):
+                        has_enactment_action = True
+                        self._apply_default_enactment_styles(plan, action)
                     action.apply(context)
+                    if isinstance(action, EnactConnectionAction):
+                        has_enactment_action = True
+                        self._apply_default_enactment_styles(plan, action)
+                    elif isinstance(
+                        action,
+                        (
+                            StartAssemblyPartAction,
+                            ConnectBricksAction,
+                            MultiplyAssemblyPartAction,
+                        ),
+                    ):
+                        should_emphasize_bricks = True
                 except Exception as exc:
                     raise ManualPlanExecutionError(
                         message=(
@@ -69,6 +99,9 @@ class ManualPlanRunner:
                         step_name=step.name,
                         action_index=index,
                     ) from exc
+
+            if should_emphasize_bricks and not has_enactment_action:
+                self._apply_default_brick_styles(plan)
 
             processor_result = self._processor.finalize_step(
                 FinalizeStepRequest(step.output.to_processor_request())
@@ -94,3 +127,37 @@ class ManualPlanRunner:
                 message=f"Manual plan step {step.name!r} failed: {exc}",
                 step_name=step.name,
             ) from exc
+
+    def _apply_default_brick_styles(self, plan: ManualPlan) -> None:
+        settings = plan.settings
+        if settings.new_brick_style is None and settings.old_brick_style is None:
+            return
+
+        self._processor.emphasize_bricks(
+            EmphasizeBricksRequest(
+                new_brick_style=settings.new_brick_style or RenderStyle(),
+                other_brick_style=settings.old_brick_style,
+            )
+        )
+
+    def _apply_default_enactment_styles(
+        self,
+        plan: ManualPlan,
+        action: EnactConnectionAction | ContinueEnactmentAction,
+    ) -> None:
+        settings = plan.settings
+        if (
+            settings.enactment_base_style is None
+            and settings.enactment_moving_style is None
+            and settings.old_brick_style is None
+        ):
+            return
+
+        self._processor.emphasize_enactment(
+            EmphasizeEnactmentRequest(
+                enactment=action.enactment,
+                base_style=settings.enactment_base_style or RenderStyle(),
+                moving_style=settings.enactment_moving_style or RenderStyle(),
+                other_brick_style=settings.old_brick_style,
+            )
+        )

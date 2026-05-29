@@ -36,6 +36,7 @@ geometry matters as much as the rendered image:
 - Connected brick placement and explicit connection enactments.
 - Image rendering with a `trimesh` + `pyrender` backend.
 - BAMS manual scripts for assembly manuals.
+- Project-level manual styles for consistent manual image output.
 - Manual image bundles that can be reused when generating documents.
 - `brickcli` command-line tool for validation and rendering.
 
@@ -49,6 +50,8 @@ geometry matters as much as the rendered image:
   output, framing, edge styles, and materials.
 - [BAMS manual scripts](bams.md): writing `.bams` files for step-by-step
   assembly manuals.
+- [Manual style configuration](manual-configuration.md): reusable visual
+  settings for compiled manual images.
 - [Command-line interface](cli.md): `brickcli` commands, arguments, and examples.
 - [Architecture](architecture/index.md): internal component boundaries and data
   flow for contributors and advanced users.
@@ -61,7 +64,9 @@ geometry matters as much as the rendered image:
 3. Read [Rendering concepts](rendering.md) before configuring cameras, lights,
    scene presets, or CLI render presets.
 4. Read [BAMS manual scripts](bams.md) when writing assembly manuals.
-5. Use [Command-line interface](cli.md) when validating a project or rendering
+5. Read [Manual style configuration](manual-configuration.md) before compiling
+   manual images.
+6. Use [Command-line interface](cli.md) when validating a project or rendering
    images from the shell.
 
 For contributor-oriented internals, read [Architecture](architecture/index.md)

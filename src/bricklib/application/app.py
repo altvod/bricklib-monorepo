@@ -32,6 +32,7 @@ from bricklib.converters.assembly_to_rendering import (
     AssemblyRenderSceneSpec,
 )
 from bricklib.converters.registry_to_assembly import ProjectRegistryBrickInstantiator
+from bricklib.converters.registry_to_manual_rendering import ProjectManualStyleResolver
 from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
 from bricklib.ids.registry import ScenePresetId
@@ -99,6 +100,7 @@ class ProjectValidationResult:
     camera_presets: int
     lighting_presets: int
     scene_presets: int
+    manual_styles: int
     variable_definitions: int
 
 
@@ -138,6 +140,9 @@ class BricklibApplication:
         scene_resolver = ProjectScenePresetResolver(self.registry)
         for scene_preset in self.registry.scene_presets:
             scene_resolver.resolve_scene_preset(scene_preset.id)
+        manual_style_resolver = ProjectManualStyleResolver(self.registry)
+        for manual_style in self.registry.manual_styles:
+            manual_style_resolver.resolve(manual_style.id)
 
         instantiator = ProjectRegistryBrickInstantiator(self.registry)
         for index, materialized_brick in enumerate(self.registry.materialized_bricks):
@@ -155,6 +160,7 @@ class BricklibApplication:
             camera_presets=len(self.registry.camera_presets),
             lighting_presets=len(self.registry.lighting_presets),
             scene_presets=len(self.registry.scene_presets),
+            manual_styles=len(self.registry.manual_styles),
             variable_definitions=len(self.registry.variable_definitions),
         )
 
@@ -173,7 +179,7 @@ class BricklibApplication:
                 step_count=len(document.steps),
             )
 
-        interpreter = self._make_manual_interpreter()
+        interpreter = self._make_manual_interpreter(spec.manual_style_id)
         plan = interpreter.interpret(document)
         runner = ManualPlanRunner(
             ManualPlanProcessor(ProjectRegistryBrickInstantiator(self.registry)),
@@ -201,6 +207,7 @@ class BricklibApplication:
             self.project_dir,
             self.registry,
             renderer_factory=self._renderer_factory,
+            manual_style_id=spec.manual_style_id,
         ).build_runtime()
         result = ManualCompiler(
             plan_runner=runtime.runner,
@@ -411,11 +418,19 @@ class BricklibApplication:
 
         return self._renderer
 
-    def _make_manual_interpreter(self) -> ManualDslInterpreter:
+    def _make_manual_interpreter(self, manual_style_id=None) -> ManualDslInterpreter:
+        settings = (
+            ProjectManualStyleResolver(self.registry)
+            .resolve(manual_style_id)
+            .plan_settings
+            if manual_style_id is not None or self.registry.manual_styles
+            else None
+        )
         return ManualDslInterpreter(
             formula_evaluator=ProjectFormulaEvaluator(
                 list(self.registry.variable_definitions)
-            )
+            ),
+            **({"settings": settings} if settings is not None else {}),
         )
 
     def _resolve_project_file(self, path: Path) -> Path:

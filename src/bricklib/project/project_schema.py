@@ -14,6 +14,7 @@ from bricklib.serialization.schemas import (
     ConnectionPortSchema,
     ConnectionPrimitiveSchema,
     LightingPresetSchema,
+    ManualStyleSchema,
     MaterializedBrickSchema,
     MaterialSchema,
     ScenePresetSchema,
@@ -93,6 +94,13 @@ class BricklibProjectFSchema(Schema):
             data_transformer=MarshmallowLoader(ScenePresetSchema()),
         ),
         fs_name="scene-presets",
+    )
+    manual_styles = ListDirectory(
+        File(
+            reader=YamlReader(),
+            data_transformer=MarshmallowLoader(ManualStyleSchema()),
+        ),
+        fs_name="manual-styles",
     )
     variable_definitions = File(
         reader=YamlReader(),

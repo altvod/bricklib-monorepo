@@ -202,7 +202,8 @@ class EmphasizeEnactmentAction(ManualStepAction):
     """
 
     enactment: EnactmentHandle
-    subject_style: RenderStyle = dataclasses.field(default_factory=RenderStyle)
+    base_style: RenderStyle = dataclasses.field(default_factory=RenderStyle)
+    moving_style: RenderStyle = dataclasses.field(default_factory=RenderStyle)
     other_brick_style: RenderStyle | None = dataclasses.field(
         default_factory=lambda: RenderStyle(
             Faded(
@@ -219,7 +220,8 @@ class EmphasizeEnactmentAction(ManualStepAction):
         context.processor.emphasize_enactment(
             EmphasizeEnactmentRequest(
                 enactment=self.enactment,
-                subject_style=self.subject_style,
+                base_style=self.base_style,
+                moving_style=self.moving_style,
                 other_brick_style=self.other_brick_style,
             )
         )

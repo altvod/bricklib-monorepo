@@ -11,6 +11,7 @@ This page is about writing scripts. Internal processing details live in
 See also:
 
 - [Project configuration](project-configuration.md)
+- [Manual style configuration](manual-configuration.md)
 - [Formula syntax](formula.md)
 - [Rendering concepts](rendering.md)
 - [Command-line interface](cli.md)

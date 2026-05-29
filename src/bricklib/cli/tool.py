@@ -55,6 +55,7 @@ from bricklib.ids.registry import (
     BrickConnectionName,
     CameraPresetId,
     LightingPresetId,
+    ManualStyleId,
     MaterializedBrickId,
     ScenePresetId,
 )
@@ -167,7 +168,8 @@ class BricklibCli:
             f"{result.materialized_bricks} materialized bricks, "
             f"{result.brick_geometries} brick geometries, "
             f"{result.connection_ports} connection ports, "
-            f"{result.scene_presets} scene presets.\n"
+            f"{result.scene_presets} scene presets, "
+            f"{result.manual_styles} manual styles.\n"
         )
         return 0
 
@@ -458,6 +460,7 @@ def _build_parser() -> _ArgumentParser:
         action="store_true",
         help="parse the script without resolving or executing it",
     )
+    manual_validate_parser.add_argument("--manual-style", type=ManualStyleId)
     manual_validate_parser.set_defaults(command_factory=_make_manual_validate_command)
 
     manual_compile_parser = manual_subparsers.add_parser(
@@ -466,6 +469,7 @@ def _build_parser() -> _ArgumentParser:
     )
     manual_compile_parser.add_argument("source_file", type=Path)
     manual_compile_parser.add_argument("--output-dir", type=Path, required=True)
+    manual_compile_parser.add_argument("--manual-style", type=ManualStyleId)
     manual_compile_parser.set_defaults(command_factory=_make_manual_compile_command)
 
     return parser
@@ -535,6 +539,7 @@ def _make_manual_validate_command(namespace) -> ManualValidateCommand:
     return ManualValidateCommand(
         source_file=namespace.source_file,
         syntax_only=namespace.syntax_only,
+        manual_style_id=namespace.manual_style,
     )
 
 
@@ -542,6 +547,7 @@ def _make_manual_compile_command(namespace) -> ManualCompileCommand:
     return ManualCompileCommand(
         source_file=namespace.source_file,
         output_dir=namespace.output_dir,
+        manual_style_id=namespace.manual_style,
     )
 
 

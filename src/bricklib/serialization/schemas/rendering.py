@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from marshmallow import Schema, ValidationError, fields, post_load, validate
@@ -38,10 +39,16 @@ from bricklib.rendering.output import (
 from bricklib.rendering.scene import (
     EdgeShading,
     EdgeStyle,
+    Emphasis,
+    Faded,
     FixedEdgeShading,
+    Invisible,
     NaturalChamferShading,
     NoEdgeShading,
+    Normal,
     RelativeEdgeShading,
+    RenderStyle,
+    Transparent,
 )
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
 from bricklib.serialization.schemas.expression import FormulaField
@@ -53,23 +60,67 @@ from bricklib.serialization.schemas.ids import (
 )
 from bricklib.serialization.schemas.quantity import DistanceSchema
 
+_HEX_COLOR_PATTERN = re.compile(r"^#([0-9a-fA-F]{6})([0-9a-fA-F]{2})?$")
 
-class ColorSchema(DataclassSchema):
+
+class ColorSchema(fields.Field):
     """
-    Marshmallow schema for renderer RGBA colors.
+    Marshmallow field for renderer RGBA colors serialized as hex strings.
     """
 
-    dataclass_type = Color
+    def _serialize(
+        self,
+        value: Color,
+        attr: str,
+        obj: Any,
+        **kwargs: Any,
+    ) -> str | None:
+        if value is None:
+            return None
 
-    red = fields.Float(required=True, validate=validate.Range(min=0, max=1))
-    green = fields.Float(required=True, validate=validate.Range(min=0, max=1))
-    blue = fields.Float(required=True, validate=validate.Range(min=0, max=1))
-    alpha = fields.Float(
-        required=False,
-        load_default=1.0,
-        dump_default=1.0,
-        validate=validate.Range(min=0, max=1),
-    )
+        if not isinstance(value, Color):
+            raise ValidationError(f"Expected Color, got {type(value).__name__}")
+
+        return (
+            "#"
+            f"{_channel_to_hex(value.red)}"
+            f"{_channel_to_hex(value.green)}"
+            f"{_channel_to_hex(value.blue)}"
+            f"{_channel_to_hex(value.alpha)}"
+        )
+
+    def _deserialize(
+        self,
+        value: Any,
+        attr: str | None,
+        data: Any,
+        **kwargs: Any,
+    ) -> Color | None:
+        if value is None:
+            return None
+
+        if not isinstance(value, str):
+            raise ValidationError("Expected color hex string")
+
+        match = _HEX_COLOR_PATTERN.fullmatch(value)
+        if match is None:
+            raise ValidationError("Expected #RRGGBB or #RRGGBBAA color")
+
+        rgb_hex = match.group(1)
+        alpha_hex = match.group(2) or "FF"
+        return Color(
+            int(rgb_hex[0:2], 16) / 255,
+            int(rgb_hex[2:4], 16) / 255,
+            int(rgb_hex[4:6], 16) / 255,
+            int(alpha_hex, 16) / 255,
+        )
+
+
+def _channel_to_hex(channel: float) -> str:
+    if not 0.0 <= channel <= 1.0:
+        raise ValidationError("Color channels must be between 0 and 1")
+
+    return f"{round(channel * 255):02X}"
 
 
 class ImageSizeSchema(DataclassSchema):
@@ -184,6 +235,9 @@ class RenderOutputSchema(fields.Field):
         obj: Any,
         **kwargs: Any,
     ) -> Any:
+        if value is None:
+            return None
+
         for output_type, schema_type in self._dump_schemas.items():
             if isinstance(value, output_type):
                 return schema_type().dump(value)
@@ -197,6 +251,9 @@ class RenderOutputSchema(fields.Field):
         data: Any,
         **kwargs: Any,
     ) -> RenderOutput:
+        if value is None:
+            return None
+
         if not isinstance(value, dict):
             raise ValidationError("Expected render output object")
 
@@ -287,7 +344,7 @@ class AmbientLightSchema(TaggedDataclassSchema):
     dataclass_type = AmbientLightDefinition
 
     type = fields.Constant("ambient", dump_only=True)
-    color = fields.Nested(ColorSchema, required=True)
+    color = ColorSchema(required=True)
     intensity = fields.Float(required=True, validate=validate.Range(min=0))
 
 
@@ -299,7 +356,7 @@ class DirectionalLightSchema(TaggedDataclassSchema):
     dataclass_type = DirectionalLightDefinition
 
     type = fields.Constant("directional", dump_only=True)
-    color = fields.Nested(ColorSchema, required=True)
+    color = ColorSchema(required=True)
     intensity = fields.Float(required=True, validate=validate.Range(min=0))
     direction = fields.Nested(DirectionVectorSchema, required=True)
 
@@ -312,7 +369,7 @@ class PointLightSchema(TaggedDataclassSchema):
     dataclass_type = PointLightDefinition
 
     type = fields.Constant("point", dump_only=True)
-    color = fields.Nested(ColorSchema, required=True)
+    color = ColorSchema(required=True)
     intensity = fields.Float(required=True, validate=validate.Range(min=0))
     position = fields.Nested(PointSchema, required=True)
 
@@ -477,6 +534,9 @@ class CameraFramingSchema(fields.Field):
         obj: Any,
         **kwargs: Any,
     ) -> Any:
+        if value is None:
+            return None
+
         for framing_type, schema_type in self._dump_schemas.items():
             if isinstance(value, framing_type):
                 return schema_type().dump(value)
@@ -490,6 +550,9 @@ class CameraFramingSchema(fields.Field):
         data: Any,
         **kwargs: Any,
     ) -> CameraFraming:
+        if value is None:
+            return None
+
         if not isinstance(value, dict):
             raise ValidationError("Expected camera framing object")
 
@@ -512,7 +575,7 @@ class FixedEdgeShadingSchema(TaggedDataclassSchema):
     dataclass_type = FixedEdgeShading
 
     type = fields.Constant("fixed", dump_only=True)
-    color = fields.Nested(ColorSchema, required=True)
+    color = ColorSchema(required=True)
 
 
 class RelativeEdgeShadingSchema(TaggedDataclassSchema):
@@ -610,6 +673,117 @@ class EdgeStyleSchema(DataclassSchema):
     include_boundary_edges = fields.Boolean(required=False, load_default=True)
     surface_offset_mm = fields.Float(required=False, load_default=0.03)
     width_mm = fields.Float(required=False, allow_none=True, load_default=None)
+
+
+class InvisibleSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for invisible emphasis.
+    """
+
+    dataclass_type = Invisible
+
+    type = fields.Constant("invisible", dump_only=True)
+
+
+class NormalSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for normal emphasis.
+    """
+
+    dataclass_type = Normal
+
+    type = fields.Constant("normal", dump_only=True)
+
+
+class TransparentSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for transparent emphasis.
+    """
+
+    dataclass_type = Transparent
+
+    type = fields.Constant("transparent", dump_only=True)
+    opacity = fields.Float(required=True, validate=validate.Range(min=0, max=1))
+
+
+class FadedSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for faded emphasis.
+    """
+
+    dataclass_type = Faded
+
+    type = fields.Constant("faded", dump_only=True)
+    target_color = ColorSchema(required=True)
+    coefficient = fields.Float(required=True, validate=validate.Range(min=0, max=1))
+
+
+class EmphasisSchema(fields.Field):
+    """
+    Polymorphic field for render emphasis definitions.
+    """
+
+    _dump_schemas: dict[type[Emphasis], type[Schema]] = {
+        Invisible: InvisibleSchema,
+        Normal: NormalSchema,
+        Transparent: TransparentSchema,
+        Faded: FadedSchema,
+    }
+    _load_schemas = {
+        "invisible": InvisibleSchema,
+        "normal": NormalSchema,
+        "transparent": TransparentSchema,
+        "faded": FadedSchema,
+    }
+
+    def _serialize(
+        self,
+        value: Emphasis,
+        attr: str,
+        obj: Any,
+        **kwargs: Any,
+    ) -> Any:
+        for emphasis_type, schema_type in self._dump_schemas.items():
+            if isinstance(value, emphasis_type):
+                return schema_type().dump(value)
+
+        raise ValidationError(f"Unsupported emphasis {type(value).__name__}")
+
+    def _deserialize(
+        self,
+        value: Any,
+        attr: str | None,
+        data: Any,
+        **kwargs: Any,
+    ) -> Emphasis:
+        if not isinstance(value, dict):
+            raise ValidationError("Expected emphasis object")
+
+        emphasis_type = value.get("type")
+        try:
+            schema_type = self._load_schemas[emphasis_type]
+        except KeyError:
+            raise ValidationError(
+                f"Unsupported emphasis type {emphasis_type!r}"
+            ) from None
+
+        return schema_type().load(value)
+
+
+class RenderStyleSchema(DataclassSchema):
+    """
+    Marshmallow schema for per-object render style overrides.
+    """
+
+    dataclass_type = RenderStyle
+
+    emphasis = EmphasisSchema(required=False, load_default=Normal)
+    edge_style = fields.Nested(
+        EdgeStyleSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
 
 
 class CameraPresetSchema(DataclassSchema):

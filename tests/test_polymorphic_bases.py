@@ -37,6 +37,7 @@ from bricklib.registry.geometry.transformation import (
     RawBasicTransformation,
     RawTransformation,
 )
+from bricklib.registry.manual import ManualBufferLayoutDefinition
 from bricklib.registry.materialization import Materialization
 from bricklib.registry.rendering import CameraDefinition, LightDefinition
 from bricklib.rendering.composition.composer import ImageComposer
@@ -93,6 +94,7 @@ class PolymorphicBasesTest(unittest.TestCase):
             ManualDslValue,
             CompiledManualStore,
             CompiledManualWriteSession,
+            ManualBufferLayoutDefinition,
         ):
             with self.subTest(base_type=base_type.__name__):
                 with self.assertRaises(TypeError):

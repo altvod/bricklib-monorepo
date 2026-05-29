@@ -1,0 +1,240 @@
+from __future__ import annotations
+
+from typing import Any
+
+from marshmallow import Schema, ValidationError, fields
+
+from bricklib.registry.manual import (
+    GridManualBufferLayout,
+    HorizontalManualBufferLayout,
+    ManualAssemblyStyle,
+    ManualBufferLayoutDefinition,
+    ManualBufferStyle,
+    ManualBufferTileScaleMode,
+    ManualBufferViewDefinition,
+    ManualBufferViewKind,
+    ManualCollageContentFitMode,
+    ManualCountLabelMode,
+    ManualEmphasisStyleSet,
+    ManualStyle,
+    VerticalManualBufferLayout,
+)
+from bricklib.rendering.output import PixelPadding
+from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
+from bricklib.serialization.schemas.ids import ManualStyleIdSchema, ScenePresetIdSchema
+from bricklib.serialization.schemas.rendering import (
+    CameraFramingSchema,
+    ColorSchema,
+    PixelPaddingSchema,
+    RenderOutputSchema,
+    RenderStyleSchema,
+)
+
+
+class HorizontalManualBufferLayoutSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for horizontal manual buffer layouts.
+    """
+
+    dataclass_type = HorizontalManualBufferLayout
+
+    type = fields.Constant("horizontal", dump_only=True)
+    spacing_px = fields.Integer(required=False, load_default=24)
+
+
+class VerticalManualBufferLayoutSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for vertical manual buffer layouts.
+    """
+
+    dataclass_type = VerticalManualBufferLayout
+
+    type = fields.Constant("vertical", dump_only=True)
+    spacing_px = fields.Integer(required=False, load_default=24)
+
+
+class GridManualBufferLayoutSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for grid manual buffer layouts.
+    """
+
+    dataclass_type = GridManualBufferLayout
+
+    type = fields.Constant("grid", dump_only=True)
+    columns = fields.Integer(required=True)
+    spacing_px = fields.Integer(required=False, load_default=24)
+
+
+class ManualBufferLayoutSchema(fields.Field):
+    """
+    Polymorphic field for manual buffer layout definitions.
+    """
+
+    _dump_schemas: dict[type[ManualBufferLayoutDefinition], type[Schema]] = {
+        HorizontalManualBufferLayout: HorizontalManualBufferLayoutSchema,
+        VerticalManualBufferLayout: VerticalManualBufferLayoutSchema,
+        GridManualBufferLayout: GridManualBufferLayoutSchema,
+    }
+    _load_schemas = {
+        "horizontal": HorizontalManualBufferLayoutSchema,
+        "vertical": VerticalManualBufferLayoutSchema,
+        "grid": GridManualBufferLayoutSchema,
+    }
+
+    def _serialize(
+        self,
+        value: ManualBufferLayoutDefinition,
+        attr: str,
+        obj: Any,
+        **kwargs: Any,
+    ) -> Any:
+        for layout_type, schema_type in self._dump_schemas.items():
+            if isinstance(value, layout_type):
+                return schema_type().dump(value)
+
+        raise ValidationError(
+            f"Unsupported manual buffer layout {type(value).__name__}"
+        )
+
+    def _deserialize(
+        self,
+        value: Any,
+        attr: str | None,
+        data: Any,
+        **kwargs: Any,
+    ) -> ManualBufferLayoutDefinition:
+        if not isinstance(value, dict):
+            raise ValidationError("Expected manual buffer layout object")
+
+        layout_type = value.get("type")
+        try:
+            schema_type = self._load_schemas[layout_type]
+        except KeyError:
+            raise ValidationError(
+                f"Unsupported manual buffer layout {layout_type!r}"
+            ) from None
+
+        return schema_type().load(value)
+
+
+class ManualBufferViewDefinitionSchema(DataclassSchema):
+    """
+    Marshmallow schema for manual buffer view definitions.
+    """
+
+    dataclass_type = ManualBufferViewDefinition
+
+    kind = fields.Enum(ManualBufferViewKind, by_value=True, required=True)
+    layout = ManualBufferLayoutSchema(required=True)
+    count_label_mode = fields.Enum(
+        ManualCountLabelMode,
+        by_value=True,
+        required=False,
+        load_default=ManualCountLabelMode.ALL,
+    )
+
+
+class ManualAssemblyStyleSchema(DataclassSchema):
+    """
+    Marshmallow schema for manual assembly rendering settings.
+    """
+
+    dataclass_type = ManualAssemblyStyle
+
+    scene_preset_id = ScenePresetIdSchema(required=True)
+    output = RenderOutputSchema(required=True)
+    background = ColorSchema(required=True)
+    framing = CameraFramingSchema(required=False, allow_none=True, load_default=None)
+
+
+class ManualBufferStyleSchema(DataclassSchema):
+    """
+    Marshmallow schema for manual buffer rendering settings.
+    """
+
+    dataclass_type = ManualBufferStyle
+
+    view = fields.Nested(ManualBufferViewDefinitionSchema, required=True)
+    scene_preset_id = ScenePresetIdSchema(
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    tile_output = RenderOutputSchema(required=False, allow_none=True, load_default=None)
+    tile_background = ColorSchema(
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    tile_framing = CameraFramingSchema(
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    tile_scale_mode = fields.Enum(
+        ManualBufferTileScaleMode,
+        by_value=True,
+        required=False,
+        load_default=ManualBufferTileScaleMode.SAME_SCALE_STEP,
+    )
+    collage_output = RenderOutputSchema(
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    collage_content_fit = fields.Enum(
+        ManualCollageContentFitMode,
+        by_value=True,
+        required=False,
+        load_default=ManualCollageContentFitMode.SHRINK_TO_FIT,
+    )
+    collage_background = ColorSchema(
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    collage_padding = fields.Nested(
+        PixelPaddingSchema,
+        required=False,
+        load_default=PixelPadding.zero,
+    )
+
+
+class ManualEmphasisStyleSetSchema(DataclassSchema):
+    """
+    Marshmallow schema for default manual emphasis render styles.
+    """
+
+    dataclass_type = ManualEmphasisStyleSet
+
+    new = fields.Nested(RenderStyleSchema, required=False, allow_none=True)
+    old = fields.Nested(RenderStyleSchema, required=False, allow_none=True)
+    enactment_base = fields.Nested(
+        RenderStyleSchema,
+        data_key="enactment-base",
+        required=False,
+        allow_none=True,
+    )
+    enactment_moving = fields.Nested(
+        RenderStyleSchema,
+        data_key="enactment-moving",
+        required=False,
+        allow_none=True,
+    )
+
+
+class ManualStyleSchema(DataclassSchema):
+    """
+    Marshmallow schema for reusable manual styles.
+    """
+
+    dataclass_type = ManualStyle
+
+    id = ManualStyleIdSchema(required=True)
+    assembly = fields.Nested(ManualAssemblyStyleSchema, required=True)
+    buffer = fields.Nested(ManualBufferStyleSchema, required=True)
+    emphasis = fields.Nested(
+        ManualEmphasisStyleSetSchema,
+        required=False,
+        load_default=ManualEmphasisStyleSet,
+    )

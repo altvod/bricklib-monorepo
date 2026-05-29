@@ -2,6 +2,7 @@ import dataclasses
 
 from bricklib.registry.brick_geometry import BrickGeometry
 from bricklib.registry.connection import ConnectionPort, ConnectionPrimitive
+from bricklib.registry.manual import ManualStyle
 from bricklib.registry.material import Material
 from bricklib.registry.materialized_brick import MaterializedBrick
 from bricklib.registry.rendering import CameraPreset, LightingPreset, ScenePreset
@@ -23,6 +24,7 @@ class ProjectRegistry:
     lighting_presets: tuple[LightingPreset, ...]
     variable_definitions: tuple[VariableDefinition, ...]
     scene_presets: tuple[ScenePreset, ...] = dataclasses.field(default_factory=tuple)
+    manual_styles: tuple[ManualStyle, ...] = dataclasses.field(default_factory=tuple)
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -46,3 +48,4 @@ class ProjectRegistry:
             tuple(self.variable_definitions),
         )
         object.__setattr__(self, "scene_presets", tuple(self.scene_presets))
+        object.__setattr__(self, "manual_styles", tuple(self.manual_styles))

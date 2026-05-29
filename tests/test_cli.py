@@ -17,7 +17,7 @@ from bricklib.cli.commands import (
 from bricklib.cli.config import BricklibCliConfigLoader
 from bricklib.cli.tool import BricklibCli, _build_parser
 from bricklib.cli.viewer import FileOpener
-from bricklib.ids.registry import MaterializedBrickId, ScenePresetId
+from bricklib.ids.registry import ManualStyleId, MaterializedBrickId, ScenePresetId
 from bricklib.rendering.output import ImageSize, PixelRenderOutput
 
 
@@ -114,6 +114,8 @@ class BricklibCliTest(unittest.TestCase):
                 "validate",
                 "manuals/three-block-line.bams",
                 "--syntax-only",
+                "--manual-style",
+                "default-manual",
             ]
         )
         command = namespace.command_factory(namespace)
@@ -121,6 +123,7 @@ class BricklibCliTest(unittest.TestCase):
         self.assertIsInstance(command, ManualValidateCommand)
         self.assertEqual(command.source_file, Path("manuals/three-block-line.bams"))
         self.assertTrue(command.syntax_only)
+        self.assertEqual(command.manual_style_id, ManualStyleId("default-manual"))
 
     def test_manual_compile_command_is_parsed(self) -> None:
         parser = _build_parser()
@@ -132,6 +135,8 @@ class BricklibCliTest(unittest.TestCase):
                 "manuals/three-block-line.bams",
                 "--output-dir",
                 "reports/manual",
+                "--manual-style",
+                "default-manual",
             ]
         )
         command = namespace.command_factory(namespace)
@@ -139,6 +144,7 @@ class BricklibCliTest(unittest.TestCase):
         self.assertIsInstance(command, ManualCompileCommand)
         self.assertEqual(command.source_file, Path("manuals/three-block-line.bams"))
         self.assertEqual(command.output_dir, Path("reports/manual"))
+        self.assertEqual(command.manual_style_id, ManualStyleId("default-manual"))
 
     def test_render_brick_opens_result_when_requested(self) -> None:
         stdout = io.StringIO()

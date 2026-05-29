@@ -39,7 +39,7 @@ brickcli --project-dir example validate
 Successful output looks like:
 
 ```text
-Project is valid: 3 materialized bricks, 3 brick geometries, 2 connection ports, 1 scene presets.
+Project is valid: 3 materialized bricks, 3 brick geometries, 2 connection ports, 1 scene presets, 1 manual styles.
 ```
 
 ## Render Commands
@@ -225,7 +225,7 @@ details about manual compilation.
 Validates a BAMS manual script.
 
 ```text
-brickcli manual validate SOURCE_FILE [--syntax-only]
+brickcli manual validate SOURCE_FILE [--syntax-only] [--manual-style ID]
 ```
 
 Arguments:
@@ -233,6 +233,8 @@ Arguments:
 - `SOURCE_FILE`: project-relative or absolute path to a `.bams` script.
 - `--syntax-only`: check only the BAMS syntax, without checking project
   references or assembly behavior.
+- `--manual-style ID`: use a named project manual style when interpreting
+  style-dependent defaults.
 
 Without `--syntax-only`, validation also checks unknown variables, registry
 reference errors, invalid port names, connection placement errors, enactment
@@ -250,13 +252,15 @@ brickcli --project-dir example manual validate manuals/three-block-line.bams
 Compiles a BAMS manual script into a reusable image bundle.
 
 ```text
-brickcli manual compile SOURCE_FILE --output-dir DIR
+brickcli manual compile SOURCE_FILE --output-dir DIR [--manual-style ID]
 ```
 
 Arguments:
 
 - `SOURCE_FILE`: project-relative or absolute path to a `.bams` script.
 - `--output-dir DIR`: directory where the compiled bundle should be written.
+- `--manual-style ID`: use a named project manual style. When omitted, the first
+  style in `manual-styles/` is used.
 
 The output directory contains `manual-manifest.yaml` and an `images/`
 subdirectory. These compiled images can later be reused by document generators
@@ -267,6 +271,7 @@ Example:
 ```bash
 brickcli --project-dir example manual compile \
   manuals/three-block-line.bams \
+  --manual-style default-manual \
   --output-dir reports/three-block-line-manual
 ```
 

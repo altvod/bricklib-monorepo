@@ -49,6 +49,7 @@ class BricklibApplicationTest(unittest.TestCase):
 
         self.assertEqual(result.materialized_bricks, 3)
         self.assertEqual(result.scene_presets, 1)
+        self.assertEqual(result.manual_styles, 1)
         self.assertEqual(result.connection_ports, 2)
 
     def test_validate_manual_syntax_only_parses_bams_script(self) -> None:

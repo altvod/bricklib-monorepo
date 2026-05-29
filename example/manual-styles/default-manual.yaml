@@ -1,0 +1,53 @@
+id: default-manual
+assembly:
+  scene_preset_id: default-trimetric
+  output:
+    type: pixel
+    size:
+      width_px: 1200
+      height_px: 900
+  background: "#FFFFFFFF"
+  framing:
+    type: fit
+    target:
+      type: visible-objects
+    margin_ratio: 0.12
+buffer:
+  view:
+    kind: counted
+    layout:
+      type: horizontal
+      spacing_px: 24
+    count_label_mode: only_multiple
+  scene_preset_id: default-trimetric
+  tile_background: "#F5FAFFFF"
+  tile_scale_mode: same-scale-step
+  collage_output:
+    type: pixel
+    size:
+      width_px: 1200
+      height_px: 900
+  collage_content_fit: shrink-to-fit
+  collage_background: "#F5FAFFFF"
+  collage_padding:
+    top_px: 0
+    right_px: 0
+    bottom_px: 0
+    left_px: 0
+emphasis:
+  new:
+    emphasis:
+      type: normal
+  old:
+    emphasis:
+      type: faded
+      target_color: "#DBDBDBFF"
+      coefficient: 0.4
+  enactment-base:
+    emphasis:
+      type: faded
+      target_color: "#DBDBDBFF"
+      coefficient: 0.25
+  enactment-moving:
+    emphasis:
+      type: normal

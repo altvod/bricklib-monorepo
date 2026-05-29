@@ -138,7 +138,8 @@ class EmphasizeEnactmentRequest(ManualProcessorRequest):
     """
 
     enactment: EnactmentHandle
-    subject_style: RenderStyle = dataclasses.field(default_factory=RenderStyle)
+    base_style: RenderStyle = dataclasses.field(default_factory=RenderStyle)
+    moving_style: RenderStyle = dataclasses.field(default_factory=RenderStyle)
     other_brick_style: RenderStyle | None = dataclasses.field(
         default_factory=lambda: RenderStyle(
             Faded(

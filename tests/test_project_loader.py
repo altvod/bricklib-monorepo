@@ -13,6 +13,7 @@ from bricklib.registry.connection import (
     ContinuousRotationSymmetry,
 )
 from bricklib.registry.geometry.transformation import RawNullTransformation
+from bricklib.registry.manual import ManualCountLabelMode, ManualStyleId
 from bricklib.registry.material import MaterialId
 from bricklib.registry.materialization import SingleMaterial
 from bricklib.registry.rendering import CameraPresetId, LightingPresetId, ScenePresetId
@@ -47,6 +48,11 @@ class ProjectLoaderTest(unittest.TestCase):
         self.assertEqual(registry.camera_presets[0].id, CameraPresetId("isometric"))
         self.assertEqual(registry.lighting_presets[0].id, LightingPresetId("studio"))
         self.assertEqual(registry.scene_presets[0].id, ScenePresetId("default"))
+        self.assertEqual(registry.manual_styles[0].id, ManualStyleId("manual"))
+        self.assertEqual(
+            registry.manual_styles[0].buffer.view.count_label_mode,
+            ManualCountLabelMode.ONLY_MULTIPLE,
+        )
         self.assertEqual(
             registry.scene_presets[0].camera_preset_id,
             CameraPresetId("isometric"),
@@ -62,6 +68,7 @@ class ProjectLoaderTest(unittest.TestCase):
             "camera-presets",
             "lighting-presets",
             "scene-presets",
+            "manual-styles",
         ):
             (project_path / directory).mkdir()
 
@@ -150,16 +157,10 @@ class ProjectLoaderTest(unittest.TestCase):
             id: studio
             lights:
               - type: ambient
-                color:
-                  red: 1
-                  green: 1
-                  blue: 1
+                color: "#FFFFFF"
                 intensity: 0.4
               - type: directional
-                color:
-                  red: 1
-                  green: 1
-                  blue: 1
+                color: "#FFFFFFFF"
                 intensity: 1.5
                 direction:
                   dx: "-1"
@@ -176,12 +177,29 @@ class ProjectLoaderTest(unittest.TestCase):
             edge_style:
               shading:
                 type: fixed
-                color:
-                  red: 0
-                  green: 0
-                  blue: 0
+                color: "#000000FF"
               surface_offset_mm: 0
               width_mm: 0.15
+            """,
+        )
+        self._write(
+            project_path / "manual-styles" / "manual.yaml",
+            """
+            id: manual
+            assembly:
+              scene_preset_id: default
+              output:
+                type: pixel
+                size:
+                  width_px: 1200
+                  height_px: 900
+              background: "#FFFFFF"
+            buffer:
+              view:
+                kind: counted
+                layout:
+                  type: horizontal
+                count_label_mode: only_multiple
             """,
         )
         self._write(

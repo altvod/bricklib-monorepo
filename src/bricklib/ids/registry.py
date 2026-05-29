@@ -71,6 +71,13 @@ class ScenePresetId(RegistryItemId):
 
 
 @dataclasses.dataclass(frozen=True)
+class ManualStyleId(RegistryItemId):
+    """
+    Identifies a reusable manual visual style.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
 class VariableDefinitionId(RegistryItemId):
     """
     Identifies a project variable definition.

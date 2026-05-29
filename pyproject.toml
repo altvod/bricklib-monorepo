@@ -81,6 +81,7 @@ where = ["src"]
 "example/camera-presets" = ["example/camera-presets/*"]
 "example/lighting-presets" = ["example/lighting-presets/*"]
 "example/scene-presets" = ["example/scene-presets/*"]
+"example/manual-styles" = ["example/manual-styles/*"]
 
 [tool.ruff]
 line-length = 88

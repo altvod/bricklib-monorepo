@@ -81,10 +81,6 @@ from bricklib.manual.interpreter.values import (
     StepValue,
     TransformationValue,
 )
-from bricklib.manual.output import (
-    CountedBrickTypeBufferView,
-    HorizontalBufferLayout,
-)
 from bricklib.manual.plan.actions import (
     AllocateBrickAction,
     AllocateBricksAction,
@@ -996,9 +992,7 @@ class ManualDslInterpreter:
             )
 
     def _set_buffer_output(self, frame: _StepFrame) -> None:
-        frame.output = BufferManualStepOutputSpec(
-            CountedBrickTypeBufferView(HorizontalBufferLayout())
-        )
+        frame.output = BufferManualStepOutputSpec(self.settings.default_buffer_view)
 
     def _add_brick_to_assembly_part(
         self,

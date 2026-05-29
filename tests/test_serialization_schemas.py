@@ -31,6 +31,18 @@ from bricklib.registry.geometry.transformation import (
     RawTranslation,
 )
 from bricklib.registry.geometry.vector import RawDirectionVector, RawDistanceVector
+from bricklib.registry.manual import (
+    HorizontalManualBufferLayout,
+    ManualAssemblyStyle,
+    ManualBufferStyle,
+    ManualBufferViewDefinition,
+    ManualBufferViewKind,
+    ManualCollageContentFitMode,
+    ManualCountLabelMode,
+    ManualEmphasisStyleSet,
+    ManualStyle,
+    ManualStyleId,
+)
 from bricklib.registry.material import (
     Material,
     MaterialColor,
@@ -62,8 +74,19 @@ from bricklib.registry.variable_definition import (
     VariableDefinitionId,
 )
 from bricklib.rendering.material import Color
-from bricklib.rendering.output import PhysicalPadding, PhysicalSize
-from bricklib.rendering.scene import EdgeStyle, RelativeEdgeShading
+from bricklib.rendering.output import (
+    ImageSize,
+    PhysicalPadding,
+    PhysicalSize,
+    PixelRenderOutput,
+)
+from bricklib.rendering.scene import (
+    EdgeStyle,
+    Faded,
+    Normal,
+    RelativeEdgeShading,
+    RenderStyle,
+)
 from bricklib.serialization.schemas import (
     BrickGeometrySchema,
     CameraPresetSchema,
@@ -71,12 +94,14 @@ from bricklib.serialization.schemas import (
     ConnectionPrimitiveSchema,
     FormulaField,
     LightingPresetSchema,
+    ManualStyleSchema,
     MaterializedBrickSchema,
     MaterialSchema,
     ScenePresetSchema,
     VariableDefinitionSchema,
 )
 from bricklib.serialization.schemas.rendering import (
+    ColorSchema,
     PhysicalPaddingSchema,
     PhysicalSizeSchema,
 )
@@ -103,6 +128,27 @@ class SerializationSchemaTest(unittest.TestCase):
         self.complex_transformation = RawComplexTransformation(
             [RawNullTransformation(), self.translation, self.rotation]
         )
+
+    def test_color_schema_serializes_renderer_colors_as_hex(self) -> None:
+        schema = ColorSchema()
+
+        self.assertEqual(
+            schema.serialize(
+                "color",
+                {"color": Color(1.0, 0.8, 0.0, 128 / 255)},
+            ),
+            "#FFCC0080",
+        )
+        self.assertEqual(
+            schema.deserialize("#336699"),
+            Color(0x33 / 255, 0x66 / 255, 0x99 / 255, 1.0),
+        )
+        self.assertEqual(
+            schema.deserialize("#33669980"),
+            Color(0x33 / 255, 0x66 / 255, 0x99 / 255, 0x80 / 255),
+        )
+        with self.assertRaises(ValidationError):
+            schema.deserialize({"red": 1, "green": 1, "blue": 1})
 
     def test_material_schema_round_trip(self) -> None:
         material = Material(
@@ -319,7 +365,7 @@ class SerializationSchemaTest(unittest.TestCase):
             lights=[
                 AmbientLightDefinition(Color(1.0, 1.0, 1.0), intensity=0.4),
                 DirectionalLightDefinition(
-                    Color(1.0, 0.95, 0.9),
+                    Color(1.0, 0xF2 / 255, 0xE6 / 255),
                     intensity=1.5,
                     direction=RawDirectionVector(
                         Formula("-1"),
@@ -328,7 +374,7 @@ class SerializationSchemaTest(unittest.TestCase):
                     ),
                 ),
                 PointLightDefinition(
-                    Color(0.8, 0.9, 1.0, alpha=0.75),
+                    Color(0.8, 0xE6 / 255, 1.0, alpha=0xBF / 255),
                     intensity=0.8,
                     position=RawPoint(
                         Formula("20 mm"),
@@ -346,6 +392,10 @@ class SerializationSchemaTest(unittest.TestCase):
         self.assertEqual(
             [light["type"] for light in dumped["lights"]],
             ["ambient", "directional", "point"],
+        )
+        self.assertEqual(
+            [light["color"] for light in dumped["lights"]],
+            ["#FFFFFFFF", "#FFF2E6FF", "#CCE6FFBF"],
         )
         self.assertEqual(schema.load(dumped), lighting_preset)
 
@@ -369,6 +419,45 @@ class SerializationSchemaTest(unittest.TestCase):
         self.assertEqual(dumped["camera_preset_id"], "isometric")
         self.assertEqual(dumped["edge_style"]["shading"]["type"], "relative")
         self.assertEqual(schema.load(dumped), scene_preset)
+
+    def test_manual_style_schema_round_trip(self) -> None:
+        manual_style = ManualStyle(
+            id=ManualStyleId("manual"),
+            assembly=ManualAssemblyStyle(
+                scene_preset_id=ScenePresetId("default"),
+                output=PixelRenderOutput(ImageSize(1200, 900)),
+                background=Color(1.0, 1.0, 1.0),
+            ),
+            buffer=ManualBufferStyle(
+                view=ManualBufferViewDefinition(
+                    kind=ManualBufferViewKind.COUNTED,
+                    layout=HorizontalManualBufferLayout(spacing_px=12),
+                    count_label_mode=ManualCountLabelMode.ONLY_MULTIPLE,
+                ),
+                collage_content_fit=ManualCollageContentFitMode.FIT_TO_CANVAS,
+            ),
+            emphasis=ManualEmphasisStyleSet(
+                new=RenderStyle(Normal()),
+                old=RenderStyle(Faded(Color(0.8, 0.8, 0.8), coefficient=0.4)),
+            ),
+        )
+        schema = ManualStyleSchema()
+
+        dumped = schema.dump(manual_style)
+
+        self.assertEqual(dumped["id"], "manual")
+        self.assertEqual(dumped["assembly"]["background"], "#FFFFFFFF")
+        self.assertEqual(dumped["buffer"]["view"]["kind"], "counted")
+        self.assertEqual(
+            dumped["buffer"]["view"]["count_label_mode"],
+            "only_multiple",
+        )
+        self.assertEqual(dumped["emphasis"]["old"]["emphasis"]["type"], "faded")
+        self.assertEqual(
+            dumped["emphasis"]["old"]["emphasis"]["target_color"],
+            "#CCCCCCFF",
+        )
+        self.assertEqual(schema.load(dumped), manual_style)
 
     def test_physical_size_and_padding_schema_use_evaluated_distances(self) -> None:
         size = PhysicalSize(self._mm("50.8"), self._mm("25.4"))

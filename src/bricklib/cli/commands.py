@@ -11,6 +11,7 @@ from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.ids.registry import (
     CameraPresetId,
     LightingPresetId,
+    ManualStyleId,
     MaterializedBrickId,
     ScenePresetId,
 )
@@ -168,6 +169,7 @@ class ManualValidateCommand(CliCommand):
 
     source_file: Path
     syntax_only: bool = False
+    manual_style_id: ManualStyleId | None = None
 
     def invoke(self, tool: BricklibCli) -> int:
         """
@@ -177,6 +179,7 @@ class ManualValidateCommand(CliCommand):
             ValidateManualSpec(
                 source_file=self.source_file,
                 syntax_only=self.syntax_only,
+                manual_style_id=self.manual_style_id,
             )
         )
 
@@ -189,6 +192,7 @@ class ManualCompileCommand(CliCommand):
 
     source_file: Path
     output_dir: Path
+    manual_style_id: ManualStyleId | None = None
 
     def invoke(self, tool: BricklibCli) -> int:
         """
@@ -198,5 +202,6 @@ class ManualCompileCommand(CliCommand):
             CompileManualSpec(
                 source_file=self.source_file,
                 output_dir=self.output_dir,
+                manual_style_id=self.manual_style_id,
             )
         )

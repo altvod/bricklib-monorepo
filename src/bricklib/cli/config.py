@@ -120,8 +120,7 @@ class CliRenderPresetSchema(Schema):
     )
     output = RenderOutputSchema(required=False, allow_none=True, load_default=None)
     framing = CameraFramingSchema(required=False, allow_none=True, load_default=None)
-    background = fields.Nested(
-        ColorSchema,
+    background = ColorSchema(
         required=False,
         allow_none=True,
         load_default=None,

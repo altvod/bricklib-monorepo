@@ -33,6 +33,8 @@ project/
     default-studio.yaml
   scene-presets/
     default-trimetric.yaml
+  manual-styles/
+    default-manual.yaml
   manuals/
     three-block-line.bams
 ```
@@ -50,6 +52,7 @@ Required registry sections:
 | `camera-presets/` | Reusable camera definitions. |
 | `lighting-presets/` | Reusable lighting definitions. |
 | `scene-presets/` | Reusable visual scene styles. |
+| `manual-styles/` | Reusable visual styles for compiled manual images. |
 
 Optional project-level tool configuration:
 
@@ -337,10 +340,10 @@ camera:
 id: default-studio
 lights:
   - type: ambient
-    color: {red: 1, green: 1, blue: 1}
+    color: "#FFFFFFFF"
     intensity: 0.25
   - type: directional
-    color: {red: 1, green: 1, blue: 1}
+    color: "#FFFFFFFF"
     intensity: 2
     direction: {dx: "-1", dy: "0.5", dz: "-1"}
 ```
@@ -371,7 +374,16 @@ edge_style:
 
 Scene presets do not contain output size, padding, or camera framing target.
 Those are request-specific and belong in CLI render presets or explicit render
-requests.
+requests. For compiled manuals, reusable output size, padding, framing, buffer
+layout, and emphasis defaults belong in manual styles.
+
+## Manual Styles
+
+Manual styles live in `manual-styles/`. They define the reusable visual settings
+used when compiling BAMS scripts into manual image bundles.
+
+See [Manual style configuration](manual-configuration.md) for a full example and
+the supported settings.
 
 ## Project CLI Configuration
 
@@ -395,10 +407,7 @@ render-presets:
       target:
         type: visible-objects
       margin_ratio: 0.16
-    background:
-      red: 1
-      green: 1
-      blue: 1
+    background: "#FFFFFFFF"
 ```
 
 CLI render presets may contain:
@@ -411,6 +420,10 @@ CLI render presets may contain:
 - `background`
 
 Command-line arguments override values from `cli.yaml`.
+
+Renderer colors, such as light colors and backgrounds, use `#RRGGBB` or
+`#RRGGBBAA` strings. Material colors use the separate material color shape shown
+in the materials section.
 
 ## Manual Scripts
 

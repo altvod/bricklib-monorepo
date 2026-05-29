@@ -6,12 +6,16 @@ from pathlib import Path
 
 from bricklib.converters.registry_to_assembly import ProjectRegistryBrickInstantiator
 from bricklib.converters.registry_to_manual_rendering import (
+    ProjectManualStyleResolver,
+    ProjectManualStyleRuntimeConfig,
     ProjectRegistryStepRenderAssetResolver,
 )
+from bricklib.ids.registry import ManualStyleId
 from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
 from bricklib.manual.interpreter.interpreter import ManualDslInterpreter
 from bricklib.manual.interpreter.runner import ManualDslRunner
 from bricklib.manual.plan.runner import ManualPlanRunner
+from bricklib.manual.plan.settings import ManualPlanSettings
 from bricklib.manual.processor import ManualPlanProcessor
 from bricklib.manual.rendering.config import (
     AssemblyPartMultiplicationOutputRenderConfig,
@@ -77,6 +81,7 @@ class ProjectManualRuntimeFactory:
         renderer_factory: RendererFactory | None = None,
         image_composer_factory: ImageComposerFactory | None = None,
         render_config: StepOutputRendererConfig | None = None,
+        manual_style_id: ManualStyleId | None = None,
     ) -> None:
         self.project_dir = Path(project_dir)
         self.registry = registry
@@ -85,6 +90,7 @@ class ProjectManualRuntimeFactory:
             image_composer_factory or _make_default_image_composer
         )
         self._render_config = render_config
+        self._manual_style_id = manual_style_id
 
     def build_runtime(self) -> ManualPlanRuntime:
         """
@@ -92,7 +98,8 @@ class ProjectManualRuntimeFactory:
         """
         instantiator = ProjectRegistryBrickInstantiator(self.registry)
         processor = ManualPlanProcessor(instantiator)
-        render_config = self._render_config or self._make_default_render_config()
+        runtime_config = self._make_runtime_config()
+        render_config = self._render_config or runtime_config.render_config
         step_output_renderer = DefaultStepOutputRenderer(
             renderer=self._renderer_factory(self.project_dir, self.registry),
             image_composer=self._image_composer_factory(),
@@ -108,11 +115,29 @@ class ProjectManualRuntimeFactory:
                 interpreter=ManualDslInterpreter(
                     formula_evaluator=ProjectFormulaEvaluator(
                         list(self.registry.variable_definitions)
-                    )
+                    ),
+                    settings=runtime_config.plan_settings,
                 ),
             ),
             processor=processor,
             step_output_renderer=step_output_renderer,
+        )
+
+    def _make_runtime_config(self):
+        if self._render_config is not None:
+            return ProjectManualStyleRuntimeConfig(
+                render_config=self._render_config,
+                plan_settings=ManualPlanSettings(),
+            )
+
+        if self._manual_style_id is not None or self.registry.manual_styles:
+            return ProjectManualStyleResolver(self.registry).resolve(
+                self._manual_style_id
+            )
+
+        return ProjectManualStyleRuntimeConfig(
+            render_config=self._make_default_render_config(),
+            plan_settings=ManualPlanSettings(),
         )
 
     def _make_default_render_config(self) -> StepOutputRendererConfig:

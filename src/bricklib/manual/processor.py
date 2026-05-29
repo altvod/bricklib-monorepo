@@ -212,13 +212,13 @@ class ManualPlanProcessor:
         if active_enactment is None:
             raise InvalidManualStepError("Active connection enactment cannot be found")
 
-        subject_ids = {
-            active_enactment.moving.brick_instance_id,
-            active_enactment.reference.brick_instance_id,
-        }
+        base_id = active_enactment.reference.brick_instance_id
+        moving_id = active_enactment.moving.brick_instance_id
         for brick_instance_id in self._placed_brick_ids():
-            if brick_instance_id in subject_ids:
-                self.styles[brick_instance_id] = request.subject_style
+            if brick_instance_id == base_id:
+                self.styles[brick_instance_id] = request.base_style
+            elif brick_instance_id == moving_id:
+                self.styles[brick_instance_id] = request.moving_style
             elif request.other_brick_style is not None:
                 self.styles[brick_instance_id] = request.other_brick_style
 

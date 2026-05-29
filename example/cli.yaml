@@ -14,7 +14,4 @@ render-presets:
       target:
         type: visible-objects
       margin_ratio: 0.16
-    background:
-      red: 1
-      green: 1
-      blue: 1
+    background: "#FFFFFFFF"

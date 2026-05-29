@@ -1,12 +1,43 @@
 from __future__ import annotations
 
+import dataclasses
+
 from bricklib.converters.registry_to_rendering import convert_materialization
-from bricklib.ids.registry import BrickGeometryId, MaterializedBrickId
+from bricklib.ids.registry import BrickGeometryId, ManualStyleId, MaterializedBrickId
+from bricklib.manual.output import (
+    CountedBrickTypeBufferView,
+    CountLabelMode,
+    GridBufferLayout,
+    HorizontalBufferLayout,
+    LooseBrickBufferView,
+    VerticalBufferLayout,
+)
+from bricklib.manual.plan.settings import ManualPlanSettings
 from bricklib.manual.rendering.assets import StepRenderAsset, StepRenderAssetResolver
+from bricklib.manual.rendering.config import (
+    AssemblyPartMultiplicationOutputRenderConfig,
+    AssemblyPartOutputRenderConfig,
+    BufferOutputRenderConfig,
+    BufferTileScaleMode,
+    StepOutputRendererConfig,
+)
 from bricklib.models.reference import ModelReference
 from bricklib.project.model.registry import ProjectRegistry
+from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
 from bricklib.registry.brick_geometry import BrickGeometry
+from bricklib.registry.manual import (
+    GridManualBufferLayout,
+    HorizontalManualBufferLayout,
+    ManualBufferTileScaleMode,
+    ManualBufferViewDefinition,
+    ManualBufferViewKind,
+    ManualCollageContentFitMode,
+    ManualCountLabelMode,
+    ManualStyle,
+    VerticalManualBufferLayout,
+)
 from bricklib.registry.materialized_brick import MaterializedBrick
+from bricklib.rendering.composition.model import CollageContentFitMode
 from bricklib.rendering.errors import RenderingError
 
 
@@ -14,6 +45,22 @@ class StepRenderAssetResolutionError(RenderingError):
     """
     Raised when script step rendering cannot resolve a materialized brick asset.
     """
+
+
+class ManualStyleResolutionError(RenderingError):
+    """
+    Raised when a project manual style cannot be resolved for rendering.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class ProjectManualStyleRuntimeConfig:
+    """
+    Runtime configuration resolved from one project manual style.
+    """
+
+    render_config: StepOutputRendererConfig
+    plan_settings: ManualPlanSettings
 
 
 class ProjectRegistryStepRenderAssetResolver(StepRenderAssetResolver):
@@ -59,3 +106,158 @@ class ProjectRegistryStepRenderAssetResolver(StepRenderAssetResolver):
             raise StepRenderAssetResolutionError(
                 f"Unknown brick geometry {brick_geometry_id.value!r}"
             ) from None
+
+
+class ProjectManualStyleResolver:
+    """
+    Resolves project manual styles into manual runtime configuration.
+    """
+
+    def __init__(self, registry: ProjectRegistry) -> None:
+        self._registry = registry
+        self._manual_styles = {item.id: item for item in registry.manual_styles}
+        self._scene_resolver = ProjectScenePresetResolver(registry)
+
+    def resolve(
+        self,
+        manual_style_id: ManualStyleId | None = None,
+    ) -> ProjectManualStyleRuntimeConfig:
+        """
+        Resolve a selected manual style, or the first configured style.
+        """
+        style = self._get_manual_style(manual_style_id)
+        assembly_scene_preset = self._scene_resolver.resolve_scene_preset(
+            style.assembly.scene_preset_id
+        )
+        buffer_scene_preset = self._scene_resolver.resolve_scene_preset(
+            style.buffer.scene_preset_id or style.assembly.scene_preset_id
+        )
+
+        return ProjectManualStyleRuntimeConfig(
+            render_config=StepOutputRendererConfig(
+                assembly_part=AssemblyPartOutputRenderConfig(
+                    scene_preset=assembly_scene_preset,
+                    output=style.assembly.output,
+                    background=style.assembly.background,
+                    framing=style.assembly.framing,
+                ),
+                buffer=BufferOutputRenderConfig(
+                    scene_preset=buffer_scene_preset,
+                    tile_output=style.buffer.tile_output,
+                    tile_background=(
+                        style.buffer.tile_background or style.assembly.background
+                    ),
+                    tile_framing=(
+                        style.buffer.tile_framing
+                        if style.buffer.tile_framing is not None
+                        else style.assembly.framing
+                    ),
+                    tile_scale_mode=_convert_tile_scale_mode(
+                        style.buffer.tile_scale_mode
+                    ),
+                    collage_output=style.buffer.collage_output or style.assembly.output,
+                    collage_content_fit=_convert_collage_content_fit(
+                        style.buffer.collage_content_fit
+                    ),
+                    collage_background=(
+                        style.buffer.collage_background or style.assembly.background
+                    ),
+                    collage_padding=style.buffer.collage_padding,
+                ),
+                assembly_part_multiplication=(
+                    AssemblyPartMultiplicationOutputRenderConfig(
+                        scene_preset=assembly_scene_preset,
+                        tile_output=style.assembly.output,
+                        tile_background=style.assembly.background,
+                        tile_framing=style.assembly.framing,
+                        collage_background=style.assembly.background,
+                    )
+                ),
+            ),
+            plan_settings=ManualPlanSettings(
+                default_buffer_view=_convert_buffer_view(style.buffer.view),
+                new_brick_style=style.emphasis.new,
+                old_brick_style=style.emphasis.old,
+                enactment_base_style=style.emphasis.enactment_base,
+                enactment_moving_style=style.emphasis.enactment_moving,
+            ),
+        )
+
+    def _get_manual_style(self, manual_style_id: ManualStyleId | None) -> ManualStyle:
+        if manual_style_id is None:
+            if not self._registry.manual_styles:
+                raise ManualStyleResolutionError("No manual styles are configured")
+            return self._registry.manual_styles[0]
+
+        try:
+            return self._manual_styles[manual_style_id]
+        except KeyError:
+            raise ManualStyleResolutionError(
+                f"Unknown manual style {manual_style_id.value!r}"
+            ) from None
+
+
+def _convert_buffer_view(view: ManualBufferViewDefinition):
+    layout = _convert_buffer_layout(view)
+    if view.kind == ManualBufferViewKind.LOOSE:
+        return LooseBrickBufferView(layout)
+
+    if view.kind == ManualBufferViewKind.COUNTED:
+        return CountedBrickTypeBufferView(
+            layout=layout,
+            count_label_mode=_convert_count_label_mode(view.count_label_mode),
+        )
+
+    raise ManualStyleResolutionError(f"Unsupported buffer view kind {view.kind!r}")
+
+
+def _convert_buffer_layout(view: ManualBufferViewDefinition):
+    layout = view.layout
+    if isinstance(layout, HorizontalManualBufferLayout):
+        return HorizontalBufferLayout(spacing_px=layout.spacing_px)
+
+    if isinstance(layout, VerticalManualBufferLayout):
+        return VerticalBufferLayout(spacing_px=layout.spacing_px)
+
+    if isinstance(layout, GridManualBufferLayout):
+        return GridBufferLayout(
+            columns=layout.columns,
+            spacing_px=layout.spacing_px,
+        )
+
+    raise ManualStyleResolutionError(
+        f"Unsupported buffer layout {type(layout).__name__}"
+    )
+
+
+def _convert_count_label_mode(mode: ManualCountLabelMode) -> CountLabelMode:
+    if mode == ManualCountLabelMode.NONE:
+        return CountLabelMode.NONE
+    if mode == ManualCountLabelMode.ALL:
+        return CountLabelMode.ALL
+    if mode == ManualCountLabelMode.ONLY_MULTIPLE:
+        return CountLabelMode.ONLY_MULTIPLE
+
+    raise ManualStyleResolutionError(f"Unsupported count label mode {mode!r}")
+
+
+def _convert_tile_scale_mode(mode: ManualBufferTileScaleMode) -> BufferTileScaleMode:
+    if mode == ManualBufferTileScaleMode.FIT_EACH:
+        return BufferTileScaleMode.FIT_EACH
+    if mode == ManualBufferTileScaleMode.SAME_SCALE_STEP:
+        return BufferTileScaleMode.SAME_SCALE_STEP
+
+    raise ManualStyleResolutionError(f"Unsupported buffer tile scale mode {mode!r}")
+
+
+def _convert_collage_content_fit(
+    mode: ManualCollageContentFitMode,
+) -> CollageContentFitMode:
+    if mode == ManualCollageContentFitMode.NONE:
+        return CollageContentFitMode.NONE
+    if mode == ManualCollageContentFitMode.SHRINK_TO_FIT:
+        return CollageContentFitMode.SHRINK_TO_FIT
+    if mode == ManualCollageContentFitMode.FIT_TO_CANVAS:
+        return CollageContentFitMode.FIT_TO_CANVAS
+
+    raise ManualStyleResolutionError(f"Unsupported collage content fit mode {mode!r}")

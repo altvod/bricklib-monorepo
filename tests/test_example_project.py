@@ -13,6 +13,7 @@ from bricklib.models.connection import ConnectionParticipantRole
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.registry.connection import DiscreteRotationSymmetry
 from bricklib.registry.geometry.transformation import RawTranslation
+from bricklib.registry.manual import ManualCountLabelMode
 from bricklib.registry.material import MaterialId
 from bricklib.registry.materialization import MultiMaterial
 from bricklib.registry.materialized_brick import MaterializedBrickId
@@ -161,6 +162,14 @@ class ExampleProjectTest(unittest.TestCase):
         self.assertEqual(
             [scene_preset.id.value for scene_preset in registry.scene_presets],
             ["default-trimetric"],
+        )
+        self.assertEqual(
+            [manual_style.id.value for manual_style in registry.manual_styles],
+            ["default-manual"],
+        )
+        self.assertEqual(
+            registry.manual_styles[0].buffer.view.count_label_mode,
+            ManualCountLabelMode.ONLY_MULTIPLE,
         )
         self.assertEqual(
             registry.scene_presets[0].camera_preset_id.value,

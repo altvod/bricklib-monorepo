@@ -66,11 +66,11 @@ render-presets:
       target:
         type: visible-objects
       margin_ratio: 0.16
-    background:
-      red: 1
-      green: 1
-      blue: 1
+    background: "#FFFFFFFF"
 ```
+
+Renderer colors are serialized as `#RRGGBB` or `#RRGGBBAA` strings. Examples use
+the explicit-alpha `#RRGGBBAA` form.
 
 ## Cameras
 
@@ -236,6 +236,10 @@ piece filling its own tile independently.
 
 Counted buffer views can show quantity labels for every tile, only for counts
 greater than one, or not at all.
+
+Project-level manual styles configure the default assembly image size, buffer
+image size, buffer layout, backgrounds, and emphasis styles. See
+[Manual style configuration](manual-configuration.md).
 
 Compiled manual images keep their raster metadata alongside the image files.
 That metadata includes pixel size and, when available, physical size and

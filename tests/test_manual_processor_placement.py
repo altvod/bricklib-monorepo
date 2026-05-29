@@ -297,7 +297,7 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
         self.assertEqual(processor.styles[self.block.brick_instance_id], old_style)
         self.assertEqual(processor.styles[self.connector.brick_instance_id], new_style)
 
-    def test_emphasize_enactment_applies_subject_and_other_styles(self) -> None:
+    def test_emphasize_enactment_applies_base_moving_and_other_styles(self) -> None:
         processor = self._processor()
         self._place_block(processor)
         processor.initialize_step(InitializeStepRequest("step-2"))
@@ -315,24 +315,28 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
                 moving=self._plug(self.enacted_connector),
             )
         )
-        subject_style = RenderStyle(
+        base_style = RenderStyle(
             edge_style=EdgeStyle(FixedEdgeShading(Color(1.0, 0.0, 0.0)))
+        )
+        moving_style = RenderStyle(
+            edge_style=EdgeStyle(FixedEdgeShading(Color(0.0, 1.0, 0.0)))
         )
         other_style = RenderStyle(edge_style=EdgeStyle(NoEdgeShading()))
 
         processor.emphasize_enactment(
             EmphasizeEnactmentRequest(
                 enactment=self.enactment,
-                subject_style=subject_style,
+                base_style=base_style,
+                moving_style=moving_style,
                 other_brick_style=other_style,
             )
         )
 
-        self.assertEqual(processor.styles[self.block.brick_instance_id], subject_style)
+        self.assertEqual(processor.styles[self.block.brick_instance_id], base_style)
         self.assertEqual(processor.styles[other_block.brick_instance_id], other_style)
         self.assertEqual(
             processor.styles[self.enacted_connector.brick_instance_id],
-            subject_style,
+            moving_style,
         )
 
     def test_active_enactment_blocks_other_mutating_actions_but_allows_checks(
