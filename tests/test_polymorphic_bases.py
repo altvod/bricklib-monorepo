@@ -3,6 +3,14 @@ import unittest
 from bricklib.assembly.connection import AssemblyRotationSymmetry
 from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.assembly.placement import BrickPlacement
+from bricklib.asset_library.connection import RotationSymmetry
+from bricklib.asset_library.geometry.geometry import RawGeometry
+from bricklib.asset_library.geometry.transformation import (
+    RawBasicTransformation,
+    RawTransformation,
+)
+from bricklib.asset_library.materialization import Materialization
+from bricklib.asset_library.rendering import CameraDefinition, LightDefinition
 from bricklib.evaluation.nodes import FormulaNode
 from bricklib.geometry.primitives.geometry import Geometry
 from bricklib.geometry.primitives.transformation import (
@@ -31,15 +39,7 @@ from bricklib.manual.references import BrickReference
 from bricklib.manual.rendering.assets import StepRenderAssetResolver
 from bricklib.manual.rendering.renderer import StepOutputRenderer
 from bricklib.manual.requests import ManualProcessorRequest, StepOutputRequest
-from bricklib.registry.connection import RotationSymmetry
-from bricklib.registry.geometry.geometry import RawGeometry
-from bricklib.registry.geometry.transformation import (
-    RawBasicTransformation,
-    RawTransformation,
-)
-from bricklib.registry.manual import ManualBufferLayoutDefinition
-from bricklib.registry.materialization import Materialization
-from bricklib.registry.rendering import CameraDefinition, LightDefinition
+from bricklib.project.manual_style import ManualBufferLayoutDefinition
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
     CollageLayout,

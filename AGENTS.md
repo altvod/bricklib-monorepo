@@ -27,16 +27,20 @@ Guidelines for automated contributors working in this repository.
 
 ## Architecture Boundaries
 
-- Keep subpackage domains separate. Avoid coupling user-configured registry definitions directly to runtime assembly, rendering, parser, or loader internals.
+- Keep subpackage domains separate. Avoid coupling user-configured
+  asset-library definitions directly to runtime assembly, rendering, parser, or
+  loader internals.
 - Keep reusable definitions separate from context-specific request DTOs. For example, project presets should contain reusable style/configuration, while per-call choices such as target objects, framing, output size, or generated instance IDs should live in request/state objects.
 - Prefer explicit transformation or adapter layers when data crosses package boundaries. For example, use an instantiator, resolver, evaluator, or converter rather than making one domain object know how another domain works.
 - Keep DTOs focused on carrying data for one layer or boundary. Avoid mixing loaded external resources, user config, runtime state, and renderer-specific objects in the same model unless the design explicitly calls for that bridge.
 - Keep the architecture docs updated with an overview of internal component boundaries and data flow when adding or reshaping major subsystems.
 
-## Registry And Project Data
+## Asset Library And Project Data
 
-- Registry item IDs should serialize as flat strings, not objects with nested `value` fields.
-- Project-level reusable definitions belong in the registry where appropriate: cameras, lighting, render presets, materials, brick geometries, connection ports.
+- User-defined item IDs should serialize as flat strings, not objects with nested `value` fields.
+- Reusable asset definitions belong in asset libraries where appropriate:
+  cameras, lighting, scene presets, materials, brick geometries, and connection
+  ports.
 - Context-specific values, such as render output and framing target, should stay out of reusable project presets.
 
 ## Serialization

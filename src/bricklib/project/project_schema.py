@@ -12,17 +12,17 @@ from fschema.readers.yaml import YamlReader
 from marshmallow import Schema as MarshmallowSchema
 from marshmallow import fields, post_load
 
+from bricklib.asset_library.brick_geometry import BrickGeometry
 from bricklib.asset_library.model import AssetLibrary
 from bricklib.asset_library.schema import AssetLibraryFSchema
-from bricklib.ids.registry import ManualId, ProjectId
-from bricklib.project.model.registry import (
+from bricklib.ids.project import ManualId, ProjectId
+from bricklib.project.model.project import (
     AssetLibraryReference,
     BrickSet,
     ManualDefinition,
+    Project,
     ProjectAssetLibrary,
-    ProjectRegistry,
 )
-from bricklib.registry.brick_geometry import BrickGeometry
 from bricklib.serialization.schemas import ManualStyleSchema, ProjectIdSchema
 from bricklib.serialization.schemas.ids import (
     AssetLibraryReferenceIdSchema,
@@ -215,9 +215,9 @@ class ProjectFSchema(Schema):
         fs_name="sets",
     )
 
-    def __fschema_post_load__(self, data: dict[str, Any]) -> ProjectRegistry:
+    def __fschema_post_load__(self, data: dict[str, Any]) -> Project:
         config = data["config"]
-        return ProjectRegistry(
+        return Project(
             id=config.id,
             description=config.description,
             asset_library=config.asset_library,

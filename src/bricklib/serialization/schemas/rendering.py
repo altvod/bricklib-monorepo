@@ -5,7 +5,7 @@ from typing import Any
 
 from marshmallow import Schema, ValidationError, fields, post_load, validate
 
-from bricklib.registry.rendering import (
+from bricklib.asset_library.rendering import (
     AmbientLightDefinition,
     CameraDefinition,
     CameraPreset,

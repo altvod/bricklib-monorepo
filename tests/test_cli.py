@@ -18,12 +18,8 @@ from bricklib.cli.commands import (
 from bricklib.cli.config import BricklibCliConfigLoader
 from bricklib.cli.tool import BricklibCli, _build_parser
 from bricklib.cli.viewer import FileOpener
-from bricklib.ids.registry import (
-    BrickSetId,
-    ManualStyleId,
-    MaterializedBrickId,
-    ScenePresetId,
-)
+from bricklib.ids.asset_library import MaterializedBrickId, ScenePresetId
+from bricklib.ids.project import BrickSetId, ManualStyleId
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.rendering.output import ImageSize, PixelRenderOutput
 

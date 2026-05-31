@@ -4,7 +4,7 @@ from pathlib import Path
 
 from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.ids.assembly import BrickInstanceId
-from bricklib.ids.registry import MaterializedBrickId
+from bricklib.ids.asset_library import MaterializedBrickId
 from bricklib.manual.buffer import BufferedBrickItem
 from bricklib.manual.compilation.compiler import (
     ManualCompilationRequest,

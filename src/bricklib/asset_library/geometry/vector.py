@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import dataclasses
 
+from bricklib.asset_library.geometry.geometry import RawGeometry
 from bricklib.formula.formula import Formula
-from bricklib.registry.geometry.geometry import RawGeometry
 
 
 @dataclasses.dataclass(frozen=True)

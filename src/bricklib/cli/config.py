@@ -9,7 +9,7 @@ from typing import Any
 import yaml
 from marshmallow import EXCLUDE, Schema, ValidationError, fields, post_load, validate
 
-from bricklib.ids.registry import CameraPresetId, LightingPresetId, ScenePresetId
+from bricklib.ids.asset_library import CameraPresetId, LightingPresetId, ScenePresetId
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.material import Color
 from bricklib.rendering.output import RenderOutput

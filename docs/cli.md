@@ -29,7 +29,7 @@ brickcli [--project-dir PROJECT_DIR] {validate,set,render,manual} ...
 
 ### `validate`
 
-Loads the project and resolves the registered data that can be checked without
+Loads the project and resolves the configured data that can be checked without
 rendering an image.
 
 ```bash
@@ -83,11 +83,11 @@ for the `cli.yaml` format.
 These arguments are available on all render subcommands:
 
 - `--render-preset NAME`: use a named project-level CLI render preset.
-- `--scene-preset ID`: choose a registry scene preset.
+- `--scene-preset ID`: choose an asset-library scene preset.
 - `--camera ID`: override the camera preset used by the scene preset.
 - `--lighting ID`: override the lighting preset used by the scene preset.
 - `--background COLOR`: set scene background color. Use `#RRGGBB` or
-  comma-separated `R,G,B` / `R,G,B,A` values between `0` and `1`.
+  `#RRGGBBAA`.
 - `--margin-ratio VALUE`: frame visible objects with a proportional margin.
 - `--width-px N` and `--height-px N`: render to pixel dimensions.
 - `--padding-px N`: add equal pixel padding on all sides.

@@ -2,7 +2,8 @@ from __future__ import annotations
 
 import dataclasses
 
-from bricklib.ids.registry import AssetLibraryReferenceId, MaterializedBrickId
+from bricklib.ids.asset_library import MaterializedBrickId
+from bricklib.ids.project import AssetLibraryReferenceId
 
 
 @dataclasses.dataclass(frozen=True)

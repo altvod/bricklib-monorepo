@@ -1,12 +1,12 @@
 import unittest
 
-from bricklib.converters.registry_to_rendering import convert_materialization
-from bricklib.ids.registry import MaterialId
-from bricklib.registry.materialization import MultiMaterial, SingleMaterial
+from bricklib.asset_library.materialization import MultiMaterial, SingleMaterial
+from bricklib.converters.asset_library_to_rendering import convert_materialization
+from bricklib.ids.asset_library import MaterialId
 from bricklib.rendering.materialization import MultiRenderMaterial, SingleRenderMaterial
 
 
-class RegistryToRenderingConverterTest(unittest.TestCase):
+class AssetLibraryToRenderingConverterTest(unittest.TestCase):
     def test_convert_single_materialization(self) -> None:
         material_id = MaterialId("red")
 

@@ -4,13 +4,13 @@ import dataclasses
 from collections.abc import Callable
 from pathlib import Path
 
-from bricklib.converters.registry_to_assembly import ProjectBrickInstantiator
-from bricklib.converters.registry_to_manual_rendering import (
+from bricklib.converters.asset_library_to_assembly import ProjectBrickInstantiator
+from bricklib.converters.asset_library_to_manual_rendering import (
     ProjectManualStyleResolver,
     ProjectManualStyleRuntimeConfig,
     ProjectStepRenderAssetResolver,
 )
-from bricklib.ids.registry import ManualStyleId
+from bricklib.ids.project import ManualStyleId
 from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceResolver
 from bricklib.manual.interpreter.interpreter import ManualDslInterpreter
@@ -31,7 +31,7 @@ from bricklib.manual.rendering.renderer import (
 )
 from bricklib.project.asset_resolver import ProjectAssetResolver
 from bricklib.project.formula_evaluator import ProjectFormulaEvaluator
-from bricklib.project.model.registry import ProjectRegistry
+from bricklib.project.model.project import Project
 from bricklib.project.render_material_library_builder import (
     ProjectRenderMaterialLibraryBuilder,
 )
@@ -43,7 +43,7 @@ from bricklib.rendering.output import ImageSize, PixelRenderOutput
 from bricklib.rendering.renderer import Renderer
 from bricklib.rendering.scene import ScenePreset
 
-RendererFactory = Callable[[Path, ProjectRegistry], Renderer]
+RendererFactory = Callable[[Path, Project], Renderer]
 ImageComposerFactory = Callable[[], ImageComposer]
 
 
@@ -79,7 +79,7 @@ class ProjectManualRuntimeFactory:
     def __init__(
         self,
         project_dir: str | Path,
-        registry: ProjectRegistry,
+        registry: Project,
         renderer_factory: RendererFactory | None = None,
         image_composer_factory: ImageComposerFactory | None = None,
         render_config: StepOutputRendererConfig | None = None,
@@ -190,7 +190,7 @@ class ProjectManualRuntimeFactory:
         ).resolve_scene_preset(self.registry.asset_library.scene_presets[0].id)
 
 
-def _make_default_renderer(project_dir: Path, registry: ProjectRegistry) -> Renderer:
+def _make_default_renderer(project_dir: Path, registry: Project) -> Renderer:
     material_library = ProjectRenderMaterialLibraryBuilder(
         registry.asset_library
     ).build_library()

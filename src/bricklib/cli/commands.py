@@ -8,14 +8,13 @@ from typing import TYPE_CHECKING
 from bricklib.application.manuals import CompileManualSpec, ValidateManualSpec
 from bricklib.application.rendering import MaterializedBrickConnectionReference
 from bricklib.assembly.connection_rotation import ConnectionRotation
-from bricklib.ids.registry import (
-    BrickSetId,
+from bricklib.ids.asset_library import (
     CameraPresetId,
     LightingPresetId,
-    ManualStyleId,
     MaterializedBrickId,
     ScenePresetId,
 )
+from bricklib.ids.project import BrickSetId, ManualStyleId
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.material import Color

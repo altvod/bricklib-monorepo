@@ -2,10 +2,8 @@ from typing import Any
 
 from marshmallow import Schema, ValidationError, fields, validate
 
-from bricklib.ids.registry import BrickConnectionName
-from bricklib.models.connection import ConnectionParticipantRole
-from bricklib.registry.brick_geometry import BrickGeometry
-from bricklib.registry.connection import (
+from bricklib.asset_library.brick_geometry import BrickGeometry
+from bricklib.asset_library.connection import (
     ConnectionPort,
     ConnectionPortEnactment,
     ConnectionPrimitive,
@@ -13,8 +11,10 @@ from bricklib.registry.connection import (
     DiscreteRotationSymmetry,
     RotationSymmetry,
 )
-from bricklib.registry.materialized_brick import MaterializedBrick
-from bricklib.registry.variable_definition import VariableDefinition
+from bricklib.asset_library.materialized_brick import MaterializedBrick
+from bricklib.asset_library.variable_definition import VariableDefinition
+from bricklib.ids.asset_library import BrickConnectionName
+from bricklib.models.connection import ConnectionParticipantRole
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
 from bricklib.serialization.schemas.expression import FormulaField, VariableNameSchema
 from bricklib.serialization.schemas.geometry import (
@@ -208,7 +208,7 @@ class OffsetConnectionSchema(DataclassSchema):
 
 class BrickGeometrySchema(DataclassSchema):
     """
-    Marshmallow schema for registered brick geometries.
+    Marshmallow schema for asset-library brick geometries.
     """
 
     dataclass_type = BrickGeometry
@@ -221,7 +221,7 @@ class BrickGeometrySchema(DataclassSchema):
 
 class MaterializedBrickSchema(DataclassSchema):
     """
-    Marshmallow schema for registered materialized bricks.
+    Marshmallow schema for asset-library materialized bricks.
     """
 
     dataclass_type = MaterializedBrick

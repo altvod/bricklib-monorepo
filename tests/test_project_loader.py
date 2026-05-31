@@ -3,20 +3,24 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from bricklib.formula.formula import Formula
-from bricklib.project.model.registry import ProjectRegistry
-from bricklib.project.project_loader import ProjectLoader
-from bricklib.registry.brick_geometry import BrickGeometryId
-from bricklib.registry.connection import (
+from bricklib.asset_library.brick_geometry import BrickGeometryId
+from bricklib.asset_library.connection import (
     ConnectionPortId,
     ConnectionPrimitiveId,
     ContinuousRotationSymmetry,
 )
-from bricklib.registry.geometry.transformation import RawNullTransformation
-from bricklib.registry.manual import ManualCountLabelMode, ManualStyleId
-from bricklib.registry.material import MaterialId
-from bricklib.registry.materialization import SingleMaterial
-from bricklib.registry.rendering import CameraPresetId, LightingPresetId, ScenePresetId
+from bricklib.asset_library.geometry.transformation import RawNullTransformation
+from bricklib.asset_library.material import MaterialId
+from bricklib.asset_library.materialization import SingleMaterial
+from bricklib.asset_library.rendering import (
+    CameraPresetId,
+    LightingPresetId,
+    ScenePresetId,
+)
+from bricklib.formula.formula import Formula
+from bricklib.project.manual_style import ManualCountLabelMode, ManualStyleId
+from bricklib.project.model.project import Project
+from bricklib.project.project_loader import ProjectLoader
 
 
 class ProjectLoaderTest(unittest.TestCase):
@@ -27,7 +31,7 @@ class ProjectLoaderTest(unittest.TestCase):
 
             registry = ProjectLoader().load_project(str(project_path))
 
-        self.assertIsInstance(registry, ProjectRegistry)
+        self.assertIsInstance(registry, Project)
         asset_library = registry.asset_library
         self.assertEqual(
             asset_library.connection_primitives[0].id, ConnectionPrimitiveId("stud")

@@ -4,7 +4,7 @@ from typing import Any
 
 from marshmallow import Schema, ValidationError, fields
 
-from bricklib.registry.manual import (
+from bricklib.project.manual_style import (
     GridManualBufferLayout,
     HorizontalManualBufferLayout,
     ManualAssemblyStyle,

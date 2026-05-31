@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from bricklib.registry.materialization import (
+from bricklib.asset_library.materialization import (
     Materialization,
     MultiMaterial,
     SingleMaterial,
@@ -15,7 +15,7 @@ from bricklib.rendering.materialization import (
 
 def convert_materialization(materialization: Materialization) -> RenderMaterialization:
     """
-    Convert a registry materialization into a renderer-facing materialization.
+    Convert an asset-library materialization into a renderer-facing materialization.
     """
     if isinstance(materialization, SingleMaterial):
         return SingleRenderMaterial(materialization.material_id)

@@ -17,7 +17,7 @@ from bricklib.geometry.primitives.transformation import (
     Translation,
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
-from bricklib.ids.registry import MaterialId
+from bricklib.ids.asset_library import MaterialId
 from bricklib.models.reference import ModelReference
 from bricklib.rendering.backends.trimesh_pyrender import TrimeshPyrenderRenderer
 from bricklib.rendering.backends.trimesh_pyrender.dependencies import (

@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 
-from bricklib.ids.registry import CameraPresetId, LightingPresetId, ScenePresetId
+from bricklib.ids.asset_library import CameraPresetId, LightingPresetId, ScenePresetId
 from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.output import RenderOutput

@@ -5,29 +5,20 @@ from bricklib.assembly.errors import (
     DuplicateBrickInstanceError,
     UnknownBrickInstanceError,
 )
-from bricklib.asset_library.model import AssetLibrary
-from bricklib.converters.registry_to_assembly import (
-    ProjectRegistryBrickInstantiator,
-    UnknownBrickGeometryError,
-    UnknownMaterializedBrickError,
-)
-from bricklib.geometry.primitives.transformation import NullTransformation
-from bricklib.ids.assembly import BrickInstanceId
-from bricklib.models.reference import ModelReference
-from bricklib.registry.brick_geometry import (
+from bricklib.asset_library.brick_geometry import (
     BrickConnectionName,
     BrickGeometry,
     BrickGeometryId,
 )
-from bricklib.registry.connection import (
+from bricklib.asset_library.connection import (
     ConnectionPort,
     ConnectionPortId,
     ConnectionPrimitive,
     ConnectionPrimitiveId,
     ContinuousRotationSymmetry,
 )
-from bricklib.registry.geometry.transformation import RawNullTransformation
-from bricklib.registry.material import (
+from bricklib.asset_library.geometry.transformation import RawNullTransformation
+from bricklib.asset_library.material import (
     Material,
     MaterialColor,
     MaterialId,
@@ -35,12 +26,24 @@ from bricklib.registry.material import (
     MaterialType,
     MaterialVendorInfo,
 )
-from bricklib.registry.materialization import SingleMaterial
-from bricklib.registry.materialized_brick import MaterializedBrick, MaterializedBrickId
+from bricklib.asset_library.materialization import SingleMaterial
+from bricklib.asset_library.materialized_brick import (
+    MaterializedBrick,
+    MaterializedBrickId,
+)
+from bricklib.asset_library.model import AssetLibrary
+from bricklib.converters.asset_library_to_assembly import (
+    AssetLibraryBrickInstantiator,
+    UnknownBrickGeometryError,
+    UnknownMaterializedBrickError,
+)
+from bricklib.geometry.primitives.transformation import NullTransformation
+from bricklib.ids.assembly import BrickInstanceId
+from bricklib.models.reference import ModelReference
 from bricklib.rendering.materialization import SingleRenderMaterial
 
 
-class ProjectRegistryBrickInstantiatorTest(unittest.TestCase):
+class AssetLibraryBrickInstantiatorTest(unittest.TestCase):
     def setUp(self) -> None:
         self.materialized_brick_id = MaterializedBrickId("red-block")
         self.geometry_id = BrickGeometryId("block")
@@ -100,7 +103,7 @@ class ProjectRegistryBrickInstantiatorTest(unittest.TestCase):
         )
 
     def test_instantiate_creates_brick_instance_from_registry(self) -> None:
-        instantiator = ProjectRegistryBrickInstantiator(self.registry)
+        instantiator = AssetLibraryBrickInstantiator(self.registry)
         brick_instance_id = BrickInstanceId("block-1")
 
         instance = instantiator.instantiate(
@@ -135,7 +138,7 @@ class ProjectRegistryBrickInstantiatorTest(unittest.TestCase):
         self.assertIs(instantiator.get_instance(brick_instance_id), instance)
 
     def test_tracks_instance_source_and_usage_counts(self) -> None:
-        instantiator = ProjectRegistryBrickInstantiator(self.registry)
+        instantiator = AssetLibraryBrickInstantiator(self.registry)
         first_id = BrickInstanceId("block-1")
         second_id = BrickInstanceId("block-2")
 
@@ -158,7 +161,7 @@ class ProjectRegistryBrickInstantiatorTest(unittest.TestCase):
         )
 
     def test_rejects_duplicate_brick_instance_id(self) -> None:
-        instantiator = ProjectRegistryBrickInstantiator(self.registry)
+        instantiator = AssetLibraryBrickInstantiator(self.registry)
         brick_instance_id = BrickInstanceId("block-1")
         instantiator.instantiate(self.materialized_brick_id, brick_instance_id)
 
@@ -166,7 +169,7 @@ class ProjectRegistryBrickInstantiatorTest(unittest.TestCase):
             instantiator.instantiate(self.materialized_brick_id, brick_instance_id)
 
     def test_rejects_unknown_materialized_brick_id(self) -> None:
-        instantiator = ProjectRegistryBrickInstantiator(self.registry)
+        instantiator = AssetLibraryBrickInstantiator(self.registry)
 
         with self.assertRaises(UnknownMaterializedBrickError):
             instantiator.instantiate(
@@ -191,7 +194,7 @@ class ProjectRegistryBrickInstantiatorTest(unittest.TestCase):
             lighting_presets=[],
             variable_definitions=[],
         )
-        instantiator = ProjectRegistryBrickInstantiator(registry)
+        instantiator = AssetLibraryBrickInstantiator(registry)
 
         with self.assertRaises(UnknownBrickGeometryError):
             instantiator.instantiate(
@@ -200,7 +203,7 @@ class ProjectRegistryBrickInstantiatorTest(unittest.TestCase):
             )
 
     def test_rejects_unknown_brick_instance_id_for_instance_queries(self) -> None:
-        instantiator = ProjectRegistryBrickInstantiator(self.registry)
+        instantiator = AssetLibraryBrickInstantiator(self.registry)
 
         with self.assertRaises(UnknownBrickInstanceError):
             instantiator.get_instance(BrickInstanceId("missing"))

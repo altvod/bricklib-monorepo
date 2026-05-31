@@ -1,16 +1,22 @@
 import unittest
 from pathlib import Path
 
+from bricklib.asset_library.brick_geometry import BrickGeometry
+from bricklib.asset_library.geometry.transformation import RawNullTransformation
+from bricklib.asset_library.materialization import SingleMaterial
+from bricklib.asset_library.materialized_brick import MaterializedBrick
 from bricklib.asset_library.model import AssetLibrary
-from bricklib.converters.registry_to_assembly import ProjectBrickInstantiator
+from bricklib.converters.asset_library_to_assembly import ProjectBrickInstantiator
 from bricklib.ids.assembly import BrickInstanceId
-from bricklib.ids.registry import (
-    AssetLibraryReferenceId,
-    BrickAlias,
+from bricklib.ids.asset_library import (
     BrickGeometryId,
-    BrickSetId,
     MaterialId,
     MaterializedBrickId,
+)
+from bricklib.ids.project import (
+    AssetLibraryReferenceId,
+    BrickAlias,
+    BrickSetId,
     ProjectId,
 )
 from bricklib.manual.dsl.ast import (
@@ -30,16 +36,12 @@ from bricklib.project.asset_resolver import (
     AmbiguousMaterializedBrickReferenceError,
     ProjectAssetResolver,
 )
-from bricklib.project.model.registry import (
+from bricklib.project.model.project import (
     AssetLibraryReference,
     BrickSet,
+    Project,
     ProjectAssetLibrary,
-    ProjectRegistry,
 )
-from bricklib.registry.brick_geometry import BrickGeometry
-from bricklib.registry.geometry.transformation import RawNullTransformation
-from bricklib.registry.materialization import SingleMaterial
-from bricklib.registry.materialized_brick import MaterializedBrick
 
 
 class ProjectAssetResolverTest(unittest.TestCase):
@@ -155,7 +157,7 @@ class BrickSetModelTest(unittest.TestCase):
             _project_registry(first, second)
 
         with self.assertRaises(ValueError):
-            ProjectRegistry(
+            Project(
                 id=ProjectId("project"),
                 asset_library=_empty_asset_library(),
                 library_references=(),
@@ -261,7 +263,7 @@ class ManualBrickReferenceResolverTest(unittest.TestCase):
             set_resolver.resolve(SetBrickAliasExpression("set-a", "block"))
 
 
-def _project_registry(*libraries: ProjectAssetLibrary) -> ProjectRegistry:
+def _project_registry(*libraries: ProjectAssetLibrary) -> Project:
     asset_library = AssetLibrary(
         connection_primitives=(),
         connection_ports=(),
@@ -280,7 +282,7 @@ def _project_registry(*libraries: ProjectAssetLibrary) -> ProjectRegistry:
         lighting_presets=(),
         variable_definitions=(),
     )
-    return ProjectRegistry(
+    return Project(
         id=ProjectId("project"),
         asset_library=asset_library,
         library_references=tuple(library.reference for library in libraries),

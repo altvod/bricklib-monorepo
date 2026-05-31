@@ -3,11 +3,11 @@ from __future__ import annotations
 import abc
 import dataclasses
 
+from bricklib.asset_library.geometry.point import RawPoint
+from bricklib.asset_library.geometry.vector import RawDirectionVector
 from bricklib.formula.formula import Formula
-from bricklib.ids.registry import CameraPresetId, LightingPresetId, ScenePresetId
-from bricklib.registry.geometry.point import RawPoint
-from bricklib.registry.geometry.vector import RawDirectionVector
-from bricklib.registry.registry_item import RegistryItem
+from bricklib.ids.asset_library import CameraPresetId, LightingPresetId, ScenePresetId
+from bricklib.models.identified import IdentifiedItem
 from bricklib.rendering.material import Color
 from bricklib.rendering.scene import EdgeStyle
 
@@ -93,7 +93,7 @@ class PointLightDefinition(LightDefinition):
 
 
 @dataclasses.dataclass(frozen=True)
-class CameraPreset(RegistryItem[CameraPresetId]):
+class CameraPreset(IdentifiedItem[CameraPresetId]):
     """
     User-defined reusable camera configuration.
     """
@@ -102,7 +102,7 @@ class CameraPreset(RegistryItem[CameraPresetId]):
 
 
 @dataclasses.dataclass(frozen=True)
-class LightingPreset(RegistryItem[LightingPresetId]):
+class LightingPreset(IdentifiedItem[LightingPresetId]):
     """
     User-defined reusable lighting configuration.
     """
@@ -114,7 +114,7 @@ class LightingPreset(RegistryItem[LightingPresetId]):
 
 
 @dataclasses.dataclass(frozen=True)
-class ScenePreset(RegistryItem[ScenePresetId]):
+class ScenePreset(IdentifiedItem[ScenePresetId]):
     """
     User-defined reusable scene configuration.
     """

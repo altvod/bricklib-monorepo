@@ -10,7 +10,7 @@ from bricklib.geometry.primitives.quantity import (
 )
 from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.geometry.primitives.vector import DirectionVector
-from bricklib.ids.registry import MaterialId
+from bricklib.ids.asset_library import MaterialId
 from bricklib.models.reference import ModelReference
 from bricklib.rendering import (
     AmbientLight,

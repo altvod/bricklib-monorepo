@@ -1,6 +1,15 @@
 import decimal
 import unittest
 
+from bricklib.asset_library.geometry.axis import RawAxis
+from bricklib.asset_library.geometry.point import RawPoint
+from bricklib.asset_library.geometry.transformation import (
+    RawComplexTransformation,
+    RawNullTransformation,
+    RawRotation,
+    RawTranslation,
+)
+from bricklib.asset_library.geometry.vector import RawDirectionVector, RawDistanceVector
 from bricklib.formula.formula import Formula
 from bricklib.geometry.preprocessing.frame import FrameTransformationPreprocessor
 from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
@@ -20,15 +29,6 @@ from bricklib.geometry.primitives.transformation import (
     Translation,
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
-from bricklib.registry.geometry.axis import RawAxis
-from bricklib.registry.geometry.point import RawPoint
-from bricklib.registry.geometry.transformation import (
-    RawComplexTransformation,
-    RawNullTransformation,
-    RawRotation,
-    RawTranslation,
-)
-from bricklib.registry.geometry.vector import RawDirectionVector, RawDistanceVector
 
 
 class GeometryTest(unittest.TestCase):

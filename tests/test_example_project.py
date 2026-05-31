@@ -2,25 +2,25 @@ import decimal
 import unittest
 from pathlib import Path
 
-from bricklib.converters.registry_to_assembly import ProjectRegistryBrickInstantiator
+from bricklib.asset_library.connection import DiscreteRotationSymmetry
+from bricklib.asset_library.geometry.transformation import RawTranslation
+from bricklib.asset_library.material import MaterialId
+from bricklib.asset_library.materialization import MultiMaterial
+from bricklib.asset_library.materialized_brick import MaterializedBrickId
+from bricklib.asset_library.rendering import (
+    AmbientLightDefinition,
+    DirectionalLightDefinition,
+)
+from bricklib.converters.asset_library_to_assembly import AssetLibraryBrickInstantiator
 from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.geometry.primitives.transformation import Translation
 from bricklib.geometry.primitives.vector import DistanceVector
 from bricklib.ids.assembly import BrickInstanceId
-from bricklib.ids.registry import ConnectionPortId
+from bricklib.ids.asset_library import ConnectionPortId
 from bricklib.models.connection import ConnectionParticipantRole
+from bricklib.project.manual_style import ManualCountLabelMode
 from bricklib.project.project_loader import ProjectLoader
-from bricklib.registry.connection import DiscreteRotationSymmetry
-from bricklib.registry.geometry.transformation import RawTranslation
-from bricklib.registry.manual import ManualCountLabelMode
-from bricklib.registry.material import MaterialId
-from bricklib.registry.materialization import MultiMaterial
-from bricklib.registry.materialized_brick import MaterializedBrickId
-from bricklib.registry.rendering import (
-    AmbientLightDefinition,
-    DirectionalLightDefinition,
-)
 from bricklib.rendering.scene import RelativeEdgeShading
 
 
@@ -239,7 +239,7 @@ class ExampleProjectTest(unittest.TestCase):
         self.assertEqual(studio_lights[2].intensity, 0.5)
         self.assertEqual(studio_lights[2].direction.dz, Formula("-1"))
 
-        instantiator = ProjectRegistryBrickInstantiator(asset_library)
+        instantiator = AssetLibraryBrickInstantiator(asset_library)
         connector_instance = instantiator.instantiate(
             MaterializedBrickId("brick-02-default"),
             BrickInstanceId("connector-1"),

@@ -58,7 +58,7 @@ from bricklib.geometry.primitives.transformation import (
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
-from bricklib.ids.registry import (
+from bricklib.ids.asset_library import (
     BrickConnectionName,
     ConnectionPortId,
     ConnectionPrimitiveId,

@@ -1,10 +1,10 @@
+from bricklib.asset_library.variable_definition import VariableDefinition
 from bricklib.evaluation.formula_evaluator import FormulaEvaluator
 from bricklib.evaluation.nodes import FormulaNode, VariableNode
 from bricklib.evaluation.parser.base import FormulaParser
 from bricklib.evaluation.quantity import EvaluatedNumber
 from bricklib.exc import EvaluationError
 from bricklib.formula.formula import Formula
-from bricklib.registry.variable_definition import VariableDefinition
 
 
 class ProjectFormulaEvaluationError(EvaluationError):
@@ -15,7 +15,7 @@ class ProjectFormulaEvaluationError(EvaluationError):
 
 class DuplicateVariableDefinitionError(ProjectFormulaEvaluationError):
     """
-    Raised when the registry contains multiple definitions for one variable name.
+    Raised when an asset library contains multiple definitions for one variable name.
     """
 
 
@@ -33,7 +33,7 @@ class CircularVariableReferenceError(ProjectFormulaEvaluationError):
 
 class ProjectFormulaEvaluator(FormulaEvaluator):
     """
-    Evaluates formulas with access to project registry variable definitions.
+    Evaluates formulas with access to project variable definitions.
     """
 
     def __init__(

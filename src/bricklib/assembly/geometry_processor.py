@@ -72,7 +72,7 @@ from bricklib.geometry.primitives.transformation import (
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
-from bricklib.ids.registry import BrickConnectionName
+from bricklib.ids.asset_library import BrickConnectionName
 from bricklib.models.connection import ConnectionParticipantRole
 
 _TRANSFORMATION_PREPROCESSOR = TransformationPreprocessor()

@@ -9,7 +9,7 @@ from bricklib.assembly.state import (
 )
 from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
-from bricklib.ids.registry import BrickConnectionName, MaterializedBrickId
+from bricklib.ids.asset_library import BrickConnectionName, MaterializedBrickId
 from bricklib.manual.assembly_parts import AssemblyPartName, AssemblyPartNameResolver
 from bricklib.manual.errors import (
     DuplicateAssemblyPartNameError,

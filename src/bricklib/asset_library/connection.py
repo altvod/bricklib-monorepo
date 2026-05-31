@@ -3,12 +3,12 @@ from __future__ import annotations
 import abc
 import dataclasses
 
+from bricklib.asset_library.geometry.axis import RawAxis
+from bricklib.asset_library.geometry.transformation import RawBasicTransformation
 from bricklib.formula.formula import Formula
-from bricklib.ids.registry import ConnectionPortId, ConnectionPrimitiveId
+from bricklib.ids.asset_library import ConnectionPortId, ConnectionPrimitiveId
 from bricklib.models.connection import ConnectionParticipantRole
-from bricklib.registry.geometry.axis import RawAxis
-from bricklib.registry.geometry.transformation import RawBasicTransformation
-from bricklib.registry.registry_item import RegistryItem
+from bricklib.models.identified import IdentifiedItem
 
 
 @dataclasses.dataclass(frozen=True)
@@ -71,7 +71,7 @@ class ConnectionPortEnactment:
 
 
 @dataclasses.dataclass(frozen=True)
-class ConnectionPort(RegistryItem[ConnectionPortId]):
+class ConnectionPort(IdentifiedItem[ConnectionPortId]):
     """
     Describes the full behavior of a connection of a brick.
     For example, define a connection port that:

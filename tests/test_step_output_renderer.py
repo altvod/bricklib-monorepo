@@ -5,7 +5,7 @@ from bricklib.geometry.primitives.quantity import Number
 from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.geometry.primitives.vector import DirectionVector
 from bricklib.ids.assembly import BrickInstanceId
-from bricklib.ids.registry import MaterialId, MaterializedBrickId
+from bricklib.ids.asset_library import MaterialId, MaterializedBrickId
 from bricklib.manual.buffer import BufferedBrickItem
 from bricklib.manual.output import (
     AssemblyObjectSnapshot,

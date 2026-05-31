@@ -1,11 +1,11 @@
 import dataclasses
 
-from bricklib.registry.brick_geometry import BrickGeometry
-from bricklib.registry.connection import ConnectionPort, ConnectionPrimitive
-from bricklib.registry.material import Material
-from bricklib.registry.materialized_brick import MaterializedBrick
-from bricklib.registry.rendering import CameraPreset, LightingPreset, ScenePreset
-from bricklib.registry.variable_definition import VariableDefinition
+from bricklib.asset_library.brick_geometry import BrickGeometry
+from bricklib.asset_library.connection import ConnectionPort, ConnectionPrimitive
+from bricklib.asset_library.material import Material
+from bricklib.asset_library.materialized_brick import MaterializedBrick
+from bricklib.asset_library.rendering import CameraPreset, LightingPreset, ScenePreset
+from bricklib.asset_library.variable_definition import VariableDefinition
 
 
 @dataclasses.dataclass(frozen=True)

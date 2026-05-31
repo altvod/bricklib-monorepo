@@ -3,9 +3,12 @@ from __future__ import annotations
 import dataclasses
 from pathlib import Path
 
+from bricklib.asset_library.brick_geometry import BrickGeometry
+from bricklib.asset_library.materialized_brick import MaterializedBrick
 from bricklib.asset_library.model import AssetLibrary
-from bricklib.converters.registry_to_rendering import convert_materialization
-from bricklib.ids.registry import BrickGeometryId, ManualStyleId, MaterializedBrickId
+from bricklib.converters.asset_library_to_rendering import convert_materialization
+from bricklib.ids.asset_library import BrickGeometryId, MaterializedBrickId
+from bricklib.ids.project import ManualStyleId
 from bricklib.manual.output import (
     CountedBrickTypeBufferView,
     GridBufferLayout,
@@ -33,10 +36,7 @@ from bricklib.project.asset_resolver import (
     MaterializedBrickReference,
     ProjectAssetResolver,
 )
-from bricklib.project.model.registry import ProjectRegistry
-from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
-from bricklib.registry.brick_geometry import BrickGeometry
-from bricklib.registry.manual import (
+from bricklib.project.manual_style import (
     GridManualBufferLayout,
     HorizontalManualBufferLayout,
     ManualBufferCountLabel,
@@ -48,7 +48,8 @@ from bricklib.registry.manual import (
     ManualStyle,
     VerticalManualBufferLayout,
 )
-from bricklib.registry.materialized_brick import MaterializedBrick
+from bricklib.project.model.project import Project
+from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
 from bricklib.rendering.composition.model import (
     CollageContentFitMode,
     FontFile,
@@ -80,9 +81,9 @@ class ProjectManualStyleRuntimeConfig:
     plan_settings: ManualPlanSettings
 
 
-class ProjectRegistryStepRenderAssetResolver(StepRenderAssetResolver):
+class AssetLibraryStepRenderAssetResolver(StepRenderAssetResolver):
     """
-    Resolves manual step render assets from a project registry.
+    Resolves manual step render assets from a project.
     """
 
     def __init__(self, asset_library: AssetLibrary) -> None:
@@ -133,10 +134,10 @@ class ProjectStepRenderAssetResolver(StepRenderAssetResolver):
     Resolves manual step render assets from project-qualified references.
     """
 
-    def __init__(self, registry: ProjectRegistry) -> None:
+    def __init__(self, registry: Project) -> None:
         self._asset_resolver = ProjectAssetResolver(registry)
         self._resolvers = {
-            project_library.reference.id: ProjectRegistryStepRenderAssetResolver(
+            project_library.reference.id: AssetLibraryStepRenderAssetResolver(
                 project_library.library
             )
             for project_library in registry.asset_libraries
@@ -171,7 +172,7 @@ class ProjectManualStyleResolver:
 
     def __init__(
         self,
-        registry: ProjectRegistry,
+        registry: Project,
         project_dir: str | Path | None = None,
     ) -> None:
         self._registry = registry

@@ -52,15 +52,14 @@ from bricklib.geometry.primitives.quantity import (
     Distance,
     DistanceUnit,
 )
-from bricklib.ids.registry import (
+from bricklib.ids.asset_library import (
     BrickConnectionName,
-    BrickSetId,
     CameraPresetId,
     LightingPresetId,
-    ManualStyleId,
     MaterializedBrickId,
     ScenePresetId,
 )
+from bricklib.ids.project import BrickSetId, ManualStyleId
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects

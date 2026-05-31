@@ -3,17 +3,12 @@ import unittest
 
 from marshmallow import ValidationError
 
-from bricklib.evaluation.quantity import EvaluatedNumber, Unit
-from bricklib.formula.formula import Formula
-from bricklib.formula.variable import VariableName
-from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
-from bricklib.models.connection import ConnectionParticipantRole
-from bricklib.registry.brick_geometry import (
+from bricklib.asset_library.brick_geometry import (
     BrickConnectionName,
     BrickGeometry,
     BrickGeometryId,
 )
-from bricklib.registry.connection import (
+from bricklib.asset_library.connection import (
     ConnectionPort,
     ConnectionPortEnactment,
     ConnectionPortId,
@@ -22,29 +17,16 @@ from bricklib.registry.connection import (
     ContinuousRotationSymmetry,
     DiscreteRotationSymmetry,
 )
-from bricklib.registry.geometry.axis import RawAxis
-from bricklib.registry.geometry.point import RawPoint
-from bricklib.registry.geometry.transformation import (
+from bricklib.asset_library.geometry.axis import RawAxis
+from bricklib.asset_library.geometry.point import RawPoint
+from bricklib.asset_library.geometry.transformation import (
     RawComplexTransformation,
     RawNullTransformation,
     RawRotation,
     RawTranslation,
 )
-from bricklib.registry.geometry.vector import RawDirectionVector, RawDistanceVector
-from bricklib.registry.manual import (
-    HorizontalManualBufferLayout,
-    ManualAssemblyStyle,
-    ManualBufferCountLabel,
-    ManualBufferStyle,
-    ManualBufferViewDefinition,
-    ManualBufferViewKind,
-    ManualCollageContentFitMode,
-    ManualCountLabelMode,
-    ManualEmphasisStyleSet,
-    ManualStyle,
-    ManualStyleId,
-)
-from bricklib.registry.material import (
+from bricklib.asset_library.geometry.vector import RawDirectionVector, RawDistanceVector
+from bricklib.asset_library.material import (
     Material,
     MaterialColor,
     MaterialId,
@@ -52,12 +34,12 @@ from bricklib.registry.material import (
     MaterialType,
     MaterialVendorInfo,
 )
-from bricklib.registry.materialization import MultiMaterial, SingleMaterial
-from bricklib.registry.materialized_brick import (
+from bricklib.asset_library.materialization import MultiMaterial, SingleMaterial
+from bricklib.asset_library.materialized_brick import (
     MaterializedBrick,
     MaterializedBrickId,
 )
-from bricklib.registry.rendering import (
+from bricklib.asset_library.rendering import (
     AmbientLightDefinition,
     CameraPreset,
     CameraPresetId,
@@ -70,9 +52,27 @@ from bricklib.registry.rendering import (
     ScenePreset,
     ScenePresetId,
 )
-from bricklib.registry.variable_definition import (
+from bricklib.asset_library.variable_definition import (
     VariableDefinition,
     VariableDefinitionId,
+)
+from bricklib.evaluation.quantity import EvaluatedNumber, Unit
+from bricklib.formula.formula import Formula
+from bricklib.formula.variable import VariableName
+from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
+from bricklib.models.connection import ConnectionParticipantRole
+from bricklib.project.manual_style import (
+    HorizontalManualBufferLayout,
+    ManualAssemblyStyle,
+    ManualBufferCountLabel,
+    ManualBufferStyle,
+    ManualBufferViewDefinition,
+    ManualBufferViewKind,
+    ManualCollageContentFitMode,
+    ManualCountLabelMode,
+    ManualEmphasisStyleSet,
+    ManualStyle,
+    ManualStyleId,
 )
 from bricklib.rendering.composition.model import (
     BottomRightTextAnchor,

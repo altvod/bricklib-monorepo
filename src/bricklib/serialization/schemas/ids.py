@@ -1,35 +1,37 @@
 from marshmallow import ValidationError, fields
 
-from bricklib.ids.base import RegistryItemId
-from bricklib.ids.registry import (
-    AssetLibraryReferenceId,
-    BrickAlias,
+from bricklib.ids.asset_library import (
     BrickGeometryId,
-    BrickSetId,
     CameraPresetId,
     ConnectionPortId,
     ConnectionPrimitiveId,
     LightingPresetId,
-    ManualId,
-    ManualStyleId,
     MaterialId,
     MaterializedBrickId,
-    ProjectId,
     ScenePresetId,
     VariableDefinitionId,
 )
+from bricklib.ids.base import ItemId
+from bricklib.ids.project import (
+    AssetLibraryReferenceId,
+    BrickAlias,
+    BrickSetId,
+    ManualId,
+    ManualStyleId,
+    ProjectId,
+)
 
 
-class RegistryItemIdSchema(fields.Field):
+class ItemIdSchema(fields.Field):
     """
-    Marshmallow field for base registry item IDs.
+    Marshmallow field for base user-defined item IDs.
     """
 
-    dataclass_type = RegistryItemId
+    dataclass_type = ItemId
 
     def _serialize(
         self,
-        value: RegistryItemId,
+        value: ItemId,
         attr: str,
         obj,
         **kwargs,
@@ -50,19 +52,19 @@ class RegistryItemIdSchema(fields.Field):
         attr: str | None,
         data,
         **kwargs,
-    ) -> RegistryItemId:
+    ) -> ItemId:
         if value is None:
             return None
 
         if not isinstance(value, str):
-            raise ValidationError("Expected registry item ID string")
+            raise ValidationError("Expected user-defined item ID string")
         if "." in value:
-            raise ValidationError("Registry item IDs cannot contain dots")
+            raise ValidationError("User-defined item IDs cannot contain dots")
 
         return self.dataclass_type(value)
 
 
-class MaterialIdSchema(RegistryItemIdSchema):
+class MaterialIdSchema(ItemIdSchema):
     """
     Marshmallow field for material IDs.
     """
@@ -70,7 +72,7 @@ class MaterialIdSchema(RegistryItemIdSchema):
     dataclass_type = MaterialId
 
 
-class BrickGeometryIdSchema(RegistryItemIdSchema):
+class BrickGeometryIdSchema(ItemIdSchema):
     """
     Marshmallow field for brick geometry IDs.
     """
@@ -78,7 +80,7 @@ class BrickGeometryIdSchema(RegistryItemIdSchema):
     dataclass_type = BrickGeometryId
 
 
-class ConnectionPrimitiveIdSchema(RegistryItemIdSchema):
+class ConnectionPrimitiveIdSchema(ItemIdSchema):
     """
     Marshmallow field for connection primitive IDs.
     """
@@ -86,7 +88,7 @@ class ConnectionPrimitiveIdSchema(RegistryItemIdSchema):
     dataclass_type = ConnectionPrimitiveId
 
 
-class ConnectionPortIdSchema(RegistryItemIdSchema):
+class ConnectionPortIdSchema(ItemIdSchema):
     """
     Marshmallow field for connection port IDs.
     """
@@ -94,7 +96,7 @@ class ConnectionPortIdSchema(RegistryItemIdSchema):
     dataclass_type = ConnectionPortId
 
 
-class MaterializedBrickIdSchema(RegistryItemIdSchema):
+class MaterializedBrickIdSchema(ItemIdSchema):
     """
     Marshmallow field for materialized brick IDs.
     """
@@ -102,7 +104,7 @@ class MaterializedBrickIdSchema(RegistryItemIdSchema):
     dataclass_type = MaterializedBrickId
 
 
-class CameraPresetIdSchema(RegistryItemIdSchema):
+class CameraPresetIdSchema(ItemIdSchema):
     """
     Marshmallow field for camera preset IDs.
     """
@@ -110,7 +112,7 @@ class CameraPresetIdSchema(RegistryItemIdSchema):
     dataclass_type = CameraPresetId
 
 
-class LightingPresetIdSchema(RegistryItemIdSchema):
+class LightingPresetIdSchema(ItemIdSchema):
     """
     Marshmallow field for lighting preset IDs.
     """
@@ -118,7 +120,7 @@ class LightingPresetIdSchema(RegistryItemIdSchema):
     dataclass_type = LightingPresetId
 
 
-class ScenePresetIdSchema(RegistryItemIdSchema):
+class ScenePresetIdSchema(ItemIdSchema):
     """
     Marshmallow field for scene preset IDs.
     """
@@ -126,7 +128,7 @@ class ScenePresetIdSchema(RegistryItemIdSchema):
     dataclass_type = ScenePresetId
 
 
-class ManualStyleIdSchema(RegistryItemIdSchema):
+class ManualStyleIdSchema(ItemIdSchema):
     """
     Marshmallow field for manual style IDs.
     """
@@ -134,7 +136,7 @@ class ManualStyleIdSchema(RegistryItemIdSchema):
     dataclass_type = ManualStyleId
 
 
-class ProjectIdSchema(RegistryItemIdSchema):
+class ProjectIdSchema(ItemIdSchema):
     """
     Marshmallow field for project IDs.
     """
@@ -142,7 +144,7 @@ class ProjectIdSchema(RegistryItemIdSchema):
     dataclass_type = ProjectId
 
 
-class AssetLibraryReferenceIdSchema(RegistryItemIdSchema):
+class AssetLibraryReferenceIdSchema(ItemIdSchema):
     """
     Marshmallow field for project-local asset library reference IDs.
     """
@@ -150,7 +152,7 @@ class AssetLibraryReferenceIdSchema(RegistryItemIdSchema):
     dataclass_type = AssetLibraryReferenceId
 
 
-class ManualIdSchema(RegistryItemIdSchema):
+class ManualIdSchema(ItemIdSchema):
     """
     Marshmallow field for manual IDs.
     """
@@ -158,7 +160,7 @@ class ManualIdSchema(RegistryItemIdSchema):
     dataclass_type = ManualId
 
 
-class BrickSetIdSchema(RegistryItemIdSchema):
+class BrickSetIdSchema(ItemIdSchema):
     """
     Marshmallow field for brick set IDs.
     """
@@ -166,7 +168,7 @@ class BrickSetIdSchema(RegistryItemIdSchema):
     dataclass_type = BrickSetId
 
 
-class BrickAliasSchema(RegistryItemIdSchema):
+class BrickAliasSchema(ItemIdSchema):
     """
     Marshmallow field for set-local brick aliases.
     """
@@ -174,7 +176,7 @@ class BrickAliasSchema(RegistryItemIdSchema):
     dataclass_type = BrickAlias
 
 
-class VariableDefinitionIdSchema(RegistryItemIdSchema):
+class VariableDefinitionIdSchema(ItemIdSchema):
     """
     Marshmallow field for variable definition IDs.
     """

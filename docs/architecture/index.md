@@ -14,7 +14,7 @@ flowchart TD
     library_yaml["Asset-library YAML"]
     project["Project YAML"]
     library["AssetLibrary DTOs"]
-    registry["ProjectRegistry DTO"]
+    project_dto["Project DTO"]
     formula["Formula and evaluation"]
     assembly["Assembly state and geometry processor"]
     rendering["Rendering requests and backends"]
@@ -23,12 +23,12 @@ flowchart TD
     compiled["Compiled manual bundle"]
 
     library_yaml --> library
-    project --> registry
-    library --> registry
-    registry --> formula
+    project --> project_dto
+    library --> project_dto
+    project_dto --> formula
     formula --> assembly
-    registry --> assembly
-    registry --> rendering
+    project_dto --> assembly
+    project_dto --> rendering
     assembly --> rendering
     bams --> manual
     manual --> assembly
@@ -49,7 +49,7 @@ DTOs. Asset libraries contain user-configured reusable definitions:
 
 The project loader reads `project.yaml`, loads linked asset libraries, and then
 adds project-local data such as manual styles, project manuals, and brick sets.
-The outer `ProjectRegistry` is the loaded project view; reusable asset
+The outer `Project` is the loaded project view; reusable asset
 definitions remain grouped inside its merged asset library.
 
 Project-level materialized brick references resolve to both a project-local
@@ -59,10 +59,10 @@ instantiation and manual step rendering use project-aware resolvers so two
 linked libraries may contain the same materialized brick ID when references are
 qualified with the library ID.
 
-Registry objects describe user data. They should not own runtime state, renderer
-objects, or loaded 3D resources. Cross-boundary code should use explicit
-resolvers or converters, such as asset resolvers, instantiators, and style
-resolvers.
+Asset-library and project objects describe user data. They should not own
+runtime state, renderer objects, or loaded 3D resources. Cross-boundary code
+should use explicit resolvers or converters, such as asset resolvers,
+instantiators, and style resolvers.
 
 ## Formula And Evaluation
 
@@ -73,7 +73,7 @@ Formula text is kept separate from evaluated quantities.
 - The evaluated results are resolved into concrete geometry quantities before
   leaving the evaluation layer.
 
-This separation lets registry data stay formula-based while assembly and
+This separation lets asset-library data stay formula-based while assembly and
 rendering code work with already-resolved values.
 
 ## Assembly Runtime
@@ -83,11 +83,11 @@ The assembly layer owns low-level placement and connection geometry.
 - `AssemblyState` is mutable runtime state.
 - `AssemblyGeometryProcessor` places bricks, connects ports, and advances
   connection enactments.
-- Assembly objects use evaluated geometry and concrete IDs, not raw registry
+- Assembly objects use evaluated geometry and concrete IDs, not raw asset-library
   formulas.
 
-Registry bricks cross into this layer through an instantiator, such as
-`ProjectRegistryBrickInstantiator`, rather than through direct coupling.
+Asset-library bricks cross into this layer through an instantiator, such as
+`AssetLibraryBrickInstantiator`, rather than through direct coupling.
 
 ## Rendering Runtime
 
@@ -97,7 +97,8 @@ implementations.
 - Scene presets describe reusable visual style: camera, lights, and edge style.
 - Render requests add context-specific choices: output size, padding, framing,
   background, and objects.
-- Registry materials are converted into renderer materials before rendering.
+- Asset-library materials are converted into renderer materials before
+  rendering.
 - The current concrete backend uses `trimesh` and `pyrender`.
 
 Renderer extension should happen through renderer base classes and inheritance.
@@ -258,8 +259,8 @@ project_dir = Path("example") / "project"
 source_path = project_dir / "manuals" / "three-block-line.bams"
 output_dir = Path("reports") / "three-block-line-manual"
 
-registry = ProjectLoader().load_project(str(project_dir))
-runtime = ProjectManualRuntimeFactory(project_dir, registry).build_runtime()
+project = ProjectLoader().load_project(str(project_dir))
+runtime = ProjectManualRuntimeFactory(project_dir, project).build_runtime()
 compiler = ManualCompiler(
     plan_runner=runtime.runner,
     store=FileSystemCompiledManualStore(output_dir),

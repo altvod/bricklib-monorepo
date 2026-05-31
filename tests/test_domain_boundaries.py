@@ -6,11 +6,11 @@ _SOURCE_ROOT = Path(__file__).resolve().parents[1] / "src" / "bricklib"
 
 
 class DomainBoundariesTest(unittest.TestCase):
-    def test_assembly_domain_does_not_import_registry_or_rendering(self) -> None:
+    def test_assembly_domain_does_not_import_asset_library_or_rendering(self) -> None:
         forbidden_imports = (
+            "bricklib.asset_library",
             "bricklib.converters",
             "bricklib.project",
-            "bricklib.registry",
             "bricklib.rendering",
         )
 
@@ -19,12 +19,12 @@ class DomainBoundariesTest(unittest.TestCase):
             [],
         )
 
-    def test_rendering_domain_does_not_import_registry_or_assembly(self) -> None:
+    def test_rendering_domain_does_not_import_asset_library_or_assembly(self) -> None:
         forbidden_imports = (
             "bricklib.assembly",
+            "bricklib.asset_library",
             "bricklib.converters",
             "bricklib.project",
-            "bricklib.registry",
         )
 
         self.assertEqual(

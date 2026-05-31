@@ -12,12 +12,12 @@ from bricklib.application.rendering import (
     RenderConnectionSpec,
     RenderEnactmentSpec,
 )
-from bricklib.ids.registry import (
+from bricklib.ids.asset_library import (
     BrickConnectionName,
-    BrickSetId,
     MaterializedBrickId,
     ScenePresetId,
 )
+from bricklib.ids.project import BrickSetId
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.backends.trimesh_pyrender.matrix import transformation_to_matrix
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects

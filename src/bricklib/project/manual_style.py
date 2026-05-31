@@ -4,8 +4,9 @@ import abc
 import dataclasses
 import enum
 
-from bricklib.ids.registry import ManualStyleId, ScenePresetId
-from bricklib.registry.registry_item import RegistryItem
+from bricklib.ids.asset_library import ScenePresetId
+from bricklib.ids.project import ManualStyleId
+from bricklib.models.identified import IdentifiedItem
 from bricklib.rendering.composition.model import (
     BottomRightTextAnchor,
     TextPlacement,
@@ -19,7 +20,7 @@ from bricklib.rendering.scene import RenderStyle
 
 class ManualBufferTileScaleMode(enum.Enum):
     """
-    Registry-facing scale modes for manual buffer tiles.
+    User-configured scale modes for manual buffer tiles.
     """
 
     FIT_EACH = "fit-each"
@@ -28,7 +29,7 @@ class ManualBufferTileScaleMode(enum.Enum):
 
 class ManualBufferViewKind(enum.Enum):
     """
-    Registry-facing buffer view modes.
+    User-configured buffer view modes.
     """
 
     LOOSE = "loose"
@@ -37,7 +38,7 @@ class ManualBufferViewKind(enum.Enum):
 
 class ManualCountLabelMode(enum.Enum):
     """
-    Registry-facing count label modes for counted buffer views.
+    User-configured count label modes for counted buffer views.
     """
 
     NONE = "none"
@@ -47,7 +48,7 @@ class ManualCountLabelMode(enum.Enum):
 
 class ManualCollageContentFitMode(enum.Enum):
     """
-    Registry-facing modes for fitting composed buffer contents into a canvas.
+    User-configured modes for fitting composed buffer contents into a canvas.
     """
 
     NONE = "none"
@@ -185,7 +186,7 @@ class ManualEmphasisStyleSet:
 
 
 @dataclasses.dataclass(frozen=True)
-class ManualStyle(RegistryItem[ManualStyleId]):
+class ManualStyle(IdentifiedItem[ManualStyleId]):
     """
     User-defined reusable visual style for compiling manuals.
     """

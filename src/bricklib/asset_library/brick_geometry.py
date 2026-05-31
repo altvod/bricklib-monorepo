@@ -7,17 +7,17 @@ from __future__ import annotations
 
 import dataclasses
 
-from bricklib.ids.registry import (
+from bricklib.asset_library.geometry.transformation import RawTransformation
+from bricklib.ids.asset_library import (
     BrickConnectionName,
     BrickGeometryId,
     ConnectionPortId,
 )
-from bricklib.registry.geometry.transformation import RawTransformation
-from bricklib.registry.registry_item import RegistryItem
+from bricklib.models.identified import IdentifiedItem
 
 
 @dataclasses.dataclass(frozen=True)
-class BrickGeometry(RegistryItem[BrickGeometryId]):
+class BrickGeometry(IdentifiedItem[BrickGeometryId]):
     """
     Defines a brick geometry - that is a meta description of the brick:
     - its 3d model specified by a model file

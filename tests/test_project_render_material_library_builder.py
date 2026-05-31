@@ -1,19 +1,19 @@
 import unittest
 
-from bricklib.asset_library.model import AssetLibrary
-from bricklib.project.render_material_library_builder import (
-    DuplicateMaterialDefinitionError,
-    InvalidMaterialColorError,
-    InvalidMaterialOpacityError,
-    ProjectRenderMaterialLibraryBuilder,
-)
-from bricklib.registry.material import (
+from bricklib.asset_library.material import (
     Material,
     MaterialColor,
     MaterialId,
     MaterialRepresentation,
     MaterialType,
     MaterialVendorInfo,
+)
+from bricklib.asset_library.model import AssetLibrary
+from bricklib.project.render_material_library_builder import (
+    DuplicateMaterialDefinitionError,
+    InvalidMaterialColorError,
+    InvalidMaterialOpacityError,
+    ProjectRenderMaterialLibraryBuilder,
 )
 from bricklib.rendering.material import Color, RenderMaterial, RenderMaterialLibrary
 

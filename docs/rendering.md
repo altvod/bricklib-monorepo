@@ -7,7 +7,7 @@ This separation matters because a camera direction and lighting setup may be
 useful across many images, while output size or "frame these two bricks" is
 specific to one render request.
 
-## Registry Scene Presets
+## Asset-Library Scene Presets
 
 Scene presets live in `scene-presets/`.
 
@@ -206,8 +206,8 @@ edge_style:
 
 ## Materials
 
-Registry materials are converted to renderer materials before rendering. The
-current material representation supports:
+Asset-library materials are converted to renderer materials before rendering.
+The current material representation supports:
 
 - hex color
 - opacity

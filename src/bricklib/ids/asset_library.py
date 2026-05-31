@@ -1,0 +1,77 @@
+from __future__ import annotations
+
+import dataclasses
+
+from bricklib.ids.base import ItemId
+
+
+@dataclasses.dataclass(frozen=True)
+class MaterialId(ItemId):
+    """
+    Identifies a material definition.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class BrickGeometryId(ItemId):
+    """
+    Identifies a brick geometry definition.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class BrickConnectionName:
+    """
+    Names one connection location on a brick geometry.
+    """
+
+    name: str
+
+
+@dataclasses.dataclass(frozen=True)
+class ConnectionPrimitiveId(ItemId):
+    """
+    Identifies a connection primitive definition.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class ConnectionPortId(ItemId):
+    """
+    Identifies a connection port definition.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class MaterializedBrickId(ItemId):
+    """
+    Identifies a materialized brick definition.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class CameraPresetId(ItemId):
+    """
+    Identifies a reusable user-defined camera preset.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class LightingPresetId(ItemId):
+    """
+    Identifies a reusable user-defined lighting preset.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class ScenePresetId(ItemId):
+    """
+    Identifies a reusable user-defined scene preset.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class VariableDefinitionId(ItemId):
+    """
+    Identifies an asset-library variable definition.
+    """

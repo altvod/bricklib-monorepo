@@ -4,7 +4,7 @@ import dataclasses
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from bricklib.ids.registry import MaterialId
+from bricklib.ids.asset_library import MaterialId
 
 
 @dataclasses.dataclass(frozen=True)
@@ -42,7 +42,7 @@ class RenderMaterial:
 @dataclasses.dataclass(frozen=True)
 class RenderMaterialLibrary:
     """
-    Mapping of registry material IDs to renderer-facing materials.
+    Mapping of asset-library material IDs to renderer-facing materials.
     """
 
     materials: Mapping[MaterialId, RenderMaterial]

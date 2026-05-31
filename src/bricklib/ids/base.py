@@ -4,13 +4,13 @@ import dataclasses
 
 
 @dataclasses.dataclass(frozen=True)
-class RegistryItemId:
+class ItemId:
     """
-    Base value object for user-defined registry item identifiers.
+    Base value object for user-defined item identifiers.
     """
 
     value: str
 
     def __post_init__(self) -> None:
         if "." in self.value:
-            raise ValueError("Registry item IDs cannot contain dots")
+            raise ValueError("User-defined item IDs cannot contain dots")

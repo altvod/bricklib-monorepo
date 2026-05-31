@@ -3,7 +3,7 @@ from __future__ import annotations
 import dataclasses
 from typing import Any
 
-from bricklib.ids.registry import MaterialId
+from bricklib.ids.asset_library import MaterialId
 from bricklib.rendering.errors import UnsupportedRenderMaterialError
 from bricklib.rendering.material import RenderMaterial, RenderMaterialLibrary
 from bricklib.rendering.materialization import (

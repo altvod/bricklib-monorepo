@@ -2,9 +2,9 @@ from __future__ import annotations
 
 import re
 
+from bricklib.asset_library.material import Material, MaterialColor
 from bricklib.asset_library.model import AssetLibrary
-from bricklib.ids.registry import MaterialId
-from bricklib.registry.material import Material, MaterialColor
+from bricklib.ids.asset_library import MaterialId
 from bricklib.rendering.material import Color, RenderMaterial, RenderMaterialLibrary
 
 __all__ = [

@@ -2,7 +2,7 @@ from typing import Any
 
 from marshmallow import Schema, ValidationError, fields
 
-from bricklib.registry.materialization import (
+from bricklib.asset_library.materialization import (
     Materialization,
     MultiMaterial,
     SingleMaterial,

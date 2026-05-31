@@ -13,9 +13,9 @@ from bricklib.assembly.state import (
     ConnectionEnactmentProgress,
     ConnectionInstance,
 )
-from bricklib.converters.registry_to_assembly import (
+from bricklib.converters.asset_library_to_assembly import (
+    AssetLibraryBrickInstantiator,
     ProjectBrickInstantiator,
-    ProjectRegistryBrickInstantiator,
 )
 from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
 from bricklib.manual.buffer import BrickBuffer
@@ -63,7 +63,7 @@ class ManualPlanProcessor:
 
     def __init__(
         self,
-        instantiator: ProjectBrickInstantiator | ProjectRegistryBrickInstantiator,
+        instantiator: ProjectBrickInstantiator | AssetLibraryBrickInstantiator,
         state: AssemblyState | None = None,
     ) -> None:
         self.state = state or AssemblyState.empty()

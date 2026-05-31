@@ -3,7 +3,7 @@ from __future__ import annotations
 import abc
 import dataclasses
 
-from bricklib.ids.registry import MaterialId
+from bricklib.ids.asset_library import MaterialId
 
 
 @dataclasses.dataclass(frozen=True)

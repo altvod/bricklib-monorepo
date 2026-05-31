@@ -5,7 +5,7 @@ from collections.abc import Mapping
 from types import MappingProxyType
 
 from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
-from bricklib.ids.registry import BrickConnectionName
+from bricklib.ids.asset_library import BrickConnectionName
 from bricklib.models.asset_reference import MaterializedBrickAssetReference
 
 

@@ -2,7 +2,7 @@ import unittest
 
 from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
-from bricklib.ids.registry import MaterializedBrickId
+from bricklib.ids.asset_library import MaterializedBrickId
 from bricklib.manual.buffer import BrickBuffer, BufferedBrickItem
 from bricklib.manual.errors import (
     DuplicateBrickReferenceError,

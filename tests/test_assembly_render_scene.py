@@ -16,7 +16,7 @@ from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.geometry.primitives.transformation import NullTransformation, Translation
 from bricklib.geometry.primitives.vector import DistanceVector
 from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
-from bricklib.ids.registry import MaterialId
+from bricklib.ids.asset_library import MaterialId
 from bricklib.models.reference import ModelReference
 from bricklib.rendering import (
     Color,

@@ -1,7 +1,7 @@
 import unittest
 
 from bricklib.ids.assembly import BrickInstanceId
-from bricklib.ids.registry import MaterializedBrickId
+from bricklib.ids.asset_library import MaterializedBrickId
 from bricklib.manual.handles import BrickHandle
 from bricklib.manual.interpreter.runner import ManualDslRunner
 from bricklib.manual.output import ManualPlanProcessorStepResult, NoStepOutput

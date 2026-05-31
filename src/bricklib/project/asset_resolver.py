@@ -2,9 +2,10 @@ from __future__ import annotations
 
 import dataclasses
 
-from bricklib.ids.registry import AssetLibraryReferenceId, MaterializedBrickId
+from bricklib.ids.asset_library import MaterializedBrickId
+from bricklib.ids.project import AssetLibraryReferenceId
 from bricklib.models.asset_reference import ResolvedMaterializedBrickReference
-from bricklib.project.model.registry import ProjectRegistry
+from bricklib.project.model.project import Project
 
 
 class ProjectAssetResolutionError(Exception):
@@ -65,7 +66,7 @@ class ProjectAssetResolver:
     Resolves project-level asset references across linked asset libraries.
     """
 
-    def __init__(self, registry: ProjectRegistry) -> None:
+    def __init__(self, registry: Project) -> None:
         self._libraries = {
             library.reference.id: library.library
             for library in registry.asset_libraries

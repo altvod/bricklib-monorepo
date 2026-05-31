@@ -13,7 +13,7 @@ from bricklib.geometry.primitives.quantity import (
 from bricklib.geometry.primitives.transformation import NullTransformation, Rotation
 from bricklib.geometry.primitives.vector import DirectionVector
 from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
-from bricklib.ids.registry import BrickConnectionName, MaterializedBrickId
+from bricklib.ids.asset_library import BrickConnectionName, MaterializedBrickId
 from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
 from bricklib.manual.handles import (
     AssemblyPartHandle,

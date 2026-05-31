@@ -3,14 +3,14 @@ import unittest
 from pathlib import Path
 
 from bricklib.application.manual import ProjectManualRuntimeFactory
-from bricklib.converters.registry_to_manual_rendering import (
-    ProjectRegistryStepRenderAssetResolver,
+from bricklib.converters.asset_library_to_manual_rendering import (
+    AssetLibraryStepRenderAssetResolver,
 )
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.geometry.primitives.transformation import Translation
 from bricklib.geometry.primitives.vector import DistanceVector
 from bricklib.ids.assembly import BrickInstanceId
-from bricklib.ids.registry import MaterialId, MaterializedBrickId
+from bricklib.ids.asset_library import MaterialId, MaterializedBrickId
 from bricklib.manual.handles import BrickHandle
 from bricklib.manual.output import (
     CountedBrickTypeBufferView,
@@ -192,10 +192,10 @@ class ProjectManualRuntimeTest(unittest.TestCase):
         project_path = Path(__file__).resolve().parents[1] / "example" / "project"
         registry = ProjectLoader().load_project(str(project_path))
 
-        block_asset = ProjectRegistryStepRenderAssetResolver(
+        block_asset = AssetLibraryStepRenderAssetResolver(
             registry.asset_library
         ).resolve_asset(MaterializedBrickId("brick-01-default"))
-        two_color_asset = ProjectRegistryStepRenderAssetResolver(
+        two_color_asset = AssetLibraryStepRenderAssetResolver(
             registry.asset_library
         ).resolve_asset(MaterializedBrickId("brick-03-two-color"))
 

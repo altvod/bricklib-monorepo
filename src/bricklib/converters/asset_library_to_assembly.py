@@ -19,16 +19,23 @@ from bricklib.assembly.errors import (
     DuplicateBrickInstanceError,
     UnknownBrickInstanceError,
 )
+from bricklib.asset_library.brick_geometry import BrickGeometry
+from bricklib.asset_library.connection import (
+    ConnectionPort,
+    ConnectionPortEnactment,
+    ConnectionPrimitive,
+    ContinuousRotationSymmetry,
+    DiscreteRotationSymmetry,
+    RotationSymmetry,
+)
+from bricklib.asset_library.materialized_brick import MaterializedBrick
 from bricklib.asset_library.model import AssetLibrary
-from bricklib.converters.registry_to_rendering import convert_materialization
+from bricklib.converters.asset_library_to_rendering import convert_materialization
 from bricklib.converters.render_reference import BrickRenderReference
 from bricklib.evaluation.geometry_evaluator import GeometryEvaluator
 from bricklib.ids.assembly import BrickInstanceId
-from bricklib.ids.registry import (
-    AssetLibraryReferenceId,
-    BrickGeometryId,
-    MaterializedBrickId,
-)
+from bricklib.ids.asset_library import BrickGeometryId, MaterializedBrickId
+from bricklib.ids.project import AssetLibraryReferenceId
 from bricklib.models.asset_reference import (
     MaterializedBrickAssetReference,
     ResolvedMaterializedBrickReference,
@@ -39,22 +46,12 @@ from bricklib.project.asset_resolver import (
     ProjectAssetResolver,
 )
 from bricklib.project.formula_evaluator import ProjectFormulaEvaluator
-from bricklib.project.model.registry import ProjectRegistry
-from bricklib.registry.brick_geometry import BrickGeometry
-from bricklib.registry.connection import (
-    ConnectionPort,
-    ConnectionPortEnactment,
-    ConnectionPrimitive,
-    ContinuousRotationSymmetry,
-    DiscreteRotationSymmetry,
-    RotationSymmetry,
-)
-from bricklib.registry.materialized_brick import MaterializedBrick
+from bricklib.project.model.project import Project
 
 
 class BrickInstantiationError(AssemblyError):
     """
-    Base class for project-registry brick instantiation failures.
+    Base class for asset-library brick instantiation failures.
     """
 
 
@@ -66,11 +63,11 @@ class UnknownBrickGeometryError(BrickInstantiationError):
 
 class UnknownMaterializedBrickError(BrickInstantiationError):
     """
-    Raised when a requested materialized brick is absent from the registry.
+    Raised when a requested materialized brick is absent from the asset library.
     """
 
 
-class ProjectRegistryBrickInstantiator:
+class AssetLibraryBrickInstantiator:
     """
     Creates assembly brick instances from an asset library and tracks origins.
     """
@@ -290,10 +287,10 @@ class ProjectBrickInstantiator:
     Creates assembly brick instances from project-qualified asset references.
     """
 
-    def __init__(self, registry: ProjectRegistry) -> None:
+    def __init__(self, registry: Project) -> None:
         self._resolver = ProjectAssetResolver(registry)
         self._instantiators = {
-            project_library.reference.id: ProjectRegistryBrickInstantiator(
+            project_library.reference.id: AssetLibraryBrickInstantiator(
                 project_library.library
             )
             for project_library in registry.asset_libraries
@@ -410,7 +407,7 @@ class ProjectBrickInstantiator:
     def _get_instantiator(
         self,
         library_reference_id: AssetLibraryReferenceId,
-    ) -> ProjectRegistryBrickInstantiator:
+    ) -> AssetLibraryBrickInstantiator:
         try:
             return self._instantiators[library_reference_id]
         except KeyError:

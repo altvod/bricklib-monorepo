@@ -4,7 +4,7 @@ import dataclasses
 from pathlib import Path
 
 from bricklib.assembly.connection_rotation import ConnectionRotation
-from bricklib.ids.registry import (
+from bricklib.ids.asset_library import (
     BrickConnectionName,
     CameraPresetId,
     LightingPresetId,

@@ -1,6 +1,6 @@
 from marshmallow import fields, validate
 
-from bricklib.registry.material import (
+from bricklib.asset_library.material import (
     Material,
     MaterialColor,
     MaterialRepresentation,

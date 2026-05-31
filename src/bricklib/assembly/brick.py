@@ -10,7 +10,7 @@ from bricklib.assembly.connection import (
     AssemblyOffsetConnection,
 )
 from bricklib.ids.assembly import BrickInstanceId
-from bricklib.ids.registry import ConnectionPortId, ConnectionPrimitiveId
+from bricklib.ids.asset_library import ConnectionPortId, ConnectionPrimitiveId
 from bricklib.models.reference import ModelReference
 
 

@@ -5,7 +5,7 @@ import enum
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from bricklib.ids.registry import MaterializedBrickId
+from bricklib.ids.asset_library import MaterializedBrickId
 from bricklib.manual.dsl.ast import (
     BrickReferenceExpression,
     GlobalBrickReferenceExpression,

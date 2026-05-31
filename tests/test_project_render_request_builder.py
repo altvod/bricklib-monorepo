@@ -1,7 +1,20 @@
 import decimal
 import unittest
 
+from bricklib.asset_library.geometry.vector import RawDirectionVector
 from bricklib.asset_library.model import AssetLibrary
+from bricklib.asset_library.rendering import (
+    AmbientLightDefinition,
+    CameraPreset,
+    CameraPresetId,
+    DirectionalCameraDefinition,
+    LightingPreset,
+    LightingPresetId,
+    ScenePresetId,
+)
+from bricklib.asset_library.rendering import (
+    ScenePreset as ProjectScenePreset,
+)
 from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.quantity import Number
 from bricklib.geometry.primitives.vector import DirectionVector
@@ -12,19 +25,6 @@ from bricklib.project.render_request_builder import (
     ProjectScenePresetSpec,
 )
 from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
-from bricklib.registry.geometry.vector import RawDirectionVector
-from bricklib.registry.rendering import (
-    AmbientLightDefinition,
-    CameraPreset,
-    CameraPresetId,
-    DirectionalCameraDefinition,
-    LightingPreset,
-    LightingPresetId,
-    ScenePresetId,
-)
-from bricklib.registry.rendering import (
-    ScenePreset as ProjectScenePreset,
-)
 from bricklib.rendering.camera import DirectionalCamera
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
 from bricklib.rendering.lighting import AmbientLight

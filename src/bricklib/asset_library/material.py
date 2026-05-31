@@ -1,7 +1,7 @@
 import dataclasses
 
-from bricklib.ids.registry import MaterialId
-from bricklib.registry.registry_item import RegistryItem
+from bricklib.ids.asset_library import MaterialId
+from bricklib.models.identified import IdentifiedItem
 
 
 @dataclasses.dataclass(frozen=True)
@@ -44,7 +44,7 @@ class MaterialType:
 
 
 @dataclasses.dataclass(frozen=True)
-class Material(RegistryItem[MaterialId]):
+class Material(IdentifiedItem[MaterialId]):
     """
     Defines a material that can be applied to a brick.
     """

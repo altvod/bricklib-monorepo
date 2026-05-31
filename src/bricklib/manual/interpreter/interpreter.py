@@ -22,7 +22,7 @@ from bricklib.geometry.primitives.transformation import (
     Translation,
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
-from bricklib.ids.registry import BrickConnectionName
+from bricklib.ids.asset_library import BrickConnectionName
 from bricklib.manual.dsl.ast import (
     AssignmentStatement,
     AttributeExpression,

@@ -1,7 +1,28 @@
 import decimal
 import unittest
 
+from bricklib.asset_library.geometry.point import RawPoint
+from bricklib.asset_library.geometry.vector import RawDirectionVector
 from bricklib.asset_library.model import AssetLibrary
+from bricklib.asset_library.rendering import (
+    AmbientLightDefinition,
+    CameraPreset,
+    CameraPresetId,
+    DirectionalCameraDefinition,
+    DirectionalLightDefinition,
+    LightingPreset,
+    LightingPresetId,
+    PointLightDefinition,
+    PositionalCameraDefinition,
+    ScenePresetId,
+)
+from bricklib.asset_library.rendering import (
+    ScenePreset as ProjectScenePreset,
+)
+from bricklib.asset_library.variable_definition import (
+    VariableDefinition,
+    VariableDefinitionId,
+)
 from bricklib.formula.formula import Formula
 from bricklib.formula.variable import VariableName
 from bricklib.geometry.primitives.point import Point
@@ -21,27 +42,6 @@ from bricklib.project.scene_preset_resolver import (
     UnknownLightingPresetError,
     UnknownScenePresetError,
     UnknownVariableError,
-)
-from bricklib.registry.geometry.point import RawPoint
-from bricklib.registry.geometry.vector import RawDirectionVector
-from bricklib.registry.rendering import (
-    AmbientLightDefinition,
-    CameraPreset,
-    CameraPresetId,
-    DirectionalCameraDefinition,
-    DirectionalLightDefinition,
-    LightingPreset,
-    LightingPresetId,
-    PointLightDefinition,
-    PositionalCameraDefinition,
-    ScenePresetId,
-)
-from bricklib.registry.rendering import (
-    ScenePreset as ProjectScenePreset,
-)
-from bricklib.registry.variable_definition import (
-    VariableDefinition,
-    VariableDefinitionId,
 )
 from bricklib.rendering.camera import DirectionalCamera, PositionalCamera
 from bricklib.rendering.lighting import AmbientLight, DirectionalLight, PointLight

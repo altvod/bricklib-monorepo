@@ -31,11 +31,14 @@ from bricklib.converters.assembly_to_rendering import (
     AssemblyRenderSceneBuilder,
     AssemblyRenderSceneSpec,
 )
-from bricklib.converters.registry_to_assembly import ProjectBrickInstantiator
-from bricklib.converters.registry_to_manual_rendering import ProjectManualStyleResolver
+from bricklib.converters.asset_library_to_assembly import ProjectBrickInstantiator
+from bricklib.converters.asset_library_to_manual_rendering import (
+    ProjectManualStyleResolver,
+)
 from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
-from bricklib.ids.registry import BrickSetId, MaterializedBrickId, ScenePresetId
+from bricklib.ids.asset_library import MaterializedBrickId, ScenePresetId
+from bricklib.ids.project import BrickSetId
 from bricklib.manual.compilation.compiler import (
     ManualCompilationRequest,
     ManualCompiler,
@@ -62,7 +65,7 @@ from bricklib.models.asset_reference import (
 )
 from bricklib.project.asset_resolver import ProjectAssetResolver
 from bricklib.project.formula_evaluator import ProjectFormulaEvaluator
-from bricklib.project.model.registry import ProjectRegistry
+from bricklib.project.model.project import Project
 from bricklib.project.render_material_library_builder import (
     ProjectRenderMaterialLibraryBuilder,
 )
@@ -82,7 +85,7 @@ _BASE_INSTANCE_ID = BrickInstanceId("base")
 _MOVING_INSTANCE_ID = BrickInstanceId("moving")
 _ENACTMENT_ID = AssemblyEnactmentId("enactment")
 
-RendererFactory = Callable[[Path, ProjectRegistry], Renderer]
+RendererFactory = Callable[[Path, Project], Renderer]
 
 
 class BricklibApplicationError(Exception):
@@ -100,7 +103,7 @@ class MissingDefaultScenePresetError(BricklibApplicationError):
 @dataclasses.dataclass(frozen=True)
 class ProjectValidationResult:
     """
-    Summary of a successfully validated project registry.
+    Summary of a successfully validated project.
     """
 
     connection_primitives: int
@@ -125,7 +128,7 @@ class BricklibApplication:
     def __init__(
         self,
         project_dir: str | Path,
-        registry: ProjectRegistry,
+        registry: Project,
         renderer_factory: RendererFactory | None = None,
     ) -> None:
         self.project_dir = Path(project_dir)
@@ -327,7 +330,7 @@ class BricklibApplication:
 
     def render_all(self, spec: RenderAllSpec) -> tuple[RenderFileResult, ...]:
         """
-        Render every materialized brick in the project registry.
+        Render every materialized brick in the project.
         """
         materialized_counts: dict[MaterializedBrickId, int] = {}
         for project_library in self.registry.asset_libraries:
@@ -581,7 +584,7 @@ class BricklibApplication:
             return str(path)
 
 
-def _make_default_renderer(project_dir: Path, registry: ProjectRegistry) -> Renderer:
+def _make_default_renderer(project_dir: Path, registry: Project) -> Renderer:
     material_library = ProjectRenderMaterialLibraryBuilder(
         registry.asset_library
     ).build_library()

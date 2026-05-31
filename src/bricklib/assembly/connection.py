@@ -9,7 +9,7 @@ from bricklib.geometry.primitives.transformation import (
     BasicTransformation,
     Transformation,
 )
-from bricklib.ids.registry import (
+from bricklib.ids.asset_library import (
     BrickConnectionName,
     ConnectionPortId,
     ConnectionPrimitiveId,
@@ -49,7 +49,7 @@ class DiscreteAssemblyRotationSymmetry(AssemblyRotationSymmetry):
 @dataclasses.dataclass(frozen=True)
 class AssemblyConnectionPrimitive:
     """
-    Assembly-local connection primitive resolved from any registry source.
+    Assembly-local connection primitive resolved from user-configured assets.
     """
 
     id: ConnectionPrimitiveId

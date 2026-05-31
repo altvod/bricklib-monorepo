@@ -1,5 +1,17 @@
 import dataclasses
 
+from bricklib.asset_library.geometry.axis import RawAxis
+from bricklib.asset_library.geometry.geometry import RawGeometry
+from bricklib.asset_library.geometry.point import RawPoint
+from bricklib.asset_library.geometry.transformation import (
+    RawBasicTransformation,
+    RawComplexTransformation,
+    RawNullTransformation,
+    RawRotation,
+    RawTransformation,
+    RawTranslation,
+)
+from bricklib.asset_library.geometry.vector import RawDirectionVector, RawDistanceVector
 from bricklib.evaluation.formula_evaluator import FormulaEvaluator
 from bricklib.evaluation.quantity_resolver import QuantityResolver
 from bricklib.geometry.primitives.axis import Axis
@@ -14,18 +26,6 @@ from bricklib.geometry.primitives.transformation import (
     Translation,
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
-from bricklib.registry.geometry.axis import RawAxis
-from bricklib.registry.geometry.geometry import RawGeometry
-from bricklib.registry.geometry.point import RawPoint
-from bricklib.registry.geometry.transformation import (
-    RawBasicTransformation,
-    RawComplexTransformation,
-    RawNullTransformation,
-    RawRotation,
-    RawTransformation,
-    RawTranslation,
-)
-from bricklib.registry.geometry.vector import RawDirectionVector, RawDistanceVector
 
 
 @dataclasses.dataclass(frozen=True)

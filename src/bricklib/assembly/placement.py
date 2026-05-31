@@ -7,7 +7,7 @@ from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.assembly.state import BrickConnectionReference
 from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
-from bricklib.ids.registry import BrickConnectionName
+from bricklib.ids.asset_library import BrickConnectionName
 
 
 class BrickPlacement(abc.ABC):

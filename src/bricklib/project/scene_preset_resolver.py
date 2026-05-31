@@ -3,17 +3,7 @@ from __future__ import annotations
 import dataclasses
 
 from bricklib.asset_library.model import AssetLibrary
-from bricklib.evaluation.geometry_evaluator import GeometryEvaluator
-from bricklib.evaluation.parser.base import FormulaParser
-from bricklib.evaluation.parser.lark.parser import LarkFormulaParser
-from bricklib.ids.registry import CameraPresetId, LightingPresetId, ScenePresetId
-from bricklib.project.formula_evaluator import (
-    CircularVariableReferenceError,
-    DuplicateVariableDefinitionError,
-    ProjectFormulaEvaluator,
-    UnknownVariableError,
-)
-from bricklib.registry.rendering import (
+from bricklib.asset_library.rendering import (
     AmbientLightDefinition,
     CameraPreset,
     DirectionalCameraDefinition,
@@ -23,8 +13,18 @@ from bricklib.registry.rendering import (
     PointLightDefinition,
     PositionalCameraDefinition,
 )
-from bricklib.registry.rendering import (
+from bricklib.asset_library.rendering import (
     ScenePreset as ProjectScenePreset,
+)
+from bricklib.evaluation.geometry_evaluator import GeometryEvaluator
+from bricklib.evaluation.parser.base import FormulaParser
+from bricklib.evaluation.parser.lark.parser import LarkFormulaParser
+from bricklib.ids.asset_library import CameraPresetId, LightingPresetId, ScenePresetId
+from bricklib.project.formula_evaluator import (
+    CircularVariableReferenceError,
+    DuplicateVariableDefinitionError,
+    ProjectFormulaEvaluator,
+    UnknownVariableError,
 )
 from bricklib.rendering.camera import Camera, DirectionalCamera, PositionalCamera
 from bricklib.rendering.lighting import (
@@ -56,19 +56,19 @@ class ScenePresetResolutionError(Exception):
 
 class UnknownCameraPresetError(ScenePresetResolutionError):
     """
-    Raised when a requested camera preset is absent from the registry.
+    Raised when a requested camera preset is absent from the asset library.
     """
 
 
 class UnknownLightingPresetError(ScenePresetResolutionError):
     """
-    Raised when a requested lighting preset is absent from the registry.
+    Raised when a requested lighting preset is absent from the asset library.
     """
 
 
 class UnknownScenePresetError(ScenePresetResolutionError):
     """
-    Raised when a requested scene preset is absent from the registry.
+    Raised when a requested scene preset is absent from the asset library.
     """
 
 
