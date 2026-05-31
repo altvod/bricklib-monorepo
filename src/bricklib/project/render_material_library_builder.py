@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import re
 
+from bricklib.asset_library.model import AssetLibrary
 from bricklib.ids.registry import MaterialId
-from bricklib.project.model.registry import ProjectRegistry
 from bricklib.registry.material import Material, MaterialColor
 from bricklib.rendering.material import Color, RenderMaterial, RenderMaterialLibrary
 
@@ -44,18 +44,18 @@ class InvalidMaterialOpacityError(MaterialLibraryBuildError):
 
 class ProjectRenderMaterialLibraryBuilder:
     """
-    Builds renderer-facing materials from project registry materials.
+    Builds renderer-facing materials from asset-library materials.
     """
 
-    def __init__(self, registry: ProjectRegistry) -> None:
-        self._registry = registry
+    def __init__(self, asset_library: AssetLibrary) -> None:
+        self._asset_library = asset_library
 
     def build_library(self) -> RenderMaterialLibrary:
         """
         Convert all registered project materials into renderer-ready materials.
         """
         render_materials: dict[MaterialId, RenderMaterial] = {}
-        for material in self._registry.materials:
+        for material in self._asset_library.materials:
             if material.id in render_materials:
                 raise DuplicateMaterialDefinitionError(
                     f"Duplicate material definition {material.id.value!r}"

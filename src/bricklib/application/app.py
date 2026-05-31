@@ -31,11 +31,11 @@ from bricklib.converters.assembly_to_rendering import (
     AssemblyRenderSceneBuilder,
     AssemblyRenderSceneSpec,
 )
-from bricklib.converters.registry_to_assembly import ProjectRegistryBrickInstantiator
+from bricklib.converters.registry_to_assembly import ProjectBrickInstantiator
 from bricklib.converters.registry_to_manual_rendering import ProjectManualStyleResolver
 from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
-from bricklib.ids.registry import ScenePresetId
+from bricklib.ids.registry import BrickSetId, MaterializedBrickId, ScenePresetId
 from bricklib.manual.compilation.compiler import (
     ManualCompilationRequest,
     ManualCompiler,
@@ -45,11 +45,22 @@ from bricklib.manual.compilation.model import (
     DEFAULT_MANUAL_MANIFEST_FILENAME,
     CompiledManualBuildInfo,
 )
+from bricklib.manual.dsl.ast import LocalBrickAliasExpression
 from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
+from bricklib.manual.interpreter.brick_references import (
+    ManualBrickReferenceMode,
+    ManualBrickReferenceResolver,
+    ManualSetBrickReferences,
+)
 from bricklib.manual.interpreter.interpreter import ManualDslInterpreter
 from bricklib.manual.output import NoStepOutput
 from bricklib.manual.plan.runner import ManualPlanRunner
 from bricklib.manual.processor import ManualPlanProcessor
+from bricklib.models.asset_reference import (
+    ResolvedMaterializedBrickReference,
+    materialized_brick_reference_name,
+)
+from bricklib.project.asset_resolver import ProjectAssetResolver
 from bricklib.project.formula_evaluator import ProjectFormulaEvaluator
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.project.render_material_library_builder import (
@@ -101,6 +112,8 @@ class ProjectValidationResult:
     lighting_presets: int
     scene_presets: int
     manual_styles: int
+    manuals: int
+    sets: int
     variable_definitions: int
 
 
@@ -124,21 +137,22 @@ class BricklibApplication:
         """
         Return the first configured scene preset ID.
         """
-        if not self.registry.scene_presets:
+        if not self.registry.asset_library.scene_presets:
             raise MissingDefaultScenePresetError(
                 "No scene preset configured; pass --scene-preset "
                 "or add one to the project"
             )
 
-        return self.registry.scene_presets[0].id
+        return self.registry.asset_library.scene_presets[0].id
 
     def validate_project(self) -> ProjectValidationResult:
         """
         Validate the loaded project by resolving reusable render and brick data.
         """
-        ProjectRenderMaterialLibraryBuilder(self.registry).build_library()
-        scene_resolver = ProjectScenePresetResolver(self.registry)
-        for scene_preset in self.registry.scene_presets:
+        asset_library = self.registry.asset_library
+        ProjectRenderMaterialLibraryBuilder(asset_library).build_library()
+        scene_resolver = ProjectScenePresetResolver(asset_library)
+        for scene_preset in asset_library.scene_presets:
             scene_resolver.resolve_scene_preset(scene_preset.id)
         manual_style_resolver = ProjectManualStyleResolver(
             self.registry,
@@ -147,25 +161,64 @@ class BricklibApplication:
         for manual_style in self.registry.manual_styles:
             manual_style_resolver.resolve(manual_style.id)
 
-        instantiator = ProjectRegistryBrickInstantiator(self.registry)
-        for index, materialized_brick in enumerate(self.registry.materialized_bricks):
-            instantiator.instantiate(
-                materialized_brick.id,
-                BrickInstanceId(f"validation-{index}"),
+        instantiator = ProjectBrickInstantiator(self.registry)
+        validation_index = 0
+        for project_library in self.registry.asset_libraries:
+            for materialized_brick in project_library.library.materialized_bricks:
+                instantiator.instantiate(
+                    ResolvedMaterializedBrickReference(
+                        library_reference_id=project_library.reference.id,
+                        materialized_brick_id=materialized_brick.id,
+                    ),
+                    BrickInstanceId(f"validation-{validation_index}"),
+                )
+                validation_index += 1
+        for set_ in self.registry.sets:
+            self.validate_set(set_.id)
+        for manual in self.registry.manuals:
+            self.validate_manual(
+                ValidateManualSpec(
+                    source_file=manual.path.relative_to(self.project_dir)
+                )
             )
 
         return ProjectValidationResult(
-            connection_primitives=len(self.registry.connection_primitives),
-            connection_ports=len(self.registry.connection_ports),
-            brick_geometries=len(self.registry.brick_geometries),
-            materials=len(self.registry.materials),
-            materialized_bricks=len(self.registry.materialized_bricks),
-            camera_presets=len(self.registry.camera_presets),
-            lighting_presets=len(self.registry.lighting_presets),
-            scene_presets=len(self.registry.scene_presets),
+            connection_primitives=len(asset_library.connection_primitives),
+            connection_ports=len(asset_library.connection_ports),
+            brick_geometries=len(asset_library.brick_geometries),
+            materials=len(asset_library.materials),
+            materialized_bricks=len(asset_library.materialized_bricks),
+            camera_presets=len(asset_library.camera_presets),
+            lighting_presets=len(asset_library.lighting_presets),
+            scene_presets=len(asset_library.scene_presets),
             manual_styles=len(self.registry.manual_styles),
-            variable_definitions=len(self.registry.variable_definitions),
+            manuals=len(self.registry.manuals),
+            sets=len(self.registry.sets),
+            variable_definitions=len(asset_library.variable_definitions),
         )
+
+    def validate_set(self, brick_set_id: BrickSetId) -> ManualValidationResult | None:
+        """
+        Validate one configured brick set and its discovered manuals.
+        """
+        brick_set = self._get_set(brick_set_id)
+        resolver = self._manual_brick_reference_resolver(
+            mode=ManualBrickReferenceMode.SET,
+            current_set_id=brick_set.id.value,
+        )
+        for brick in brick_set.bricks:
+            resolver.resolve(LocalBrickAliasExpression(brick.alias.value))
+
+        result = None
+        for manual in brick_set.manuals:
+            result = self.validate_manual(
+                ValidateManualSpec(
+                    source_file=manual.path.relative_to(self.project_dir),
+                    brick_reference_mode=ManualBrickReferenceMode.SET,
+                    current_set_id=brick_set.id,
+                )
+            )
+        return result
 
     def validate_manual(self, spec: ValidateManualSpec) -> ManualValidationResult:
         """
@@ -182,10 +235,14 @@ class BricklibApplication:
                 step_count=len(document.steps),
             )
 
-        interpreter = self._make_manual_interpreter(spec.manual_style_id)
+        interpreter = self._make_manual_interpreter(
+            spec.manual_style_id,
+            mode=spec.brick_reference_mode,
+            current_set_id=spec.current_set_id,
+        )
         plan = interpreter.interpret(document)
         runner = ManualPlanRunner(
-            ManualPlanProcessor(ProjectRegistryBrickInstantiator(self.registry)),
+            ManualPlanProcessor(ProjectBrickInstantiator(self.registry)),
             ValidationStepOutputRenderer(),
         )
         visible_output_count = 0
@@ -211,6 +268,12 @@ class BricklibApplication:
             self.registry,
             renderer_factory=self._renderer_factory,
             manual_style_id=spec.manual_style_id,
+            brick_reference_resolver=self._manual_brick_reference_resolver(
+                mode=spec.brick_reference_mode,
+                current_set_id=(
+                    spec.current_set_id.value if spec.current_set_id else None
+                ),
+            ),
         ).build_runtime()
         result = ManualCompiler(
             plan_runner=runtime.runner,
@@ -240,7 +303,7 @@ class BricklibApplication:
         Render one materialized brick in its initial orientation.
         """
         state, instantiator = self._make_processor_with_brick(
-            spec.materialized_brick_id,
+            self._resolve_materialized_brick(spec.materialized_brick_id),
             _BRICK_INSTANCE_ID,
         )
         scene = self._build_scene(state, instantiator, spec.options)
@@ -266,26 +329,46 @@ class BricklibApplication:
         """
         Render every materialized brick in the project registry.
         """
-        return tuple(
-            self.render_brick(
-                RenderBrickSpec(
-                    materialized_brick_id=materialized_brick.id,
-                    output_file=spec.output_dir / f"{materialized_brick.id.value}.png",
-                    options=spec.options,
+        materialized_counts: dict[MaterializedBrickId, int] = {}
+        for project_library in self.registry.asset_libraries:
+            for materialized_brick in project_library.library.materialized_bricks:
+                materialized_counts[materialized_brick.id] = (
+                    materialized_counts.get(materialized_brick.id, 0) + 1
                 )
-            )
-            for materialized_brick in self.registry.materialized_bricks
-        )
+
+        results = []
+        for project_library in self.registry.asset_libraries:
+            for materialized_brick in project_library.library.materialized_bricks:
+                reference = ResolvedMaterializedBrickReference(
+                    library_reference_id=project_library.reference.id,
+                    materialized_brick_id=materialized_brick.id,
+                )
+                reference_name = materialized_brick_reference_name(reference)
+                output_stem = _render_all_output_stem(
+                    reference,
+                    materialized_counts,
+                )
+                results.append(
+                    self.render_brick(
+                        RenderBrickSpec(
+                            materialized_brick_id=reference_name,
+                            output_file=spec.output_dir / f"{output_stem}.png",
+                            options=spec.options,
+                        )
+                    )
+                )
+
+        return tuple(results)
 
     def _make_processor_with_brick(
         self,
         materialized_brick_id,
         brick_instance_id: BrickInstanceId,
-    ) -> tuple[AssemblyState, ProjectRegistryBrickInstantiator]:
+    ) -> tuple[AssemblyState, ProjectBrickInstantiator]:
         state = AssemblyState.empty()
         processor = AssemblyGeometryProcessor(state)
         processor.initialize_assembly_part(_MAIN_ASSEMBLY_PART_ID)
-        instantiator = ProjectRegistryBrickInstantiator(self.registry)
+        instantiator = ProjectBrickInstantiator(self.registry)
         instance = instantiator.instantiate(materialized_brick_id, brick_instance_id)
         processor.register_brick(instance)
         processor.place_brick(
@@ -297,7 +380,7 @@ class BricklibApplication:
     def _make_connected_state(
         self,
         spec: RenderConnectionSpec,
-    ) -> tuple[AssemblyState, ProjectRegistryBrickInstantiator]:
+    ) -> tuple[AssemblyState, ProjectBrickInstantiator]:
         state, processor, instantiator = self._make_pair_processor(spec)
         processor.place_brick(
             _MOVING_INSTANCE_ID,
@@ -315,7 +398,7 @@ class BricklibApplication:
     def _make_enacted_state(
         self,
         spec: RenderEnactmentSpec,
-    ) -> tuple[AssemblyState, ProjectRegistryBrickInstantiator]:
+    ) -> tuple[AssemblyState, ProjectBrickInstantiator]:
         state, processor, instantiator = self._make_pair_processor(spec)
         processor.place_brick(
             _MOVING_INSTANCE_ID,
@@ -340,19 +423,19 @@ class BricklibApplication:
     ) -> tuple[
         AssemblyState,
         AssemblyGeometryProcessor,
-        ProjectRegistryBrickInstantiator,
+        ProjectBrickInstantiator,
     ]:
         state = AssemblyState.empty()
         processor = AssemblyGeometryProcessor(state)
         processor.initialize_assembly_part(_MAIN_ASSEMBLY_PART_ID)
-        instantiator = ProjectRegistryBrickInstantiator(self.registry)
+        instantiator = ProjectBrickInstantiator(self.registry)
 
         base = instantiator.instantiate(
-            spec.base.materialized_brick_id,
+            self._resolve_materialized_brick(spec.base.materialized_brick_id),
             _BASE_INSTANCE_ID,
         )
         moving = instantiator.instantiate(
-            spec.moving.materialized_brick_id,
+            self._resolve_materialized_brick(spec.moving.materialized_brick_id),
             _MOVING_INSTANCE_ID,
         )
         processor.register_brick(base)
@@ -363,10 +446,18 @@ class BricklibApplication:
         )
         return state, processor, instantiator
 
+    def _resolve_materialized_brick(
+        self,
+        materialized_brick_id: str | MaterializedBrickId,
+    ) -> ResolvedMaterializedBrickReference:
+        return ProjectAssetResolver(self.registry).resolve_materialized_brick(
+            materialized_brick_id
+        )
+
     def _build_scene(
         self,
         state: AssemblyState,
-        instantiator: ProjectRegistryBrickInstantiator,
+        instantiator: ProjectBrickInstantiator,
         options: ApplicationRenderOptions,
     ) -> RenderScene:
         return AssemblyRenderSceneBuilder().build_scene(
@@ -401,7 +492,9 @@ class BricklibApplication:
         options: ApplicationRenderOptions,
     ) -> RenderRequest:
         return ProjectRenderRequestBuilder(
-            ProjectScenePresetFactory(ProjectScenePresetResolver(self.registry))
+            ProjectScenePresetFactory(
+                ProjectScenePresetResolver(self.registry.asset_library)
+            )
         ).build_request(
             ProjectRenderRequestSpec(
                 scene=scene,
@@ -421,7 +514,13 @@ class BricklibApplication:
 
         return self._renderer
 
-    def _make_manual_interpreter(self, manual_style_id=None) -> ManualDslInterpreter:
+    def _make_manual_interpreter(
+        self,
+        manual_style_id=None,
+        *,
+        mode: ManualBrickReferenceMode = ManualBrickReferenceMode.GLOBAL,
+        current_set_id: BrickSetId | None = None,
+    ) -> ManualDslInterpreter:
         settings = (
             ProjectManualStyleResolver(self.registry, self.project_dir)
             .resolve(manual_style_id)
@@ -431,10 +530,43 @@ class BricklibApplication:
         )
         return ManualDslInterpreter(
             formula_evaluator=ProjectFormulaEvaluator(
-                list(self.registry.variable_definitions)
+                list(self.registry.asset_library.variable_definitions)
+            ),
+            brick_reference_resolver=self._manual_brick_reference_resolver(
+                mode=mode,
+                current_set_id=current_set_id.value if current_set_id else None,
             ),
             **({"settings": settings} if settings is not None else {}),
         )
+
+    def _manual_brick_reference_resolver(
+        self,
+        *,
+        mode: ManualBrickReferenceMode,
+        current_set_id: str | None = None,
+    ) -> ManualBrickReferenceResolver:
+        return ManualBrickReferenceResolver(
+            asset_resolver=ProjectAssetResolver(self.registry),
+            mode=mode,
+            current_set_id=current_set_id,
+            sets={
+                set_.id.value: ManualSetBrickReferences(
+                    set_id=set_.id.value,
+                    aliases={
+                        brick.alias.value: brick.materialized_brick_id
+                        for brick in set_.bricks
+                    },
+                )
+                for set_ in self.registry.sets
+            },
+        )
+
+    def _get_set(self, brick_set_id: BrickSetId):
+        for set_ in self.registry.sets:
+            if set_.id == brick_set_id:
+                return set_
+
+        raise BricklibApplicationError(f"Unknown brick set {brick_set_id.value!r}")
 
     def _resolve_project_file(self, path: Path) -> Path:
         if path.is_absolute():
@@ -450,7 +582,9 @@ class BricklibApplication:
 
 
 def _make_default_renderer(project_dir: Path, registry: ProjectRegistry) -> Renderer:
-    material_library = ProjectRenderMaterialLibraryBuilder(registry).build_library()
+    material_library = ProjectRenderMaterialLibraryBuilder(
+        registry.asset_library
+    ).build_library()
 
     from bricklib.rendering.backends.trimesh_pyrender import TrimeshPyrenderRenderer
 
@@ -458,3 +592,13 @@ def _make_default_renderer(project_dir: Path, registry: ProjectRegistry) -> Rend
         model_base_path=project_dir,
         material_library=material_library,
     )
+
+
+def _render_all_output_stem(
+    reference: ResolvedMaterializedBrickReference,
+    materialized_counts: dict[MaterializedBrickId, int],
+) -> str:
+    if materialized_counts[reference.materialized_brick_id] > 1:
+        return materialized_brick_reference_name(reference)
+
+    return reference.materialized_brick_id.value

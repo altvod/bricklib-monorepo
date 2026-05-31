@@ -78,7 +78,7 @@ class ManualCompilerTest(unittest.TestCase):
                 ManualCompilationRequest(
                     source="""
                     step {
-                        block = allocate($brick-01-default)
+                        block = allocate($$brick-01-default)
                     }
 
                     step {
@@ -124,7 +124,7 @@ class ManualCompilerTest(unittest.TestCase):
                     ManualCompilationRequest(
                         source="""
                         step {
-                            block = allocate($brick-01-default)
+                            block = allocate($$brick-01-default)
                         }
                         """
                     )

@@ -10,3 +10,7 @@ class RegistryItemId:
     """
 
     value: str
+
+    def __post_init__(self) -> None:
+        if "." in self.value:
+            raise ValueError("Registry item IDs cannot contain dots")

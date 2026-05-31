@@ -13,9 +13,11 @@ from bricklib.assembly.state import (
     ConnectionEnactmentProgress,
     ConnectionInstance,
 )
-from bricklib.converters.registry_to_assembly import ProjectRegistryBrickInstantiator
+from bricklib.converters.registry_to_assembly import (
+    ProjectBrickInstantiator,
+    ProjectRegistryBrickInstantiator,
+)
 from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
-from bricklib.ids.registry import MaterializedBrickId
 from bricklib.manual.buffer import BrickBuffer
 from bricklib.manual.errors import InvalidManualStepError
 from bricklib.manual.handles import (
@@ -50,6 +52,7 @@ from bricklib.manual.requests import (
     NoStepOutputRequest,
     StartAssemblyPartRequest,
 )
+from bricklib.models.asset_reference import MaterializedBrickAssetReference
 from bricklib.rendering.scene import RenderStyle
 
 
@@ -60,7 +63,7 @@ class ManualPlanProcessor:
 
     def __init__(
         self,
-        instantiator: ProjectRegistryBrickInstantiator,
+        instantiator: ProjectBrickInstantiator | ProjectRegistryBrickInstantiator,
         state: AssemblyState | None = None,
     ) -> None:
         self.state = state or AssemblyState.empty()
@@ -69,7 +72,9 @@ class ManualPlanProcessor:
         self.brick_buffer = BrickBuffer()
         self.new_brick_ids: list[BrickInstanceId] = []
         self.styles: dict[BrickInstanceId, RenderStyle] = {}
-        self.materialized_brick_ids: dict[BrickInstanceId, MaterializedBrickId] = {}
+        self.materialized_brick_ids: dict[
+            BrickInstanceId, MaterializedBrickAssetReference
+        ] = {}
         self.brick_handles_by_id: dict[BrickInstanceId, BrickHandle] = {}
         self.current_step_name: str | None = None
 
@@ -475,7 +480,7 @@ class ManualPlanProcessor:
     def _get_materialized_brick_id(
         self,
         brick_instance_id: BrickInstanceId,
-    ) -> MaterializedBrickId:
+    ) -> MaterializedBrickAssetReference:
         try:
             return self.materialized_brick_ids[brick_instance_id]
         except KeyError:

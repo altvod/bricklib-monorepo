@@ -106,17 +106,52 @@ class SpecialReferenceExpression(Expression):
             raise ValueError("Manual DSL special reference name cannot be empty")
 
 
-@dataclasses.dataclass(frozen=True)
-class RegistryIdExpression(Expression):
+class BrickReferenceExpression(Expression):
     """
-    Expression referencing a project registry item by its DSL $id literal.
+    Base class for materialized brick reference expressions.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class GlobalBrickReferenceExpression(BrickReferenceExpression):
+    """
+    Expression referencing a materialized brick asset with $$ syntax.
     """
 
     value: str
 
     def __post_init__(self) -> None:
         if not self.value:
-            raise ValueError("Manual DSL registry id cannot be empty")
+            raise ValueError("Manual DSL global brick reference cannot be empty")
+
+
+@dataclasses.dataclass(frozen=True)
+class LocalBrickAliasExpression(BrickReferenceExpression):
+    """
+    Expression referencing a set-local materialized brick alias with $ syntax.
+    """
+
+    alias: str
+
+    def __post_init__(self) -> None:
+        if not self.alias:
+            raise ValueError("Manual DSL local brick alias cannot be empty")
+
+
+@dataclasses.dataclass(frozen=True)
+class SetBrickAliasExpression(BrickReferenceExpression):
+    """
+    Expression referencing a materialized brick alias from an explicit set.
+    """
+
+    set_id: str
+    alias: str
+
+    def __post_init__(self) -> None:
+        if not self.set_id:
+            raise ValueError("Manual DSL set brick reference set ID cannot be empty")
+        if not self.alias:
+            raise ValueError("Manual DSL set brick reference alias cannot be empty")
 
 
 @dataclasses.dataclass(frozen=True)

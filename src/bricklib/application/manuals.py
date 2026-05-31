@@ -3,7 +3,8 @@ from __future__ import annotations
 import dataclasses
 from pathlib import Path
 
-from bricklib.ids.registry import ManualStyleId
+from bricklib.ids.registry import BrickSetId, ManualStyleId
+from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.manual.rendering.renderer import StepOutputRenderer
 from bricklib.manual.rendering.request import StepOutputRenderRequest
 from bricklib.rendering.composition.model import RasterImage
@@ -18,6 +19,8 @@ class ValidateManualSpec:
     source_file: Path
     syntax_only: bool = False
     manual_style_id: ManualStyleId | None = None
+    brick_reference_mode: ManualBrickReferenceMode = ManualBrickReferenceMode.GLOBAL
+    current_set_id: BrickSetId | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -41,6 +44,8 @@ class CompileManualSpec:
     source_file: Path
     output_dir: Path
     manual_style_id: ManualStyleId | None = None
+    brick_reference_mode: ManualBrickReferenceMode = ManualBrickReferenceMode.GLOBAL
+    current_set_id: BrickSetId | None = None
 
 
 @dataclasses.dataclass(frozen=True)

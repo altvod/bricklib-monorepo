@@ -5,7 +5,8 @@ from collections.abc import Mapping
 from types import MappingProxyType
 
 from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
-from bricklib.ids.registry import BrickConnectionName, MaterializedBrickId
+from bricklib.ids.registry import BrickConnectionName
+from bricklib.models.asset_reference import MaterializedBrickAssetReference
 
 
 @dataclasses.dataclass(frozen=True)
@@ -14,7 +15,7 @@ class BrickHandle:
     Manual-facing handle for one concrete brick instance.
     """
 
-    materialized_brick_id: MaterializedBrickId
+    materialized_brick_id: MaterializedBrickAssetReference
     brick_instance_id: BrickInstanceId
 
 

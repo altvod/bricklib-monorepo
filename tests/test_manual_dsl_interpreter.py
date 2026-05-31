@@ -59,8 +59,8 @@ class ManualDslInterpreterTest(unittest.TestCase):
         plan = self._interpret(
             """
             step_1 = step {
-                block = allocate($brick-03-two-color)
-                connector = allocate($brick-02-default)
+                block = allocate($$brick-03-two-color)
+                connector = allocate($$brick-02-default)
 
                 assembly_1 = new_assembly(block)
                 enactment = enact_connection(block@right, connector@bottom)
@@ -123,7 +123,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
         plan = self._interpret(
             """
             step {
-                blocks = allocate($brick-03-two-color, 2)
+                blocks = allocate($$brick-03-two-color, 2)
             }
 
             step {
@@ -175,7 +175,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
         plan = self._interpret(
             """
             step {
-                block = allocate($brick-03-two-color)
+                block = allocate($$brick-03-two-color)
                 assembly = new_assembly(
                     block,
                     rotate(
@@ -219,7 +219,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
             self._interpret(
                 """
                 step {
-                    block = allocate($brick-03-two-color)
+                    block = allocate($$brick-03-two-color)
                 }
 
                 step {

@@ -19,15 +19,25 @@ from bricklib.assembly.errors import (
     DuplicateBrickInstanceError,
     UnknownBrickInstanceError,
 )
+from bricklib.asset_library.model import AssetLibrary
 from bricklib.converters.registry_to_rendering import convert_materialization
 from bricklib.converters.render_reference import BrickRenderReference
 from bricklib.evaluation.geometry_evaluator import GeometryEvaluator
 from bricklib.ids.assembly import BrickInstanceId
 from bricklib.ids.registry import (
+    AssetLibraryReferenceId,
     BrickGeometryId,
     MaterializedBrickId,
 )
+from bricklib.models.asset_reference import (
+    MaterializedBrickAssetReference,
+    ResolvedMaterializedBrickReference,
+)
 from bricklib.models.reference import ModelReference
+from bricklib.project.asset_resolver import (
+    MaterializedBrickReference,
+    ProjectAssetResolver,
+)
 from bricklib.project.formula_evaluator import ProjectFormulaEvaluator
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.registry.brick_geometry import BrickGeometry
@@ -62,25 +72,27 @@ class UnknownMaterializedBrickError(BrickInstantiationError):
 
 class ProjectRegistryBrickInstantiator:
     """
-    Creates assembly brick instances from a project registry and tracks origins.
+    Creates assembly brick instances from an asset library and tracks origins.
     """
 
-    def __init__(self, registry: ProjectRegistry) -> None:
+    def __init__(self, asset_library: AssetLibrary) -> None:
         self._geometry_evaluator = GeometryEvaluator(
-            ProjectFormulaEvaluator(registry.variable_definitions)
+            ProjectFormulaEvaluator(asset_library.variable_definitions)
         )
-        self._materialized_bricks = self._map_items_by_id(registry.materialized_bricks)
-        self._brick_geometries = self._map_items_by_id(registry.brick_geometries)
+        self._materialized_bricks = self._map_items_by_id(
+            asset_library.materialized_bricks
+        )
+        self._brick_geometries = self._map_items_by_id(asset_library.brick_geometries)
         self._connection_ports = {
             connection_port_id: self._convert_connection_port(connection_port)
             for connection_port_id, connection_port in self._map_items_by_id(
-                registry.connection_ports
+                asset_library.connection_ports
             ).items()
         }
         self._connection_primitives = {
             connection_primitive_id: _convert_connection_primitive(connection_primitive)
             for connection_primitive_id, connection_primitive in self._map_items_by_id(
-                registry.connection_primitives
+                asset_library.connection_primitives
             ).items()
         }
         self._instances: dict[BrickInstanceId, BrickInstance] = {}
@@ -271,6 +283,140 @@ class ProjectRegistryBrickInstantiator:
             )
             for placement in placements
         )
+
+
+class ProjectBrickInstantiator:
+    """
+    Creates assembly brick instances from project-qualified asset references.
+    """
+
+    def __init__(self, registry: ProjectRegistry) -> None:
+        self._resolver = ProjectAssetResolver(registry)
+        self._instantiators = {
+            project_library.reference.id: ProjectRegistryBrickInstantiator(
+                project_library.library
+            )
+            for project_library in registry.asset_libraries
+        }
+        self._instance_sources: dict[
+            BrickInstanceId,
+            ResolvedMaterializedBrickReference,
+        ] = {}
+        self._instances_by_source: dict[
+            ResolvedMaterializedBrickReference,
+            set[BrickInstanceId],
+        ] = {}
+
+    def instantiate(
+        self,
+        materialized_brick_id: str
+        | MaterializedBrickReference
+        | MaterializedBrickAssetReference,
+        brick_instance_id: BrickInstanceId,
+    ) -> BrickInstance:
+        """
+        Instantiate a project materialized brick reference.
+        """
+        if brick_instance_id in self._instance_sources:
+            raise DuplicateBrickInstanceError(
+                f"Brick instance {brick_instance_id.value!r} already exists"
+            )
+
+        source = self._resolver.resolve_materialized_brick(materialized_brick_id)
+        instantiator = self._get_instantiator(source.library_reference_id)
+        instance = instantiator.instantiate(
+            source.materialized_brick_id,
+            brick_instance_id,
+        )
+        self._instance_sources[brick_instance_id] = source
+        self._instances_by_source.setdefault(source, set()).add(brick_instance_id)
+        return instance
+
+    def get_instance(self, brick_instance_id: BrickInstanceId) -> BrickInstance:
+        """
+        Return a previously instantiated brick instance.
+        """
+        source = self._get_source(brick_instance_id)
+        return self._get_instantiator(source.library_reference_id).get_instance(
+            brick_instance_id
+        )
+
+    def get_source(
+        self,
+        brick_instance_id: BrickInstanceId,
+    ) -> ResolvedMaterializedBrickReference:
+        """
+        Return the project asset reference used to create an instance.
+        """
+        return self._get_source(brick_instance_id)
+
+    def get_render_reference(
+        self,
+        brick_instance_id: BrickInstanceId,
+    ) -> BrickRenderReference:
+        """
+        Return renderer-facing assets for a previously instantiated brick.
+        """
+        source = self._get_source(brick_instance_id)
+        return self._get_instantiator(source.library_reference_id).get_render_reference(
+            brick_instance_id
+        )
+
+    def get_render_references(self) -> Mapping[BrickInstanceId, BrickRenderReference]:
+        """
+        Return renderer-facing assets for all instantiated bricks.
+        """
+        return MappingProxyType(
+            {
+                brick_instance_id: self.get_render_reference(brick_instance_id)
+                for brick_instance_id in self._instance_sources
+            }
+        )
+
+    def get_instances_of(
+        self,
+        materialized_brick_id: str
+        | MaterializedBrickReference
+        | MaterializedBrickAssetReference,
+    ) -> set[BrickInstanceId]:
+        """
+        Return all instance IDs created from a project asset reference.
+        """
+        source = self._resolver.resolve_materialized_brick(materialized_brick_id)
+        return set(self._instances_by_source.get(source, set()))
+
+    def count_instances_of(
+        self,
+        materialized_brick_id: str
+        | MaterializedBrickReference
+        | MaterializedBrickAssetReference,
+    ) -> int:
+        """
+        Count instances created from a project asset reference.
+        """
+        return len(self.get_instances_of(materialized_brick_id))
+
+    def _get_source(
+        self,
+        brick_instance_id: BrickInstanceId,
+    ) -> ResolvedMaterializedBrickReference:
+        try:
+            return self._instance_sources[brick_instance_id]
+        except KeyError:
+            raise UnknownBrickInstanceError(
+                f"Unknown brick instance {brick_instance_id.value!r}"
+            ) from None
+
+    def _get_instantiator(
+        self,
+        library_reference_id: AssetLibraryReferenceId,
+    ) -> ProjectRegistryBrickInstantiator:
+        try:
+            return self._instantiators[library_reference_id]
+        except KeyError:
+            raise BrickInstantiationError(
+                f"Unknown asset library {library_reference_id.value!r}"
+            ) from None
 
 
 def _convert_connection_primitive(

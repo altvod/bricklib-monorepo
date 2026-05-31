@@ -11,8 +11,10 @@ renderer-specific details separate.
 
 ```mermaid
 flowchart TD
+    library_yaml["Asset-library YAML"]
     project["Project YAML"]
-    registry["Project registry DTOs"]
+    library["AssetLibrary DTOs"]
+    registry["ProjectRegistry DTO"]
     formula["Formula and evaluation"]
     assembly["Assembly state and geometry processor"]
     rendering["Rendering requests and backends"]
@@ -20,7 +22,9 @@ flowchart TD
     bams["BAMS parser and interpreter"]
     compiled["Compiled manual bundle"]
 
+    library_yaml --> library
     project --> registry
+    library --> registry
     registry --> formula
     formula --> assembly
     registry --> assembly
@@ -32,10 +36,10 @@ flowchart TD
     manual --> compiled
 ```
 
-## Project Registry
+## Project And Asset Library Loading
 
-The project loader reads YAML files into registry DTOs. The registry contains
-user-configured reusable definitions:
+The asset-library loader reads reusable asset YAML files into `AssetLibrary`
+DTOs. Asset libraries contain user-configured reusable definitions:
 
 - variables
 - connection primitives and ports
@@ -43,8 +47,22 @@ user-configured reusable definitions:
 - materials and materialized bricks
 - camera, lighting, and scene presets
 
+The project loader reads `project.yaml`, loads linked asset libraries, and then
+adds project-local data such as manual styles, project manuals, and brick sets.
+The outer `ProjectRegistry` is the loaded project view; reusable asset
+definitions remain grouped inside its merged asset library.
+
+Project-level materialized brick references resolve to both a project-local
+library reference and a materialized brick ID. The merged asset library is useful
+for reusable definitions that are unique across the project, but runtime brick
+instantiation and manual step rendering use project-aware resolvers so two
+linked libraries may contain the same materialized brick ID when references are
+qualified with the library ID.
+
 Registry objects describe user data. They should not own runtime state, renderer
-objects, or loaded 3D resources.
+objects, or loaded 3D resources. Cross-boundary code should use explicit
+resolvers or converters, such as asset resolvers, instantiators, and style
+resolvers.
 
 ## Formula And Evaluation
 
@@ -210,7 +228,7 @@ The `brickcli manual compile` command wraps the parser, interpreter, runner,
 renderer, and compiled-manual store:
 
 ```bash
-brickcli --project-dir example manual compile \
+brickcli --project-dir example/project manual compile \
   manuals/three-block-line.bams \
   --output-dir reports/three-block-line-manual
 ```
@@ -236,7 +254,7 @@ from bricklib.manual.compilation.filesystem import FileSystemCompiledManualStore
 from bricklib.manual.compilation.model import CompiledManualBuildInfo
 from bricklib.project.project_loader import ProjectLoader
 
-project_dir = Path("example")
+project_dir = Path("example") / "project"
 source_path = project_dir / "manuals" / "three-block-line.bams"
 output_dir = Path("reports") / "three-block-line-manual"
 

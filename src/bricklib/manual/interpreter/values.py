@@ -9,7 +9,6 @@ from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.geometry import Geometry
 from bricklib.geometry.primitives.transformation import Transformation
-from bricklib.ids.registry import MaterializedBrickId
 from bricklib.manual.handles import (
     AssemblyPartHandle,
     AssemblyPartMultiplicationHandle,
@@ -17,6 +16,7 @@ from bricklib.manual.handles import (
     EnactmentHandle,
     PortReference,
 )
+from bricklib.models.asset_reference import MaterializedBrickAssetReference
 
 
 class ManualDslValue(abc.ABC):
@@ -39,12 +39,12 @@ class NoValue(ManualDslValue):
 
 
 @dataclasses.dataclass(frozen=True)
-class RegistryIdValue(ManualDslValue):
+class BrickReferenceValue(ManualDslValue):
     """
-    Runtime value wrapping a materialized brick registry id.
+    Runtime value wrapping a resolved materialized brick asset reference.
     """
 
-    materialized_brick_id: MaterializedBrickId
+    materialized_brick_id: MaterializedBrickAssetReference
 
 
 @dataclasses.dataclass(frozen=True)

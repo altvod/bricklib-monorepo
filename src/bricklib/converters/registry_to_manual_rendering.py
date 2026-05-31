@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 from pathlib import Path
 
+from bricklib.asset_library.model import AssetLibrary
 from bricklib.converters.registry_to_rendering import convert_materialization
 from bricklib.ids.registry import BrickGeometryId, ManualStyleId, MaterializedBrickId
 from bricklib.manual.output import (
@@ -23,7 +24,15 @@ from bricklib.manual.rendering.config import (
     CountLabelMode,
     StepOutputRendererConfig,
 )
+from bricklib.models.asset_reference import (
+    MaterializedBrickAssetReference,
+    materialized_brick_reference_id,
+)
 from bricklib.models.reference import ModelReference
+from bricklib.project.asset_resolver import (
+    MaterializedBrickReference,
+    ProjectAssetResolver,
+)
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
 from bricklib.registry.brick_geometry import BrickGeometry
@@ -76,19 +85,22 @@ class ProjectRegistryStepRenderAssetResolver(StepRenderAssetResolver):
     Resolves manual step render assets from a project registry.
     """
 
-    def __init__(self, registry: ProjectRegistry) -> None:
+    def __init__(self, asset_library: AssetLibrary) -> None:
         self._materialized_bricks = {
-            item.id: item for item in registry.materialized_bricks
+            item.id: item for item in asset_library.materialized_bricks
         }
-        self._brick_geometries = {item.id: item for item in registry.brick_geometries}
+        self._brick_geometries = {
+            item.id: item for item in asset_library.brick_geometries
+        }
 
     def resolve_asset(
         self,
-        materialized_brick_id: MaterializedBrickId,
+        materialized_brick_id: MaterializedBrickAssetReference,
     ) -> StepRenderAsset:
         """
         Resolve renderer-facing assets for one materialized brick ID.
         """
+        materialized_brick_id = materialized_brick_reference_id(materialized_brick_id)
         materialized_brick = self._get_materialized_brick(materialized_brick_id)
         brick_geometry = self._get_brick_geometry(materialized_brick.geometry_id)
         return StepRenderAsset(
@@ -116,6 +128,42 @@ class ProjectRegistryStepRenderAssetResolver(StepRenderAssetResolver):
             ) from None
 
 
+class ProjectStepRenderAssetResolver(StepRenderAssetResolver):
+    """
+    Resolves manual step render assets from project-qualified references.
+    """
+
+    def __init__(self, registry: ProjectRegistry) -> None:
+        self._asset_resolver = ProjectAssetResolver(registry)
+        self._resolvers = {
+            project_library.reference.id: ProjectRegistryStepRenderAssetResolver(
+                project_library.library
+            )
+            for project_library in registry.asset_libraries
+        }
+
+    def resolve_asset(
+        self,
+        materialized_brick_id: str
+        | MaterializedBrickReference
+        | MaterializedBrickAssetReference,
+    ) -> StepRenderAsset:
+        """
+        Resolve renderer-facing assets for one project materialized brick reference.
+        """
+        reference = self._asset_resolver.resolve_materialized_brick(
+            materialized_brick_id
+        )
+        try:
+            resolver = self._resolvers[reference.library_reference_id]
+        except KeyError:
+            raise StepRenderAssetResolutionError(
+                f"Unknown asset library {reference.library_reference_id.value!r}"
+            ) from None
+
+        return resolver.resolve_asset(reference.materialized_brick_id)
+
+
 class ProjectManualStyleResolver:
     """
     Resolves project manual styles into manual runtime configuration.
@@ -129,7 +177,7 @@ class ProjectManualStyleResolver:
         self._registry = registry
         self._project_dir = Path(project_dir) if project_dir is not None else None
         self._manual_styles = {item.id: item for item in registry.manual_styles}
-        self._scene_resolver = ProjectScenePresetResolver(registry)
+        self._scene_resolver = ProjectScenePresetResolver(registry.asset_library)
 
     def resolve(
         self,

@@ -4,14 +4,15 @@ import dataclasses
 from collections.abc import Callable
 from pathlib import Path
 
-from bricklib.converters.registry_to_assembly import ProjectRegistryBrickInstantiator
+from bricklib.converters.registry_to_assembly import ProjectBrickInstantiator
 from bricklib.converters.registry_to_manual_rendering import (
     ProjectManualStyleResolver,
     ProjectManualStyleRuntimeConfig,
-    ProjectRegistryStepRenderAssetResolver,
+    ProjectStepRenderAssetResolver,
 )
 from bricklib.ids.registry import ManualStyleId
 from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
+from bricklib.manual.interpreter.brick_references import ManualBrickReferenceResolver
 from bricklib.manual.interpreter.interpreter import ManualDslInterpreter
 from bricklib.manual.interpreter.runner import ManualDslRunner
 from bricklib.manual.plan.runner import ManualPlanRunner
@@ -28,6 +29,7 @@ from bricklib.manual.rendering.renderer import (
     DefaultStepOutputRenderer,
     StepOutputRenderer,
 )
+from bricklib.project.asset_resolver import ProjectAssetResolver
 from bricklib.project.formula_evaluator import ProjectFormulaEvaluator
 from bricklib.project.model.registry import ProjectRegistry
 from bricklib.project.render_material_library_builder import (
@@ -82,6 +84,7 @@ class ProjectManualRuntimeFactory:
         image_composer_factory: ImageComposerFactory | None = None,
         render_config: StepOutputRendererConfig | None = None,
         manual_style_id: ManualStyleId | None = None,
+        brick_reference_resolver: ManualBrickReferenceResolver | None = None,
     ) -> None:
         self.project_dir = Path(project_dir)
         self.registry = registry
@@ -91,19 +94,20 @@ class ProjectManualRuntimeFactory:
         )
         self._render_config = render_config
         self._manual_style_id = manual_style_id
+        self._brick_reference_resolver = brick_reference_resolver
 
     def build_runtime(self) -> ManualPlanRuntime:
         """
         Build a complete manual plan runtime.
         """
-        instantiator = ProjectRegistryBrickInstantiator(self.registry)
+        instantiator = ProjectBrickInstantiator(self.registry)
         processor = ManualPlanProcessor(instantiator)
         runtime_config = self._make_runtime_config()
         render_config = self._render_config or runtime_config.render_config
         step_output_renderer = DefaultStepOutputRenderer(
             renderer=self._renderer_factory(self.project_dir, self.registry),
             image_composer=self._image_composer_factory(),
-            asset_resolver=ProjectRegistryStepRenderAssetResolver(self.registry),
+            asset_resolver=ProjectStepRenderAssetResolver(self.registry),
             config=render_config,
         )
         plan_runner = ManualPlanRunner(processor, step_output_renderer)
@@ -114,9 +118,15 @@ class ProjectManualRuntimeFactory:
                 parser=LarkManualDslParser(),
                 interpreter=ManualDslInterpreter(
                     formula_evaluator=ProjectFormulaEvaluator(
-                        list(self.registry.variable_definitions)
+                        list(self.registry.asset_library.variable_definitions)
                     ),
                     settings=runtime_config.plan_settings,
+                    brick_reference_resolver=(
+                        self._brick_reference_resolver
+                        or ManualBrickReferenceResolver(
+                            asset_resolver=ProjectAssetResolver(self.registry)
+                        )
+                    ),
                 ),
             ),
             processor=processor,
@@ -170,18 +180,20 @@ class ProjectManualRuntimeFactory:
         )
 
     def _default_scene_preset(self) -> ScenePreset:
-        if not self.registry.scene_presets:
+        if not self.registry.asset_library.scene_presets:
             raise MissingManualScenePresetError(
                 "No scene preset configured for manual rendering"
             )
 
-        return ProjectScenePresetResolver(self.registry).resolve_scene_preset(
-            self.registry.scene_presets[0].id
-        )
+        return ProjectScenePresetResolver(
+            self.registry.asset_library
+        ).resolve_scene_preset(self.registry.asset_library.scene_presets[0].id)
 
 
 def _make_default_renderer(project_dir: Path, registry: ProjectRegistry) -> Renderer:
-    material_library = ProjectRenderMaterialLibraryBuilder(registry).build_library()
+    material_library = ProjectRenderMaterialLibraryBuilder(
+        registry.asset_library
+    ).build_library()
 
     from bricklib.rendering.backends.trimesh_pyrender import TrimeshPyrenderRenderer
 

@@ -5,6 +5,7 @@ from bricklib.assembly.errors import (
     DuplicateBrickInstanceError,
     UnknownBrickInstanceError,
 )
+from bricklib.asset_library.model import AssetLibrary
 from bricklib.converters.registry_to_assembly import (
     ProjectRegistryBrickInstantiator,
     UnknownBrickGeometryError,
@@ -13,7 +14,6 @@ from bricklib.converters.registry_to_assembly import (
 from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.ids.assembly import BrickInstanceId
 from bricklib.models.reference import ModelReference
-from bricklib.project.model.registry import ProjectRegistry
 from bricklib.registry.brick_geometry import (
     BrickConnectionName,
     BrickGeometry,
@@ -50,7 +50,7 @@ class ProjectRegistryBrickInstantiatorTest(unittest.TestCase):
             offset=RawNullTransformation(),
             connection_port_id=ConnectionPortId("socket"),
         )
-        self.registry = ProjectRegistry(
+        self.registry = AssetLibrary(
             connection_primitives=[
                 ConnectionPrimitive(
                     ConnectionPrimitiveId("stud"),
@@ -175,7 +175,7 @@ class ProjectRegistryBrickInstantiatorTest(unittest.TestCase):
             )
 
     def test_rejects_unknown_brick_geometry_id(self) -> None:
-        registry = ProjectRegistry(
+        registry = AssetLibrary(
             connection_primitives=[],
             connection_ports=[],
             brick_geometries=[],

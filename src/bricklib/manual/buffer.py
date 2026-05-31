@@ -2,7 +2,6 @@ from __future__ import annotations
 
 import dataclasses
 
-from bricklib.ids.registry import MaterializedBrickId
 from bricklib.manual.errors import (
     DuplicateBufferedBrickError,
     InvalidBufferQuantityError,
@@ -10,6 +9,7 @@ from bricklib.manual.errors import (
     UnknownBufferedBrickError,
 )
 from bricklib.manual.handles import BrickHandle
+from bricklib.models.asset_reference import MaterializedBrickAssetReference
 
 
 @dataclasses.dataclass(frozen=True)
@@ -18,7 +18,7 @@ class BufferedBrickItem:
     Count of one materialized brick type currently held in a brick buffer.
     """
 
-    materialized_brick_id: MaterializedBrickId
+    materialized_brick_id: MaterializedBrickAssetReference
     count: int
 
     def __post_init__(self) -> None:
@@ -34,7 +34,7 @@ class BufferedBrick:
     handle: BrickHandle
 
     @property
-    def materialized_brick_id(self) -> MaterializedBrickId:
+    def materialized_brick_id(self) -> MaterializedBrickAssetReference:
         """
         Return the materialized brick type for this buffered brick.
         """
@@ -87,7 +87,7 @@ class BrickBuffer:
                 f"Brick {handle.brick_instance_id.value!r} is not in the buffer"
             )
 
-    def count(self, materialized_brick_id: MaterializedBrickId) -> int:
+    def count(self, materialized_brick_id: MaterializedBrickAssetReference) -> int:
         """
         Return the buffered count for one materialized brick type.
         """
@@ -107,7 +107,7 @@ class BrickBuffer:
         """
         Return a snapshot of all non-empty buffer counts grouped by brick type.
         """
-        counts: dict[MaterializedBrickId, int] = {}
+        counts: dict[MaterializedBrickAssetReference, int] = {}
         for buffered_brick in self._bricks.values():
             counts[buffered_brick.materialized_brick_id] = (
                 counts.get(buffered_brick.materialized_brick_id, 0) + 1

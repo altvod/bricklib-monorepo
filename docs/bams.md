@@ -21,7 +21,7 @@ See also:
 Manual scripts use the `.bams` extension:
 
 ```text
-example/manuals/three-block-line.bams
+example/project/manuals/three-block-line.bams
 ```
 
 ## Steps
@@ -32,7 +32,7 @@ Named steps can be referenced by later steps:
 
 ```bams
 parts = step {
-    block = allocate($brick-01-default)
+    block = allocate($$brick-01-default)
 }
 
 assembly_step = step {
@@ -45,7 +45,7 @@ step when later steps need access to values assigned inside it.
 
 ```bams
 step {
-    block = allocate($brick-01-default)
+    block = allocate($$brick-01-default)
 }
 ```
 
@@ -54,7 +54,7 @@ step {
 Step bodies contain assignments or expression statements.
 
 ```bams
-block = allocate($brick-01-default)
+block = allocate($$brick-01-default)
 assert_exhausted()
 ```
 
@@ -62,7 +62,7 @@ Statements may be separated by newlines or semicolons:
 
 ```bams
 step {
-    block = allocate($brick-01-default); assert_exhausted()
+    block = allocate($$brick-01-default); assert_exhausted()
 }
 ```
 
@@ -71,22 +71,44 @@ Comments start with `#` and continue to the end of the line:
 ```bams
 # Stage the first two parts.
 parts = step {
-    block = allocate($brick-01-default)
+    block = allocate($$brick-01-default)
 }
 ```
 
 ## Values
 
-### Registry IDs
+### Brick References
 
-Registry IDs use `$`:
+Project-level materialized brick references use `$$`:
 
 ```bams
-block = allocate($brick-01-default)
-connector = allocate($brick-02-default)
+block = allocate($$brick-01-default)
+connector = allocate($$brick-02-default)
 ```
 
-The value after `$` is a materialized brick ID from the project registry.
+The value after `$$` is a materialized brick ID from a linked asset library. If
+more than one linked library contains the same ID, qualify the reference with the
+project-local library reference:
+
+```bams
+block = allocate($$example.brick-01-default)
+```
+
+Set-local manuals can use `$alias` for aliases declared in the set's `set.yaml`:
+
+```bams
+block = allocate($block)
+connector = allocate($connector)
+```
+
+In mixed reference mode, another set's alias can be referenced as `$set-id.alias`:
+
+```bams
+block = allocate($set-001.block)
+```
+
+User-defined IDs and aliases cannot contain dots. Dots are reserved for
+qualified references.
 
 ### Formulas
 
@@ -111,7 +133,7 @@ Formula variables still use bracket syntax, for example `[block_size]`.
 Integers are used for counts, indexes, and discrete rotations:
 
 ```bams
-blocks = allocate($brick-01-default, 3)
+blocks = allocate($$brick-01-default, 3)
 turn = discrete_rotation(1)
 ```
 
@@ -121,7 +143,7 @@ Variables assigned inside a step are local to that step.
 
 ```bams
 parts = step {
-    block = allocate($brick-01-default)
+    block = allocate($$brick-01-default)
 }
 ```
 
@@ -159,7 +181,7 @@ Allocating with a count returns a brick sequence:
 
 ```bams
 parts = step {
-    blocks = allocate($brick-01-default, 3)
+    blocks = allocate($$brick-01-default, 3)
 }
 ```
 
@@ -197,21 +219,21 @@ The port name must match a connection name in the brick geometry.
 
 ## Allocating Bricks
 
-`allocate(materialized_brick_id)` puts one brick into the step buffer and returns
-a brick handle.
+`allocate(brick_reference)` puts one brick into the step buffer and returns a
+brick handle.
 
 ```bams
 parts = step {
-    block = allocate($brick-01-default)
+    block = allocate($$brick-01-default)
 }
 ```
 
-`allocate(materialized_brick_id, count)` puts several bricks into the buffer and
+`allocate(brick_reference, count)` puts several bricks into the buffer and
 returns a sequence.
 
 ```bams
 parts = step {
-    blocks = allocate($brick-01-default, 3)
+    blocks = allocate($$brick-01-default, 3)
 }
 ```
 
@@ -225,7 +247,7 @@ following assembly step. This keeps buffer images meaningful and makes
 
 ```bams
 parts = step {
-    block = allocate($brick-01-default)
+    block = allocate($$brick-01-default)
 }
 
 start = step {
@@ -257,7 +279,7 @@ already placed base brick.
 
 ```bams
 connector_parts = step {
-    connector = allocate($brick-02-default)
+    connector = allocate($$brick-02-default)
 }
 
 connector_step = step {
@@ -270,7 +292,7 @@ again:
 
 ```bams
 block_parts = step {
-    block = allocate($brick-01-default)
+    block = allocate($$brick-01-default)
 }
 
 next_step = step {
@@ -309,7 +331,7 @@ the enactment.
 
 ```bams
 connector_parts = step {
-    connector = allocate($brick-02-default)
+    connector = allocate($$brick-02-default)
 }
 
 start_connection = step {
@@ -398,8 +420,8 @@ will be used in the following step.
 
 ```bams
 first_connection_parts = step {
-    left_block = allocate($brick-01-default)
-    first_connector = allocate($brick-02-default)
+    left_block = allocate($$brick-01-default)
+    first_connector = allocate($$brick-02-default)
 }
 
 first_connection = step {
@@ -415,9 +437,9 @@ first_connection_finished = step {
 }
 
 line_parts = step {
-    middle_block = allocate($brick-01-default)
-    second_connector = allocate($brick-02-default)
-    right_block = allocate($brick-01-default)
+    middle_block = allocate($$brick-01-default)
+    second_connector = allocate($$brick-02-default)
+    right_block = allocate($$brick-01-default)
 }
 
 line = step {
@@ -438,7 +460,7 @@ line = step {
 }
 
 top_connector_parts = step {
-    top_connector = allocate($brick-02-default)
+    top_connector = allocate($$brick-02-default)
 }
 
 top_connector_attachment = step {
@@ -449,7 +471,7 @@ top_connector_attachment = step {
 }
 
 top_block_parts = step {
-    top_block = allocate($brick-03-two-color)
+    top_block = allocate($$brick-03-two-color)
 }
 
 top_attachment = step {

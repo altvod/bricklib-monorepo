@@ -37,6 +37,7 @@ from bricklib.cli.commands import (
     RenderBrickCommand,
     RenderConnectionCommand,
     RenderEnactmentCommand,
+    SetValidateCommand,
     ValidateCommand,
 )
 from bricklib.cli.config import (
@@ -53,12 +54,14 @@ from bricklib.geometry.primitives.quantity import (
 )
 from bricklib.ids.registry import (
     BrickConnectionName,
+    BrickSetId,
     CameraPresetId,
     LightingPresetId,
     ManualStyleId,
     MaterializedBrickId,
     ScenePresetId,
 )
+from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
 from bricklib.rendering.material import Color
@@ -173,6 +176,23 @@ class BricklibCli:
         )
         return 0
 
+    def validate_set(self, brick_set_id: BrickSetId) -> int:
+        """
+        Validate one project brick set and its discovered manuals.
+        """
+        result = self._app.validate_set(brick_set_id)
+        if result is None:
+            self._stdout.write(f"Set is valid: {brick_set_id.value}.\n")
+            return 0
+
+        self._stdout.write(
+            "Set is valid: "
+            f"{brick_set_id.value}; "
+            f"last manual {result.source_file}: "
+            f"{result.step_count} steps.\n"
+        )
+        return 0
+
     def validate_manual(self, spec: ValidateManualSpec) -> int:
         """
         Validate one BAMS manual script.
@@ -196,7 +216,7 @@ class BricklibCli:
 
     def render_brick(
         self,
-        materialized_brick_id: MaterializedBrickId,
+        materialized_brick_id: str | MaterializedBrickId,
         output_file: Path,
         render_overrides: CliRenderOverrides,
         open_after_render: bool = False,
@@ -365,6 +385,18 @@ def _build_parser() -> _ArgumentParser:
     validate_parser = subparsers.add_parser("validate", help="validate project config")
     validate_parser.set_defaults(command_factory=lambda _namespace: ValidateCommand())
 
+    set_parser = subparsers.add_parser("set", help="validate brick sets")
+    set_subparsers = set_parser.add_subparsers(
+        dest="set_command_name",
+        required=True,
+    )
+    set_validate_parser = set_subparsers.add_parser(
+        "validate",
+        help="validate one project brick set",
+    )
+    set_validate_parser.add_argument("brick_set_id", type=BrickSetId)
+    set_validate_parser.set_defaults(command_factory=_make_set_validate_command)
+
     render_parser = subparsers.add_parser("render", help="render project objects")
     render_subparsers = render_parser.add_subparsers(
         dest="render_command_name",
@@ -375,7 +407,7 @@ def _build_parser() -> _ArgumentParser:
         "brick",
         help="render one materialized brick",
     )
-    brick_parser.add_argument("materialized_brick_id", type=MaterializedBrickId)
+    brick_parser.add_argument("materialized_brick_id")
     brick_parser.add_argument("--output-file", type=Path, default=Path("out.png"))
     brick_parser.add_argument(
         "--open",
@@ -461,6 +493,7 @@ def _build_parser() -> _ArgumentParser:
         help="parse the script without resolving or executing it",
     )
     manual_validate_parser.add_argument("--manual-style", type=ManualStyleId)
+    _add_manual_brick_reference_arguments(manual_validate_parser)
     manual_validate_parser.set_defaults(command_factory=_make_manual_validate_command)
 
     manual_compile_parser = manual_subparsers.add_parser(
@@ -470,6 +503,7 @@ def _build_parser() -> _ArgumentParser:
     manual_compile_parser.add_argument("source_file", type=Path)
     manual_compile_parser.add_argument("--output-dir", type=Path, required=True)
     manual_compile_parser.add_argument("--manual-style", type=ManualStyleId)
+    _add_manual_brick_reference_arguments(manual_compile_parser)
     manual_compile_parser.set_defaults(command_factory=_make_manual_compile_command)
 
     return parser
@@ -496,6 +530,20 @@ def _add_rotation_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--rotation-angle-deg", type=decimal.Decimal)
 
 
+def _add_manual_brick_reference_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument(
+        "--set",
+        dest="brick_set_id",
+        type=BrickSetId,
+        help="resolve $alias references against the selected brick set",
+    )
+    parser.add_argument(
+        "--mixed",
+        action="store_true",
+        help="allow both $$global and $set.alias references",
+    )
+
+
 def _make_render_brick_command(namespace) -> RenderBrickCommand:
     return RenderBrickCommand(
         materialized_brick_id=namespace.materialized_brick_id,
@@ -503,6 +551,10 @@ def _make_render_brick_command(namespace) -> RenderBrickCommand:
         render_overrides=_make_render_overrides(namespace),
         open_after_render=namespace.open_after_render,
     )
+
+
+def _make_set_validate_command(namespace) -> SetValidateCommand:
+    return SetValidateCommand(brick_set_id=namespace.brick_set_id)
 
 
 def _make_render_connection_command(namespace) -> RenderConnectionCommand:
@@ -536,19 +588,37 @@ def _make_render_all_command(namespace) -> RenderAllCommand:
 
 
 def _make_manual_validate_command(namespace) -> ManualValidateCommand:
+    brick_reference_mode, current_set_id = _make_manual_brick_reference_mode(namespace)
     return ManualValidateCommand(
         source_file=namespace.source_file,
         syntax_only=namespace.syntax_only,
         manual_style_id=namespace.manual_style,
+        brick_reference_mode=brick_reference_mode,
+        current_set_id=current_set_id,
     )
 
 
 def _make_manual_compile_command(namespace) -> ManualCompileCommand:
+    brick_reference_mode, current_set_id = _make_manual_brick_reference_mode(namespace)
     return ManualCompileCommand(
         source_file=namespace.source_file,
         output_dir=namespace.output_dir,
         manual_style_id=namespace.manual_style,
+        brick_reference_mode=brick_reference_mode,
+        current_set_id=current_set_id,
     )
+
+
+def _make_manual_brick_reference_mode(
+    namespace,
+) -> tuple[ManualBrickReferenceMode, BrickSetId | None]:
+    if namespace.mixed:
+        return ManualBrickReferenceMode.MIXED, namespace.brick_set_id
+
+    if namespace.brick_set_id is not None:
+        return ManualBrickReferenceMode.SET, namespace.brick_set_id
+
+    return ManualBrickReferenceMode.GLOBAL, None
 
 
 def _make_render_overrides(namespace) -> CliRenderOverrides:
@@ -659,7 +729,7 @@ def _parse_connection_reference(value: str) -> MaterializedBrickConnectionRefere
         )
 
     return MaterializedBrickConnectionReference(
-        materialized_brick_id=MaterializedBrickId(materialized_brick_id),
+        materialized_brick_id=materialized_brick_id,
         connection_name=BrickConnectionName(connection_name),
     )
 

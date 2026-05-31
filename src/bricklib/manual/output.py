@@ -7,8 +7,8 @@ from types import MappingProxyType
 
 from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.ids.assembly import BrickInstanceId
-from bricklib.ids.registry import MaterializedBrickId
 from bricklib.manual.buffer import BufferedBrickItem
+from bricklib.models.asset_reference import MaterializedBrickAssetReference
 from bricklib.models.reference import ModelReference
 from bricklib.rendering.scene import RenderStyle
 
@@ -39,7 +39,7 @@ class AssemblyObjectSnapshot:
     """
 
     brick_instance_id: BrickInstanceId
-    materialized_brick_id: MaterializedBrickId
+    materialized_brick_id: MaterializedBrickAssetReference
     model: ModelReference
     transform: Transformation
 

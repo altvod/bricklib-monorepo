@@ -16,15 +16,15 @@ Project directory precedence:
 Examples:
 
 ```bash
-brickcli --project-dir example validate
-BRICKLIB_PROJECT_DIR=example brickcli validate
-cd example && brickcli validate
+brickcli --project-dir example/project validate
+BRICKLIB_PROJECT_DIR=example/project brickcli validate
+cd example/project && brickcli validate
 ```
 
 ## Top-Level Commands
 
 ```text
-brickcli [--project-dir PROJECT_DIR] {validate,render,manual} ...
+brickcli [--project-dir PROJECT_DIR] {validate,set,render,manual} ...
 ```
 
 ### `validate`
@@ -33,13 +33,34 @@ Loads the project and resolves the registered data that can be checked without
 rendering an image.
 
 ```bash
-brickcli --project-dir example validate
+brickcli --project-dir example/project validate
 ```
 
 Successful output looks like:
 
 ```text
 Project is valid: 3 materialized bricks, 3 brick geometries, 2 connection ports, 1 scene presets, 1 manual styles.
+```
+
+## Set Commands
+
+```text
+brickcli set {validate} ...
+```
+
+### `set validate`
+
+Validates one project brick set, including its aliases and discovered set-local
+manuals.
+
+```text
+brickcli set validate SET_ID
+```
+
+Example:
+
+```bash
+brickcli --project-dir example/project set validate set-001
 ```
 
 ## Render Commands
@@ -84,8 +105,12 @@ framing is configured, it fits the camera to visible objects.
 Renders one materialized brick in its initial orientation.
 
 ```text
-brickcli render brick MATERIALIZED_BRICK_ID [options]
+brickcli render brick MATERIALIZED_BRICK_REFERENCE [options]
 ```
+
+The reference can be an unqualified materialized brick ID, or
+`library-id.materialized-brick-id` when a project links multiple asset
+libraries.
 
 Single-image options:
 
@@ -95,9 +120,9 @@ Single-image options:
 Examples:
 
 ```bash
-brickcli --project-dir example render brick brick-01-default
-brickcli --project-dir example render brick brick-03-two-color --output-file sliced.png
-brickcli --project-dir example render brick brick-02-default --width-px 800 --height-px 600 --open
+brickcli --project-dir example/project render brick brick-01-default
+brickcli --project-dir example/project render brick brick-03-two-color --output-file sliced.png
+brickcli --project-dir example/project render brick brick-02-default --width-px 800 --height-px 600 --open
 ```
 
 ### `render connection`
@@ -111,8 +136,11 @@ brickcli render connection --base BRICK.PORT --moving BRICK.PORT [options]
 Connection references use:
 
 ```text
-<materialized-brick-id>.<connection-name>
+<materialized-brick-reference>.<connection-name>
 ```
+
+If the materialized brick reference is library-qualified, the final dot still
+separates the connection name, for example `example.brick-01-default.right`.
 
 Connection-specific options:
 
@@ -129,11 +157,11 @@ Single-image options:
 Examples:
 
 ```bash
-brickcli --project-dir example render connection \
+brickcli --project-dir example/project render connection \
   --base brick-03-two-color.top \
   --moving brick-02-default.bottom
 
-brickcli --project-dir example render connection \
+brickcli --project-dir example/project render connection \
   --base brick-01-default.right \
   --moving brick-02-default.top \
   --rotation-index 2 \
@@ -171,12 +199,12 @@ Single-image options:
 Examples:
 
 ```bash
-brickcli --project-dir example render enactment \
+brickcli --project-dir example/project render enactment \
   --base brick-03-two-color.top \
   --moving brick-02-default.bottom \
   --step 0
 
-brickcli --project-dir example render enactment \
+brickcli --project-dir example/project render enactment \
   --base brick-01-default.right \
   --moving brick-02-default.top \
   --step 0 \
@@ -201,8 +229,8 @@ Each output file is named from the materialized brick ID:
 Examples:
 
 ```bash
-brickcli --project-dir example render all --output-dir renders
-brickcli --project-dir example render all --output-dir renders --render-preset manual-step
+brickcli --project-dir example/project render all --output-dir renders
+brickcli --project-dir example/project render all --output-dir renders --render-preset manual-step
 ```
 
 `render all` does not currently support `--open`; it writes a batch of files.
@@ -225,7 +253,7 @@ details about manual compilation.
 Validates a BAMS manual script.
 
 ```text
-brickcli manual validate SOURCE_FILE [--syntax-only] [--manual-style ID]
+brickcli manual validate SOURCE_FILE [--syntax-only] [--manual-style ID] [--set SET_ID] [--mixed]
 ```
 
 Arguments:
@@ -235,16 +263,22 @@ Arguments:
   references or assembly behavior.
 - `--manual-style ID`: use a named project manual style when interpreting
   style-dependent defaults.
+- `--set SET_ID`: resolve `$alias` brick references against the selected set.
+- `--mixed`: allow both `$$global` and `$set.alias` references. When combined
+  with `--set`, plain `$alias` references use that set.
 
-Without `--syntax-only`, validation also checks unknown variables, registry
+Without `--syntax-only`, validation also checks unknown variables, brick
 reference errors, invalid port names, connection placement errors, enactment
 errors, and buffer exhaustion failures. It does not render images.
 
 Examples:
 
 ```bash
-brickcli --project-dir example manual validate manuals/three-block-line.bams --syntax-only
-brickcli --project-dir example manual validate manuals/three-block-line.bams
+brickcli --project-dir example/project manual validate manuals/three-block-line.bams --syntax-only
+brickcli --project-dir example/project manual validate manuals/three-block-line.bams
+brickcli --project-dir example/project manual validate \
+  sets/set-001-basic-bricks/manuals/three-block-line.bams \
+  --set set-001
 ```
 
 ### `manual compile`
@@ -252,7 +286,7 @@ brickcli --project-dir example manual validate manuals/three-block-line.bams
 Compiles a BAMS manual script into a reusable image bundle.
 
 ```text
-brickcli manual compile SOURCE_FILE --output-dir DIR [--manual-style ID]
+brickcli manual compile SOURCE_FILE --output-dir DIR [--manual-style ID] [--set SET_ID] [--mixed]
 ```
 
 Arguments:
@@ -261,6 +295,9 @@ Arguments:
 - `--output-dir DIR`: directory where the compiled bundle should be written.
 - `--manual-style ID`: use a named project manual style. When omitted, the first
   style in `manual-styles/` is used.
+- `--set SET_ID`: resolve `$alias` brick references against the selected set.
+- `--mixed`: allow both `$$global` and `$set.alias` references. When combined
+  with `--set`, plain `$alias` references use that set.
 
 The output directory contains `manual-manifest.yaml` and an `images/`
 subdirectory. These compiled images can later be reused by document generators
@@ -269,7 +306,7 @@ without re-rendering the 3D scenes.
 Example:
 
 ```bash
-brickcli --project-dir example manual compile \
+brickcli --project-dir example/project manual compile \
   manuals/three-block-line.bams \
   --manual-style default-manual \
   --output-dir reports/three-block-line-manual

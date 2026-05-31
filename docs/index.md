@@ -29,8 +29,8 @@ geometry matters as much as the rendered image:
 
 ## Current Tools
 
-- YAML project configuration for bricks, materials, connections, cameras, lights,
-  and scene styles.
+- Asset-library and project YAML configuration for bricks, materials,
+  connections, cameras, lights, scene styles, manuals, and sets.
 - Formula support for dimensions, vectors, axes, transformations, cameras, and
   lights.
 - Connected brick placement and explicit connection enactments.
@@ -42,8 +42,8 @@ geometry matters as much as the rendered image:
 
 ## Contents
 
-- [Project configuration](project-configuration.md): project directory layout,
-  registry files, `cli.yaml`, and common YAML patterns.
+- [Project configuration](project-configuration.md): asset-library and project
+  directory layouts, sets, `cli.yaml`, and common YAML patterns.
 - [Formula syntax](formula.md): numbers, units, variables, operators, and
   supported functions.
 - [Rendering concepts](rendering.md): scene presets, cameras, lights, render

@@ -1,0 +1,9 @@
+id: set-001
+description: Basic example set with block, connector, and two-color block bricks.
+bricks:
+  - alias: block
+    materialized_brick_id: brick-01-default
+  - alias: connector
+    materialized_brick_id: brick-02-default
+  - alias: two-color-block
+    materialized_brick_id: brick-03-two-color

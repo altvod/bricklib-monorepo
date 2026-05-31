@@ -14,6 +14,7 @@ from bricklib.application.rendering import (
 )
 from bricklib.ids.registry import (
     BrickConnectionName,
+    BrickSetId,
     MaterializedBrickId,
     ScenePresetId,
 )
@@ -29,7 +30,7 @@ from bricklib.rendering.scene import RenderRequest
 
 class BricklibApplicationTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.project_path = Path(__file__).resolve().parents[1] / "example"
+        self.project_path = Path(__file__).resolve().parents[1] / "example" / "project"
         self.registry = ProjectLoader().load_project(str(self.project_path))
         self.renderer = FakeRenderer()
         self.app = BricklibApplication(
@@ -51,6 +52,8 @@ class BricklibApplicationTest(unittest.TestCase):
         self.assertEqual(result.scene_presets, 1)
         self.assertEqual(result.manual_styles, 1)
         self.assertEqual(result.connection_ports, 2)
+        self.assertEqual(result.manuals, 1)
+        self.assertEqual(result.sets, 1)
 
     def test_validate_manual_syntax_only_parses_bams_script(self) -> None:
         result = self.app.validate_manual(
@@ -74,6 +77,12 @@ class BricklibApplicationTest(unittest.TestCase):
         self.assertEqual(result.visible_output_count, 10)
         self.assertEqual(self.renderer.requests, [])
 
+    def test_validate_set_executes_alias_based_manuals(self) -> None:
+        result = self.app.validate_set(BrickSetId("set-001"))
+
+        self.assertIsNotNone(result)
+        self.assertEqual(result.step_count, 10)
+
     def test_render_brick_writes_renderer_result(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             output_file = Path(temp_dir) / "brick.png"
@@ -87,6 +96,18 @@ class BricklibApplicationTest(unittest.TestCase):
             )
 
         self.assertEqual(result.pixel_size.width_px, 64)
+        self.assertEqual(self.renderer.requests[0].scene.objects[0].id, "brick")
+
+    def test_render_brick_accepts_library_qualified_reference(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            self.app.render_brick(
+                RenderBrickSpec(
+                    materialized_brick_id="example.brick-01-default",
+                    output_file=Path(temp_dir) / "brick.png",
+                    options=self.options,
+                )
+            )
+
         self.assertEqual(self.renderer.requests[0].scene.objects[0].id, "brick")
 
     def test_render_connection_places_base_and_moving_bricks(self) -> None:

@@ -6,14 +6,15 @@ instructions.
 
 The project is early-stage, but the current toolkit already includes:
 
-- YAML project loading for brick geometries, materials, connection ports, cameras,
-  lights, scene presets, and variables.
+- YAML loading for reusable asset libraries, project-level manuals, and brick
+  sets.
 - A formula language for configurable dimensions and transformations.
 - Assembly geometry processing for absolute placement, connected placement, and
   connection enactments.
 - Rendering interfaces plus a `trimesh` + `pyrender` backend.
 - BAMS manual scripts for step-by-step assembly instructions.
-- A `brickcli` command-line tool for validating projects and rendering images.
+- A `brickcli` command-line tool for validating projects and sets, rendering
+  images, and compiling manuals.
 
 ## Documentation
 

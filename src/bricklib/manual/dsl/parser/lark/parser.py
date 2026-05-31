@@ -16,13 +16,15 @@ from bricklib.manual.dsl.ast import (
     FormulaLiteralExpression,
     FunctionArgument,
     FunctionCallExpression,
+    GlobalBrickReferenceExpression,
     IndexExpression,
     IntegerLiteralExpression,
     KeywordArgument,
+    LocalBrickAliasExpression,
     ManualDslDocument,
     PortReferenceExpression,
     PositionalArgument,
-    RegistryIdExpression,
+    SetBrickAliasExpression,
     SpecialReferenceExpression,
     Statement,
     StepBlock,
@@ -134,12 +136,30 @@ class _ManualDslTransformer(Transformer):
         """
         return SpecialReferenceExpression(str(children[0]))
 
-    def registry_id(self, children: list[Token]) -> RegistryIdExpression:
+    def global_brick_reference(
+        self,
+        children: list[Token],
+    ) -> GlobalBrickReferenceExpression:
         """
-        Transform a registry id literal.
+        Transform a global materialized brick reference literal.
         """
         value = str(children[0])
-        return RegistryIdExpression(value[1:])
+        return GlobalBrickReferenceExpression(value[2:])
+
+    def local_brick_alias(self, children: list[Token]) -> LocalBrickAliasExpression:
+        """
+        Transform a set-local brick alias literal.
+        """
+        value = str(children[0])
+        return LocalBrickAliasExpression(value[1:])
+
+    def set_brick_alias(self, children: list[Token]) -> SetBrickAliasExpression:
+        """
+        Transform a set-qualified brick alias literal.
+        """
+        value = str(children[0])[1:]
+        set_id, alias = value.split(".", 1)
+        return SetBrickAliasExpression(set_id=set_id, alias=alias)
 
     def formula_literal(self, children: list[Token]) -> FormulaLiteralExpression:
         """

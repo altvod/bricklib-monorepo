@@ -189,17 +189,20 @@ class ManualPlanRunnerTest(unittest.TestCase):
 
 class ProjectManualRuntimeTest(unittest.TestCase):
     def test_resolves_step_render_assets_from_project_registry(self) -> None:
-        project_path = Path(__file__).resolve().parents[1] / "example"
+        project_path = Path(__file__).resolve().parents[1] / "example" / "project"
         registry = ProjectLoader().load_project(str(project_path))
 
-        block_asset = ProjectRegistryStepRenderAssetResolver(registry).resolve_asset(
-            MaterializedBrickId("brick-01-default")
-        )
+        block_asset = ProjectRegistryStepRenderAssetResolver(
+            registry.asset_library
+        ).resolve_asset(MaterializedBrickId("brick-01-default"))
         two_color_asset = ProjectRegistryStepRenderAssetResolver(
-            registry
+            registry.asset_library
         ).resolve_asset(MaterializedBrickId("brick-03-two-color"))
 
-        self.assertEqual(block_asset.model.filename, "bricks/block.3mf")
+        self.assertEqual(
+            block_asset.model.filename,
+            "../asset-library/bricks/block.3mf",
+        )
         self.assertEqual(
             block_asset.materialization,
             SingleRenderMaterial(MaterialId("example-material")),
@@ -207,7 +210,7 @@ class ProjectManualRuntimeTest(unittest.TestCase):
         self.assertIsInstance(two_color_asset.materialization, MultiRenderMaterial)
 
     def test_builds_project_backed_manual_runtime(self) -> None:
-        project_path = Path(__file__).resolve().parents[1] / "example"
+        project_path = Path(__file__).resolve().parents[1] / "example" / "project"
         registry = ProjectLoader().load_project(str(project_path))
         renderer = FakeRenderer()
         composer = FakeImageComposer()
@@ -247,7 +250,7 @@ class ProjectManualRuntimeTest(unittest.TestCase):
     def test_project_backed_manual_runtime_compiles_dsl_with_project_variables(
         self,
     ) -> None:
-        project_path = Path(__file__).resolve().parents[1] / "example"
+        project_path = Path(__file__).resolve().parents[1] / "example" / "project"
         registry = ProjectLoader().load_project(str(project_path))
         runtime = ProjectManualRuntimeFactory(
             project_dir=project_path,
@@ -259,7 +262,7 @@ class ProjectManualRuntimeTest(unittest.TestCase):
         compilation = runtime.dsl_runner.compile_source(
             """
             step {
-                block = allocate($brick-01-default)
+                block = allocate($$brick-01-default)
                 assembly = new_assembly(
                     block,
                     translate(dx="[block_size]", dy="0", dz="0"),

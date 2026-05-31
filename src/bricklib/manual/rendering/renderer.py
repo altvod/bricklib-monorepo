@@ -5,7 +5,6 @@ from collections.abc import Mapping
 
 from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.ids.assembly import BrickInstanceId
-from bricklib.ids.registry import MaterializedBrickId
 from bricklib.manual.buffer import BufferedBrickItem
 from bricklib.manual.output import (
     AssemblyObjectSnapshot,
@@ -33,6 +32,10 @@ from bricklib.manual.rendering.config import (
     merge_buffer_config,
 )
 from bricklib.manual.rendering.request import StepOutputRenderRequest
+from bricklib.models.asset_reference import (
+    MaterializedBrickAssetReference,
+    materialized_brick_reference_name,
+)
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
     CanvasSpec,
@@ -313,7 +316,9 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
                 scene=RenderScene(
                     objects=(
                         RenderObject(
-                            id=item.materialized_brick_id.value,
+                            id=materialized_brick_reference_name(
+                                item.materialized_brick_id
+                            ),
                             model=asset.model,
                             materialization=asset.materialization,
                             transform=NullTransformation(),
@@ -515,13 +520,13 @@ def _collage_padding(config: BufferOutputRenderConfig) -> PixelPadding:
 
 def _unique_buffer_materialized_brick_ids(
     items: tuple[BufferedBrickItem, ...],
-) -> tuple[MaterializedBrickId, ...]:
+) -> tuple[MaterializedBrickAssetReference, ...]:
     return tuple(dict.fromkeys(item.materialized_brick_id for item in items))
 
 
 def _same_scale_framing(
     config: BufferOutputRenderConfig,
-    scale_ids: tuple[MaterializedBrickId, ...],
+    scale_ids: tuple[MaterializedBrickAssetReference, ...],
 ) -> FitCameraFraming:
     if isinstance(config.tile_framing, FitCameraFraming):
         margin_ratio = config.tile_framing.margin_ratio
@@ -540,8 +545,10 @@ def _same_scale_framing(
     )
 
 
-def _buffer_scale_object_id(materialized_brick_id: MaterializedBrickId) -> str:
-    return f"buffer-scale-{materialized_brick_id.value}"
+def _buffer_scale_object_id(
+    materialized_brick_id: MaterializedBrickAssetReference,
+) -> str:
+    return f"buffer-scale-{materialized_brick_reference_name(materialized_brick_id)}"
 
 
 def _count_label(mode: CountLabelMode, count: int) -> str | None:

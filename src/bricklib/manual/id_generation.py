@@ -4,13 +4,13 @@ import abc
 import dataclasses
 
 from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
-from bricklib.ids.registry import MaterializedBrickId
 from bricklib.manual.handles import (
     AssemblyPartHandle,
     BrickHandle,
     BrickHandleSequence,
     EnactmentHandle,
 )
+from bricklib.models.asset_reference import MaterializedBrickAssetReference
 
 
 class ManualHandleGenerator(abc.ABC):
@@ -21,7 +21,7 @@ class ManualHandleGenerator(abc.ABC):
     @abc.abstractmethod
     def generate_brick(
         self,
-        materialized_brick_id: MaterializedBrickId,
+        materialized_brick_id: MaterializedBrickAssetReference,
         name: str | None = None,
     ) -> BrickHandle:
         """
@@ -31,7 +31,7 @@ class ManualHandleGenerator(abc.ABC):
     @abc.abstractmethod
     def generate_bricks(
         self,
-        materialized_brick_id: MaterializedBrickId,
+        materialized_brick_id: MaterializedBrickAssetReference,
         count: int,
         name: str | None = None,
     ) -> BrickHandleSequence:
@@ -70,7 +70,7 @@ class CounterManualHandleGenerator(ManualHandleGenerator):
 
     def generate_brick(
         self,
-        materialized_brick_id: MaterializedBrickId,
+        materialized_brick_id: MaterializedBrickAssetReference,
         name: str | None = None,
     ) -> BrickHandle:
         """
@@ -85,7 +85,7 @@ class CounterManualHandleGenerator(ManualHandleGenerator):
 
     def generate_bricks(
         self,
-        materialized_brick_id: MaterializedBrickId,
+        materialized_brick_id: MaterializedBrickAssetReference,
         count: int,
         name: str | None = None,
     ) -> BrickHandleSequence:

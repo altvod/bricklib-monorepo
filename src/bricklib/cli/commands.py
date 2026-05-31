@@ -9,12 +9,14 @@ from bricklib.application.manuals import CompileManualSpec, ValidateManualSpec
 from bricklib.application.rendering import MaterializedBrickConnectionReference
 from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.ids.registry import (
+    BrickSetId,
     CameraPresetId,
     LightingPresetId,
     ManualStyleId,
     MaterializedBrickId,
     ScenePresetId,
 )
+from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.material import Color
 from bricklib.rendering.output import RenderOutput
@@ -64,12 +66,27 @@ class ValidateCommand(CliCommand):
 
 
 @dataclasses.dataclass(frozen=True)
+class SetValidateCommand(CliCommand):
+    """
+    Parsed CLI command for validating one project brick set.
+    """
+
+    brick_set_id: BrickSetId
+
+    def invoke(self, tool: BricklibCli) -> int:
+        """
+        Validate one brick set with the configured CLI tool.
+        """
+        return tool.validate_set(self.brick_set_id)
+
+
+@dataclasses.dataclass(frozen=True)
 class RenderBrickCommand(CliCommand):
     """
     Parsed CLI command for rendering one materialized brick.
     """
 
-    materialized_brick_id: MaterializedBrickId
+    materialized_brick_id: str | MaterializedBrickId
     output_file: Path
     render_overrides: CliRenderOverrides
     open_after_render: bool = False
@@ -170,6 +187,8 @@ class ManualValidateCommand(CliCommand):
     source_file: Path
     syntax_only: bool = False
     manual_style_id: ManualStyleId | None = None
+    brick_reference_mode: ManualBrickReferenceMode = ManualBrickReferenceMode.GLOBAL
+    current_set_id: BrickSetId | None = None
 
     def invoke(self, tool: BricklibCli) -> int:
         """
@@ -180,6 +199,8 @@ class ManualValidateCommand(CliCommand):
                 source_file=self.source_file,
                 syntax_only=self.syntax_only,
                 manual_style_id=self.manual_style_id,
+                brick_reference_mode=self.brick_reference_mode,
+                current_set_id=self.current_set_id,
             )
         )
 
@@ -193,6 +214,8 @@ class ManualCompileCommand(CliCommand):
     source_file: Path
     output_dir: Path
     manual_style_id: ManualStyleId | None = None
+    brick_reference_mode: ManualBrickReferenceMode = ManualBrickReferenceMode.GLOBAL
+    current_set_id: BrickSetId | None = None
 
     def invoke(self, tool: BricklibCli) -> int:
         """
@@ -203,5 +226,7 @@ class ManualCompileCommand(CliCommand):
                 source_file=self.source_file,
                 output_dir=self.output_dir,
                 manual_style_id=self.manual_style_id,
+                brick_reference_mode=self.brick_reference_mode,
+                current_set_id=self.current_set_id,
             )
         )

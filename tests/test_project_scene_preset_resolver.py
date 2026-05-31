@@ -1,6 +1,7 @@
 import decimal
 import unittest
 
+from bricklib.asset_library.model import AssetLibrary
 from bricklib.formula.formula import Formula
 from bricklib.formula.variable import VariableName
 from bricklib.geometry.primitives.point import Point
@@ -12,7 +13,6 @@ from bricklib.geometry.primitives.quantity import (
     Number,
 )
 from bricklib.geometry.primitives.vector import DirectionVector
-from bricklib.project.model.registry import ProjectRegistry
 from bricklib.project.scene_preset_resolver import (
     CircularVariableReferenceError,
     DuplicateVariableDefinitionError,
@@ -322,8 +322,8 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
         lighting_presets=None,
         scene_presets=None,
         variable_definitions=None,
-    ) -> ProjectRegistry:
-        return ProjectRegistry(
+    ) -> AssetLibrary:
+        return AssetLibrary(
             connection_primitives=[],
             connection_ports=[],
             brick_geometries=[],

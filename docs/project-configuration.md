@@ -1,49 +1,88 @@
 # Project Configuration
 
-A `bricklib` project is a directory of YAML files. Most registry items live in
-their own file inside a type-specific subdirectory. Variables are the exception:
-all variable definitions live together in `variables.yaml`.
+A `bricklib` project points to one or more reusable asset libraries and adds
+manual-specific project data on top. Asset libraries contain reusable bricks,
+materials, connection ports, cameras, lights, and scene styles. Projects contain
+`project.yaml`, CLI defaults, manual styles, manuals, and optional brick sets.
 
-The example project in [`../example`](../example) is the best executable
-reference for the current format.
+The example in [`../example`](../example) is the best executable reference for
+the current format. Its project root is [`../example/project`](../example/project)
+and its linked asset library is
+[`../example/asset-library`](../example/asset-library).
 
 ## Directory Layout
 
 ```text
-project/
-  variables.yaml
-  cli.yaml
-  bricks/
-    block.3mf
-    connector.3mf
-  connection-primitives/
-    keyed-star-8.yaml
-  connection-ports/
-    block-socket.yaml
-    connector-half.yaml
-  brick-geometries/
-    brick-01-block.yaml
-  materials/
-    example-material.yaml
-  materialized-bricks/
-    brick-01-block.yaml
-  camera-presets/
-    default-trimetric.yaml
-  lighting-presets/
-    default-studio.yaml
-  scene-presets/
-    default-trimetric.yaml
-  manual-styles/
-    default-manual.yaml
-  manuals/
-    three-block-line.bams
+example/
+  asset-library/
+    variables.yaml
+    bricks/
+      block.3mf
+      connector.3mf
+    connection-primitives/
+      keyed-star-8.yaml
+    connection-ports/
+      block-socket.yaml
+      connector-half.yaml
+    brick-geometries/
+      brick-01-block.yaml
+    materials/
+      example-material.yaml
+    materialized-bricks/
+      brick-01-block.yaml
+    camera-presets/
+      default-trimetric.yaml
+    lighting-presets/
+      default-studio.yaml
+    scene-presets/
+      default-trimetric.yaml
+  project/
+    project.yaml
+    cli.yaml
+    manual-styles/
+      default-manual.yaml
+    manuals/
+      three-block-line.bams
+    sets/
+      set-001-basic-bricks/
+        set.yaml
+        manuals/
+          three-block-line.bams
 ```
 
-Required registry sections:
+## Project Root
+
+Every structured project has a root-level `project.yaml`:
+
+```yaml
+id: example-project
+description: Example project using the bundled brick asset library.
+libraries:
+  - id: example
+    path: ../asset-library
+    description: Example brick assets used by the demo manuals.
+```
+
+`libraries[*].id` is a project-local library reference and must be unique within
+one project. `libraries[*].path` is relative to the project root unless
+absolute.
+
+Project-level manuals live in `manuals/`. Project-level manual styles live in
+`manual-styles/`. Sets live in `sets/`, with one folder per set. A set folder's
+name is only a storage path; the set ID comes from `set.yaml`, so folders may use
+human-friendly names such as `set-001-skyscraper`.
+
+## Asset Library
+
+Most reusable asset items live in their own file inside a type-specific
+subdirectory. Variables are the exception: all variable definitions live together
+in `variables.yaml`.
+
+Required asset-library sections:
 
 | Path | Contents |
 | --- | --- |
-| `variables.yaml` | Shared formula variables. |
+| `variables.yaml` | Shared formula variables for this asset library. |
 | `connection-primitives/` | Atomic connection capabilities and rotation symmetry. |
 | `connection-ports/` | Provided and accepted primitives, plus optional enactments. |
 | `brick-geometries/` | Model file references, model offsets, and named connections. |
@@ -52,19 +91,48 @@ Required registry sections:
 | `camera-presets/` | Reusable camera definitions. |
 | `lighting-presets/` | Reusable lighting definitions. |
 | `scene-presets/` | Reusable visual scene styles. |
-| `manual-styles/` | Reusable visual styles for compiled manual images. |
 
-Optional project-level tool configuration:
+Optional project-level configuration:
 
 | Path | Contents |
 | --- | --- |
 | `cli.yaml` | CLI defaults and named CLI render presets. |
+| `manual-styles/` | Reusable visual styles for compiled manual images. |
 
 Optional manual source files:
 
 | Path | Contents |
 | --- | --- |
 | `manuals/` | BAMS manual scripts with the `.bams` extension. |
+
+## Brick Sets
+
+A brick set is a project-local subset of materialized bricks. It maps
+set-local aliases to materialized brick references and may contain set-local
+manuals.
+
+```yaml
+id: set-001
+description: Basic example set with block, connector, and two-color block bricks.
+bricks:
+  - alias: block
+    materialized_brick_id: brick-01-default
+  - alias: connector
+    materialized_brick_id: brick-02-default
+  - alias: two-color-block
+    materialized_brick_id: brick-03-two-color
+```
+
+Set-local manuals live in the set folder's `manuals/` directory. They reference
+aliases with `$alias`, for example `$block`. Project-level manuals normally use
+global materialized brick references with `$$materialized-brick-id`.
+
+Aliases must be unique within one set, and set IDs must be unique within one
+project.
+
+When a project links multiple libraries, global references may be qualified with
+the project-local library reference: `$$library-id.materialized-brick-id`.
+Set-qualified aliases in mixed mode use `$set-id.alias`.
 
 IDs are serialized as flat strings:
 
@@ -249,7 +317,9 @@ connections:
     connection_port_id: connector-half
 ```
 
-`filename` is relative to the project root.
+`filename` is relative to the asset library root. When a project links an asset
+library, the loader resolves model paths so renderers can still load the files
+from the project root.
 
 The connection `offset` transforms from the brick's local coordinates to the
 connection port's local coordinates.
@@ -388,7 +458,7 @@ the supported settings.
 ## Project CLI Configuration
 
 `cli.yaml` is optional. It can define defaults for CLI commands without changing
-the reusable project registry.
+the linked asset libraries or project manual styles.
 
 ```yaml
 version: 1
@@ -427,12 +497,14 @@ in the materials section.
 
 ## Manual Scripts
 
-Assembly manual scripts usually live in `manuals/` and use the `.bams`
-extension:
+Project-level assembly manual scripts usually live in `manuals/` and use the
+`.bams` extension:
 
 ```text
 manuals/three-block-line.bams
 ```
 
-BAMS files reference materialized brick IDs, connection names, and project
-formulas. See [BAMS manual scripts](bams.md) for the script syntax.
+Set-local manual scripts live in `sets/<folder>/manuals/` and usually reference
+the set's aliases. BAMS files reference materialized bricks or aliases,
+connection names, and project formulas. See [BAMS manual scripts](bams.md) for
+the script syntax.

@@ -41,7 +41,7 @@ class MaterializedBrickConnectionReference:
     References a connection on a materialized brick definition.
     """
 
-    materialized_brick_id: MaterializedBrickId
+    materialized_brick_id: str | MaterializedBrickId
     connection_name: BrickConnectionName
 
 
@@ -51,7 +51,7 @@ class RenderBrickSpec:
     Application request for rendering one materialized brick.
     """
 
-    materialized_brick_id: MaterializedBrickId
+    materialized_brick_id: str | MaterializedBrickId
     output_file: Path
     options: ApplicationRenderOptions
 

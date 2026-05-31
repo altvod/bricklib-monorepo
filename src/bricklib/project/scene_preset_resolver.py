@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 
+from bricklib.asset_library.model import AssetLibrary
 from bricklib.evaluation.geometry_evaluator import GeometryEvaluator
 from bricklib.evaluation.parser.base import FormulaParser
 from bricklib.evaluation.parser.lark.parser import LarkFormulaParser
@@ -12,7 +13,6 @@ from bricklib.project.formula_evaluator import (
     ProjectFormulaEvaluator,
     UnknownVariableError,
 )
-from bricklib.project.model.registry import ProjectRegistry
 from bricklib.registry.rendering import (
     AmbientLightDefinition,
     CameraPreset,
@@ -75,7 +75,7 @@ class UnknownScenePresetError(ScenePresetResolutionError):
 @dataclasses.dataclass(frozen=True)
 class ResolvedScenePresets:
     """
-    Renderer-ready camera and lighting presets resolved from a project registry.
+    Renderer-ready camera and lighting presets resolved from an asset library.
     """
 
     camera: Camera
@@ -84,21 +84,21 @@ class ResolvedScenePresets:
 
 class ProjectScenePresetResolver:
     """
-    Resolves user-defined camera and lighting presets from a project registry.
+    Resolves user-defined camera and lighting presets from an asset library.
     """
 
     def __init__(
         self,
-        registry: ProjectRegistry,
+        asset_library: AssetLibrary,
         formula_parser: FormulaParser | None = None,
     ) -> None:
         formula_evaluator = ProjectFormulaEvaluator(
-            registry.variable_definitions,
+            asset_library.variable_definitions,
             formula_parser or LarkFormulaParser(),
         )
-        self._camera_presets = _map_items_by_id(registry.camera_presets)
-        self._lighting_presets = _map_items_by_id(registry.lighting_presets)
-        self._scene_presets = _map_items_by_id(registry.scene_presets)
+        self._camera_presets = _map_items_by_id(asset_library.camera_presets)
+        self._lighting_presets = _map_items_by_id(asset_library.lighting_presets)
+        self._scene_presets = _map_items_by_id(asset_library.scene_presets)
         self._formula_evaluator = formula_evaluator
         self._geometry_evaluator = GeometryEvaluator(formula_evaluator)
 

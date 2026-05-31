@@ -1,8 +1,8 @@
 # Build three simple blocks in a line with connector bricks, then attach a
 # two-colored block on top of the middle block with a 45 degree indexed rotation.
 first_connection_parts = step {
-    left_block = allocate($brick-01-default)
-    first_connector = allocate($brick-02-default)
+    left_block = allocate($$brick-01-default)
+    first_connector = allocate($$brick-02-default)
 }
 
 first_connection = step {
@@ -18,9 +18,9 @@ first_connection_finished = step {
 }
 
 line_parts = step {
-    middle_block = allocate($brick-01-default)
-    second_connector = allocate($brick-02-default)
-    right_block = allocate($brick-01-default)
+    middle_block = allocate($$brick-01-default)
+    second_connector = allocate($$brick-02-default)
+    right_block = allocate($$brick-01-default)
 }
 
 line = step {
@@ -41,7 +41,7 @@ line = step {
 }
 
 top_connector_parts = step {
-    top_connector = allocate($brick-02-default)
+    top_connector = allocate($$brick-02-default)
 }
 
 top_connector_attachment = step {
@@ -52,7 +52,7 @@ top_connector_attachment = step {
 }
 
 top_block_parts = step {
-    top_block = allocate($brick-03-two-color)
+    top_block = allocate($$brick-03-two-color)
 }
 
 top_attachment = step {

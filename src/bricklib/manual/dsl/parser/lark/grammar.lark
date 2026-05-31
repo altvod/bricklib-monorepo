@@ -7,7 +7,9 @@
 %ignore COMMENT
 
 COMMENT: /#[^\n]*/
-REGISTRY_ID: "$" /[A-Za-z0-9_.:-]+/
+GLOBAL_BRICK_REFERENCE: "$$" /[A-Za-z0-9_:-]+(\.[A-Za-z0-9_:-]+)?/
+SET_BRICK_ALIAS: "$" /[A-Za-z0-9_:-]+\.[A-Za-z0-9_:-]+/
+LOCAL_BRICK_ALIAS: "$" /[A-Za-z0-9_:-]+/
 PORT_NAME: /[A-Za-z_][A-Za-z0-9_-]*/
 
 start: step_declaration+
@@ -34,7 +36,7 @@ assignment: IDENTIFIER "=" expression
 
 ?primary: function_call
         | special_reference
-        | registry_id
+        | brick_reference
         | formula_literal
         | integer_literal
         | IDENTIFIER -> variable_reference
@@ -46,6 +48,8 @@ arguments: argument ("," argument)* ","?
          | expression -> positional_argument
 
 special_reference: "." IDENTIFIER
-registry_id: REGISTRY_ID
+brick_reference: GLOBAL_BRICK_REFERENCE -> global_brick_reference
+               | SET_BRICK_ALIAS -> set_brick_alias
+               | LOCAL_BRICK_ALIAS -> local_brick_alias
 formula_literal: ESCAPED_STRING
 integer_literal: SIGNED_INT

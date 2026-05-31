@@ -1,10 +1,10 @@
 import decimal
 import unittest
 
+from bricklib.asset_library.model import AssetLibrary
 from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.quantity import Number
 from bricklib.geometry.primitives.vector import DirectionVector
-from bricklib.project.model.registry import ProjectRegistry
 from bricklib.project.render_request_builder import (
     ProjectRenderRequestBuilder,
     ProjectRenderRequestSpec,
@@ -47,7 +47,7 @@ class ProjectRenderRequestBuilderTest(unittest.TestCase):
         self.output = PixelRenderOutput(ImageSize(800, 600))
         self.framing = FitCameraFraming(FrameVisibleObjects(), margin_ratio=0.2)
         self.edge_style = EdgeStyle(FixedEdgeShading(Color(0.0, 0.0, 0.0)))
-        self.registry = ProjectRegistry(
+        self.asset_library = AssetLibrary(
             connection_primitives=[],
             connection_ports=[],
             brick_geometries=[],
@@ -156,7 +156,7 @@ class ProjectRenderRequestBuilderTest(unittest.TestCase):
         self.assertEqual(preset.edge_style, override_edge_style)
 
     def _factory(self) -> ProjectScenePresetFactory:
-        return ProjectScenePresetFactory(ProjectScenePresetResolver(self.registry))
+        return ProjectScenePresetFactory(ProjectScenePresetResolver(self.asset_library))
 
     def _number(self, value: str) -> Number:
         return Number(decimal.Decimal(value))

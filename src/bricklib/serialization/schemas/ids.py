@@ -2,14 +2,19 @@ from marshmallow import ValidationError, fields
 
 from bricklib.ids.base import RegistryItemId
 from bricklib.ids.registry import (
+    AssetLibraryReferenceId,
+    BrickAlias,
     BrickGeometryId,
+    BrickSetId,
     CameraPresetId,
     ConnectionPortId,
     ConnectionPrimitiveId,
     LightingPresetId,
+    ManualId,
     ManualStyleId,
     MaterialId,
     MaterializedBrickId,
+    ProjectId,
     ScenePresetId,
     VariableDefinitionId,
 )
@@ -49,11 +54,10 @@ class RegistryItemIdSchema(fields.Field):
         if value is None:
             return None
 
-        if isinstance(value, dict) and set(value) == {"value"}:
-            value = value["value"]
-
         if not isinstance(value, str):
             raise ValidationError("Expected registry item ID string")
+        if "." in value:
+            raise ValidationError("Registry item IDs cannot contain dots")
 
         return self.dataclass_type(value)
 
@@ -128,6 +132,46 @@ class ManualStyleIdSchema(RegistryItemIdSchema):
     """
 
     dataclass_type = ManualStyleId
+
+
+class ProjectIdSchema(RegistryItemIdSchema):
+    """
+    Marshmallow field for project IDs.
+    """
+
+    dataclass_type = ProjectId
+
+
+class AssetLibraryReferenceIdSchema(RegistryItemIdSchema):
+    """
+    Marshmallow field for project-local asset library reference IDs.
+    """
+
+    dataclass_type = AssetLibraryReferenceId
+
+
+class ManualIdSchema(RegistryItemIdSchema):
+    """
+    Marshmallow field for manual IDs.
+    """
+
+    dataclass_type = ManualId
+
+
+class BrickSetIdSchema(RegistryItemIdSchema):
+    """
+    Marshmallow field for brick set IDs.
+    """
+
+    dataclass_type = BrickSetId
+
+
+class BrickAliasSchema(RegistryItemIdSchema):
+    """
+    Marshmallow field for set-local brick aliases.
+    """
+
+    dataclass_type = BrickAlias
 
 
 class VariableDefinitionIdSchema(RegistryItemIdSchema):

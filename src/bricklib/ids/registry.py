@@ -78,6 +78,41 @@ class ManualStyleId(RegistryItemId):
 
 
 @dataclasses.dataclass(frozen=True)
+class ProjectId(RegistryItemId):
+    """
+    Identifies a bricklib project.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class AssetLibraryReferenceId(RegistryItemId):
+    """
+    Identifies an asset library reference inside a project.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class ManualId(RegistryItemId):
+    """
+    Identifies a project or set manual script.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class BrickSetId(RegistryItemId):
+    """
+    Identifies a brick set inside a project.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class BrickAlias(RegistryItemId):
+    """
+    Identifies a set-local materialized brick alias.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
 class VariableDefinitionId(RegistryItemId):
     """
     Identifies a project variable definition.

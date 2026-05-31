@@ -1,6 +1,6 @@
 import unittest
 
-from bricklib.project.model.registry import ProjectRegistry
+from bricklib.asset_library.model import AssetLibrary
 from bricklib.project.render_material_library_builder import (
     DuplicateMaterialDefinitionError,
     InvalidMaterialColorError,
@@ -63,8 +63,8 @@ class ProjectRenderMaterialLibraryBuilderTest(unittest.TestCase):
         with self.assertRaises(DuplicateMaterialDefinitionError):
             ProjectRenderMaterialLibraryBuilder(registry).build_library()
 
-    def _registry(self, *materials: Material) -> ProjectRegistry:
-        return ProjectRegistry(
+    def _registry(self, *materials: Material) -> AssetLibrary:
+        return AssetLibrary(
             connection_primitives=[],
             connection_ports=[],
             brick_geometries=[],

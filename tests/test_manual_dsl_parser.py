@@ -6,13 +6,15 @@ from bricklib.manual.dsl.ast import (
     ExpressionStatement,
     FormulaLiteralExpression,
     FunctionCallExpression,
+    GlobalBrickReferenceExpression,
     IndexExpression,
     IntegerLiteralExpression,
     KeywordArgument,
+    LocalBrickAliasExpression,
     ManualDslNode,
     PortReferenceExpression,
     PositionalArgument,
-    RegistryIdExpression,
+    SetBrickAliasExpression,
     SpecialReferenceExpression,
     VariableReferenceExpression,
 )
@@ -35,7 +37,7 @@ class LarkManualDslParserTest(unittest.TestCase):
         document = self.parser.parse(
             """
             step_1 = step {
-                block = allocate($brick-03-two-color)
+                block = allocate($$brick-03-two-color)
             }
 
             step {
@@ -50,11 +52,11 @@ class LarkManualDslParserTest(unittest.TestCase):
         self.assertEqual(len(document.steps[0].statements), 1)
         self.assertEqual(len(document.steps[1].statements), 1)
 
-    def test_parse_assignment_to_registry_id_function_call(self) -> None:
+    def test_parse_assignment_to_global_brick_reference_function_call(self) -> None:
         document = self.parser.parse(
             """
             step {
-                block = allocate($brick-03-two-color)
+                block = allocate($$brick-03-two-color)
             }
             """
         )
@@ -67,7 +69,45 @@ class LarkManualDslParserTest(unittest.TestCase):
                 value=FunctionCallExpression(
                     name="allocate",
                     arguments=(
-                        PositionalArgument(RegistryIdExpression("brick-03-two-color")),
+                        PositionalArgument(
+                            GlobalBrickReferenceExpression("brick-03-two-color")
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+    def test_parse_local_and_set_brick_references(self) -> None:
+        document = self.parser.parse(
+            """
+            step {
+                local = allocate($block)
+                qualified = allocate($set-001.block)
+            }
+            """
+        )
+
+        self.assertEqual(
+            document.steps[0].statements,
+            (
+                AssignmentStatement(
+                    target="local",
+                    value=FunctionCallExpression(
+                        name="allocate",
+                        arguments=(
+                            PositionalArgument(LocalBrickAliasExpression("block")),
+                        ),
+                    ),
+                ),
+                AssignmentStatement(
+                    target="qualified",
+                    value=FunctionCallExpression(
+                        name="allocate",
+                        arguments=(
+                            PositionalArgument(
+                                SetBrickAliasExpression("set-001", "block")
+                            ),
+                        ),
                     ),
                 ),
             ),
@@ -168,7 +208,7 @@ class LarkManualDslParserTest(unittest.TestCase):
         document = self.parser.parse(
             """
             step {
-                allocate($brick-02-default, 3)
+                allocate($$brick-02-default, 3)
             }
             """
         )
@@ -181,7 +221,7 @@ class LarkManualDslParserTest(unittest.TestCase):
                         name="allocate",
                         arguments=(
                             PositionalArgument(
-                                RegistryIdExpression("brick-02-default")
+                                GlobalBrickReferenceExpression("brick-02-default")
                             ),
                             PositionalArgument(IntegerLiteralExpression(3)),
                         ),
@@ -195,7 +235,7 @@ class LarkManualDslParserTest(unittest.TestCase):
             """
             # prepare block
             step {
-                block = allocate($brick-03-two-color) # inline comment
+                block = allocate($$brick-03-two-color) # inline comment
             }
             """
         )

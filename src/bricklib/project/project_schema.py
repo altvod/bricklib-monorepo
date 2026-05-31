@@ -1,112 +1,328 @@
+from __future__ import annotations
+
+import dataclasses
+from pathlib import Path
 from typing import Any
 
 from fschema import Schema
 from fschema.data.marshmallow import MarshmallowLoader
-from fschema.fields.node import File, ListDirectory
+from fschema.fields.base import Field, LoadContext
+from fschema.fields.node import File, ListDirectory, NodeField, SchematizedDirectory
 from fschema.readers.yaml import YamlReader
 from marshmallow import Schema as MarshmallowSchema
 from marshmallow import fields, post_load
 
-from bricklib.project.model.registry import ProjectRegistry
-from bricklib.serialization.schemas import (
-    BrickGeometrySchema,
-    CameraPresetSchema,
-    ConnectionPortSchema,
-    ConnectionPrimitiveSchema,
-    LightingPresetSchema,
-    ManualStyleSchema,
-    MaterializedBrickSchema,
-    MaterialSchema,
-    ScenePresetSchema,
-    VariableDefinitionSchema,
+from bricklib.asset_library.model import AssetLibrary
+from bricklib.asset_library.schema import AssetLibraryFSchema
+from bricklib.ids.registry import ManualId, ProjectId
+from bricklib.project.model.registry import (
+    AssetLibraryReference,
+    BrickSet,
+    ManualDefinition,
+    ProjectAssetLibrary,
+    ProjectRegistry,
+)
+from bricklib.registry.brick_geometry import BrickGeometry
+from bricklib.serialization.schemas import ManualStyleSchema, ProjectIdSchema
+from bricklib.serialization.schemas.ids import (
+    AssetLibraryReferenceIdSchema,
+    BrickAliasSchema,
+    BrickSetIdSchema,
 )
 
 
-class VariablesConfigSchema(MarshmallowSchema):
+@dataclasses.dataclass(frozen=True)
+class ProjectConfigLoadResult:
     """
-    Marshmallow schema for the shared variables.yaml file.
+    Loaded project.yaml data and the asset libraries referenced by it.
     """
 
-    variables = fields.List(fields.Nested(VariableDefinitionSchema), required=True)
+    id: ProjectId
+    description: str | None
+    library_references: tuple[AssetLibraryReference, ...]
+    asset_libraries: tuple[ProjectAssetLibrary, ...]
+    asset_library: AssetLibrary
+
+
+class AssetLibraryReferenceSchema(MarshmallowSchema):
+    """
+    Marshmallow schema for project asset library references.
+    """
+
+    id = AssetLibraryReferenceIdSchema(required=True)
+    path = fields.String(required=True)
+    description = fields.String(required=False, allow_none=True, load_default=None)
 
     @post_load
-    def unwrap_variables(self, data: dict[str, Any], **_: Any) -> list[Any]:
-        return data["variables"]
+    def make_reference(self, data: dict[str, Any], **_: Any) -> AssetLibraryReference:
+        return AssetLibraryReference(
+            id=data["id"],
+            path=Path(data["path"]),
+            description=data["description"],
+        )
 
 
-class BricklibProjectFSchema(Schema):
+class ProjectConfigSchema(MarshmallowSchema):
     """
-    fschema definition for loading a bricklib project directory.
+    Marshmallow schema for project.yaml.
     """
 
-    connection_primitives = ListDirectory(
-        File(
-            reader=YamlReader(),
-            data_transformer=MarshmallowLoader(ConnectionPrimitiveSchema()),
-        ),
-        fs_name="connection-primitives",
+    id = ProjectIdSchema(required=True)
+    description = fields.String(required=False, allow_none=True, load_default=None)
+    libraries = fields.List(
+        fields.Nested(AssetLibraryReferenceSchema),
+        required=True,
     )
-    connection_ports = ListDirectory(
-        File(
-            reader=YamlReader(),
-            data_transformer=MarshmallowLoader(ConnectionPortSchema()),
-        ),
-        fs_name="connection-ports",
+
+
+class BrickSetBrickSchema(MarshmallowSchema):
+    """
+    Marshmallow schema for one brick alias entry in set.yaml.
+    """
+
+    alias = BrickAliasSchema(required=True)
+    materialized_brick_id = fields.String(required=True)
+
+    @post_load
+    def make_brick(self, data: dict[str, Any], **_: Any) -> BrickSet.Brick:
+        return BrickSet.Brick(
+            alias=data["alias"],
+            materialized_brick_id=data["materialized_brick_id"],
+        )
+
+
+class BrickSetFileSchema(MarshmallowSchema):
+    """
+    Marshmallow schema for one set.yaml file.
+    """
+
+    id = BrickSetIdSchema(required=True)
+    description = fields.String(required=False, allow_none=True, load_default=None)
+    bricks = fields.List(fields.Nested(BrickSetBrickSchema), required=True)
+
+
+class ProjectConfigFile(NodeField):
+    """
+    fschema field loading project.yaml and all referenced asset libraries.
+    """
+
+    def load(self, context: LoadContext) -> ProjectConfigLoadResult:
+        """
+        Load project.yaml and linked asset libraries from the project root.
+        """
+        path = self._resolve_path(context)
+        context.fs.require_file(path)
+        config = ProjectConfigSchema().load(
+            YamlReader().read(context.fs.read_file(path))
+        )
+        asset_libraries = tuple(
+            _load_project_asset_library(context, reference)
+            for reference in config["libraries"]
+        )
+        return ProjectConfigLoadResult(
+            id=config["id"],
+            description=config["description"],
+            library_references=tuple(config["libraries"]),
+            asset_libraries=asset_libraries,
+            asset_library=_merge_asset_libraries(asset_libraries),
+        )
+
+
+class CurrentDirectory(Field):
+    """
+    fschema field returning the directory currently loaded by a schema.
+    """
+
+    def load(self, context: LoadContext) -> Path:
+        """
+        Return the current schema path.
+        """
+        return context.path
+
+
+class ManualDefinitionFile(NodeField):
+    """
+    fschema field loading one BAMS file as a manual definition.
+    """
+
+    def load(self, context: LoadContext) -> ManualDefinition:
+        """
+        Return the manual definition represented by the current file path.
+        """
+        path = self._resolve_path(context)
+        context.fs.require_file(path)
+        if path.suffix != ".bams":
+            raise ValueError(f"Manual files must use the .bams extension: {path}")
+
+        return ManualDefinition(id=ManualId(path.stem), path=path)
+
+
+class OptionalListDirectory(ListDirectory):
+    """
+    fschema ListDirectory variant that treats a missing directory as empty.
+    """
+
+    def load(self, context: LoadContext) -> tuple[Any, ...]:
+        """
+        Load a directory when present, otherwise return an empty tuple.
+        """
+        path = self._resolve_path(context)
+        if not Path(path).exists():
+            return ()
+
+        return tuple(super().load(context))
+
+
+class BrickSetDirectoryFSchema(Schema):
+    """
+    fschema definition for one set directory.
+    """
+
+    root_path = CurrentDirectory()
+    config = File(
+        reader=YamlReader(),
+        data_transformer=MarshmallowLoader(BrickSetFileSchema()),
+        fs_name="set.yaml",
     )
-    brick_geometries = ListDirectory(
-        File(
-            reader=YamlReader(),
-            data_transformer=MarshmallowLoader(BrickGeometrySchema()),
-        ),
-        fs_name="brick-geometries",
-    )
-    materials = ListDirectory(
-        File(
-            reader=YamlReader(),
-            data_transformer=MarshmallowLoader(MaterialSchema()),
-        ),
-        fs_name="materials",
-    )
-    materialized_bricks = ListDirectory(
-        File(
-            reader=YamlReader(),
-            data_transformer=MarshmallowLoader(MaterializedBrickSchema()),
-        ),
-        fs_name="materialized-bricks",
-    )
-    camera_presets = ListDirectory(
-        File(
-            reader=YamlReader(),
-            data_transformer=MarshmallowLoader(CameraPresetSchema()),
-        ),
-        fs_name="camera-presets",
-    )
-    lighting_presets = ListDirectory(
-        File(
-            reader=YamlReader(),
-            data_transformer=MarshmallowLoader(LightingPresetSchema()),
-        ),
-        fs_name="lighting-presets",
-    )
-    scene_presets = ListDirectory(
-        File(
-            reader=YamlReader(),
-            data_transformer=MarshmallowLoader(ScenePresetSchema()),
-        ),
-        fs_name="scene-presets",
-    )
-    manual_styles = ListDirectory(
+    manuals = OptionalListDirectory(ManualDefinitionFile(), fs_name="manuals")
+
+    def __fschema_post_load__(self, data: dict[str, Any]) -> BrickSet:
+        return BrickSet(
+            id=data["config"]["id"],
+            root_path=data["root_path"],
+            description=data["config"]["description"],
+            bricks=tuple(data["config"]["bricks"]),
+            manuals=tuple(data["manuals"]),
+        )
+
+
+class ProjectFSchema(Schema):
+    """
+    fschema definition for a complete bricklib project directory.
+    """
+
+    config = ProjectConfigFile(fs_name="project.yaml")
+    manual_styles = OptionalListDirectory(
         File(
             reader=YamlReader(),
             data_transformer=MarshmallowLoader(ManualStyleSchema()),
         ),
         fs_name="manual-styles",
     )
-    variable_definitions = File(
-        reader=YamlReader(),
-        data_transformer=MarshmallowLoader(VariablesConfigSchema()),
-        fs_name="variables.yaml",
+    manuals = OptionalListDirectory(ManualDefinitionFile(), fs_name="manuals")
+    sets = OptionalListDirectory(
+        SchematizedDirectory(BrickSetDirectoryFSchema()),
+        fs_name="sets",
     )
 
     def __fschema_post_load__(self, data: dict[str, Any]) -> ProjectRegistry:
-        return ProjectRegistry(**data)
+        config = data["config"]
+        return ProjectRegistry(
+            id=config.id,
+            description=config.description,
+            asset_library=config.asset_library,
+            library_references=config.library_references,
+            asset_libraries=config.asset_libraries,
+            manual_styles=tuple(data["manual_styles"]),
+            manuals=tuple(data["manuals"]),
+            sets=tuple(data["sets"]),
+        )
+
+
+def _merge_asset_libraries(project_libraries) -> AssetLibrary:
+    project_libraries = tuple(project_libraries)
+    return AssetLibrary(
+        connection_primitives=tuple(
+            item
+            for project_library in project_libraries
+            for item in project_library.library.connection_primitives
+        ),
+        connection_ports=tuple(
+            item
+            for project_library in project_libraries
+            for item in project_library.library.connection_ports
+        ),
+        brick_geometries=tuple(
+            item
+            for project_library in project_libraries
+            for item in project_library.library.brick_geometries
+        ),
+        materials=tuple(
+            item
+            for project_library in project_libraries
+            for item in project_library.library.materials
+        ),
+        materialized_bricks=tuple(
+            item
+            for project_library in project_libraries
+            for item in project_library.library.materialized_bricks
+        ),
+        camera_presets=tuple(
+            item
+            for project_library in project_libraries
+            for item in project_library.library.camera_presets
+        ),
+        lighting_presets=tuple(
+            item
+            for project_library in project_libraries
+            for item in project_library.library.lighting_presets
+        ),
+        variable_definitions=tuple(
+            item
+            for project_library in project_libraries
+            for item in project_library.library.variable_definitions
+        ),
+        scene_presets=tuple(
+            item
+            for project_library in project_libraries
+            for item in project_library.library.scene_presets
+        ),
+    )
+
+
+def _load_project_asset_library(
+    context: LoadContext,
+    reference: AssetLibraryReference,
+) -> ProjectAssetLibrary:
+    library = context.load_schema(
+        AssetLibraryFSchema(),
+        _project_child_path(context.path, reference.path),
+    )
+    return ProjectAssetLibrary(
+        reference=reference,
+        library=_resolve_asset_library_paths(library, reference.path),
+    )
+
+
+def _resolve_asset_library_paths(
+    asset_library: AssetLibrary,
+    library_path: Path,
+) -> AssetLibrary:
+    return dataclasses.replace(
+        asset_library,
+        brick_geometries=tuple(
+            _resolve_brick_geometry_path(brick_geometry, library_path)
+            for brick_geometry in asset_library.brick_geometries
+        ),
+    )
+
+
+def _resolve_brick_geometry_path(
+    brick_geometry: BrickGeometry,
+    library_path: Path,
+) -> BrickGeometry:
+    filename = Path(brick_geometry.filename)
+    if filename.is_absolute():
+        return brick_geometry
+
+    return dataclasses.replace(
+        brick_geometry,
+        filename=(library_path / filename).as_posix(),
+    )
+
+
+def _project_child_path(project_path: Path, child_path: Path) -> Path:
+    if child_path.is_absolute():
+        return child_path
+
+    return project_path / child_path

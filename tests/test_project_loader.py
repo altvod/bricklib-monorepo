@@ -28,37 +28,63 @@ class ProjectLoaderTest(unittest.TestCase):
             registry = ProjectLoader().load_project(str(project_path))
 
         self.assertIsInstance(registry, ProjectRegistry)
+        asset_library = registry.asset_library
         self.assertEqual(
-            registry.connection_primitives[0].id, ConnectionPrimitiveId("stud")
+            asset_library.connection_primitives[0].id, ConnectionPrimitiveId("stud")
         )
         self.assertEqual(
-            registry.connection_primitives[0].rotation_symmetry,
+            asset_library.connection_primitives[0].rotation_symmetry,
             ContinuousRotationSymmetry(),
         )
-        self.assertEqual(registry.connection_ports[0].id, ConnectionPortId("studs"))
-        self.assertEqual(registry.brick_geometries[0].id, BrickGeometryId("brick-2x4"))
-        self.assertEqual(registry.materials[0].id, MaterialId("red-pla"))
-        self.assertEqual(registry.materials[0].representation.opacity, 0.8)
         self.assertEqual(
-            registry.materialized_bricks[0].materialization,
+            asset_library.connection_ports[0].id,
+            ConnectionPortId("studs"),
+        )
+        self.assertEqual(
+            asset_library.brick_geometries[0].id,
+            BrickGeometryId("brick-2x4"),
+        )
+        self.assertEqual(asset_library.materials[0].id, MaterialId("red-pla"))
+        self.assertEqual(asset_library.materials[0].representation.opacity, 0.8)
+        self.assertEqual(
+            asset_library.materialized_bricks[0].materialization,
             SingleMaterial(MaterialId("red-pla")),
         )
-        self.assertEqual(registry.variable_definitions[0].value, Formula("9.6 mm"))
-        self.assertEqual(registry.brick_geometries[0].offset, RawNullTransformation())
-        self.assertEqual(registry.camera_presets[0].id, CameraPresetId("isometric"))
-        self.assertEqual(registry.lighting_presets[0].id, LightingPresetId("studio"))
-        self.assertEqual(registry.scene_presets[0].id, ScenePresetId("default"))
+        self.assertEqual(asset_library.variable_definitions[0].value, Formula("9.6 mm"))
+        self.assertEqual(
+            asset_library.brick_geometries[0].offset,
+            RawNullTransformation(),
+        )
+        self.assertEqual(
+            asset_library.camera_presets[0].id,
+            CameraPresetId("isometric"),
+        )
+        self.assertEqual(
+            asset_library.lighting_presets[0].id,
+            LightingPresetId("studio"),
+        )
+        self.assertEqual(asset_library.scene_presets[0].id, ScenePresetId("default"))
         self.assertEqual(registry.manual_styles[0].id, ManualStyleId("manual"))
         self.assertEqual(
             registry.manual_styles[0].buffer.count_label.mode,
             ManualCountLabelMode.ONLY_MULTIPLE,
         )
         self.assertEqual(
-            registry.scene_presets[0].camera_preset_id,
+            asset_library.scene_presets[0].camera_preset_id,
             CameraPresetId("isometric"),
         )
 
     def _write_project_fixture(self, project_path: Path) -> None:
+        library_path = project_path / "asset-library"
+        self._write(
+            project_path / "project.yaml",
+            """
+            id: test-project
+            libraries:
+              - id: test-library
+                path: asset-library
+            """,
+        )
         for directory in (
             "connection-primitives",
             "connection-ports",
@@ -68,12 +94,13 @@ class ProjectLoaderTest(unittest.TestCase):
             "camera-presets",
             "lighting-presets",
             "scene-presets",
-            "manual-styles",
         ):
-            (project_path / directory).mkdir()
+            (library_path / directory).mkdir(parents=True)
+
+        (project_path / "manual-styles").mkdir()
 
         self._write(
-            project_path / "connection-primitives" / "stud.yaml",
+            library_path / "connection-primitives" / "stud.yaml",
             """
             id: stud
             rotation_symmetry:
@@ -81,7 +108,7 @@ class ProjectLoaderTest(unittest.TestCase):
             """,
         )
         self._write(
-            project_path / "connection-ports" / "studs.yaml",
+            library_path / "connection-ports" / "studs.yaml",
             """
             id: studs
             provided_primitives:
@@ -100,7 +127,7 @@ class ProjectLoaderTest(unittest.TestCase):
             """,
         )
         self._write(
-            project_path / "brick-geometries" / "brick-2x4.yaml",
+            library_path / "brick-geometries" / "brick-2x4.yaml",
             """
             id: brick-2x4
             filename: models/brick-2x4.3mf
@@ -110,7 +137,7 @@ class ProjectLoaderTest(unittest.TestCase):
             """,
         )
         self._write(
-            project_path / "materials" / "red-pla.yaml",
+            library_path / "materials" / "red-pla.yaml",
             """
             id: red-pla
             type:
@@ -126,7 +153,7 @@ class ProjectLoaderTest(unittest.TestCase):
             """,
         )
         self._write(
-            project_path / "materialized-bricks" / "red-brick.yaml",
+            library_path / "materialized-bricks" / "red-brick.yaml",
             """
             id: red-brick
             geometry_id: brick-2x4
@@ -136,7 +163,7 @@ class ProjectLoaderTest(unittest.TestCase):
             """,
         )
         self._write(
-            project_path / "camera-presets" / "isometric.yaml",
+            library_path / "camera-presets" / "isometric.yaml",
             """
             id: isometric
             camera:
@@ -152,7 +179,7 @@ class ProjectLoaderTest(unittest.TestCase):
             """,
         )
         self._write(
-            project_path / "lighting-presets" / "studio.yaml",
+            library_path / "lighting-presets" / "studio.yaml",
             """
             id: studio
             lights:
@@ -169,7 +196,7 @@ class ProjectLoaderTest(unittest.TestCase):
             """,
         )
         self._write(
-            project_path / "scene-presets" / "default.yaml",
+            library_path / "scene-presets" / "default.yaml",
             """
             id: default
             camera_preset_id: isometric
@@ -216,7 +243,7 @@ class ProjectLoaderTest(unittest.TestCase):
             """,
         )
         self._write(
-            project_path / "variables.yaml",
+            library_path / "variables.yaml",
             """
             variables:
               - id: height

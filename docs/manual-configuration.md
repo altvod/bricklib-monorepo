@@ -1,6 +1,6 @@
 # Manual Style Configuration
 
-Manual styles are project registry items stored in `manual-styles/`. A style
+Manual styles are project-level configuration items stored in `manual-styles/`. A style
 defines reusable visual defaults for compiled BAMS manuals. The BAMS file still
 describes the procedure; the manual style describes how step images should look.
 
@@ -14,13 +14,13 @@ See also:
 ## File Location
 
 ```text
-example/manual-styles/default-manual.yaml
+example/project/manual-styles/default-manual.yaml
 ```
 
 Use the style from the CLI:
 
 ```bash
-brickcli --project-dir example manual compile \
+brickcli --project-dir example/project manual compile \
   manuals/three-block-line.bams \
   --manual-style default-manual \
   --output-dir reports/three-block-line-manual

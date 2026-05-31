@@ -13,17 +13,24 @@ from bricklib.cli.commands import (
     CliRenderOverrides,
     ManualCompileCommand,
     ManualValidateCommand,
+    SetValidateCommand,
 )
 from bricklib.cli.config import BricklibCliConfigLoader
 from bricklib.cli.tool import BricklibCli, _build_parser
 from bricklib.cli.viewer import FileOpener
-from bricklib.ids.registry import ManualStyleId, MaterializedBrickId, ScenePresetId
+from bricklib.ids.registry import (
+    BrickSetId,
+    ManualStyleId,
+    MaterializedBrickId,
+    ScenePresetId,
+)
+from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.rendering.output import ImageSize, PixelRenderOutput
 
 
 class BricklibCliTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.project_path = Path(__file__).resolve().parents[1] / "example"
+        self.project_path = Path(__file__).resolve().parents[1] / "example" / "project"
 
     def test_validate_uses_project_dir_argument(self) -> None:
         stdout = io.StringIO()
@@ -125,6 +132,24 @@ class BricklibCliTest(unittest.TestCase):
         self.assertTrue(command.syntax_only)
         self.assertEqual(command.manual_style_id, ManualStyleId("default-manual"))
 
+    def test_manual_validate_set_mode_is_parsed(self) -> None:
+        parser = _build_parser()
+
+        namespace = parser.parse_args(
+            [
+                "manual",
+                "validate",
+                "sets/set-001-basic-bricks/manuals/three-block-line.bams",
+                "--set",
+                "set-001",
+            ]
+        )
+        command = namespace.command_factory(namespace)
+
+        self.assertIsInstance(command, ManualValidateCommand)
+        self.assertEqual(command.brick_reference_mode, ManualBrickReferenceMode.SET)
+        self.assertEqual(command.current_set_id, BrickSetId("set-001"))
+
     def test_manual_compile_command_is_parsed(self) -> None:
         parser = _build_parser()
 
@@ -145,6 +170,15 @@ class BricklibCliTest(unittest.TestCase):
         self.assertEqual(command.source_file, Path("manuals/three-block-line.bams"))
         self.assertEqual(command.output_dir, Path("reports/manual"))
         self.assertEqual(command.manual_style_id, ManualStyleId("default-manual"))
+
+    def test_set_validate_command_is_parsed(self) -> None:
+        parser = _build_parser()
+
+        namespace = parser.parse_args(["set", "validate", "set-001"])
+        command = namespace.command_factory(namespace)
+
+        self.assertIsInstance(command, SetValidateCommand)
+        self.assertEqual(command.brick_set_id, BrickSetId("set-001"))
 
     def test_render_brick_opens_result_when_requested(self) -> None:
         stdout = io.StringIO()

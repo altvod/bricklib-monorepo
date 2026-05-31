@@ -22,10 +22,11 @@ from bricklib.geometry.primitives.transformation import (
     Translation,
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
-from bricklib.ids.registry import BrickConnectionName, MaterializedBrickId
+from bricklib.ids.registry import BrickConnectionName
 from bricklib.manual.dsl.ast import (
     AssignmentStatement,
     AttributeExpression,
+    BrickReferenceExpression,
     Expression,
     ExpressionStatement,
     FormulaLiteralExpression,
@@ -37,7 +38,6 @@ from bricklib.manual.dsl.ast import (
     ManualDslDocument,
     PortReferenceExpression,
     PositionalArgument,
-    RegistryIdExpression,
     SpecialReferenceExpression,
     Statement,
     StepBlock,
@@ -55,6 +55,7 @@ from bricklib.manual.id_generation import (
     CounterManualHandleGenerator,
     ManualHandleGenerator,
 )
+from bricklib.manual.interpreter.brick_references import ManualBrickReferenceResolver
 from bricklib.manual.interpreter.errors import (
     InvalidManualDslCallError,
     InvalidManualDslValueError,
@@ -66,6 +67,7 @@ from bricklib.manual.interpreter.scope import ManualDslScope
 from bricklib.manual.interpreter.values import (
     AssemblyPartMultiplicationValue,
     AssemblyPartValue,
+    BrickReferenceValue,
     BrickSequenceValue,
     BrickValue,
     ConnectionRotationValue,
@@ -76,7 +78,6 @@ from bricklib.manual.interpreter.values import (
     ManualDslValue,
     NoValue,
     PortValue,
-    RegistryIdValue,
     StepSequenceValue,
     StepValue,
     TransformationValue,
@@ -101,6 +102,7 @@ from bricklib.manual.plan.output import (
     NoManualStepOutputSpec,
 )
 from bricklib.manual.plan.settings import ManualPlanSettings
+from bricklib.models.asset_reference import MaterializedBrickAssetReference
 
 
 @dataclasses.dataclass
@@ -117,6 +119,9 @@ class ManualDslInterpreter:
     )
     quantity_resolver: QuantityResolver = dataclasses.field(
         default_factory=QuantityResolver
+    )
+    brick_reference_resolver: ManualBrickReferenceResolver = dataclasses.field(
+        default_factory=ManualBrickReferenceResolver
     )
     settings: ManualPlanSettings = dataclasses.field(default_factory=ManualPlanSettings)
 
@@ -213,8 +218,10 @@ class ManualDslInterpreter:
         if isinstance(expression, SpecialReferenceExpression):
             return self._resolve_special_reference(expression.name, state)
 
-        if isinstance(expression, RegistryIdExpression):
-            return RegistryIdValue(MaterializedBrickId(expression.value))
+        if isinstance(expression, BrickReferenceExpression):
+            return BrickReferenceValue(
+                self.brick_reference_resolver.resolve(expression)
+            )
 
         if isinstance(expression, FormulaLiteralExpression):
             return FormulaValue(Formula(expression.source))
@@ -389,7 +396,7 @@ class ManualDslInterpreter:
                 "allocate expects materialized brick id and optional count"
             )
 
-        materialized_brick_id = self._as_registry_id(positional[0], function_name)
+        materialized_brick_id = self._as_brick_reference(positional[0], function_name)
         if len(positional) == 1:
             brick = state.handle_generator.generate_brick(
                 materialized_brick_id,
@@ -1015,16 +1022,16 @@ class ManualDslInterpreter:
                 "Base brick is not part of an assembly yet"
             ) from None
 
-    def _as_registry_id(
+    def _as_brick_reference(
         self,
         value: ManualDslValue,
         context: str,
-    ) -> MaterializedBrickId:
-        if isinstance(value, RegistryIdValue):
+    ) -> MaterializedBrickAssetReference:
+        if isinstance(value, BrickReferenceValue):
             return value.materialized_brick_id
 
         raise InvalidManualDslValueError(
-            f"{context} expects a registry id, got {type(value).__name__}"
+            f"{context} expects a brick reference, got {type(value).__name__}"
         )
 
     def _as_integer(self, value: ManualDslValue, context: str) -> int:
