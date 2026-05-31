@@ -8,7 +8,12 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TextIO
 
-from bricklib.application.app import BricklibApplication
+from bricklib.application.app import (
+    BricklibApplication,
+    CompileDocumentManualsSpec,
+    RenderDocumentImagesSpec,
+    ValidateDocumentSpec,
+)
 from bricklib.application.manuals import (
     CompileManualSpec,
     ManualValidationResult,
@@ -31,6 +36,9 @@ from bricklib.assembly.connection_rotation import (
 from bricklib.cli.commands import (
     CliCommand,
     CliRenderOverrides,
+    DocumentCompileManualsCommand,
+    DocumentRenderImagesCommand,
+    DocumentValidateCommand,
     ManualCompileCommand,
     ManualValidateCommand,
     RenderAllCommand,
@@ -46,6 +54,7 @@ from bricklib.cli.config import (
     BricklibCliConfigLoader,
 )
 from bricklib.cli.viewer import FileOpener, FileOpenError, SystemFileOpener
+from bricklib.documents.sources import ManualCompilationMode
 from bricklib.geometry.primitives.quantity import (
     Angle,
     AngleUnit,
@@ -59,7 +68,7 @@ from bricklib.ids.asset_library import (
     MaterializedBrickId,
     ScenePresetId,
 )
-from bricklib.ids.project import BrickSetId, ManualStyleId
+from bricklib.ids.project import BrickSetId, DocumentId, ManualStyleId
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
@@ -171,7 +180,8 @@ class BricklibCli:
             f"{result.brick_geometries} brick geometries, "
             f"{result.connection_ports} connection ports, "
             f"{result.scene_presets} scene presets, "
-            f"{result.manual_styles} manual styles.\n"
+            f"{result.manual_styles} manual styles, "
+            f"{result.documents} documents.\n"
         )
         return 0
 
@@ -210,6 +220,74 @@ class BricklibCli:
             f"{result.manifest_file}: "
             f"{result.step_count} steps, "
             f"{result.image_count} images.\n"
+        )
+        return 0
+
+    def validate_document(
+        self,
+        document_id: DocumentId,
+        brick_set_id: BrickSetId | None = None,
+    ) -> int:
+        """
+        Validate one configured document.
+        """
+        result = self._app.validate_document(
+            ValidateDocumentSpec(document_id=document_id, brick_set_id=brick_set_id)
+        )
+        self._stdout.write(
+            f"Document is valid: {result.source_file}: {result.page_count} pages.\n"
+        )
+        return 0
+
+    def compile_document_manuals(
+        self,
+        document_id: DocumentId,
+        brick_set_id: BrickSetId | None = None,
+        compiled_manuals_base_dir: Path | None = None,
+        manual_compilation_mode: ManualCompilationMode = (
+            ManualCompilationMode.COMPILE_IF_STALE
+        ),
+    ) -> int:
+        """
+        Compile manual sources used by one configured document.
+        """
+        result = self._app.compile_document_manuals(
+            CompileDocumentManualsSpec(
+                document_id=document_id,
+                brick_set_id=brick_set_id,
+                compiled_manuals_base_dir=compiled_manuals_base_dir,
+                manual_compilation_mode=manual_compilation_mode,
+            )
+        )
+        self._stdout.write(f"Compiled document manuals: {result.source_file}.\n")
+        return 0
+
+    def render_document_images(
+        self,
+        document_id: DocumentId,
+        output_dir: Path,
+        brick_set_id: BrickSetId | None = None,
+        compiled_manuals_base_dir: Path | None = None,
+        manual_compilation_mode: ManualCompilationMode = (
+            ManualCompilationMode.COMPILE_IF_STALE
+        ),
+    ) -> int:
+        """
+        Render one configured document as page images.
+        """
+        result = self._app.render_document_images(
+            RenderDocumentImagesSpec(
+                document_id=document_id,
+                output_dir=output_dir,
+                brick_set_id=brick_set_id,
+                compiled_manuals_base_dir=compiled_manuals_base_dir,
+                manual_compilation_mode=manual_compilation_mode,
+            )
+        )
+        self._stdout.write(
+            "Rendered document pages: "
+            f"{result.output_dir} "
+            f"({result.page_count} pages).\n"
         )
         return 0
 
@@ -505,6 +583,52 @@ def _build_parser() -> _ArgumentParser:
     _add_manual_brick_reference_arguments(manual_compile_parser)
     manual_compile_parser.set_defaults(command_factory=_make_manual_compile_command)
 
+    document_parser = subparsers.add_parser(
+        "document",
+        help="validate or render configured documents",
+    )
+    document_subparsers = document_parser.add_subparsers(
+        dest="document_command_name",
+        required=True,
+    )
+
+    document_validate_parser = document_subparsers.add_parser(
+        "validate",
+        help="validate one configured document",
+    )
+    document_validate_parser.add_argument("document_id", type=DocumentId)
+    document_validate_parser.add_argument("--set", dest="brick_set_id", type=BrickSetId)
+    document_validate_parser.set_defaults(
+        command_factory=_make_document_validate_command
+    )
+
+    document_compile_parser = document_subparsers.add_parser(
+        "compile-manuals",
+        help="compile manual sources used by one configured document",
+    )
+    document_compile_parser.add_argument("document_id", type=DocumentId)
+    document_compile_parser.add_argument("--set", dest="brick_set_id", type=BrickSetId)
+    _add_document_build_arguments(document_compile_parser)
+    document_compile_parser.set_defaults(
+        command_factory=_make_document_compile_manuals_command
+    )
+
+    document_render_images_parser = document_subparsers.add_parser(
+        "render-images",
+        help="render one configured document as page images",
+    )
+    document_render_images_parser.add_argument("document_id", type=DocumentId)
+    document_render_images_parser.add_argument("--output-dir", type=Path, required=True)
+    document_render_images_parser.add_argument(
+        "--set",
+        dest="brick_set_id",
+        type=BrickSetId,
+    )
+    _add_document_build_arguments(document_render_images_parser)
+    document_render_images_parser.set_defaults(
+        command_factory=_make_document_render_images_command
+    )
+
     return parser
 
 
@@ -540,6 +664,17 @@ def _add_manual_brick_reference_arguments(parser: argparse.ArgumentParser) -> No
         "--mixed",
         action="store_true",
         help="allow both $$global and $set.alias references",
+    )
+
+
+def _add_document_build_arguments(parser: argparse.ArgumentParser) -> None:
+    parser.add_argument("--compiled-manuals-dir", type=Path)
+    parser.add_argument(
+        "--manual-compilation",
+        type=ManualCompilationMode,
+        choices=tuple(ManualCompilationMode),
+        default=ManualCompilationMode.COMPILE_IF_STALE,
+        help="manual compilation behavior for document manual sources",
     )
 
 
@@ -605,6 +740,34 @@ def _make_manual_compile_command(namespace) -> ManualCompileCommand:
         manual_style_id=namespace.manual_style,
         brick_reference_mode=brick_reference_mode,
         current_set_id=current_set_id,
+    )
+
+
+def _make_document_validate_command(namespace) -> DocumentValidateCommand:
+    return DocumentValidateCommand(
+        document_id=namespace.document_id,
+        brick_set_id=namespace.brick_set_id,
+    )
+
+
+def _make_document_compile_manuals_command(
+    namespace,
+) -> DocumentCompileManualsCommand:
+    return DocumentCompileManualsCommand(
+        document_id=namespace.document_id,
+        brick_set_id=namespace.brick_set_id,
+        compiled_manuals_base_dir=namespace.compiled_manuals_dir,
+        manual_compilation_mode=namespace.manual_compilation,
+    )
+
+
+def _make_document_render_images_command(namespace) -> DocumentRenderImagesCommand:
+    return DocumentRenderImagesCommand(
+        document_id=namespace.document_id,
+        output_dir=namespace.output_dir,
+        brick_set_id=namespace.brick_set_id,
+        compiled_manuals_base_dir=namespace.compiled_manuals_dir,
+        manual_compilation_mode=namespace.manual_compilation,
     )
 
 

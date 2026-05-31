@@ -16,7 +16,7 @@ from bricklib.ids.project import (
     AssetLibraryReferenceId,
     BrickAlias,
     BrickSetId,
-    ManualId,
+    DocumentId,
     ManualStyleId,
     ProjectId,
 )
@@ -152,12 +152,12 @@ class AssetLibraryReferenceIdSchema(ItemIdSchema):
     dataclass_type = AssetLibraryReferenceId
 
 
-class ManualIdSchema(ItemIdSchema):
+class DocumentIdSchema(ItemIdSchema):
     """
-    Marshmallow field for manual IDs.
+    Marshmallow field for document IDs.
     """
 
-    dataclass_type = ManualId
+    dataclass_type = DocumentId
 
 
 class BrickSetIdSchema(ItemIdSchema):

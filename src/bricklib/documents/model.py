@@ -1,0 +1,355 @@
+from __future__ import annotations
+
+import dataclasses
+import decimal
+import enum
+
+from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
+from bricklib.rendering.composition.model import RasterImage, TextStyle
+from bricklib.rendering.material import Color
+from bricklib.rendering.output import OutputResolution, PhysicalSize
+
+
+def millimeters(value: str | int | decimal.Decimal) -> Distance:
+    """
+    Create a millimeter distance value for document layout.
+    """
+    return Distance(decimal.Decimal(value), DistanceUnit.MILLIMETERS)
+
+
+@dataclasses.dataclass(frozen=True)
+class PhysicalPadding:
+    """
+    Physical inset values used for page margins, bleed, and safe areas.
+    """
+
+    top: Distance
+    right: Distance
+    bottom: Distance
+    left: Distance
+
+    @classmethod
+    def zero(cls) -> PhysicalPadding:
+        """
+        Create a zero physical padding.
+        """
+        zero = millimeters("0")
+        return cls(zero, zero, zero, zero)
+
+
+@dataclasses.dataclass(frozen=True)
+class PhysicalBox:
+    """
+    Physical rectangle on a document page.
+    """
+
+    x: Distance
+    y: Distance
+    width: Distance
+    height: Distance
+
+    def __post_init__(self) -> None:
+        if self.width.value <= 0 or self.height.value <= 0:
+            raise ValueError("Physical box dimensions must be positive")
+
+
+@dataclasses.dataclass(frozen=True)
+class PageSetup:
+    """
+    Document-wide physical page setup.
+    """
+
+    trim_size: PhysicalSize
+    resolution: OutputResolution
+    margins: PhysicalPadding = dataclasses.field(default_factory=PhysicalPadding.zero)
+    bleed: PhysicalPadding = dataclasses.field(default_factory=PhysicalPadding.zero)
+    safe_area: PhysicalPadding = dataclasses.field(default_factory=PhysicalPadding.zero)
+
+
+@dataclasses.dataclass(frozen=True)
+class MissingPhysicalSizeMode(enum.Enum):
+    """
+    Controls how actual-size image placement handles pixel-only images.
+    """
+
+    FAIL = "fail"
+    USE_DOCUMENT_RESOLUTION = "use-document-resolution"
+
+
+@dataclasses.dataclass(frozen=True)
+class RasterImagePolicy:
+    """
+    Policy for interpreting raster images without physical metadata.
+    """
+
+    missing_physical_size: MissingPhysicalSizeMode = (
+        MissingPhysicalSizeMode.USE_DOCUMENT_RESOLUTION
+    )
+
+
+@dataclasses.dataclass(frozen=True)
+class PageCountPolicy:
+    """
+    Document-level page count constraints.
+    """
+
+    multiple_of: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.multiple_of is not None and self.multiple_of <= 0:
+            raise ValueError("Page count multiple must be positive")
+
+
+class PageBackground:
+    """
+    Base class for page backgrounds.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class ColorPageBackground(PageBackground):
+    """
+    Solid color page background.
+    """
+
+    color: Color
+
+
+@dataclasses.dataclass(frozen=True)
+class ImagePageBackground(PageBackground):
+    """
+    Raster image page background.
+    """
+
+    image: RasterImage
+    opacity: float = 1.0
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.opacity <= 1.0:
+            raise ValueError("Background image opacity must be between 0 and 1")
+
+
+class PageNumberVisibilityMode(enum.Enum):
+    """
+    Controls which pages in a section can show page numbers.
+    """
+
+    NONE = "none"
+    ODD = "odd"
+    EVEN = "even"
+    ALL = "all"
+
+
+class PageNumberStyle(enum.Enum):
+    """
+    Number formatting style for page number values.
+    """
+
+    ARABIC = "arabic"
+    ROMAN_LOWER = "roman-lower"
+    ROMAN_UPPER = "roman-upper"
+    ALPHA = "alpha"
+
+
+class PageNumberContinuity(enum.Enum):
+    """
+    Controls whether numbering continues across numbered sections.
+    """
+
+    CONTINUOUS = "continuous"
+    INDEPENDENT = "independent"
+
+
+@dataclasses.dataclass(frozen=True)
+class PageNumberRange:
+    """
+    Section-relative visible page number range.
+    """
+
+    start: int = 1
+    end: int | None = None
+
+    def __post_init__(self) -> None:
+        if self.start <= 0:
+            raise ValueError("Page number visibility range start must be positive")
+        if self.end is not None and self.end < self.start:
+            raise ValueError("Page number visibility range end cannot precede start")
+
+
+@dataclasses.dataclass(frozen=True)
+class PageNumberVisibility:
+    """
+    Section-relative page number visibility settings.
+    """
+
+    mode: PageNumberVisibilityMode = PageNumberVisibilityMode.ALL
+    range: PageNumberRange = dataclasses.field(default_factory=PageNumberRange)
+
+
+@dataclasses.dataclass(frozen=True)
+class PhysicalTextPlacement:
+    """
+    Physical placement for text on a page.
+    """
+
+    box: PhysicalBox
+
+
+@dataclasses.dataclass(frozen=True)
+class PageNumbering:
+    """
+    Page number counter, formatting, visibility, and placement settings.
+    """
+
+    enabled: bool = False
+    visibility: PageNumberVisibility = dataclasses.field(
+        default_factory=PageNumberVisibility
+    )
+    style: PageNumberStyle = PageNumberStyle.ARABIC
+    template: str = "{page}"
+    first_value: int = 1
+    continuity: PageNumberContinuity = PageNumberContinuity.CONTINUOUS
+    text_style: TextStyle | None = None
+    placement: PhysicalTextPlacement | None = None
+
+    def __post_init__(self) -> None:
+        if self.first_value <= 0:
+            raise ValueError("First page number value must be positive")
+        if "{page}" not in self.template:
+            raise ValueError("Page number template must contain {page}")
+
+
+@dataclasses.dataclass(frozen=True)
+class SectionStretchPolicy:
+    """
+    Section-level stretching weight for page count adjustment.
+    """
+
+    enabled: bool = False
+    weight: int = 1
+
+    def __post_init__(self) -> None:
+        if self.weight <= 0:
+            raise ValueError("Section stretch weight must be positive")
+
+
+@dataclasses.dataclass(frozen=True)
+class SectionPagination:
+    """
+    Section pagination settings.
+    """
+
+    stretch: SectionStretchPolicy = dataclasses.field(
+        default_factory=SectionStretchPolicy
+    )
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentSection:
+    """
+    One configured section in a document.
+    """
+
+    source: object
+    layout: object
+    name: str | None = None
+    background: PageBackground | None = None
+    page_numbering: PageNumbering = dataclasses.field(default_factory=PageNumbering)
+    pagination: SectionPagination = dataclasses.field(default_factory=SectionPagination)
+
+    def __post_init__(self) -> None:
+        if self.name == "":
+            raise ValueError("Document section name cannot be empty")
+
+
+@dataclasses.dataclass(frozen=True)
+class PagedDocumentSpec:
+    """
+    Configured paged document before source resolution and pagination.
+    """
+
+    page_setup: PageSetup
+    sections: tuple[DocumentSection, ...]
+    page_count_policy: PageCountPolicy = dataclasses.field(
+        default_factory=PageCountPolicy
+    )
+    raster_image_policy: RasterImagePolicy = dataclasses.field(
+        default_factory=RasterImagePolicy
+    )
+    background: PageBackground | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "sections", tuple(self.sections))
+        if not self.sections:
+            raise ValueError("Paged document spec must contain at least one section")
+
+
+@dataclasses.dataclass(frozen=True)
+class PlacedImage:
+    """
+    One semantic raster image placement on a page.
+    """
+
+    image: RasterImage
+    box: PhysicalBox
+    scaling: object
+    opacity: float = 1.0
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.opacity <= 1.0:
+            raise ValueError("Placed image opacity must be between 0 and 1")
+
+
+@dataclasses.dataclass(frozen=True)
+class PlacedText:
+    """
+    One semantic text placement on a page.
+    """
+
+    text: str
+    placement: PhysicalTextPlacement
+    style: TextStyle
+
+    def __post_init__(self) -> None:
+        if not self.text:
+            raise ValueError("Placed text cannot be empty")
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentPage:
+    """
+    One paginated document page with semantic placed items.
+    """
+
+    index: int
+    section_index: int
+    section_page_index: int
+    background: PageBackground | None
+    images: tuple[PlacedImage, ...] = ()
+    texts: tuple[PlacedText, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.index <= 0:
+            raise ValueError("Document page index must be positive")
+        if self.section_index <= 0:
+            raise ValueError("Document section index must be positive")
+        if self.section_page_index <= 0:
+            raise ValueError("Document section page index must be positive")
+        object.__setattr__(self, "images", tuple(self.images))
+        object.__setattr__(self, "texts", tuple(self.texts))
+
+
+@dataclasses.dataclass(frozen=True)
+class PagedDocument:
+    """
+    Resolved paged document ready for export.
+    """
+
+    page_setup: PageSetup
+    pages: tuple[DocumentPage, ...]
+    background: PageBackground | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "pages", tuple(self.pages))
+        if not self.pages:
+            raise ValueError("Paged document must contain at least one page")

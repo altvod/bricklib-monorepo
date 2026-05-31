@@ -8,13 +8,14 @@ from typing import TYPE_CHECKING
 from bricklib.application.manuals import CompileManualSpec, ValidateManualSpec
 from bricklib.application.rendering import MaterializedBrickConnectionReference
 from bricklib.assembly.connection_rotation import ConnectionRotation
+from bricklib.documents.sources import ManualCompilationMode
 from bricklib.ids.asset_library import (
     CameraPresetId,
     LightingPresetId,
     MaterializedBrickId,
     ScenePresetId,
 )
-from bricklib.ids.project import BrickSetId, ManualStyleId
+from bricklib.ids.project import BrickSetId, DocumentId, ManualStyleId
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.material import Color
@@ -228,4 +229,72 @@ class ManualCompileCommand(CliCommand):
                 brick_reference_mode=self.brick_reference_mode,
                 current_set_id=self.current_set_id,
             )
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentValidateCommand(CliCommand):
+    """
+    Parsed CLI command for validating one configured document.
+    """
+
+    document_id: DocumentId
+    brick_set_id: BrickSetId | None = None
+
+    def invoke(self, tool: BricklibCli) -> int:
+        """
+        Validate one configured document with the configured CLI tool.
+        """
+        return tool.validate_document(self.document_id, self.brick_set_id)
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentCompileManualsCommand(CliCommand):
+    """
+    Parsed CLI command for compiling manual sources used by one document.
+    """
+
+    document_id: DocumentId
+    brick_set_id: BrickSetId | None = None
+    compiled_manuals_base_dir: Path | None = None
+    manual_compilation_mode: ManualCompilationMode = (
+        ManualCompilationMode.COMPILE_IF_STALE
+    )
+
+    def invoke(self, tool: BricklibCli) -> int:
+        """
+        Compile manual sources for one configured document.
+        """
+        return tool.compile_document_manuals(
+            self.document_id,
+            self.brick_set_id,
+            self.compiled_manuals_base_dir,
+            self.manual_compilation_mode,
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentRenderImagesCommand(CliCommand):
+    """
+    Parsed CLI command for rendering one configured document as page images.
+    """
+
+    document_id: DocumentId
+    output_dir: Path
+    brick_set_id: BrickSetId | None = None
+    compiled_manuals_base_dir: Path | None = None
+    manual_compilation_mode: ManualCompilationMode = (
+        ManualCompilationMode.COMPILE_IF_STALE
+    )
+
+    def invoke(self, tool: BricklibCli) -> int:
+        """
+        Render one configured document as page images.
+        """
+        return tool.render_document_images(
+            self.document_id,
+            self.output_dir,
+            self.brick_set_id,
+            self.compiled_manuals_base_dir,
+            self.manual_compilation_mode,
         )

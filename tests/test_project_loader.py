@@ -18,6 +18,7 @@ from bricklib.asset_library.rendering import (
     ScenePresetId,
 )
 from bricklib.formula.formula import Formula
+from bricklib.ids.project import DocumentId
 from bricklib.project.manual_style import ManualCountLabelMode, ManualStyleId
 from bricklib.project.model.project import Project
 from bricklib.project.project_loader import ProjectLoader
@@ -77,6 +78,8 @@ class ProjectLoaderTest(unittest.TestCase):
             asset_library.scene_presets[0].camera_preset_id,
             CameraPresetId("isometric"),
         )
+        self.assertEqual(registry.documents[0].id, DocumentId("project-book"))
+        self.assertEqual(registry.sets[0].documents[0].id, DocumentId("set-book"))
 
     def _write_project_fixture(self, project_path: Path) -> None:
         library_path = project_path / "asset-library"
@@ -102,6 +105,8 @@ class ProjectLoaderTest(unittest.TestCase):
             (library_path / directory).mkdir(parents=True)
 
         (project_path / "manual-styles").mkdir()
+        (project_path / "documents").mkdir()
+        (project_path / "sets" / "basic" / "documents").mkdir(parents=True)
 
         self._write(
             library_path / "connection-primitives" / "stud.yaml",
@@ -254,6 +259,53 @@ class ProjectLoaderTest(unittest.TestCase):
                 name:
                   name: height
                 value: 9.6 mm
+            """,
+        )
+        self._write(
+            project_path / "documents" / "project-book.yaml",
+            """
+            id: project-book
+            spec:
+              page_setup:
+                trim_size:
+                  width: {value: "210", unit: millimeters}
+                  height: {value: "297", unit: millimeters}
+                resolution:
+                  dpi: 300
+              sections:
+                - source:
+                    type: empty
+                  layout:
+                    type: grid
+                    columns: 1
+                    rows: 1
+            """,
+        )
+        self._write(
+            project_path / "sets" / "basic" / "set.yaml",
+            """
+            id: basic
+            bricks: []
+            """,
+        )
+        self._write(
+            project_path / "sets" / "basic" / "documents" / "set-book.yaml",
+            """
+            id: set-book
+            spec:
+              page_setup:
+                trim_size:
+                  width: {value: "210", unit: millimeters}
+                  height: {value: "297", unit: millimeters}
+                resolution:
+                  dpi: 300
+              sections:
+                - source:
+                    type: empty
+                  layout:
+                    type: grid
+                    columns: 1
+                    rows: 1
             """,
         )
 

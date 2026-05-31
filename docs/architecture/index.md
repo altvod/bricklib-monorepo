@@ -223,6 +223,44 @@ Document generation is intentionally separate from step image compilation. The
 same compiled image bundle can later be reused to experiment with several PDF or
 document layouts without rerendering the 3D scene.
 
+## Document Generation
+
+The document layer is implemented under `bricklib.documents`. It is a structured
+layout layer over compiled manual image bundles and other image sources. It does
+not flatten every page into a single bitmap as its internal representation.
+
+Document generation is split into three responsibilities:
+
+- content source resolution loads images from manual references, existing
+  compiled-manual bundles, image directories, explicit image lists, fixed images,
+  or empty sections;
+- pagination turns resolved section content into semantic pages with placed
+  image and text items;
+- exporters write those pages to a concrete target such as page images, DOCX, or
+  PDF.
+
+Exporters preserve layout intent rather than promising byte-identical or
+pixel-identical output across formats. The page-image exporter rasterizes pages
+directly and is useful for visual verification. Native document exporters should
+place image tiles, text, page backgrounds, and page numbers using the target
+format's own primitives where possible. For example, DOCX and PDF exporters
+should insert manual step images as separate placed images rather than importing
+each whole page as a screenshot.
+
+Manual document sources reference scripts by project-relative path. A document
+build receives the compiled-manual cache base directory and compilation mode as
+runtime inputs. When no cache base is provided, application commands use
+`~/.bricklib/cache/manuals/<project-id>`. Each manual's bundle directory is
+derived from its project-relative path without the `.bams` suffix, such as
+`sets/set-001-basic-bricks/manuals/three-block-line`. Freshness checks use the
+compiled manifest's source hash, flat dependency hash list, and compiler/config
+metadata.
+
+Paged documents have one document-wide page setup: trim size, margins, bleed,
+safe area, and output resolution. Sections control content, layout, background,
+page numbering, and pagination/stretching behavior, but they do not change the
+physical page format. This keeps print-oriented exports predictable.
+
 ### Compiling From CLI
 
 The `brickcli manual compile` command wraps the parser, interpreter, runner,

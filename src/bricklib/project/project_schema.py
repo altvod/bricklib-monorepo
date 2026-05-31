@@ -9,16 +9,17 @@ from fschema.data.marshmallow import MarshmallowLoader
 from fschema.fields.base import Field, LoadContext
 from fschema.fields.node import File, ListDirectory, NodeField, SchematizedDirectory
 from fschema.readers.yaml import YamlReader
+from marshmallow import EXCLUDE, fields, post_load
 from marshmallow import Schema as MarshmallowSchema
-from marshmallow import fields, post_load
 
 from bricklib.asset_library.brick_geometry import BrickGeometry
 from bricklib.asset_library.model import AssetLibrary
 from bricklib.asset_library.schema import AssetLibraryFSchema
-from bricklib.ids.project import ManualId, ProjectId
+from bricklib.ids.project import ProjectId
 from bricklib.project.model.project import (
     AssetLibraryReference,
     BrickSet,
+    DocumentDefinition,
     ManualDefinition,
     Project,
     ProjectAssetLibrary,
@@ -28,6 +29,7 @@ from bricklib.serialization.schemas.ids import (
     AssetLibraryReferenceIdSchema,
     BrickAliasSchema,
     BrickSetIdSchema,
+    DocumentIdSchema,
 )
 
 
@@ -154,7 +156,47 @@ class ManualDefinitionFile(NodeField):
         if path.suffix != ".bams":
             raise ValueError(f"Manual files must use the .bams extension: {path}")
 
-        return ManualDefinition(id=ManualId(path.stem), path=path)
+        return ManualDefinition(path=path)
+
+
+class DocumentDefinitionFile(NodeField):
+    """
+    fschema field loading one document YAML file as a document definition.
+    """
+
+    def load(self, context: LoadContext) -> DocumentDefinition:
+        """
+        Return the document definition represented by the current YAML file.
+        """
+        path = self._resolve_path(context)
+        context.fs.require_file(path)
+        if path.suffix not in (".yaml", ".yml"):
+            raise ValueError(f"Document files must use YAML extensions: {path}")
+
+        data = DocumentDefinitionFileSchema().load(
+            YamlReader().read(context.fs.read_file(path))
+        )
+        return DocumentDefinition(
+            id=data["id"],
+            path=path,
+            description=data["description"],
+        )
+
+
+class DocumentDefinitionFileSchema(MarshmallowSchema):
+    """
+    Lightweight schema for document definition metadata.
+    """
+
+    class Meta:
+        """
+        Ignore full document settings while loading catalog metadata.
+        """
+
+        unknown = EXCLUDE
+
+    id = DocumentIdSchema(required=True)
+    description = fields.String(required=False, allow_none=True, load_default=None)
 
 
 class OptionalListDirectory(ListDirectory):
@@ -185,6 +227,7 @@ class BrickSetDirectoryFSchema(Schema):
         fs_name="set.yaml",
     )
     manuals = OptionalListDirectory(ManualDefinitionFile(), fs_name="manuals")
+    documents = OptionalListDirectory(DocumentDefinitionFile(), fs_name="documents")
 
     def __fschema_post_load__(self, data: dict[str, Any]) -> BrickSet:
         return BrickSet(
@@ -193,6 +236,7 @@ class BrickSetDirectoryFSchema(Schema):
             description=data["config"]["description"],
             bricks=tuple(data["config"]["bricks"]),
             manuals=tuple(data["manuals"]),
+            documents=tuple(data["documents"]),
         )
 
 
@@ -210,6 +254,7 @@ class ProjectFSchema(Schema):
         fs_name="manual-styles",
     )
     manuals = OptionalListDirectory(ManualDefinitionFile(), fs_name="manuals")
+    documents = OptionalListDirectory(DocumentDefinitionFile(), fs_name="documents")
     sets = OptionalListDirectory(
         SchematizedDirectory(BrickSetDirectoryFSchema()),
         fs_name="sets",
@@ -225,6 +270,7 @@ class ProjectFSchema(Schema):
             asset_libraries=config.asset_libraries,
             manual_styles=tuple(data["manual_styles"]),
             manuals=tuple(data["manuals"]),
+            documents=tuple(data["documents"]),
             sets=tuple(data["sets"]),
         )
 

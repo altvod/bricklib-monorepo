@@ -11,6 +11,8 @@ from bricklib.application.manuals import (
 from bricklib.application.rendering import RenderFileResult
 from bricklib.cli.commands import (
     CliRenderOverrides,
+    DocumentRenderImagesCommand,
+    DocumentValidateCommand,
     ManualCompileCommand,
     ManualValidateCommand,
     SetValidateCommand,
@@ -18,8 +20,9 @@ from bricklib.cli.commands import (
 from bricklib.cli.config import BricklibCliConfigLoader
 from bricklib.cli.tool import BricklibCli, _build_parser
 from bricklib.cli.viewer import FileOpener
+from bricklib.documents.sources import ManualCompilationMode
 from bricklib.ids.asset_library import MaterializedBrickId, ScenePresetId
-from bricklib.ids.project import BrickSetId, ManualStyleId
+from bricklib.ids.project import BrickSetId, DocumentId, ManualStyleId
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.rendering.output import ImageSize, PixelRenderOutput
 
@@ -175,6 +178,46 @@ class BricklibCliTest(unittest.TestCase):
 
         self.assertIsInstance(command, SetValidateCommand)
         self.assertEqual(command.brick_set_id, BrickSetId("set-001"))
+
+    def test_document_validate_command_is_parsed_without_cache_options(self) -> None:
+        parser = _build_parser()
+
+        namespace = parser.parse_args(
+            ["document", "validate", "instruction-book", "--set", "set-001"]
+        )
+        command = namespace.command_factory(namespace)
+
+        self.assertIsInstance(command, DocumentValidateCommand)
+        self.assertEqual(command.document_id, DocumentId("instruction-book"))
+        self.assertEqual(command.brick_set_id, BrickSetId("set-001"))
+
+    def test_document_render_images_command_accepts_build_options(self) -> None:
+        parser = _build_parser()
+
+        namespace = parser.parse_args(
+            [
+                "document",
+                "render-images",
+                "instruction-book",
+                "--set",
+                "set-001",
+                "--output-dir",
+                "reports/pages",
+                "--compiled-manuals-dir",
+                "manual-cache",
+                "--manual-compilation",
+                "require-compiled",
+            ]
+        )
+        command = namespace.command_factory(namespace)
+
+        self.assertIsInstance(command, DocumentRenderImagesCommand)
+        self.assertEqual(command.output_dir, Path("reports/pages"))
+        self.assertEqual(command.compiled_manuals_base_dir, Path("manual-cache"))
+        self.assertEqual(
+            command.manual_compilation_mode,
+            ManualCompilationMode.REQUIRE_COMPILED,
+        )
 
     def test_render_brick_opens_result_when_requested(self) -> None:
         stdout = io.StringIO()

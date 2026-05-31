@@ -1,0 +1,58 @@
+id: instruction-book
+description: Instruction book for the basic example brick set.
+spec:
+  page_setup:
+    trim_size:
+      width: {value: "210", unit: millimeters}
+      height: {value: "297", unit: millimeters}
+    resolution:
+      dpi: 300
+    margins:
+      top: {value: "12", unit: millimeters}
+      right: {value: "12", unit: millimeters}
+      bottom: {value: "14", unit: millimeters}
+      left: {value: "12", unit: millimeters}
+    bleed:
+      top: {value: "3", unit: millimeters}
+      right: {value: "3", unit: millimeters}
+      bottom: {value: "3", unit: millimeters}
+      left: {value: "3", unit: millimeters}
+    safe_area:
+      top: {value: "6", unit: millimeters}
+      right: {value: "6", unit: millimeters}
+      bottom: {value: "6", unit: millimeters}
+      left: {value: "6", unit: millimeters}
+  page_count_policy:
+    multiple_of: 4
+  raster_image_policy:
+    missing_physical_size: use-document-resolution
+  background:
+    type: color
+    color: "#FFFFFF"
+  sections:
+    - name: build
+      source:
+        type: manual
+        manual:
+          path: sets/set-001-basic-bricks/manuals/three-block-line.bams
+      layout:
+        type: grid
+        columns: 2
+        rows: 2
+        image_scaling:
+          mode: fit
+        require_aspect_match: false
+      page_numbering:
+        enabled: true
+        visibility:
+          mode: all
+          range:
+            start: 1
+        style: arabic
+        template: "{page}"
+        first_value: 1
+        continuity: continuous
+      pagination:
+        stretch:
+          enabled: true
+          weight: 1

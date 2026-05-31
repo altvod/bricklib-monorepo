@@ -43,11 +43,15 @@ example/
       default-manual.yaml
     manuals/
       three-block-line.bams
+    documents/
+      instruction-book.yaml
     sets/
       set-001-basic-bricks/
         set.yaml
         manuals/
           three-block-line.bams
+        documents/
+          set-booklet.yaml
 ```
 
 ## Project Root
@@ -67,10 +71,11 @@ libraries:
 one project. `libraries[*].path` is relative to the project root unless
 absolute.
 
-Project-level manuals live in `manuals/`. Project-level manual styles live in
-`manual-styles/`. Sets live in `sets/`, with one folder per set. A set folder's
-name is only a storage path; the set ID comes from `set.yaml`, so folders may use
-human-friendly names such as `set-001-skyscraper`.
+Project-level manuals live in `manuals/`. Project-level document configurations
+live in `documents/`. Project-level manual styles live in `manual-styles/`. Sets
+live in `sets/`, with one folder per set. A set folder's name is only a storage
+path; the set ID comes from `set.yaml`, so folders may use human-friendly names
+such as `set-001-skyscraper`.
 
 ## Asset Library
 
@@ -105,6 +110,12 @@ Optional manual source files:
 | --- | --- |
 | `manuals/` | BAMS manual scripts with the `.bams` extension. |
 
+Optional document configuration files:
+
+| Path | Contents |
+| --- | --- |
+| `documents/` | YAML document configurations with document IDs and paged layout settings. |
+
 ## Brick Sets
 
 A brick set is a project-local subset of materialized bricks. It maps
@@ -127,6 +138,10 @@ Set-local manuals live in the set folder's `manuals/` directory. They reference
 aliases with `$alias`, for example `$block`. Project-level manuals normally use
 global materialized brick references with `$$materialized-brick-id`.
 
+Set-local documents live in the set folder's `documents/` directory. Document
+paths in document YAML files are relative to the project root, including manual
+script paths and image source paths.
+
 Aliases must be unique within one set, and set IDs must be unique within one
 project.
 
@@ -141,6 +156,51 @@ id: brick-01
 ```
 
 not as nested objects.
+
+## Documents
+
+Document YAML files describe paged output such as instruction books. They can
+live at project level or inside a brick set. The ID is read from the YAML file,
+not from the filename.
+
+```yaml
+id: instruction-book
+description: Example instruction book.
+spec:
+  page_setup:
+    trim_size:
+      width: {value: "210", unit: millimeters}
+      height: {value: "297", unit: millimeters}
+    resolution:
+      dpi: 300
+    margins:
+      top: {value: "12", unit: millimeters}
+      right: {value: "12", unit: millimeters}
+      bottom: {value: "12", unit: millimeters}
+      left: {value: "12", unit: millimeters}
+  page_count_policy:
+    multiple_of: 4
+  sections:
+    - name: build
+      source:
+        type: manual
+        manual:
+          path: manuals/three-block-line.bams
+      layout:
+        type: grid
+        columns: 2
+        rows: 2
+        image_scaling:
+          mode: fit
+        require_aspect_match: false
+```
+
+Supported document sources currently include manual scripts, compiled manual
+bundles, image directories, explicit image lists, fixed images, and empty
+sections. Manual sources are referenced only by project-relative path. Compiled
+manual cache directories and compilation behavior are command inputs, not
+portable project configuration. Supported layouts currently include fixed grids
+and layered pages.
 
 ## Variables
 

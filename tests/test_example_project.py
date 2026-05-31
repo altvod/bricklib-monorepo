@@ -55,8 +55,11 @@ class ExampleProjectTest(unittest.TestCase):
             ["example"],
         )
         self.assertEqual(
-            [manual.id.value for manual in registry.manuals],
-            ["three-block-line"],
+            [
+                manual.path.relative_to(project_path).as_posix()
+                for manual in registry.manuals
+            ],
+            ["manuals/three-block-line.bams"],
         )
         self.assertEqual([set_.id.value for set_ in registry.sets], ["set-001"])
         self.assertEqual(

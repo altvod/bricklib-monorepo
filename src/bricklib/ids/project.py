@@ -27,9 +27,9 @@ class AssetLibraryReferenceId(ItemId):
 
 
 @dataclasses.dataclass(frozen=True)
-class ManualId(ItemId):
+class DocumentId(ItemId):
     """
-    Identifies a project or set manual script.
+    Identifies a project or set document configuration.
     """
 
 

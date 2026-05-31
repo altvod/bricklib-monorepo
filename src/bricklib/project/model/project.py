@@ -8,7 +8,7 @@ from bricklib.ids.project import (
     AssetLibraryReferenceId,
     BrickAlias,
     BrickSetId,
-    ManualId,
+    DocumentId,
     ProjectId,
 )
 from bricklib.project.manual_style import ManualStyle
@@ -41,7 +41,17 @@ class ManualDefinition:
     Manual script discovered in a project or set.
     """
 
-    id: ManualId
+    path: Path
+    description: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentDefinition:
+    """
+    Document configuration discovered in a project or set.
+    """
+
+    id: DocumentId
     path: Path
     description: str | None = None
 
@@ -56,14 +66,20 @@ class BrickSet:
     root_path: Path
     bricks: tuple[BrickSet.Brick, ...]
     manuals: tuple[ManualDefinition, ...] = dataclasses.field(default_factory=tuple)
+    documents: tuple[DocumentDefinition, ...] = dataclasses.field(default_factory=tuple)
     description: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "bricks", tuple(self.bricks))
         object.__setattr__(self, "manuals", tuple(self.manuals))
+        object.__setattr__(self, "documents", tuple(self.documents))
         _ensure_unique_values(
             [brick.alias.value for brick in self.bricks],
             "brick set alias",
+        )
+        _ensure_unique_values(
+            [document.id.value for document in self.documents],
+            "brick set document ID",
         )
 
     @dataclasses.dataclass(frozen=True)
@@ -92,6 +108,7 @@ class Project:
     asset_libraries: tuple[ProjectAssetLibrary, ...]
     manual_styles: tuple[ManualStyle, ...] = dataclasses.field(default_factory=tuple)
     manuals: tuple[ManualDefinition, ...] = dataclasses.field(default_factory=tuple)
+    documents: tuple[DocumentDefinition, ...] = dataclasses.field(default_factory=tuple)
     sets: tuple[BrickSet, ...] = dataclasses.field(default_factory=tuple)
     description: str | None = None
 
@@ -104,6 +121,7 @@ class Project:
         object.__setattr__(self, "asset_libraries", tuple(self.asset_libraries))
         object.__setattr__(self, "manual_styles", tuple(self.manual_styles))
         object.__setattr__(self, "manuals", tuple(self.manuals))
+        object.__setattr__(self, "documents", tuple(self.documents))
         object.__setattr__(self, "sets", tuple(self.sets))
         _ensure_unique_values(
             [reference.id.value for reference in self.library_references],
@@ -117,6 +135,10 @@ class Project:
             "loaded asset library reference ID",
         )
         _ensure_unique_values([set_.id.value for set_ in self.sets], "brick set ID")
+        _ensure_unique_values(
+            [document.id.value for document in self.documents],
+            "project document ID",
+        )
 
 
 def _ensure_unique_values(values: list[str], label: str) -> None:

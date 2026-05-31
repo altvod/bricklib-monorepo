@@ -1,0 +1,59 @@
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+from bricklib.documents.configuration import DocumentConfigLoader
+from bricklib.documents.layout import GridSectionLayout, ImageScalingMode
+from bricklib.documents.sources import ManualDocumentSource
+from bricklib.ids.project import DocumentId
+
+
+class DocumentConfigLoaderTest(unittest.TestCase):
+    def test_loads_paged_document_configuration(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "document.yaml"
+            path.write_text(
+                textwrap.dedent(
+                    """
+                    id: instruction-book
+                    spec:
+                      page_setup:
+                        trim_size:
+                          width: {value: "210", unit: millimeters}
+                          height: {value: "297", unit: millimeters}
+                        resolution:
+                          dpi: 300
+                      page_count_policy:
+                        multiple_of: 4
+                      sections:
+                        - name: build
+                          source:
+                            type: manual
+                            manual:
+                              path: manuals/build.bams
+                          layout:
+                            type: grid
+                            columns: 2
+                            rows: 2
+                            image_scaling:
+                              mode: fit
+                            require_aspect_match: true
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+
+            config = DocumentConfigLoader().load(path)
+
+        self.assertEqual(config.id, DocumentId("instruction-book"))
+        self.assertEqual(config.spec.page_count_policy.multiple_of, 4)
+        section = config.spec.sections[0]
+        self.assertIsInstance(section.source, ManualDocumentSource)
+        self.assertEqual(section.source.manual.path, Path("manuals/build.bams"))
+        self.assertIsInstance(section.layout, GridSectionLayout)
+        self.assertEqual(section.layout.columns, 2)
+        self.assertEqual(section.layout.rows, 2)
+        self.assertEqual(section.layout.image_scaling.mode, ImageScalingMode.FIT)
+        self.assertTrue(section.layout.require_aspect_match)

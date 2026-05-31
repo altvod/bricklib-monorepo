@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 from collections.abc import Callable
 from pathlib import Path
 
@@ -35,10 +36,21 @@ from bricklib.converters.asset_library_to_assembly import ProjectBrickInstantiat
 from bricklib.converters.asset_library_to_manual_rendering import (
     ProjectManualStyleResolver,
 )
+from bricklib.documents.configuration import DocumentConfigLoader
+from bricklib.documents.export import PageImageExporter, PageImageExportRequest
+from bricklib.documents.rendering import BuildPagedDocumentRequest, PagedDocumentBuilder
+from bricklib.documents.sources import (
+    DocumentBuildOptions,
+    DocumentSourceResolver,
+    ManualCompilationMode,
+    ManualCompilerService,
+    ManualDocumentSource,
+    ManualReference,
+)
 from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
 from bricklib.ids.asset_library import MaterializedBrickId, ScenePresetId
-from bricklib.ids.project import BrickSetId
+from bricklib.ids.project import BrickSetId, DocumentId
 from bricklib.manual.compilation.compiler import (
     ManualCompilationRequest,
     ManualCompiler,
@@ -47,6 +59,7 @@ from bricklib.manual.compilation.filesystem import FileSystemCompiledManualStore
 from bricklib.manual.compilation.model import (
     DEFAULT_MANUAL_MANIFEST_FILENAME,
     CompiledManualBuildInfo,
+    CompiledManualSourceInfo,
 )
 from bricklib.manual.dsl.ast import LocalBrickAliasExpression
 from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
@@ -116,8 +129,80 @@ class ProjectValidationResult:
     scene_presets: int
     manual_styles: int
     manuals: int
+    documents: int
     sets: int
     variable_definitions: int
+
+
+@dataclasses.dataclass(frozen=True)
+class ValidateDocumentSpec:
+    """
+    Request to validate one configured document.
+    """
+
+    document_id: DocumentId
+    brick_set_id: BrickSetId | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentValidationResult:
+    """
+    Summary of a successfully validated document configuration.
+    """
+
+    document_id: DocumentId
+    source_file: Path
+    page_count: int
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderDocumentImagesSpec:
+    """
+    Request to render one configured document as page images.
+    """
+
+    document_id: DocumentId
+    output_dir: Path
+    brick_set_id: BrickSetId | None = None
+    compiled_manuals_base_dir: Path | None = None
+    manual_compilation_mode: ManualCompilationMode = (
+        ManualCompilationMode.COMPILE_IF_STALE
+    )
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentImagesRenderResult:
+    """
+    Summary of document page image rendering.
+    """
+
+    document_id: DocumentId
+    output_dir: Path
+    page_count: int
+
+
+@dataclasses.dataclass(frozen=True)
+class CompileDocumentManualsSpec:
+    """
+    Request to compile manual sources used by one configured document.
+    """
+
+    document_id: DocumentId
+    brick_set_id: BrickSetId | None = None
+    compiled_manuals_base_dir: Path | None = None
+    manual_compilation_mode: ManualCompilationMode = (
+        ManualCompilationMode.COMPILE_IF_STALE
+    )
+
+
+@dataclasses.dataclass(frozen=True)
+class CompileDocumentManualsResult:
+    """
+    Summary of compiling manual sources for a configured document.
+    """
+
+    document_id: DocumentId
+    source_file: Path
 
 
 class BricklibApplication:
@@ -196,6 +281,7 @@ class BricklibApplication:
             scene_presets=len(asset_library.scene_presets),
             manual_styles=len(self.registry.manual_styles),
             manuals=len(self.registry.manuals),
+            documents=len(self.registry.documents),
             sets=len(self.registry.sets),
             variable_definitions=len(asset_library.variable_definitions),
         )
@@ -287,7 +373,11 @@ class BricklibApplication:
             ManualCompilationRequest(
                 source=source_file.read_text(),
                 build_info=CompiledManualBuildInfo(
-                    source_name=self._project_relative_name(source_file)
+                    source_name=self._project_relative_name(source_file),
+                    source=CompiledManualSourceInfo(
+                        path=self._project_relative_name(source_file),
+                        hash=_hash_file(source_file),
+                    ),
                 ),
             )
         )
@@ -299,6 +389,85 @@ class BricklibApplication:
             image_count=sum(
                 1 for step in result.manifest.steps if step.image is not None
             ),
+        )
+
+    def validate_document(self, spec: ValidateDocumentSpec) -> DocumentValidationResult:
+        """
+        Validate one configured project or set document without compiled artifacts.
+        """
+        definition = self._get_document_definition(
+            spec.document_id,
+            spec.brick_set_id,
+        )
+        document_config = DocumentConfigLoader().load(definition.path)
+        self._validate_document_config_paths(document_config.spec)
+        return DocumentValidationResult(
+            document_id=document_config.id,
+            source_file=definition.path,
+            page_count=0,
+        )
+
+    def compile_document_manuals(
+        self,
+        spec: CompileDocumentManualsSpec,
+    ) -> CompileDocumentManualsResult:
+        """
+        Compile manual sources referenced by one configured document.
+        """
+        definition = self._get_document_definition(
+            spec.document_id,
+            spec.brick_set_id,
+        )
+        document_config = DocumentConfigLoader().load(definition.path)
+        compiler = _ApplicationManualCompilerService(self, spec.brick_set_id)
+        for section in document_config.spec.sections:
+            source = section.source
+            if isinstance(source, ManualDocumentSource):
+                output_dir = _compiled_manual_output_dir(
+                    self._compiled_manuals_base_dir(spec.compiled_manuals_base_dir),
+                    source.manual,
+                )
+                compiler.compile_manual(
+                    source.manual,
+                    output_dir,
+                )
+        return CompileDocumentManualsResult(
+            document_id=document_config.id,
+            source_file=definition.path,
+        )
+
+    def render_document_images(
+        self,
+        spec: RenderDocumentImagesSpec,
+    ) -> DocumentImagesRenderResult:
+        """
+        Render one configured document into a directory of page PNG files.
+        """
+        definition = self._get_document_definition(
+            spec.document_id,
+            spec.brick_set_id,
+        )
+        document_config = DocumentConfigLoader().load(definition.path)
+        document = self._make_paged_document_builder(
+            spec.brick_set_id,
+            build_options=DocumentBuildOptions(
+                compiled_manuals_base_dir=self._compiled_manuals_base_dir(
+                    spec.compiled_manuals_base_dir
+                ),
+                manual_compilation_mode=spec.manual_compilation_mode,
+            ),
+        ).build(BuildPagedDocumentRequest(document_config.spec))
+        PageImageExporter().export_to_directory(
+            PageImageExportRequest(
+                document=document,
+                raster_image_policy=document_config.spec.raster_image_policy,
+            ),
+            spec.output_dir,
+        )
+        return DocumentImagesRenderResult(
+            document_id=document_config.id,
+            output_dir=spec.output_dir,
+            page_count=len(document.pages),
         )
 
     def render_brick(self, spec: RenderBrickSpec) -> RenderFileResult:
@@ -571,6 +740,49 @@ class BricklibApplication:
 
         raise BricklibApplicationError(f"Unknown brick set {brick_set_id.value!r}")
 
+    def _get_document_definition(
+        self,
+        document_id: DocumentId,
+        brick_set_id: BrickSetId | None,
+    ):
+        if brick_set_id is not None:
+            documents = self._get_set(brick_set_id).documents
+        else:
+            documents = self.registry.documents
+
+        for document in documents:
+            if document.id == document_id:
+                return document
+
+        raise BricklibApplicationError(f"Unknown document {document_id.value!r}")
+
+    def _make_paged_document_builder(
+        self,
+        brick_set_id: BrickSetId | None,
+        build_options: DocumentBuildOptions | None = None,
+    ) -> PagedDocumentBuilder:
+        return PagedDocumentBuilder(
+            DocumentSourceResolver(
+                project_dir=self.project_dir,
+                manual_compiler=_ApplicationManualCompilerService(
+                    self,
+                    brick_set_id,
+                ),
+                build_options=build_options,
+            )
+        )
+
+    def _validate_document_config_paths(self, spec) -> None:
+        for section in spec.sections:
+            source = section.source
+            if isinstance(source, ManualDocumentSource):
+                self._resolve_project_file(source.manual.path).read_text()
+
+    def _compiled_manuals_base_dir(self, override: Path | None) -> Path:
+        if override is not None:
+            return Path(override)
+        return Path.home() / ".bricklib" / "cache" / "manuals" / self.registry.id.value
+
     def _resolve_project_file(self, path: Path) -> Path:
         if path.is_absolute():
             return path
@@ -605,3 +817,40 @@ def _render_all_output_stem(
         return materialized_brick_reference_name(reference)
 
     return reference.materialized_brick_id.value
+
+
+@dataclasses.dataclass(frozen=True)
+class _ApplicationManualCompilerService(ManualCompilerService):
+    """
+    Manual compiler adapter used by document source resolution.
+    """
+
+    app: BricklibApplication
+    brick_set_id: BrickSetId | None = None
+
+    def compile_manual(self, reference: ManualReference, output_dir: Path) -> None:
+        """
+        Compile the referenced manual through the application service.
+        """
+        self.app.compile_manual(
+            CompileManualSpec(
+                source_file=reference.path,
+                output_dir=output_dir,
+                brick_reference_mode=(
+                    ManualBrickReferenceMode.SET
+                    if self.brick_set_id is not None
+                    else ManualBrickReferenceMode.GLOBAL
+                ),
+                current_set_id=self.brick_set_id,
+            )
+        )
+
+
+def _hash_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    digest.update(path.read_bytes())
+    return digest.hexdigest()
+
+
+def _compiled_manual_output_dir(base_dir: Path, reference: ManualReference) -> Path:
+    return base_dir / reference.path.with_suffix("")

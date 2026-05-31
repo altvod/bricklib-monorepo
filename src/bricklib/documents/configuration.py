@@ -1,0 +1,647 @@
+from __future__ import annotations
+
+import dataclasses
+from pathlib import Path
+from typing import Any
+
+import yaml
+from marshmallow import Schema, ValidationError, fields, post_load, validate
+
+from bricklib.documents.layout import (
+    GridSectionLayout,
+    ImageLayerSpec,
+    ImageScaling,
+    ImageScalingMode,
+    LayeredPageLayout,
+    SectionLayout,
+)
+from bricklib.documents.model import (
+    ColorPageBackground,
+    DocumentSection,
+    MissingPhysicalSizeMode,
+    PageBackground,
+    PageCountPolicy,
+    PagedDocumentSpec,
+    PageNumberContinuity,
+    PageNumbering,
+    PageNumberRange,
+    PageNumberStyle,
+    PageNumberVisibility,
+    PageNumberVisibilityMode,
+    PageSetup,
+    PhysicalBox,
+    PhysicalPadding,
+    PhysicalTextPlacement,
+    RasterImagePolicy,
+    SectionPagination,
+    SectionStretchPolicy,
+)
+from bricklib.documents.sources import (
+    CompiledManualDocumentSource,
+    DocumentContentSource,
+    EmptySource,
+    FixedImageSource,
+    ImageDirectorySource,
+    ImageListSource,
+    ManualDocumentSource,
+    ManualReference,
+)
+from bricklib.ids.project import DocumentId
+from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
+from bricklib.serialization.schemas.composition import TextStyleSchema
+from bricklib.serialization.schemas.ids import DocumentIdSchema
+from bricklib.serialization.schemas.quantity import DistanceSchema
+from bricklib.serialization.schemas.rendering import (
+    ColorSchema,
+    OutputResolutionSchema,
+    PhysicalSizeSchema,
+)
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentConfig:
+    """
+    Loaded document YAML configuration.
+    """
+
+    id: DocumentId
+    spec: PagedDocumentSpec
+    description: str | None = None
+
+
+class DocumentConfigLoader:
+    """
+    Loads document YAML files into paged document specifications.
+    """
+
+    def load(self, path: Path | str) -> DocumentConfig:
+        """
+        Load one document YAML file.
+        """
+        data = yaml.safe_load(Path(path).read_text())
+        if not isinstance(data, dict):
+            raise ValueError("Document YAML must contain a mapping")
+
+        return DocumentConfigSchema().load(data)
+
+
+class PhysicalPaddingSchema(DataclassSchema):
+    """
+    Marshmallow schema for document physical padding.
+    """
+
+    dataclass_type = PhysicalPadding
+
+    top = fields.Nested(DistanceSchema, required=True)
+    right = fields.Nested(DistanceSchema, required=True)
+    bottom = fields.Nested(DistanceSchema, required=True)
+    left = fields.Nested(DistanceSchema, required=True)
+
+
+class PhysicalBoxSchema(DataclassSchema):
+    """
+    Marshmallow schema for document physical boxes.
+    """
+
+    dataclass_type = PhysicalBox
+
+    x = fields.Nested(DistanceSchema, required=True)
+    y = fields.Nested(DistanceSchema, required=True)
+    width = fields.Nested(DistanceSchema, required=True)
+    height = fields.Nested(DistanceSchema, required=True)
+
+
+class PageSetupSchema(DataclassSchema):
+    """
+    Marshmallow schema for document page setup.
+    """
+
+    dataclass_type = PageSetup
+
+    trim_size = fields.Nested(PhysicalSizeSchema, required=True)
+    resolution = fields.Nested(OutputResolutionSchema, required=True)
+    margins = fields.Nested(
+        PhysicalPaddingSchema,
+        required=False,
+        load_default=PhysicalPadding.zero,
+    )
+    bleed = fields.Nested(
+        PhysicalPaddingSchema,
+        required=False,
+        load_default=PhysicalPadding.zero,
+    )
+    safe_area = fields.Nested(
+        PhysicalPaddingSchema,
+        required=False,
+        load_default=PhysicalPadding.zero,
+    )
+
+
+class RasterImagePolicySchema(DataclassSchema):
+    """
+    Marshmallow schema for raster image policy.
+    """
+
+    dataclass_type = RasterImagePolicy
+
+    missing_physical_size = fields.Enum(
+        MissingPhysicalSizeMode,
+        by_value=True,
+        required=False,
+        load_default=MissingPhysicalSizeMode.USE_DOCUMENT_RESOLUTION,
+    )
+
+
+class PageCountPolicySchema(DataclassSchema):
+    """
+    Marshmallow schema for page count policy.
+    """
+
+    dataclass_type = PageCountPolicy
+
+    multiple_of = fields.Integer(
+        required=False,
+        allow_none=True,
+        load_default=None,
+        validate=validate.Range(min=1),
+    )
+
+
+class ColorPageBackgroundSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for solid document page backgrounds.
+    """
+
+    dataclass_type = ColorPageBackground
+
+    type = fields.Constant("color", dump_only=True)
+    color = ColorSchema(required=True)
+
+
+class PageBackgroundSchema(fields.Field):
+    """
+    Polymorphic field for supported document page backgrounds.
+    """
+
+    _dump_schemas: dict[type[PageBackground], type[Schema]] = {
+        ColorPageBackground: ColorPageBackgroundSchema,
+    }
+    _load_schemas = {
+        "color": ColorPageBackgroundSchema,
+    }
+
+    def _serialize(self, value: PageBackground, attr: str, obj: Any, **kwargs) -> Any:
+        if value is None:
+            return None
+        for background_type, schema_type in self._dump_schemas.items():
+            if isinstance(value, background_type):
+                return schema_type().dump(value)
+        raise ValidationError(f"Unsupported background {type(value).__name__}")
+
+    def _deserialize(
+        self,
+        value: Any,
+        attr: str | None,
+        data: Any,
+        **kwargs: Any,
+    ) -> PageBackground | None:
+        if value is None:
+            return None
+        if not isinstance(value, dict):
+            raise ValidationError("Expected background object")
+        try:
+            schema_type = self._load_schemas[value.get("type")]
+        except KeyError:
+            raise ValidationError(
+                f"Unsupported background type {value.get('type')!r}"
+            ) from None
+        return schema_type().load(value)
+
+
+class ManualReferenceSchema(DataclassSchema):
+    """
+    Marshmallow schema for project-relative manual references.
+    """
+
+    dataclass_type = ManualReference
+
+    path = fields.String(required=True)
+
+
+class ManualDocumentSourceSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for manual document sources.
+    """
+
+    dataclass_type = ManualDocumentSource
+
+    type = fields.Constant("manual", dump_only=True)
+    manual = fields.Nested(ManualReferenceSchema, required=True)
+
+
+class CompiledManualDocumentSourceSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for compiled manual document sources.
+    """
+
+    dataclass_type = CompiledManualDocumentSource
+
+    type = fields.Constant("compiled-manual", dump_only=True)
+    bundle_dir = fields.String(required=True)
+
+
+class ImageDirectorySourceSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for image directory document sources.
+    """
+
+    dataclass_type = ImageDirectorySource
+
+    type = fields.Constant("image-directory", dump_only=True)
+    path = fields.String(required=True)
+
+
+class ImageListSourceSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for image list document sources.
+    """
+
+    dataclass_type = ImageListSource
+
+    type = fields.Constant("image-list", dump_only=True)
+    paths = fields.List(fields.String(), required=True)
+
+
+class FixedImageSourceSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for fixed image document sources.
+    """
+
+    dataclass_type = FixedImageSource
+
+    type = fields.Constant("fixed-image", dump_only=True)
+    path = fields.String(required=True)
+
+
+class EmptySourceSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for empty document sources.
+    """
+
+    dataclass_type = EmptySource
+
+    type = fields.Constant("empty", dump_only=True)
+
+
+class DocumentContentSourceSchema(fields.Field):
+    """
+    Polymorphic field for document content sources.
+    """
+
+    _dump_schemas: dict[type[DocumentContentSource], type[Schema]] = {
+        ManualDocumentSource: ManualDocumentSourceSchema,
+        CompiledManualDocumentSource: CompiledManualDocumentSourceSchema,
+        ImageDirectorySource: ImageDirectorySourceSchema,
+        ImageListSource: ImageListSourceSchema,
+        FixedImageSource: FixedImageSourceSchema,
+        EmptySource: EmptySourceSchema,
+    }
+    _load_schemas = {
+        "manual": ManualDocumentSourceSchema,
+        "compiled-manual": CompiledManualDocumentSourceSchema,
+        "image-directory": ImageDirectorySourceSchema,
+        "image-list": ImageListSourceSchema,
+        "fixed-image": FixedImageSourceSchema,
+        "empty": EmptySourceSchema,
+    }
+
+    def _serialize(
+        self,
+        value: DocumentContentSource,
+        attr: str,
+        obj: Any,
+        **kwargs: Any,
+    ) -> Any:
+        for source_type, schema_type in self._dump_schemas.items():
+            if isinstance(value, source_type):
+                return schema_type().dump(value)
+        raise ValidationError(f"Unsupported document source {type(value).__name__}")
+
+    def _deserialize(
+        self,
+        value: Any,
+        attr: str | None,
+        data: Any,
+        **kwargs: Any,
+    ) -> DocumentContentSource:
+        if not isinstance(value, dict):
+            raise ValidationError("Expected document source object")
+        try:
+            schema_type = self._load_schemas[value.get("type")]
+        except KeyError:
+            raise ValidationError(
+                f"Unsupported document source type {value.get('type')!r}"
+            ) from None
+        return schema_type().load(value)
+
+
+class ImageScalingSchema(DataclassSchema):
+    """
+    Marshmallow schema for document image scaling.
+    """
+
+    dataclass_type = ImageScaling
+
+    mode = fields.Enum(
+        ImageScalingMode,
+        by_value=True,
+        required=False,
+        load_default=ImageScalingMode.FIT,
+    )
+
+
+class GridSectionLayoutSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for fixed grid document section layouts.
+    """
+
+    dataclass_type = GridSectionLayout
+
+    type = fields.Constant("grid", dump_only=True)
+    columns = fields.Integer(required=True, validate=validate.Range(min=1))
+    rows = fields.Integer(required=True, validate=validate.Range(min=1))
+    image_scaling = fields.Nested(
+        ImageScalingSchema,
+        required=False,
+        load_default=ImageScaling,
+    )
+    require_aspect_match = fields.Boolean(required=False, load_default=False)
+
+
+class ImageLayerSpecSchema(DataclassSchema):
+    """
+    Marshmallow schema for layered page image layers.
+    """
+
+    dataclass_type = ImageLayerSpec
+
+    image_index = fields.Integer(required=True, validate=validate.Range(min=0))
+    box = fields.Nested(PhysicalBoxSchema, required=True)
+    image_scaling = fields.Nested(
+        ImageScalingSchema,
+        required=False,
+        load_default=ImageScaling,
+    )
+    require_aspect_match = fields.Boolean(required=False, load_default=False)
+    opacity = fields.Float(
+        required=False,
+        load_default=1.0,
+        validate=validate.Range(min=0.0, max=1.0),
+    )
+
+
+class LayeredPageLayoutSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for layered page document section layouts.
+    """
+
+    dataclass_type = LayeredPageLayout
+
+    type = fields.Constant("layered-page", dump_only=True)
+    layers = fields.List(fields.Nested(ImageLayerSpecSchema), required=True)
+
+
+class SectionLayoutSchema(fields.Field):
+    """
+    Polymorphic field for document section layouts.
+    """
+
+    _dump_schemas: dict[type[SectionLayout], type[Schema]] = {
+        GridSectionLayout: GridSectionLayoutSchema,
+        LayeredPageLayout: LayeredPageLayoutSchema,
+    }
+    _load_schemas = {
+        "grid": GridSectionLayoutSchema,
+        "layered-page": LayeredPageLayoutSchema,
+    }
+
+    def _serialize(self, value: SectionLayout, attr: str, obj: Any, **kwargs) -> Any:
+        for layout_type, schema_type in self._dump_schemas.items():
+            if isinstance(value, layout_type):
+                return schema_type().dump(value)
+        raise ValidationError(f"Unsupported document layout {type(value).__name__}")
+
+    def _deserialize(
+        self,
+        value: Any,
+        attr: str | None,
+        data: Any,
+        **kwargs: Any,
+    ) -> SectionLayout:
+        if not isinstance(value, dict):
+            raise ValidationError("Expected document layout object")
+        try:
+            schema_type = self._load_schemas[value.get("type")]
+        except KeyError:
+            raise ValidationError(
+                f"Unsupported document layout type {value.get('type')!r}"
+            ) from None
+        return schema_type().load(value)
+
+
+class PageNumberRangeSchema(DataclassSchema):
+    """
+    Marshmallow schema for page number visibility ranges.
+    """
+
+    dataclass_type = PageNumberRange
+
+    start = fields.Integer(
+        required=False,
+        load_default=1,
+        validate=validate.Range(min=1),
+    )
+    end = fields.Integer(
+        required=False,
+        allow_none=True,
+        load_default=None,
+        validate=validate.Range(min=1),
+    )
+
+
+class PageNumberVisibilitySchema(DataclassSchema):
+    """
+    Marshmallow schema for page number visibility.
+    """
+
+    dataclass_type = PageNumberVisibility
+
+    mode = fields.Enum(
+        PageNumberVisibilityMode,
+        by_value=True,
+        required=False,
+        load_default=PageNumberVisibilityMode.ALL,
+    )
+    range = fields.Nested(
+        PageNumberRangeSchema,
+        required=False,
+        load_default=PageNumberRange,
+    )
+
+
+class PhysicalTextPlacementSchema(DataclassSchema):
+    """
+    Marshmallow schema for physical text placements.
+    """
+
+    dataclass_type = PhysicalTextPlacement
+
+    box = fields.Nested(PhysicalBoxSchema, required=True)
+
+
+class PageNumberingSchema(DataclassSchema):
+    """
+    Marshmallow schema for page numbering settings.
+    """
+
+    dataclass_type = PageNumbering
+
+    enabled = fields.Boolean(required=False, load_default=False)
+    visibility = fields.Nested(
+        PageNumberVisibilitySchema,
+        required=False,
+        load_default=PageNumberVisibility,
+    )
+    style = fields.Enum(
+        PageNumberStyle,
+        by_value=True,
+        required=False,
+        load_default=PageNumberStyle.ARABIC,
+    )
+    template = fields.String(required=False, load_default="{page}")
+    first_value = fields.Integer(
+        required=False,
+        load_default=1,
+        validate=validate.Range(min=1),
+    )
+    continuity = fields.Enum(
+        PageNumberContinuity,
+        by_value=True,
+        required=False,
+        load_default=PageNumberContinuity.CONTINUOUS,
+    )
+    text_style = fields.Nested(
+        TextStyleSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    placement = fields.Nested(
+        PhysicalTextPlacementSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+
+
+class SectionStretchPolicySchema(DataclassSchema):
+    """
+    Marshmallow schema for section stretching policy.
+    """
+
+    dataclass_type = SectionStretchPolicy
+
+    enabled = fields.Boolean(required=False, load_default=False)
+    weight = fields.Integer(
+        required=False,
+        load_default=1,
+        validate=validate.Range(min=1),
+    )
+
+
+class SectionPaginationSchema(DataclassSchema):
+    """
+    Marshmallow schema for section pagination settings.
+    """
+
+    dataclass_type = SectionPagination
+
+    stretch = fields.Nested(
+        SectionStretchPolicySchema,
+        required=False,
+        load_default=SectionStretchPolicy,
+    )
+
+
+class DocumentSectionSchema(DataclassSchema):
+    """
+    Marshmallow schema for one document section.
+    """
+
+    dataclass_type = DocumentSection
+
+    source = DocumentContentSourceSchema(required=True)
+    layout = SectionLayoutSchema(required=True)
+    name = fields.String(required=False, allow_none=True, load_default=None)
+    background = PageBackgroundSchema(
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    page_numbering = fields.Nested(
+        PageNumberingSchema,
+        required=False,
+        load_default=PageNumbering,
+    )
+    pagination = fields.Nested(
+        SectionPaginationSchema,
+        required=False,
+        load_default=SectionPagination,
+    )
+
+
+class PagedDocumentSpecSchema(DataclassSchema):
+    """
+    Marshmallow schema for paged document specifications.
+    """
+
+    dataclass_type = PagedDocumentSpec
+
+    page_setup = fields.Nested(PageSetupSchema, required=True)
+    sections = fields.List(fields.Nested(DocumentSectionSchema), required=True)
+    page_count_policy = fields.Nested(
+        PageCountPolicySchema,
+        required=False,
+        load_default=PageCountPolicy,
+    )
+    raster_image_policy = fields.Nested(
+        RasterImagePolicySchema,
+        required=False,
+        load_default=RasterImagePolicy,
+    )
+    background = PageBackgroundSchema(
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+
+
+class DocumentConfigSchema(Schema):
+    """
+    Marshmallow schema for document YAML files.
+    """
+
+    id = DocumentIdSchema(required=True)
+    description = fields.String(required=False, allow_none=True, load_default=None)
+    spec = fields.Nested(PagedDocumentSpecSchema, required=True)
+
+    @post_load
+    def make_config(self, data: dict[str, Any], **_: Any) -> DocumentConfig:
+        """
+        Create a loaded document configuration.
+        """
+        return DocumentConfig(
+            id=data["id"],
+            description=data["description"],
+            spec=data["spec"],
+        )

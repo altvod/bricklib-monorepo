@@ -8,7 +8,10 @@ import yaml
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.manual.compilation.model import (
     CompiledManualBuildInfo,
+    CompiledManualCompilerInfo,
+    CompiledManualDependencyInfo,
     CompiledManualManifest,
+    CompiledManualSourceInfo,
     CompiledManualStep,
     CompiledStepImageMetadata,
     CompiledStepImageRef,
@@ -65,14 +68,100 @@ def build_info_to_data(build_info: CompiledManualBuildInfo) -> dict[str, Any]:
     """
     Convert compiled manual build metadata to plain data.
     """
-    return {"source_name": build_info.source_name}
+    return {
+        "source_name": build_info.source_name,
+        "source": source_info_to_data(build_info.source)
+        if build_info.source is not None
+        else None,
+        "dependencies": [
+            dependency_info_to_data(dependency)
+            for dependency in build_info.dependencies
+        ],
+        "compiler": compiler_info_to_data(build_info.compiler)
+        if build_info.compiler is not None
+        else None,
+    }
 
 
 def build_info_from_data(data: dict[str, Any]) -> CompiledManualBuildInfo:
     """
     Convert plain build metadata data into a DTO.
     """
-    return CompiledManualBuildInfo(source_name=data.get("source_name"))
+    source_data = data.get("source")
+    compiler_data = data.get("compiler")
+    return CompiledManualBuildInfo(
+        source_name=data.get("source_name"),
+        source=source_info_from_data(source_data) if source_data is not None else None,
+        dependencies=tuple(
+            dependency_info_from_data(dependency)
+            for dependency in data.get("dependencies", ())
+        ),
+        compiler=compiler_info_from_data(compiler_data)
+        if compiler_data is not None
+        else None,
+    )
+
+
+def source_info_to_data(source: CompiledManualSourceInfo) -> dict[str, Any]:
+    """
+    Convert compiled manual source metadata to plain data.
+    """
+    return {"path": source.path, "hash": source.hash}
+
+
+def source_info_from_data(data: dict[str, Any]) -> CompiledManualSourceInfo:
+    """
+    Convert plain source metadata into a DTO.
+    """
+    return CompiledManualSourceInfo(path=str(data["path"]), hash=str(data["hash"]))
+
+
+def dependency_info_to_data(
+    dependency: CompiledManualDependencyInfo,
+) -> dict[str, Any]:
+    """
+    Convert compiled manual dependency metadata to plain data.
+    """
+    return {
+        "type": dependency.type,
+        "id": dependency.id,
+        "hash": dependency.hash,
+    }
+
+
+def dependency_info_from_data(
+    data: dict[str, Any],
+) -> CompiledManualDependencyInfo:
+    """
+    Convert plain dependency metadata into a DTO.
+    """
+    return CompiledManualDependencyInfo(
+        type=str(data["type"]),
+        id=str(data["id"]),
+        hash=str(data["hash"]),
+    )
+
+
+def compiler_info_to_data(
+    compiler: CompiledManualCompilerInfo,
+) -> dict[str, Any]:
+    """
+    Convert compiled manual compiler metadata to plain data.
+    """
+    return {
+        "version": compiler.version,
+        "config_hash": compiler.config_hash,
+    }
+
+
+def compiler_info_from_data(data: dict[str, Any]) -> CompiledManualCompilerInfo:
+    """
+    Convert plain compiler metadata into a DTO.
+    """
+    return CompiledManualCompilerInfo(
+        version=data.get("version"),
+        config_hash=data.get("config_hash"),
+    )
 
 
 def step_to_data(step: CompiledManualStep) -> dict[str, Any]:

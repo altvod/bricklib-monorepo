@@ -85,16 +85,82 @@ class CompiledManualStep:
 
 
 @dataclasses.dataclass(frozen=True)
+class CompiledManualSourceInfo:
+    """
+    Source file metadata used to check compiled manual freshness.
+    """
+
+    path: str
+    hash: str
+
+    def __post_init__(self) -> None:
+        if not self.path:
+            raise ValueError("Compiled manual source path cannot be empty")
+        if not self.hash:
+            raise ValueError("Compiled manual source hash cannot be empty")
+
+
+@dataclasses.dataclass(frozen=True)
+class CompiledManualDependencyInfo:
+    """
+    One hashed source dependency used to check compiled manual freshness.
+    """
+
+    type: str
+    id: str
+    hash: str
+
+    def __post_init__(self) -> None:
+        if not self.type:
+            raise ValueError("Compiled manual dependency type cannot be empty")
+        if not self.id:
+            raise ValueError("Compiled manual dependency ID cannot be empty")
+        if not self.hash:
+            raise ValueError("Compiled manual dependency hash cannot be empty")
+
+
+@dataclasses.dataclass(frozen=True)
+class CompiledManualCompilerInfo:
+    """
+    Compiler and configuration metadata used to check compiled manual freshness.
+    """
+
+    version: str | None = None
+    config_hash: str | None = None
+
+    def __post_init__(self) -> None:
+        if self.version == "":
+            raise ValueError("Compiled manual compiler version cannot be empty")
+        if self.config_hash == "":
+            raise ValueError("Compiled manual compiler config hash cannot be empty")
+
+
+@dataclasses.dataclass(frozen=True)
 class CompiledManualBuildInfo:
     """
     Optional metadata describing how a compiled manual bundle was produced.
     """
 
     source_name: str | None = None
+    source: CompiledManualSourceInfo | None = None
+    dependencies: tuple[CompiledManualDependencyInfo, ...] = dataclasses.field(
+        default_factory=tuple
+    )
+    compiler: CompiledManualCompilerInfo | None = None
 
     def __post_init__(self) -> None:
         if self.source_name == "":
             raise ValueError("Compiled manual source name cannot be empty")
+        object.__setattr__(
+            self,
+            "dependencies",
+            tuple(
+                sorted(
+                    self.dependencies,
+                    key=lambda dependency: (dependency.type, dependency.id),
+                )
+            ),
+        )
 
 
 @dataclasses.dataclass(frozen=True)
