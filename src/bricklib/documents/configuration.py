@@ -19,6 +19,11 @@ from bricklib.documents.layout import (
 from bricklib.documents.model import (
     ColorPageBackground,
     DocumentSection,
+    DocumentTextAnchor,
+    DocumentTextBoxSize,
+    DocumentTextOffset,
+    DocumentTextPlacement,
+    DocumentTextStyle,
     MissingPhysicalSizeMode,
     PageBackground,
     PageCountPolicy,
@@ -32,7 +37,6 @@ from bricklib.documents.model import (
     PageSetup,
     PhysicalBox,
     PhysicalPadding,
-    PhysicalTextPlacement,
     RasterImagePolicy,
     SectionPagination,
     SectionStretchPolicy,
@@ -48,8 +52,9 @@ from bricklib.documents.sources import (
     ManualReference,
 )
 from bricklib.ids.project import DocumentId
+from bricklib.rendering.composition.model import DefaultFont
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
-from bricklib.serialization.schemas.composition import TextStyleSchema
+from bricklib.serialization.schemas.composition import FontSelectorSchema
 from bricklib.serialization.schemas.ids import DocumentIdSchema
 from bricklib.serialization.schemas.quantity import DistanceSchema
 from bricklib.serialization.schemas.rendering import (
@@ -110,6 +115,95 @@ class PhysicalBoxSchema(DataclassSchema):
     y = fields.Nested(DistanceSchema, required=True)
     width = fields.Nested(DistanceSchema, required=True)
     height = fields.Nested(DistanceSchema, required=True)
+
+
+class DocumentTextBoxSizeSchema(DataclassSchema):
+    """
+    Marshmallow schema for document text box sizes.
+    """
+
+    dataclass_type = DocumentTextBoxSize
+
+    width = fields.Nested(DistanceSchema, required=True)
+    height = fields.Nested(DistanceSchema, required=True)
+
+
+class DocumentTextOffsetSchema(DataclassSchema):
+    """
+    Marshmallow schema for document text placement offsets.
+    """
+
+    dataclass_type = DocumentTextOffset
+
+    x = fields.Nested(
+        DistanceSchema,
+        required=False,
+        load_default=lambda: DocumentTextOffset().x,
+    )
+    y = fields.Nested(
+        DistanceSchema,
+        required=False,
+        load_default=lambda: DocumentTextOffset().y,
+    )
+
+
+class DocumentTextPlacementSchema(DataclassSchema):
+    """
+    Marshmallow schema for anchor-based document text placement.
+    """
+
+    dataclass_type = DocumentTextPlacement
+
+    anchor = fields.Enum(
+        DocumentTextAnchor,
+        by_value=True,
+        required=False,
+        load_default=DocumentTextAnchor.TOP_LEFT,
+    )
+    offset = fields.Nested(
+        DocumentTextOffsetSchema,
+        required=False,
+        load_default=DocumentTextOffset,
+    )
+    box = fields.Nested(
+        DocumentTextBoxSizeSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+
+
+class DocumentTextStyleSchema(Schema):
+    """
+    Marshmallow schema for document text styles.
+    """
+
+    color = ColorSchema(required=True)
+    font_size_pt = fields.Decimal(
+        required=False,
+        as_string=True,
+        load_default=None,
+    )
+    font_size_px = fields.Integer(
+        required=False,
+        load_default=None,
+        validate=validate.Range(min=1),
+    )
+    font = FontSelectorSchema(required=False, load_default=DefaultFont)
+
+    @post_load
+    def make_style(self, data: dict[str, Any], **_: Any) -> DocumentTextStyle:
+        """
+        Build document text style, accepting old pixel-sized configs.
+        """
+        font_size_pt = data.get("font_size_pt")
+        if font_size_pt is None:
+            font_size_pt = data.get("font_size_px", 12)
+        return DocumentTextStyle(
+            color=data["color"],
+            font_size_pt=font_size_pt,
+            font=data["font"],
+        )
 
 
 class PageSetupSchema(DataclassSchema):
@@ -396,16 +490,6 @@ class GridSectionLayoutSchema(TaggedDataclassSchema):
     )
 
 
-class PhysicalTextPlacementSchema(DataclassSchema):
-    """
-    Marshmallow schema for physical text placements.
-    """
-
-    dataclass_type = PhysicalTextPlacement
-
-    box = fields.Nested(PhysicalBoxSchema, required=True)
-
-
 class ImageLayerSpecSchema(DataclassSchema):
     """
     Marshmallow schema for layered page image layers.
@@ -436,8 +520,8 @@ class TextLayerSpecSchema(DataclassSchema):
     dataclass_type = TextLayerSpec
 
     text = fields.String(required=True)
-    placement = fields.Nested(PhysicalTextPlacementSchema, required=True)
-    style = fields.Nested(TextStyleSchema, required=True)
+    placement = fields.Nested(DocumentTextPlacementSchema, required=True)
+    style = fields.Nested(DocumentTextStyleSchema, required=True)
 
 
 class LayeredPageLayoutSchema(TaggedDataclassSchema):
@@ -571,13 +655,13 @@ class PageNumberingSchema(DataclassSchema):
         load_default=PageNumberContinuity.CONTINUOUS,
     )
     text_style = fields.Nested(
-        TextStyleSchema,
+        DocumentTextStyleSchema,
         required=False,
         allow_none=True,
         load_default=None,
     )
     placement = fields.Nested(
-        PhysicalTextPlacementSchema,
+        DocumentTextPlacementSchema,
         required=False,
         allow_none=True,
         load_default=None,

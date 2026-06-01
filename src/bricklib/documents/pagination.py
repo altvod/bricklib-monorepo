@@ -14,6 +14,11 @@ from bricklib.documents.layout import (
 from bricklib.documents.model import (
     DocumentPage,
     DocumentSection,
+    DocumentTextAnchor,
+    DocumentTextBoxSize,
+    DocumentTextOffset,
+    DocumentTextPlacement,
+    DocumentTextStyle,
     PagedDocument,
     PagedDocumentSpec,
     PageNumberContinuity,
@@ -27,7 +32,6 @@ from bricklib.documents.model import (
 )
 from bricklib.documents.sources import ResolvedSectionContent
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
-from bricklib.rendering.composition.model import TextStyle
 from bricklib.rendering.material import Color
 
 
@@ -134,6 +138,7 @@ class DocumentPaginator:
             )
         if isinstance(layout, LayeredPageLayout):
             return self._paginate_layered_section(
+                spec,
                 section_index,
                 section,
                 resolved_section.content,
@@ -185,6 +190,7 @@ class DocumentPaginator:
 
     def _paginate_layered_section(
         self,
+        spec: PagedDocumentSpec,
         section_index: int,
         section: DocumentSection,
         content: ResolvedSectionContent,
@@ -193,7 +199,7 @@ class DocumentPaginator:
         images = []
         for layer in layout.layers:
             images.append(_make_layer_image(content, layer))
-        texts = tuple(_make_layer_text(layer) for layer in layout.text_layers)
+        texts = tuple(_make_layer_text(spec, layer) for layer in layout.text_layers)
 
         return (
             DocumentPage(
@@ -286,10 +292,17 @@ def _make_layer_image(
     )
 
 
-def _make_layer_text(layer: TextLayerSpec) -> PlacedText:
+def _make_layer_text(spec: PagedDocumentSpec, layer: TextLayerSpec) -> PlacedText:
     return PlacedText(
         text=layer.text,
-        placement=layer.placement,
+        placement=PhysicalTextPlacement(
+            _resolve_text_placement(
+                spec,
+                layer.placement,
+                layer.style,
+                layer.text,
+            )
+        ),
         style=layer.style,
     )
 
@@ -300,15 +313,23 @@ def _make_page_number_text(
     spec: PagedDocumentSpec,
 ) -> PlacedText:
     placement = page_numbering.placement or _default_page_number_placement(spec)
-    style = page_numbering.text_style or TextStyle(
+    style = page_numbering.text_style or DocumentTextStyle(
         Color(0.0, 0.0, 0.0),
-        font_size_px=24,
+        font_size_pt=decimal.Decimal("10"),
+    )
+    text = page_numbering.template.format(
+        page=_format_page_number(page_value, page_numbering.style)
     )
     return PlacedText(
-        text=page_numbering.template.format(
-            page=_format_page_number(page_value, page_numbering.style)
+        text=text,
+        placement=PhysicalTextPlacement(
+            _resolve_text_placement(
+                spec,
+                placement,
+                style,
+                text,
+            )
         ),
-        placement=placement,
         style=style,
     )
 
@@ -397,16 +418,123 @@ def _content_box(spec: PagedDocumentSpec) -> PhysicalBox:
     )
 
 
-def _default_page_number_placement(spec: PagedDocumentSpec) -> PhysicalTextPlacement:
-    page_size = spec.page_setup.trim_size
-    return PhysicalTextPlacement(
-        PhysicalBox(
-            x=millimeters("0"),
-            y=_subtract_distance(page_size.height, millimeters("12")),
-            width=page_size.width,
+def _default_page_number_placement(spec: PagedDocumentSpec) -> DocumentTextPlacement:
+    return DocumentTextPlacement(
+        anchor=DocumentTextAnchor.BOTTOM_CENTER,
+        offset=_default_bottom_center_offset(),
+        box=DocumentTextBoxSize(
+            width=millimeters("40"),
             height=millimeters("8"),
-        )
+        ),
     )
+
+
+def _default_bottom_center_offset() -> DocumentTextOffset:
+    return DocumentTextOffset(
+        x=millimeters("0"),
+        y=millimeters("-8"),
+    )
+
+
+def _resolve_text_placement(
+    spec: PagedDocumentSpec,
+    placement: DocumentTextPlacement,
+    style: DocumentTextStyle,
+    text: str,
+) -> PhysicalBox:
+    page_size = spec.page_setup.trim_size
+    box_size = placement.box or _default_text_box_size(style, text)
+    anchor_x, anchor_y = _anchor_point(page_size, placement.anchor)
+    box_x = _origin_from_anchor(
+        anchor_x,
+        box_size.width,
+        _horizontal_anchor_factor(placement.anchor),
+    )
+    box_y = _origin_from_anchor(
+        anchor_y,
+        box_size.height,
+        _vertical_anchor_factor(placement.anchor),
+    )
+    return PhysicalBox(
+        x=_add_signed_distance(box_x, placement.offset.x),
+        y=_add_signed_distance(box_y, placement.offset.y),
+        width=box_size.width,
+        height=box_size.height,
+    )
+
+
+def _default_text_box_size(
+    style: DocumentTextStyle,
+    text: str,
+) -> DocumentTextBoxSize:
+    font_size = style.font_size_pt
+    width_points = max(
+        decimal.Decimal("12"),
+        font_size * decimal.Decimal("0.62") * decimal.Decimal(max(1, len(text))),
+    )
+    height_points = max(decimal.Decimal("6"), font_size * decimal.Decimal("1.35"))
+    return DocumentTextBoxSize(
+        width=_points_to_distance(width_points),
+        height=_points_to_distance(height_points),
+    )
+
+
+def _anchor_point(
+    page_size,
+    anchor: DocumentTextAnchor,
+) -> tuple[Distance, Distance]:
+    x_factor = _horizontal_anchor_factor(anchor)
+    y_factor = _vertical_anchor_factor(anchor)
+    return (
+        _distance_from_mm(_distance_to_mm(page_size.width) * x_factor),
+        _distance_from_mm(_distance_to_mm(page_size.height) * y_factor),
+    )
+
+
+def _horizontal_anchor_factor(anchor: DocumentTextAnchor) -> decimal.Decimal:
+    if anchor in (
+        DocumentTextAnchor.TOP_LEFT,
+        DocumentTextAnchor.CENTER_LEFT,
+        DocumentTextAnchor.BOTTOM_LEFT,
+    ):
+        return decimal.Decimal("0")
+    if anchor in (
+        DocumentTextAnchor.TOP_CENTER,
+        DocumentTextAnchor.CENTER,
+        DocumentTextAnchor.BOTTOM_CENTER,
+    ):
+        return decimal.Decimal("0.5")
+    return decimal.Decimal("1")
+
+
+def _vertical_anchor_factor(anchor: DocumentTextAnchor) -> decimal.Decimal:
+    if anchor in (
+        DocumentTextAnchor.TOP_LEFT,
+        DocumentTextAnchor.TOP_CENTER,
+        DocumentTextAnchor.TOP_RIGHT,
+    ):
+        return decimal.Decimal("0")
+    if anchor in (
+        DocumentTextAnchor.CENTER_LEFT,
+        DocumentTextAnchor.CENTER,
+        DocumentTextAnchor.CENTER_RIGHT,
+    ):
+        return decimal.Decimal("0.5")
+    return decimal.Decimal("1")
+
+
+def _origin_from_anchor(
+    anchor_position: Distance,
+    box_size: Distance,
+    factor: decimal.Decimal,
+) -> Distance:
+    return _distance_from_mm(
+        _distance_to_mm(anchor_position) - _distance_to_mm(box_size) * factor
+    )
+
+
+def _points_to_distance(value: decimal.Decimal) -> Distance:
+    return _distance_from_mm(value * decimal.Decimal("25.4") / decimal.Decimal("72"))
 
 
 def _stretch_section_index(
@@ -562,6 +690,10 @@ def _subtract_distance(left: Distance, right: Distance) -> Distance:
             "Document physical size calculation became nonpositive"
         )
     return _distance_from_mm(result)
+
+
+def _add_signed_distance(left: Distance, right: Distance) -> Distance:
+    return _distance_from_mm(_distance_to_mm(left) + _distance_to_mm(right))
 
 
 def _multiply_distance(value: Distance, multiplier: int) -> Distance:

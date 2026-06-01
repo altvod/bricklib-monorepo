@@ -5,7 +5,12 @@ import decimal
 import enum
 
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
-from bricklib.rendering.composition.model import RasterImage, TextStyle
+from bricklib.rendering.composition.model import (
+    DefaultFont,
+    FontSelector,
+    RasterImage,
+    TextStyle,
+)
 from bricklib.rendering.material import Color
 from bricklib.rendering.output import OutputResolution, PhysicalSize
 
@@ -185,6 +190,95 @@ class PageNumberVisibility:
     range: PageNumberRange = dataclasses.field(default_factory=PageNumberRange)
 
 
+class DocumentTextAnchor(enum.Enum):
+    """
+    Page-relative anchor for document text placements.
+    """
+
+    TOP_LEFT = "top-left"
+    TOP_CENTER = "top-center"
+    TOP_RIGHT = "top-right"
+    CENTER_LEFT = "center-left"
+    CENTER = "center"
+    CENTER_RIGHT = "center-right"
+    BOTTOM_LEFT = "bottom-left"
+    BOTTOM_CENTER = "bottom-center"
+    BOTTOM_RIGHT = "bottom-right"
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentTextBoxSize:
+    """
+    Physical size of a document text box.
+    """
+
+    width: Distance
+    height: Distance
+
+    def __post_init__(self) -> None:
+        if self.width.value <= 0 or self.height.value <= 0:
+            raise ValueError("Document text box dimensions must be positive")
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentTextOffset:
+    """
+    Physical offset from a document text anchor.
+    """
+
+    x: Distance = dataclasses.field(default_factory=lambda: millimeters("0"))
+    y: Distance = dataclasses.field(default_factory=lambda: millimeters("0"))
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentTextPlacement:
+    """
+    Anchor-based physical text placement on a document page.
+    """
+
+    anchor: DocumentTextAnchor = DocumentTextAnchor.TOP_LEFT
+    offset: DocumentTextOffset = dataclasses.field(default_factory=DocumentTextOffset)
+    box: DocumentTextBoxSize | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentTextStyle:
+    """
+    Text styling for document-native text such as layers and page numbers.
+    """
+
+    color: Color
+    font_size_pt: decimal.Decimal = decimal.Decimal("12")
+    font: FontSelector = dataclasses.field(default_factory=DefaultFont)
+
+    def __post_init__(self) -> None:
+        font_size = decimal.Decimal(self.font_size_pt)
+        if font_size <= 0:
+            raise ValueError("Document text font size must be positive")
+        object.__setattr__(self, "font_size_pt", font_size)
+
+    @classmethod
+    def from_text_style(cls, style: TextStyle) -> DocumentTextStyle:
+        """
+        Create a document text style from a pixel-based composition style.
+        """
+        return cls(
+            color=style.color,
+            font_size_pt=decimal.Decimal(style.font_size_px),
+            font=style.font,
+        )
+
+    def to_text_style(self) -> TextStyle:
+        """
+        Convert this style to the pixel-based composition text style.
+        """
+        return TextStyle(
+            self.color,
+            font_size_px=max(1, int(self.font_size_pt.to_integral_value())),
+            font=self.font,
+        )
+
+
 @dataclasses.dataclass(frozen=True)
 class PhysicalTextPlacement:
     """
@@ -208,8 +302,8 @@ class PageNumbering:
     template: str = "{page}"
     first_value: int = 1
     continuity: PageNumberContinuity = PageNumberContinuity.CONTINUOUS
-    text_style: TextStyle | None = None
-    placement: PhysicalTextPlacement | None = None
+    text_style: DocumentTextStyle | None = None
+    placement: DocumentTextPlacement | None = None
 
     def __post_init__(self) -> None:
         if self.first_value <= 0:
@@ -307,7 +401,7 @@ class PlacedText:
 
     text: str
     placement: PhysicalTextPlacement
-    style: TextStyle
+    style: DocumentTextStyle
 
     def __post_init__(self) -> None:
         if not self.text:

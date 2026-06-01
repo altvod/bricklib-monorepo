@@ -144,19 +144,42 @@ sections:
       text-layers:
         - text: "Example Build"
           placement:
-            box:
-              x: {value: "20", unit: millimeters}
+            anchor: top-center
+            offset:
+              x: {value: "0", unit: millimeters}
               y: {value: "240", unit: millimeters}
+            box:
               width: {value: "170", unit: millimeters}
               height: {value: "20", unit: millimeters}
           style:
             color: "#202020"
-            font_size_px: 36
+            font_size_pt: "28"
+            font:
+              type: system
+              family: system-sans
+              weight: bold
 ```
 
 Layered sections render one page per section. They can combine image layers and
 text layers; image layers still refer to the section source images by
 zero-based `image_index`.
+
+Text placement anchors are page-relative and support `top-left`, `top-center`,
+`top-right`, `center-left`, `center`, `center-right`, `bottom-left`,
+`bottom-center`, and `bottom-right`. Offsets use physical units. Negative offsets
+move left from right anchors and up from bottom anchors.
+
+Text styles support:
+
+- `color`: `#RRGGBB` or `#RRGGBBAA`.
+- `font_size_pt`: font size in points.
+- `font`: the same `default`, `file`, and `system` font selectors used by
+  manual labels.
+
+DOCX exports write image tiles as floating images and document text as floating
+text boxes positioned relative to the page. This keeps tiles, text layers, and
+generated page numbers independent of the main document flow so Word's page
+count can match the paginator's page count.
 
 ## Page Numbers
 
@@ -173,10 +196,25 @@ page_numbering:
   style: arabic
   template: "{page}"
   continuity: continuous
+  text_style:
+    color: "#202020"
+    font_size_pt: "9"
+    font:
+      type: system
+      family: system-sans
+  placement:
+    anchor: bottom-center
+    offset:
+      x: {value: "0", unit: millimeters}
+      y: {value: "-8", unit: millimeters}
+    box:
+      width: {value: "24", unit: millimeters}
+      height: {value: "6", unit: millimeters}
 ```
 
 Supported styles are `arabic`, `roman-lower`, `roman-upper`, and `alpha`.
-`continuity` can be `continuous` or `independent`.
+`continuity` can be `continuous` or `independent`. Page-number appearance uses
+`text_style` because `style` is reserved for the page number value format.
 
 ## Page Count Policy
 

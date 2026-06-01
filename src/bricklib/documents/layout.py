@@ -4,9 +4,13 @@ import abc
 import dataclasses
 import enum
 
-from bricklib.documents.model import PhysicalBox, PhysicalPadding, PhysicalTextPlacement
+from bricklib.documents.model import (
+    DocumentTextPlacement,
+    DocumentTextStyle,
+    PhysicalBox,
+    PhysicalPadding,
+)
 from bricklib.geometry.primitives.quantity import Distance
-from bricklib.rendering.composition.model import TextStyle
 
 
 class SectionLayout(abc.ABC):
@@ -93,8 +97,8 @@ class TextLayerSpec:
     """
 
     text: str
-    placement: PhysicalTextPlacement
-    style: TextStyle
+    placement: DocumentTextPlacement
+    style: DocumentTextStyle
 
     def __post_init__(self) -> None:
         if not self.text:

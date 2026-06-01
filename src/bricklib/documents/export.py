@@ -18,8 +18,9 @@ from bricklib.documents.model import (
     RasterImagePolicy,
 )
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
-from bricklib.rendering.composition.model import RasterImage
+from bricklib.rendering.composition.model import FontFile, RasterImage, SystemFont
 from bricklib.rendering.composition.pillow import (
+    _matching_system_font_paths,
     import_pillow_image_composer_dependencies,
 )
 from bricklib.rendering.material import Color
@@ -156,8 +157,9 @@ class PageImageExporter:
         canvas.paste(image, (x, y), image)
 
     def _draw_text(self, draw, placed_text, dpi: int) -> None:
-        font = self._dependencies.image_font.load_default(
-            size=placed_text.style.font_size_px
+        font = self._load_text_font(
+            placed_text.style.font,
+            _font_size_pixels(placed_text.style.font_size_pt, dpi),
         )
         box_px = _box_to_pixels(placed_text.placement.box, dpi)
         text_bounds = draw.textbbox((0, 0), placed_text.text, font=font)
@@ -171,6 +173,24 @@ class PageImageExporter:
             fill=_color_to_rgba(placed_text.style.color),
             font=font,
         )
+
+    def _load_text_font(self, font, font_size_px: int):
+        if isinstance(font, FontFile):
+            return self._dependencies.image_font.truetype(font.path, font_size_px)
+        if isinstance(font, SystemFont):
+            for font_path in _matching_system_font_paths(
+                font.family,
+                font.weight,
+                font.slant,
+            ):
+                return self._dependencies.image_font.truetype(
+                    str(font_path),
+                    font_size_px,
+                )
+        try:
+            return self._dependencies.image_font.load_default(size=font_size_px)
+        except TypeError:
+            return self._dependencies.image_font.load_default()
 
     def _load_image(self, raster_image: RasterImage):
         image = self._dependencies.image.open(io.BytesIO(raster_image.image)).convert(
@@ -271,6 +291,13 @@ def _distance_to_pixels(value: Distance, dpi: int) -> int:
     return max(1, int((inches * decimal.Decimal(dpi)).to_integral_value()))
 
 
+def _font_size_pixels(value: decimal.Decimal, dpi: int) -> int:
+    return max(
+        1,
+        int((value * decimal.Decimal(dpi) / decimal.Decimal("72")).to_integral_value()),
+    )
+
+
 def _distance_to_mm(value: Distance) -> decimal.Decimal:
     if value.unit == DistanceUnit.MILLIMETERS:
         return value.value
@@ -340,13 +367,24 @@ class PdfDocumentExporter:
         Export the document to PDF bytes.
         """
         builder = _PdfBuilder()
-        font_id = builder.add_object(
-            b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
-        )
+        font_ids = {
+            "F1": builder.add_object(
+                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
+            ),
+            "F2": builder.add_object(
+                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>"
+            ),
+            "F3": builder.add_object(
+                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Oblique >>"
+            ),
+            "F4": builder.add_object(
+                b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-BoldOblique >>"
+            ),
+        }
         pages_id = builder.reserve_object()
         page_ids = []
         for page in request.document.pages:
-            page_ids.append(self._add_page(builder, request, page, font_id, pages_id))
+            page_ids.append(self._add_page(builder, request, page, font_ids, pages_id))
 
         builder.replace_object(
             pages_id,
@@ -378,7 +416,7 @@ class PdfDocumentExporter:
         builder,
         request: PdfExportRequest,
         page,
-        font_id: int,
+        font_ids: dict[str, int],
         pages_id: int,
     ) -> int:
         page_setup = request.document.page_setup
@@ -426,7 +464,7 @@ class PdfDocumentExporter:
 
         content_stream = "\n".join(content).encode("latin-1")
         content_id = builder.add_stream(content_stream)
-        resources = _page_resources(font_id, xobjects)
+        resources = _page_resources(font_ids, xobjects)
         page_id = builder.reserve_object()
         builder.replace_object(
             page_id,
@@ -496,7 +534,8 @@ class PdfDocumentExporter:
         trim_height: decimal.Decimal,
     ) -> None:
         box = _box_to_points(placed_text.placement.box)
-        font_size = decimal.Decimal(placed_text.style.font_size_px)
+        font_name = _pdf_font_name(placed_text.style.font)
+        font_size = placed_text.style.font_size_pt
         x = offset_x + box[0] + box[2] / decimal.Decimal("2")
         y = (
             offset_y
@@ -505,7 +544,7 @@ class PdfDocumentExporter:
             - box[3] / decimal.Decimal("2")
         )
         content.append(
-            f"BT /F1 {_pdf_number(font_size)} Tf "
+            f"BT /{font_name} {_pdf_number(font_size)} Tf "
             f"{_pdf_color(placed_text.style.color)} rg "
             f"{_pdf_number(x)} {_pdf_number(y)} Td "
             f"({_escape_pdf_text(placed_text.text)}) Tj ET"
@@ -576,11 +615,14 @@ class _PdfBuilder:
         return bytes(output)
 
 
-def _page_resources(font_id: int, xobjects: dict[str, int]) -> str:
+def _page_resources(font_ids: dict[str, int], xobjects: dict[str, int]) -> str:
+    font_entries = " ".join(
+        f"/{name} {object_id} 0 R" for name, object_id in font_ids.items()
+    )
     xobject_entries = " ".join(
         f"/{name} {object_id} 0 R" for name, object_id in xobjects.items()
     )
-    return f"<< /Font << /F1 {font_id} 0 R >> /XObject << {xobject_entries} >> >>"
+    return f"<< /Font << {font_entries} >> /XObject << {xobject_entries} >> >>"
 
 
 def _target_image_size_points(
@@ -625,6 +667,19 @@ def _pdf_number(value: decimal.Decimal) -> str:
     return f"{value.quantize(decimal.Decimal('0.001'))}".rstrip("0").rstrip(".")
 
 
+def _pdf_font_name(font) -> str:
+    if isinstance(font, SystemFont):
+        bold = font.weight.value == "bold"
+        italic = font.slant.value in ("italic", "oblique")
+        if bold and italic:
+            return "F4"
+        if bold:
+            return "F2"
+        if italic:
+            return "F3"
+    return "F1"
+
+
 def _escape_pdf_text(value: str) -> str:
     return value.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
@@ -667,15 +722,15 @@ class DocxDocumentExporter:
         body_parts = []
         relationship_index = 1
         media_index = 1
-        for page_index, page in enumerate(request.document.pages):
-            if page_index > 0:
-                body_parts.append(_docx_page_break())
+        for page_index, page in enumerate(request.document.pages, start=1):
+            page_runs = []
             background = page.background or request.document.background
             if isinstance(background, ColorPageBackground):
-                body_parts.append(_docx_shading_paragraph(background.color))
+                page_runs.append(_docx_background_shape_run(background.color, request))
             for placed_image in _sort_page_images(page.images):
                 relationship_id = f"rId{relationship_index}"
                 relationship_index += 1
+                image_doc_pr_id = media_index
                 image_part = self._add_image_part(
                     package,
                     media_index,
@@ -692,22 +747,29 @@ class DocxDocumentExporter:
                         target=f"media/{image_part.filename}",
                     )
                 )
-                width_emu, height_emu = _target_image_size_emu(
-                    placed_image.image,
-                    placed_image.scaling,
-                    placed_image.box,
+                left_emu, top_emu, width_emu, height_emu = _image_frame_emu(
+                    placed_image,
                     request,
                 )
-                body_parts.append(
-                    _docx_image_paragraph(
+                page_runs.append(
+                    _docx_floating_image_run(
                         relationship_id,
+                        image_doc_pr_id,
                         image_part.name,
+                        left_emu,
+                        top_emu,
                         width_emu,
                         height_emu,
                     )
                 )
             for text in page.texts:
-                body_parts.append(_docx_text_paragraph(text.text, text.style))
+                page_runs.append(_docx_text_box_run(text))
+            body_parts.append(
+                _docx_page_anchor_paragraph(
+                    "".join(page_runs),
+                    include_page_break=page_index < len(request.document.pages),
+                )
+            )
 
         body_parts.append(_docx_section_properties(request.document))
         package.document_xml = _docx_document_xml("".join(body_parts))
@@ -856,39 +918,102 @@ def _docx_document_xml(body: str) -> str:
         'xmlns:wp="http://schemas.openxmlformats.org/drawingml/2006/'
         'wordprocessingDrawing" '
         'xmlns:a="http://schemas.openxmlformats.org/drawingml/2006/main" '
-        'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture">'
+        'xmlns:pic="http://schemas.openxmlformats.org/drawingml/2006/picture" '
+        'xmlns:v="urn:schemas-microsoft-com:vml">'
         f"<w:body>{body}</w:body></w:document>"
     )
 
 
-def _docx_page_break() -> str:
-    return '<w:p><w:r><w:br w:type="page"/></w:r></w:p>'
-
-
-def _docx_text_paragraph(text: str, style) -> str:
+def _docx_page_anchor_paragraph(runs: str, *, include_page_break: bool) -> str:
+    break_run = '<w:r><w:br w:type="page"/></w:r>' if include_page_break else ""
+    if not runs:
+        runs = "<w:r/>"
     return (
-        '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r>'
-        f'<w:rPr><w:color w:val="{_docx_color(style.color)}"/>'
-        f'<w:sz w:val="{int(style.font_size_px * 2)}"/></w:rPr>'
-        f"<w:t>{_escape_xml(text)}</w:t></w:r></w:p>"
+        "<w:p>"
+        "<w:pPr>"
+        '<w:spacing w:before="0" w:after="0" w:line="1" w:lineRule="exact"/>'
+        "</w:pPr>"
+        f"{runs}{break_run}"
+        "</w:p>"
     )
 
 
-def _docx_shading_paragraph(color: Color) -> str:
-    return f'<w:p><w:pPr><w:shd w:fill="{_docx_color(color)}"/></w:pPr></w:p>'
+def _docx_text_box_run(placed_text) -> str:
+    box = _box_to_points(placed_text.placement.box)
+    left = _decimal_css(box[0])
+    top = _decimal_css(box[1])
+    width = _decimal_css(box[2])
+    height = _decimal_css(box[3])
+    font_size = placed_text.style.font_size_pt
+    font_family = _docx_font_family(placed_text.style.font)
+    font_css = _escape_xml(font_family)
+    run_properties = (
+        f'<w:rPr><w:rFonts w:ascii="{font_css}" w:hAnsi="{font_css}"/>'
+        f'<w:color w:val="{_docx_color(placed_text.style.color)}"/>'
+        f'<w:sz w:val="{int((font_size * decimal.Decimal("2")).to_integral_value())}"/>'
+        f"{_docx_bold(placed_text.style.font)}"
+        f"{_docx_italic(placed_text.style.font)}"
+        "</w:rPr>"
+    )
+    return (
+        "<w:r><w:pict>"
+        '<v:shape type="#_x0000_t202" filled="f" stroked="f" '
+        f'style="position:absolute;margin-left:{left}pt;margin-top:{top}pt;'
+        f"width:{width}pt;height:{height}pt;z-index:251659264;"
+        "mso-position-horizontal-relative:page;"
+        'mso-position-vertical-relative:page">'
+        '<v:textbox inset="0,0,0,0"><w:txbxContent>'
+        f"<w:p><w:r>{run_properties}<w:t>{_escape_xml(placed_text.text)}</w:t>"
+        "</w:r></w:p>"
+        "</w:txbxContent></v:textbox></v:shape>"
+        "</w:pict></w:r>"
+    )
 
 
-def _docx_image_paragraph(
+def _docx_background_shape_run(color: Color, request: DocxExportRequest) -> str:
+    page_size = request.document.page_setup.trim_size
+    width = _decimal_css(_distance_to_points(page_size.width))
+    height = _decimal_css(_distance_to_points(page_size.height))
+    return (
+        "<w:r><w:pict>"
+        '<v:rect filled="t" stroked="f" '
+        f'fillcolor="#{_docx_color(color)}" '
+        'style="position:absolute;margin-left:0pt;margin-top:0pt;'
+        f"width:{width}pt;height:{height}pt;z-index:-251659264;"
+        "mso-position-horizontal-relative:page;"
+        'mso-position-vertical-relative:page"/>'
+        "</w:pict></w:r>"
+    )
+
+
+def _docx_floating_image_run(
     relationship_id: str,
+    doc_pr_id: int,
     name: str,
+    left_emu: int,
+    top_emu: int,
     width_emu: int,
     height_emu: int,
 ) -> str:
     return (
-        '<w:p><w:pPr><w:jc w:val="center"/></w:pPr><w:r><w:drawing>'
-        f'<wp:inline><wp:extent cx="{width_emu}" cy="{height_emu}"/>'
-        '<wp:docPr id="1" name="'
+        "<w:r><w:drawing>"
+        '<wp:anchor distT="0" distB="0" distL="0" distR="0" '
+        'simplePos="0" relativeHeight="251658240" behindDoc="0" '
+        'locked="0" layoutInCell="1" allowOverlap="1">'
+        '<wp:simplePos x="0" y="0"/>'
+        '<wp:positionH relativeFrom="page">'
+        f"<wp:posOffset>{left_emu}</wp:posOffset>"
+        "</wp:positionH>"
+        '<wp:positionV relativeFrom="page">'
+        f"<wp:posOffset>{top_emu}</wp:posOffset>"
+        "</wp:positionV>"
+        f'<wp:extent cx="{width_emu}" cy="{height_emu}"/>'
+        '<wp:effectExtent l="0" t="0" r="0" b="0"/>'
+        "<wp:wrapNone/>"
+        f'<wp:docPr id="{doc_pr_id}" name="'
         f'{_escape_xml(name)}"/>'
+        '<wp:cNvGraphicFramePr><a:graphicFrameLocks noChangeAspect="1"/>'
+        "</wp:cNvGraphicFramePr>"
         '<a:graphic><a:graphicData uri="http://schemas.openxmlformats.org/drawingml/2006/picture">'
         '<pic:pic><pic:nvPicPr><pic:cNvPr id="0" name="'
         f'{_escape_xml(name)}"/>'
@@ -898,8 +1023,8 @@ def _docx_image_paragraph(
         '<pic:spPr><a:xfrm><a:off x="0" y="0"/>'
         f'<a:ext cx="{width_emu}" cy="{height_emu}"/></a:xfrm>'
         '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
-        "</pic:pic></a:graphicData></a:graphic></wp:inline>"
-        "</w:drawing></w:r></w:p>"
+        "</pic:pic></a:graphicData></a:graphic></wp:anchor>"
+        "</w:drawing></w:r>"
     )
 
 
@@ -919,21 +1044,26 @@ def _docx_section_properties(document: PagedDocument) -> str:
     )
 
 
-def _target_image_size_emu(
-    image: RasterImage,
-    scaling: ImageScaling,
-    box: PhysicalBox,
+def _image_frame_emu(
+    placed_image,
     request: DocxExportRequest,
-) -> tuple[int, int]:
-    box_points = _box_to_points(box)
+) -> tuple[int, int, int, int]:
+    box_points = _box_to_points(placed_image.box)
     width_points, height_points = _target_image_size_points_for_document(
-        image=image,
-        scaling=scaling,
+        image=placed_image.image,
+        scaling=placed_image.scaling,
         box=box_points,
         document=request.document,
         raster_image_policy=request.raster_image_policy,
     )
-    return _points_to_emu(width_points), _points_to_emu(height_points)
+    left_points = box_points[0] + (box_points[2] - width_points) / decimal.Decimal("2")
+    top_points = box_points[1] + (box_points[3] - height_points) / decimal.Decimal("2")
+    return (
+        _points_to_emu(left_points),
+        _points_to_emu(top_points),
+        _points_to_emu(width_points),
+        _points_to_emu(height_points),
+    )
 
 
 def _target_image_size_points_for_document(
@@ -996,6 +1126,30 @@ def _docx_color(color: Color) -> str:
         f"{_channel_to_byte(color.green):02X}"
         f"{_channel_to_byte(color.blue):02X}"
     )
+
+
+def _decimal_css(value: decimal.Decimal) -> str:
+    return format(value.quantize(decimal.Decimal("0.001")), "f")
+
+
+def _docx_font_family(font) -> str:
+    if isinstance(font, SystemFont):
+        return font.family
+    if isinstance(font, FontFile):
+        return Path(font.path).stem
+    return "Calibri"
+
+
+def _docx_bold(font) -> str:
+    if isinstance(font, SystemFont) and font.weight.value == "bold":
+        return "<w:b/>"
+    return ""
+
+
+def _docx_italic(font) -> str:
+    if isinstance(font, SystemFont) and font.slant.value in ("italic", "oblique"):
+        return "<w:i/>"
+    return ""
 
 
 def _escape_xml(value: str) -> str:

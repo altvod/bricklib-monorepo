@@ -20,6 +20,11 @@ from bricklib.documents.layout import (
 )
 from bricklib.documents.model import (
     DocumentSection,
+    DocumentTextAnchor,
+    DocumentTextBoxSize,
+    DocumentTextOffset,
+    DocumentTextPlacement,
+    DocumentTextStyle,
     MissingPhysicalSizeMode,
     PageCountPolicy,
     PagedDocumentSpec,
@@ -27,9 +32,7 @@ from bricklib.documents.model import (
     PageNumberVisibility,
     PageNumberVisibilityMode,
     PageSetup,
-    PhysicalBox,
     PhysicalPadding,
-    PhysicalTextPlacement,
     RasterImagePolicy,
     SectionPagination,
     SectionStretchPolicy,
@@ -41,7 +44,7 @@ from bricklib.documents.sources import (
     ResolvedDocumentImage,
     ResolvedSectionContent,
 )
-from bricklib.rendering.composition.model import RasterImage, TextStyle
+from bricklib.rendering.composition.model import RasterImage
 from bricklib.rendering.composition.pillow import (
     import_pillow_image_composer_dependencies,
 )
@@ -136,15 +139,18 @@ class DocumentPaginationTest(unittest.TestCase):
                         text_layers=(
                             TextLayerSpec(
                                 text="Cover",
-                                placement=PhysicalTextPlacement(
-                                    PhysicalBox(
-                                        millimeters("0"),
-                                        millimeters("0"),
-                                        millimeters("25.4"),
-                                        millimeters("10"),
-                                    )
+                                placement=DocumentTextPlacement(
+                                    anchor=DocumentTextAnchor.TOP_LEFT,
+                                    offset=DocumentTextOffset(
+                                        x=millimeters("0"),
+                                        y=millimeters("0"),
+                                    ),
+                                    box=DocumentTextBoxSize(
+                                        width=millimeters("25.4"),
+                                        height=millimeters("10"),
+                                    ),
                                 ),
-                                style=TextStyle(Color(0.0, 0.0, 0.0)),
+                                style=DocumentTextStyle(Color(0.0, 0.0, 0.0)),
                             ),
                         ),
                     ),
@@ -229,7 +235,33 @@ class DocumentExportTest(unittest.TestCase):
         self.assertIn("word/media/image1.png", names)
         self.assertIn("word/media/image2.png", names)
         self.assertIn(b"<w:drawing>", document_xml)
+        self.assertIn(b"<wp:anchor", document_xml)
+        self.assertNotIn(b"<wp:inline", document_xml)
+        self.assertIn(b'relativeFrom="page"', document_xml)
+        self.assertIn(b"<v:shape", document_xml)
+        self.assertIn(b"mso-position-horizontal-relative:page", document_xml)
         self.assertIn(b"relationships/image", relationships_xml)
+
+    def test_docx_export_uses_page_breaks_only_between_pages(self) -> None:
+        spec = _document_spec(
+            sections=(
+                DocumentSection(
+                    source=EmptySource(),
+                    layout=GridSectionLayout(columns=1, rows=1),
+                ),
+            )
+        )
+        document = _paginate(spec, [_content(3)])
+
+        result = DocxDocumentExporter().export(DocxExportRequest(document))
+
+        with ZipFile(io.BytesIO(result.document)) as archive:
+            document_xml = archive.read("word/document.xml")
+
+        self.assertEqual(len(document.pages), 3)
+        self.assertEqual(document_xml.count(b'w:type="page"'), 2)
+        self.assertEqual(document_xml.count(b"<wp:anchor"), 3)
+        self.assertNotIn(b"<wp:inline", document_xml)
 
 
 def _document_spec(

@@ -4,7 +4,7 @@ spec:
   page_setup:
     trim_size:
       width: {value: "210", unit: millimeters}
-      height: {value: "297", unit: millimeters}
+      height: {value: "148", unit: millimeters}
     resolution:
       dpi: 300
     margins:
@@ -38,24 +38,37 @@ spec:
         text-layers:
           - text: Basic Brick Set
             placement:
-              box:
-                x: {value: "20", unit: millimeters}
+              anchor: top-center
+              offset:
+                x: {value: "0", unit: millimeters}
                 y: {value: "92", unit: millimeters}
+              box:
                 width: {value: "170", unit: millimeters}
                 height: {value: "30", unit: millimeters}
             style:
               color: "#202020"
-              font_size_px: 36
+              font_size_pt: "36"
+              font:
+                type: system
+                family: system-sans
+                weight: bold
           - text: Assembly instructions
             placement:
-              box:
-                x: {value: "20", unit: millimeters}
+              anchor: top-center
+              offset:
+                x: {value: "0", unit: millimeters}
                 y: {value: "128", unit: millimeters}
+              box:
                 width: {value: "170", unit: millimeters}
                 height: {value: "18", unit: millimeters}
             style:
               color: "#606060"
-              font_size_px: 20
+              font_size_pt: "20"
+      page_numbering:
+        enabled: true
+        visibility:
+          mode: none
+        continuity: continuous
     - name: build
       source:
         type: manual
@@ -78,6 +91,20 @@ spec:
         template: "{page}"
         first_value: 1
         continuity: continuous
+        text_style:
+          color: "#202020"
+          font_size_pt: "9"
+          font:
+            type: system
+            family: system-sans
+        placement:
+          anchor: bottom-center
+          offset:
+            x: {value: "0", unit: millimeters}
+            y: {value: "-8", unit: millimeters}
+          box:
+            width: {value: "24", unit: millimeters}
+            height: {value: "6", unit: millimeters}
       pagination:
         stretch:
           enabled: true
