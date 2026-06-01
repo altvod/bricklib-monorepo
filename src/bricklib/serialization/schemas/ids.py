@@ -18,6 +18,7 @@ from bricklib.ids.project import (
     BrickSetId,
     DocumentId,
     ManualStyleId,
+    PageFormatId,
     ProjectId,
 )
 
@@ -158,6 +159,14 @@ class DocumentIdSchema(ItemIdSchema):
     """
 
     dataclass_type = DocumentId
+
+
+class PageFormatIdSchema(ItemIdSchema):
+    """
+    Marshmallow field for reusable page format IDs.
+    """
+
+    dataclass_type = PageFormatId
 
 
 class BrickSetIdSchema(ItemIdSchema):

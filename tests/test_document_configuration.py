@@ -3,11 +3,20 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from bricklib.documents.configuration import DocumentConfigLoader
-from bricklib.documents.layout import GridSectionLayout, ImageScalingMode
+from bricklib.documents.configuration import (
+    DocumentConfigLoader,
+    PageFormatConfigLoader,
+)
+from bricklib.documents.layout import (
+    GridFillMode,
+    GridHorizontalAlignment,
+    GridSectionLayout,
+    GridVerticalAlignment,
+    ImageScalingMode,
+)
 from bricklib.documents.model import BorderLineStyle, DocumentTextAnchor
 from bricklib.documents.sources import ManualDocumentSource
-from bricklib.ids.project import DocumentId
+from bricklib.ids.project import DocumentId, PageFormatId
 from bricklib.rendering.composition.model import SystemFont
 
 
@@ -41,6 +50,13 @@ class DocumentConfigLoaderTest(unittest.TestCase):
                             image_scaling:
                               mode: fit
                             require_aspect_match: true
+                            fill_mode: sticky
+                            alignment:
+                              horizontal: center
+                              vertical: bottom
+                            tile_size:
+                              width: {value: "80", unit: millimeters}
+                              height: {value: "60", unit: millimeters}
                             tile_border:
                               width: {value: "0.5", unit: millimeters}
                               color: "#A0A0A0"
@@ -63,9 +79,83 @@ class DocumentConfigLoaderTest(unittest.TestCase):
         self.assertEqual(section.layout.rows, 2)
         self.assertEqual(section.layout.image_scaling.mode, ImageScalingMode.FIT)
         self.assertTrue(section.layout.require_aspect_match)
+        self.assertEqual(section.layout.fill_mode, GridFillMode.STICKY)
+        self.assertEqual(
+            section.layout.alignment.horizontal,
+            GridHorizontalAlignment.CENTER,
+        )
+        self.assertEqual(
+            section.layout.alignment.vertical,
+            GridVerticalAlignment.BOTTOM,
+        )
+        self.assertEqual(str(section.layout.tile_size.width.value), "80")
         self.assertEqual(section.layout.tile_border.style, BorderLineStyle.DASHED)
         self.assertEqual(str(section.layout.tile_border.width.value), "0.5")
         self.assertAlmostEqual(section.layout.tile_border.color.red, 160 / 255)
+
+    def test_loads_page_format_configuration(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "page-format.yaml"
+            path.write_text(
+                textwrap.dedent(
+                    """
+                    id: a5-landscape
+                    description: A5 landscape.
+                    page_size:
+                      width: {value: "210", unit: millimeters}
+                      height: {value: "148", unit: millimeters}
+                    resolution:
+                      dpi: 300
+                    margins:
+                      odd:
+                        top: {value: "12", unit: millimeters}
+                        right: {value: "10", unit: millimeters}
+                        bottom: {value: "14", unit: millimeters}
+                        left: {value: "16", unit: millimeters}
+                      even:
+                        top: {value: "12", unit: millimeters}
+                        right: {value: "16", unit: millimeters}
+                        bottom: {value: "14", unit: millimeters}
+                        left: {value: "10", unit: millimeters}
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+
+            page_format = PageFormatConfigLoader().load(path)
+
+        self.assertEqual(page_format.id, PageFormatId("a5-landscape"))
+        self.assertEqual(page_format.resolution.dpi, 300)
+        self.assertEqual(str(page_format.margins.for_page(1).left.value), "16")
+        self.assertEqual(str(page_format.margins.for_page(2).left.value), "10")
+
+    def test_loads_document_page_format_reference(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "document.yaml"
+            path.write_text(
+                textwrap.dedent(
+                    """
+                    id: instruction-book
+                    spec:
+                      page_format: a5-landscape
+                      sections:
+                        - source:
+                            type: empty
+                          layout:
+                            type: grid
+                            columns: 1
+                            rows: 1
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+
+            config = DocumentConfigLoader().load(path)
+
+        self.assertEqual(config.spec.page_format_id, PageFormatId("a5-landscape"))
+        self.assertIsNone(config.spec.page_setup)
 
     def test_loads_document_text_settings(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:

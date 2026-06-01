@@ -6,7 +6,10 @@ import math
 
 from bricklib.documents.errors import DocumentLayoutError
 from bricklib.documents.layout import (
+    GridFillMode,
+    GridHorizontalAlignment,
     GridSectionLayout,
+    GridVerticalAlignment,
     ImageLayerSpec,
     LayeredPageLayout,
     TextLayerSpec,
@@ -67,13 +70,14 @@ class DocumentPaginator:
                 spec,
                 section_index,
                 resolved_section,
+                start_page_index=len(pages) + 1,
             )
             pages.extend(section_pages)
 
         pages = self._apply_page_count_policy(spec, tuple(pages), sections)
         pages = self._apply_page_numbers(spec, pages, sections)
         return PagedDocument(
-            page_setup=spec.page_setup,
+            page_setup=_page_setup(spec),
             pages=pages,
             background=spec.background,
         )
@@ -125,6 +129,8 @@ class DocumentPaginator:
         spec: PagedDocumentSpec,
         section_index: int,
         resolved_section: ResolvedDocumentSection,
+        *,
+        start_page_index: int,
     ) -> tuple[DocumentPage, ...]:
         section = resolved_section.section
         layout = section.layout
@@ -135,6 +141,7 @@ class DocumentPaginator:
                 section,
                 resolved_section.content,
                 layout,
+                start_page_index=start_page_index,
             )
         if isinstance(layout, LayeredPageLayout):
             return self._paginate_layered_section(
@@ -143,6 +150,7 @@ class DocumentPaginator:
                 section,
                 resolved_section.content,
                 layout,
+                start_page_index=start_page_index,
             )
 
         raise DocumentLayoutError(f"Unsupported section layout {type(layout).__name__}")
@@ -154,12 +162,19 @@ class DocumentPaginator:
         section: DocumentSection,
         content: ResolvedSectionContent,
         layout: GridSectionLayout,
+        *,
+        start_page_index: int,
     ) -> tuple[DocumentPage, ...]:
-        boxes = _grid_cell_boxes(spec, layout)
         pages = []
         images = content.images
         page_count = max(1, math.ceil(len(images) / layout.images_per_page))
         for page_index in range(page_count):
+            boxes = _grid_cell_boxes(
+                spec,
+                layout,
+                images,
+                page_index=start_page_index + page_index,
+            )
             page_images = []
             for offset in range(layout.images_per_page):
                 image_index = page_index * layout.images_per_page + offset
@@ -179,7 +194,7 @@ class DocumentPaginator:
 
             pages.append(
                 DocumentPage(
-                    index=page_index + 1,
+                    index=start_page_index + page_index,
                     section_index=section_index,
                     section_page_index=page_index + 1,
                     background=section.background,
@@ -196,6 +211,8 @@ class DocumentPaginator:
         section: DocumentSection,
         content: ResolvedSectionContent,
         layout: LayeredPageLayout,
+        *,
+        start_page_index: int,
     ) -> tuple[DocumentPage, ...]:
         images = []
         for layer in layout.layers:
@@ -204,7 +221,7 @@ class DocumentPaginator:
 
         return (
             DocumentPage(
-                index=1,
+                index=start_page_index,
                 section_index=section_index,
                 section_page_index=1,
                 background=section.background,
@@ -400,9 +417,10 @@ def _to_alpha(value: int) -> str:
     return "".join(reversed(result))
 
 
-def _content_box(spec: PagedDocumentSpec) -> PhysicalBox:
-    page_size = spec.page_setup.trim_size
-    margins = spec.page_setup.margins
+def _content_box(spec: PagedDocumentSpec, page_index: int) -> PhysicalBox:
+    page_setup = _page_setup(spec)
+    page_size = page_setup.trim_size
+    margins = page_setup.margins_for_page(page_index)
     width = _subtract_distance(
         _subtract_distance(page_size.width, margins.left),
         margins.right,
@@ -443,7 +461,7 @@ def _resolve_text_placement(
     style: DocumentTextStyle,
     text: str,
 ) -> PhysicalBox:
-    page_size = spec.page_setup.trim_size
+    page_size = _page_setup(spec).trim_size
     box_size = placement.box or _default_text_box_size(style, text)
     anchor_x, anchor_y = _anchor_point(page_size, placement.anchor)
     box_x = _origin_from_anchor(
@@ -569,11 +587,11 @@ def _redistribute_section_pages(
     section = sections[section_index - 1].section
     if not isinstance(section.layout, GridSectionLayout):
         return None
-    boxes = _grid_cell_boxes(spec, section.layout)
     chunks = _split_evenly(images, new_page_count)
+    insertion_index = pages.index(section_pages[0])
     rebuilt = [
         DocumentPage(
-            index=page_index,
+            index=insertion_index + page_index,
             section_index=section_index,
             section_page_index=page_index,
             background=section.background,
@@ -583,8 +601,15 @@ def _redistribute_section_pages(
             ),
         )
         for page_index, chunk in enumerate(chunks, start=1)
+        for boxes in (
+            _grid_cell_boxes(
+                spec,
+                section.layout,
+                images,
+                page_index=insertion_index + page_index,
+            ),
+        )
     ]
-    insertion_index = pages.index(section_pages[0])
     output = [page for page in pages if page.section_index != section_index]
     output[insertion_index:insertion_index] = rebuilt
     return tuple(
@@ -611,10 +636,26 @@ def _split_evenly(
 def _grid_cell_boxes(
     spec: PagedDocumentSpec,
     layout: GridSectionLayout,
+    images=(),
+    *,
+    page_index: int = 1,
 ) -> tuple[PhysicalBox, ...]:
-    content_box = _content_box(spec)
+    content_box = _content_box(spec, page_index)
     column_gap = layout.column_gap or millimeters("0")
     row_gap = layout.row_gap or millimeters("0")
+    if layout.fill_mode == GridFillMode.SPACED:
+        return _spaced_grid_cell_boxes(content_box, layout, column_gap, row_gap)
+    if layout.fill_mode == GridFillMode.STICKY:
+        return _sticky_grid_cell_boxes(content_box, layout, column_gap, row_gap, images)
+    raise DocumentLayoutError(f"Unsupported grid fill mode {layout.fill_mode}")
+
+
+def _spaced_grid_cell_boxes(
+    content_box: PhysicalBox,
+    layout: GridSectionLayout,
+    column_gap: Distance,
+    row_gap: Distance,
+) -> tuple[PhysicalBox, ...]:
     cell_width = _divide_distance(
         _subtract_distance(
             content_box.width,
@@ -659,6 +700,138 @@ def _grid_cell_boxes(
     return tuple(boxes)
 
 
+def _sticky_grid_cell_boxes(
+    content_box: PhysicalBox,
+    layout: GridSectionLayout,
+    column_gap: Distance,
+    row_gap: Distance,
+    images,
+) -> tuple[PhysicalBox, ...]:
+    tile_width, tile_height = _sticky_tile_size(
+        content_box,
+        layout,
+        column_gap,
+        row_gap,
+        images,
+    )
+    group_width = _add_distance(
+        _multiply_distance(tile_width, layout.columns),
+        _multiply_distance(column_gap, layout.columns - 1),
+    )
+    group_height = _add_distance(
+        _multiply_distance(tile_height, layout.rows),
+        _multiply_distance(row_gap, layout.rows - 1),
+    )
+    if _distance_to_mm(group_width) > _distance_to_mm(content_box.width):
+        raise DocumentLayoutError("Sticky grid width exceeds page content box")
+    if _distance_to_mm(group_height) > _distance_to_mm(content_box.height):
+        raise DocumentLayoutError("Sticky grid height exceeds page content box")
+
+    origin_x = _aligned_x(content_box, group_width, layout.alignment.horizontal)
+    origin_y = _aligned_y(content_box, group_height, layout.alignment.vertical)
+    boxes = []
+    for offset in range(layout.images_per_page):
+        row = offset // layout.columns
+        column = offset % layout.columns
+        boxes.append(
+            _inset_box(
+                PhysicalBox(
+                    x=_add_distance(
+                        origin_x,
+                        _multiply_distance(
+                            _add_distance(tile_width, column_gap),
+                            column,
+                        ),
+                    ),
+                    y=_add_distance(
+                        origin_y,
+                        _multiply_distance(
+                            _add_distance(tile_height, row_gap),
+                            row,
+                        ),
+                    ),
+                    width=tile_width,
+                    height=tile_height,
+                ),
+                layout.cell_padding,
+            )
+        )
+    return tuple(boxes)
+
+
+def _sticky_tile_size(
+    content_box: PhysicalBox,
+    layout: GridSectionLayout,
+    column_gap: Distance,
+    row_gap: Distance,
+    images,
+) -> tuple[Distance, Distance]:
+    if layout.tile_size is not None:
+        return layout.tile_size.width, layout.tile_size.height
+
+    available_width = _subtract_distance(
+        content_box.width,
+        _multiply_distance(column_gap, layout.columns - 1),
+    )
+    available_height = _subtract_distance(
+        content_box.height,
+        _multiply_distance(row_gap, layout.rows - 1),
+    )
+    max_tile_width = _divide_distance(available_width, layout.columns)
+    max_tile_height = _divide_distance(available_height, layout.rows)
+    image_ratio = _first_image_ratio(images)
+    if image_ratio is None:
+        return max_tile_width, max_tile_height
+
+    height_by_width = _divide_distance_decimal(max_tile_width, image_ratio)
+    if _distance_to_mm(height_by_width) <= _distance_to_mm(max_tile_height):
+        return max_tile_width, height_by_width
+    return _multiply_distance_decimal(max_tile_height, image_ratio), max_tile_height
+
+
+def _aligned_x(
+    content_box: PhysicalBox,
+    group_width: Distance,
+    alignment: GridHorizontalAlignment,
+) -> Distance:
+    if alignment == GridHorizontalAlignment.LEFT:
+        return content_box.x
+    remaining = _distance_to_mm(content_box.width) - _distance_to_mm(group_width)
+    if alignment == GridHorizontalAlignment.CENTER:
+        return _distance_from_mm(
+            _distance_to_mm(content_box.x) + remaining / decimal.Decimal("2")
+        )
+    if alignment == GridHorizontalAlignment.RIGHT:
+        return _distance_from_mm(_distance_to_mm(content_box.x) + remaining)
+    raise DocumentLayoutError(f"Unsupported horizontal grid alignment {alignment}")
+
+
+def _aligned_y(
+    content_box: PhysicalBox,
+    group_height: Distance,
+    alignment: GridVerticalAlignment,
+) -> Distance:
+    if alignment == GridVerticalAlignment.TOP:
+        return content_box.y
+    remaining = _distance_to_mm(content_box.height) - _distance_to_mm(group_height)
+    if alignment == GridVerticalAlignment.CENTER:
+        return _distance_from_mm(
+            _distance_to_mm(content_box.y) + remaining / decimal.Decimal("2")
+        )
+    if alignment == GridVerticalAlignment.BOTTOM:
+        return _distance_from_mm(_distance_to_mm(content_box.y) + remaining)
+    raise DocumentLayoutError(f"Unsupported vertical grid alignment {alignment}")
+
+
+def _first_image_ratio(images) -> decimal.Decimal | None:
+    for image in images:
+        raster_image = getattr(image, "image", image)
+        return decimal.Decimal(raster_image.pixel_size.width_px) / decimal.Decimal(
+            raster_image.pixel_size.height_px
+        )
+    return None
+
+
 def _ensure_aspect_match(image, box: PhysicalBox) -> None:
     image_ratio = decimal.Decimal(image.pixel_size.width_px) / decimal.Decimal(
         image.pixel_size.height_px
@@ -678,6 +851,12 @@ def _distance_to_mm(value: Distance) -> decimal.Decimal:
 
 def _distance_from_mm(value: decimal.Decimal) -> Distance:
     return Distance(value, DistanceUnit.MILLIMETERS)
+
+
+def _page_setup(spec: PagedDocumentSpec):
+    if spec.page_setup is None:
+        raise DocumentLayoutError("Paged document spec has unresolved page format")
+    return spec.page_setup
 
 
 def _add_distance(left: Distance, right: Distance) -> Distance:
@@ -701,8 +880,19 @@ def _multiply_distance(value: Distance, multiplier: int) -> Distance:
     return _distance_from_mm(_distance_to_mm(value) * decimal.Decimal(multiplier))
 
 
+def _multiply_distance_decimal(
+    value: Distance,
+    multiplier: decimal.Decimal,
+) -> Distance:
+    return _distance_from_mm(_distance_to_mm(value) * multiplier)
+
+
 def _divide_distance(value: Distance, divisor: int) -> Distance:
     return _distance_from_mm(_distance_to_mm(value) / decimal.Decimal(divisor))
+
+
+def _divide_distance_decimal(value: Distance, divisor: decimal.Decimal) -> Distance:
+    return _distance_from_mm(_distance_to_mm(value) / divisor)
 
 
 def _inset_box(box: PhysicalBox, padding) -> PhysicalBox:

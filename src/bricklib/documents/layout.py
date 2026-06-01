@@ -44,6 +44,59 @@ class ImageScaling:
     mode: ImageScalingMode = ImageScalingMode.FIT
 
 
+class GridFillMode(enum.Enum):
+    """
+    Controls whether grid tiles fill the content box or stay grouped together.
+    """
+
+    STICKY = "sticky"
+    SPACED = "spaced"
+
+
+class GridHorizontalAlignment(enum.Enum):
+    """
+    Horizontal alignment for sticky grid tile groups.
+    """
+
+    LEFT = "left"
+    CENTER = "center"
+    RIGHT = "right"
+
+
+class GridVerticalAlignment(enum.Enum):
+    """
+    Vertical alignment for sticky grid tile groups.
+    """
+
+    TOP = "top"
+    CENTER = "center"
+    BOTTOM = "bottom"
+
+
+@dataclasses.dataclass(frozen=True)
+class GridAlignment:
+    """
+    Alignment for sticky grid tile groups inside the page content box.
+    """
+
+    horizontal: GridHorizontalAlignment = GridHorizontalAlignment.CENTER
+    vertical: GridVerticalAlignment = GridVerticalAlignment.CENTER
+
+
+@dataclasses.dataclass(frozen=True)
+class GridTileSize:
+    """
+    Physical size of one grid image tile.
+    """
+
+    width: Distance
+    height: Distance
+
+    def __post_init__(self) -> None:
+        if self.width.value <= 0 or self.height.value <= 0:
+            raise ValueError("Grid tile dimensions must be positive")
+
+
 @dataclasses.dataclass(frozen=True)
 class GridSectionLayout(SectionLayout):
     """
@@ -54,6 +107,9 @@ class GridSectionLayout(SectionLayout):
     rows: int
     image_scaling: ImageScaling = dataclasses.field(default_factory=ImageScaling)
     require_aspect_match: bool = False
+    fill_mode: GridFillMode = GridFillMode.STICKY
+    alignment: GridAlignment = dataclasses.field(default_factory=GridAlignment)
+    tile_size: GridTileSize | None = None
     column_gap: Distance | None = None
     row_gap: Distance | None = None
     tile_border: ImageBorderStyle | None = None

@@ -18,7 +18,7 @@ from bricklib.asset_library.rendering import (
     ScenePresetId,
 )
 from bricklib.formula.formula import Formula
-from bricklib.ids.project import DocumentId
+from bricklib.ids.project import DocumentId, PageFormatId
 from bricklib.project.manual_style import ManualCountLabelMode, ManualStyleId
 from bricklib.project.model.project import Project
 from bricklib.project.project_loader import ProjectLoader
@@ -79,6 +79,7 @@ class ProjectLoaderTest(unittest.TestCase):
             CameraPresetId("isometric"),
         )
         self.assertEqual(registry.documents[0].id, DocumentId("project-book"))
+        self.assertEqual(registry.page_formats[0].id, PageFormatId("booklet"))
         self.assertEqual(registry.sets[0].documents[0].id, DocumentId("set-book"))
 
     def _write_project_fixture(self, project_path: Path) -> None:
@@ -105,6 +106,7 @@ class ProjectLoaderTest(unittest.TestCase):
             (library_path / directory).mkdir(parents=True)
 
         (project_path / "manual-styles").mkdir()
+        (project_path / "page-formats").mkdir()
         (project_path / "documents").mkdir()
         (project_path / "sets" / "basic" / "documents").mkdir(parents=True)
 
@@ -249,6 +251,23 @@ class ProjectLoaderTest(unittest.TestCase):
                   anchor: bottom-right
                   offset_x_px: -14
                   offset_y_px: -10
+            """,
+        )
+        self._write(
+            project_path / "page-formats" / "booklet.yaml",
+            """
+            id: booklet
+            page_size:
+              width: {value: "210", unit: millimeters}
+              height: {value: "297", unit: millimeters}
+            resolution:
+              dpi: 300
+            margins:
+              default:
+                top: {value: "12", unit: millimeters}
+                right: {value: "12", unit: millimeters}
+                bottom: {value: "12", unit: millimeters}
+                left: {value: "12", unit: millimeters}
             """,
         )
         self._write(

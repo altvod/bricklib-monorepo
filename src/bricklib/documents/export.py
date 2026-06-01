@@ -1184,7 +1184,7 @@ def _docx_floating_image_run(
 
 def _docx_section_properties(document: PagedDocument) -> str:
     setup = document.page_setup
-    margins = setup.margins
+    margins = setup.margins_for_page(1)
     return (
         "<w:sectPr>"
         f'<w:pgSz w:w="{_distance_to_twips(setup.trim_size.width)}" '

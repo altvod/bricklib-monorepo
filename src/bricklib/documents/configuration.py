@@ -8,7 +8,12 @@ import yaml
 from marshmallow import Schema, ValidationError, fields, post_load, validate
 
 from bricklib.documents.layout import (
+    GridAlignment,
+    GridFillMode,
+    GridHorizontalAlignment,
     GridSectionLayout,
+    GridTileSize,
+    GridVerticalAlignment,
     ImageLayerSpec,
     ImageScaling,
     ImageScalingMode,
@@ -30,6 +35,8 @@ from bricklib.documents.model import (
     PageBackground,
     PageCountPolicy,
     PagedDocumentSpec,
+    PageFormat,
+    PageMarginPolicy,
     PageNumberContinuity,
     PageNumbering,
     PageNumberRange,
@@ -57,7 +64,7 @@ from bricklib.ids.project import DocumentId
 from bricklib.rendering.composition.model import DefaultFont
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
 from bricklib.serialization.schemas.composition import FontSelectorSchema
-from bricklib.serialization.schemas.ids import DocumentIdSchema
+from bricklib.serialization.schemas.ids import DocumentIdSchema, PageFormatIdSchema
 from bricklib.serialization.schemas.quantity import DistanceSchema
 from bricklib.serialization.schemas.rendering import (
     ColorSchema,
@@ -93,6 +100,22 @@ class DocumentConfigLoader:
         return DocumentConfigSchema().load(data)
 
 
+class PageFormatConfigLoader:
+    """
+    Loads reusable project page format YAML files.
+    """
+
+    def load(self, path: Path | str) -> PageFormat:
+        """
+        Load one reusable page format YAML file.
+        """
+        data = yaml.safe_load(Path(path).read_text())
+        if not isinstance(data, dict):
+            raise ValueError("Page format YAML must contain a mapping")
+
+        return PageFormatSchema().load(data)
+
+
 class PhysicalPaddingSchema(DataclassSchema):
     """
     Marshmallow schema for document physical padding.
@@ -104,6 +127,51 @@ class PhysicalPaddingSchema(DataclassSchema):
     right = fields.Nested(DistanceSchema, required=True)
     bottom = fields.Nested(DistanceSchema, required=True)
     left = fields.Nested(DistanceSchema, required=True)
+
+
+class PageMarginPolicySchema(DataclassSchema):
+    """
+    Marshmallow schema for page margin policies.
+    """
+
+    dataclass_type = PageMarginPolicy
+
+    default = fields.Nested(
+        PhysicalPaddingSchema,
+        required=False,
+        load_default=PhysicalPadding.zero,
+    )
+    odd = fields.Nested(
+        PhysicalPaddingSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    even = fields.Nested(
+        PhysicalPaddingSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+
+
+class PageMarginPolicyField(fields.Field):
+    """
+    Field accepting either old direct margins or a margin policy object.
+    """
+
+    def _deserialize(
+        self,
+        value: Any,
+        attr: str | None,
+        data: Any,
+        **kwargs: Any,
+    ) -> PageMarginPolicy:
+        if not isinstance(value, dict):
+            raise ValidationError("Expected page margins object")
+        if {"top", "right", "bottom", "left"}.issubset(value.keys()):
+            return PageMarginPolicy(default=PhysicalPaddingSchema().load(value))
+        return PageMarginPolicySchema().load(value)
 
 
 class PhysicalBoxSchema(DataclassSchema):
@@ -217,10 +285,9 @@ class PageSetupSchema(DataclassSchema):
 
     trim_size = fields.Nested(PhysicalSizeSchema, required=True)
     resolution = fields.Nested(OutputResolutionSchema, required=True)
-    margins = fields.Nested(
-        PhysicalPaddingSchema,
+    margins = PageMarginPolicyField(
         required=False,
-        load_default=PhysicalPadding.zero,
+        load_default=PageMarginPolicy,
     )
     bleed = fields.Nested(
         PhysicalPaddingSchema,
@@ -232,6 +299,46 @@ class PageSetupSchema(DataclassSchema):
         required=False,
         load_default=PhysicalPadding.zero,
     )
+
+
+class PageFormatSchema(Schema):
+    """
+    Marshmallow schema for reusable project page formats.
+    """
+
+    id = PageFormatIdSchema(required=True)
+    description = fields.String(required=False, allow_none=True, load_default=None)
+    page_size = fields.Nested(PhysicalSizeSchema, required=True)
+    resolution = fields.Nested(OutputResolutionSchema, required=True)
+    margins = PageMarginPolicyField(
+        required=False,
+        load_default=PageMarginPolicy,
+    )
+    bleed = fields.Nested(
+        PhysicalPaddingSchema,
+        required=False,
+        load_default=PhysicalPadding.zero,
+    )
+    safe_area = fields.Nested(
+        PhysicalPaddingSchema,
+        required=False,
+        load_default=PhysicalPadding.zero,
+    )
+
+    @post_load
+    def make_page_format(self, data: dict[str, Any], **_: Any) -> PageFormat:
+        """
+        Create a reusable page format.
+        """
+        return PageFormat(
+            id=data["id"],
+            description=data["description"],
+            page_size=data["page_size"],
+            resolution=data["resolution"],
+            margins=data["margins"],
+            bleed=data["bleed"],
+            safe_area=data["safe_area"],
+        )
 
 
 class RasterImagePolicySchema(DataclassSchema):
@@ -474,6 +581,38 @@ class ImageScalingSchema(DataclassSchema):
     )
 
 
+class GridAlignmentSchema(DataclassSchema):
+    """
+    Marshmallow schema for sticky grid alignment.
+    """
+
+    dataclass_type = GridAlignment
+
+    horizontal = fields.Enum(
+        GridHorizontalAlignment,
+        by_value=True,
+        required=False,
+        load_default=GridHorizontalAlignment.CENTER,
+    )
+    vertical = fields.Enum(
+        GridVerticalAlignment,
+        by_value=True,
+        required=False,
+        load_default=GridVerticalAlignment.CENTER,
+    )
+
+
+class GridTileSizeSchema(DataclassSchema):
+    """
+    Marshmallow schema for explicit physical grid tile sizes.
+    """
+
+    dataclass_type = GridTileSize
+
+    width = fields.Nested(DistanceSchema, required=True)
+    height = fields.Nested(DistanceSchema, required=True)
+
+
 class GridSectionLayoutSchema(TaggedDataclassSchema):
     """
     Marshmallow schema for fixed grid document section layouts.
@@ -490,6 +629,23 @@ class GridSectionLayoutSchema(TaggedDataclassSchema):
         load_default=ImageScaling,
     )
     require_aspect_match = fields.Boolean(required=False, load_default=False)
+    fill_mode = fields.Enum(
+        GridFillMode,
+        by_value=True,
+        required=False,
+        load_default=GridFillMode.STICKY,
+    )
+    alignment = fields.Nested(
+        GridAlignmentSchema,
+        required=False,
+        load_default=GridAlignment,
+    )
+    tile_size = fields.Nested(
+        GridTileSizeSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
     column_gap = fields.Nested(
         DistanceSchema,
         required=False,
@@ -749,14 +905,23 @@ class DocumentSectionSchema(DataclassSchema):
     )
 
 
-class PagedDocumentSpecSchema(DataclassSchema):
+class PagedDocumentSpecSchema(Schema):
     """
     Marshmallow schema for paged document specifications.
     """
 
-    dataclass_type = PagedDocumentSpec
-
-    page_setup = fields.Nested(PageSetupSchema, required=True)
+    page_setup = fields.Nested(
+        PageSetupSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    page_format_id = PageFormatIdSchema(
+        data_key="page_format",
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
     sections = fields.List(fields.Nested(DocumentSectionSchema), required=True)
     page_count_policy = fields.Nested(
         PageCountPolicySchema,
@@ -773,6 +938,20 @@ class PagedDocumentSpecSchema(DataclassSchema):
         allow_none=True,
         load_default=None,
     )
+
+    @post_load
+    def make_spec(self, data: dict[str, Any], **_: Any) -> PagedDocumentSpec:
+        """
+        Create a paged document specification.
+        """
+        return PagedDocumentSpec(
+            page_setup=data["page_setup"],
+            page_format_id=data["page_format_id"],
+            sections=tuple(data["sections"]),
+            page_count_policy=data["page_count_policy"],
+            raster_image_policy=data["raster_image_policy"],
+            background=data["background"],
+        )
 
 
 class DocumentConfigSchema(Schema):

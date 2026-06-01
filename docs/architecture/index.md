@@ -256,10 +256,12 @@ derived from its project-relative path without the `.bams` suffix, such as
 compiled manifest's source hash, flat dependency hash list, and compiler/config
 metadata.
 
-Paged documents have one document-wide page setup: trim size, margins, bleed,
-safe area, and output resolution. Sections control content, layout, background,
-page numbering, and pagination/stretching behavior, but they do not change the
-physical page format. This keeps print-oriented exports predictable.
+Paged documents have one resolved document-wide page setup: page size, margins,
+bleed, safe area, and output resolution. Project-level `page-formats/` provide
+reusable physical page definitions, and document configs can reference them by
+ID. Sections control content, layout, background, page numbering, and
+pagination/stretching behavior, but they do not change the physical page
+format. This keeps print-oriented exports predictable.
 
 ### Compiling From CLI
 

@@ -1,27 +1,7 @@
 id: instruction-book
 description: Instruction book for the basic example brick set.
 spec:
-  page_setup:
-    trim_size:
-      width: {value: "210", unit: millimeters}
-      height: {value: "148", unit: millimeters}
-    resolution:
-      dpi: 300
-    margins:
-      top: {value: "12", unit: millimeters}
-      right: {value: "12", unit: millimeters}
-      bottom: {value: "14", unit: millimeters}
-      left: {value: "12", unit: millimeters}
-    bleed:
-      top: {value: "3", unit: millimeters}
-      right: {value: "3", unit: millimeters}
-      bottom: {value: "3", unit: millimeters}
-      left: {value: "3", unit: millimeters}
-    safe_area:
-      top: {value: "6", unit: millimeters}
-      right: {value: "6", unit: millimeters}
-      bottom: {value: "6", unit: millimeters}
-      left: {value: "6", unit: millimeters}
+  page_format: a5-landscape-booklet
   page_count_policy:
     multiple_of: 4
   raster_image_policy:
@@ -80,6 +60,10 @@ spec:
         rows: 2
         column_gap: { value: "8", unit: millimeters }
         row_gap: { value: "8", unit: millimeters }
+        fill_mode: sticky
+        alignment:
+          horizontal: center
+          vertical: center
         image_scaling:
           mode: fit
         require_aspect_match: false

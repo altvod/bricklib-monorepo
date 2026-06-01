@@ -40,7 +40,7 @@ brickcli --project-dir example/project validate
 Successful output looks like:
 
 ```text
-Project is valid: 3 materialized bricks, 3 brick geometries, 2 connection ports, 1 scene presets, 1 manual styles.
+Project is valid: 3 materialized bricks, 3 brick geometries, 2 connection ports, 1 scene presets, 1 manual styles, 1 page formats, 0 documents.
 ```
 
 ## Set Commands

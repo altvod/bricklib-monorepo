@@ -182,6 +182,7 @@ class BricklibCli:
             f"{result.connection_ports} connection ports, "
             f"{result.scene_presets} scene presets, "
             f"{result.manual_styles} manual styles, "
+            f"{result.page_formats} page formats, "
             f"{result.documents} documents.\n"
         )
         return 0

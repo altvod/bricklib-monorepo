@@ -5,6 +5,7 @@ import decimal
 import enum
 
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
+from bricklib.ids.project import PageFormatId
 from bricklib.rendering.composition.model import (
     DefaultFont,
     FontSelector,
@@ -59,16 +60,82 @@ class PhysicalBox:
 
 
 @dataclasses.dataclass(frozen=True)
+class PageMarginPolicy:
+    """
+    Page margin settings that may vary between odd and even pages.
+    """
+
+    default: PhysicalPadding = dataclasses.field(default_factory=PhysicalPadding.zero)
+    odd: PhysicalPadding | None = None
+    even: PhysicalPadding | None = None
+
+    def for_page(self, page_index: int) -> PhysicalPadding:
+        """
+        Return the effective margins for a one-based page index.
+        """
+        if page_index <= 0:
+            raise ValueError("Page index must be positive")
+        if page_index % 2 == 1 and self.odd is not None:
+            return self.odd
+        if page_index % 2 == 0 and self.even is not None:
+            return self.even
+        return self.default
+
+
+@dataclasses.dataclass(frozen=True)
 class PageSetup:
     """
-    Document-wide physical page setup.
+    Resolved document-wide physical page setup.
     """
 
     trim_size: PhysicalSize
     resolution: OutputResolution
-    margins: PhysicalPadding = dataclasses.field(default_factory=PhysicalPadding.zero)
+    margins: PageMarginPolicy | PhysicalPadding = dataclasses.field(
+        default_factory=PageMarginPolicy
+    )
     bleed: PhysicalPadding = dataclasses.field(default_factory=PhysicalPadding.zero)
     safe_area: PhysicalPadding = dataclasses.field(default_factory=PhysicalPadding.zero)
+
+    def __post_init__(self) -> None:
+        if isinstance(self.margins, PhysicalPadding):
+            object.__setattr__(
+                self,
+                "margins",
+                PageMarginPolicy(default=self.margins),
+            )
+
+    def margins_for_page(self, page_index: int) -> PhysicalPadding:
+        """
+        Return the effective margins for a one-based page index.
+        """
+        return self.margins.for_page(page_index)
+
+
+@dataclasses.dataclass(frozen=True)
+class PageFormat:
+    """
+    Reusable project page format that resolves to a document page setup.
+    """
+
+    id: PageFormatId
+    page_size: PhysicalSize
+    resolution: OutputResolution
+    margins: PageMarginPolicy = dataclasses.field(default_factory=PageMarginPolicy)
+    bleed: PhysicalPadding = dataclasses.field(default_factory=PhysicalPadding.zero)
+    safe_area: PhysicalPadding = dataclasses.field(default_factory=PhysicalPadding.zero)
+    description: str | None = None
+
+    def to_page_setup(self) -> PageSetup:
+        """
+        Convert the reusable format into a resolved document page setup.
+        """
+        return PageSetup(
+            trim_size=self.page_size,
+            resolution=self.resolution,
+            margins=self.margins,
+            bleed=self.bleed,
+            safe_area=self.safe_area,
+        )
 
 
 class MissingPhysicalSizeMode(enum.Enum):
@@ -389,8 +456,9 @@ class PagedDocumentSpec:
     Configured paged document before source resolution and pagination.
     """
 
-    page_setup: PageSetup
-    sections: tuple[DocumentSection, ...]
+    page_setup: PageSetup | None = None
+    sections: tuple[DocumentSection, ...] = dataclasses.field(default_factory=tuple)
+    page_format_id: PageFormatId | None = None
     page_count_policy: PageCountPolicy = dataclasses.field(
         default_factory=PageCountPolicy
     )
@@ -403,6 +471,14 @@ class PagedDocumentSpec:
         object.__setattr__(self, "sections", tuple(self.sections))
         if not self.sections:
             raise ValueError("Paged document spec must contain at least one section")
+        if self.page_setup is None and self.page_format_id is None:
+            raise ValueError(
+                "Paged document spec must define page_setup or page_format"
+            )
+        if self.page_setup is not None and self.page_format_id is not None:
+            raise ValueError(
+                "Paged document spec cannot define both page_setup and page_format"
+            )
 
 
 @dataclasses.dataclass(frozen=True)

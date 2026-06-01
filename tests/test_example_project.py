@@ -209,6 +209,10 @@ class ExampleProjectTest(unittest.TestCase):
             ["default-manual"],
         )
         self.assertEqual(
+            [page_format.id.value for page_format in registry.page_formats],
+            ["a5-landscape-booklet"],
+        )
+        self.assertEqual(
             registry.manual_styles[0].buffer.count_label.mode,
             ManualCountLabelMode.ONLY_MULTIPLE,
         )

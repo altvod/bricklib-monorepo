@@ -4,7 +4,7 @@ Document YAML files describe paged outputs such as assembly instruction books.
 They can live at project level in `documents/` or inside a set directory in
 `sets/<set-folder>/documents/`.
 
-Document configuration is portable project data. It describes page setup,
+Document configuration is portable project data. It describes page format,
 sections, sources, and layout. Runtime choices such as compiled-manual cache
 directories, output files, and manual compilation mode are CLI inputs or
 `cli.yaml` defaults.
@@ -13,6 +13,8 @@ directories, output files, and manual compilation mode are CLI inputs or
 
 ```text
 project/
+  page-formats/
+    a5-landscape-booklet.yaml
   documents/
     instruction-book.yaml
   sets/
@@ -31,9 +33,62 @@ description: Instruction book for the basic example brick set.
 All paths inside document YAML are relative to the project root. This includes
 manual script paths, image directories, fixed images, and explicit image lists.
 
-## Page Setup
+## Page Format
 
-All pages in one document use the same page setup.
+All pages in one document use the same physical page format. Prefer defining
+reusable page formats in project-level `page-formats/` files and referencing
+them from documents:
+
+```yaml
+id: a5-landscape-booklet
+page_size:
+  width: {value: "210", unit: millimeters}
+  height: {value: "148", unit: millimeters}
+resolution:
+  dpi: 300
+margins:
+  default:
+    top: {value: "12", unit: millimeters}
+    right: {value: "12", unit: millimeters}
+    bottom: {value: "14", unit: millimeters}
+    left: {value: "12", unit: millimeters}
+bleed:
+  top: {value: "3", unit: millimeters}
+  right: {value: "3", unit: millimeters}
+  bottom: {value: "3", unit: millimeters}
+  left: {value: "3", unit: millimeters}
+safe_area:
+  top: {value: "6", unit: millimeters}
+  right: {value: "6", unit: millimeters}
+  bottom: {value: "6", unit: millimeters}
+  left: {value: "6", unit: millimeters}
+```
+
+Then reference it in the document spec:
+
+```yaml
+spec:
+  page_format: a5-landscape-booklet
+```
+
+Margins may use one `default` padding for all pages, or separate `odd` and
+`even` paddings:
+
+```yaml
+margins:
+  odd:
+    top: {value: "12", unit: millimeters}
+    right: {value: "10", unit: millimeters}
+    bottom: {value: "14", unit: millimeters}
+    left: {value: "16", unit: millimeters}
+  even:
+    top: {value: "12", unit: millimeters}
+    right: {value: "16", unit: millimeters}
+    bottom: {value: "14", unit: millimeters}
+    left: {value: "10", unit: millimeters}
+```
+
+Inline `page_setup` is still supported for simple or legacy documents:
 
 ```yaml
 spec:
@@ -62,7 +117,8 @@ spec:
 
 `trim_size`, `margins`, `bleed`, and `safe_area` use physical distances.
 Raster image exports use `resolution.dpi` to convert physical pages into pixel
-images.
+images. Inline `page_setup.margins` accepts either the old direct padding shape
+or the new `default`/`odd`/`even` policy shape.
 
 ## Sources
 
@@ -97,6 +153,10 @@ sections:
       rows: 2
       column_gap: {value: "4", unit: millimeters}
       row_gap: {value: "4", unit: millimeters}
+      fill_mode: sticky
+      alignment:
+        horizontal: center
+        vertical: center
       image_scaling:
         mode: fit
       require_aspect_match: false
@@ -118,7 +178,18 @@ whether to infer physical size from the document DPI or fail.
 `require_aspect_match` validates that source images match the target box aspect
 ratio. It does not change the scaling mode.
 
-`column_gap` and `row_gap` control the physical space between image tiles.
+`fill_mode` is `sticky` by default. Sticky grids keep tiles grouped together:
+`column_gap` and `row_gap` are the literal physical spaces between neighboring
+tiles, and extra page space is placed around the whole grid according to
+`alignment.horizontal` (`left`, `center`, `right`) and `alignment.vertical`
+(`top`, `center`, `bottom`). The default alignment is center/center.
+
+`tile_size` may be supplied as physical `width` and `height`. When it is
+omitted in sticky mode, the paginator derives the largest tile size that fits
+inside the page content box after margins and gaps, using the first source
+image's aspect ratio when source images are available. `spaced` fill mode keeps
+the older behavior where grid cells are expanded to fill the whole content box.
+
 `tile_border` draws around the displayed image itself, so when `fit` leaves
 empty space inside the grid slot, the border follows the fitted image rather
 than the full slot. Supported border styles are `solid`, `dotted`, `dashed`,

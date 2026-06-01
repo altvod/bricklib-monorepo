@@ -12,7 +12,12 @@ from bricklib.documents.export import (
     PdfExportRequest,
 )
 from bricklib.documents.layout import (
+    GridAlignment,
+    GridFillMode,
+    GridHorizontalAlignment,
     GridSectionLayout,
+    GridTileSize,
+    GridVerticalAlignment,
     ImageScaling,
     ImageScalingMode,
     LayeredPageLayout,
@@ -30,6 +35,7 @@ from bricklib.documents.model import (
     MissingPhysicalSizeMode,
     PageCountPolicy,
     PagedDocumentSpec,
+    PageMarginPolicy,
     PageNumbering,
     PageNumberVisibility,
     PageNumberVisibilityMode,
@@ -145,6 +151,7 @@ class DocumentPaginationTest(unittest.TestCase):
                     layout=GridSectionLayout(
                         columns=1,
                         rows=1,
+                        fill_mode=GridFillMode.SPACED,
                         require_aspect_match=True,
                     ),
                 ),
@@ -186,6 +193,95 @@ class DocumentPaginationTest(unittest.TestCase):
         document = _paginate(spec, [ResolvedSectionContent()])
 
         self.assertEqual(document.pages[0].texts[0].text, "Cover")
+
+    def test_sticky_grid_uses_configured_gap_without_spacing_to_page_edges(
+        self,
+    ) -> None:
+        spec = _document_spec(
+            sections=(
+                DocumentSection(
+                    source=EmptySource(),
+                    layout=GridSectionLayout(
+                        columns=2,
+                        rows=1,
+                        column_gap=millimeters("5"),
+                    ),
+                ),
+            )
+        )
+
+        document = _paginate(spec, [_content(2)])
+
+        first, second = document.pages[0].images
+        self.assertEqual(str(first.box.width.value), "10.2")
+        self.assertEqual(str(first.box.height.value), "10.2")
+        self.assertEqual(
+            str(second.box.x.value - first.box.x.value - first.box.width.value),
+            "5.0",
+        )
+        self.assertEqual(str(first.box.y.value), "7.6")
+
+    def test_sticky_grid_alignment_controls_extra_space(self) -> None:
+        spec = _document_spec(
+            sections=(
+                DocumentSection(
+                    source=EmptySource(),
+                    layout=GridSectionLayout(
+                        columns=2,
+                        rows=1,
+                        column_gap=millimeters("2"),
+                        alignment=GridAlignment(
+                            horizontal=GridHorizontalAlignment.RIGHT,
+                            vertical=GridVerticalAlignment.BOTTOM,
+                        ),
+                        tile_size=GridTileSize(
+                            width=millimeters("5"),
+                            height=millimeters("5"),
+                        ),
+                    ),
+                ),
+            )
+        )
+
+        document = _paginate(spec, [_content(2)])
+
+        first, _ = document.pages[0].images
+        self.assertEqual(str(first.box.x.value), "13.4")
+        self.assertEqual(str(first.box.y.value), "20.4")
+
+    def test_page_margin_policy_applies_odd_and_even_content_boxes(self) -> None:
+        spec = _document_spec(
+            page_setup=PageSetup(
+                trim_size=PhysicalSize(millimeters("30"), millimeters("30")),
+                resolution=OutputResolution(100),
+                margins=PageMarginPolicy(
+                    default=PhysicalPadding.zero(),
+                    odd=PhysicalPadding(
+                        top=millimeters("1"),
+                        right=millimeters("1"),
+                        bottom=millimeters("1"),
+                        left=millimeters("1"),
+                    ),
+                    even=PhysicalPadding(
+                        top=millimeters("2"),
+                        right=millimeters("2"),
+                        bottom=millimeters("2"),
+                        left=millimeters("2"),
+                    ),
+                ),
+            ),
+            sections=(
+                DocumentSection(
+                    source=EmptySource(),
+                    layout=GridSectionLayout(columns=1, rows=1),
+                ),
+            ),
+        )
+
+        document = _paginate(spec, [_content(2)])
+
+        self.assertEqual(str(document.pages[0].images[0].box.x.value), "1")
+        self.assertEqual(str(document.pages[1].images[0].box.x.value), "2")
 
 
 class DocumentExportTest(unittest.TestCase):
@@ -338,11 +434,13 @@ class DocumentExportTest(unittest.TestCase):
 
 def _document_spec(
     *,
+    page_setup: PageSetup | None = None,
     sections=None,
     page_count_policy: PageCountPolicy | None = None,
 ) -> PagedDocumentSpec:
     return PagedDocumentSpec(
-        page_setup=PageSetup(
+        page_setup=page_setup
+        or PageSetup(
             trim_size=PhysicalSize(millimeters("25.4"), millimeters("25.4")),
             resolution=OutputResolution(100),
             margins=PhysicalPadding.zero(),

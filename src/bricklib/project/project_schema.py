@@ -21,6 +21,7 @@ from bricklib.project.model.project import (
     BrickSet,
     DocumentDefinition,
     ManualDefinition,
+    PageFormatDefinition,
     Project,
     ProjectAssetLibrary,
 )
@@ -30,6 +31,7 @@ from bricklib.serialization.schemas.ids import (
     BrickAliasSchema,
     BrickSetIdSchema,
     DocumentIdSchema,
+    PageFormatIdSchema,
 )
 
 
@@ -199,6 +201,46 @@ class DocumentDefinitionFileSchema(MarshmallowSchema):
     description = fields.String(required=False, allow_none=True, load_default=None)
 
 
+class PageFormatDefinitionFile(NodeField):
+    """
+    fschema field loading one page format YAML file as a catalog definition.
+    """
+
+    def load(self, context: LoadContext) -> PageFormatDefinition:
+        """
+        Return the page format definition represented by the current YAML file.
+        """
+        path = self._resolve_path(context)
+        context.fs.require_file(path)
+        if path.suffix not in (".yaml", ".yml"):
+            raise ValueError(f"Page format files must use YAML extensions: {path}")
+
+        data = PageFormatDefinitionFileSchema().load(
+            YamlReader().read(context.fs.read_file(path))
+        )
+        return PageFormatDefinition(
+            id=data["id"],
+            path=path,
+            description=data["description"],
+        )
+
+
+class PageFormatDefinitionFileSchema(MarshmallowSchema):
+    """
+    Lightweight schema for page format definition metadata.
+    """
+
+    class Meta:
+        """
+        Ignore full page format settings while loading catalog metadata.
+        """
+
+        unknown = EXCLUDE
+
+    id = PageFormatIdSchema(required=True)
+    description = fields.String(required=False, allow_none=True, load_default=None)
+
+
 class OptionalListDirectory(ListDirectory):
     """
     fschema ListDirectory variant that treats a missing directory as empty.
@@ -253,6 +295,10 @@ class ProjectFSchema(Schema):
         ),
         fs_name="manual-styles",
     )
+    page_formats = OptionalListDirectory(
+        PageFormatDefinitionFile(),
+        fs_name="page-formats",
+    )
     manuals = OptionalListDirectory(ManualDefinitionFile(), fs_name="manuals")
     documents = OptionalListDirectory(DocumentDefinitionFile(), fs_name="documents")
     sets = OptionalListDirectory(
@@ -269,6 +315,7 @@ class ProjectFSchema(Schema):
             library_references=config.library_references,
             asset_libraries=config.asset_libraries,
             manual_styles=tuple(data["manual_styles"]),
+            page_formats=tuple(data["page_formats"]),
             manuals=tuple(data["manuals"]),
             documents=tuple(data["documents"]),
             sets=tuple(data["sets"]),

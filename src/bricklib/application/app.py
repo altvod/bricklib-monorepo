@@ -37,7 +37,10 @@ from bricklib.converters.asset_library_to_assembly import ProjectBrickInstantiat
 from bricklib.converters.asset_library_to_manual_rendering import (
     ProjectManualStyleResolver,
 )
-from bricklib.documents.configuration import DocumentConfigLoader
+from bricklib.documents.configuration import (
+    DocumentConfigLoader,
+    PageFormatConfigLoader,
+)
 from bricklib.documents.export import (
     DocxDocumentExporter,
     DocxExportRequest,
@@ -141,6 +144,7 @@ class ProjectValidationResult:
     lighting_presets: int
     scene_presets: int
     manual_styles: int
+    page_formats: int
     manuals: int
     documents: int
     sets: int
@@ -351,6 +355,8 @@ class BricklibApplication:
         )
         for manual_style in self.registry.manual_styles:
             manual_style_resolver.resolve(manual_style.id)
+        for page_format in self.registry.page_formats:
+            self._load_page_format(page_format.id)
 
         instantiator = ProjectBrickInstantiator(self.registry)
         validation_index = 0
@@ -383,6 +389,7 @@ class BricklibApplication:
             lighting_presets=len(asset_library.lighting_presets),
             scene_presets=len(asset_library.scene_presets),
             manual_styles=len(self.registry.manual_styles),
+            page_formats=len(self.registry.page_formats),
             manuals=len(self.registry.manuals),
             documents=len(self.registry.documents),
             sets=len(self.registry.sets),
@@ -502,12 +509,8 @@ class BricklibApplication:
             spec.document_id,
             spec.brick_set_id,
         )
-        document_config = DocumentConfigLoader().load(definition.path)
-        if document_config.id != definition.id:
-            raise BricklibApplicationError(
-                f"Document file {definition.path} declares ID "
-                f"{document_config.id.value!r}, expected {definition.id.value!r}"
-            )
+        document_config = self._load_document_config(definition)
+        self._validate_document_page_format(document_config.spec)
         self._validate_document_config_paths(document_config.spec)
         return DocumentValidationResult(
             document_id=document_config.id,
@@ -526,7 +529,7 @@ class BricklibApplication:
             spec.document_id,
             spec.brick_set_id,
         )
-        document_config = DocumentConfigLoader().load(definition.path)
+        document_config = self._load_document_config(definition)
         compiler = _ApplicationManualCompilerService(self, spec.brick_set_id)
         for section in document_config.spec.sections:
             source = section.source
@@ -555,7 +558,7 @@ class BricklibApplication:
             spec.document_id,
             spec.brick_set_id,
         )
-        document_config = DocumentConfigLoader().load(definition.path)
+        document_config = self._load_resolved_document_config(definition)
         document = self._make_paged_document_builder(
             spec.brick_set_id,
             build_options=DocumentBuildOptions(
@@ -589,7 +592,7 @@ class BricklibApplication:
             spec.document_id,
             spec.brick_set_id,
         )
-        document_config = DocumentConfigLoader().load(definition.path)
+        document_config = self._load_resolved_document_config(definition)
         document = self._make_paged_document_builder(
             spec.brick_set_id,
             build_options=DocumentBuildOptions(
@@ -650,7 +653,7 @@ class BricklibApplication:
             spec.document_id,
             spec.brick_set_id,
         )
-        document_config = DocumentConfigLoader().load(definition.path)
+        document_config = self._load_resolved_document_config(definition)
         document = self._make_paged_document_builder(
             spec.brick_set_id,
             build_options=DocumentBuildOptions(
@@ -684,7 +687,7 @@ class BricklibApplication:
             spec.document_id,
             spec.brick_set_id,
         )
-        document_config = DocumentConfigLoader().load(definition.path)
+        document_config = self._load_resolved_document_config(definition)
         document = self._make_paged_document_builder(
             spec.brick_set_id,
             build_options=DocumentBuildOptions(
@@ -992,6 +995,54 @@ class BricklibApplication:
                 return document
 
         raise BricklibApplicationError(f"Unknown document {document_id.value!r}")
+
+    def _load_document_config(self, definition):
+        document_config = DocumentConfigLoader().load(definition.path)
+        if document_config.id != definition.id:
+            raise BricklibApplicationError(
+                f"Document file {definition.path} declares ID "
+                f"{document_config.id.value!r}, expected {definition.id.value!r}"
+            )
+        return document_config
+
+    def _load_resolved_document_config(self, definition):
+        document_config = self._load_document_config(definition)
+        return dataclasses.replace(
+            document_config,
+            spec=self._resolve_document_page_setup(document_config.spec),
+        )
+
+    def _resolve_document_page_setup(self, spec):
+        if spec.page_setup is not None:
+            return spec
+        page_format = self._load_page_format(spec.page_format_id)
+        return dataclasses.replace(
+            spec,
+            page_setup=page_format.to_page_setup(),
+            page_format_id=None,
+        )
+
+    def _validate_document_page_format(self, spec) -> None:
+        if spec.page_setup is not None:
+            return
+        self._load_page_format(spec.page_format_id)
+
+    def _load_page_format(self, page_format_id):
+        definition = self._get_page_format_definition(page_format_id)
+        page_format = PageFormatConfigLoader().load(definition.path)
+        if page_format.id != definition.id:
+            raise BricklibApplicationError(
+                f"Page format file {definition.path} declares ID "
+                f"{page_format.id.value!r}, expected {definition.id.value!r}"
+            )
+        return page_format
+
+    def _get_page_format_definition(self, page_format_id):
+        for page_format in self.registry.page_formats:
+            if page_format.id == page_format_id:
+                return page_format
+
+        raise BricklibApplicationError(f"Unknown page format {page_format_id.value!r}")
 
     def _make_paged_document_builder(
         self,

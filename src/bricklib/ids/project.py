@@ -34,6 +34,13 @@ class DocumentId(ItemId):
 
 
 @dataclasses.dataclass(frozen=True)
+class PageFormatId(ItemId):
+    """
+    Identifies a reusable project page format.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
 class BrickSetId(ItemId):
     """
     Identifies a brick set inside a project.

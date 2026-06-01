@@ -41,6 +41,8 @@ example/
     cli.yaml
     manual-styles/
       default-manual.yaml
+    page-formats/
+      a5-landscape-booklet.yaml
     manuals/
       three-block-line.bams
     documents/
@@ -72,10 +74,11 @@ one project. `libraries[*].path` is relative to the project root unless
 absolute.
 
 Project-level manuals live in `manuals/`. Project-level document configurations
-live in `documents/`. Project-level manual styles live in `manual-styles/`. Sets
-live in `sets/`, with one folder per set. A set folder's name is only a storage
-path; the set ID comes from `set.yaml`, so folders may use human-friendly names
-such as `set-001-skyscraper`.
+live in `documents/`. Project-level manual styles live in `manual-styles/`.
+Reusable page formats live in `page-formats/`. Sets live in `sets/`, with one
+folder per set. A set folder's name is only a storage path; the set ID comes
+from `set.yaml`, so folders may use human-friendly names such as
+`set-001-skyscraper`.
 
 ## Asset Library
 
@@ -103,6 +106,7 @@ Optional project-level configuration:
 | --- | --- |
 | `cli.yaml` | CLI defaults and named CLI render presets. |
 | `manual-styles/` | Reusable visual styles for compiled manual images. |
+| `page-formats/` | Reusable physical page sizes, margins, bleed, safe area, and document DPI. |
 
 Optional manual source files:
 
@@ -161,23 +165,31 @@ not as nested objects.
 
 Document YAML files describe paged output such as instruction books. They can
 live at project level or inside a brick set. The ID is read from the YAML file,
-not from the filename.
+not from the filename. Physical page details should usually live in reusable
+project-level `page-formats/` files:
+
+```yaml
+id: booklet
+page_size:
+  width: {value: "210", unit: millimeters}
+  height: {value: "297", unit: millimeters}
+resolution:
+  dpi: 300
+margins:
+  default:
+    top: {value: "12", unit: millimeters}
+    right: {value: "12", unit: millimeters}
+    bottom: {value: "12", unit: millimeters}
+    left: {value: "12", unit: millimeters}
+```
+
+Documents reference page formats by ID:
 
 ```yaml
 id: instruction-book
 description: Example instruction book.
 spec:
-  page_setup:
-    trim_size:
-      width: {value: "210", unit: millimeters}
-      height: {value: "297", unit: millimeters}
-    resolution:
-      dpi: 300
-    margins:
-      top: {value: "12", unit: millimeters}
-      right: {value: "12", unit: millimeters}
-      bottom: {value: "12", unit: millimeters}
-      left: {value: "12", unit: millimeters}
+  page_format: booklet
   page_count_policy:
     multiple_of: 4
   sections:

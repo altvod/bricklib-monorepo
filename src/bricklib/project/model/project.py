@@ -9,6 +9,7 @@ from bricklib.ids.project import (
     BrickAlias,
     BrickSetId,
     DocumentId,
+    PageFormatId,
     ProjectId,
 )
 from bricklib.project.manual_style import ManualStyle
@@ -52,6 +53,17 @@ class DocumentDefinition:
     """
 
     id: DocumentId
+    path: Path
+    description: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class PageFormatDefinition:
+    """
+    Reusable page format discovered in a project.
+    """
+
+    id: PageFormatId
     path: Path
     description: str | None = None
 
@@ -107,6 +119,9 @@ class Project:
     library_references: tuple[AssetLibraryReference, ...]
     asset_libraries: tuple[ProjectAssetLibrary, ...]
     manual_styles: tuple[ManualStyle, ...] = dataclasses.field(default_factory=tuple)
+    page_formats: tuple[PageFormatDefinition, ...] = dataclasses.field(
+        default_factory=tuple
+    )
     manuals: tuple[ManualDefinition, ...] = dataclasses.field(default_factory=tuple)
     documents: tuple[DocumentDefinition, ...] = dataclasses.field(default_factory=tuple)
     sets: tuple[BrickSet, ...] = dataclasses.field(default_factory=tuple)
@@ -120,6 +135,7 @@ class Project:
         )
         object.__setattr__(self, "asset_libraries", tuple(self.asset_libraries))
         object.__setattr__(self, "manual_styles", tuple(self.manual_styles))
+        object.__setattr__(self, "page_formats", tuple(self.page_formats))
         object.__setattr__(self, "manuals", tuple(self.manuals))
         object.__setattr__(self, "documents", tuple(self.documents))
         object.__setattr__(self, "sets", tuple(self.sets))
@@ -135,6 +151,10 @@ class Project:
             "loaded asset library reference ID",
         )
         _ensure_unique_values([set_.id.value for set_ in self.sets], "brick set ID")
+        _ensure_unique_values(
+            [page_format.id.value for page_format in self.page_formats],
+            "page format ID",
+        )
         _ensure_unique_values(
             [document.id.value for document in self.documents],
             "project document ID",
