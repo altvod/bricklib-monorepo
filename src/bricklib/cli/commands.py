@@ -5,6 +5,7 @@ import dataclasses
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from bricklib.application.app import DocumentOutputFormat
 from bricklib.application.manuals import CompileManualSpec, ValidateManualSpec
 from bricklib.application.rendering import MaterializedBrickConnectionReference
 from bricklib.assembly.connection_rotation import ConnectionRotation
@@ -274,12 +275,13 @@ class DocumentCompileManualsCommand(CliCommand):
 
 
 @dataclasses.dataclass(frozen=True)
-class DocumentRenderImagesCommand(CliCommand):
+class DocumentRenderCommand(CliCommand):
     """
-    Parsed CLI command for rendering one configured document as page images.
+    Parsed CLI command for rendering one configured document.
     """
 
     document_id: DocumentId
+    document_format: DocumentOutputFormat
     output_dir: Path | None = None
     brick_set_id: BrickSetId | None = None
     compiled_manuals_base_dir: Path | None = None
@@ -289,65 +291,12 @@ class DocumentRenderImagesCommand(CliCommand):
 
     def invoke(self, tool: BricklibCli) -> int:
         """
-        Render one configured document as page images.
+        Render one configured document.
         """
-        return tool.render_document_images(
+        return tool.render_document(
             self.document_id,
+            self.document_format,
             self.output_dir,
-            self.brick_set_id,
-            self.compiled_manuals_base_dir,
-            self.manual_compilation_mode,
-        )
-
-
-@dataclasses.dataclass(frozen=True)
-class DocumentExportDocxCommand(CliCommand):
-    """
-    Parsed CLI command for exporting one configured document as DOCX.
-    """
-
-    document_id: DocumentId
-    output_file: Path | None = None
-    brick_set_id: BrickSetId | None = None
-    compiled_manuals_base_dir: Path | None = None
-    manual_compilation_mode: ManualCompilationMode = (
-        ManualCompilationMode.COMPILE_IF_STALE
-    )
-
-    def invoke(self, tool: BricklibCli) -> int:
-        """
-        Export one configured document as DOCX.
-        """
-        return tool.export_document_docx(
-            self.document_id,
-            self.output_file,
-            self.brick_set_id,
-            self.compiled_manuals_base_dir,
-            self.manual_compilation_mode,
-        )
-
-
-@dataclasses.dataclass(frozen=True)
-class DocumentExportPdfCommand(CliCommand):
-    """
-    Parsed CLI command for exporting one configured document as PDF.
-    """
-
-    document_id: DocumentId
-    output_file: Path | None = None
-    brick_set_id: BrickSetId | None = None
-    compiled_manuals_base_dir: Path | None = None
-    manual_compilation_mode: ManualCompilationMode = (
-        ManualCompilationMode.COMPILE_IF_STALE
-    )
-
-    def invoke(self, tool: BricklibCli) -> int:
-        """
-        Export one configured document as PDF.
-        """
-        return tool.export_document_pdf(
-            self.document_id,
-            self.output_file,
             self.brick_set_id,
             self.compiled_manuals_base_dir,
             self.manual_compilation_mode,

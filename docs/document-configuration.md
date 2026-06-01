@@ -210,14 +210,28 @@ brickcli --project-dir example/project document validate instruction-book --set 
 Render page images:
 
 ```bash
-brickcli --project-dir example/project document render-images instruction-book --set set-001
+brickcli --project-dir example/project document render instruction-book \
+  --set set-001 \
+  --document-format images
 ```
 
 Export native PDF or DOCX:
 
 ```bash
-brickcli --project-dir example/project document export-pdf instruction-book --set set-001
-brickcli --project-dir example/project document export-docx instruction-book --set set-001
+brickcli --project-dir example/project document render instruction-book \
+  --set set-001 \
+  --document-format pdf
+brickcli --project-dir example/project document render instruction-book \
+  --set set-001 \
+  --document-format docx
+```
+
+`--output-dir` is a base directory for all document formats:
+
+```text
+images -> <output-dir>/<document-id>/
+pdf    -> <output-dir>/<document-id>.pdf
+docx   -> <output-dir>/<document-id>.docx
 ```
 
 Use `--compiled-manuals-dir` to override the compiled-manual cache base
@@ -227,8 +241,9 @@ directory. If omitted, the application uses
 Manual compilation behavior is selected at build time:
 
 ```bash
-brickcli --project-dir example/project document render-images instruction-book \
+brickcli --project-dir example/project document render instruction-book \
   --set set-001 \
+  --document-format images \
   --manual-compilation require-compiled
 ```
 

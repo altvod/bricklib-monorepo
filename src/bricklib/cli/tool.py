@@ -11,9 +11,8 @@ from typing import TextIO
 from bricklib.application.app import (
     BricklibApplication,
     CompileDocumentManualsSpec,
-    ExportDocumentDocxSpec,
-    ExportDocumentPdfSpec,
-    RenderDocumentImagesSpec,
+    DocumentOutputFormat,
+    RenderDocumentSpec,
     ValidateDocumentSpec,
 )
 from bricklib.application.manuals import (
@@ -39,9 +38,7 @@ from bricklib.cli.commands import (
     CliCommand,
     CliRenderOverrides,
     DocumentCompileManualsCommand,
-    DocumentExportDocxCommand,
-    DocumentExportPdfCommand,
-    DocumentRenderImagesCommand,
+    DocumentRenderCommand,
     DocumentValidateCommand,
     ManualCompileCommand,
     ManualValidateCommand,
@@ -268,25 +265,23 @@ class BricklibCli:
         self._stdout.write(f"Compiled document manuals: {result.source_file}.\n")
         return 0
 
-    def render_document_images(
+    def render_document(
         self,
         document_id: DocumentId,
+        document_format: DocumentOutputFormat,
         output_dir: Path | None = None,
         brick_set_id: BrickSetId | None = None,
         compiled_manuals_base_dir: Path | None = None,
         manual_compilation_mode: ManualCompilationMode | None = None,
     ) -> int:
         """
-        Render one configured document as page images.
+        Render one configured document.
         """
-        result = self._app.render_document_images(
-            RenderDocumentImagesSpec(
+        result = self._app.render_document(
+            RenderDocumentSpec(
                 document_id=document_id,
-                output_dir=self._document_output_dir(
-                    output_dir,
-                    document_id,
-                    "pages",
-                ),
+                output_dir=self._document_output_base_dir(output_dir),
+                document_format=document_format,
                 brick_set_id=brick_set_id,
                 compiled_manuals_base_dir=self._compiled_manuals_dir(
                     compiled_manuals_base_dir
@@ -297,78 +292,8 @@ class BricklibCli:
             )
         )
         self._stdout.write(
-            "Rendered document pages: "
-            f"{result.output_dir} "
-            f"({result.page_count} pages).\n"
-        )
-        return 0
-
-    def export_document_docx(
-        self,
-        document_id: DocumentId,
-        output_file: Path | None = None,
-        brick_set_id: BrickSetId | None = None,
-        compiled_manuals_base_dir: Path | None = None,
-        manual_compilation_mode: ManualCompilationMode | None = None,
-    ) -> int:
-        """
-        Export one configured document as DOCX.
-        """
-        result = self._app.export_document_docx(
-            ExportDocumentDocxSpec(
-                document_id=document_id,
-                output_file=self._document_output_file(
-                    output_file,
-                    document_id,
-                    "docx",
-                ),
-                brick_set_id=brick_set_id,
-                compiled_manuals_base_dir=self._compiled_manuals_dir(
-                    compiled_manuals_base_dir
-                ),
-                manual_compilation_mode=self._manual_compilation_mode(
-                    manual_compilation_mode
-                ),
-            )
-        )
-        self._stdout.write(
-            "Exported document DOCX: "
-            f"{result.output_file} "
-            f"({result.page_count} pages).\n"
-        )
-        return 0
-
-    def export_document_pdf(
-        self,
-        document_id: DocumentId,
-        output_file: Path | None = None,
-        brick_set_id: BrickSetId | None = None,
-        compiled_manuals_base_dir: Path | None = None,
-        manual_compilation_mode: ManualCompilationMode | None = None,
-    ) -> int:
-        """
-        Export one configured document as PDF.
-        """
-        result = self._app.export_document_pdf(
-            ExportDocumentPdfSpec(
-                document_id=document_id,
-                output_file=self._document_output_file(
-                    output_file,
-                    document_id,
-                    "pdf",
-                ),
-                brick_set_id=brick_set_id,
-                compiled_manuals_base_dir=self._compiled_manuals_dir(
-                    compiled_manuals_base_dir
-                ),
-                manual_compilation_mode=self._manual_compilation_mode(
-                    manual_compilation_mode
-                ),
-            )
-        )
-        self._stdout.write(
-            "Exported document PDF: "
-            f"{result.output_file} "
+            f"Rendered document {result.document_format.value}: "
+            f"{result.output_path} "
             f"({result.page_count} pages).\n"
         )
         return 0
@@ -500,27 +425,12 @@ class BricklibCli:
     ) -> ManualCompilationMode:
         return override or self._config.default_manual_compilation_mode
 
-    def _document_output_dir(
+    def _document_output_base_dir(
         self,
         override: Path | None,
-        document_id: DocumentId,
-        suffix: str,
     ) -> Path:
         if override is not None:
             return override
-        return self._document_output_base_dir() / document_id.value / suffix
-
-    def _document_output_file(
-        self,
-        override: Path | None,
-        document_id: DocumentId,
-        extension: str,
-    ) -> Path:
-        if override is not None:
-            return override
-        return self._document_output_base_dir() / f"{document_id.value}.{extension}"
-
-    def _document_output_base_dir(self) -> Path:
         return self._config.default_document_output_dir or Path("reports/documents")
 
     def _write_render_result(self, result: RenderFileResult) -> None:
@@ -727,53 +637,25 @@ def _build_parser() -> _ArgumentParser:
         command_factory=_make_document_compile_manuals_command
     )
 
-    document_render_images_parser = document_subparsers.add_parser(
-        "render-images",
-        help="render one configured document as page images",
+    document_render_parser = document_subparsers.add_parser(
+        "render",
+        help="render one configured document",
     )
-    document_render_images_parser.add_argument("document_id", type=DocumentId)
-    document_render_images_parser.add_argument("--output-dir", type=Path)
-    document_render_images_parser.add_argument(
+    document_render_parser.add_argument("document_id", type=DocumentId)
+    document_render_parser.add_argument(
+        "--document-format",
+        type=DocumentOutputFormat,
+        choices=tuple(DocumentOutputFormat),
+        required=True,
+    )
+    document_render_parser.add_argument("--output-dir", type=Path)
+    document_render_parser.add_argument(
         "--set",
         dest="brick_set_id",
         type=BrickSetId,
     )
-    _add_document_build_arguments(document_render_images_parser)
-    document_render_images_parser.set_defaults(
-        command_factory=_make_document_render_images_command
-    )
-
-    document_export_docx_parser = document_subparsers.add_parser(
-        "export-docx",
-        help="export one configured document as DOCX",
-    )
-    document_export_docx_parser.add_argument("document_id", type=DocumentId)
-    document_export_docx_parser.add_argument("--output-file", type=Path)
-    document_export_docx_parser.add_argument(
-        "--set",
-        dest="brick_set_id",
-        type=BrickSetId,
-    )
-    _add_document_build_arguments(document_export_docx_parser)
-    document_export_docx_parser.set_defaults(
-        command_factory=_make_document_export_docx_command
-    )
-
-    document_export_pdf_parser = document_subparsers.add_parser(
-        "export-pdf",
-        help="export one configured document as PDF",
-    )
-    document_export_pdf_parser.add_argument("document_id", type=DocumentId)
-    document_export_pdf_parser.add_argument("--output-file", type=Path)
-    document_export_pdf_parser.add_argument(
-        "--set",
-        dest="brick_set_id",
-        type=BrickSetId,
-    )
-    _add_document_build_arguments(document_export_pdf_parser)
-    document_export_pdf_parser.set_defaults(
-        command_factory=_make_document_export_pdf_command
-    )
+    _add_document_build_arguments(document_render_parser)
+    document_render_parser.set_defaults(command_factory=_make_document_render_command)
 
     return parser
 
@@ -906,30 +788,11 @@ def _make_document_compile_manuals_command(
     )
 
 
-def _make_document_render_images_command(namespace) -> DocumentRenderImagesCommand:
-    return DocumentRenderImagesCommand(
+def _make_document_render_command(namespace) -> DocumentRenderCommand:
+    return DocumentRenderCommand(
         document_id=namespace.document_id,
+        document_format=namespace.document_format,
         output_dir=namespace.output_dir,
-        brick_set_id=namespace.brick_set_id,
-        compiled_manuals_base_dir=namespace.compiled_manuals_dir,
-        manual_compilation_mode=namespace.manual_compilation,
-    )
-
-
-def _make_document_export_docx_command(namespace) -> DocumentExportDocxCommand:
-    return DocumentExportDocxCommand(
-        document_id=namespace.document_id,
-        output_file=namespace.output_file,
-        brick_set_id=namespace.brick_set_id,
-        compiled_manuals_base_dir=namespace.compiled_manuals_dir,
-        manual_compilation_mode=namespace.manual_compilation,
-    )
-
-
-def _make_document_export_pdf_command(namespace) -> DocumentExportPdfCommand:
-    return DocumentExportPdfCommand(
-        document_id=namespace.document_id,
-        output_file=namespace.output_file,
         brick_set_id=namespace.brick_set_id,
         compiled_manuals_base_dir=namespace.compiled_manuals_dir,
         manual_compilation_mode=namespace.manual_compilation,

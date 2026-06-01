@@ -2,6 +2,7 @@ import io
 import unittest
 from pathlib import Path
 
+from bricklib.application.app import DocumentOutputFormat
 from bricklib.application.manuals import (
     CompileManualSpec,
     ManualCompilationFileResult,
@@ -11,9 +12,7 @@ from bricklib.application.manuals import (
 from bricklib.application.rendering import RenderFileResult
 from bricklib.cli.commands import (
     CliRenderOverrides,
-    DocumentExportDocxCommand,
-    DocumentExportPdfCommand,
-    DocumentRenderImagesCommand,
+    DocumentRenderCommand,
     DocumentValidateCommand,
     ManualCompileCommand,
     ManualValidateCommand,
@@ -193,18 +192,20 @@ class BricklibCliTest(unittest.TestCase):
         self.assertEqual(command.document_id, DocumentId("instruction-book"))
         self.assertEqual(command.brick_set_id, BrickSetId("set-001"))
 
-    def test_document_render_images_command_accepts_build_options(self) -> None:
+    def test_document_render_command_accepts_images_build_options(self) -> None:
         parser = _build_parser()
 
         namespace = parser.parse_args(
             [
                 "document",
-                "render-images",
+                "render",
                 "instruction-book",
                 "--set",
                 "set-001",
+                "--document-format",
+                "images",
                 "--output-dir",
-                "reports/pages",
+                "reports/documents",
                 "--compiled-manuals-dir",
                 "manual-cache",
                 "--manual-compilation",
@@ -213,54 +214,59 @@ class BricklibCliTest(unittest.TestCase):
         )
         command = namespace.command_factory(namespace)
 
-        self.assertIsInstance(command, DocumentRenderImagesCommand)
-        self.assertEqual(command.output_dir, Path("reports/pages"))
+        self.assertIsInstance(command, DocumentRenderCommand)
+        self.assertEqual(command.document_format, DocumentOutputFormat.IMAGES)
+        self.assertEqual(command.output_dir, Path("reports/documents"))
         self.assertEqual(command.compiled_manuals_base_dir, Path("manual-cache"))
         self.assertEqual(
             command.manual_compilation_mode,
             ManualCompilationMode.REQUIRE_COMPILED,
         )
 
-    def test_document_export_docx_command_accepts_build_options(self) -> None:
+    def test_document_render_command_accepts_docx_format(self) -> None:
         parser = _build_parser()
 
         namespace = parser.parse_args(
             [
                 "document",
-                "export-docx",
+                "render",
                 "instruction-book",
                 "--set",
                 "set-001",
-                "--output-file",
-                "reports/book.docx",
+                "--document-format",
+                "docx",
+                "--output-dir",
+                "reports/documents",
                 "--compiled-manuals-dir",
                 "manual-cache",
             ]
         )
         command = namespace.command_factory(namespace)
 
-        self.assertIsInstance(command, DocumentExportDocxCommand)
-        self.assertEqual(command.output_file, Path("reports/book.docx"))
+        self.assertIsInstance(command, DocumentRenderCommand)
+        self.assertEqual(command.document_format, DocumentOutputFormat.DOCX)
+        self.assertEqual(command.output_dir, Path("reports/documents"))
         self.assertEqual(command.compiled_manuals_base_dir, Path("manual-cache"))
 
-    def test_document_export_pdf_command_accepts_build_options(self) -> None:
+    def test_document_render_command_accepts_pdf_format(self) -> None:
         parser = _build_parser()
 
         namespace = parser.parse_args(
             [
                 "document",
-                "export-pdf",
+                "render",
                 "instruction-book",
                 "--set",
                 "set-001",
-                "--output-file",
-                "reports/book.pdf",
+                "--document-format",
+                "pdf",
             ]
         )
         command = namespace.command_factory(namespace)
 
-        self.assertIsInstance(command, DocumentExportPdfCommand)
-        self.assertEqual(command.output_file, Path("reports/book.pdf"))
+        self.assertIsInstance(command, DocumentRenderCommand)
+        self.assertEqual(command.document_format, DocumentOutputFormat.PDF)
+        self.assertIsNone(command.output_dir)
 
     def test_render_brick_opens_result_when_requested(self) -> None:
         stdout = io.StringIO()

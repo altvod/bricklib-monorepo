@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import enum
 import hashlib
 from collections.abc import Callable
 from pathlib import Path
@@ -190,6 +191,44 @@ class DocumentImagesRenderResult:
 
     document_id: DocumentId
     output_dir: Path
+    page_count: int
+
+
+class DocumentOutputFormat(enum.Enum):
+    """
+    Supported output formats for configured document rendering.
+    """
+
+    IMAGES = "images"
+    DOCX = "docx"
+    PDF = "pdf"
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderDocumentSpec:
+    """
+    Request to render one configured document into the selected output format.
+    """
+
+    document_id: DocumentId
+    output_dir: Path
+    document_format: DocumentOutputFormat
+    brick_set_id: BrickSetId | None = None
+    compiled_manuals_base_dir: Path | None = None
+    manual_compilation_mode: ManualCompilationMode = (
+        ManualCompilationMode.COMPILE_IF_STALE
+    )
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentRenderResult:
+    """
+    Summary of configured document rendering.
+    """
+
+    document_id: DocumentId
+    output_path: Path
+    document_format: DocumentOutputFormat
     page_count: int
 
 
@@ -536,6 +575,67 @@ class BricklibApplication:
         return DocumentImagesRenderResult(
             document_id=document_config.id,
             output_dir=spec.output_dir,
+            page_count=len(document.pages),
+        )
+
+    def render_document(
+        self,
+        spec: RenderDocumentSpec,
+    ) -> DocumentRenderResult:
+        """
+        Render one configured document into the requested output format.
+        """
+        definition = self._get_document_definition(
+            spec.document_id,
+            spec.brick_set_id,
+        )
+        document_config = DocumentConfigLoader().load(definition.path)
+        document = self._make_paged_document_builder(
+            spec.brick_set_id,
+            build_options=DocumentBuildOptions(
+                compiled_manuals_base_dir=self._compiled_manuals_base_dir(
+                    spec.compiled_manuals_base_dir
+                ),
+                manual_compilation_mode=spec.manual_compilation_mode,
+            ),
+        ).build(BuildPagedDocumentRequest(document_config.spec))
+        output_path = _document_render_output_path(
+            spec.output_dir,
+            spec.document_id,
+            spec.document_format,
+        )
+        if spec.document_format == DocumentOutputFormat.IMAGES:
+            PageImageExporter().export_to_directory(
+                PageImageExportRequest(
+                    document=document,
+                    raster_image_policy=document_config.spec.raster_image_policy,
+                ),
+                output_path,
+            )
+        elif spec.document_format == DocumentOutputFormat.DOCX:
+            DocxDocumentExporter().export_to_file(
+                DocxExportRequest(
+                    document=document,
+                    raster_image_policy=document_config.spec.raster_image_policy,
+                ),
+                output_path,
+            )
+        elif spec.document_format == DocumentOutputFormat.PDF:
+            PdfDocumentExporter().export_to_file(
+                PdfExportRequest(
+                    document=document,
+                    raster_image_policy=document_config.spec.raster_image_policy,
+                ),
+                output_path,
+            )
+        else:
+            raise BricklibApplicationError(
+                f"Unsupported document output format {spec.document_format.value!r}"
+            )
+        return DocumentRenderResult(
+            document_id=document_config.id,
+            output_path=output_path,
+            document_format=spec.document_format,
             page_count=len(document.pages),
         )
 
@@ -977,6 +1077,16 @@ def _render_all_output_stem(
         return materialized_brick_reference_name(reference)
 
     return reference.materialized_brick_id.value
+
+
+def _document_render_output_path(
+    output_dir: Path,
+    document_id: DocumentId,
+    document_format: DocumentOutputFormat,
+) -> Path:
+    if document_format == DocumentOutputFormat.IMAGES:
+        return output_dir / document_id.value
+    return output_dir / f"{document_id.value}.{document_format.value}"
 
 
 @dataclasses.dataclass(frozen=True)

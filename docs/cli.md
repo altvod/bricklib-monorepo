@@ -316,7 +316,7 @@ brickcli --project-dir example/project manual compile \
 ## Document Commands
 
 ```text
-brickcli document {validate,compile-manuals,render-images,export-pdf,export-docx} ...
+brickcli document {validate,compile-manuals,render} ...
 ```
 
 Document commands operate on YAML files discovered in project-level
@@ -327,8 +327,7 @@ See [Document configuration](document-configuration.md) for the YAML format.
 
 ### Common Document Build Arguments
 
-These arguments are available on `compile-manuals`, `render-images`,
-`export-pdf`, and `export-docx`:
+These arguments are available on `compile-manuals` and `render`:
 
 - `--compiled-manuals-dir DIR`: base directory for compiled manual bundles. If
   omitted, `bricklib` uses `~/.bricklib/cache/manuals/<project-id>`.
@@ -369,62 +368,31 @@ Example:
 brickcli --project-dir example/project document compile-manuals instruction-book --set set-001
 ```
 
-### `document render-images`
+### `document render`
 
-Renders a configured document to one image per page.
+Renders a configured document to the selected output format.
 
 ```text
-brickcli document render-images DOCUMENT_ID [--output-dir DIR] [--set SET_ID] [build options]
+brickcli document render DOCUMENT_ID --document-format images|pdf|docx [--output-dir DIR] [--set SET_ID] [build options]
 ```
 
-When `--output-dir` is omitted, output goes under
-`reports/documents/<document-id>/images`, or under the configured
-`document-output-dir`.
+`--output-dir` is the base output directory for every format. When omitted, the
+CLI uses `reports/documents`, or the configured `document-output-dir`.
+
+Output paths are derived from the output directory, document ID, and selected
+format:
+
+```text
+images -> <output-dir>/<document-id>/
+pdf    -> <output-dir>/<document-id>.pdf
+docx   -> <output-dir>/<document-id>.docx
+```
 
 Example:
 
 ```bash
-brickcli --project-dir example/project document render-images instruction-book --set set-001
-```
-
-### `document export-pdf`
-
-Exports a configured document as a PDF. The exporter writes native PDF page,
-image, and text drawing commands rather than wrapping each page as one raster
-image.
-
-```text
-brickcli document export-pdf DOCUMENT_ID [--output-file PATH] [--set SET_ID] [build options]
-```
-
-When `--output-file` is omitted, output goes to
-`reports/documents/<document-id>.pdf`, or under the configured
-`document-output-dir`.
-
-Example:
-
-```bash
-brickcli --project-dir example/project document export-pdf instruction-book --set set-001
-```
-
-### `document export-docx`
-
-Exports a configured document as DOCX. Image tiles and text layers are inserted
-as separate document objects, so DOCX layout may differ slightly from image and
-PDF exports.
-
-```text
-brickcli document export-docx DOCUMENT_ID [--output-file PATH] [--set SET_ID] [build options]
-```
-
-When `--output-file` is omitted, output goes to
-`reports/documents/<document-id>.docx`, or under the configured
-`document-output-dir`.
-
-Example:
-
-```bash
-brickcli --project-dir example/project document export-docx instruction-book --set set-001
+brickcli --project-dir example/project document render instruction-book --set set-001 --document-format pdf
+brickcli --project-dir example/project document render instruction-book --set set-001 --document-format images --output-dir reports/manual-test
 ```
 
 ## Viewer Support
