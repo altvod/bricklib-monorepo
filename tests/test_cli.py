@@ -11,6 +11,8 @@ from bricklib.application.manuals import (
 from bricklib.application.rendering import RenderFileResult
 from bricklib.cli.commands import (
     CliRenderOverrides,
+    DocumentExportDocxCommand,
+    DocumentExportPdfCommand,
     DocumentRenderImagesCommand,
     DocumentValidateCommand,
     ManualCompileCommand,
@@ -219,6 +221,47 @@ class BricklibCliTest(unittest.TestCase):
             ManualCompilationMode.REQUIRE_COMPILED,
         )
 
+    def test_document_export_docx_command_accepts_build_options(self) -> None:
+        parser = _build_parser()
+
+        namespace = parser.parse_args(
+            [
+                "document",
+                "export-docx",
+                "instruction-book",
+                "--set",
+                "set-001",
+                "--output-file",
+                "reports/book.docx",
+                "--compiled-manuals-dir",
+                "manual-cache",
+            ]
+        )
+        command = namespace.command_factory(namespace)
+
+        self.assertIsInstance(command, DocumentExportDocxCommand)
+        self.assertEqual(command.output_file, Path("reports/book.docx"))
+        self.assertEqual(command.compiled_manuals_base_dir, Path("manual-cache"))
+
+    def test_document_export_pdf_command_accepts_build_options(self) -> None:
+        parser = _build_parser()
+
+        namespace = parser.parse_args(
+            [
+                "document",
+                "export-pdf",
+                "instruction-book",
+                "--set",
+                "set-001",
+                "--output-file",
+                "reports/book.pdf",
+            ]
+        )
+        command = namespace.command_factory(namespace)
+
+        self.assertIsInstance(command, DocumentExportPdfCommand)
+        self.assertEqual(command.output_file, Path("reports/book.pdf"))
+
     def test_render_brick_opens_result_when_requested(self) -> None:
         stdout = io.StringIO()
         app = FakeCliApplication()
@@ -274,6 +317,11 @@ class BricklibCliTest(unittest.TestCase):
         preset = config.get_render_preset(None)
 
         self.assertEqual(config.default_render_preset_name, "manual-step")
+        self.assertEqual(config.default_document_output_dir, Path("reports/documents"))
+        self.assertEqual(
+            config.default_manual_compilation_mode,
+            ManualCompilationMode.COMPILE_IF_STALE,
+        )
         self.assertEqual(preset.scene_preset_id, ScenePresetId("default-trimetric"))
         self.assertIsInstance(preset.output, PixelRenderOutput)
 

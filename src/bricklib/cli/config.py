@@ -9,6 +9,7 @@ from typing import Any
 import yaml
 from marshmallow import EXCLUDE, Schema, ValidationError, fields, post_load, validate
 
+from bricklib.documents.sources import ManualCompilationMode
 from bricklib.ids.asset_library import CameraPresetId, LightingPresetId, ScenePresetId
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.material import Color
@@ -54,6 +55,11 @@ class BricklibCliConfig:
     """
 
     default_render_preset_name: str | None = None
+    default_compiled_manuals_dir: Path | None = None
+    default_document_output_dir: Path | None = None
+    default_manual_compilation_mode: ManualCompilationMode = (
+        ManualCompilationMode.COMPILE_IF_STALE
+    )
     render_presets: Mapping[str, CliRenderPreset] = dataclasses.field(
         default_factory=dict
     )
@@ -152,6 +158,25 @@ class CliDefaultsSchema(Schema):
         allow_none=True,
         load_default=None,
     )
+    default_compiled_manuals_dir = fields.String(
+        data_key="compiled-manuals-dir",
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    default_document_output_dir = fields.String(
+        data_key="document-output-dir",
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    default_manual_compilation_mode = fields.Enum(
+        ManualCompilationMode,
+        by_value=True,
+        data_key="manual-compilation",
+        required=False,
+        load_default=ManualCompilationMode.COMPILE_IF_STALE,
+    )
 
 
 class BricklibCliConfigSchema(Schema):
@@ -192,6 +217,20 @@ class BricklibCliConfigSchema(Schema):
         defaults = data.get("defaults", {})
         return BricklibCliConfig(
             default_render_preset_name=defaults.get("default_render_preset_name"),
+            default_compiled_manuals_dir=(
+                Path(defaults["default_compiled_manuals_dir"])
+                if defaults.get("default_compiled_manuals_dir")
+                else None
+            ),
+            default_document_output_dir=(
+                Path(defaults["default_document_output_dir"])
+                if defaults.get("default_document_output_dir")
+                else None
+            ),
+            default_manual_compilation_mode=defaults.get(
+                "default_manual_compilation_mode",
+                ManualCompilationMode.COMPILE_IF_STALE,
+            ),
             render_presets=data.get("render_presets", {}),
         )
 

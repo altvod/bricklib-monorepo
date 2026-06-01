@@ -280,7 +280,7 @@ class DocumentRenderImagesCommand(CliCommand):
     """
 
     document_id: DocumentId
-    output_dir: Path
+    output_dir: Path | None = None
     brick_set_id: BrickSetId | None = None
     compiled_manuals_base_dir: Path | None = None
     manual_compilation_mode: ManualCompilationMode = (
@@ -294,6 +294,60 @@ class DocumentRenderImagesCommand(CliCommand):
         return tool.render_document_images(
             self.document_id,
             self.output_dir,
+            self.brick_set_id,
+            self.compiled_manuals_base_dir,
+            self.manual_compilation_mode,
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentExportDocxCommand(CliCommand):
+    """
+    Parsed CLI command for exporting one configured document as DOCX.
+    """
+
+    document_id: DocumentId
+    output_file: Path | None = None
+    brick_set_id: BrickSetId | None = None
+    compiled_manuals_base_dir: Path | None = None
+    manual_compilation_mode: ManualCompilationMode = (
+        ManualCompilationMode.COMPILE_IF_STALE
+    )
+
+    def invoke(self, tool: BricklibCli) -> int:
+        """
+        Export one configured document as DOCX.
+        """
+        return tool.export_document_docx(
+            self.document_id,
+            self.output_file,
+            self.brick_set_id,
+            self.compiled_manuals_base_dir,
+            self.manual_compilation_mode,
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentExportPdfCommand(CliCommand):
+    """
+    Parsed CLI command for exporting one configured document as PDF.
+    """
+
+    document_id: DocumentId
+    output_file: Path | None = None
+    brick_set_id: BrickSetId | None = None
+    compiled_manuals_base_dir: Path | None = None
+    manual_compilation_mode: ManualCompilationMode = (
+        ManualCompilationMode.COMPILE_IF_STALE
+    )
+
+    def invoke(self, tool: BricklibCli) -> int:
+        """
+        Export one configured document as PDF.
+        """
+        return tool.export_document_pdf(
+            self.document_id,
+            self.output_file,
             self.brick_set_id,
             self.compiled_manuals_base_dir,
             self.manual_compilation_mode,

@@ -4,7 +4,9 @@ import abc
 import dataclasses
 import enum
 
-from bricklib.documents.model import PhysicalBox
+from bricklib.documents.model import PhysicalBox, PhysicalPadding, PhysicalTextPlacement
+from bricklib.geometry.primitives.quantity import Distance
+from bricklib.rendering.composition.model import TextStyle
 
 
 class SectionLayout(abc.ABC):
@@ -47,6 +49,11 @@ class GridSectionLayout(SectionLayout):
     rows: int
     image_scaling: ImageScaling = dataclasses.field(default_factory=ImageScaling)
     require_aspect_match: bool = False
+    column_gap: Distance | None = None
+    row_gap: Distance | None = None
+    cell_padding: PhysicalPadding = dataclasses.field(
+        default_factory=PhysicalPadding.zero
+    )
 
     def __post_init__(self) -> None:
         if self.columns <= 0 or self.rows <= 0:
@@ -80,12 +87,29 @@ class ImageLayerSpec:
 
 
 @dataclasses.dataclass(frozen=True)
+class TextLayerSpec:
+    """
+    One text layer in a fixed layered page layout.
+    """
+
+    text: str
+    placement: PhysicalTextPlacement
+    style: TextStyle
+
+    def __post_init__(self) -> None:
+        if not self.text:
+            raise ValueError("Text layer text cannot be empty")
+
+
+@dataclasses.dataclass(frozen=True)
 class LayeredPageLayout(SectionLayout):
     """
     Place source images as independently positioned layers on one page.
     """
 
     layers: tuple[ImageLayerSpec, ...]
+    text_layers: tuple[TextLayerSpec, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "layers", tuple(self.layers))
+        object.__setattr__(self, "text_layers", tuple(self.text_layers))

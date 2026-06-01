@@ -9,6 +9,7 @@ from bricklib.documents.layout import (
     GridSectionLayout,
     ImageLayerSpec,
     LayeredPageLayout,
+    TextLayerSpec,
 )
 from bricklib.documents.model import (
     DocumentPage,
@@ -57,52 +58,63 @@ class DocumentPaginator:
             raise DocumentLayoutError("Resolved section count does not match spec")
 
         pages = []
-        continuous_page_number = 1
         for section_index, resolved_section in enumerate(sections, start=1):
             section_pages = self._paginate_section(
                 spec,
                 section_index,
                 resolved_section,
             )
-            for section_page_index, page in enumerate(section_pages, start=1):
-                page_numbering = resolved_section.section.page_numbering
-                texts = list(page.texts)
-                if page_numbering.enabled:
-                    if page_numbering.continuity == PageNumberContinuity.INDEPENDENT:
-                        page_value = page_numbering.first_value + section_page_index - 1
-                    else:
-                        page_value = continuous_page_number
-                        continuous_page_number += 1
-                    if _should_show_page_number(
-                        page_numbering,
-                        section_page_index,
-                        len(section_pages),
-                    ):
-                        texts.append(
-                            _make_page_number_text(
-                                page_numbering,
-                                page_value,
-                                spec,
-                            )
-                        )
-
-                pages.append(
-                    DocumentPage(
-                        index=len(pages) + 1,
-                        section_index=section_index,
-                        section_page_index=section_page_index,
-                        background=page.background,
-                        images=page.images,
-                        texts=tuple(texts),
-                    )
-                )
+            pages.extend(section_pages)
 
         pages = self._apply_page_count_policy(spec, tuple(pages), sections)
+        pages = self._apply_page_numbers(spec, pages, sections)
         return PagedDocument(
             page_setup=spec.page_setup,
             pages=pages,
             background=spec.background,
         )
+
+    def _apply_page_numbers(
+        self,
+        spec: PagedDocumentSpec,
+        pages: tuple[DocumentPage, ...],
+        sections: tuple[ResolvedDocumentSection, ...],
+    ) -> tuple[DocumentPage, ...]:
+        pages_by_section = {
+            section_index: tuple(
+                page for page in pages if page.section_index == section_index
+            )
+            for section_index in range(1, len(sections) + 1)
+        }
+        continuous_page_number = 1
+        numbered_pages = []
+        for page in pages:
+            page_numbering = sections[page.section_index - 1].section.page_numbering
+            texts = list(page.texts)
+            if page_numbering.enabled:
+                if page_numbering.continuity == PageNumberContinuity.INDEPENDENT:
+                    page_value = (
+                        page_numbering.first_value + page.section_page_index - 1
+                    )
+                else:
+                    page_value = continuous_page_number
+                    continuous_page_number += 1
+                if _should_show_page_number(
+                    page_numbering,
+                    page.section_page_index,
+                    len(pages_by_section[page.section_index]),
+                ):
+                    texts.append(
+                        _make_page_number_text(
+                            page_numbering,
+                            page_value,
+                            spec,
+                        )
+                    )
+
+            numbered_pages.append(dataclasses.replace(page, texts=tuple(texts)))
+
+        return tuple(numbered_pages)
 
     def _paginate_section(
         self,
@@ -138,9 +150,7 @@ class DocumentPaginator:
         content: ResolvedSectionContent,
         layout: GridSectionLayout,
     ) -> tuple[DocumentPage, ...]:
-        content_box = _content_box(spec)
-        cell_width = _divide_distance(content_box.width, layout.columns)
-        cell_height = _divide_distance(content_box.height, layout.rows)
+        boxes = _grid_cell_boxes(spec, layout)
         pages = []
         images = content.images
         page_count = max(1, math.ceil(len(images) / layout.images_per_page))
@@ -150,20 +160,7 @@ class DocumentPaginator:
                 image_index = page_index * layout.images_per_page + offset
                 if image_index >= len(images):
                     break
-                row = offset // layout.columns
-                column = offset % layout.columns
-                box = PhysicalBox(
-                    x=_add_distance(
-                        content_box.x,
-                        _multiply_distance(cell_width, column),
-                    ),
-                    y=_add_distance(
-                        content_box.y,
-                        _multiply_distance(cell_height, row),
-                    ),
-                    width=cell_width,
-                    height=cell_height,
-                )
+                box = boxes[offset]
                 if layout.require_aspect_match:
                     _ensure_aspect_match(images[image_index].image, box)
                 page_images.append(
@@ -196,6 +193,7 @@ class DocumentPaginator:
         images = []
         for layer in layout.layers:
             images.append(_make_layer_image(content, layer))
+        texts = tuple(_make_layer_text(layer) for layer in layout.text_layers)
 
         return (
             DocumentPage(
@@ -204,6 +202,7 @@ class DocumentPaginator:
                 section_page_index=1,
                 background=section.background,
                 images=tuple(images),
+                texts=texts,
             ),
         )
 
@@ -227,6 +226,16 @@ class DocumentPaginator:
             stretch_section_index = pages[-1].section_index
 
         output = list(pages)
+        redistributed = _redistribute_section_pages(
+            spec,
+            output,
+            sections,
+            stretch_section_index,
+            pages_to_add,
+        )
+        if redistributed is not None:
+            return redistributed
+
         section_pages = [
             page for page in output if page.section_index == stretch_section_index
         ]
@@ -274,6 +283,14 @@ def _make_layer_image(
         box=layer.box,
         scaling=layer.image_scaling,
         opacity=layer.opacity,
+    )
+
+
+def _make_layer_text(layer: TextLayerSpec) -> PlacedText:
+    return PlacedText(
+        text=layer.text,
+        placement=layer.placement,
+        style=layer.style,
     )
 
 
@@ -405,6 +422,114 @@ def _stretch_section_index(
     return max(stretchable, key=lambda item: item[1])[0]
 
 
+def _redistribute_section_pages(
+    spec: PagedDocumentSpec,
+    pages: list[DocumentPage],
+    sections: tuple[ResolvedDocumentSection, ...],
+    section_index: int,
+    pages_to_add: int,
+) -> tuple[DocumentPage, ...] | None:
+    section_pages = [page for page in pages if page.section_index == section_index]
+    if not section_pages:
+        return None
+    images = tuple(image for page in section_pages for image in page.images)
+    new_page_count = len(section_pages) + pages_to_add
+    if not images or len(images) < new_page_count:
+        return None
+
+    section = sections[section_index - 1].section
+    if not isinstance(section.layout, GridSectionLayout):
+        return None
+    boxes = _grid_cell_boxes(spec, section.layout)
+    chunks = _split_evenly(images, new_page_count)
+    rebuilt = [
+        DocumentPage(
+            index=page_index,
+            section_index=section_index,
+            section_page_index=page_index,
+            background=section.background,
+            images=tuple(
+                dataclasses.replace(image, box=boxes[offset])
+                for offset, image in enumerate(chunk)
+            ),
+        )
+        for page_index, chunk in enumerate(chunks, start=1)
+    ]
+    insertion_index = pages.index(section_pages[0])
+    output = [page for page in pages if page.section_index != section_index]
+    output[insertion_index:insertion_index] = rebuilt
+    return tuple(
+        dataclasses.replace(page, index=index)
+        for index, page in enumerate(output, start=1)
+    )
+
+
+def _split_evenly(
+    images: tuple[PlacedImage, ...],
+    page_count: int,
+) -> tuple[tuple[PlacedImage, ...], ...]:
+    chunks = []
+    image_index = 0
+    for page_index in range(page_count):
+        remaining_images = len(images) - image_index
+        remaining_pages = page_count - page_index
+        chunk_size = math.ceil(remaining_images / remaining_pages)
+        chunks.append(images[image_index : image_index + chunk_size])
+        image_index += chunk_size
+    return tuple(chunks)
+
+
+def _grid_cell_boxes(
+    spec: PagedDocumentSpec,
+    layout: GridSectionLayout,
+) -> tuple[PhysicalBox, ...]:
+    content_box = _content_box(spec)
+    column_gap = layout.column_gap or millimeters("0")
+    row_gap = layout.row_gap or millimeters("0")
+    cell_width = _divide_distance(
+        _subtract_distance(
+            content_box.width,
+            _multiply_distance(column_gap, layout.columns - 1),
+        ),
+        layout.columns,
+    )
+    cell_height = _divide_distance(
+        _subtract_distance(
+            content_box.height,
+            _multiply_distance(row_gap, layout.rows - 1),
+        ),
+        layout.rows,
+    )
+    boxes = []
+    for offset in range(layout.images_per_page):
+        row = offset // layout.columns
+        column = offset % layout.columns
+        boxes.append(
+            _inset_box(
+                PhysicalBox(
+                    x=_add_distance(
+                        content_box.x,
+                        _multiply_distance(
+                            _add_distance(cell_width, column_gap),
+                            column,
+                        ),
+                    ),
+                    y=_add_distance(
+                        content_box.y,
+                        _multiply_distance(
+                            _add_distance(cell_height, row_gap),
+                            row,
+                        ),
+                    ),
+                    width=cell_width,
+                    height=cell_height,
+                ),
+                layout.cell_padding,
+            )
+        )
+    return tuple(boxes)
+
+
 def _ensure_aspect_match(image, box: PhysicalBox) -> None:
     image_ratio = decimal.Decimal(image.pixel_size.width_px) / decimal.Decimal(
         image.pixel_size.height_px
@@ -445,3 +570,20 @@ def _multiply_distance(value: Distance, multiplier: int) -> Distance:
 
 def _divide_distance(value: Distance, divisor: int) -> Distance:
     return _distance_from_mm(_distance_to_mm(value) / decimal.Decimal(divisor))
+
+
+def _inset_box(box: PhysicalBox, padding) -> PhysicalBox:
+    width = _subtract_distance(
+        _subtract_distance(box.width, padding.left),
+        padding.right,
+    )
+    height = _subtract_distance(
+        _subtract_distance(box.height, padding.top),
+        padding.bottom,
+    )
+    return PhysicalBox(
+        x=_add_distance(box.x, padding.left),
+        y=_add_distance(box.y, padding.top),
+        width=width,
+        height=height,
+    )

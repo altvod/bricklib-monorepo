@@ -524,6 +524,8 @@ the linked asset libraries or project manual styles.
 version: 1
 defaults:
   render-preset: manual-step
+  document-output-dir: reports/documents
+  manual-compilation: compile-if-stale
 render-presets:
   manual-step:
     scene-preset: default-trimetric
@@ -548,6 +550,13 @@ CLI render presets may contain:
 - `output`
 - `framing`
 - `background`
+
+CLI document defaults may contain:
+
+- `compiled-manuals-dir`: base directory for compiled manual bundles.
+- `document-output-dir`: default directory for document exports.
+- `manual-compilation`: one of `compile-only`, `require-compiled`,
+  `compile-if-stale`, or `force-compile`.
 
 Command-line arguments override values from `cli.yaml`.
 

@@ -37,15 +37,27 @@ from bricklib.converters.asset_library_to_manual_rendering import (
     ProjectManualStyleResolver,
 )
 from bricklib.documents.configuration import DocumentConfigLoader
-from bricklib.documents.export import PageImageExporter, PageImageExportRequest
+from bricklib.documents.export import (
+    DocxDocumentExporter,
+    DocxExportRequest,
+    PageImageExporter,
+    PageImageExportRequest,
+    PdfDocumentExporter,
+    PdfExportRequest,
+)
 from bricklib.documents.rendering import BuildPagedDocumentRequest, PagedDocumentBuilder
 from bricklib.documents.sources import (
+    CompiledManualDocumentSource,
     DocumentBuildOptions,
     DocumentSourceResolver,
+    FixedImageSource,
+    ImageDirectorySource,
+    ImageListSource,
     ManualCompilationMode,
     ManualCompilerService,
     ManualDocumentSource,
     ManualReference,
+    SourceHashFreshnessChecker,
 )
 from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
@@ -178,6 +190,58 @@ class DocumentImagesRenderResult:
 
     document_id: DocumentId
     output_dir: Path
+    page_count: int
+
+
+@dataclasses.dataclass(frozen=True)
+class ExportDocumentDocxSpec:
+    """
+    Request to export one configured document as DOCX.
+    """
+
+    document_id: DocumentId
+    output_file: Path
+    brick_set_id: BrickSetId | None = None
+    compiled_manuals_base_dir: Path | None = None
+    manual_compilation_mode: ManualCompilationMode = (
+        ManualCompilationMode.COMPILE_IF_STALE
+    )
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentDocxExportResult:
+    """
+    Summary of document DOCX export.
+    """
+
+    document_id: DocumentId
+    output_file: Path
+    page_count: int
+
+
+@dataclasses.dataclass(frozen=True)
+class ExportDocumentPdfSpec:
+    """
+    Request to export one configured document as PDF.
+    """
+
+    document_id: DocumentId
+    output_file: Path
+    brick_set_id: BrickSetId | None = None
+    compiled_manuals_base_dir: Path | None = None
+    manual_compilation_mode: ManualCompilationMode = (
+        ManualCompilationMode.COMPILE_IF_STALE
+    )
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentPdfExportResult:
+    """
+    Summary of document PDF export.
+    """
+
+    document_id: DocumentId
+    output_file: Path
     page_count: int
 
 
@@ -400,6 +464,11 @@ class BricklibApplication:
             spec.brick_set_id,
         )
         document_config = DocumentConfigLoader().load(definition.path)
+        if document_config.id != definition.id:
+            raise BricklibApplicationError(
+                f"Document file {definition.path} declares ID "
+                f"{document_config.id.value!r}, expected {definition.id.value!r}"
+            )
         self._validate_document_config_paths(document_config.spec)
         return DocumentValidationResult(
             document_id=document_config.id,
@@ -467,6 +536,74 @@ class BricklibApplication:
         return DocumentImagesRenderResult(
             document_id=document_config.id,
             output_dir=spec.output_dir,
+            page_count=len(document.pages),
+        )
+
+    def export_document_docx(
+        self,
+        spec: ExportDocumentDocxSpec,
+    ) -> DocumentDocxExportResult:
+        """
+        Export one configured document as a DOCX file.
+        """
+        definition = self._get_document_definition(
+            spec.document_id,
+            spec.brick_set_id,
+        )
+        document_config = DocumentConfigLoader().load(definition.path)
+        document = self._make_paged_document_builder(
+            spec.brick_set_id,
+            build_options=DocumentBuildOptions(
+                compiled_manuals_base_dir=self._compiled_manuals_base_dir(
+                    spec.compiled_manuals_base_dir
+                ),
+                manual_compilation_mode=spec.manual_compilation_mode,
+            ),
+        ).build(BuildPagedDocumentRequest(document_config.spec))
+        DocxDocumentExporter().export_to_file(
+            DocxExportRequest(
+                document=document,
+                raster_image_policy=document_config.spec.raster_image_policy,
+            ),
+            spec.output_file,
+        )
+        return DocumentDocxExportResult(
+            document_id=document_config.id,
+            output_file=spec.output_file,
+            page_count=len(document.pages),
+        )
+
+    def export_document_pdf(
+        self,
+        spec: ExportDocumentPdfSpec,
+    ) -> DocumentPdfExportResult:
+        """
+        Export one configured document as a PDF file.
+        """
+        definition = self._get_document_definition(
+            spec.document_id,
+            spec.brick_set_id,
+        )
+        document_config = DocumentConfigLoader().load(definition.path)
+        document = self._make_paged_document_builder(
+            spec.brick_set_id,
+            build_options=DocumentBuildOptions(
+                compiled_manuals_base_dir=self._compiled_manuals_base_dir(
+                    spec.compiled_manuals_base_dir
+                ),
+                manual_compilation_mode=spec.manual_compilation_mode,
+            ),
+        ).build(BuildPagedDocumentRequest(document_config.spec))
+        PdfDocumentExporter().export_to_file(
+            PdfExportRequest(
+                document=document,
+                raster_image_policy=document_config.spec.raster_image_policy,
+            ),
+            spec.output_file,
+        )
+        return DocumentPdfExportResult(
+            document_id=document_config.id,
+            output_file=spec.output_file,
             page_count=len(document.pages),
         )
 
@@ -768,6 +905,7 @@ class BricklibApplication:
                     self,
                     brick_set_id,
                 ),
+                freshness_checker=SourceHashFreshnessChecker(self.project_dir),
                 build_options=build_options,
             )
         )
@@ -776,7 +914,19 @@ class BricklibApplication:
         for section in spec.sections:
             source = section.source
             if isinstance(source, ManualDocumentSource):
-                self._resolve_project_file(source.manual.path).read_text()
+                path = self._resolve_safe_project_file(source.manual.path)
+                LarkManualDslParser().parse(path.read_text())
+            elif isinstance(source, CompiledManualDocumentSource):
+                self._resolve_safe_project_file(source.bundle_dir)
+            elif isinstance(source, FixedImageSource):
+                self._resolve_safe_project_file(source.path).read_bytes()
+            elif isinstance(source, ImageDirectorySource):
+                path = self._resolve_safe_project_file(source.path)
+                if not path.is_dir():
+                    raise BricklibApplicationError(f"Image directory not found: {path}")
+            elif isinstance(source, ImageListSource):
+                for path in source.paths:
+                    self._resolve_safe_project_file(path).read_bytes()
 
     def _compiled_manuals_base_dir(self, override: Path | None) -> Path:
         if override is not None:
@@ -788,6 +938,16 @@ class BricklibApplication:
             return path
 
         return self.project_dir / path
+
+    def _resolve_safe_project_file(self, path: Path) -> Path:
+        if path.is_absolute() or ".." in path.parts:
+            raise BricklibApplicationError(
+                f"Document paths must be project-relative and cannot escape: {path}"
+            )
+        resolved = self.project_dir / path
+        if not resolved.exists():
+            raise BricklibApplicationError(f"Document path does not exist: {path}")
+        return resolved
 
     def _project_relative_name(self, path: Path) -> str:
         try:

@@ -1,0 +1,241 @@
+# Document Configuration
+
+Document YAML files describe paged outputs such as assembly instruction books.
+They can live at project level in `documents/` or inside a set directory in
+`sets/<set-folder>/documents/`.
+
+Document configuration is portable project data. It describes page setup,
+sections, sources, and layout. Runtime choices such as compiled-manual cache
+directories, output files, and manual compilation mode are CLI inputs or
+`cli.yaml` defaults.
+
+## Project Layout
+
+```text
+project/
+  documents/
+    instruction-book.yaml
+  sets/
+    set-001-basic-bricks/
+      documents/
+        set-booklet.yaml
+```
+
+The document ID is read from the YAML file:
+
+```yaml
+id: instruction-book
+description: Instruction book for the basic example brick set.
+```
+
+All paths inside document YAML are relative to the project root. This includes
+manual script paths, image directories, fixed images, and explicit image lists.
+
+## Page Setup
+
+All pages in one document use the same page setup.
+
+```yaml
+spec:
+  page_setup:
+    trim_size:
+      width: {value: "210", unit: millimeters}
+      height: {value: "297", unit: millimeters}
+    resolution:
+      dpi: 300
+    margins:
+      top: {value: "12", unit: millimeters}
+      right: {value: "12", unit: millimeters}
+      bottom: {value: "14", unit: millimeters}
+      left: {value: "12", unit: millimeters}
+    bleed:
+      top: {value: "3", unit: millimeters}
+      right: {value: "3", unit: millimeters}
+      bottom: {value: "3", unit: millimeters}
+      left: {value: "3", unit: millimeters}
+    safe_area:
+      top: {value: "6", unit: millimeters}
+      right: {value: "6", unit: millimeters}
+      bottom: {value: "6", unit: millimeters}
+      left: {value: "6", unit: millimeters}
+```
+
+`trim_size`, `margins`, `bleed`, and `safe_area` use physical distances.
+Raster image exports use `resolution.dpi` to convert physical pages into pixel
+images.
+
+## Sources
+
+Supported section sources:
+
+- `manual`: references a BAMS manual script by project-relative path.
+- `compiled-manual`: references an already compiled manual bundle.
+- `image-directory`: uses image files from one project-relative directory.
+- `image-list`: uses an explicit project-relative list of image files.
+- `fixed-image`: uses one project-relative image.
+- `empty`: creates a page without source images, useful for text-only layered
+  pages.
+
+Manual sources are portable references. They do not contain manual IDs, compiled
+output directories, or compilation policy.
+
+## Manual Grid Section
+
+Manual sources reference BAMS scripts by project-relative path. The compiled
+manual cache location is not stored here.
+
+```yaml
+sections:
+  - name: build
+    source:
+      type: manual
+      manual:
+        path: sets/set-001-basic-bricks/manuals/three-block-line.bams
+    layout:
+      type: grid
+      columns: 2
+      rows: 2
+      column_gap: {value: "4", unit: millimeters}
+      row_gap: {value: "4", unit: millimeters}
+      cell_padding:
+        top: {value: "2", unit: millimeters}
+        right: {value: "2", unit: millimeters}
+        bottom: {value: "2", unit: millimeters}
+        left: {value: "2", unit: millimeters}
+      image_scaling:
+        mode: fit
+      require_aspect_match: false
+    pagination:
+      stretch:
+        enabled: true
+        weight: 1
+```
+
+`image_scaling.mode` is either `fit` or `actual-size`. `fit` preserves the source
+aspect ratio. `actual-size` uses the image's physical size when available. If an
+image only has pixel dimensions, the document's raster image policy decides
+whether to infer physical size from the document DPI or fail.
+
+`require_aspect_match` validates that source images match the target box aspect
+ratio. It does not change the scaling mode.
+
+## Layered Page Section
+
+Layered pages are useful for covers and fixed pages. Image layers refer to source
+images by zero-based index. Text layers are positioned independently.
+
+```yaml
+sections:
+  - name: cover
+    source:
+      type: fixed-image
+      path: images/cover.png
+    layout:
+      type: layered-page
+      layers:
+        - image_index: 0
+          box:
+            x: {value: "0", unit: millimeters}
+            y: {value: "0", unit: millimeters}
+            width: {value: "210", unit: millimeters}
+            height: {value: "297", unit: millimeters}
+          image_scaling:
+            mode: fit
+      text-layers:
+        - text: "Example Build"
+          placement:
+            box:
+              x: {value: "20", unit: millimeters}
+              y: {value: "240", unit: millimeters}
+              width: {value: "170", unit: millimeters}
+              height: {value: "20", unit: millimeters}
+          style:
+            color: "#202020"
+            font_size_px: 36
+```
+
+Layered sections render one page per section. They can combine image layers and
+text layers; image layers still refer to the section source images by
+zero-based `image_index`.
+
+## Page Numbers
+
+Page number visibility ranges are section-relative. Hidden page numbers still
+advance the counter.
+
+```yaml
+page_numbering:
+  enabled: true
+  visibility:
+    mode: all
+    range:
+      start: 1
+  style: arabic
+  template: "{page}"
+  continuity: continuous
+```
+
+Supported styles are `arabic`, `roman-lower`, `roman-upper`, and `alpha`.
+`continuity` can be `continuous` or `independent`.
+
+## Page Count Policy
+
+Paged documents can be stretched to a required page multiple:
+
+```yaml
+page_count_policy:
+  multiple_of: 4
+```
+
+Sections opt in with a stretch policy:
+
+```yaml
+pagination:
+  stretch:
+    enabled: true
+    weight: 1
+```
+
+When extra pages are required, stretchable grid sections receive them according
+to their weights.
+
+## CLI Builds
+
+Validate document configuration without using compiled artifacts:
+
+```bash
+brickcli --project-dir example/project document validate instruction-book --set set-001
+```
+
+Render page images:
+
+```bash
+brickcli --project-dir example/project document render-images instruction-book --set set-001
+```
+
+Export native PDF or DOCX:
+
+```bash
+brickcli --project-dir example/project document export-pdf instruction-book --set set-001
+brickcli --project-dir example/project document export-docx instruction-book --set set-001
+```
+
+Use `--compiled-manuals-dir` to override the compiled-manual cache base
+directory. If omitted, the application uses
+`~/.bricklib/cache/manuals/<project-id>`.
+
+Manual compilation behavior is selected at build time:
+
+```bash
+brickcli --project-dir example/project document render-images instruction-book \
+  --set set-001 \
+  --manual-compilation require-compiled
+```
+
+Supported modes are:
+
+- `compile-only`: compile document manual sources and stop before export.
+- `require-compiled`: use existing compiled bundles and fail if they are
+  missing or stale.
+- `compile-if-stale`: compile missing or stale bundles, then export.
+- `force-compile`: compile referenced manuals before export.

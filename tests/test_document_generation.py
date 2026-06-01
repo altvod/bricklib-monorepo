@@ -1,0 +1,290 @@
+import io
+import unittest
+from zipfile import ZipFile
+
+from bricklib.documents.errors import DocumentExportError, DocumentLayoutError
+from bricklib.documents.export import (
+    DocxDocumentExporter,
+    DocxExportRequest,
+    PageImageExporter,
+    PageImageExportRequest,
+    PdfDocumentExporter,
+    PdfExportRequest,
+)
+from bricklib.documents.layout import (
+    GridSectionLayout,
+    ImageScaling,
+    ImageScalingMode,
+    LayeredPageLayout,
+    TextLayerSpec,
+)
+from bricklib.documents.model import (
+    DocumentSection,
+    MissingPhysicalSizeMode,
+    PageCountPolicy,
+    PagedDocumentSpec,
+    PageNumbering,
+    PageNumberVisibility,
+    PageNumberVisibilityMode,
+    PageSetup,
+    PhysicalBox,
+    PhysicalPadding,
+    PhysicalTextPlacement,
+    RasterImagePolicy,
+    SectionPagination,
+    SectionStretchPolicy,
+    millimeters,
+)
+from bricklib.documents.pagination import DocumentPaginator, ResolvedDocumentSection
+from bricklib.documents.sources import (
+    EmptySource,
+    ResolvedDocumentImage,
+    ResolvedSectionContent,
+)
+from bricklib.rendering.composition.model import RasterImage, TextStyle
+from bricklib.rendering.composition.pillow import (
+    import_pillow_image_composer_dependencies,
+)
+from bricklib.rendering.material import Color
+from bricklib.rendering.output import ImageSize, OutputResolution, PhysicalSize
+
+
+class DocumentPaginationTest(unittest.TestCase):
+    def test_grid_pagination_spreads_images_across_pages(self) -> None:
+        spec = _document_spec(
+            sections=(
+                DocumentSection(
+                    source=EmptySource(),
+                    layout=GridSectionLayout(columns=2, rows=2),
+                ),
+            )
+        )
+
+        document = _paginate(spec, [_content(5)])
+
+        self.assertEqual(len(document.pages), 2)
+        self.assertEqual([len(page.images) for page in document.pages], [4, 1])
+
+    def test_multiple_of_policy_redistributes_stretchable_grid_pages(self) -> None:
+        spec = _document_spec(
+            page_count_policy=PageCountPolicy(multiple_of=4),
+            sections=(
+                DocumentSection(
+                    source=EmptySource(),
+                    layout=GridSectionLayout(columns=2, rows=2),
+                    pagination=SectionPagination(
+                        stretch=SectionStretchPolicy(enabled=True, weight=1)
+                    ),
+                ),
+            ),
+        )
+
+        document = _paginate(spec, [_content(8)])
+
+        self.assertEqual(len(document.pages), 4)
+        self.assertEqual([len(page.images) for page in document.pages], [2, 2, 2, 2])
+
+    def test_page_number_visibility_is_section_relative_after_stretching(self) -> None:
+        spec = _document_spec(
+            page_count_policy=PageCountPolicy(multiple_of=4),
+            sections=(
+                DocumentSection(
+                    source=EmptySource(),
+                    layout=GridSectionLayout(columns=1, rows=1),
+                    page_numbering=PageNumbering(
+                        enabled=True,
+                        visibility=PageNumberVisibility(PageNumberVisibilityMode.ODD),
+                    ),
+                    pagination=SectionPagination(
+                        stretch=SectionStretchPolicy(enabled=True)
+                    ),
+                ),
+            ),
+        )
+
+        document = _paginate(spec, [_content(4)])
+
+        self.assertEqual(
+            [text.text for page in document.pages for text in page.texts],
+            ["1", "3"],
+        )
+
+    def test_require_aspect_match_rejects_mismatched_image(self) -> None:
+        spec = _document_spec(
+            sections=(
+                DocumentSection(
+                    source=EmptySource(),
+                    layout=GridSectionLayout(
+                        columns=1,
+                        rows=1,
+                        require_aspect_match=True,
+                    ),
+                ),
+            )
+        )
+
+        with self.assertRaises(DocumentLayoutError):
+            _paginate(spec, [_content(1, size=ImageSize(100, 10))])
+
+    def test_layered_page_layout_places_text_layers(self) -> None:
+        spec = _document_spec(
+            sections=(
+                DocumentSection(
+                    source=EmptySource(),
+                    layout=LayeredPageLayout(
+                        layers=(),
+                        text_layers=(
+                            TextLayerSpec(
+                                text="Cover",
+                                placement=PhysicalTextPlacement(
+                                    PhysicalBox(
+                                        millimeters("0"),
+                                        millimeters("0"),
+                                        millimeters("25.4"),
+                                        millimeters("10"),
+                                    )
+                                ),
+                                style=TextStyle(Color(0.0, 0.0, 0.0)),
+                            ),
+                        ),
+                    ),
+                ),
+            )
+        )
+
+        document = _paginate(spec, [ResolvedSectionContent()])
+
+        self.assertEqual(document.pages[0].texts[0].text, "Cover")
+
+
+class DocumentExportTest(unittest.TestCase):
+    def test_page_image_export_uses_document_resolution(self) -> None:
+        spec = _document_spec()
+        document = _paginate(spec, [_content(1)])
+
+        result = PageImageExporter().export(PageImageExportRequest(document))
+
+        self.assertEqual(result.pages[0].pixel_size, ImageSize(100, 100))
+
+    def test_actual_size_requires_physical_metadata_when_policy_fails(self) -> None:
+        spec = _document_spec(
+            sections=(
+                DocumentSection(
+                    source=EmptySource(),
+                    layout=GridSectionLayout(
+                        columns=1,
+                        rows=1,
+                        image_scaling=ImageScaling(ImageScalingMode.ACTUAL_SIZE),
+                    ),
+                ),
+            )
+        )
+        document = _paginate(spec, [_content(1)])
+
+        with self.assertRaises(DocumentExportError):
+            PageImageExporter().export(
+                PageImageExportRequest(
+                    document,
+                    RasterImagePolicy(MissingPhysicalSizeMode.FAIL),
+                )
+            )
+
+    def test_pdf_export_writes_images_as_xobjects(self) -> None:
+        spec = _document_spec(
+            sections=(
+                DocumentSection(
+                    source=EmptySource(),
+                    layout=GridSectionLayout(columns=1, rows=1),
+                    page_numbering=PageNumbering(enabled=True),
+                ),
+            )
+        )
+        document = _paginate(spec, [_content(1)])
+
+        result = PdfDocumentExporter().export(PdfExportRequest(document))
+
+        self.assertTrue(result.document.startswith(b"%PDF-1.4"))
+        self.assertIn(b"/Subtype /Image", result.document)
+        self.assertIn(b"/Type /Font", result.document)
+
+    def test_docx_export_writes_separate_image_parts(self) -> None:
+        spec = _document_spec(
+            sections=(
+                DocumentSection(
+                    source=EmptySource(),
+                    layout=GridSectionLayout(columns=2, rows=1),
+                    page_numbering=PageNumbering(enabled=True),
+                ),
+            )
+        )
+        document = _paginate(spec, [_content(2)])
+
+        result = DocxDocumentExporter().export(DocxExportRequest(document))
+
+        with ZipFile(io.BytesIO(result.document)) as archive:
+            names = set(archive.namelist())
+            document_xml = archive.read("word/document.xml")
+            relationships_xml = archive.read("word/_rels/document.xml.rels")
+
+        self.assertIn("word/media/image1.png", names)
+        self.assertIn("word/media/image2.png", names)
+        self.assertIn(b"<w:drawing>", document_xml)
+        self.assertIn(b"relationships/image", relationships_xml)
+
+
+def _document_spec(
+    *,
+    sections=None,
+    page_count_policy: PageCountPolicy | None = None,
+) -> PagedDocumentSpec:
+    return PagedDocumentSpec(
+        page_setup=PageSetup(
+            trim_size=PhysicalSize(millimeters("25.4"), millimeters("25.4")),
+            resolution=OutputResolution(100),
+            margins=PhysicalPadding.zero(),
+        ),
+        sections=sections
+        or (
+            DocumentSection(
+                source=EmptySource(),
+                layout=GridSectionLayout(columns=1, rows=1),
+            ),
+        ),
+        page_count_policy=page_count_policy or PageCountPolicy(),
+    )
+
+
+def _paginate(spec: PagedDocumentSpec, contents) -> object:
+    return DocumentPaginator().paginate(
+        spec,
+        tuple(
+            ResolvedDocumentSection(section, content)
+            for section, content in zip(spec.sections, contents, strict=True)
+        ),
+    )
+
+
+def _content(
+    count: int,
+    *,
+    size: ImageSize | None = None,
+) -> ResolvedSectionContent:
+    size = size or ImageSize(20, 20)
+    return ResolvedSectionContent(
+        tuple(
+            ResolvedDocumentImage(_raster_image(size), label=f"image-{index}")
+            for index in range(count)
+        )
+    )
+
+
+def _raster_image(size: ImageSize) -> RasterImage:
+    dependencies = import_pillow_image_composer_dependencies()
+    image = dependencies.image.new("RGB", (size.width_px, size.height_px), "white")
+    output = io.BytesIO()
+    image.save(output, format="PNG")
+    return RasterImage(
+        image=output.getvalue(),
+        mime_type="image/png",
+        pixel_size=size,
+    )

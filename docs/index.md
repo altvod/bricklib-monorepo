@@ -52,6 +52,8 @@ geometry matters as much as the rendered image:
   assembly manuals.
 - [Manual style configuration](manual-configuration.md): reusable visual
   settings for compiled manual images.
+- [Document configuration](document-configuration.md): paged document YAML,
+  sections, layouts, and document export commands.
 - [Command-line interface](cli.md): `brickcli` commands, arguments, and examples.
 - [Architecture](architecture/index.md): internal component boundaries and data
   flow for contributors and advanced users.
@@ -66,7 +68,9 @@ geometry matters as much as the rendered image:
 4. Read [BAMS manual scripts](bams.md) when writing assembly manuals.
 5. Read [Manual style configuration](manual-configuration.md) before compiling
    manual images.
-6. Use [Command-line interface](cli.md) when validating a project or rendering
+6. Read [Document configuration](document-configuration.md) when assembling
+   manual images into instruction books.
+7. Use [Command-line interface](cli.md) when validating a project or rendering
    images from the shell.
 
 For contributor-oriented internals, read [Architecture](architecture/index.md)

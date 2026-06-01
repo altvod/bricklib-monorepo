@@ -1,7 +1,8 @@
 # Command-Line Interface
 
 `brickcli` is the project-scoped command-line tool for `bricklib`. It validates
-projects, renders bricks and connections, and compiles BAMS manuals.
+projects, renders bricks and connections, compiles BAMS manuals, and exports
+configured documents.
 
 ## Project Selection
 
@@ -24,7 +25,7 @@ cd example/project && brickcli validate
 ## Top-Level Commands
 
 ```text
-brickcli [--project-dir PROJECT_DIR] {validate,set,render,manual} ...
+brickcli [--project-dir PROJECT_DIR] {validate,set,render,manual,document} ...
 ```
 
 ### `validate`
@@ -310,6 +311,120 @@ brickcli --project-dir example/project manual compile \
   manuals/three-block-line.bams \
   --manual-style default-manual \
   --output-dir reports/three-block-line-manual
+```
+
+## Document Commands
+
+```text
+brickcli document {validate,compile-manuals,render-images,export-pdf,export-docx} ...
+```
+
+Document commands operate on YAML files discovered in project-level
+`documents/` directories or set-level `documents/` directories. Use `--set` when
+the document belongs to a brick set.
+
+See [Document configuration](document-configuration.md) for the YAML format.
+
+### Common Document Build Arguments
+
+These arguments are available on `compile-manuals`, `render-images`,
+`export-pdf`, and `export-docx`:
+
+- `--compiled-manuals-dir DIR`: base directory for compiled manual bundles. If
+  omitted, `bricklib` uses `~/.bricklib/cache/manuals/<project-id>`.
+- `--manual-compilation MODE`: controls manual-source handling. Supported modes
+  are `compile-only`, `require-compiled`, `compile-if-stale`, and
+  `force-compile`.
+
+`cli.yaml` may provide `document-output-dir`, `compiled-manuals-dir`, and
+`manual-compilation` defaults. Command-line arguments override `cli.yaml`.
+
+### `document validate`
+
+Validates one configured document without reading or requiring compiled manual
+artifacts.
+
+```text
+brickcli document validate DOCUMENT_ID [--set SET_ID]
+```
+
+Example:
+
+```bash
+brickcli --project-dir example/project document validate instruction-book --set set-001
+```
+
+### `document compile-manuals`
+
+Compiles manual sources referenced by one document, without exporting the
+document.
+
+```text
+brickcli document compile-manuals DOCUMENT_ID [--set SET_ID] [build options]
+```
+
+Example:
+
+```bash
+brickcli --project-dir example/project document compile-manuals instruction-book --set set-001
+```
+
+### `document render-images`
+
+Renders a configured document to one image per page.
+
+```text
+brickcli document render-images DOCUMENT_ID [--output-dir DIR] [--set SET_ID] [build options]
+```
+
+When `--output-dir` is omitted, output goes under
+`reports/documents/<document-id>/images`, or under the configured
+`document-output-dir`.
+
+Example:
+
+```bash
+brickcli --project-dir example/project document render-images instruction-book --set set-001
+```
+
+### `document export-pdf`
+
+Exports a configured document as a PDF. The exporter writes native PDF page,
+image, and text drawing commands rather than wrapping each page as one raster
+image.
+
+```text
+brickcli document export-pdf DOCUMENT_ID [--output-file PATH] [--set SET_ID] [build options]
+```
+
+When `--output-file` is omitted, output goes to
+`reports/documents/<document-id>.pdf`, or under the configured
+`document-output-dir`.
+
+Example:
+
+```bash
+brickcli --project-dir example/project document export-pdf instruction-book --set set-001
+```
+
+### `document export-docx`
+
+Exports a configured document as DOCX. Image tiles and text layers are inserted
+as separate document objects, so DOCX layout may differ slightly from image and
+PDF exports.
+
+```text
+brickcli document export-docx DOCUMENT_ID [--output-file PATH] [--set SET_ID] [build options]
+```
+
+When `--output-file` is omitted, output goes to
+`reports/documents/<document-id>.docx`, or under the configured
+`document-output-dir`.
+
+Example:
+
+```bash
+brickcli --project-dir example/project document export-docx instruction-book --set set-001
 ```
 
 ## Viewer Support

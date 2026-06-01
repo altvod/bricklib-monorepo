@@ -66,7 +66,6 @@ class PageSetup:
     safe_area: PhysicalPadding = dataclasses.field(default_factory=PhysicalPadding.zero)
 
 
-@dataclasses.dataclass(frozen=True)
 class MissingPhysicalSizeMode(enum.Enum):
     """
     Controls how actual-size image placement handles pixel-only images.

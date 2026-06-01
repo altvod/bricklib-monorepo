@@ -14,6 +14,7 @@ from bricklib.documents.layout import (
     ImageScalingMode,
     LayeredPageLayout,
     SectionLayout,
+    TextLayerSpec,
 )
 from bricklib.documents.model import (
     ColorPageBackground,
@@ -376,6 +377,33 @@ class GridSectionLayoutSchema(TaggedDataclassSchema):
         load_default=ImageScaling,
     )
     require_aspect_match = fields.Boolean(required=False, load_default=False)
+    column_gap = fields.Nested(
+        DistanceSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    row_gap = fields.Nested(
+        DistanceSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    cell_padding = fields.Nested(
+        PhysicalPaddingSchema,
+        required=False,
+        load_default=PhysicalPadding.zero,
+    )
+
+
+class PhysicalTextPlacementSchema(DataclassSchema):
+    """
+    Marshmallow schema for physical text placements.
+    """
+
+    dataclass_type = PhysicalTextPlacement
+
+    box = fields.Nested(PhysicalBoxSchema, required=True)
 
 
 class ImageLayerSpecSchema(DataclassSchema):
@@ -400,6 +428,18 @@ class ImageLayerSpecSchema(DataclassSchema):
     )
 
 
+class TextLayerSpecSchema(DataclassSchema):
+    """
+    Marshmallow schema for layered page text layers.
+    """
+
+    dataclass_type = TextLayerSpec
+
+    text = fields.String(required=True)
+    placement = fields.Nested(PhysicalTextPlacementSchema, required=True)
+    style = fields.Nested(TextStyleSchema, required=True)
+
+
 class LayeredPageLayoutSchema(TaggedDataclassSchema):
     """
     Marshmallow schema for layered page document section layouts.
@@ -408,7 +448,17 @@ class LayeredPageLayoutSchema(TaggedDataclassSchema):
     dataclass_type = LayeredPageLayout
 
     type = fields.Constant("layered-page", dump_only=True)
-    layers = fields.List(fields.Nested(ImageLayerSpecSchema), required=True)
+    layers = fields.List(
+        fields.Nested(ImageLayerSpecSchema),
+        required=False,
+        load_default=tuple,
+    )
+    text_layers = fields.List(
+        fields.Nested(TextLayerSpecSchema),
+        data_key="text-layers",
+        required=False,
+        load_default=tuple,
+    )
 
 
 class SectionLayoutSchema(fields.Field):
@@ -487,16 +537,6 @@ class PageNumberVisibilitySchema(DataclassSchema):
         required=False,
         load_default=PageNumberRange,
     )
-
-
-class PhysicalTextPlacementSchema(DataclassSchema):
-    """
-    Marshmallow schema for physical text placements.
-    """
-
-    dataclass_type = PhysicalTextPlacement
-
-    box = fields.Nested(PhysicalBoxSchema, required=True)
 
 
 class PageNumberingSchema(DataclassSchema):

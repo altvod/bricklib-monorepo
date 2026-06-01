@@ -3,6 +3,7 @@ from __future__ import annotations
 import abc
 import dataclasses
 import enum
+import hashlib
 from collections.abc import Callable
 from pathlib import Path, PurePath
 
@@ -215,6 +216,36 @@ class SourcePathFreshnessChecker(ManualFreshnessChecker):
 
 
 @dataclasses.dataclass(frozen=True)
+class SourceHashFreshnessChecker(ManualFreshnessChecker):
+    """
+    Freshness checker that compares source path and SHA-256 hash metadata.
+    """
+
+    project_dir: Path | str
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "project_dir", Path(self.project_dir))
+
+    def is_fresh(
+        self,
+        reference: ManualReference,
+        manifest: CompiledManualManifest,
+    ) -> bool:
+        """
+        Return whether manifest source metadata matches the current source file.
+        """
+        source = manifest.build_info.source
+        if source is None or Path(source.path) != reference.path:
+            return False
+
+        source_path = self.project_dir / reference.path
+        if not source_path.is_file():
+            return False
+
+        return source.hash == _hash_file(source_path)
+
+
+@dataclasses.dataclass(frozen=True)
 class DocumentSourceResolver:
     """
     Resolves document section content sources into raster images.
@@ -411,3 +442,9 @@ def _ensure_safe_relative_path(path: PurePath) -> None:
         raise DocumentSourceError("Manual references must be project-relative paths")
     if ".." in path.parts:
         raise DocumentSourceError("Manual references cannot contain '..'")
+
+
+def _hash_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    digest.update(path.read_bytes())
+    return digest.hexdigest()
