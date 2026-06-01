@@ -19,12 +19,14 @@ from bricklib.documents.layout import (
     TextLayerSpec,
 )
 from bricklib.documents.model import (
+    BorderLineStyle,
     DocumentSection,
     DocumentTextAnchor,
     DocumentTextBoxSize,
     DocumentTextOffset,
     DocumentTextPlacement,
     DocumentTextStyle,
+    ImageBorderStyle,
     MissingPhysicalSizeMode,
     PageCountPolicy,
     PagedDocumentSpec,
@@ -67,6 +69,29 @@ class DocumentPaginationTest(unittest.TestCase):
 
         self.assertEqual(len(document.pages), 2)
         self.assertEqual([len(page.images) for page in document.pages], [4, 1])
+
+    def test_grid_pagination_attaches_tile_borders(self) -> None:
+        border = ImageBorderStyle(
+            width=millimeters("0.5"),
+            color=Color(0.5, 0.5, 0.5),
+            style=BorderLineStyle.DASHED,
+        )
+        spec = _document_spec(
+            sections=(
+                DocumentSection(
+                    source=EmptySource(),
+                    layout=GridSectionLayout(
+                        columns=1,
+                        rows=1,
+                        tile_border=border,
+                    ),
+                ),
+            )
+        )
+
+        document = _paginate(spec, [_content(1)])
+
+        self.assertEqual(document.pages[0].images[0].border, border)
 
     def test_multiple_of_policy_redistributes_stretchable_grid_pages(self) -> None:
         spec = _document_spec(
@@ -172,6 +197,32 @@ class DocumentExportTest(unittest.TestCase):
 
         self.assertEqual(result.pages[0].pixel_size, ImageSize(100, 100))
 
+    def test_page_image_export_draws_tile_border(self) -> None:
+        spec = _document_spec(
+            sections=(
+                DocumentSection(
+                    source=EmptySource(),
+                    layout=GridSectionLayout(
+                        columns=1,
+                        rows=1,
+                        tile_border=ImageBorderStyle(
+                            width=millimeters("1"),
+                            color=Color(0.0, 0.0, 0.0),
+                        ),
+                    ),
+                ),
+            )
+        )
+        document = _paginate(spec, [_content(1)])
+
+        result = PageImageExporter().export(PageImageExportRequest(document))
+
+        dependencies = import_pillow_image_composer_dependencies()
+        image = dependencies.image.open(io.BytesIO(result.pages[0].image)).convert(
+            "RGBA"
+        )
+        self.assertEqual(image.getpixel((1, 1)), (0, 0, 0, 255))
+
     def test_actual_size_requires_physical_metadata_when_policy_fails(self) -> None:
         spec = _document_spec(
             sections=(
@@ -200,7 +251,15 @@ class DocumentExportTest(unittest.TestCase):
             sections=(
                 DocumentSection(
                     source=EmptySource(),
-                    layout=GridSectionLayout(columns=1, rows=1),
+                    layout=GridSectionLayout(
+                        columns=1,
+                        rows=1,
+                        tile_border=ImageBorderStyle(
+                            width=millimeters("0.5"),
+                            color=Color(0.5, 0.5, 0.5),
+                            style=BorderLineStyle.DASHED,
+                        ),
+                    ),
                     page_numbering=PageNumbering(enabled=True),
                 ),
             )
@@ -212,13 +271,23 @@ class DocumentExportTest(unittest.TestCase):
         self.assertTrue(result.document.startswith(b"%PDF-1.4"))
         self.assertIn(b"/Subtype /Image", result.document)
         self.assertIn(b"/Type /Font", result.document)
+        self.assertIn(b"] 0 d", result.document)
+        self.assertIn(b" re S Q", result.document)
 
     def test_docx_export_writes_separate_image_parts(self) -> None:
         spec = _document_spec(
             sections=(
                 DocumentSection(
                     source=EmptySource(),
-                    layout=GridSectionLayout(columns=2, rows=1),
+                    layout=GridSectionLayout(
+                        columns=2,
+                        rows=1,
+                        tile_border=ImageBorderStyle(
+                            width=millimeters("0.5"),
+                            color=Color(0.5, 0.5, 0.5),
+                            style=BorderLineStyle.DASHED,
+                        ),
+                    ),
                     page_numbering=PageNumbering(enabled=True),
                 ),
             )
@@ -238,7 +307,10 @@ class DocumentExportTest(unittest.TestCase):
         self.assertIn(b"<wp:anchor", document_xml)
         self.assertNotIn(b"<wp:inline", document_xml)
         self.assertIn(b'relativeFrom="page"', document_xml)
+        self.assertIn(b"<a:ln", document_xml)
+        self.assertIn(b'<a:prstDash val="dash"/>', document_xml)
         self.assertIn(b"<v:shape", document_xml)
+        self.assertNotIn(b"<v:rect", document_xml)
         self.assertIn(b"mso-position-horizontal-relative:page", document_xml)
         self.assertIn(b"relationships/image", relationships_xml)
 

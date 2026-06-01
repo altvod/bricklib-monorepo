@@ -91,6 +91,34 @@ class RasterImagePolicy:
     )
 
 
+class BorderLineStyle(enum.Enum):
+    """
+    Stroke pattern used for document image borders.
+    """
+
+    SOLID = "solid"
+    DOTTED = "dotted"
+    DASHED = "dashed"
+    LONG_DASHED = "long-dashed"
+    DASH_DOT = "dash-dot"
+    DASH_DOT_DOT = "dash-dot-dot"
+
+
+@dataclasses.dataclass(frozen=True)
+class ImageBorderStyle:
+    """
+    Border drawn around a displayed document image.
+    """
+
+    width: Distance
+    color: Color
+    style: BorderLineStyle = BorderLineStyle.SOLID
+
+    def __post_init__(self) -> None:
+        if self.width.value <= 0:
+            raise ValueError("Image border width must be positive")
+
+
 @dataclasses.dataclass(frozen=True)
 class PageCountPolicy:
     """
@@ -387,6 +415,7 @@ class PlacedImage:
     box: PhysicalBox
     scaling: object
     opacity: float = 1.0
+    border: ImageBorderStyle | None = None
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.opacity <= 1.0:

@@ -17,6 +17,7 @@ from bricklib.documents.layout import (
     TextLayerSpec,
 )
 from bricklib.documents.model import (
+    BorderLineStyle,
     ColorPageBackground,
     DocumentSection,
     DocumentTextAnchor,
@@ -24,6 +25,7 @@ from bricklib.documents.model import (
     DocumentTextOffset,
     DocumentTextPlacement,
     DocumentTextStyle,
+    ImageBorderStyle,
     MissingPhysicalSizeMode,
     PageBackground,
     PageCountPolicy,
@@ -244,6 +246,23 @@ class RasterImagePolicySchema(DataclassSchema):
         by_value=True,
         required=False,
         load_default=MissingPhysicalSizeMode.USE_DOCUMENT_RESOLUTION,
+    )
+
+
+class ImageBorderStyleSchema(DataclassSchema):
+    """
+    Marshmallow schema for document image border styles.
+    """
+
+    dataclass_type = ImageBorderStyle
+
+    width = fields.Nested(DistanceSchema, required=True)
+    color = ColorSchema(required=True)
+    style = fields.Enum(
+        BorderLineStyle,
+        by_value=True,
+        required=False,
+        load_default=BorderLineStyle.SOLID,
     )
 
 
@@ -479,6 +498,12 @@ class GridSectionLayoutSchema(TaggedDataclassSchema):
     )
     row_gap = fields.Nested(
         DistanceSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    tile_border = fields.Nested(
+        ImageBorderStyleSchema,
         required=False,
         allow_none=True,
         load_default=None,

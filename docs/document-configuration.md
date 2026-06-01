@@ -97,14 +97,13 @@ sections:
       rows: 2
       column_gap: {value: "4", unit: millimeters}
       row_gap: {value: "4", unit: millimeters}
-      cell_padding:
-        top: {value: "2", unit: millimeters}
-        right: {value: "2", unit: millimeters}
-        bottom: {value: "2", unit: millimeters}
-        left: {value: "2", unit: millimeters}
       image_scaling:
         mode: fit
       require_aspect_match: false
+      tile_border:
+        width: {value: "0.5", unit: millimeters}
+        color: "#A0A0A0"
+        style: dashed
     pagination:
       stretch:
         enabled: true
@@ -118,6 +117,12 @@ whether to infer physical size from the document DPI or fail.
 
 `require_aspect_match` validates that source images match the target box aspect
 ratio. It does not change the scaling mode.
+
+`column_gap` and `row_gap` control the physical space between image tiles.
+`tile_border` draws around the displayed image itself, so when `fit` leaves
+empty space inside the grid slot, the border follows the fitted image rather
+than the full slot. Supported border styles are `solid`, `dotted`, `dashed`,
+`long-dashed`, `dash-dot`, and `dash-dot-dot`.
 
 ## Layered Page Section
 

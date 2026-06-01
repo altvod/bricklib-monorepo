@@ -7,6 +7,7 @@ import enum
 from bricklib.documents.model import (
     DocumentTextPlacement,
     DocumentTextStyle,
+    ImageBorderStyle,
     PhysicalBox,
     PhysicalPadding,
 )
@@ -55,6 +56,7 @@ class GridSectionLayout(SectionLayout):
     require_aspect_match: bool = False
     column_gap: Distance | None = None
     row_gap: Distance | None = None
+    tile_border: ImageBorderStyle | None = None
     cell_padding: PhysicalPadding = dataclasses.field(
         default_factory=PhysicalPadding.zero
     )

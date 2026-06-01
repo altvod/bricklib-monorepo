@@ -5,7 +5,7 @@ from pathlib import Path
 
 from bricklib.documents.configuration import DocumentConfigLoader
 from bricklib.documents.layout import GridSectionLayout, ImageScalingMode
-from bricklib.documents.model import DocumentTextAnchor
+from bricklib.documents.model import BorderLineStyle, DocumentTextAnchor
 from bricklib.documents.sources import ManualDocumentSource
 from bricklib.ids.project import DocumentId
 from bricklib.rendering.composition.model import SystemFont
@@ -41,6 +41,10 @@ class DocumentConfigLoaderTest(unittest.TestCase):
                             image_scaling:
                               mode: fit
                             require_aspect_match: true
+                            tile_border:
+                              width: {value: "0.5", unit: millimeters}
+                              color: "#A0A0A0"
+                              style: dashed
                     """
                 ).strip()
                 + "\n",
@@ -59,6 +63,9 @@ class DocumentConfigLoaderTest(unittest.TestCase):
         self.assertEqual(section.layout.rows, 2)
         self.assertEqual(section.layout.image_scaling.mode, ImageScalingMode.FIT)
         self.assertTrue(section.layout.require_aspect_match)
+        self.assertEqual(section.layout.tile_border.style, BorderLineStyle.DASHED)
+        self.assertEqual(str(section.layout.tile_border.width.value), "0.5")
+        self.assertAlmostEqual(section.layout.tile_border.color.red, 160 / 255)
 
     def test_loads_document_text_settings(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:

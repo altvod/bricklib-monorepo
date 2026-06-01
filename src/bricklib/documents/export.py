@@ -10,6 +10,7 @@ from zipfile import ZIP_DEFLATED, ZipFile
 from bricklib.documents.errors import DocumentExportError
 from bricklib.documents.layout import ImageScaling, ImageScalingMode
 from bricklib.documents.model import (
+    BorderLineStyle,
     ColorPageBackground,
     ImagePageBackground,
     MissingPhysicalSizeMode,
@@ -155,6 +156,14 @@ class PageImageExporter:
         x = box_px[0] + (box_px[2] - target_size[0]) // 2
         y = box_px[1] + (box_px[3] - target_size[1]) // 2
         canvas.paste(image, (x, y), image)
+        if placed_image.border is not None:
+            draw = self._dependencies.image_draw.Draw(canvas)
+            _draw_image_border(
+                draw,
+                (x, y, target_size[0], target_size[1]),
+                placed_image.border,
+                request.document.page_setup.resolution.dpi,
+            )
 
     def _draw_text(self, draw, placed_text, dpi: int) -> None:
         font = self._load_text_font(
@@ -268,6 +277,94 @@ def _fit_size(
         max(1, int((decimal.Decimal(image_size[0]) * scale).to_integral_value())),
         max(1, int((decimal.Decimal(image_size[1]) * scale).to_integral_value())),
     )
+
+
+def _draw_image_border(
+    draw,
+    frame: tuple[int, int, int, int],
+    border,
+    dpi: int,
+) -> None:
+    x, y, width, height = frame
+    line_width = max(1, _distance_to_pixels(border.width, dpi))
+    color = _color_to_rgba(border.color)
+    rectangle = (x, y, x + width - 1, y + height - 1)
+    pattern = _border_dash_pattern_pixels(border.style, line_width)
+    if pattern is None:
+        draw.rectangle(rectangle, outline=color, width=line_width)
+        return
+
+    left, top, right, bottom = rectangle
+    _draw_dashed_line(draw, (left, top), (right, top), pattern, color, line_width)
+    _draw_dashed_line(draw, (right, top), (right, bottom), pattern, color, line_width)
+    _draw_dashed_line(draw, (right, bottom), (left, bottom), pattern, color, line_width)
+    _draw_dashed_line(draw, (left, bottom), (left, top), pattern, color, line_width)
+
+
+def _draw_dashed_line(
+    draw,
+    start: tuple[int, int],
+    end: tuple[int, int],
+    pattern: tuple[int, ...],
+    color,
+    line_width: int,
+) -> None:
+    x1, y1 = start
+    x2, y2 = end
+    horizontal = y1 == y2
+    total_length = abs(x2 - x1) if horizontal else abs(y2 - y1)
+    direction = 1
+    if horizontal and x2 < x1:
+        direction = -1
+    if not horizontal and y2 < y1:
+        direction = -1
+
+    position = 0
+    pattern_index = 0
+    draw_segment = True
+    while position < total_length:
+        segment_length = min(pattern[pattern_index], total_length - position)
+        if draw_segment and segment_length > 0:
+            if horizontal:
+                segment_start = (x1 + direction * position, y1)
+                segment_end = (x1 + direction * (position + segment_length), y1)
+            else:
+                segment_start = (x1, y1 + direction * position)
+                segment_end = (x1, y1 + direction * (position + segment_length))
+            draw.line(
+                (segment_start, segment_end),
+                fill=color,
+                width=line_width,
+            )
+        position += segment_length
+        pattern_index = (pattern_index + 1) % len(pattern)
+        draw_segment = not draw_segment
+
+
+def _border_dash_pattern_pixels(
+    style: BorderLineStyle,
+    line_width: int,
+) -> tuple[int, ...] | None:
+    if style == BorderLineStyle.SOLID:
+        return None
+    if style == BorderLineStyle.DOTTED:
+        return (line_width, line_width * 2)
+    if style == BorderLineStyle.DASHED:
+        return (line_width * 4, line_width * 2)
+    if style == BorderLineStyle.LONG_DASHED:
+        return (line_width * 8, line_width * 3)
+    if style == BorderLineStyle.DASH_DOT:
+        return (line_width * 4, line_width * 2, line_width, line_width * 2)
+    if style == BorderLineStyle.DASH_DOT_DOT:
+        return (
+            line_width * 4,
+            line_width * 2,
+            line_width,
+            line_width * 2,
+            line_width,
+            line_width * 2,
+        )
+    raise DocumentExportError(f"Unsupported border line style {style}")
 
 
 def _background_color(background) -> Color:
@@ -524,6 +621,33 @@ class PdfDocumentExporter:
             f"q {_pdf_number(target_width)} 0 0 {_pdf_number(target_height)} "
             f"{_pdf_number(x)} {_pdf_number(y)} cm /{name} Do Q"
         )
+        if placed_image.border is not None:
+            self._append_image_border(
+                content,
+                placed_image.border,
+                x,
+                y,
+                target_width,
+                target_height,
+            )
+
+    def _append_image_border(
+        self,
+        content: list[str],
+        border,
+        x: decimal.Decimal,
+        y: decimal.Decimal,
+        width: decimal.Decimal,
+        height: decimal.Decimal,
+    ) -> None:
+        line_width = _distance_to_points(border.width)
+        content.append(
+            f"q {_pdf_number(line_width)} w "
+            f"{_pdf_color(border.color)} RG "
+            f"{_pdf_dash_pattern(border.style, line_width)} "
+            f"{_pdf_number(x)} {_pdf_number(y)} "
+            f"{_pdf_number(width)} {_pdf_number(height)} re S Q"
+        )
 
     def _append_text(
         self,
@@ -680,6 +804,31 @@ def _pdf_font_name(font) -> str:
     return "F1"
 
 
+def _pdf_dash_pattern(style: BorderLineStyle, line_width: decimal.Decimal) -> str:
+    if style == BorderLineStyle.SOLID:
+        return "0 J [] 0 d"
+    if style == BorderLineStyle.DOTTED:
+        return f"1 J [{_pdf_number(line_width)} {_pdf_number(line_width * 2)}] 0 d"
+    if style == BorderLineStyle.DASHED:
+        return f"0 J [{_pdf_number(line_width * 4)} {_pdf_number(line_width * 2)}] 0 d"
+    if style == BorderLineStyle.LONG_DASHED:
+        return f"0 J [{_pdf_number(line_width * 8)} {_pdf_number(line_width * 3)}] 0 d"
+    if style == BorderLineStyle.DASH_DOT:
+        return (
+            "0 J "
+            f"[{_pdf_number(line_width * 4)} {_pdf_number(line_width * 2)} "
+            f"{_pdf_number(line_width)} {_pdf_number(line_width * 2)}] 0 d"
+        )
+    if style == BorderLineStyle.DASH_DOT_DOT:
+        return (
+            "0 J "
+            f"[{_pdf_number(line_width * 4)} {_pdf_number(line_width * 2)} "
+            f"{_pdf_number(line_width)} {_pdf_number(line_width * 2)} "
+            f"{_pdf_number(line_width)} {_pdf_number(line_width * 2)}] 0 d"
+        )
+    raise DocumentExportError(f"Unsupported border line style {style}")
+
+
 def _escape_pdf_text(value: str) -> str:
     return value.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
 
@@ -760,6 +909,7 @@ class DocxDocumentExporter:
                         top_emu,
                         width_emu,
                         height_emu,
+                        placed_image.border,
                     )
                 )
             for text in page.texts:
@@ -994,7 +1144,9 @@ def _docx_floating_image_run(
     top_emu: int,
     width_emu: int,
     height_emu: int,
+    border,
 ) -> str:
+    border_xml = _docx_picture_border(border)
     return (
         "<w:r><w:drawing>"
         '<wp:anchor distT="0" distB="0" distL="0" distR="0" '
@@ -1022,7 +1174,9 @@ def _docx_floating_image_run(
         "<a:stretch><a:fillRect/></a:stretch></pic:blipFill>"
         '<pic:spPr><a:xfrm><a:off x="0" y="0"/>'
         f'<a:ext cx="{width_emu}" cy="{height_emu}"/></a:xfrm>'
-        '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom></pic:spPr>'
+        '<a:prstGeom prst="rect"><a:avLst/></a:prstGeom>'
+        f"{border_xml}"
+        "</pic:spPr>"
         "</pic:pic></a:graphicData></a:graphic></wp:anchor>"
         "</w:drawing></w:r>"
     )
@@ -1126,6 +1280,36 @@ def _docx_color(color: Color) -> str:
         f"{_channel_to_byte(color.green):02X}"
         f"{_channel_to_byte(color.blue):02X}"
     )
+
+
+def _docx_picture_border(border) -> str:
+    if border is None:
+        return ""
+    width = _points_to_emu(_distance_to_points(border.width))
+    return (
+        f'<a:ln w="{width}">'
+        "<a:solidFill>"
+        f'<a:srgbClr val="{_docx_color(border.color)}"/>'
+        "</a:solidFill>"
+        f'<a:prstDash val="{_docx_dash_style(border.style)}"/>'
+        "</a:ln>"
+    )
+
+
+def _docx_dash_style(style: BorderLineStyle) -> str:
+    if style == BorderLineStyle.SOLID:
+        return "solid"
+    if style == BorderLineStyle.DOTTED:
+        return "dot"
+    if style == BorderLineStyle.DASHED:
+        return "dash"
+    if style == BorderLineStyle.LONG_DASHED:
+        return "lgDash"
+    if style == BorderLineStyle.DASH_DOT:
+        return "dashDot"
+    if style == BorderLineStyle.DASH_DOT_DOT:
+        return "lgDashDotDot"
+    raise DocumentExportError(f"Unsupported border line style {style}")
 
 
 def _decimal_css(value: decimal.Decimal) -> str:

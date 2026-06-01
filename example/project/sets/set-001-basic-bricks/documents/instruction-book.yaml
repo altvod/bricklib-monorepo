@@ -78,9 +78,15 @@ spec:
         type: grid
         columns: 2
         rows: 2
+        column_gap: { value: "8", unit: millimeters }
+        row_gap: { value: "8", unit: millimeters }
         image_scaling:
           mode: fit
         require_aspect_match: false
+        tile_border:
+          width: {value: "0.5", unit: millimeters}
+          color: "#A0A0A0"
+          style: dashed
       page_numbering:
         enabled: true
         visibility:

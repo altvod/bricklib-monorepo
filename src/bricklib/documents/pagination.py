@@ -173,6 +173,7 @@ class DocumentPaginator:
                         image=images[image_index].image,
                         box=box,
                         scaling=layout.image_scaling,
+                        border=layout.tile_border,
                     )
                 )
 
