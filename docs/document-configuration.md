@@ -227,6 +227,9 @@ sections:
             box:
               width: {value: "170", unit: millimeters}
               height: {value: "20", unit: millimeters}
+            text_alignment:
+              horizontal: center
+              vertical: middle
           style:
             color: "#202020"
             font_size_pt: "28"
@@ -240,10 +243,15 @@ Layered sections render one page per section. They can combine image layers and
 text layers; image layers still refer to the section source images by
 zero-based `image_index`.
 
-Text placement anchors are page-relative and support `top-left`, `top-center`,
-`top-right`, `center-left`, `center`, `center-right`, `bottom-left`,
-`bottom-center`, and `bottom-right`. Offsets use physical units. Negative offsets
-move left from right anchors and up from bottom anchors.
+Text placement anchors are page-relative and position the text box. Supported
+anchors are `top-left`, `top-center`, `top-right`, `center-left`, `center`,
+`center-right`, `bottom-left`, `bottom-center`, and `bottom-right`. Offsets use
+physical units. Negative offsets move left from right anchors and up from bottom
+anchors.
+
+Text alignment controls the text inside the box. `horizontal` supports `left`,
+`center`, and `right`; `vertical` supports `top`, `middle`, and `bottom`. When
+omitted, text is centered horizontally and vertically inside the box.
 
 Text styles support:
 

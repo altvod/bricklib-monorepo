@@ -314,12 +314,13 @@ def _make_layer_text(spec: PagedDocumentSpec, layer: TextLayerSpec) -> PlacedTex
     return PlacedText(
         text=layer.text,
         placement=PhysicalTextPlacement(
-            _resolve_text_placement(
+            box=_resolve_text_placement(
                 spec,
                 layer.placement,
                 layer.style,
                 layer.text,
-            )
+            ),
+            text_alignment=layer.placement.text_alignment,
         ),
         style=layer.style,
     )
@@ -341,12 +342,13 @@ def _make_page_number_text(
     return PlacedText(
         text=text,
         placement=PhysicalTextPlacement(
-            _resolve_text_placement(
+            box=_resolve_text_placement(
                 spec,
                 placement,
                 style,
                 text,
-            )
+            ),
+            text_alignment=placement.text_alignment,
         ),
         style=style,
     )

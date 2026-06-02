@@ -14,7 +14,12 @@ from bricklib.documents.layout import (
     GridVerticalAlignment,
     ImageScalingMode,
 )
-from bricklib.documents.model import BorderLineStyle, DocumentTextAnchor
+from bricklib.documents.model import (
+    BorderLineStyle,
+    DocumentTextAnchor,
+    DocumentTextHorizontalAlignment,
+    DocumentTextVerticalAlignment,
+)
 from bricklib.documents.sources import ManualDocumentSource
 from bricklib.ids.project import DocumentId, PageFormatId
 from bricklib.rendering.composition.model import SystemFont
@@ -187,6 +192,9 @@ class DocumentConfigLoaderTest(unittest.TestCase):
                                   box:
                                     width: {value: "100", unit: millimeters}
                                     height: {value: "12", unit: millimeters}
+                                  text_alignment:
+                                    horizontal: right
+                                    vertical: bottom
                                 style:
                                   color: "#202020"
                                   font_size_pt: "24"
@@ -214,6 +222,14 @@ class DocumentConfigLoaderTest(unittest.TestCase):
         section = config.spec.sections[0]
         text_layer = section.layout.text_layers[0]
         self.assertEqual(text_layer.placement.anchor, DocumentTextAnchor.TOP_CENTER)
+        self.assertEqual(
+            text_layer.placement.text_alignment.horizontal,
+            DocumentTextHorizontalAlignment.RIGHT,
+        )
+        self.assertEqual(
+            text_layer.placement.text_alignment.vertical,
+            DocumentTextVerticalAlignment.BOTTOM,
+        )
         self.assertEqual(text_layer.style.font_size_pt, 24)
         self.assertIsInstance(text_layer.style.font, SystemFont)
         self.assertEqual(

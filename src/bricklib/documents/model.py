@@ -301,6 +301,26 @@ class DocumentTextAnchor(enum.Enum):
     BOTTOM_RIGHT = "bottom-right"
 
 
+class DocumentTextHorizontalAlignment(enum.Enum):
+    """
+    Horizontal alignment for text within a document text box.
+    """
+
+    LEFT = "left"
+    CENTER = "center"
+    RIGHT = "right"
+
+
+class DocumentTextVerticalAlignment(enum.Enum):
+    """
+    Vertical alignment for text within a document text box.
+    """
+
+    TOP = "top"
+    MIDDLE = "middle"
+    BOTTOM = "bottom"
+
+
 @dataclasses.dataclass(frozen=True)
 class DocumentTextBoxSize:
     """
@@ -326,6 +346,16 @@ class DocumentTextOffset:
 
 
 @dataclasses.dataclass(frozen=True)
+class DocumentTextAlignment:
+    """
+    Alignment for text inside a document text box.
+    """
+
+    horizontal: DocumentTextHorizontalAlignment = DocumentTextHorizontalAlignment.CENTER
+    vertical: DocumentTextVerticalAlignment = DocumentTextVerticalAlignment.MIDDLE
+
+
+@dataclasses.dataclass(frozen=True)
 class DocumentTextPlacement:
     """
     Anchor-based physical text placement on a document page.
@@ -334,6 +364,9 @@ class DocumentTextPlacement:
     anchor: DocumentTextAnchor = DocumentTextAnchor.TOP_LEFT
     offset: DocumentTextOffset = dataclasses.field(default_factory=DocumentTextOffset)
     box: DocumentTextBoxSize | None = None
+    text_alignment: DocumentTextAlignment = dataclasses.field(
+        default_factory=DocumentTextAlignment
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -381,6 +414,9 @@ class PhysicalTextPlacement:
     """
 
     box: PhysicalBox
+    text_alignment: DocumentTextAlignment = dataclasses.field(
+        default_factory=DocumentTextAlignment
+    )
 
 
 @dataclasses.dataclass(frozen=True)

@@ -12,6 +12,8 @@ from bricklib.documents.layout import ImageScaling, ImageScalingMode
 from bricklib.documents.model import (
     BorderLineStyle,
     ColorPageBackground,
+    DocumentTextHorizontalAlignment,
+    DocumentTextVerticalAlignment,
     ImagePageBackground,
     MissingPhysicalSizeMode,
     PagedDocument,
@@ -174,8 +176,22 @@ class PageImageExporter:
         text_bounds = draw.textbbox((0, 0), placed_text.text, font=font)
         text_width = text_bounds[2] - text_bounds[0]
         text_height = text_bounds[3] - text_bounds[1]
-        x = box_px[0] + (box_px[2] - text_width) // 2
-        y = box_px[1] + (box_px[3] - text_height) // 2
+        x = _aligned_pixel_coordinate(
+            box_px[0],
+            box_px[2],
+            text_width,
+            _horizontal_text_alignment_factor(
+                placed_text.placement.text_alignment.horizontal
+            ),
+        )
+        y = _aligned_pixel_coordinate(
+            box_px[1],
+            box_px[3],
+            text_height,
+            _vertical_text_alignment_factor(
+                placed_text.placement.text_alignment.vertical
+            ),
+        )
         draw.text(
             (x - text_bounds[0], y - text_bounds[1]),
             placed_text.text,
@@ -392,6 +408,18 @@ def _font_size_pixels(value: decimal.Decimal, dpi: int) -> int:
     return max(
         1,
         int((value * decimal.Decimal(dpi) / decimal.Decimal("72")).to_integral_value()),
+    )
+
+
+def _aligned_pixel_coordinate(
+    box_start: int,
+    box_size: int,
+    content_size: int,
+    factor: decimal.Decimal,
+) -> int:
+    return int(
+        decimal.Decimal(box_start)
+        + (decimal.Decimal(box_size) - decimal.Decimal(content_size)) * factor
     )
 
 
@@ -660,12 +688,26 @@ class PdfDocumentExporter:
         box = _box_to_points(placed_text.placement.box)
         font_name = _pdf_font_name(placed_text.style.font)
         font_size = placed_text.style.font_size_pt
-        x = offset_x + box[0] + box[2] / decimal.Decimal("2")
-        y = (
-            offset_y
-            + trim_height
-            - _distance_to_points(placed_text.placement.box.y)
-            - box[3] / decimal.Decimal("2")
+        text_width = _estimated_text_width_points(placed_text.text, font_size)
+        text_height = font_size
+        x = offset_x + _aligned_point_coordinate(
+            box[0],
+            box[2],
+            text_width,
+            _horizontal_text_alignment_factor(
+                placed_text.placement.text_alignment.horizontal
+            ),
+        )
+        y_top = (
+            offset_y + trim_height - _distance_to_points(placed_text.placement.box.y)
+        )
+        y = y_top - _aligned_point_coordinate(
+            decimal.Decimal("0"),
+            box[3],
+            text_height,
+            _vertical_text_alignment_factor(
+                placed_text.placement.text_alignment.vertical
+            ),
         )
         content.append(
             f"BT /{font_name} {_pdf_number(font_size)} Tf "
@@ -777,6 +819,46 @@ def _box_to_points(
 
 def _distance_to_points(value: Distance) -> decimal.Decimal:
     return _distance_to_mm(value) * decimal.Decimal("72") / decimal.Decimal("25.4")
+
+
+def _aligned_point_coordinate(
+    box_start: decimal.Decimal,
+    box_size: decimal.Decimal,
+    content_size: decimal.Decimal,
+    factor: decimal.Decimal,
+) -> decimal.Decimal:
+    return box_start + (box_size - content_size) * factor
+
+
+def _estimated_text_width_points(
+    text: str,
+    font_size: decimal.Decimal,
+) -> decimal.Decimal:
+    return font_size * decimal.Decimal("0.62") * decimal.Decimal(max(1, len(text)))
+
+
+def _horizontal_text_alignment_factor(
+    alignment: DocumentTextHorizontalAlignment,
+) -> decimal.Decimal:
+    if alignment == DocumentTextHorizontalAlignment.LEFT:
+        return decimal.Decimal("0")
+    if alignment == DocumentTextHorizontalAlignment.CENTER:
+        return decimal.Decimal("0.5")
+    if alignment == DocumentTextHorizontalAlignment.RIGHT:
+        return decimal.Decimal("1")
+    raise DocumentExportError(f"Unsupported text horizontal alignment {alignment}")
+
+
+def _vertical_text_alignment_factor(
+    alignment: DocumentTextVerticalAlignment,
+) -> decimal.Decimal:
+    if alignment == DocumentTextVerticalAlignment.TOP:
+        return decimal.Decimal("0")
+    if alignment == DocumentTextVerticalAlignment.MIDDLE:
+        return decimal.Decimal("0.5")
+    if alignment == DocumentTextVerticalAlignment.BOTTOM:
+        return decimal.Decimal("1")
+    raise DocumentExportError(f"Unsupported text vertical alignment {alignment}")
 
 
 def _pdf_color(color: Color) -> str:
@@ -1097,6 +1179,12 @@ def _docx_text_box_run(placed_text) -> str:
     font_size = placed_text.style.font_size_pt
     font_family = _docx_font_family(placed_text.style.font)
     font_css = _escape_xml(font_family)
+    paragraph_alignment = _docx_text_alignment(
+        placed_text.placement.text_alignment.horizontal
+    )
+    vertical_alignment = _docx_vertical_text_alignment(
+        placed_text.placement.text_alignment.vertical
+    )
     run_properties = (
         f'<w:rPr><w:rFonts w:ascii="{font_css}" w:hAnsi="{font_css}"/>'
         f'<w:color w:val="{_docx_color(placed_text.style.color)}"/>'
@@ -1112,8 +1200,10 @@ def _docx_text_box_run(placed_text) -> str:
         f"width:{width}pt;height:{height}pt;z-index:251659264;"
         "mso-position-horizontal-relative:page;"
         'mso-position-vertical-relative:page">'
-        '<v:textbox inset="0,0,0,0"><w:txbxContent>'
-        f"<w:p><w:r>{run_properties}<w:t>{_escape_xml(placed_text.text)}</w:t>"
+        f'<v:textbox inset="0,0,0,0" style="v-text-anchor:{vertical_alignment}">'
+        "<w:txbxContent>"
+        f'<w:p><w:pPr><w:jc w:val="{paragraph_alignment}"/></w:pPr>'
+        f"<w:r>{run_properties}<w:t>{_escape_xml(placed_text.text)}</w:t>"
         "</w:r></w:p>"
         "</w:txbxContent></v:textbox></v:shape>"
         "</w:pict></w:r>"
@@ -1334,6 +1424,26 @@ def _docx_italic(font) -> str:
     if isinstance(font, SystemFont) and font.slant.value in ("italic", "oblique"):
         return "<w:i/>"
     return ""
+
+
+def _docx_text_alignment(alignment: DocumentTextHorizontalAlignment) -> str:
+    if alignment == DocumentTextHorizontalAlignment.LEFT:
+        return "left"
+    if alignment == DocumentTextHorizontalAlignment.CENTER:
+        return "center"
+    if alignment == DocumentTextHorizontalAlignment.RIGHT:
+        return "right"
+    raise DocumentExportError(f"Unsupported text horizontal alignment {alignment}")
+
+
+def _docx_vertical_text_alignment(alignment: DocumentTextVerticalAlignment) -> str:
+    if alignment == DocumentTextVerticalAlignment.TOP:
+        return "top"
+    if alignment == DocumentTextVerticalAlignment.MIDDLE:
+        return "middle"
+    if alignment == DocumentTextVerticalAlignment.BOTTOM:
+        return "bottom"
+    raise DocumentExportError(f"Unsupported text vertical alignment {alignment}")
 
 
 def _escape_xml(value: str) -> str:

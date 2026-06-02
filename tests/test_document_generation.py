@@ -26,11 +26,14 @@ from bricklib.documents.layout import (
 from bricklib.documents.model import (
     BorderLineStyle,
     DocumentSection,
+    DocumentTextAlignment,
     DocumentTextAnchor,
     DocumentTextBoxSize,
+    DocumentTextHorizontalAlignment,
     DocumentTextOffset,
     DocumentTextPlacement,
     DocumentTextStyle,
+    DocumentTextVerticalAlignment,
     ImageBorderStyle,
     MissingPhysicalSizeMode,
     PageCountPolicy,
@@ -181,6 +184,10 @@ class DocumentPaginationTest(unittest.TestCase):
                                         width=millimeters("25.4"),
                                         height=millimeters("10"),
                                     ),
+                                    text_alignment=DocumentTextAlignment(
+                                        horizontal=DocumentTextHorizontalAlignment.RIGHT,
+                                        vertical=DocumentTextVerticalAlignment.BOTTOM,
+                                    ),
                                 ),
                                 style=DocumentTextStyle(Color(0.0, 0.0, 0.0)),
                             ),
@@ -193,6 +200,14 @@ class DocumentPaginationTest(unittest.TestCase):
         document = _paginate(spec, [ResolvedSectionContent()])
 
         self.assertEqual(document.pages[0].texts[0].text, "Cover")
+        self.assertEqual(
+            document.pages[0].texts[0].placement.text_alignment.horizontal,
+            DocumentTextHorizontalAlignment.RIGHT,
+        )
+        self.assertEqual(
+            document.pages[0].texts[0].placement.text_alignment.vertical,
+            DocumentTextVerticalAlignment.BOTTOM,
+        )
 
     def test_sticky_grid_uses_configured_gap_without_spacing_to_page_edges(
         self,

@@ -53,6 +53,7 @@ class ManualDocumentCompilationRequest:
     build_info: CompiledManualBuildInfo = dataclasses.field(
         default_factory=CompiledManualBuildInfo
     )
+    plan: ManualPlan | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -101,7 +102,7 @@ class ManualCompiler:
         """
         Interpret, execute, render, and persist an already parsed manual DSL document.
         """
-        plan = self.interpreter.interpret(request.document)
+        plan = request.plan or self.interpreter.interpret(request.document)
         session = self.store.begin_write(
             BeginCompiledManualWriteRequest(build_info=request.build_info)
         )

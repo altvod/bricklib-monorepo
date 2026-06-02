@@ -209,6 +209,9 @@ The manifest records:
 
 - schema version
 - source name, if provided
+- source path and source hash, if provided
+- flat dependency hashes for project assets used by the compiled manual
+- compiler metadata, if provided
 - step indexes and names
 - output kind
 - visibility

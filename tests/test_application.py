@@ -1,9 +1,12 @@
+import dataclasses
+import struct
 import tempfile
 import unittest
+import zlib
 from pathlib import Path
 
-from bricklib.application.app import BricklibApplication
-from bricklib.application.manuals import ValidateManualSpec
+from bricklib.application.app import BricklibApplication, _ProjectManualFreshnessChecker
+from bricklib.application.manuals import CompileManualSpec, ValidateManualSpec
 from bricklib.application.rendering import (
     ApplicationRenderOptions,
     MaterializedBrickConnectionReference,
@@ -12,12 +15,17 @@ from bricklib.application.rendering import (
     RenderConnectionSpec,
     RenderEnactmentSpec,
 )
+from bricklib.documents.sources import ManualReference
 from bricklib.ids.asset_library import (
     BrickConnectionName,
     MaterializedBrickId,
     ScenePresetId,
 )
 from bricklib.ids.project import BrickSetId
+from bricklib.manual.compilation.filesystem import FileSystemCompiledManualStore
+from bricklib.manual.compilation.model import CompiledManualDependencyInfo
+from bricklib.manual.compilation.store import LoadCompiledManualManifestRequest
+from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.backends.trimesh_pyrender.matrix import transformation_to_matrix
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
@@ -83,6 +91,86 @@ class BricklibApplicationTest(unittest.TestCase):
 
         self.assertIsNotNone(result)
         self.assertEqual(result.step_count, 10)
+
+    def test_compile_manual_manifest_records_project_dependency_hashes(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            self.app.compile_manual(
+                CompileManualSpec(
+                    source_file=_SET_MANUAL_PATH,
+                    output_dir=Path(temp_dir),
+                    brick_reference_mode=ManualBrickReferenceMode.SET,
+                    current_set_id=BrickSetId("set-001"),
+                )
+            )
+            manifest = FileSystemCompiledManualStore(Path(temp_dir)).load_manifest(
+                LoadCompiledManualManifestRequest()
+            )
+
+        dependencies = {
+            (dependency.type, dependency.id): dependency.hash
+            for dependency in manifest.build_info.dependencies
+        }
+
+        self.assertEqual(manifest.build_info.source.path, _SET_MANUAL_PATH.as_posix())
+        for dependency_key in (
+            ("manual-style", "default-manual"),
+            ("brick-set", "set-001"),
+            ("materialized-brick", "example.brick-01-default"),
+            ("materialized-brick", "example.brick-02-default"),
+            ("materialized-brick", "example.brick-03-two-color"),
+            ("brick-geometry", "example.brick-01"),
+            ("brick-geometry", "example.brick-02"),
+            ("brick-geometry", "example.brick-03"),
+            ("brick-model-file", "example.bricks/block.3mf"),
+            ("brick-model-file", "example.bricks/connector.3mf"),
+            ("brick-model-file", "example.bricks/sliced_block.3mf"),
+            ("material", "example.example-material"),
+            ("material", "example.example-accent-material"),
+            ("connection-port", "example.block-socket"),
+            ("connection-port", "example.connector-half"),
+            ("connection-primitive", "example.keyed-star-8"),
+            ("scene-preset", "example.default-trimetric"),
+            ("camera-preset", "example.default-trimetric"),
+            ("lighting-preset", "example.default-studio"),
+            ("variable-definition", "example.variable-01"),
+        ):
+            with self.subTest(dependency_key=dependency_key):
+                self.assertRegex(dependencies[dependency_key], r"^[0-9a-f]{64}$")
+
+    def test_project_manual_freshness_checker_compares_dependencies(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            self.app.compile_manual(
+                CompileManualSpec(
+                    source_file=_SET_MANUAL_PATH,
+                    output_dir=Path(temp_dir),
+                    brick_reference_mode=ManualBrickReferenceMode.SET,
+                    current_set_id=BrickSetId("set-001"),
+                )
+            )
+            manifest = FileSystemCompiledManualStore(Path(temp_dir)).load_manifest(
+                LoadCompiledManualManifestRequest()
+            )
+
+        checker = _ProjectManualFreshnessChecker(self.app, BrickSetId("set-001"))
+        reference = ManualReference(_SET_MANUAL_PATH)
+        dependency = manifest.build_info.dependencies[0]
+        stale_manifest = dataclasses.replace(
+            manifest,
+            build_info=dataclasses.replace(
+                manifest.build_info,
+                dependencies=(
+                    CompiledManualDependencyInfo(
+                        type=dependency.type,
+                        id=dependency.id,
+                        hash="0" * 64,
+                    ),
+                    *manifest.build_info.dependencies[1:],
+                ),
+            ),
+        )
+
+        self.assertTrue(checker.is_fresh(reference, manifest))
+        self.assertFalse(checker.is_fresh(reference, stale_manifest))
 
     def test_render_brick_writes_renderer_result(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
@@ -217,9 +305,37 @@ class FakeRenderer(Renderer):
         self.requests.append(request)
         resolved_output = request.output.resolve()
         return RenderResult(
-            image=b"fake-png",
+            image=_make_png_bytes(
+                resolved_output.pixel_size.width_px,
+                resolved_output.pixel_size.height_px,
+            ),
             mime_type="image/png",
             pixel_size=resolved_output.pixel_size,
             physical_size=resolved_output.physical_size,
             resolution=resolved_output.resolution,
         )
+
+
+_SET_MANUAL_PATH = Path("sets/set-001-basic-bricks/manuals/three-block-line.bams")
+
+
+def _make_png_bytes(width: int, height: int) -> bytes:
+    def chunk(kind: bytes, data: bytes) -> bytes:
+        return (
+            struct.pack(">I", len(data))
+            + kind
+            + data
+            + struct.pack(">I", zlib.crc32(kind + data) & 0xFFFFFFFF)
+        )
+
+    scanline = b"\x00" + b"\xff\xff\xff\xff" * width
+    raw = scanline * height
+    return (
+        b"\x89PNG\r\n\x1a\n"
+        + chunk(
+            b"IHDR",
+            struct.pack(">IIBBBBB", width, height, 8, 6, 0, 0, 0),
+        )
+        + chunk(b"IDAT", zlib.compress(raw))
+        + chunk(b"IEND", b"")
+    )

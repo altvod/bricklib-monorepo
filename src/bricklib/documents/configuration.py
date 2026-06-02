@@ -25,11 +25,14 @@ from bricklib.documents.model import (
     BorderLineStyle,
     ColorPageBackground,
     DocumentSection,
+    DocumentTextAlignment,
     DocumentTextAnchor,
     DocumentTextBoxSize,
+    DocumentTextHorizontalAlignment,
     DocumentTextOffset,
     DocumentTextPlacement,
     DocumentTextStyle,
+    DocumentTextVerticalAlignment,
     ImageBorderStyle,
     MissingPhysicalSizeMode,
     PageBackground,
@@ -217,6 +220,27 @@ class DocumentTextOffsetSchema(DataclassSchema):
     )
 
 
+class DocumentTextAlignmentSchema(DataclassSchema):
+    """
+    Marshmallow schema for text alignment inside a document text box.
+    """
+
+    dataclass_type = DocumentTextAlignment
+
+    horizontal = fields.Enum(
+        DocumentTextHorizontalAlignment,
+        by_value=True,
+        required=False,
+        load_default=DocumentTextHorizontalAlignment.CENTER,
+    )
+    vertical = fields.Enum(
+        DocumentTextVerticalAlignment,
+        by_value=True,
+        required=False,
+        load_default=DocumentTextVerticalAlignment.MIDDLE,
+    )
+
+
 class DocumentTextPlacementSchema(DataclassSchema):
     """
     Marshmallow schema for anchor-based document text placement.
@@ -240,6 +264,12 @@ class DocumentTextPlacementSchema(DataclassSchema):
         required=False,
         allow_none=True,
         load_default=None,
+    )
+    text_alignment = fields.Nested(
+        DocumentTextAlignmentSchema,
+        data_key="text_alignment",
+        required=False,
+        load_default=DocumentTextAlignment,
     )
 
 

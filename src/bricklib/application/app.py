@@ -7,6 +7,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from bricklib.application.manual import ProjectManualRuntimeFactory
+from bricklib.application.manual_cache import ProjectManualDependencyHashBuilder
 from bricklib.application.manuals import (
     CompileManualSpec,
     ManualCompilationFileResult,
@@ -60,21 +61,22 @@ from bricklib.documents.sources import (
     ManualCompilationMode,
     ManualCompilerService,
     ManualDocumentSource,
+    ManualFreshnessChecker,
     ManualReference,
-    SourceHashFreshnessChecker,
 )
 from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
 from bricklib.ids.asset_library import MaterializedBrickId, ScenePresetId
-from bricklib.ids.project import BrickSetId, DocumentId
+from bricklib.ids.project import BrickSetId, DocumentId, ManualStyleId
 from bricklib.manual.compilation.compiler import (
-    ManualCompilationRequest,
     ManualCompiler,
+    ManualDocumentCompilationRequest,
 )
 from bricklib.manual.compilation.filesystem import FileSystemCompiledManualStore
 from bricklib.manual.compilation.model import (
     DEFAULT_MANUAL_MANIFEST_FILENAME,
     CompiledManualBuildInfo,
+    CompiledManualManifest,
     CompiledManualSourceInfo,
 )
 from bricklib.manual.dsl.ast import LocalBrickAliasExpression
@@ -86,6 +88,7 @@ from bricklib.manual.interpreter.brick_references import (
 )
 from bricklib.manual.interpreter.interpreter import ManualDslInterpreter
 from bricklib.manual.output import NoStepOutput
+from bricklib.manual.plan.model import ManualPlan
 from bricklib.manual.plan.runner import ManualPlanRunner
 from bricklib.manual.processor import ManualPlanProcessor
 from bricklib.models.asset_reference import (
@@ -474,20 +477,23 @@ class BricklibApplication:
                 ),
             ),
         ).build_runtime()
+        source = source_file.read_text()
+        document = runtime.dsl_runner.parser.parse(source)
+        plan = runtime.dsl_runner.interpreter.interpret(document)
         result = ManualCompiler(
             plan_runner=runtime.runner,
             store=FileSystemCompiledManualStore(output_dir),
             parser=runtime.dsl_runner.parser,
             interpreter=runtime.dsl_runner.interpreter,
-        ).compile_source(
-            ManualCompilationRequest(
-                source=source_file.read_text(),
-                build_info=CompiledManualBuildInfo(
-                    source_name=self._project_relative_name(source_file),
-                    source=CompiledManualSourceInfo(
-                        path=self._project_relative_name(source_file),
-                        hash=_hash_file(source_file),
-                    ),
+        ).compile_document(
+            ManualDocumentCompilationRequest(
+                document=document,
+                plan=plan,
+                build_info=self._make_compiled_manual_build_info(
+                    source_file,
+                    plan,
+                    manual_style_id=spec.manual_style_id,
+                    current_set_id=spec.current_set_id,
                 ),
             )
         )
@@ -498,6 +504,30 @@ class BricklibApplication:
             step_count=len(result.manifest.steps),
             image_count=sum(
                 1 for step in result.manifest.steps if step.image is not None
+            ),
+        )
+
+    def _make_compiled_manual_build_info(
+        self,
+        source_file: Path,
+        plan: ManualPlan,
+        *,
+        manual_style_id: ManualStyleId | None = None,
+        current_set_id: BrickSetId | None = None,
+    ) -> CompiledManualBuildInfo:
+        return CompiledManualBuildInfo(
+            source_name=self._project_relative_name(source_file),
+            source=CompiledManualSourceInfo(
+                path=self._project_relative_name(source_file),
+                hash=_hash_file(source_file),
+            ),
+            dependencies=ProjectManualDependencyHashBuilder(
+                self.project_dir,
+                self.registry,
+            ).build_dependencies(
+                plan,
+                manual_style_id=manual_style_id,
+                current_set_id=current_set_id,
             ),
         )
 
@@ -1056,7 +1086,10 @@ class BricklibApplication:
                     self,
                     brick_set_id,
                 ),
-                freshness_checker=SourceHashFreshnessChecker(self.project_dir),
+                freshness_checker=_ProjectManualFreshnessChecker(
+                    self,
+                    brick_set_id,
+                ),
                 build_options=build_options,
             )
         )
@@ -1164,6 +1197,58 @@ class _ApplicationManualCompilerService(ManualCompilerService):
                 ),
                 current_set_id=self.brick_set_id,
             )
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class _ProjectManualFreshnessChecker(ManualFreshnessChecker):
+    """
+    Checks compiled manuals against source and project dependency hashes.
+    """
+
+    app: BricklibApplication
+    brick_set_id: BrickSetId | None = None
+
+    def is_fresh(
+        self,
+        reference: ManualReference,
+        manifest: CompiledManualManifest,
+    ) -> bool:
+        """
+        Return whether source and project dependency metadata still match.
+        """
+        try:
+            expected = self._expected_build_info(reference)
+        except Exception:
+            return False
+
+        actual = manifest.build_info
+        return (
+            actual.source_name == expected.source_name
+            and actual.source == expected.source
+            and actual.dependencies == expected.dependencies
+        )
+
+    def _expected_build_info(
+        self,
+        reference: ManualReference,
+    ) -> CompiledManualBuildInfo:
+        source_file = self.app._resolve_project_file(reference.path)
+        source = source_file.read_text()
+        document = LarkManualDslParser().parse(source)
+        interpreter = self.app._make_manual_interpreter(
+            mode=(
+                ManualBrickReferenceMode.SET
+                if self.brick_set_id is not None
+                else ManualBrickReferenceMode.GLOBAL
+            ),
+            current_set_id=self.brick_set_id,
+        )
+        plan = interpreter.interpret(document)
+        return self.app._make_compiled_manual_build_info(
+            source_file,
+            plan,
+            current_set_id=self.brick_set_id,
         )
 
 
