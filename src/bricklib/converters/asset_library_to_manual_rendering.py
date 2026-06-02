@@ -194,6 +194,7 @@ class ProjectManualStyleResolver:
         buffer_scene_preset = self._scene_resolver.resolve_scene_preset(
             style.buffer.scene_preset_id or style.assembly.scene_preset_id
         )
+        buffer_environment = style.buffer.environment or style.assembly.environment
 
         return ProjectManualStyleRuntimeConfig(
             render_config=StepOutputRendererConfig(
@@ -202,6 +203,7 @@ class ProjectManualStyleResolver:
                     output=style.assembly.output,
                     background=style.assembly.background,
                     framing=style.assembly.framing,
+                    environment=style.assembly.environment,
                 ),
                 buffer=BufferOutputRenderConfig(
                     scene_preset=buffer_scene_preset,
@@ -214,6 +216,7 @@ class ProjectManualStyleResolver:
                         if style.buffer.tile_framing is not None
                         else style.assembly.framing
                     ),
+                    environment=buffer_environment,
                     tile_scale_mode=_convert_tile_scale_mode(
                         style.buffer.tile_scale_mode
                     ),
@@ -236,6 +239,7 @@ class ProjectManualStyleResolver:
                         tile_output=style.assembly.output,
                         tile_background=style.assembly.background,
                         tile_framing=style.assembly.framing,
+                        environment=style.assembly.environment,
                         collage_background=style.assembly.background,
                     )
                 ),

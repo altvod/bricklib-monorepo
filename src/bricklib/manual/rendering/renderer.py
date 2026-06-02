@@ -232,6 +232,7 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
                     if isinstance(config, AssemblyPartOutputRenderConfig)
                     else config.tile_framing
                 ),
+                environment=config.environment,
             )
         )
         return _render_result_to_raster(render_result)
@@ -329,6 +330,7 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
                 scene_preset=config.scene_preset,
                 output=tile_output,
                 framing=config.tile_framing,
+                environment=config.environment,
             )
         )
         return _render_result_to_raster(render_result)
@@ -355,6 +357,7 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
                 scene_preset=config.scene_preset,
                 output=tile_output,
                 framing=_same_scale_framing(config, scale_ids),
+                environment=config.environment,
             )
         )
         return _render_result_to_raster(render_result)

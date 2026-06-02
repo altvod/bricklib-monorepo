@@ -92,9 +92,12 @@ from bricklib.rendering.output import (
 from bricklib.rendering.scene import (
     EdgeStyle,
     Faded,
+    FloorSettings,
     Normal,
     RelativeEdgeShading,
+    RenderEnvironment,
     RenderStyle,
+    ShadowSettings,
 )
 from bricklib.serialization.schemas import (
     BrickGeometrySchema,
@@ -436,6 +439,16 @@ class SerializationSchemaTest(unittest.TestCase):
                 scene_preset_id=ScenePresetId("default"),
                 output=PixelRenderOutput(ImageSize(1200, 900)),
                 background=Color(1.0, 1.0, 1.0),
+                environment=RenderEnvironment(
+                    shadows=ShadowSettings(enabled=True),
+                    floor=FloorSettings(
+                        enabled=True,
+                        color=Color(242 / 255, 242 / 255, 242 / 255),
+                        opacity=0.9,
+                        offset_z=self._mm("1"),
+                        padding=self._mm("30"),
+                    ),
+                ),
             ),
             buffer=ManualBufferStyle(
                 view=ManualBufferViewDefinition(
@@ -461,6 +474,10 @@ class SerializationSchemaTest(unittest.TestCase):
                     ),
                 ),
                 collage_content_fit=ManualCollageContentFitMode.FIT_TO_CANVAS,
+                environment=RenderEnvironment(
+                    shadows=ShadowSettings(enabled=False),
+                    floor=FloorSettings(enabled=False),
+                ),
             ),
             emphasis=ManualEmphasisStyleSet(
                 new=RenderStyle(Normal()),
@@ -473,7 +490,19 @@ class SerializationSchemaTest(unittest.TestCase):
 
         self.assertEqual(dumped["id"], "manual")
         self.assertEqual(dumped["assembly"]["background"], "#FFFFFFFF")
+        self.assertTrue(dumped["assembly"]["environment"]["shadows"]["enabled"])
+        self.assertNotIn("mode", dumped["assembly"]["environment"]["shadows"])
+        self.assertTrue(dumped["assembly"]["environment"]["floor"]["enabled"])
+        self.assertEqual(
+            dumped["assembly"]["environment"]["floor"]["color"],
+            "#F2F2F2FF",
+        )
+        self.assertEqual(
+            dumped["assembly"]["environment"]["floor"]["offset_z"]["value"],
+            "1",
+        )
         self.assertEqual(dumped["buffer"]["view"]["kind"], "counted")
+        self.assertFalse(dumped["buffer"]["environment"]["floor"]["enabled"])
         self.assertEqual(
             dumped["buffer"]["count_label"]["mode"],
             "only_multiple",

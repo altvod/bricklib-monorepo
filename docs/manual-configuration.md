@@ -46,6 +46,15 @@ assembly:
     target:
       type: visible-objects
     margin_ratio: 0.12
+  environment:
+    shadows:
+      enabled: true
+    floor:
+      enabled: true
+      color: "#F2F2F2FF"
+      opacity: 1
+      offset_z: {value: "0", unit: millimeters}
+      padding: {value: "40", unit: millimeters}
 buffer:
   view:
     kind: counted
@@ -70,6 +79,11 @@ buffer:
       offset_x_px: -16
       offset_y_px: -14
   scene_preset_id: default-trimetric
+  environment:
+    shadows:
+      enabled: false
+    floor:
+      enabled: false
   tile_background: "#F5FAFFFF"
   tile_scale_mode: same-scale-step
   collage_output:
@@ -111,12 +125,42 @@ emphasis:
 - `output`: pixel or physical render output.
 - `background`: scene background color.
 - `framing`: camera framing for the step image.
+- `environment`: optional shadows and procedural floor settings.
 
 `output` may include padding using the same structure documented in
 [Rendering concepts](rendering.md).
 
 Renderer colors in manual styles use `#RRGGBB` or `#RRGGBBAA` strings. Examples
 use `#RRGGBBAA` so alpha is explicit.
+
+## Environment Settings
+
+`environment` is available under both `assembly` and `buffer`. It controls
+renderer-level effects that are not assembly objects:
+
+```yaml
+environment:
+  shadows:
+    enabled: true
+  floor:
+    enabled: true
+    color: "#F2F2F2FF"
+    opacity: 1
+    offset_z: {value: "0", unit: millimeters}
+    padding: {value: "40", unit: millimeters}
+```
+
+When shadows are enabled, the renderer derives shadow behavior from the light
+sources in the resolved scene preset. Shadows need a receiving surface to be
+visible in the usual grounded-scene sense, so they are commonly used with
+`floor.enabled: true`. The current pyrender backend supports shadows from
+directional light sources; point-light shadows fail with a clear unsupported
+feature error.
+
+The floor is a procedural horizontal plane below the visible rendered objects.
+`offset_z` lowers it from the minimum object Z coordinate, and `padding` expands
+it beyond the visible object footprint. The floor is not an assembly object and
+does not affect fit-camera framing.
 
 ## Buffer Settings
 
@@ -125,6 +169,8 @@ use `#RRGGBBAA` so alpha is explicit.
 - `view`: how the buffer contents are represented.
 - `scene_preset_id`: optional scene preset for buffer tiles. If omitted, the
   assembly scene preset is used.
+- `environment`: optional shadows and floor settings for rendered buffer tiles.
+  If omitted, the assembly environment is used.
 - `tile_output`: optional per-tile render size. If omitted, it is derived from
   `collage_output`.
 - `tile_background`: background used while rendering each brick tile.

@@ -2,7 +2,9 @@ from __future__ import annotations
 
 import abc
 import dataclasses
+import decimal
 
+from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.models.reference import ModelReference
 from bricklib.rendering.camera import Camera
@@ -18,6 +20,13 @@ from bricklib.rendering.lighting import Light
 from bricklib.rendering.material import Color
 from bricklib.rendering.materialization import RenderMaterialization
 from bricklib.rendering.output import RenderOutput
+
+
+def millimeters(value: str | int | decimal.Decimal) -> Distance:
+    """
+    Create a millimeter distance value for render environment settings.
+    """
+    return Distance(decimal.Decimal(value), DistanceUnit.MILLIMETERS)
 
 
 class EdgeShading(abc.ABC):
@@ -246,6 +255,48 @@ class RenderStyle:
 
 
 @dataclasses.dataclass(frozen=True)
+class ShadowSettings:
+    """
+    Renderer-facing shadow settings.
+    """
+
+    enabled: bool = False
+
+
+@dataclasses.dataclass(frozen=True)
+class FloorSettings:
+    """
+    Procedural floor plane settings for grounding rendered objects.
+    """
+
+    enabled: bool = False
+    color: Color = dataclasses.field(
+        default_factory=lambda: Color(242 / 255, 242 / 255, 242 / 255)
+    )
+    opacity: float = 1.0
+    offset_z: Distance = dataclasses.field(default_factory=lambda: millimeters("0"))
+    padding: Distance = dataclasses.field(default_factory=lambda: millimeters("40"))
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.opacity <= 1.0:
+            raise ValueError("Floor opacity must be between 0 and 1")
+        if self.offset_z.value < 0:
+            raise ValueError("Floor offset_z cannot be negative")
+        if self.padding.value < 0:
+            raise ValueError("Floor padding cannot be negative")
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderEnvironment:
+    """
+    Renderer-facing non-object scene environment settings.
+    """
+
+    shadows: ShadowSettings = dataclasses.field(default_factory=ShadowSettings)
+    floor: FloorSettings = dataclasses.field(default_factory=FloorSettings)
+
+
+@dataclasses.dataclass(frozen=True)
 class RenderObject:
     """
     One renderable object in a scene.
@@ -324,6 +375,9 @@ class RenderRequest:
     scene_preset: ScenePreset
     output: RenderOutput
     framing: CameraFraming | None = None
+    environment: RenderEnvironment = dataclasses.field(
+        default_factory=RenderEnvironment
+    )
 
 
 def _blend(start: float, end: float, coefficient: float) -> float:

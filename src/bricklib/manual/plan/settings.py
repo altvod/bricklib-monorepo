@@ -75,6 +75,7 @@ def _merge_assembly_part_overrides(
         output=_select(override.output, base.output),
         background=_select(override.background, base.background),
         framing=_select(override.framing, base.framing),
+        environment=_select(override.environment, base.environment),
     )
 
 
@@ -92,6 +93,7 @@ def _merge_buffer_overrides(
         tile_output=_select(override.tile_output, base.tile_output),
         tile_background=_select(override.tile_background, base.tile_background),
         tile_framing=_select(override.tile_framing, base.tile_framing),
+        environment=_select(override.environment, base.environment),
         tile_scale_mode=_select(override.tile_scale_mode, base.tile_scale_mode),
         collage_output=_select(override.collage_output, base.collage_output),
         collage_content_fit=_select(
@@ -121,6 +123,7 @@ def _merge_multiplication_overrides(
         tile_output=_select(override.tile_output, base.tile_output),
         tile_background=_select(override.tile_background, base.tile_background),
         tile_framing=_select(override.tile_framing, base.tile_framing),
+        environment=_select(override.environment, base.environment),
         collage_background=_select(
             override.collage_background,
             base.collage_background,

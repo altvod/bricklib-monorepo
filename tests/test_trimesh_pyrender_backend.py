@@ -1,3 +1,4 @@
+import ctypes
 import decimal
 import types
 import unittest
@@ -38,10 +39,19 @@ from bricklib.rendering.backends.trimesh_pyrender.renderer import (
     _feature_edges,
     _make_edge_material,
     _make_edge_mesh,
+    _make_floor_mesh,
+    _patch_numpy_removed_aliases,
+    _patch_pyrender_draw_elements_instanced,
+    _patch_pyrender_gl_generators,
     _relative_edge_color,
+    _render_flags,
     _shared_mesh_edge_keys,
 )
-from bricklib.rendering.errors import UnsupportedRenderMaterialError
+from bricklib.rendering.errors import (
+    UnsupportedRenderGeometryError,
+    UnsupportedRenderMaterialError,
+)
+from bricklib.rendering.lighting import AmbientLight, DirectionalLight, PointLight
 from bricklib.rendering.material import Color, RenderMaterial, RenderMaterialLibrary
 from bricklib.rendering.materialization import MultiRenderMaterial, SingleRenderMaterial
 from bricklib.rendering.renderer import Renderer
@@ -49,10 +59,13 @@ from bricklib.rendering.scene import (
     EdgeStyle,
     Faded,
     FixedEdgeShading,
+    FloorSettings,
     NaturalChamferShading,
     NoEdgeShading,
     RelativeEdgeShading,
+    RenderEnvironment,
     RenderStyle,
+    ShadowSettings,
     Transparent,
 )
 
@@ -349,6 +362,228 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         self.assertEqual(
             edge_mesh.primitives[0]._bricklib_edge_depth_bias,
             (-1.0, -1.0),
+        )
+
+    def test_render_flags_include_shadows_for_scene_light_sources(self) -> None:
+        dependencies = TrimeshPyrenderDependencies(
+            numpy=None,
+            pillow_image=None,
+            pyrender=types.SimpleNamespace(
+                RenderFlags=types.SimpleNamespace(
+                    RGBA=1,
+                    SHADOWS_DIRECTIONAL=2,
+                    SHADOWS_POINT=4,
+                    SHADOWS_ALL=8,
+                )
+            ),
+            trimesh=None,
+        )
+
+        self.assertEqual(
+            _render_flags(
+                types.SimpleNamespace(
+                    environment=RenderEnvironment(),
+                    scene_preset=types.SimpleNamespace(lights=()),
+                ),
+                dependencies,
+            ),
+            1,
+        )
+        self.assertEqual(
+            _render_flags(
+                types.SimpleNamespace(
+                    environment=RenderEnvironment(shadows=ShadowSettings(enabled=True)),
+                    scene_preset=types.SimpleNamespace(
+                        lights=(
+                            AmbientLight(Color(1.0, 1.0, 1.0), intensity=0.2),
+                            DirectionalLight(
+                                Color(1.0, 1.0, 1.0),
+                                intensity=1.0,
+                                direction=DirectionVector(
+                                    self._none("0"),
+                                    self._none("0"),
+                                    self._none("-1"),
+                                ),
+                            ),
+                        )
+                    ),
+                ),
+                dependencies,
+            ),
+            3,
+        )
+
+    def test_render_flags_reject_unsupported_point_light_shadows(self) -> None:
+        dependencies = TrimeshPyrenderDependencies(
+            numpy=None,
+            pillow_image=None,
+            pyrender=types.SimpleNamespace(
+                RenderFlags=types.SimpleNamespace(
+                    RGBA=1,
+                    SHADOWS_DIRECTIONAL=2,
+                    SHADOWS_POINT=4,
+                    SHADOWS_ALL=8,
+                )
+            ),
+            trimesh=None,
+        )
+
+        with self.assertRaisesRegex(
+            UnsupportedRenderGeometryError,
+            "Point light shadows are not supported",
+        ):
+            _render_flags(
+                types.SimpleNamespace(
+                    environment=RenderEnvironment(shadows=ShadowSettings(enabled=True)),
+                    scene_preset=types.SimpleNamespace(
+                        lights=(
+                            PointLight(
+                                Color(1.0, 1.0, 1.0),
+                                intensity=1.0,
+                                position=Point(
+                                    self._mm("0"),
+                                    self._mm("0"),
+                                    self._mm("1"),
+                                ),
+                            ),
+                        )
+                    ),
+                ),
+                dependencies,
+            )
+        self.assertEqual(
+            _render_flags(
+                types.SimpleNamespace(
+                    environment=RenderEnvironment(shadows=ShadowSettings(enabled=True)),
+                    scene_preset=types.SimpleNamespace(lights=()),
+                ),
+                dependencies,
+            ),
+            1,
+        )
+
+    def test_pyrender_draw_patch_normalizes_null_index_pointer(self) -> None:
+        calls = []
+
+        def draw_elements_instanced(
+            mode,
+            count,
+            index_type,
+            indices,
+            instance_count,
+        ):
+            calls.append((mode, count, index_type, indices, instance_count))
+
+        renderer_module = types.SimpleNamespace(
+            glDrawElementsInstanced=draw_elements_instanced
+        )
+        dependencies = TrimeshPyrenderDependencies(
+            numpy=None,
+            pillow_image=None,
+            pyrender=types.SimpleNamespace(renderer=renderer_module),
+            trimesh=None,
+        )
+
+        _patch_pyrender_draw_elements_instanced(dependencies)
+        _patch_pyrender_draw_elements_instanced(dependencies)
+
+        renderer_module.glDrawElementsInstanced(
+            4,
+            36,
+            5125,
+            ctypes.c_void_p(0),
+            1,
+        )
+        renderer_module.glDrawElementsInstanced(
+            4,
+            36,
+            5125,
+            ctypes.c_void_p(8),
+            1,
+        )
+
+        self.assertEqual(calls[0], (4, 36, 5125, None, 1))
+        self.assertIsInstance(calls[1][3], ctypes.c_void_p)
+        self.assertEqual(calls[1][3].value, 8)
+
+    def test_pyrender_gl_generator_patch_uses_ctypes_output_arrays(self) -> None:
+        calls = []
+
+        def generate_object_ids(count, output):
+            calls.append((count, type(output).__name__))
+            for index in range(count):
+                output[index] = 20 + index
+
+        texture_module = types.SimpleNamespace(
+            glGenTextures=types.SimpleNamespace(wrappedOperation=generate_object_ids)
+        )
+        dependencies = TrimeshPyrenderDependencies(
+            numpy=None,
+            pillow_image=None,
+            pyrender=types.SimpleNamespace(texture=texture_module),
+            trimesh=None,
+        )
+
+        _patch_pyrender_gl_generators(dependencies)
+        _patch_pyrender_gl_generators(dependencies)
+
+        self.assertEqual(texture_module.glGenTextures(1), 20)
+        self.assertEqual(texture_module.glGenTextures(3), (20, 21, 22))
+        self.assertEqual(calls, [(1, "c_uint_Array_1"), (3, "c_uint_Array_3")])
+
+    def test_numpy_alias_patch_restores_infty_for_pyrender(self) -> None:
+        numpy = types.SimpleNamespace(inf=float("inf"))
+        dependencies = TrimeshPyrenderDependencies(
+            numpy=numpy,
+            pillow_image=None,
+            pyrender=None,
+            trimesh=None,
+        )
+
+        _patch_numpy_removed_aliases(dependencies)
+        _patch_numpy_removed_aliases(dependencies)
+
+        self.assertEqual(numpy.infty, numpy.inf)
+
+    def test_floor_mesh_uses_bounds_padding_and_material(self) -> None:
+        dependencies = TrimeshPyrenderDependencies(
+            numpy=types.SimpleNamespace(asarray=lambda value, dtype=None: value),
+            pillow_image=None,
+            pyrender=types.SimpleNamespace(
+                MetallicRoughnessMaterial=_FakeMaterial,
+                Primitive=_FakePrimitive,
+                Mesh=_FakePyrenderMesh,
+            ),
+            trimesh=None,
+        )
+
+        floor_mesh = _make_floor_mesh(
+            FloorSettings(
+                enabled=True,
+                color=Color(0.8, 0.9, 1.0, alpha=0.5),
+                opacity=0.6,
+                offset_z=self._mm("2"),
+                padding=self._mm("10"),
+            ),
+            ((0.0, 5.0, 4.0), (20.0, 30.0, 15.0)),
+            dependencies,
+        )
+
+        primitive = floor_mesh.primitives[0]
+        self.assertEqual(
+            primitive.positions,
+            [
+                (-10.0, -5.0, 2.0),
+                (30.0, -5.0, 2.0),
+                (30.0, 40.0, 2.0),
+                (-10.0, 40.0, 2.0),
+            ],
+        )
+        self.assertEqual(primitive.indices, [(0, 1, 2), (0, 2, 3)])
+        self.assertEqual(primitive.mode, 4)
+        self.assertEqual(
+            primitive.material.baseColorFactor,
+            (0.8, 0.9, 1.0, 0.3),
         )
 
     def test_no_edge_shading_suppresses_edge_geometry(self) -> None:

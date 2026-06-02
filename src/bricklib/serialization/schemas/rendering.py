@@ -42,12 +42,15 @@ from bricklib.rendering.scene import (
     Emphasis,
     Faded,
     FixedEdgeShading,
+    FloorSettings,
     Invisible,
     NaturalChamferShading,
     NoEdgeShading,
     Normal,
     RelativeEdgeShading,
+    RenderEnvironment,
     RenderStyle,
+    ShadowSettings,
     Transparent,
 )
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
@@ -783,6 +786,64 @@ class RenderStyleSchema(DataclassSchema):
         required=False,
         allow_none=True,
         load_default=None,
+    )
+
+
+class ShadowSettingsSchema(DataclassSchema):
+    """
+    Marshmallow schema for render shadow settings.
+    """
+
+    dataclass_type = ShadowSettings
+
+    enabled = fields.Boolean(required=False, load_default=False)
+
+
+class FloorSettingsSchema(DataclassSchema):
+    """
+    Marshmallow schema for procedural render floor settings.
+    """
+
+    dataclass_type = FloorSettings
+
+    enabled = fields.Boolean(required=False, load_default=False)
+    color = ColorSchema(
+        required=False,
+        load_default=lambda: FloorSettings().color,
+    )
+    opacity = fields.Float(
+        required=False,
+        load_default=1.0,
+        validate=validate.Range(min=0, max=1),
+    )
+    offset_z = fields.Nested(
+        DistanceSchema,
+        required=False,
+        load_default=lambda: FloorSettings().offset_z,
+    )
+    padding = fields.Nested(
+        DistanceSchema,
+        required=False,
+        load_default=lambda: FloorSettings().padding,
+    )
+
+
+class RenderEnvironmentSchema(DataclassSchema):
+    """
+    Marshmallow schema for non-object render environment settings.
+    """
+
+    dataclass_type = RenderEnvironment
+
+    shadows = fields.Nested(
+        ShadowSettingsSchema,
+        required=False,
+        load_default=ShadowSettings,
+    )
+    floor = fields.Nested(
+        FloorSettingsSchema,
+        required=False,
+        load_default=FloorSettings,
     )
 
 

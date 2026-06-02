@@ -22,6 +22,7 @@ from bricklib.rendering import (
     Faded,
     FitCameraFraming,
     FixedEdgeShading,
+    FloorSettings,
     FrameObjects,
     FrameVisibleObjects,
     FrameWholeScene,
@@ -36,6 +37,7 @@ from bricklib.rendering import (
     PixelPadding,
     PixelRenderOutput,
     RelativeEdgeShading,
+    RenderEnvironment,
     Renderer,
     RenderObject,
     RenderRequest,
@@ -43,6 +45,7 @@ from bricklib.rendering import (
     RenderScene,
     RenderStyle,
     ScenePreset,
+    ShadowSettings,
     Transparent,
 )
 from bricklib.rendering.errors import InvalidRenderOutputError, UnknownRenderObjectError
@@ -204,6 +207,30 @@ class RenderingInterfaceTest(unittest.TestCase):
             EdgeStyle(FixedEdgeShading(Color(0.1, 0.2, 0.3)), width_mm=0.0)
         with self.assertRaises(ValueError):
             RelativeEdgeShading(lightness_delta=1.01)
+
+    def test_render_environment_defaults_and_validation(self) -> None:
+        environment = RenderEnvironment()
+
+        self.assertFalse(environment.shadows.enabled)
+        self.assertFalse(environment.floor.enabled)
+
+        enabled = RenderEnvironment(
+            shadows=ShadowSettings(enabled=True),
+            floor=FloorSettings(
+                enabled=True,
+                color=Color(0.9, 0.9, 0.9),
+                opacity=0.8,
+                offset_z=self._mm("1"),
+                padding=self._mm("20"),
+            ),
+        )
+
+        self.assertTrue(enabled.shadows.enabled)
+        self.assertTrue(enabled.floor.enabled)
+        with self.assertRaises(ValueError):
+            FloorSettings(opacity=1.1)
+        with self.assertRaises(ValueError):
+            FloorSettings(offset_z=self._mm("-1"))
 
     def test_render_scene_selects_framing_objects(self) -> None:
         first = self._render_object("first")

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import colorsys
+import ctypes
 import dataclasses
 import io
 import math
@@ -25,6 +26,7 @@ from bricklib.rendering.backends.trimesh_pyrender.matrix import (
     combine_bounds,
     cross_vectors,
     direction_to_tuple,
+    distance_to_length,
     dot_vectors,
     make_look_at_pose,
     normalize,
@@ -55,6 +57,7 @@ from bricklib.rendering.result import RenderResult
 from bricklib.rendering.scene import (
     EdgeStyle,
     FixedEdgeShading,
+    FloorSettings,
     NaturalChamferShading,
     NoEdgeShading,
     RelativeEdgeShading,
@@ -64,10 +67,18 @@ from bricklib.rendering.scene import (
 )
 
 _EDGE_LINE_MODE = 1
-_EDGE_STRIP_MODE = 4
+_TRIANGLE_MODE = 4
+_EDGE_STRIP_MODE = _TRIANGLE_MODE
 _EDGE_KEY_DIGITS = 6
 _EDGE_DEPTH_BIAS = (-1.0, -1.0)
 _EDGE_DEPTH_BIAS_ATTRIBUTE = "_bricklib_edge_depth_bias"
+_DRAW_ELEMENTS_PATCH_ATTRIBUTE = "_bricklib_null_index_pointer_patch"
+_GL_GENERATOR_PATCH_ATTRIBUTE = "_bricklib_gl_generator_patch"
+_PYRENDER_GL_GENERATORS = {
+    "primitive": ("glGenBuffers", "glGenVertexArrays"),
+    "renderer": ("glGenFramebuffers", "glGenRenderbuffers"),
+    "texture": ("glGenTextures",),
+}
 
 
 @dataclasses.dataclass(frozen=True)
@@ -129,11 +140,15 @@ class TrimeshPyrenderRenderer(Renderer):
         Render the requested scene to PNG bytes.
         """
         dependencies = self.dependencies
+        _patch_numpy_removed_aliases(dependencies)
+        _patch_pyrender_gl_generators(dependencies)
+        _patch_pyrender_draw_elements_instanced(dependencies)
         resolved_output = request.output.resolve()
         _validate_content_area(resolved_output)
         loaded_objects = self._load_objects(request.scene.objects)
         pyrender_scene = self._create_pyrender_scene(request, dependencies)
         self._add_mesh_nodes(request, pyrender_scene, loaded_objects, dependencies)
+        self._add_floor_node(request, pyrender_scene, loaded_objects, dependencies)
         self._add_camera(
             pyrender_scene,
             request,
@@ -143,21 +158,22 @@ class TrimeshPyrenderRenderer(Renderer):
         )
         self._add_lights(pyrender_scene, request, dependencies)
 
-        renderer = dependencies.pyrender.OffscreenRenderer(
-            viewport_width=resolved_output.pixel_size.width_px,
-            viewport_height=resolved_output.pixel_size.height_px,
-        )
+        renderer = None
         try:
+            renderer = _make_offscreen_renderer(resolved_output, dependencies)
             color, _depth = _render_with_edge_depth_bias(
                 renderer,
                 pyrender_scene,
-                flags=dependencies.pyrender.RenderFlags.RGBA,
+                flags=_render_flags(request, dependencies),
             )
             image = _encode_png(color, dependencies)
         except Exception as exc:
-            raise RenderBackendError("pyrender failed to render the scene") from exc
+            raise RenderBackendError(
+                f"pyrender failed to render the scene ({type(exc).__name__}: {exc})"
+            ) from exc
         finally:
-            renderer.delete()
+            if renderer is not None:
+                renderer.delete()
 
         return RenderResult(
             image=image,
@@ -382,6 +398,32 @@ class TrimeshPyrenderRenderer(Renderer):
                 f"Unsupported light type {type(light).__name__}"
             )
 
+    def _add_floor_node(
+        self,
+        request: RenderRequest,
+        pyrender_scene: Any,
+        loaded_objects: tuple[_LoadedObject, ...],
+        dependencies: TrimeshPyrenderDependencies,
+    ) -> None:
+        floor = request.environment.floor
+        if not floor.enabled:
+            return
+
+        visible_bounds = [
+            loaded_object.bounds
+            for loaded_object in loaded_objects
+            if loaded_object.render_object.style.emphasis.is_visible()
+        ]
+        if not visible_bounds:
+            return
+
+        floor_mesh = _make_floor_mesh(
+            floor,
+            combine_bounds(visible_bounds),
+            dependencies,
+        )
+        pyrender_scene.add(floor_mesh)
+
 
 def _create_positional_camera(
     camera: PositionalCamera,
@@ -593,6 +635,151 @@ def _render_with_edge_depth_bias(
         return offscreen_renderer.render(pyrender_scene, flags=flags)
     finally:
         internal_renderer._bind_and_draw_primitive = original_draw_primitive
+
+
+def _render_flags(
+    request: RenderRequest,
+    dependencies: TrimeshPyrenderDependencies,
+) -> int:
+    flags = dependencies.pyrender.RenderFlags.RGBA
+    if not request.environment.shadows.enabled:
+        return flags
+
+    for light in request.scene_preset.lights:
+        if isinstance(light, DirectionalLight):
+            flags |= dependencies.pyrender.RenderFlags.SHADOWS_DIRECTIONAL
+        elif isinstance(light, PointLight):
+            raise UnsupportedRenderGeometryError(
+                "Point light shadows are not supported by the pyrender backend"
+            )
+
+    return flags
+
+
+def _make_offscreen_renderer(
+    resolved_output: ResolvedRenderOutput,
+    dependencies: TrimeshPyrenderDependencies,
+) -> Any:
+    return dependencies.pyrender.OffscreenRenderer(
+        viewport_width=resolved_output.pixel_size.width_px,
+        viewport_height=resolved_output.pixel_size.height_px,
+    )
+
+
+def _patch_numpy_removed_aliases(dependencies: TrimeshPyrenderDependencies) -> None:
+    numpy = dependencies.numpy
+    if not hasattr(numpy, "infty"):
+        numpy.infty = numpy.inf
+
+
+def _patch_pyrender_draw_elements_instanced(
+    dependencies: TrimeshPyrenderDependencies,
+) -> None:
+    renderer_module = getattr(dependencies.pyrender, "renderer", None)
+    if renderer_module is None:
+        return
+
+    original = getattr(renderer_module, "glDrawElementsInstanced", None)
+    if original is None or getattr(original, _DRAW_ELEMENTS_PATCH_ATTRIBUTE, False):
+        return
+
+    def draw_elements_instanced(
+        mode: Any,
+        count: Any,
+        index_type: Any,
+        indices: Any,
+        instance_count: Any,
+    ) -> Any:
+        if isinstance(indices, ctypes.c_void_p) and indices.value is None:
+            indices = None
+
+        return original(mode, count, index_type, indices, instance_count)
+
+    setattr(draw_elements_instanced, _DRAW_ELEMENTS_PATCH_ATTRIBUTE, True)
+    renderer_module.glDrawElementsInstanced = draw_elements_instanced
+
+
+def _patch_pyrender_gl_generators(
+    dependencies: TrimeshPyrenderDependencies,
+) -> None:
+    for module_name, function_names in _PYRENDER_GL_GENERATORS.items():
+        module = getattr(dependencies.pyrender, module_name, None)
+        if module is None:
+            continue
+
+        for function_name in function_names:
+            _patch_pyopengl_gl_generator(module, function_name)
+
+
+def _patch_pyopengl_gl_generator(module: Any, function_name: str) -> None:
+    original = getattr(module, function_name, None)
+    if original is None or getattr(original, _GL_GENERATOR_PATCH_ATTRIBUTE, False):
+        return
+
+    raw = getattr(original, "wrappedOperation", original)
+
+    def generate(count: Any, output: Any | None = None) -> Any:
+        if output is not None:
+            return original(count, output)
+
+        count_int = int(count)
+        generated = (ctypes.c_uint * count_int)()
+        raw(count_int, generated)
+        if count_int == 1:
+            return int(generated[0])
+
+        return tuple(int(generated[index]) for index in range(count_int))
+
+    setattr(generate, _GL_GENERATOR_PATCH_ATTRIBUTE, True)
+    setattr(module, function_name, generate)
+
+
+def _make_floor_mesh(
+    floor: FloorSettings,
+    bounds: Bounds,
+    dependencies: TrimeshPyrenderDependencies,
+) -> Any:
+    padding = distance_to_length(floor.padding)
+    offset_z = distance_to_length(floor.offset_z)
+    min_bounds, max_bounds = bounds
+    min_x = min_bounds[0] - padding
+    max_x = max_bounds[0] + padding
+    min_y = min_bounds[1] - padding
+    max_y = max_bounds[1] + padding
+    if min_x == max_x:
+        min_x -= 1.0
+        max_x += 1.0
+    if min_y == max_y:
+        min_y -= 1.0
+        max_y += 1.0
+    z = min_bounds[2] - offset_z
+    positions = [
+        (min_x, min_y, z),
+        (max_x, min_y, z),
+        (max_x, max_y, z),
+        (min_x, max_y, z),
+    ]
+    normals = [(0.0, 0.0, 1.0)] * 4
+    indices = [(0, 1, 2), (0, 2, 3)]
+    material = make_pyrender_material(
+        dependencies.pyrender,
+        ResolvedPbrMaterial(
+            (
+                _clamp(floor.color.red),
+                _clamp(floor.color.green),
+                _clamp(floor.color.blue),
+                _clamp(floor.color.alpha * floor.opacity),
+            )
+        ),
+    )
+    primitive = dependencies.pyrender.Primitive(
+        positions=dependencies.numpy.asarray(positions, dtype=float),
+        normals=dependencies.numpy.asarray(normals, dtype=float),
+        indices=dependencies.numpy.asarray(indices, dtype=int),
+        material=material,
+        mode=_TRIANGLE_MODE,
+    )
+    return dependencies.pyrender.Mesh(primitives=[primitive])
 
 
 def _make_edge_mesh(

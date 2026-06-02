@@ -12,7 +12,7 @@ from bricklib.rendering.composition.model import (
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.material import Color
 from bricklib.rendering.output import PixelPadding, RenderOutput
-from bricklib.rendering.scene import ScenePreset
+from bricklib.rendering.scene import RenderEnvironment, ScenePreset
 
 
 def _default_label_style() -> TextStyle:
@@ -37,6 +37,9 @@ class AssemblyPartOutputRenderConfig:
     output: RenderOutput
     background: Color
     framing: CameraFraming | None = None
+    environment: RenderEnvironment = dataclasses.field(
+        default_factory=RenderEnvironment
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -49,6 +52,7 @@ class AssemblyPartOutputRenderOverrides:
     output: RenderOutput | None = None
     background: Color | None = None
     framing: CameraFraming | None = None
+    environment: RenderEnvironment | None = None
 
 
 class BufferTileScaleMode(enum.Enum):
@@ -93,6 +97,9 @@ class BufferOutputRenderConfig:
     tile_background: Color
     tile_output: RenderOutput | None = None
     tile_framing: CameraFraming | None = None
+    environment: RenderEnvironment = dataclasses.field(
+        default_factory=RenderEnvironment
+    )
     tile_scale_mode: BufferTileScaleMode = BufferTileScaleMode.SAME_SCALE_STEP
     collage_output: RenderOutput | None = None
     collage_content_fit: CollageContentFitMode = CollageContentFitMode.SHRINK_TO_FIT
@@ -113,6 +120,7 @@ class BufferOutputRenderOverrides:
     tile_output: RenderOutput | None = None
     tile_background: Color | None = None
     tile_framing: CameraFraming | None = None
+    environment: RenderEnvironment | None = None
     tile_scale_mode: BufferTileScaleMode | None = None
     collage_output: RenderOutput | None = None
     collage_content_fit: CollageContentFitMode | None = None
@@ -131,6 +139,9 @@ class AssemblyPartMultiplicationOutputRenderConfig:
     tile_output: RenderOutput
     tile_background: Color
     tile_framing: CameraFraming | None = None
+    environment: RenderEnvironment = dataclasses.field(
+        default_factory=RenderEnvironment
+    )
     collage_background: Color = dataclasses.field(
         default_factory=lambda: Color(1.0, 1.0, 1.0)
     )
@@ -151,6 +162,7 @@ class AssemblyPartMultiplicationOutputRenderOverrides:
     tile_output: RenderOutput | None = None
     tile_background: Color | None = None
     tile_framing: CameraFraming | None = None
+    environment: RenderEnvironment | None = None
     collage_background: Color | None = None
     collage_padding: PixelPadding | None = None
     label_style: TextStyle | None = None
@@ -183,6 +195,7 @@ def merge_assembly_part_config(
         output=overrides.output or config.output,
         background=overrides.background or config.background,
         framing=overrides.framing if overrides.framing is not None else config.framing,
+        environment=overrides.environment or config.environment,
     )
 
 
@@ -205,6 +218,7 @@ def merge_buffer_config(
             if overrides.tile_framing is not None
             else config.tile_framing
         ),
+        environment=overrides.environment or config.environment,
         tile_scale_mode=overrides.tile_scale_mode or config.tile_scale_mode,
         collage_output=overrides.collage_output or config.collage_output,
         collage_content_fit=(
@@ -237,6 +251,7 @@ def merge_assembly_part_multiplication_config(
             if overrides.tile_framing is not None
             else config.tile_framing
         ),
+        environment=overrides.environment or config.environment,
         collage_background=overrides.collage_background or config.collage_background,
         collage_padding=overrides.collage_padding or config.collage_padding,
         label_style=overrides.label_style or config.label_style,

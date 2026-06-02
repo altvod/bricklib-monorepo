@@ -15,7 +15,7 @@ from bricklib.rendering.composition.model import (
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.material import Color
 from bricklib.rendering.output import PixelPadding, RenderOutput
-from bricklib.rendering.scene import RenderStyle
+from bricklib.rendering.scene import RenderEnvironment, RenderStyle
 
 
 class ManualBufferTileScaleMode(enum.Enum):
@@ -146,6 +146,9 @@ class ManualAssemblyStyle:
     output: RenderOutput
     background: Color
     framing: CameraFraming | None = None
+    environment: RenderEnvironment = dataclasses.field(
+        default_factory=RenderEnvironment
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -159,6 +162,7 @@ class ManualBufferStyle:
         default_factory=ManualBufferCountLabel
     )
     scene_preset_id: ScenePresetId | None = None
+    environment: RenderEnvironment | None = None
     tile_output: RenderOutput | None = None
     tile_background: Color | None = None
     tile_framing: CameraFraming | None = None

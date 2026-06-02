@@ -12,6 +12,15 @@ assembly:
     target:
       type: visible-objects
     margin_ratio: 0.12
+  environment:
+    shadows:
+      enabled: true
+    floor:
+      enabled: true
+      color: "#F2F2F2FF"
+      opacity: 1
+      offset_z: {value: "0", unit: millimeters}
+      padding: {value: "200", unit: millimeters}
 buffer:
   view:
     kind: counted
@@ -36,6 +45,11 @@ buffer:
       offset_x_px: -20
       offset_y_px: -50
   scene_preset_id: default-trimetric
+  environment:
+    shadows:
+      enabled: false
+    floor:
+      enabled: false
   tile_background: "#FFE3AEFF"
   tile_scale_mode: same-scale-step
   collage_output:

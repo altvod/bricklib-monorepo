@@ -63,9 +63,12 @@ from bricklib.rendering.output import ImageSize, PixelPadding, PixelRenderOutput
 from bricklib.rendering.renderer import Renderer
 from bricklib.rendering.result import RenderResult
 from bricklib.rendering.scene import (
+    FloorSettings,
+    RenderEnvironment,
     RenderRequest,
     RenderStyle,
     ScenePreset,
+    ShadowSettings,
     Transparent,
 )
 
@@ -172,23 +175,36 @@ class StepOutputRendererTest(unittest.TestCase):
         self.renderer = FakeRenderer()
         self.image_composer = FakeImageComposer()
         self.asset_resolver = FakeAssetResolver(self.assets)
+        self.assembly_environment = RenderEnvironment(
+            shadows=ShadowSettings(enabled=True)
+        )
+        self.buffer_environment = RenderEnvironment(
+            shadows=ShadowSettings(enabled=False)
+        )
+        self.multiplication_environment = RenderEnvironment(
+            shadows=ShadowSettings(enabled=True),
+            floor=FloorSettings(enabled=True, color=Color(0.8, 0.9, 1.0)),
+        )
         self.config = StepOutputRendererConfig(
             assembly_part=AssemblyPartOutputRenderConfig(
                 scene_preset=self.default_scene_preset,
                 output=PixelRenderOutput(ImageSize(100, 80)),
                 background=Color(0.9, 0.9, 0.9),
+                environment=self.assembly_environment,
             ),
             buffer=BufferOutputRenderConfig(
                 scene_preset=self.default_scene_preset,
                 tile_output=PixelRenderOutput(ImageSize(48, 48)),
                 tile_background=Color(1.0, 1.0, 1.0),
                 tile_scale_mode=BufferTileScaleMode.FIT_EACH,
+                environment=self.buffer_environment,
             ),
             assembly_part_multiplication=(
                 AssemblyPartMultiplicationOutputRenderConfig(
                     scene_preset=self.default_scene_preset,
                     tile_output=PixelRenderOutput(ImageSize(120, 90)),
                     tile_background=Color(0.95, 0.95, 0.95),
+                    environment=self.multiplication_environment,
                 )
             ),
         )
@@ -243,6 +259,7 @@ class StepOutputRendererTest(unittest.TestCase):
         self.assertEqual(request.scene_preset, self.alt_scene_preset)
         self.assertEqual(request.output, output_override)
         self.assertEqual(request.framing, framing)
+        self.assertEqual(request.environment, self.assembly_environment)
         self.assertEqual(len(request.scene.objects), 1)
 
         render_object = request.scene.objects[0]
@@ -287,6 +304,8 @@ class StepOutputRendererTest(unittest.TestCase):
         self.assertEqual(len(self.renderer.requests), 2)
         self.assertEqual(self.renderer.requests[0].scene_preset, self.alt_scene_preset)
         self.assertEqual(self.renderer.requests[0].output, tile_output)
+        self.assertEqual(self.renderer.requests[0].environment, self.buffer_environment)
+        self.assertEqual(self.renderer.requests[1].environment, self.buffer_environment)
         self.assertEqual(
             self.renderer.requests[0].scene.background,
             Color(0.8, 0.85, 0.9),
@@ -614,6 +633,7 @@ class StepOutputRendererTest(unittest.TestCase):
             render_request.output,
             self.config.assembly_part_multiplication.tile_output,
         )
+        self.assertEqual(render_request.environment, self.multiplication_environment)
         self.assertEqual(render_request.scene.objects[0].style, style)
 
         collage_request = self.image_composer.collage_requests[0]

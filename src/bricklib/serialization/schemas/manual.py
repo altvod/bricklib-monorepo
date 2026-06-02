@@ -21,6 +21,7 @@ from bricklib.project.manual_style import (
     VerticalManualBufferLayout,
 )
 from bricklib.rendering.output import PixelPadding
+from bricklib.rendering.scene import RenderEnvironment
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
 from bricklib.serialization.schemas.composition import (
     TextPlacementSchema,
@@ -31,6 +32,7 @@ from bricklib.serialization.schemas.rendering import (
     CameraFramingSchema,
     ColorSchema,
     PixelPaddingSchema,
+    RenderEnvironmentSchema,
     RenderOutputSchema,
     RenderStyleSchema,
 )
@@ -169,6 +171,11 @@ class ManualAssemblyStyleSchema(DataclassSchema):
     output = RenderOutputSchema(required=True)
     background = ColorSchema(required=True)
     framing = CameraFramingSchema(required=False, allow_none=True, load_default=None)
+    environment = fields.Nested(
+        RenderEnvironmentSchema,
+        required=False,
+        load_default=RenderEnvironment,
+    )
 
 
 class ManualBufferStyleSchema(DataclassSchema):
@@ -185,6 +192,12 @@ class ManualBufferStyleSchema(DataclassSchema):
         load_default=ManualBufferCountLabel,
     )
     scene_preset_id = ScenePresetIdSchema(
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    environment = fields.Nested(
+        RenderEnvironmentSchema,
         required=False,
         allow_none=True,
         load_default=None,
