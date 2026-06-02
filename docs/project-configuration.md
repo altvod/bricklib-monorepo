@@ -123,19 +123,23 @@ Optional document configuration files:
 ## Brick Sets
 
 A brick set is a project-local subset of materialized bricks. It maps
-set-local aliases to materialized brick references and may contain set-local
-manuals.
+set-local aliases to materialized brick references, records the number of
+physical bricks included for each alias, and may contain set-local manuals.
 
 ```yaml
 id: set-001
+slug: basic-bricks
 description: Basic example set with block, connector, and two-color block bricks.
 bricks:
   - alias: block
     materialized_brick_id: brick-01-default
+    count: 4
   - alias: connector
     materialized_brick_id: brick-02-default
+    count: 4
   - alias: two-color-block
     materialized_brick_id: brick-03-two-color
+    count: 2
 ```
 
 Set-local manuals live in the set folder's `manuals/` directory. They reference
@@ -146,8 +150,8 @@ Set-local documents live in the set folder's `documents/` directory. Document
 paths in document YAML files are relative to the project root, including manual
 script paths and image source paths.
 
-Aliases must be unique within one set, and set IDs must be unique within one
-project.
+Aliases must be unique within one set. Set IDs and slugs must be unique within
+one project.
 
 When a project links multiple libraries, global references may be qualified with
 the project-local library reference: `$$library-id.materialized-brick-id`.

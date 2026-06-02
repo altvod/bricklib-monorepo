@@ -80,6 +80,8 @@ class ProjectLoaderTest(unittest.TestCase):
         )
         self.assertEqual(registry.documents[0].id, DocumentId("project-book"))
         self.assertEqual(registry.page_formats[0].id, PageFormatId("booklet"))
+        self.assertEqual(registry.sets[0].slug, "basic")
+        self.assertEqual(registry.sets[0].bricks[0].count, 2)
         self.assertEqual(registry.sets[0].documents[0].id, DocumentId("set-book"))
 
     def _write_project_fixture(self, project_path: Path) -> None:
@@ -304,7 +306,11 @@ class ProjectLoaderTest(unittest.TestCase):
             project_path / "sets" / "basic" / "set.yaml",
             """
             id: basic
-            bricks: []
+            slug: basic
+            bricks:
+              - alias: block
+                materialized_brick_id: red-brick
+                count: 2
             """,
         )
         self._write(

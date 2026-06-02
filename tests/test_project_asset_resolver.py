@@ -135,13 +135,30 @@ class BrickSetModelTest(unittest.TestCase):
             BrickSet(
                 id=BrickSetId("set"),
                 root_path=Path("sets/set"),
+                slug="set",
                 bricks=(
-                    BrickSet.Brick(BrickAlias("block"), "first.shared"),
-                    BrickSet.Brick(BrickAlias("block"), "second.shared"),
+                    BrickSet.Brick(BrickAlias("block"), "first.shared", count=1),
+                    BrickSet.Brick(BrickAlias("block"), "second.shared", count=1),
                 ),
             )
 
-    def test_rejects_duplicate_project_set_ids_and_library_ids(self) -> None:
+    def test_rejects_invalid_set_metadata(self) -> None:
+        with self.assertRaises(ValueError):
+            BrickSet(
+                id=BrickSetId("set"),
+                root_path=Path("sets/set"),
+                slug="",
+                bricks=(),
+            )
+
+        with self.assertRaises(ValueError):
+            BrickSet.Brick(
+                alias=BrickAlias("block"),
+                materialized_brick_id="first.shared",
+                count=0,
+            )
+
+    def test_rejects_duplicate_project_set_ids_slugs_and_library_ids(self) -> None:
         first = _project_library(
             library_id="library",
             materialized_brick_id="first",
@@ -166,11 +183,35 @@ class BrickSetModelTest(unittest.TestCase):
                     BrickSet(
                         id=BrickSetId("set"),
                         root_path=Path("sets/first"),
+                        slug="first",
                         bricks=(),
                     ),
                     BrickSet(
                         id=BrickSetId("set"),
                         root_path=Path("sets/second"),
+                        slug="second",
+                        bricks=(),
+                    ),
+                ),
+            )
+
+        with self.assertRaises(ValueError):
+            Project(
+                id=ProjectId("project"),
+                asset_library=_empty_asset_library(),
+                library_references=(),
+                asset_libraries=(),
+                sets=(
+                    BrickSet(
+                        id=BrickSetId("first"),
+                        root_path=Path("sets/first"),
+                        slug="duplicate",
+                        bricks=(),
+                    ),
+                    BrickSet(
+                        id=BrickSetId("second"),
+                        root_path=Path("sets/second"),
+                        slug="duplicate",
                         bricks=(),
                     ),
                 ),

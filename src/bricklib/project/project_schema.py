@@ -9,7 +9,7 @@ from fschema.data.marshmallow import MarshmallowLoader
 from fschema.fields.base import Field, LoadContext
 from fschema.fields.node import File, ListDirectory, NodeField, SchematizedDirectory
 from fschema.readers.yaml import YamlReader
-from marshmallow import EXCLUDE, fields, post_load
+from marshmallow import EXCLUDE, fields, post_load, validate
 from marshmallow import Schema as MarshmallowSchema
 
 from bricklib.asset_library.brick_geometry import BrickGeometry
@@ -86,12 +86,14 @@ class BrickSetBrickSchema(MarshmallowSchema):
 
     alias = BrickAliasSchema(required=True)
     materialized_brick_id = fields.String(required=True)
+    count = fields.Integer(required=True, validate=validate.Range(min=1))
 
     @post_load
     def make_brick(self, data: dict[str, Any], **_: Any) -> BrickSet.Brick:
         return BrickSet.Brick(
             alias=data["alias"],
             materialized_brick_id=data["materialized_brick_id"],
+            count=data["count"],
         )
 
 
@@ -101,6 +103,7 @@ class BrickSetFileSchema(MarshmallowSchema):
     """
 
     id = BrickSetIdSchema(required=True)
+    slug = fields.String(required=True, validate=validate.Length(min=1))
     description = fields.String(required=False, allow_none=True, load_default=None)
     bricks = fields.List(fields.Nested(BrickSetBrickSchema), required=True)
 
@@ -275,6 +278,7 @@ class BrickSetDirectoryFSchema(Schema):
         return BrickSet(
             id=data["config"]["id"],
             root_path=data["root_path"],
+            slug=data["config"]["slug"],
             description=data["config"]["description"],
             bricks=tuple(data["config"]["bricks"]),
             manuals=tuple(data["manuals"]),

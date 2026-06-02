@@ -76,12 +76,16 @@ class BrickSet:
 
     id: BrickSetId
     root_path: Path
+    slug: str
     bricks: tuple[BrickSet.Brick, ...]
     manuals: tuple[ManualDefinition, ...] = dataclasses.field(default_factory=tuple)
     documents: tuple[DocumentDefinition, ...] = dataclasses.field(default_factory=tuple)
     description: str | None = None
 
     def __post_init__(self) -> None:
+        if not self.slug:
+            raise ValueError("Brick set slug cannot be empty")
+
         object.__setattr__(self, "bricks", tuple(self.bricks))
         object.__setattr__(self, "manuals", tuple(self.manuals))
         object.__setattr__(self, "documents", tuple(self.documents))
@@ -102,10 +106,13 @@ class BrickSet:
 
         alias: BrickAlias
         materialized_brick_id: str
+        count: int
 
         def __post_init__(self) -> None:
             if not self.materialized_brick_id:
                 raise ValueError("Set materialized brick reference cannot be empty")
+            if self.count <= 0:
+                raise ValueError("Set brick count must be positive")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -151,6 +158,7 @@ class Project:
             "loaded asset library reference ID",
         )
         _ensure_unique_values([set_.id.value for set_ in self.sets], "brick set ID")
+        _ensure_unique_values([set_.slug for set_ in self.sets], "brick set slug")
         _ensure_unique_values(
             [page_format.id.value for page_format in self.page_formats],
             "page format ID",
