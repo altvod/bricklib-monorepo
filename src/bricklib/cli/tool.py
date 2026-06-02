@@ -3,6 +3,7 @@ from __future__ import annotations
 import argparse
 import dataclasses
 import decimal
+import enum
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -114,6 +115,29 @@ class _ArgumentParser(argparse.ArgumentParser):
         Raise instead of calling ``sys.exit`` directly.
         """
         raise _ArgumentExit(status, message)
+
+    def error(self, message: str) -> None:
+        """
+        Report parser errors through ``BricklibCli.run`` stderr handling.
+        """
+        self.exit(2, f"{self.format_usage()}{self.prog}: error: {message}\n")
+
+
+def _enum_value_parser(enum_type: type[enum.Enum]):
+    values = {str(member.value): member for member in enum_type}
+    expected = ", ".join(values)
+
+    def parse(value: str) -> enum.Enum:
+        try:
+            return values[value]
+        except KeyError as exc:
+            raise argparse.ArgumentTypeError(f"expected one of: {expected}") from exc
+
+    return parse
+
+
+def _enum_value_metavar(enum_type: type[enum.Enum]) -> str:
+    return "{" + ",".join(str(member.value) for member in enum_type) + "}"
 
 
 class BricklibCli:
@@ -645,8 +669,8 @@ def _build_parser() -> _ArgumentParser:
     document_render_parser.add_argument("document_id", type=DocumentId)
     document_render_parser.add_argument(
         "--document-format",
-        type=DocumentOutputFormat,
-        choices=tuple(DocumentOutputFormat),
+        type=_enum_value_parser(DocumentOutputFormat),
+        metavar=_enum_value_metavar(DocumentOutputFormat),
         required=True,
     )
     document_render_parser.add_argument("--output-dir", type=Path)
@@ -700,8 +724,8 @@ def _add_document_build_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--compiled-manuals-dir", type=Path)
     parser.add_argument(
         "--manual-compilation",
-        type=ManualCompilationMode,
-        choices=tuple(ManualCompilationMode),
+        type=_enum_value_parser(ManualCompilationMode),
+        metavar=_enum_value_metavar(ManualCompilationMode),
         help="manual compilation behavior for document manual sources",
     )
 

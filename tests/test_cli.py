@@ -1,5 +1,6 @@
 import io
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 from bricklib.application.app import DocumentOutputFormat
@@ -267,6 +268,54 @@ class BricklibCliTest(unittest.TestCase):
         self.assertIsInstance(command, DocumentRenderCommand)
         self.assertEqual(command.document_format, DocumentOutputFormat.PDF)
         self.assertIsNone(command.output_dir)
+
+    def test_document_render_help_uses_enum_values(self) -> None:
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+
+        with redirect_stdout(stdout):
+            exit_code = BricklibCli.run(
+                ["document", "render", "--help"],
+                env={},
+                stderr=stderr,
+            )
+
+        help_text = stdout.getvalue()
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(stderr.getvalue(), "")
+        self.assertIn("--document-format {images,docx,pdf}", help_text)
+        manual_compilation_help = (
+            "--manual-compilation "
+            "{compile-only,require-compiled,compile-if-stale,force-compile}"
+        )
+        self.assertIn(
+            manual_compilation_help,
+            help_text,
+        )
+        self.assertNotIn("DocumentOutputFormat.", help_text)
+        self.assertNotIn("ManualCompilationMode.", help_text)
+
+    def test_enum_argument_errors_use_enum_values(self) -> None:
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+
+        exit_code = BricklibCli.run(
+            [
+                "document",
+                "render",
+                "instruction-book",
+                "--document-format",
+                "DocumentOutputFormat.PDF",
+            ],
+            env={},
+            stdout=stdout,
+            stderr=stderr,
+        )
+
+        self.assertEqual(exit_code, 2)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertIn("expected one of: images, docx, pdf", stderr.getvalue())
+        self.assertNotIn("{DocumentOutputFormat.", stderr.getvalue())
 
     def test_render_brick_opens_result_when_requested(self) -> None:
         stdout = io.StringIO()
