@@ -49,6 +49,16 @@ class ConnectionInstance:
 
 
 @dataclasses.dataclass(frozen=True)
+class ActiveConnectionEnactmentTransform:
+    """
+    Final transform for one brick moved by an active enactment.
+    """
+
+    brick_instance_id: BrickInstanceId
+    final_transform: Transformation
+
+
+@dataclasses.dataclass(frozen=True)
 class ActiveConnectionEnactment:
     """
     Tracks one in-progress enacted connection.
@@ -59,10 +69,17 @@ class ActiveConnectionEnactment:
     reference: BrickConnectionReference
     pending_connection: ConnectionInstance
     assembly_part_id: AssemblyPartId
-    final_transform: Transformation
+    moving_brick_instance_ids: tuple[BrickInstanceId, ...]
+    final_transforms: tuple[ActiveConnectionEnactmentTransform, ...]
     remaining_steps: tuple[BasicTransformation, ...]
 
     def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "moving_brick_instance_ids",
+            tuple(self.moving_brick_instance_ids),
+        )
+        object.__setattr__(self, "final_transforms", tuple(self.final_transforms))
         object.__setattr__(self, "remaining_steps", tuple(self.remaining_steps))
 
 

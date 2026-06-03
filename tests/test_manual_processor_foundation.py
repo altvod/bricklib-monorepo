@@ -4,6 +4,7 @@ import unittest
 from bricklib.assembly.brick import BrickInstance, BrickInstanceSpec
 from bricklib.assembly.state import (
     ActiveConnectionEnactment,
+    ActiveConnectionEnactmentTransform,
     BrickConnectionReference,
     ConnectionInstance,
 )
@@ -273,7 +274,13 @@ class ManualPlanProcessorFoundationTest(unittest.TestCase):
                 ),
             ),
             assembly_part_id=AssemblyPartId("main"),
-            final_transform=NullTransformation(),
+            moving_brick_instance_ids=(BrickInstanceId("moving"),),
+            final_transforms=(
+                ActiveConnectionEnactmentTransform(
+                    BrickInstanceId("moving"),
+                    NullTransformation(),
+                ),
+            ),
             remaining_steps=(NullTransformation(),),
         )
 

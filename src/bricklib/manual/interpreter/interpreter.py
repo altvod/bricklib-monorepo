@@ -485,7 +485,11 @@ class ManualDslInterpreter:
                 rotation=rotation,
             )
         )
-        self._add_brick_to_assembly_part(moving.port.brick, assembly_part, state)
+        self._move_brick_or_assembly_part_to_assembly_part(
+            moving.port.brick,
+            assembly_part,
+            state,
+        )
         state.last_brick = moving.port.brick
         frame.output = AssemblyPartManualStepOutputSpec(assembly_part)
         return BrickValue(moving.port.brick)
@@ -522,7 +526,11 @@ class ManualDslInterpreter:
                 rotation=rotation,
             )
         )
-        self._add_brick_to_assembly_part(moving.port.brick, assembly_part, state)
+        self._move_brick_or_assembly_part_to_assembly_part(
+            moving.port.brick,
+            assembly_part,
+            state,
+        )
         state.enactment_assembly_parts[enactment] = assembly_part
         state.last_brick = moving.port.brick
         frame.output = AssemblyPartManualStepOutputSpec(assembly_part)
@@ -1009,6 +1017,27 @@ class ManualDslInterpreter:
     ) -> None:
         state.brick_assembly_parts[brick] = assembly_part
         state.assembly_part_bricks.setdefault(assembly_part, []).append(brick)
+
+    def _move_brick_or_assembly_part_to_assembly_part(
+        self,
+        brick: BrickHandle,
+        assembly_part: AssemblyPartHandle,
+        state: _InterpretationState,
+    ) -> None:
+        source_assembly_part = state.brick_assembly_parts.get(brick)
+        if source_assembly_part is None:
+            self._add_brick_to_assembly_part(brick, assembly_part, state)
+            return
+
+        if source_assembly_part == assembly_part:
+            raise InvalidManualDslValueError(
+                "Cannot connect two ports that already belong to the same assembly part"
+            )
+
+        moving_bricks = state.assembly_part_bricks.pop(source_assembly_part)
+        state.assembly_part_bricks.setdefault(assembly_part, []).extend(moving_bricks)
+        for moving_brick in moving_bricks:
+            state.brick_assembly_parts[moving_brick] = assembly_part
 
     def _assembly_part_for_brick(
         self,

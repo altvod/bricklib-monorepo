@@ -27,6 +27,7 @@ from bricklib.assembly.errors import (
     DuplicateBrickInstanceError,
     DuplicateEnactmentError,
     IncompatibleConnectionError,
+    InvalidAssemblyPartConnectionError,
     InvalidConnectionRotationError,
     MissingConnectionEnactmentError,
     OccupiedConnectionError,
@@ -46,6 +47,7 @@ from bricklib.assembly.placement import (
 )
 from bricklib.assembly.state import (
     ActiveConnectionEnactment,
+    ActiveConnectionEnactmentTransform,
     AssemblyPart,
     AssemblyState,
     BrickConnectionReference,
@@ -155,9 +157,13 @@ class AssemblyGeometryProcessor:
 
         played_step = active_enactment.remaining_steps[0]
         remaining_steps = active_enactment.remaining_steps[1:]
-        self.state.brick_instance_transforms[
-            active_enactment.moving.brick_instance_id
-        ] = _enactment_transform(active_enactment.final_transform, remaining_steps)
+        for final_transform in active_enactment.final_transforms:
+            self.state.brick_instance_transforms[final_transform.brick_instance_id] = (
+                _enactment_transform(
+                    final_transform.final_transform,
+                    remaining_steps,
+                )
+            )
 
         completed = not remaining_steps
         if completed:
@@ -174,6 +180,109 @@ class AssemblyGeometryProcessor:
             played_step=played_step,
             completed=completed,
         )
+
+    def connect_assembly_parts(
+        self,
+        moving: BrickConnectionReference,
+        reference: BrickConnectionReference,
+        rotation: ConnectionRotation | None = None,
+    ) -> tuple[BrickInstanceId, ...]:
+        """
+        Move the assembly part containing ``moving`` to connect it to ``reference``.
+        """
+        resolved = self._resolve_connected_placement(
+            brick_instance_id=moving.brick_instance_id,
+            moving_connection_name=moving.connection_name,
+            reference=reference,
+            rotation=rotation,
+        )
+        moving_assembly_part_id = self._get_brick_assembly_part(
+            moving.brick_instance_id
+        )
+        self._ensure_connectable_assembly_parts(
+            moving_assembly_part_id,
+            resolved.reference_assembly_part_id,
+        )
+        moving_brick_instance_ids = self._assembly_part_brick_ids(
+            moving_assembly_part_id
+        )
+        delta_transform = self._assembly_part_connection_delta(resolved)
+        self._transform_assembly_part(moving_brick_instance_ids, delta_transform)
+        self.state.brick_instance_transforms[moving.brick_instance_id] = (
+            resolved.final_transform
+        )
+        self._merge_assembly_parts(
+            moving_assembly_part_id,
+            resolved.reference_assembly_part_id,
+            moving_brick_instance_ids,
+        )
+        self.state.connections.append(resolved.pending_connection)
+        return moving_brick_instance_ids
+
+    def enact_assembly_part_connection(
+        self,
+        enactment_id: AssemblyEnactmentId,
+        moving: BrickConnectionReference,
+        reference: BrickConnectionReference,
+        rotation: ConnectionRotation | None = None,
+    ) -> tuple[BrickInstanceId, ...]:
+        """
+        Start an enacted connection by moving an already placed assembly part.
+        """
+        if enactment_id in self.state.active_connection_enactments:
+            raise DuplicateEnactmentError(
+                f"Connection enactment {enactment_id.value!r} already exists"
+            )
+
+        resolved = self._resolve_connected_placement(
+            brick_instance_id=moving.brick_instance_id,
+            moving_connection_name=moving.connection_name,
+            reference=reference,
+            rotation=rotation,
+        )
+        moving_assembly_part_id = self._get_brick_assembly_part(
+            moving.brick_instance_id
+        )
+        self._ensure_connectable_assembly_parts(
+            moving_assembly_part_id,
+            resolved.reference_assembly_part_id,
+        )
+        moving_brick_instance_ids = self._assembly_part_brick_ids(
+            moving_assembly_part_id
+        )
+        resolved_enactment = _resolve_connection_enactment(resolved)
+        scene_steps = self._resolve_scene_enactment_steps(
+            resolved,
+            resolved_enactment,
+        )
+        final_transforms = self._assembly_part_final_transforms(
+            moving_brick_instance_ids,
+            self._assembly_part_connection_delta(resolved),
+            resolved.moving_reference.brick_instance_id,
+            resolved.final_transform,
+        )
+        for final_transform in final_transforms:
+            self.state.brick_instance_transforms[final_transform.brick_instance_id] = (
+                _enactment_transform(final_transform.final_transform, scene_steps)
+            )
+        self._merge_assembly_parts(
+            moving_assembly_part_id,
+            resolved.reference_assembly_part_id,
+            moving_brick_instance_ids,
+        )
+        self.state.active_connection_enactments[enactment_id] = (
+            ActiveConnectionEnactment(
+                id=enactment_id,
+                moving=resolved.moving_reference,
+                reference=reference,
+                pending_connection=resolved.pending_connection,
+                assembly_part_id=resolved.reference_assembly_part_id,
+                moving_brick_instance_ids=moving_brick_instance_ids,
+                final_transforms=final_transforms,
+                remaining_steps=scene_steps,
+            )
+        )
+        return moving_brick_instance_ids
 
     def _place_absolute(
         self, brick_instance_id: BrickInstanceId, placement: AbsolutePlacement
@@ -256,10 +365,111 @@ class AssemblyGeometryProcessor:
                 reference=placement.reference,
                 pending_connection=resolved.pending_connection,
                 assembly_part_id=resolved.reference_assembly_part_id,
-                final_transform=resolved.final_transform,
+                moving_brick_instance_ids=(brick_instance_id,),
+                final_transforms=(
+                    ActiveConnectionEnactmentTransform(
+                        brick_instance_id=brick_instance_id,
+                        final_transform=resolved.final_transform,
+                    ),
+                ),
                 remaining_steps=scene_steps,
             )
         )
+
+    def _resolve_scene_enactment_steps(
+        self,
+        resolved: _ResolvedConnectedPlacement,
+        resolved_enactment: _ResolvedConnectionEnactment,
+    ) -> tuple[BasicTransformation, ...]:
+        local_steps = _adapt_enactment_steps(
+            resolved_enactment.enactment,
+            resolved.compatible.moving_role,
+        )
+        return _transform_enactment_steps_to_scene(
+            local_steps,
+            _port_frame(
+                resolved_enactment.owner_transform,
+                resolved_enactment.owner_connection.offset,
+            ),
+        )
+
+    def _ensure_connectable_assembly_parts(
+        self,
+        moving_assembly_part_id: AssemblyPartId,
+        reference_assembly_part_id: AssemblyPartId,
+    ) -> None:
+        if moving_assembly_part_id == reference_assembly_part_id:
+            raise InvalidAssemblyPartConnectionError(
+                "Cannot connect two ports that already belong to the same assembly part"
+            )
+
+    def _assembly_part_brick_ids(
+        self,
+        assembly_part_id: AssemblyPartId,
+    ) -> tuple[BrickInstanceId, ...]:
+        return tuple(self._get_assembly_part(assembly_part_id).brick_instance_ids)
+
+    def _assembly_part_connection_delta(
+        self,
+        resolved: _ResolvedConnectedPlacement,
+    ) -> Transformation:
+        moving_transform = self._get_placed_transform(
+            resolved.moving_reference.brick_instance_id
+        )
+        return _compose_transformations(
+            moving_transform.invert(),
+            resolved.final_transform,
+        )
+
+    def _assembly_part_final_transforms(
+        self,
+        moving_brick_instance_ids: tuple[BrickInstanceId, ...],
+        delta_transform: Transformation,
+        selected_brick_instance_id: BrickInstanceId,
+        selected_final_transform: Transformation,
+    ) -> tuple[ActiveConnectionEnactmentTransform, ...]:
+        return tuple(
+            ActiveConnectionEnactmentTransform(
+                brick_instance_id=brick_instance_id,
+                final_transform=(
+                    selected_final_transform
+                    if brick_instance_id == selected_brick_instance_id
+                    else _compose_transformations(
+                        self._get_placed_transform(brick_instance_id),
+                        delta_transform,
+                    )
+                ),
+            )
+            for brick_instance_id in moving_brick_instance_ids
+        )
+
+    def _transform_assembly_part(
+        self,
+        brick_instance_ids: tuple[BrickInstanceId, ...],
+        delta_transform: Transformation,
+    ) -> None:
+        for brick_instance_id in brick_instance_ids:
+            self.state.brick_instance_transforms[brick_instance_id] = (
+                _compose_transformations(
+                    self._get_placed_transform(brick_instance_id),
+                    delta_transform,
+                )
+            )
+
+    def _merge_assembly_parts(
+        self,
+        moving_assembly_part_id: AssemblyPartId,
+        reference_assembly_part_id: AssemblyPartId,
+        moving_brick_instance_ids: tuple[BrickInstanceId, ...],
+    ) -> None:
+        reference_part = self._get_assembly_part(reference_assembly_part_id)
+        for brick_instance_id in moving_brick_instance_ids:
+            reference_part.brick_instance_ids.add(brick_instance_id)
+            self.state.brick_instance_assembly_parts[brick_instance_id] = (
+                reference_assembly_part_id
+            )
+
+        del self.state.assembly_parts[moving_assembly_part_id]
 
     def _resolve_connected_placement(
         self,

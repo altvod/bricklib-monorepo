@@ -231,6 +231,38 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
             self.part.assembly_part_id,
         )
 
+    def test_connect_bricks_merges_already_placed_moving_part(self) -> None:
+        processor = self._processor()
+        self._place_block(processor)
+        processor.initialize_step(InitializeStepRequest("step-2"))
+        self._allocate(processor, self.connector)
+        processor.start_assembly_part(
+            StartAssemblyPartRequest(self.other_part, self.connector)
+        )
+        processor.initialize_step(InitializeStepRequest("step-3"))
+
+        processor.connect_bricks(
+            ConnectBricksRequest(
+                base=self._socket(self.block),
+                moving=self._plug(self.connector),
+                rotation=DiscreteConnectionRotation(0),
+            )
+        )
+
+        self.assertTrue(processor.brick_buffer.is_empty())
+        self.assertEqual(
+            processor.state.brick_instance_assembly_parts[
+                self.connector.brick_instance_id
+            ],
+            self.part.assembly_part_id,
+        )
+        self.assertNotIn(
+            self.other_part.assembly_part_id,
+            processor.state.assembly_parts,
+        )
+        self.assertEqual(processor.new_brick_ids, [self.connector.brick_instance_id])
+        self.assertEqual(len(processor.state.connections), 1)
+
     def test_enact_connection_starts_and_continues_active_enactment(self) -> None:
         processor = self._processor()
         self._place_block(processor)
@@ -261,6 +293,51 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
             self.enactment.enactment_id,
             processor.state.active_connection_enactments,
         )
+
+    def test_enact_connection_merges_already_placed_moving_part(self) -> None:
+        processor = self._processor()
+        self._place_block(processor)
+        processor.initialize_step(InitializeStepRequest("step-2"))
+        self._allocate(processor, self.enacted_connector)
+        processor.start_assembly_part(
+            StartAssemblyPartRequest(self.other_part, self.enacted_connector)
+        )
+        processor.initialize_step(InitializeStepRequest("step-3"))
+
+        processor.enact_connection(
+            EnactConnectionRequest(
+                enactment=self.enactment,
+                base=self._socket(self.block),
+                moving=self._plug(self.enacted_connector),
+            )
+        )
+
+        self.assertTrue(processor.brick_buffer.is_empty())
+        self.assertEqual(
+            processor.state.brick_instance_assembly_parts[
+                self.enacted_connector.brick_instance_id
+            ],
+            self.part.assembly_part_id,
+        )
+        self.assertNotIn(
+            self.other_part.assembly_part_id,
+            processor.state.assembly_parts,
+        )
+        self.assertEqual(
+            processor.new_brick_ids,
+            [self.enacted_connector.brick_instance_id],
+        )
+        self.assertIn(
+            self.enactment.enactment_id,
+            processor.state.active_connection_enactments,
+        )
+
+        progress = processor.continue_enactment(
+            ContinueEnactmentRequest(self.enactment)
+        )
+
+        self.assertTrue(progress.completed)
+        self.assertEqual(len(processor.state.connections), 1)
 
     def test_continue_enactment_requires_active_enactment(self) -> None:
         processor = self._processor()

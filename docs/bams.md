@@ -274,8 +274,11 @@ start = step {
 
 ## Connecting Bricks
 
-`connect(base_port, moving_port)` consumes the moving brick and connects it to an
-already placed base brick.
+`connect(base_port, moving_port)` connects the moving port to an already placed
+base port. If the moving brick is still in the buffer, it is consumed and placed
+as a single brick. If the moving brick already belongs to another assembly part,
+that whole assembly part is moved into position and merged with the base
+assembly part.
 
 ```bams
 connector_parts = step {
@@ -325,9 +328,11 @@ pin = connect(
 ## Enacted Connections
 
 `enact_connection(base_port, moving_port)` starts an explicit connection
-enactment instead of immediately showing the final connected state. The moving
-brick is consumed from the buffer and placed at the initial shown position for
-the enactment.
+enactment instead of immediately showing the final connected state. If the
+moving brick is still in the buffer, it is consumed and placed at the initial
+shown position for the enactment. If the moving brick already belongs to another
+assembly part, that whole assembly part is moved through the enactment and
+merged with the base assembly part.
 
 ```bams
 connector_parts = step {

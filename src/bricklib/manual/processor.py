@@ -135,11 +135,19 @@ class ManualPlanProcessor:
 
     def connect_bricks(self, request: ConnectBricksRequest) -> BrickHandle:
         """
-        Connect a buffered moving brick to a placed base brick.
+        Connect a moving brick or assembly part to a placed base brick.
         """
         self._ensure_step_initialized()
         self._ensure_no_active_enactments()
-        self.brick_buffer.ensure_contains(request.moving.brick)
+        if not self.brick_buffer.contains(request.moving.brick):
+            moving_brick_ids = self.geometry_processor.connect_assembly_parts(
+                moving=self._connection_reference(request.moving),
+                reference=self._connection_reference(request.base),
+                rotation=request.rotation,
+            )
+            self._record_moved_bricks(moving_brick_ids)
+            return request.moving.brick
+
         self.geometry_processor.place_brick(
             request.moving.brick.brick_instance_id,
             ConnectedPlacement(
@@ -154,11 +162,20 @@ class ManualPlanProcessor:
 
     def enact_connection(self, request: EnactConnectionRequest):
         """
-        Start an enacted connection for a buffered moving brick.
+        Start an enacted connection for a moving brick or assembly part.
         """
         self._ensure_step_initialized()
         self._ensure_no_active_enactments()
-        self.brick_buffer.ensure_contains(request.moving.brick)
+        if not self.brick_buffer.contains(request.moving.brick):
+            moving_brick_ids = self.geometry_processor.enact_assembly_part_connection(
+                enactment_id=request.enactment.enactment_id,
+                moving=self._connection_reference(request.moving),
+                reference=self._connection_reference(request.base),
+                rotation=request.rotation,
+            )
+            self._record_moved_bricks(moving_brick_ids)
+            return request.enactment
+
         self.geometry_processor.place_brick(
             request.moving.brick.brick_instance_id,
             EnactedConnectedPlacement(
@@ -218,11 +235,10 @@ class ManualPlanProcessor:
             raise InvalidManualStepError("Active connection enactment cannot be found")
 
         base_id = active_enactment.reference.brick_instance_id
-        moving_id = active_enactment.moving.brick_instance_id
         for brick_instance_id in self._placed_brick_ids():
             if brick_instance_id == base_id:
                 self.styles[brick_instance_id] = request.base_style
-            elif brick_instance_id == moving_id:
+            elif brick_instance_id in active_enactment.moving_brick_instance_ids:
                 self.styles[brick_instance_id] = request.moving_style
             elif request.other_brick_style is not None:
                 self.styles[brick_instance_id] = request.other_brick_style
@@ -306,6 +322,12 @@ class ManualPlanProcessor:
         )
         self.brick_handles_by_id[brick.brick_instance_id] = brick
         self.new_brick_ids.append(brick.brick_instance_id)
+
+    def _record_moved_bricks(
+        self,
+        brick_instance_ids: tuple[BrickInstanceId, ...],
+    ) -> None:
+        self.new_brick_ids.extend(brick_instance_ids)
 
     def _copy_assembly_part(
         self,

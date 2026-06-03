@@ -20,6 +20,7 @@ from bricklib.assembly.errors import (
     DuplicateAssemblyPartError,
     DuplicateBrickInstanceError,
     DuplicateEnactmentError,
+    InvalidAssemblyPartConnectionError,
     InvalidConnectionRotationError,
     MissingConnectionEnactmentError,
     OccupiedConnectionError,
@@ -41,6 +42,7 @@ from bricklib.assembly.state import (
     ConnectionInstance,
     PlacedBrick,
 )
+from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.quantity import (
@@ -150,6 +152,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             primitives={self.primitive_id: self.primitive},
         )
         self.part_id = AssemblyPartId("main")
+        self.other_part_id = AssemblyPartId("other")
 
     def test_register_brick_adds_unplaced_instance(self) -> None:
         processor = AssemblyGeometryProcessor()
@@ -518,6 +521,127 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
                 ),
             )
 
+    def test_connect_assembly_parts_moves_and_merges_whole_moving_part(self) -> None:
+        companion_instance = self._make_instance("moving-companion")
+        processor = self._processor_with_registered_instances(
+            self.reference_socket_instance,
+            self.moving_plug_instance,
+            companion_instance,
+        )
+        processor.initialize_assembly_part(self.other_part_id)
+        moving_transform = self._translation(
+            self.zero_distance,
+            self.zero_distance,
+            self._mm("5"),
+        )
+        companion_transform = self._translation(
+            self._mm("1"),
+            self.zero_distance,
+            self._mm("5"),
+        )
+        processor.place_brick(
+            self.reference_socket_instance.id,
+            AbsolutePlacement(self.part_id, NullTransformation()),
+        )
+        processor.place_brick(
+            self.moving_plug_instance.id,
+            AbsolutePlacement(self.other_part_id, moving_transform),
+        )
+        processor.place_brick(
+            companion_instance.id,
+            AbsolutePlacement(self.other_part_id, companion_transform),
+        )
+        reference = BrickConnectionReference(
+            self.reference_socket_instance.id,
+            BrickConnectionName("socket"),
+        )
+
+        moved_ids = processor.connect_assembly_parts(
+            moving=BrickConnectionReference(
+                self.moving_plug_instance.id,
+                BrickConnectionName("plug"),
+            ),
+            reference=reference,
+            rotation=DiscreteConnectionRotation(0),
+        )
+
+        final_moving_transform = self._rotation(
+            self._degrees("180"),
+            self._x_axis_vector(),
+        )
+        companion_final_transform = TransformationPreprocessor().compose(
+            companion_transform,
+            moving_transform.invert(),
+            final_moving_transform,
+        )
+        self.assertEqual(
+            set(moved_ids),
+            {self.moving_plug_instance.id, companion_instance.id},
+        )
+        self.assertEqual(
+            processor.state.brick_instance_transforms[self.moving_plug_instance.id],
+            final_moving_transform,
+        )
+        self.assertEqual(
+            processor.state.brick_instance_transforms[companion_instance.id],
+            companion_final_transform,
+        )
+        self.assertEqual(
+            processor.state.assembly_parts[self.part_id].brick_instance_ids,
+            {
+                self.reference_socket_instance.id,
+                self.moving_plug_instance.id,
+                companion_instance.id,
+            },
+        )
+        self.assertNotIn(self.other_part_id, processor.state.assembly_parts)
+        self.assertEqual(
+            processor.state.connections,
+            [
+                ConnectionInstance(
+                    first=BrickConnectionReference(
+                        self.moving_plug_instance.id,
+                        BrickConnectionName("plug"),
+                    ),
+                    second=reference,
+                    rotation=DiscreteConnectionRotation(0),
+                )
+            ],
+        )
+
+    def test_connect_assembly_parts_rejects_same_part_connection(self) -> None:
+        processor = self._processor_with_registered_instances(
+            self.reference_socket_instance,
+            self.moving_plug_instance,
+        )
+        processor.place_brick(
+            self.reference_socket_instance.id,
+            AbsolutePlacement(self.part_id, NullTransformation()),
+        )
+        processor.place_brick(
+            self.moving_plug_instance.id,
+            AbsolutePlacement(
+                self.part_id,
+                self._translation(
+                    self.zero_distance,
+                    self.zero_distance,
+                    self._mm("5"),
+                ),
+            ),
+        )
+
+        with self.assertRaises(InvalidAssemblyPartConnectionError):
+            processor.connect_assembly_parts(
+                moving=BrickConnectionReference(
+                    self.moving_plug_instance.id,
+                    BrickConnectionName("plug"),
+                ),
+                reference=BrickConnectionReference(
+                    self.reference_socket_instance.id,
+                    BrickConnectionName("socket"),
+                ),
+            )
+
     def test_place_brick_enacted_connected_starts_and_advances_enactment(self) -> None:
         moving_instance = self._make_instance(
             "moving-enacted",
@@ -575,6 +699,103 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         self.assertEqual(
             processor.state.brick_instance_transforms[moving_instance.id],
             final_transform,
+        )
+        self.assertEqual(len(processor.state.connections), 1)
+        self.assertNotIn(enactment_id, processor.state.active_connection_enactments)
+
+    def test_enact_assembly_part_connection_moves_whole_part(self) -> None:
+        moving_instance = self._make_instance(
+            "moving-part-enacted",
+            connections=(self.plug_connection,),
+            ports={self.plug_port_id: self.plug_port_with_enactment},
+            primitives={self.primitive_id: self.primitive},
+        )
+        companion_instance = self._make_instance("moving-part-companion")
+        processor = self._processor_with_registered_instances(
+            self.reference_socket_instance,
+            moving_instance,
+            companion_instance,
+        )
+        processor.initialize_assembly_part(self.other_part_id)
+        moving_transform = self._translation(
+            self.zero_distance,
+            self.zero_distance,
+            self._mm("5"),
+        )
+        companion_transform = self._translation(
+            self._mm("1"),
+            self.zero_distance,
+            self._mm("5"),
+        )
+        processor.place_brick(
+            self.reference_socket_instance.id,
+            AbsolutePlacement(self.part_id, NullTransformation()),
+        )
+        processor.place_brick(
+            moving_instance.id,
+            AbsolutePlacement(self.other_part_id, moving_transform),
+        )
+        processor.place_brick(
+            companion_instance.id,
+            AbsolutePlacement(self.other_part_id, companion_transform),
+        )
+        enactment_id = AssemblyEnactmentId("join-part")
+
+        moved_ids = processor.enact_assembly_part_connection(
+            enactment_id=enactment_id,
+            moving=BrickConnectionReference(
+                moving_instance.id,
+                BrickConnectionName("plug"),
+            ),
+            reference=BrickConnectionReference(
+                self.reference_socket_instance.id,
+                BrickConnectionName("socket"),
+            ),
+            rotation=DiscreteConnectionRotation(0),
+        )
+
+        final_moving_transform = self._rotation(
+            self._degrees("180"),
+            self._x_axis_vector(),
+        )
+        companion_final_transform = TransformationPreprocessor().compose(
+            companion_transform,
+            moving_transform.invert(),
+            final_moving_transform,
+        )
+        initial_offset = self._translation(
+            self.zero_distance,
+            self.zero_distance,
+            self._mm("10"),
+        )
+        self.assertEqual(
+            set(moved_ids),
+            {moving_instance.id, companion_instance.id},
+        )
+        self.assertEqual(
+            processor.state.brick_instance_transforms[moving_instance.id],
+            ComplexTransformation([final_moving_transform, initial_offset]),
+        )
+        self.assertEqual(
+            processor.state.brick_instance_transforms[companion_instance.id],
+            TransformationPreprocessor().compose(
+                companion_final_transform,
+                initial_offset,
+            ),
+        )
+        self.assertNotIn(self.other_part_id, processor.state.assembly_parts)
+        self.assertIn(enactment_id, processor.state.active_connection_enactments)
+        self.assertEqual(processor.state.connections, [])
+
+        processor.continue_enactment(enactment_id)
+
+        self.assertEqual(
+            processor.state.brick_instance_transforms[moving_instance.id],
+            final_moving_transform,
+        )
+        self.assertEqual(
+            processor.state.brick_instance_transforms[companion_instance.id],
+            companion_final_transform,
         )
         self.assertEqual(len(processor.state.connections), 1)
         self.assertNotIn(enactment_id, processor.state.active_connection_enactments)

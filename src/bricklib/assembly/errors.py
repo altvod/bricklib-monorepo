@@ -82,6 +82,12 @@ class IncompatibleConnectionError(AssemblyError):
     """
 
 
+class InvalidAssemblyPartConnectionError(AssemblyError):
+    """
+    Raised when two assembly parts cannot be connected.
+    """
+
+
 class InvalidConnectionRotationError(AssemblyError):
     """
     Raised when a connection rotation does not match the port symmetry.

@@ -87,6 +87,12 @@ class BrickBuffer:
                 f"Brick {handle.brick_instance_id.value!r} is not in the buffer"
             )
 
+    def contains(self, handle: BrickHandle) -> bool:
+        """
+        Return whether a concrete brick handle is currently buffered.
+        """
+        return handle in self._bricks
+
     def count(self, materialized_brick_id: MaterializedBrickAssetReference) -> int:
         """
         Return the buffered count for one materialized brick type.
