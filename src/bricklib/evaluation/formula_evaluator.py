@@ -9,7 +9,7 @@ from bricklib.evaluation.nodes import (
 from bricklib.evaluation.parser.base import FormulaParser
 from bricklib.evaluation.parser.lark.parser import LarkFormulaParser
 from bricklib.evaluation.quantity import EvaluatedNumber
-from bricklib.exc import EvaluationError
+from bricklib.exc import EvaluationError, UnitResolutionError
 from bricklib.formula.formula import Formula
 
 
@@ -72,7 +72,19 @@ class FormulaEvaluator:
         values = [argument.value for argument in arguments]
         units = [argument.unit for argument in arguments]
 
-        return EvaluatedNumber(
-            definition.implementation(*values),
-            definition.strategy.evaluate_units(units),
+        for variant in definition.variants:
+            try:
+                result_unit = variant.strategy.evaluate_units(units)
+            except UnitResolutionError:
+                continue
+
+            return EvaluatedNumber(
+                variant.implementation(*values),
+                result_unit,
+            )
+
+        unit_names = ", ".join(unit.name for unit in units) or "none"
+        raise UnitResolutionError(
+            f"No variant of function '{definition.name}' accepts argument units: "
+            f"{unit_names}"
         )

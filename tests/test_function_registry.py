@@ -31,20 +31,39 @@ class FunctionRegistryTest(unittest.TestCase):
         eight = decimal.Decimal("8")
 
         self.assertEqual(
-            FUNCTION_REGISTRY.get_function(Function.PLUS).implementation(two, eight),
+            FUNCTION_REGISTRY.get_function(Function.PLUS)
+            .variants[0]
+            .implementation(two, eight),
             decimal.Decimal("10"),
         )
         self.assertAlmostEqual(
-            FUNCTION_REGISTRY.get_function(Function.LOG).implementation(eight, two),
+            FUNCTION_REGISTRY.get_function(Function.LOG)
+            .variants[0]
+            .implementation(eight, two),
             decimal.Decimal("3"),
             places=25,
         )
         self.assertEqual(
-            FUNCTION_REGISTRY.get_function(Function.COS).implementation(
-                decimal.Decimal("0")
-            ),
+            FUNCTION_REGISTRY.get_function(Function.COS)
+            .variants[0]
+            .implementation(decimal.Decimal("0")),
             decimal.Decimal("1.0"),
         )
+
+    def test_trigonometric_functions_have_radian_and_degree_variants(self) -> None:
+        for function in (Function.SIN, Function.COS, Function.TAN, Function.COT):
+            with self.subTest(function=function):
+                definition = FUNCTION_REGISTRY.get_function(function)
+
+                self.assertEqual(len(definition.variants), 2)
+                self.assertEqual(
+                    definition.variants[0].strategy.evaluate_units([Unit.RADIANS]),
+                    Unit.NONE,
+                )
+                self.assertEqual(
+                    definition.variants[1].strategy.evaluate_units([Unit.DEGREES]),
+                    Unit.NONE,
+                )
 
 
 class UnitEvaluationStrategyTest(unittest.TestCase):

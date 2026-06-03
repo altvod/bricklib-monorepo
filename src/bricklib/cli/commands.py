@@ -10,6 +10,7 @@ from bricklib.application.manuals import CompileManualSpec, ValidateManualSpec
 from bricklib.application.rendering import MaterializedBrickConnectionReference
 from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.documents.sources import ManualCompilationMode
+from bricklib.formula.formula import Formula
 from bricklib.ids.asset_library import (
     CameraPresetId,
     LightingPresetId,
@@ -79,6 +80,21 @@ class SetValidateCommand(CliCommand):
         Validate one brick set with the configured CLI tool.
         """
         return tool.validate_set(self.brick_set_id)
+
+
+@dataclasses.dataclass(frozen=True)
+class FormulaEvaluateCommand(CliCommand):
+    """
+    Parsed CLI command for evaluating a project-scoped formula.
+    """
+
+    formula: Formula
+
+    def invoke(self, tool: BricklibCli) -> int:
+        """
+        Evaluate a formula with the configured CLI tool.
+        """
+        return tool.evaluate_formula(self.formula)
 
 
 @dataclasses.dataclass(frozen=True)

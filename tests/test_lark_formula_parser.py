@@ -103,6 +103,12 @@ class LarkFormulaParserTest(unittest.TestCase):
             ),
         )
 
+    def test_parse_zero_argument_function_call(self) -> None:
+        self.assertEqual(
+            self.parser.parse("pi()"),
+            FunctionCallNode(Function.PI.value, ()),
+        )
+
     def test_parse_ignores_comments(self) -> None:
         self.assertEqual(
             self.parser.parse("1 + # comment\n2"),

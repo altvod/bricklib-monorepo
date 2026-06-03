@@ -6,12 +6,21 @@ from bricklib.evaluation.functions.strategy import UnitEvaluationStrategy
 
 
 @dataclasses.dataclass(frozen=True)
+class FunctionVariant:
+    """
+    Defines one unit-specific implementation of a formula function.
+    """
+
+    strategy: UnitEvaluationStrategy
+    implementation: Callable[[decimal.Decimal, ...], decimal.Decimal]
+
+
+@dataclasses.dataclass(frozen=True)
 class FunctionDefinition:
     """
-    Defines the arity, unit strategy, and implementation of a formula function.
+    Defines the name, arity, and unit-specific variants of a formula function.
     """
 
     name: str
     arity: int
-    strategy: UnitEvaluationStrategy
-    implementation: Callable[[decimal.Decimal, ...], decimal.Decimal]
+    variants: tuple[FunctionVariant, ...]

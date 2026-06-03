@@ -13,6 +13,7 @@ from bricklib.application.app import (
     BricklibApplication,
     CompileDocumentManualsSpec,
     DocumentOutputFormat,
+    EvaluateFormulaSpec,
     RenderDocumentSpec,
     ValidateDocumentSpec,
 )
@@ -41,6 +42,7 @@ from bricklib.cli.commands import (
     DocumentCompileManualsCommand,
     DocumentRenderCommand,
     DocumentValidateCommand,
+    FormulaEvaluateCommand,
     ManualCompileCommand,
     ManualValidateCommand,
     RenderAllCommand,
@@ -57,6 +59,8 @@ from bricklib.cli.config import (
 )
 from bricklib.cli.viewer import FileOpener, FileOpenError, SystemFileOpener
 from bricklib.documents.sources import ManualCompilationMode
+from bricklib.evaluation.quantity import Unit
+from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.quantity import (
     Angle,
     AngleUnit,
@@ -226,6 +230,14 @@ class BricklibCli:
             f"last manual {result.source_file}: "
             f"{result.step_count} steps.\n"
         )
+        return 0
+
+    def evaluate_formula(self, formula: Formula) -> int:
+        """
+        Evaluate a formula in the loaded project context.
+        """
+        result = self._app.evaluate_formula(EvaluateFormulaSpec(formula))
+        self._stdout.write(f"{_format_evaluated_formula(result.value, result.unit)}\n")
         return 0
 
     def validate_manual(self, spec: ValidateManualSpec) -> int:
@@ -523,6 +535,22 @@ def _build_parser() -> _ArgumentParser:
     set_validate_parser.add_argument("brick_set_id", type=BrickSetId)
     set_validate_parser.set_defaults(command_factory=_make_set_validate_command)
 
+    formula_parser = subparsers.add_parser(
+        "formula",
+        help="evaluate project-scoped formulas",
+    )
+    formula_subparsers = formula_parser.add_subparsers(
+        dest="formula_command_name",
+        required=True,
+    )
+    formula_evaluate_parser = formula_subparsers.add_parser(
+        "evaluate",
+        aliases=["eval"],
+        help="evaluate a formula",
+    )
+    formula_evaluate_parser.add_argument("formula", type=Formula)
+    formula_evaluate_parser.set_defaults(command_factory=_make_formula_evaluate_command)
+
     render_parser = subparsers.add_parser("render", help="render project objects")
     render_subparsers = render_parser.add_subparsers(
         dest="render_command_name",
@@ -741,6 +769,10 @@ def _make_render_brick_command(namespace) -> RenderBrickCommand:
 
 def _make_set_validate_command(namespace) -> SetValidateCommand:
     return SetValidateCommand(brick_set_id=namespace.brick_set_id)
+
+
+def _make_formula_evaluate_command(namespace) -> FormulaEvaluateCommand:
+    return FormulaEvaluateCommand(formula=namespace.formula)
 
 
 def _make_render_connection_command(namespace) -> RenderConnectionCommand:
@@ -1087,3 +1119,14 @@ def _physical_padding(value: decimal.Decimal | None) -> PhysicalPadding:
 
 def _millimeters(value: decimal.Decimal) -> Distance:
     return Distance(value, DistanceUnit.MILLIMETERS)
+
+
+def _format_evaluated_formula(value: decimal.Decimal, unit: Unit) -> str:
+    suffix_by_unit = {
+        Unit.NONE: "",
+        Unit.RADIANS: " rad",
+        Unit.DEGREES: " deg",
+        Unit.MILLIMETERS: " mm",
+        Unit.METERS: " m",
+    }
+    return f"{value}{suffix_by_unit[unit]}"

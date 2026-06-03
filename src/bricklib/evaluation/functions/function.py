@@ -30,3 +30,15 @@ class Function(Enum):
     COS = "cos"
     TAN = "tan"
     COT = "cot"
+    ASIN = "asin"
+    ACOS = "acos"
+    ATAN = "atan"
+    ACOT = "acot"
+    ASIN_DEG = "asin_deg"
+    ACOS_DEG = "acos_deg"
+    ATAN_DEG = "atan_deg"
+    ACOT_DEG = "acot_deg"
+
+    # Constants
+    PI = "pi"
+    E = "e"

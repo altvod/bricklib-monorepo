@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import decimal
 import enum
 import hashlib
 from collections.abc import Callable
@@ -64,6 +65,8 @@ from bricklib.documents.sources import (
     ManualFreshnessChecker,
     ManualReference,
 )
+from bricklib.evaluation.quantity import Unit
+from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
 from bricklib.ids.asset_library import MaterializedBrickId, ScenePresetId
@@ -152,6 +155,25 @@ class ProjectValidationResult:
     documents: int
     sets: int
     variable_definitions: int
+
+
+@dataclasses.dataclass(frozen=True)
+class EvaluateFormulaSpec:
+    """
+    Request to evaluate a formula in the loaded project context.
+    """
+
+    formula: Formula
+
+
+@dataclasses.dataclass(frozen=True)
+class FormulaEvaluationResult:
+    """
+    Result of evaluating a formula in the loaded project context.
+    """
+
+    value: decimal.Decimal
+    unit: Unit
 
 
 @dataclasses.dataclass(frozen=True)
@@ -398,6 +420,15 @@ class BricklibApplication:
             sets=len(self.registry.sets),
             variable_definitions=len(asset_library.variable_definitions),
         )
+
+    def evaluate_formula(self, spec: EvaluateFormulaSpec) -> FormulaEvaluationResult:
+        """
+        Evaluate a formula against the loaded project's variable definitions.
+        """
+        result = ProjectFormulaEvaluator(
+            list(self.registry.asset_library.variable_definitions)
+        ).evaluate(spec.formula)
+        return FormulaEvaluationResult(result.value, result.unit)
 
     def validate_set(self, brick_set_id: BrickSetId) -> ManualValidationResult | None:
         """

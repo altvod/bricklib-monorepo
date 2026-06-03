@@ -99,3 +99,72 @@ class FormulaEvaluatorTest(unittest.TestCase):
 
         with self.assertRaises(UnitResolutionError):
             self.evaluator.evaluate(expression)
+
+    def test_trigonometric_functions_accept_radians(self) -> None:
+        self.assertAlmostEqual(
+            self.evaluator.evaluate(Formula("sin(1.5707963267948966 rad)")).value,
+            decimal.Decimal("1"),
+            places=15,
+        )
+
+    def test_trigonometric_functions_accept_degrees(self) -> None:
+        examples = {
+            "sin(90 deg)": decimal.Decimal("1"),
+            "cos(180 deg)": decimal.Decimal("-1"),
+            "tan(45 deg)": decimal.Decimal("1"),
+            "cot(45 deg)": decimal.Decimal("1"),
+        }
+
+        for formula, expected in examples.items():
+            with self.subTest(formula=formula):
+                result = self.evaluator.evaluate(Formula(formula))
+
+                self.assertEqual(result.unit, Unit.NONE)
+                self.assertAlmostEqual(result.value, expected, places=15)
+
+    def test_trigonometric_functions_reject_unitless_arguments(self) -> None:
+        with self.assertRaises(UnitResolutionError):
+            self.evaluator.evaluate(Formula("sin(1)"))
+
+    def test_inverse_trigonometric_functions_return_radians(self) -> None:
+        examples = {
+            "asin(1)": decimal.Decimal("1.5707963267948966"),
+            "acos(0)": decimal.Decimal("1.5707963267948966"),
+            "atan(1)": decimal.Decimal("0.7853981633974483"),
+            "acot(1)": decimal.Decimal("0.7853981633974483"),
+        }
+
+        for formula, expected in examples.items():
+            with self.subTest(formula=formula):
+                result = self.evaluator.evaluate(Formula(formula))
+
+                self.assertEqual(result.unit, Unit.RADIANS)
+                self.assertAlmostEqual(result.value, expected, places=15)
+
+    def test_inverse_trigonometric_degree_functions_return_degrees(self) -> None:
+        examples = {
+            "asin_deg(1)": decimal.Decimal("90"),
+            "acos_deg(0)": decimal.Decimal("90"),
+            "atan_deg(1)": decimal.Decimal("45"),
+            "acot_deg(0)": decimal.Decimal("90"),
+        }
+
+        for formula, expected in examples.items():
+            with self.subTest(formula=formula):
+                result = self.evaluator.evaluate(Formula(formula))
+
+                self.assertEqual(result.unit, Unit.DEGREES)
+                self.assertAlmostEqual(result.value, expected, places=15)
+
+    def test_constants_are_zero_argument_unitless_functions(self) -> None:
+        examples = {
+            "pi()": decimal.Decimal("3.141592653589793"),
+            "e()": decimal.Decimal("2.718281828459045"),
+        }
+
+        for formula, expected in examples.items():
+            with self.subTest(formula=formula):
+                result = self.evaluator.evaluate(Formula(formula))
+
+                self.assertEqual(result.unit, Unit.NONE)
+                self.assertEqual(result.value, expected)

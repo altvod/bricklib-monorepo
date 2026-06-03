@@ -2,7 +2,7 @@ import dataclasses
 import decimal
 import math
 
-from bricklib.evaluation.functions.definition import FunctionDefinition
+from bricklib.evaluation.functions.definition import FunctionDefinition, FunctionVariant
 from bricklib.evaluation.functions.function import Function
 from bricklib.evaluation.functions.strategy import (
     FixedUnitStrategy,
@@ -36,97 +36,217 @@ def _decimal_from_float(value: float) -> decimal.Decimal:
     return decimal.Decimal(str(value))
 
 
+def _function_definition(
+    function: Function,
+    arity: int,
+    *variants: FunctionVariant,
+) -> FunctionDefinition:
+    return FunctionDefinition(function.value, arity, variants)
+
+
+def _variant(strategy, implementation) -> FunctionVariant:
+    return FunctionVariant(strategy=strategy, implementation=implementation)
+
+
+def _radians(value: decimal.Decimal) -> float:
+    return float(value)
+
+
+def _degrees_to_radians(value: decimal.Decimal) -> float:
+    return math.radians(float(value))
+
+
+def _acot(value: float) -> float:
+    return math.pi / 2 - math.atan(value)
+
+
 FUNCTION_REGISTRY = FunctionRegistry(
     {
-        Function.PLUS: FunctionDefinition(
-            name=Function.PLUS.value,
-            arity=2,
-            strategy=SameUnitArgumentStrategy(),
-            implementation=lambda x, y: x + y,
+        Function.PLUS: _function_definition(
+            Function.PLUS,
+            2,
+            _variant(SameUnitArgumentStrategy(), lambda x, y: x + y),
         ),
-        Function.MINUS: FunctionDefinition(
-            name=Function.MINUS.value,
-            arity=2,
-            strategy=SameUnitArgumentStrategy(),
-            implementation=lambda x, y: x - y,
+        Function.MINUS: _function_definition(
+            Function.MINUS,
+            2,
+            _variant(SameUnitArgumentStrategy(), lambda x, y: x - y),
         ),
-        Function.MUL: FunctionDefinition(
-            name=Function.MUL.value,
-            arity=2,
-            strategy=ProductUnitStrategy(),
-            implementation=lambda x, y: x * y,
+        Function.MUL: _function_definition(
+            Function.MUL,
+            2,
+            _variant(ProductUnitStrategy(), lambda x, y: x * y),
         ),
-        Function.DIV: FunctionDefinition(
-            name=Function.DIV.value,
-            arity=2,
-            strategy=QuotientUnitStrategy(),
-            implementation=lambda x, y: x / y,
+        Function.DIV: _function_definition(
+            Function.DIV,
+            2,
+            _variant(QuotientUnitStrategy(), lambda x, y: x / y),
         ),
-        Function.NEG: FunctionDefinition(
-            name=Function.NEG.value,
-            arity=1,
-            strategy=SameUnitArgumentStrategy(),
-            implementation=lambda x: -x,
+        Function.NEG: _function_definition(
+            Function.NEG,
+            1,
+            _variant(SameUnitArgumentStrategy(), lambda x: -x),
         ),
-        Function.SQRT: FunctionDefinition(
-            name=Function.SQRT.value,
-            arity=1,
-            strategy=FixedUnitStrategy(Unit.NONE, Unit.NONE),
-            implementation=lambda x: x.sqrt(),
+        Function.SQRT: _function_definition(
+            Function.SQRT,
+            1,
+            _variant(FixedUnitStrategy(Unit.NONE, Unit.NONE), lambda x: x.sqrt()),
         ),
-        Function.ABS: FunctionDefinition(
-            name=Function.ABS.value,
-            arity=1,
-            strategy=SameUnitArgumentStrategy(),
-            implementation=lambda x: abs(x),
+        Function.ABS: _function_definition(
+            Function.ABS,
+            1,
+            _variant(SameUnitArgumentStrategy(), lambda x: abs(x)),
         ),
-        Function.EXP: FunctionDefinition(
-            name=Function.EXP.value,
-            arity=1,
-            strategy=FixedUnitStrategy(Unit.NONE, Unit.NONE),
-            implementation=lambda x: x.exp(),
+        Function.EXP: _function_definition(
+            Function.EXP,
+            1,
+            _variant(FixedUnitStrategy(Unit.NONE, Unit.NONE), lambda x: x.exp()),
         ),
-        Function.LOG: FunctionDefinition(
-            name=Function.LOG.value,
-            arity=2,
-            strategy=FixedUnitStrategy(Unit.NONE, Unit.NONE),
-            implementation=lambda x, base: x.ln() / base.ln(),
+        Function.LOG: _function_definition(
+            Function.LOG,
+            2,
+            _variant(
+                FixedUnitStrategy(Unit.NONE, Unit.NONE),
+                lambda x, base: x.ln() / base.ln(),
+            ),
         ),
-        Function.LN: FunctionDefinition(
-            name=Function.LN.value,
-            arity=1,
-            strategy=FixedUnitStrategy(Unit.NONE, Unit.NONE),
-            implementation=lambda x: x.ln(),
+        Function.LN: _function_definition(
+            Function.LN,
+            1,
+            _variant(FixedUnitStrategy(Unit.NONE, Unit.NONE), lambda x: x.ln()),
         ),
-        Function.LOG10: FunctionDefinition(
-            name=Function.LOG10.value,
-            arity=1,
-            strategy=FixedUnitStrategy(Unit.NONE, Unit.NONE),
-            implementation=lambda x: x.log10(),
+        Function.LOG10: _function_definition(
+            Function.LOG10,
+            1,
+            _variant(FixedUnitStrategy(Unit.NONE, Unit.NONE), lambda x: x.log10()),
         ),
-        Function.SIN: FunctionDefinition(
-            name=Function.SIN.value,
-            arity=1,
-            strategy=FixedUnitStrategy(Unit.RADIANS, Unit.NONE),
-            implementation=lambda x: _decimal_from_float(math.sin(float(x))),
+        Function.SIN: _function_definition(
+            Function.SIN,
+            1,
+            _variant(
+                FixedUnitStrategy(Unit.RADIANS, Unit.NONE),
+                lambda x: _decimal_from_float(math.sin(_radians(x))),
+            ),
+            _variant(
+                FixedUnitStrategy(Unit.DEGREES, Unit.NONE),
+                lambda x: _decimal_from_float(math.sin(_degrees_to_radians(x))),
+            ),
         ),
-        Function.COS: FunctionDefinition(
-            name=Function.COS.value,
-            arity=1,
-            strategy=FixedUnitStrategy(Unit.RADIANS, Unit.NONE),
-            implementation=lambda x: _decimal_from_float(math.cos(float(x))),
+        Function.COS: _function_definition(
+            Function.COS,
+            1,
+            _variant(
+                FixedUnitStrategy(Unit.RADIANS, Unit.NONE),
+                lambda x: _decimal_from_float(math.cos(_radians(x))),
+            ),
+            _variant(
+                FixedUnitStrategy(Unit.DEGREES, Unit.NONE),
+                lambda x: _decimal_from_float(math.cos(_degrees_to_radians(x))),
+            ),
         ),
-        Function.TAN: FunctionDefinition(
-            name=Function.TAN.value,
-            arity=1,
-            strategy=FixedUnitStrategy(Unit.RADIANS, Unit.NONE),
-            implementation=lambda x: _decimal_from_float(math.tan(float(x))),
+        Function.TAN: _function_definition(
+            Function.TAN,
+            1,
+            _variant(
+                FixedUnitStrategy(Unit.RADIANS, Unit.NONE),
+                lambda x: _decimal_from_float(math.tan(_radians(x))),
+            ),
+            _variant(
+                FixedUnitStrategy(Unit.DEGREES, Unit.NONE),
+                lambda x: _decimal_from_float(math.tan(_degrees_to_radians(x))),
+            ),
         ),
-        Function.COT: FunctionDefinition(
-            name=Function.COT.value,
-            arity=1,
-            strategy=FixedUnitStrategy(Unit.RADIANS, Unit.NONE),
-            implementation=lambda x: _decimal_from_float(1 / math.tan(float(x))),
+        Function.COT: _function_definition(
+            Function.COT,
+            1,
+            _variant(
+                FixedUnitStrategy(Unit.RADIANS, Unit.NONE),
+                lambda x: _decimal_from_float(1 / math.tan(_radians(x))),
+            ),
+            _variant(
+                FixedUnitStrategy(Unit.DEGREES, Unit.NONE),
+                lambda x: _decimal_from_float(1 / math.tan(_degrees_to_radians(x))),
+            ),
+        ),
+        Function.ASIN: _function_definition(
+            Function.ASIN,
+            1,
+            _variant(
+                FixedUnitStrategy(Unit.NONE, Unit.RADIANS),
+                lambda x: _decimal_from_float(math.asin(float(x))),
+            ),
+        ),
+        Function.ACOS: _function_definition(
+            Function.ACOS,
+            1,
+            _variant(
+                FixedUnitStrategy(Unit.NONE, Unit.RADIANS),
+                lambda x: _decimal_from_float(math.acos(float(x))),
+            ),
+        ),
+        Function.ATAN: _function_definition(
+            Function.ATAN,
+            1,
+            _variant(
+                FixedUnitStrategy(Unit.NONE, Unit.RADIANS),
+                lambda x: _decimal_from_float(math.atan(float(x))),
+            ),
+        ),
+        Function.ACOT: _function_definition(
+            Function.ACOT,
+            1,
+            _variant(
+                FixedUnitStrategy(Unit.NONE, Unit.RADIANS),
+                lambda x: _decimal_from_float(_acot(float(x))),
+            ),
+        ),
+        Function.ASIN_DEG: _function_definition(
+            Function.ASIN_DEG,
+            1,
+            _variant(
+                FixedUnitStrategy(Unit.NONE, Unit.DEGREES),
+                lambda x: _decimal_from_float(math.degrees(math.asin(float(x)))),
+            ),
+        ),
+        Function.ACOS_DEG: _function_definition(
+            Function.ACOS_DEG,
+            1,
+            _variant(
+                FixedUnitStrategy(Unit.NONE, Unit.DEGREES),
+                lambda x: _decimal_from_float(math.degrees(math.acos(float(x)))),
+            ),
+        ),
+        Function.ATAN_DEG: _function_definition(
+            Function.ATAN_DEG,
+            1,
+            _variant(
+                FixedUnitStrategy(Unit.NONE, Unit.DEGREES),
+                lambda x: _decimal_from_float(math.degrees(math.atan(float(x)))),
+            ),
+        ),
+        Function.ACOT_DEG: _function_definition(
+            Function.ACOT_DEG,
+            1,
+            _variant(
+                FixedUnitStrategy(Unit.NONE, Unit.DEGREES),
+                lambda x: _decimal_from_float(math.degrees(_acot(float(x)))),
+            ),
+        ),
+        Function.PI: _function_definition(
+            Function.PI,
+            0,
+            _variant(
+                FixedUnitStrategy(Unit.NONE, Unit.NONE),
+                lambda: _decimal_from_float(math.pi),
+            ),
+        ),
+        Function.E: _function_definition(
+            Function.E,
+            0,
+            _variant(
+                FixedUnitStrategy(Unit.NONE, Unit.NONE),
+                lambda: _decimal_from_float(math.e),
+            ),
         ),
     }
 )

@@ -1,11 +1,16 @@
 import dataclasses
+import decimal
 import struct
 import tempfile
 import unittest
 import zlib
 from pathlib import Path
 
-from bricklib.application.app import BricklibApplication, _ProjectManualFreshnessChecker
+from bricklib.application.app import (
+    BricklibApplication,
+    EvaluateFormulaSpec,
+    _ProjectManualFreshnessChecker,
+)
 from bricklib.application.manuals import CompileManualSpec, ValidateManualSpec
 from bricklib.application.rendering import (
     ApplicationRenderOptions,
@@ -16,6 +21,8 @@ from bricklib.application.rendering import (
     RenderEnactmentSpec,
 )
 from bricklib.documents.sources import ManualReference
+from bricklib.evaluation.quantity import Unit
+from bricklib.formula.formula import Formula
 from bricklib.ids.asset_library import (
     BrickConnectionName,
     MaterializedBrickId,
@@ -63,6 +70,12 @@ class BricklibApplicationTest(unittest.TestCase):
         self.assertEqual(result.connection_ports, 2)
         self.assertEqual(result.manuals, 1)
         self.assertEqual(result.sets, 1)
+
+    def test_evaluate_formula_resolves_project_variables(self) -> None:
+        result = self.app.evaluate_formula(EvaluateFormulaSpec(Formula("[block_size]")))
+
+        self.assertEqual(result.value, decimal.Decimal("20"))
+        self.assertEqual(result.unit, Unit.MILLIMETERS)
 
     def test_validate_manual_syntax_only_parses_bams_script(self) -> None:
         result = self.app.validate_manual(

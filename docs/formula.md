@@ -57,6 +57,7 @@ The generic syntax of functions is: `<func_name>(<arg1>, <arg2>, ...)`.
 Examples:
 - `abs([x] + 5)`
 - `log([x], [y])`
+- `pi()`
 
 See the list of [supported functions](#supported-functions) below.
 
@@ -68,16 +69,26 @@ Usage of units in a single expression depends on the specific operator or functi
 
 Function-call syntax supports the following functions:
 
+- `pi()` - the mathematical constant pi.
+- `e()` - the mathematical constant e.
 - `abs(x)` - absolute value of `x`.
 - `sqrt(x)` - square root of a unitless value.
 - `exp(x)` - exponential function, `e` raised to the power `x`.
 - `log(x, base)` - logarithm of `x` in the given unitless `base`.
 - `ln(x)` - natural logarithm of unitless `x`.
 - `log10(x)` - base-10 logarithm of unitless `x`.
-- `sin(x)` - sine of angle `x`; `x` is interpreted in radians.
-- `cos(x)` - cosine of angle `x`; `x` is interpreted in radians.
-- `tan(x)` - tangent of angle `x`; `x` is interpreted in radians.
-- `cot(x)` - cotangent of angle `x`; `x` is interpreted in radians.
+- `sin(x)` - sine of angle `x`; `x` may be in radians or degrees.
+- `cos(x)` - cosine of angle `x`; `x` may be in radians or degrees.
+- `tan(x)` - tangent of angle `x`; `x` may be in radians or degrees.
+- `cot(x)` - cotangent of angle `x`; `x` may be in radians or degrees.
+- `asin(x)` - arcsine of unitless `x`, returned in radians.
+- `acos(x)` - arccosine of unitless `x`, returned in radians.
+- `atan(x)` - arctangent of unitless `x`, returned in radians.
+- `acot(x)` - arccotangent of unitless `x`, returned in radians.
+- `asin_deg(x)` - arcsine of unitless `x`, returned in degrees.
+- `acos_deg(x)` - arccosine of unitless `x`, returned in degrees.
+- `atan_deg(x)` - arctangent of unitless `x`, returned in degrees.
+- `acot_deg(x)` - arccotangent of unitless `x`, returned in degrees.
 
 Arithmetic operations are supported through the operators listed above:
 `+`, `-`, `*`, `/`, and unary `-`.

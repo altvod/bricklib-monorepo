@@ -1,8 +1,8 @@
 # Command-Line Interface
 
 `brickcli` is the project-scoped command-line tool for `bricklib`. It validates
-projects, renders bricks and connections, compiles BAMS manuals, and exports
-configured documents.
+projects, evaluates formulas, renders bricks and connections, compiles BAMS
+manuals, and exports configured documents.
 
 ## Project Selection
 
@@ -25,7 +25,7 @@ cd example/project && brickcli validate
 ## Top-Level Commands
 
 ```text
-brickcli [--project-dir PROJECT_DIR] {validate,set,render,manual,document} ...
+brickcli [--project-dir PROJECT_DIR] {validate,set,formula,render,manual,document} ...
 ```
 
 ### `validate`
@@ -62,6 +62,34 @@ Example:
 
 ```bash
 brickcli --project-dir example/project set validate set-001
+```
+
+## Formula Commands
+
+```text
+brickcli formula {evaluate} ...
+```
+
+Formula commands evaluate expressions with the loaded project's variable
+definitions. Formula strings usually need shell quotes when they contain spaces,
+brackets, or operators.
+
+### `formula evaluate`
+
+Evaluates one formula and prints the raw result with its unit, if any.
+
+```text
+brickcli formula evaluate FORMULA
+```
+
+The alias `formula eval` is also supported.
+
+Examples:
+
+```bash
+brickcli --project-dir example/project formula evaluate "[block_size] / 2"
+brickcli --project-dir example/project formula evaluate "sin(90 deg)"
+brickcli --project-dir example/project formula eval "asin_deg(1)"
 ```
 
 ## Render Commands

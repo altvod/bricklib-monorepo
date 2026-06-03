@@ -1,9 +1,10 @@
+import decimal
 import io
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from bricklib.application.app import DocumentOutputFormat
+from bricklib.application.app import DocumentOutputFormat, FormulaEvaluationResult
 from bricklib.application.manuals import (
     CompileManualSpec,
     ManualCompilationFileResult,
@@ -15,6 +16,7 @@ from bricklib.cli.commands import (
     CliRenderOverrides,
     DocumentRenderCommand,
     DocumentValidateCommand,
+    FormulaEvaluateCommand,
     ManualCompileCommand,
     ManualValidateCommand,
     SetValidateCommand,
@@ -23,6 +25,8 @@ from bricklib.cli.config import BricklibCliConfigLoader
 from bricklib.cli.tool import BricklibCli, _build_parser
 from bricklib.cli.viewer import FileOpener
 from bricklib.documents.sources import ManualCompilationMode
+from bricklib.evaluation.quantity import Unit
+from bricklib.formula.formula import Formula
 from bricklib.ids.asset_library import MaterializedBrickId, ScenePresetId
 from bricklib.ids.project import BrickSetId, DocumentId, ManualStyleId
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
@@ -181,6 +185,24 @@ class BricklibCliTest(unittest.TestCase):
         self.assertIsInstance(command, SetValidateCommand)
         self.assertEqual(command.brick_set_id, BrickSetId("set-001"))
 
+    def test_formula_evaluate_command_is_parsed(self) -> None:
+        parser = _build_parser()
+
+        namespace = parser.parse_args(["formula", "evaluate", "[block_size] / 2"])
+        command = namespace.command_factory(namespace)
+
+        self.assertIsInstance(command, FormulaEvaluateCommand)
+        self.assertEqual(command.formula, Formula("[block_size] / 2"))
+
+    def test_formula_eval_alias_is_parsed(self) -> None:
+        parser = _build_parser()
+
+        namespace = parser.parse_args(["formula", "eval", "pi()"])
+        command = namespace.command_factory(namespace)
+
+        self.assertIsInstance(command, FormulaEvaluateCommand)
+        self.assertEqual(command.formula, Formula("pi()"))
+
     def test_document_validate_command_is_parsed_without_cache_options(self) -> None:
         parser = _build_parser()
 
@@ -334,6 +356,37 @@ class BricklibCliTest(unittest.TestCase):
         self.assertEqual(opener.opened_paths, [Path("rendered.png")])
         self.assertIn("Opened rendered.png", stdout.getvalue())
 
+    def test_formula_evaluate_writes_compact_result(self) -> None:
+        stdout = io.StringIO()
+        app = FakeCliApplication()
+        tool = BricklibCli(app, stdout=stdout)
+
+        exit_code = tool.evaluate_formula(Formula("[block_size] / 2"))
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(stdout.getvalue(), "4.8 mm\n")
+
+    def test_formula_evaluate_uses_project_context(self) -> None:
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+
+        exit_code = BricklibCli.run(
+            [
+                "--project-dir",
+                str(self.project_path),
+                "formula",
+                "evaluate",
+                "[block_size] / 2",
+            ],
+            env={},
+            stdout=stdout,
+            stderr=stderr,
+        )
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(stderr.getvalue(), "")
+        self.assertEqual(stdout.getvalue(), "10 mm\n")
+
     def test_manual_validate_writes_summary(self) -> None:
         stdout = io.StringIO()
         app = FakeCliApplication()
@@ -429,6 +482,12 @@ class FakeCliApplication:
             step_count=10,
             image_count=10,
         )
+
+    def evaluate_formula(self, spec) -> FormulaEvaluationResult:
+        """
+        Return deterministic formula evaluation metadata.
+        """
+        return FormulaEvaluationResult(decimal.Decimal("4.8"), Unit.MILLIMETERS)
 
 
 class FakeFileOpener(FileOpener):
