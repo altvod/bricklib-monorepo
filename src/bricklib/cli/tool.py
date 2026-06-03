@@ -964,15 +964,15 @@ def _make_rotation(namespace) -> ConnectionRotation | None:
 
 def _parse_connection_reference(value: str) -> MaterializedBrickConnectionReference:
     try:
-        materialized_brick_id, connection_name = value.rsplit(".", 1)
+        materialized_brick_id, connection_name = value.rsplit("@", 1)
     except ValueError:
         raise argparse.ArgumentTypeError(
-            "Expected <materialized-brick-id>.<connection-name>"
+            "Expected <materialized-brick-reference>@<connection-name>"
         ) from None
 
     if not materialized_brick_id or not connection_name:
         raise argparse.ArgumentTypeError(
-            "Expected <materialized-brick-id>.<connection-name>"
+            "Expected <materialized-brick-reference>@<connection-name>"
         )
 
     return MaterializedBrickConnectionReference(

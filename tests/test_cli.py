@@ -19,6 +19,7 @@ from bricklib.cli.commands import (
     FormulaEvaluateCommand,
     ManualCompileCommand,
     ManualValidateCommand,
+    RenderConnectionCommand,
     SetValidateCommand,
 )
 from bricklib.cli.config import BricklibCliConfigLoader
@@ -116,6 +117,55 @@ class BricklibCliTest(unittest.TestCase):
         command = namespace.command_factory(namespace)
 
         self.assertTrue(command.open_after_render)
+
+    def test_render_connection_references_use_at_separator(self) -> None:
+        parser = _build_parser()
+
+        namespace = parser.parse_args(
+            [
+                "render",
+                "connection",
+                "--base",
+                "brick-03-two-color@top",
+                "--moving",
+                "example.brick-02-default@bottom",
+            ]
+        )
+        command = namespace.command_factory(namespace)
+
+        self.assertIsInstance(command, RenderConnectionCommand)
+        self.assertEqual(command.base.materialized_brick_id, "brick-03-two-color")
+        self.assertEqual(command.base.connection_name.name, "top")
+        self.assertEqual(
+            command.moving.materialized_brick_id,
+            "example.brick-02-default",
+        )
+        self.assertEqual(command.moving.connection_name.name, "bottom")
+
+    def test_render_connection_rejects_dot_separator(self) -> None:
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+
+        exit_code = BricklibCli.run(
+            [
+                "render",
+                "connection",
+                "--base",
+                "brick-03-two-color.top",
+                "--moving",
+                "brick-02-default@bottom",
+            ],
+            env={},
+            stdout=stdout,
+            stderr=stderr,
+        )
+
+        self.assertEqual(exit_code, 2)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertIn(
+            "Expected <materialized-brick-reference>@<connection-name>",
+            stderr.getvalue(),
+        )
 
     def test_manual_validate_command_is_parsed(self) -> None:
         parser = _build_parser()

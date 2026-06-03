@@ -159,22 +159,22 @@ brickcli --project-dir example/project render brick brick-02-default --width-px 
 Renders two materialized bricks in the final connected state.
 
 ```text
-brickcli render connection --base BRICK.PORT --moving BRICK.PORT [options]
+brickcli render connection --base BRICK@PORT --moving BRICK@PORT [options]
 ```
 
 Connection references use:
 
 ```text
-<materialized-brick-reference>.<connection-name>
+<materialized-brick-reference>@<connection-name>
 ```
 
-If the materialized brick reference is library-qualified, the final dot still
-separates the connection name, for example `example.brick-01-default.right`.
+If the materialized brick reference is library-qualified, dots stay inside the
+brick reference, for example `example.brick-01-default@right`.
 
 Connection-specific options:
 
-- `--base BRICK.PORT`: already-placed reference brick and port.
-- `--moving BRICK.PORT`: brick and port to connect to the base.
+- `--base BRICK@PORT`: already-placed reference brick and port.
+- `--moving BRICK@PORT`: brick and port to connect to the base.
 - `--rotation-index N`: discrete rotation choice for a discrete symmetry.
 - `--rotation-angle-deg N`: continuous rotation choice in degrees.
 
@@ -187,12 +187,12 @@ Examples:
 
 ```bash
 brickcli --project-dir example/project render connection \
-  --base brick-03-two-color.top \
-  --moving brick-02-default.bottom
+  --base brick-03-two-color@top \
+  --moving brick-02-default@bottom
 
 brickcli --project-dir example/project render connection \
-  --base brick-01-default.right \
-  --moving brick-02-default.top \
+  --base brick-01-default@right \
+  --moving brick-02-default@top \
   --rotation-index 2 \
   --output-file connected.png
 ```
@@ -202,7 +202,7 @@ brickcli --project-dir example/project render connection \
 Renders one step of an explicit connection enactment.
 
 ```text
-brickcli render enactment --base BRICK.PORT --moving BRICK.PORT --step N [options]
+brickcli render enactment --base BRICK@PORT --moving BRICK@PORT --step N [options]
 ```
 
 Step `0` is the initial shown state. Each later step advances one configured
@@ -214,8 +214,8 @@ steps from the initial shown placement to the connected placement.
 
 Connection-specific options:
 
-- `--base BRICK.PORT`: already-placed reference brick and port.
-- `--moving BRICK.PORT`: brick and port to connect to the base.
+- `--base BRICK@PORT`: already-placed reference brick and port.
+- `--moving BRICK@PORT`: brick and port to connect to the base.
 - `--step N`: non-negative enactment step index to render.
 - `--rotation-index N`: discrete rotation choice for a discrete symmetry.
 - `--rotation-angle-deg N`: continuous rotation choice in degrees.
@@ -229,13 +229,13 @@ Examples:
 
 ```bash
 brickcli --project-dir example/project render enactment \
-  --base brick-03-two-color.top \
-  --moving brick-02-default.bottom \
+  --base brick-03-two-color@top \
+  --moving brick-02-default@bottom \
   --step 0
 
 brickcli --project-dir example/project render enactment \
-  --base brick-01-default.right \
-  --moving brick-02-default.top \
+  --base brick-01-default@right \
+  --moving brick-02-default@top \
   --step 0 \
   --output-file enactment-start.png \
   --open
