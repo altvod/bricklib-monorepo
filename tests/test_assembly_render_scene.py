@@ -3,8 +3,8 @@ import unittest
 
 from bricklib.assembly.brick import BrickInstance, BrickInstanceSpec
 from bricklib.assembly.state import (
-    AssemblyPart,
     AssemblyState,
+    Subassembly,
 )
 from bricklib.converters.assembly_to_rendering import (
     AssemblyRenderSceneBuilder,
@@ -15,7 +15,7 @@ from bricklib.converters.render_reference import BrickRenderReference
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.geometry.primitives.transformation import NullTransformation, Translation
 from bricklib.geometry.primitives.vector import DistanceVector
-from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
+from bricklib.ids.assembly import BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import MaterialId
 from bricklib.models.reference import ModelReference
 from bricklib.rendering import (
@@ -32,8 +32,8 @@ from bricklib.rendering.materialization import SingleRenderMaterial
 class AssemblyRenderSceneBuilderTest(unittest.TestCase):
     def setUp(self) -> None:
         self.materialization = SingleRenderMaterial(MaterialId("red"))
-        self.main_part_id = AssemblyPartId("main")
-        self.other_part_id = AssemblyPartId("other")
+        self.main_part_id = SubassemblyId("main")
+        self.other_part_id = SubassemblyId("other")
         self.first_instance = self._make_instance("first")
         self.second_instance = self._make_instance("second")
         self.first_transform = NullTransformation()
@@ -74,7 +74,7 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
             ),
         )
 
-    def test_build_scene_can_filter_by_assembly_part(self) -> None:
+    def test_build_scene_can_filter_by_subassembly(self) -> None:
         state = self._make_state()
 
         scene = AssemblyRenderSceneBuilder().build_scene(
@@ -82,7 +82,7 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
             AssemblyRenderSceneSpec(
                 background=self.background,
                 render_references=self._render_references(),
-                assembly_part_id=self.main_part_id,
+                subassembly_id=self.main_part_id,
             ),
         )
 
@@ -136,12 +136,12 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
                 self.first_instance.id: self.first_instance,
                 self.second_instance.id: self.second_instance,
             },
-            assembly_parts={
-                self.main_part_id: AssemblyPart(
+            subassemblies={
+                self.main_part_id: Subassembly(
                     self.main_part_id,
                     {self.first_instance.id},
                 ),
-                self.other_part_id: AssemblyPart(
+                self.other_part_id: Subassembly(
                     self.other_part_id,
                     {self.second_instance.id},
                 ),
@@ -150,7 +150,7 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
                 self.first_instance.id: self.first_transform,
                 self.second_instance.id: self.second_transform,
             },
-            brick_instance_assembly_parts={
+            brick_instance_subassemblies={
                 self.first_instance.id: self.main_part_id,
                 self.second_instance.id: self.other_part_id,
             },

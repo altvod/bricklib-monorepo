@@ -60,13 +60,13 @@ from bricklib.serialization.schemas.ids import (
 from bricklib.serialization.schemas.manual import (
     GridManualBufferLayoutSchema,
     HorizontalManualBufferLayoutSchema,
-    ManualAssemblyStyleSchema,
     ManualBufferCountLabelSchema,
     ManualBufferLayoutSchema,
     ManualBufferStyleSchema,
     ManualBufferViewDefinitionSchema,
     ManualEmphasisStyleSetSchema,
     ManualStyleSchema,
+    ManualSubassemblyStyleSchema,
     VerticalManualBufferLayoutSchema,
 )
 from bricklib.serialization.schemas.material import (
@@ -190,7 +190,7 @@ __all__ = [
     "LightSchema",
     "LightingPresetIdSchema",
     "LightingPresetSchema",
-    "ManualAssemblyStyleSchema",
+    "ManualSubassemblyStyleSchema",
     "ManualBufferCountLabelSchema",
     "ManualBufferLayoutSchema",
     "ManualBufferStyleSchema",

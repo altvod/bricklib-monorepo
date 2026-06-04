@@ -45,32 +45,32 @@ class AssemblyObjectSnapshot:
 
 
 @dataclasses.dataclass(frozen=True)
-class AssemblyPartStepOutput(StepOutput):
+class SubassemblyStepOutput(StepOutput):
     """
-    Declarative output for rendering a current assembly part snapshot.
+    Declarative output for rendering a current subassembly snapshot.
     """
 
-    assembly_part_name: str
+    subassembly_name: str
     objects: tuple[AssemblyObjectSnapshot, ...]
     styles: Mapping[BrickInstanceId, RenderStyle] = dataclasses.field(
         default_factory=dict
     )
 
     def __post_init__(self) -> None:
-        if not self.assembly_part_name:
-            raise ValueError("Assembly part output name cannot be empty")
+        if not self.subassembly_name:
+            raise ValueError("Subassembly output name cannot be empty")
 
         object.__setattr__(self, "objects", tuple(self.objects))
         object.__setattr__(self, "styles", MappingProxyType(dict(self.styles)))
 
 
 @dataclasses.dataclass(frozen=True)
-class AssemblyPartMultiplicationStepOutput(StepOutput):
+class SubassemblyMultiplicationStepOutput(StepOutput):
     """
-    Declarative output for rendering one assembly part with a total-copy count.
+    Declarative output for rendering one subassembly with a total-copy count.
     """
 
-    assembly_part_name: str
+    subassembly_name: str
     objects: tuple[AssemblyObjectSnapshot, ...]
     total_count: int
     styles: Mapping[BrickInstanceId, RenderStyle] = dataclasses.field(
@@ -78,12 +78,10 @@ class AssemblyPartMultiplicationStepOutput(StepOutput):
     )
 
     def __post_init__(self) -> None:
-        if not self.assembly_part_name:
-            raise ValueError("Assembly part multiplication output name cannot be empty")
+        if not self.subassembly_name:
+            raise ValueError("Subassembly multiplication output name cannot be empty")
         if self.total_count <= 1:
-            raise ValueError(
-                "Assembly part multiplication count must be greater than 1"
-            )
+            raise ValueError("Subassembly multiplication count must be greater than 1")
 
         object.__setattr__(self, "objects", tuple(self.objects))
         object.__setattr__(self, "styles", MappingProxyType(dict(self.styles)))

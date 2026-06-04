@@ -221,8 +221,8 @@ class ProjectManualDependencyHashBuilder:
         style: ManualStyle,
     ) -> None:
         scene_ids = {
-            style.assembly.scene_preset_id,
-            style.buffer.scene_preset_id or style.assembly.scene_preset_id,
+            style.subassembly.scene_preset_id,
+            style.buffer.scene_preset_id or style.subassembly.scene_preset_id,
         }
         for scene_id in scene_ids:
             self._add_scene_dependencies(builder, scene_id)

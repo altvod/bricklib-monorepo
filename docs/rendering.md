@@ -220,12 +220,12 @@ materials to named model parts.
 Manual rendering can produce:
 
 - buffer steps, showing staged bricks before they are assembled
-- assembly-part steps, showing the current assembly state
-- assembly-part multiplication steps, showing that a part should be repeated
+- subassembly steps, showing the current subassembly state
+- subassembly multiplication steps, showing that a subassembly should be repeated
 - no-output steps, which are intentionally hidden
 
-By default, buffer images use the same final image size as assembly images. Tile
-sizes are derived from that output size and the chosen buffer layout. If the
+By default, buffer images use the same final image size as subassembly images.
+Tile sizes are derived from that output size and the chosen buffer layout. If the
 arranged buffer contents are smaller than the output image, the surrounding area
 is filled with the background color. If the contents are too large, they are
 reduced to fit.
@@ -237,7 +237,7 @@ piece filling its own tile independently.
 Counted buffer views can show quantity labels for every tile, only for counts
 greater than one, or not at all.
 
-Project-level manual styles configure the default assembly image size, buffer
+Project-level manual styles configure the default subassembly image size, buffer
 image size, buffer layout, backgrounds, and emphasis styles. See
 [Manual style configuration](manual-configuration.md).
 

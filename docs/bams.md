@@ -35,8 +35,8 @@ parts = step {
     block = allocate($$brick-01-default)
 }
 
-assembly_step = step {
-    assembly = new_assembly(parts.block)
+subassembly_step = step {
+    subassembly = new_subassembly(parts.block)
 }
 ```
 
@@ -150,8 +150,8 @@ parts = step {
 Later steps can access variables captured by a named step using attribute access:
 
 ```bams
-assembly_step = step {
-    assembly = new_assembly(parts.block)
+subassembly_step = step {
+    subassembly = new_subassembly(parts.block)
 }
 ```
 
@@ -238,12 +238,12 @@ parts = step {
 ```
 
 Current convention: allocate only the bricks that will be used in the immediately
-following assembly step. This keeps buffer images meaningful and makes
+following subassembly step. This keeps buffer images meaningful and makes
 `assert_exhausted()` useful.
 
-## Starting An Assembly
+## Starting A Subassembly
 
-`new_assembly(brick)` consumes an allocated brick and starts a new assembly part.
+`new_subassembly(brick)` consumes an allocated brick and starts a new subassembly.
 
 ```bams
 parts = step {
@@ -251,7 +251,7 @@ parts = step {
 }
 
 start = step {
-    assembly = new_assembly(parts.block)
+    subassembly = new_subassembly(parts.block)
 }
 ```
 
@@ -259,7 +259,7 @@ An optional transformation may place the initial brick:
 
 ```bams
 start = step {
-    assembly = new_assembly(
+    subassembly = new_subassembly(
         parts.block,
         rotate(
             axis=axis(
@@ -276,9 +276,9 @@ start = step {
 
 `connect(base_port, moving_port)` connects the moving port to an already placed
 base port. If the moving brick is still in the buffer, it is consumed and placed
-as a single brick. If the moving brick already belongs to another assembly part,
-that whole assembly part is moved into position and merged with the base
-assembly part.
+as a single brick. If the moving brick already belongs to another subassembly,
+that whole subassembly is moved into position and merged with the base
+subassembly.
 
 ```bams
 connector_parts = step {
@@ -331,8 +331,8 @@ pin = connect(
 enactment instead of immediately showing the final connected state. If the
 moving brick is still in the buffer, it is consumed and placed at the initial
 shown position for the enactment. If the moving brick already belongs to another
-assembly part, that whole assembly part is moved through the enactment and
-merged with the base assembly part.
+subassembly, that whole subassembly is moved through the enactment and
+merged with the base subassembly.
 
 ```bams
 connector_parts = step {
@@ -377,7 +377,7 @@ finish = step {
 
 ## Transformations
 
-BAMS can build transformation values for `new_assembly`.
+BAMS can build transformation values for `new_subassembly`.
 
 ```bams
 move_up = translate(dx="0 mm", dy="0 mm", dz="20 mm")
@@ -404,19 +404,19 @@ Supported helpers:
 - `compose(...)` / `transform(...)`
 - `null_transform()` / `null_transformation()`
 
-## Multiplying Assembly Parts
+## Multiplying Subassemblies
 
-`multiply_assembly_part(assembly_part, total_count)` records that the same
-assembly part should be built multiple times.
+`multiply_subassembly(subassembly, total_count)` records that the same
+subassembly should be built multiple times.
 
 ```bams
 repeat = step {
-    copies = multiply_assembly_part(start.assembly, 4)
+    copies = multiply_subassembly(start.subassembly, 4)
 }
 ```
 
-`total_count` includes the original part. For example, `4` means one original
-and three additional copies.
+`total_count` includes the original subassembly. For example, `4` means one
+original and three additional copies.
 
 ## Complete Example
 
@@ -430,7 +430,7 @@ first_connection_parts = step {
 }
 
 first_connection = step {
-    assembly = new_assembly(first_connection_parts.left_block)
+    subassembly = new_subassembly(first_connection_parts.left_block)
     enactment = enact_connection(
         first_connection_parts.left_block@right,
         first_connection_parts.first_connector@bottom,

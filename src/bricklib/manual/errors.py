@@ -16,21 +16,21 @@ class UnknownBrickReferenceError(ManualError):
     """
 
 
-class DuplicateAssemblyPartNameError(ManualError):
+class DuplicateSubassemblyNameError(ManualError):
     """
-    Raised when a manual assembly part name is bound more than once.
-    """
-
-
-class UnknownAssemblyPartNameError(ManualError):
-    """
-    Raised when a manual assembly part name cannot be resolved.
+    Raised when a manual subassembly name is bound more than once.
     """
 
 
-class InvalidAssemblyPartNameError(ManualError):
+class UnknownSubassemblyNameError(ManualError):
     """
-    Raised when a manual assembly part name is malformed.
+    Raised when a manual subassembly name cannot be resolved.
+    """
+
+
+class InvalidSubassemblyNameError(ManualError):
+    """
+    Raised when a manual subassembly name is malformed.
     """
 
 

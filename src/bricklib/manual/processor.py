@@ -17,28 +17,26 @@ from bricklib.converters.asset_library_to_assembly import (
     AssetLibraryBrickInstantiator,
     ProjectBrickInstantiator,
 )
-from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
+from bricklib.ids.assembly import BrickInstanceId, SubassemblyId
 from bricklib.manual.buffer import BrickBuffer
 from bricklib.manual.errors import InvalidManualStepError
 from bricklib.manual.handles import (
-    AssemblyPartCopyPlan,
-    AssemblyPartHandle,
     BrickHandle,
+    SubassemblyCopyPlan,
+    SubassemblyHandle,
 )
 from bricklib.manual.output import (
     AssemblyObjectSnapshot,
-    AssemblyPartMultiplicationStepOutput,
-    AssemblyPartStepOutput,
     BufferStepOutput,
     ManualPlanProcessorStepResult,
     NoStepOutput,
     StepOutput,
+    SubassemblyMultiplicationStepOutput,
+    SubassemblyStepOutput,
 )
 from bricklib.manual.requests import (
     AllocateBrickRequest,
     AllocateBricksRequest,
-    AssemblyPartMultiplicationStepOutputRequest,
-    AssemblyPartStepOutputRequest,
     AssertExhaustedRequest,
     BufferStepOutputRequest,
     ConnectBricksRequest,
@@ -48,9 +46,11 @@ from bricklib.manual.requests import (
     EnactConnectionRequest,
     FinalizeStepRequest,
     InitializeStepRequest,
-    MultiplyAssemblyPartRequest,
+    MultiplySubassemblyRequest,
     NoStepOutputRequest,
-    StartAssemblyPartRequest,
+    StartSubassemblyRequest,
+    SubassemblyMultiplicationStepOutputRequest,
+    SubassemblyStepOutputRequest,
 )
 from bricklib.models.asset_reference import MaterializedBrickAssetReference
 from bricklib.rendering.scene import RenderStyle
@@ -109,38 +109,38 @@ class ManualPlanProcessor:
 
         return request.bricks
 
-    def start_assembly_part(
+    def start_subassembly(
         self,
-        request: StartAssemblyPartRequest,
-    ) -> AssemblyPartHandle:
+        request: StartSubassemblyRequest,
+    ) -> SubassemblyHandle:
         """
-        Start a new assembly part with a buffered brick as its first brick.
+        Start a new subassembly with a buffered brick as its first brick.
         """
         self._ensure_step_initialized()
         self._ensure_no_active_enactments()
         self.brick_buffer.ensure_contains(request.brick)
-        self.geometry_processor.initialize_assembly_part(
-            request.assembly_part.assembly_part_id
+        self.geometry_processor.initialize_subassembly(
+            request.subassembly.subassembly_id
         )
         self.geometry_processor.place_brick(
             request.brick.brick_instance_id,
             AbsolutePlacement(
-                request.assembly_part.assembly_part_id,
+                request.subassembly.subassembly_id,
                 request.transform,
             ),
         )
         self.brick_buffer.consume(request.brick)
         self._record_placed_brick(request.brick)
-        return request.assembly_part
+        return request.subassembly
 
     def connect_bricks(self, request: ConnectBricksRequest) -> BrickHandle:
         """
-        Connect a moving brick or assembly part to a placed base brick.
+        Connect a moving brick or subassembly to a placed base brick.
         """
         self._ensure_step_initialized()
         self._ensure_no_active_enactments()
         if not self.brick_buffer.contains(request.moving.brick):
-            moving_brick_ids = self.geometry_processor.connect_assembly_parts(
+            moving_brick_ids = self.geometry_processor.connect_subassemblies(
                 moving=self._connection_reference(request.moving),
                 reference=self._connection_reference(request.base),
                 rotation=request.rotation,
@@ -162,12 +162,12 @@ class ManualPlanProcessor:
 
     def enact_connection(self, request: EnactConnectionRequest):
         """
-        Start an enacted connection for a moving brick or assembly part.
+        Start an enacted connection for a moving brick or subassembly.
         """
         self._ensure_step_initialized()
         self._ensure_no_active_enactments()
         if not self.brick_buffer.contains(request.moving.brick):
-            moving_brick_ids = self.geometry_processor.enact_assembly_part_connection(
+            moving_brick_ids = self.geometry_processor.enact_subassembly_connection(
                 enactment_id=request.enactment.enactment_id,
                 moving=self._connection_reference(request.moving),
                 reference=self._connection_reference(request.base),
@@ -243,19 +243,19 @@ class ManualPlanProcessor:
             elif request.other_brick_style is not None:
                 self.styles[brick_instance_id] = request.other_brick_style
 
-    def multiply_assembly_part(
+    def multiply_subassembly(
         self,
-        request: MultiplyAssemblyPartRequest,
+        request: MultiplySubassemblyRequest,
     ):
         """
-        Create explicit handled copies of one assembly part.
+        Create explicit handled copies of one subassembly.
         """
         self._ensure_step_initialized()
         self._ensure_no_active_enactments()
-        source_assembly_part_id = request.multiplication.source_assembly_part
-        self._get_assembly_part(source_assembly_part_id.assembly_part_id)
+        source_subassembly_id = request.multiplication.source_subassembly
+        self._get_subassembly(source_subassembly_id.subassembly_id)
         for copy in request.multiplication.copies:
-            self._copy_assembly_part(source_assembly_part_id, copy)
+            self._copy_subassembly(source_subassembly_id, copy)
 
         return request.multiplication
 
@@ -329,15 +329,13 @@ class ManualPlanProcessor:
     ) -> None:
         self.new_brick_ids.extend(brick_instance_ids)
 
-    def _copy_assembly_part(
+    def _copy_subassembly(
         self,
-        source_assembly_part: AssemblyPartHandle,
-        copy: AssemblyPartCopyPlan,
-    ) -> AssemblyPartId:
-        self.geometry_processor.initialize_assembly_part(
-            copy.assembly_part.assembly_part_id
-        )
-        source_objects = self.state.get_objects(source_assembly_part.assembly_part_id)
+        source_subassembly: SubassemblyHandle,
+        copy: SubassemblyCopyPlan,
+    ) -> SubassemblyId:
+        self.geometry_processor.initialize_subassembly(copy.subassembly.subassembly_id)
+        source_objects = self.state.get_objects(source_subassembly.subassembly_id)
         brick_id_map: dict[BrickInstanceId, BrickInstanceId] = {}
 
         for placed_brick in source_objects:
@@ -353,7 +351,7 @@ class ManualPlanProcessor:
             self.geometry_processor.place_brick(
                 target_handle.brick_instance_id,
                 AbsolutePlacement(
-                    copy.assembly_part.assembly_part_id,
+                    copy.subassembly.subassembly_id,
                     placed_brick.transform,
                 ),
             )
@@ -367,11 +365,11 @@ class ManualPlanProcessor:
             )
 
         self._copy_internal_connections(brick_id_map)
-        return copy.assembly_part.assembly_part_id
+        return copy.subassembly.subassembly_id
 
     def _get_copy_target_handle(
         self,
-        copy: AssemblyPartCopyPlan,
+        copy: SubassemblyCopyPlan,
         source_handle: BrickHandle,
     ) -> BrickHandle:
         try:
@@ -389,7 +387,7 @@ class ManualPlanProcessor:
     ) -> None:
         if target_handle.materialized_brick_id != source_handle.materialized_brick_id:
             raise InvalidManualStepError(
-                "Assembly part copy brick handles must preserve materialized brick IDs"
+                "Subassembly copy brick handles must preserve materialized brick IDs"
             )
 
     def _copy_internal_connections(
@@ -423,11 +421,11 @@ class ManualPlanProcessor:
         if isinstance(request.output, NoStepOutputRequest):
             return NoStepOutput()
 
-        if isinstance(request.output, AssemblyPartStepOutputRequest):
-            return self._make_assembly_part_output(request.output)
+        if isinstance(request.output, SubassemblyStepOutputRequest):
+            return self._make_subsubassembly_output(request.output)
 
-        if isinstance(request.output, AssemblyPartMultiplicationStepOutputRequest):
-            return self._make_assembly_part_multiplication_output(request.output)
+        if isinstance(request.output, SubassemblyMultiplicationStepOutputRequest):
+            return self._make_subassembly_multiplication_output(request.output)
 
         if isinstance(request.output, BufferStepOutputRequest):
             return BufferStepOutput(
@@ -443,35 +441,35 @@ class ManualPlanProcessor:
             f"Unsupported step output request {type(request.output).__name__}"
         )
 
-    def _make_assembly_part_output(
+    def _make_subsubassembly_output(
         self,
-        request: AssemblyPartStepOutputRequest,
-    ) -> AssemblyPartStepOutput:
-        return AssemblyPartStepOutput(
-            assembly_part_name=request.assembly_part.display_name,
-            objects=self._snapshot_assembly_part_objects(
-                request.assembly_part.assembly_part_id
+        request: SubassemblyStepOutputRequest,
+    ) -> SubassemblyStepOutput:
+        return SubassemblyStepOutput(
+            subassembly_name=request.subassembly.display_name,
+            objects=self._snapshot_subassembly_objects(
+                request.subassembly.subassembly_id
             ),
-            styles=self._snapshot_styles(request.assembly_part.assembly_part_id),
+            styles=self._snapshot_styles(request.subassembly.subassembly_id),
         )
 
-    def _make_assembly_part_multiplication_output(
+    def _make_subassembly_multiplication_output(
         self,
-        request: AssemblyPartMultiplicationStepOutputRequest,
-    ) -> AssemblyPartMultiplicationStepOutput:
-        source_assembly_part = request.multiplication.source_assembly_part
-        return AssemblyPartMultiplicationStepOutput(
-            assembly_part_name=source_assembly_part.display_name,
-            objects=self._snapshot_assembly_part_objects(
-                source_assembly_part.assembly_part_id
+        request: SubassemblyMultiplicationStepOutputRequest,
+    ) -> SubassemblyMultiplicationStepOutput:
+        source_subassembly = request.multiplication.source_subassembly
+        return SubassemblyMultiplicationStepOutput(
+            subassembly_name=source_subassembly.display_name,
+            objects=self._snapshot_subassembly_objects(
+                source_subassembly.subassembly_id
             ),
             total_count=request.multiplication.total_count,
-            styles=self._snapshot_styles(source_assembly_part.assembly_part_id),
+            styles=self._snapshot_styles(source_subassembly.subassembly_id),
         )
 
-    def _snapshot_assembly_part_objects(
+    def _snapshot_subassembly_objects(
         self,
-        assembly_part_id: AssemblyPartId,
+        subassembly_id: SubassemblyId,
     ) -> tuple[AssemblyObjectSnapshot, ...]:
         return tuple(
             AssemblyObjectSnapshot(
@@ -482,21 +480,21 @@ class ManualPlanProcessor:
                 model=placed_brick.model,
                 transform=placed_brick.transform,
             )
-            for placed_brick in self.state.get_objects(assembly_part_id)
+            for placed_brick in self.state.get_objects(subassembly_id)
         )
 
     def _snapshot_styles(
         self,
-        assembly_part_id: AssemblyPartId,
+        subassembly_id: SubassemblyId,
     ) -> dict[BrickInstanceId, RenderStyle]:
-        assembly_part_brick_ids = {
+        subassembly_brick_ids = {
             placed_brick.brick_instance_id
-            for placed_brick in self.state.get_objects(assembly_part_id)
+            for placed_brick in self.state.get_objects(subassembly_id)
         }
         return {
             brick_instance_id: style
             for brick_instance_id, style in self.styles.items()
-            if brick_instance_id in assembly_part_brick_ids
+            if brick_instance_id in subassembly_brick_ids
         }
 
     def _get_materialized_brick_id(
@@ -518,12 +516,12 @@ class ManualPlanProcessor:
                 f"Unknown manual brick handle for {brick_instance_id.value!r}"
             ) from None
 
-    def _get_assembly_part(self, assembly_part_id: AssemblyPartId):
+    def _get_subassembly(self, subassembly_id: SubassemblyId):
         try:
-            return self.state.assembly_parts[assembly_part_id]
+            return self.state.subassemblies[subassembly_id]
         except KeyError:
             raise InvalidManualStepError(
-                f"Unknown assembly part {assembly_part_id.value!r}"
+                f"Unknown subassembly {subassembly_id.value!r}"
             ) from None
 
     def _clear_step_local_state(self) -> None:

@@ -7,7 +7,6 @@ from marshmallow import Schema, ValidationError, fields
 from bricklib.project.manual_style import (
     GridManualBufferLayout,
     HorizontalManualBufferLayout,
-    ManualAssemblyStyle,
     ManualBufferCountLabel,
     ManualBufferLayoutDefinition,
     ManualBufferStyle,
@@ -18,6 +17,7 @@ from bricklib.project.manual_style import (
     ManualCountLabelMode,
     ManualEmphasisStyleSet,
     ManualStyle,
+    ManualSubassemblyStyle,
     VerticalManualBufferLayout,
 )
 from bricklib.rendering.output import PixelPadding
@@ -160,12 +160,12 @@ class ManualBufferCountLabelSchema(DataclassSchema):
     )
 
 
-class ManualAssemblyStyleSchema(DataclassSchema):
+class ManualSubassemblyStyleSchema(DataclassSchema):
     """
-    Marshmallow schema for manual assembly rendering settings.
+    Marshmallow schema for manual subassembly rendering settings.
     """
 
-    dataclass_type = ManualAssemblyStyle
+    dataclass_type = ManualSubassemblyStyle
 
     scene_preset_id = ScenePresetIdSchema(required=True)
     output = RenderOutputSchema(required=True)
@@ -273,7 +273,7 @@ class ManualStyleSchema(DataclassSchema):
     dataclass_type = ManualStyle
 
     id = ManualStyleIdSchema(required=True)
-    assembly = fields.Nested(ManualAssemblyStyleSchema, required=True)
+    subassembly = fields.Nested(ManualSubassemblyStyleSchema, required=True)
     buffer = fields.Nested(ManualBufferStyleSchema, required=True)
     emphasis = fields.Nested(
         ManualEmphasisStyleSetSchema,

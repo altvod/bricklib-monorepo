@@ -117,7 +117,7 @@ class LarkManualDslParserTest(unittest.TestCase):
         document = self.parser.parse(
             """
             step {
-                assembly_1 = new_assembly(
+                subassembly_1 = new_subassembly(
                     block,
                     rotate(
                         axis=axis(
@@ -135,7 +135,7 @@ class LarkManualDslParserTest(unittest.TestCase):
         self.assertIsInstance(statement, AssignmentStatement)
         call = statement.value
         self.assertIsInstance(call, FunctionCallExpression)
-        self.assertEqual(call.name, "new_assembly")
+        self.assertEqual(call.name, "new_subassembly")
         self.assertEqual(
             call.arguments[0],
             PositionalArgument(VariableReferenceExpression("block")),

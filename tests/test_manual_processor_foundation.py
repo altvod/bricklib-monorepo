@@ -9,22 +9,21 @@ from bricklib.assembly.state import (
     ConnectionInstance,
 )
 from bricklib.geometry.primitives.transformation import NullTransformation
-from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
+from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import BrickConnectionName, MaterializedBrickId
-from bricklib.manual.assembly_parts import AssemblyPartName, AssemblyPartNameResolver
 from bricklib.manual.errors import (
-    DuplicateAssemblyPartNameError,
-    InvalidAssemblyPartNameError,
+    DuplicateSubassemblyNameError,
     InvalidManualStepError,
-    UnknownAssemblyPartNameError,
+    InvalidSubassemblyNameError,
+    UnknownSubassemblyNameError,
 )
 from bricklib.manual.handles import (
-    AssemblyPartCopyPlan,
-    AssemblyPartHandle,
-    AssemblyPartMultiplicationHandle,
     BrickHandle,
     EnactmentHandle,
     PortReference,
+    SubassemblyCopyPlan,
+    SubassemblyHandle,
+    SubassemblyMultiplicationHandle,
 )
 from bricklib.manual.id_generation import (
     CounterManualHandleGenerator,
@@ -38,8 +37,6 @@ from bricklib.manual.processor import ManualPlanProcessor
 from bricklib.manual.requests import (
     AllocateBrickRequest,
     AllocateBricksRequest,
-    AssemblyPartMultiplicationStepOutputRequest,
-    AssemblyPartStepOutputRequest,
     BufferStepOutputRequest,
     ConnectBricksRequest,
     ContinueEnactmentRequest,
@@ -48,11 +45,14 @@ from bricklib.manual.requests import (
     FinalizeStepRequest,
     InitializeStepRequest,
     ManualProcessorRequest,
-    MultiplyAssemblyPartRequest,
+    MultiplySubassemblyRequest,
     NoStepOutputRequest,
-    StartAssemblyPartRequest,
+    StartSubassemblyRequest,
     StepOutputRequest,
+    SubassemblyMultiplicationStepOutputRequest,
+    SubassemblyStepOutputRequest,
 )
+from bricklib.manual.subassemblies import SubassemblyName, SubassemblyNameResolver
 from bricklib.models.reference import ModelReference
 from bricklib.rendering.scene import Faded, RenderStyle, Transparent
 
@@ -91,15 +91,15 @@ class ManualRequestDtoTest(unittest.TestCase):
         block = MaterializedBrickId("block")
         brick = BrickHandle(block, BrickInstanceId("brick-1"))
         other_brick = BrickHandle(block, BrickInstanceId("brick-2"))
-        part = AssemblyPartHandle(AssemblyPartId("main"), name="main")
+        part = SubassemblyHandle(SubassemblyId("main"), name="main")
         enactment = EnactmentHandle(AssemblyEnactmentId("enactment-1"))
         port = PortReference(brick, BrickConnectionName("top"))
-        multiplication = AssemblyPartMultiplicationHandle(
-            source_assembly_part=part,
+        multiplication = SubassemblyMultiplicationHandle(
+            source_subassembly=part,
             copies=(
                 # The processor validates copy contents against the actual source.
-                AssemblyPartCopyPlan(
-                    AssemblyPartHandle(AssemblyPartId("copy")),
+                SubassemblyCopyPlan(
+                    SubassemblyHandle(SubassemblyId("copy")),
                     {},
                 ),
             ),
@@ -111,7 +111,7 @@ class ManualRequestDtoTest(unittest.TestCase):
             AllocateBricksRequest([brick, other_brick]).bricks[1],
             other_brick,
         )
-        self.assertEqual(StartAssemblyPartRequest(part, brick).assembly_part, part)
+        self.assertEqual(StartSubassemblyRequest(part, brick).subassembly, part)
         self.assertEqual(ConnectBricksRequest(port, port).base, port)
         self.assertEqual(ContinueEnactmentRequest(enactment).step_count, 1)
         self.assertIsInstance(
@@ -123,7 +123,7 @@ class ManualRequestDtoTest(unittest.TestCase):
             Faded,
         )
         self.assertEqual(
-            MultiplyAssemblyPartRequest(multiplication).multiplication,
+            MultiplySubassemblyRequest(multiplication).multiplication,
             multiplication,
         )
         self.assertEqual(
@@ -131,11 +131,11 @@ class ManualRequestDtoTest(unittest.TestCase):
             NoStepOutputRequest(),
         )
         self.assertEqual(
-            AssemblyPartStepOutputRequest(part).assembly_part,
+            SubassemblyStepOutputRequest(part).subassembly,
             part,
         )
         self.assertEqual(
-            AssemblyPartMultiplicationStepOutputRequest(multiplication).multiplication,
+            SubassemblyMultiplicationStepOutputRequest(multiplication).multiplication,
             multiplication,
         )
 
@@ -157,26 +157,26 @@ class ManualRequestDtoTest(unittest.TestCase):
         self.assertEqual(request.items_override, ())
 
 
-class ManualAssemblyPartNameTest(unittest.TestCase):
-    def test_resolves_assembly_part_names_to_internal_ids(self) -> None:
-        resolver = AssemblyPartNameResolver()
-        name = AssemblyPartName("main")
-        assembly_part_id = AssemblyPartId("assembly-part-1")
+class ManualSubassemblyNameTest(unittest.TestCase):
+    def test_resolves_subassembly_names_to_internal_ids(self) -> None:
+        resolver = SubassemblyNameResolver()
+        name = SubassemblyName("main")
+        subassembly_id = SubassemblyId("subassembly-1")
 
-        resolver.bind_name(name, assembly_part_id)
+        resolver.bind_name(name, subassembly_id)
 
-        self.assertEqual(resolver.resolve_name(name), assembly_part_id)
-        self.assertEqual(resolver.names[name], assembly_part_id)
-        with self.assertRaises(DuplicateAssemblyPartNameError):
-            resolver.bind_name(name, AssemblyPartId("other"))
+        self.assertEqual(resolver.resolve_name(name), subassembly_id)
+        self.assertEqual(resolver.names[name], subassembly_id)
+        with self.assertRaises(DuplicateSubassemblyNameError):
+            resolver.bind_name(name, SubassemblyId("other"))
 
-    def test_rejects_invalid_or_unknown_assembly_part_names(self) -> None:
-        resolver = AssemblyPartNameResolver()
+    def test_rejects_invalid_or_unknown_subassembly_names(self) -> None:
+        resolver = SubassemblyNameResolver()
 
-        with self.assertRaises(InvalidAssemblyPartNameError):
-            AssemblyPartName("")
-        with self.assertRaises(UnknownAssemblyPartNameError):
-            resolver.resolve_name(AssemblyPartName("missing"))
+        with self.assertRaises(InvalidSubassemblyNameError):
+            SubassemblyName("")
+        with self.assertRaises(UnknownSubassemblyNameError):
+            resolver.resolve_name(SubassemblyName("missing"))
 
 
 class ManualHandleGenerationTest(unittest.TestCase):
@@ -200,8 +200,8 @@ class ManualHandleGenerationTest(unittest.TestCase):
             ),
         )
         self.assertEqual(
-            generator.generate_assembly_part("main"),
-            AssemblyPartHandle(AssemblyPartId("main"), name="main"),
+            generator.generate_subassembly("main"),
+            SubassemblyHandle(SubassemblyId("main"), name="main"),
         )
         self.assertEqual(
             generator.generate_enactment(),
@@ -273,7 +273,7 @@ class ManualPlanProcessorFoundationTest(unittest.TestCase):
                     BrickConnectionName("bottom"),
                 ),
             ),
-            assembly_part_id=AssemblyPartId("main"),
+            subassembly_id=SubassemblyId("main"),
             moving_brick_instance_ids=(BrickInstanceId("moving"),),
             final_transforms=(
                 ActiveConnectionEnactmentTransform(

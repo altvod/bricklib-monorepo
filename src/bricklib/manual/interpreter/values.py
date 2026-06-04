@@ -10,11 +10,11 @@ from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.geometry import Geometry
 from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.manual.handles import (
-    AssemblyPartHandle,
-    AssemblyPartMultiplicationHandle,
     BrickHandle,
     EnactmentHandle,
     PortReference,
+    SubassemblyHandle,
+    SubassemblyMultiplicationHandle,
 )
 from bricklib.models.asset_reference import MaterializedBrickAssetReference
 
@@ -113,12 +113,12 @@ class PortValue(ManualDslValue):
 
 
 @dataclasses.dataclass(frozen=True)
-class AssemblyPartValue(ManualDslValue):
+class SubassemblyValue(ManualDslValue):
     """
-    Runtime value referencing one assembly part handle.
+    Runtime value referencing one subassembly handle.
     """
 
-    assembly_part: AssemblyPartHandle
+    subassembly: SubassemblyHandle
 
 
 @dataclasses.dataclass(frozen=True)
@@ -131,12 +131,12 @@ class EnactmentValue(ManualDslValue):
 
 
 @dataclasses.dataclass(frozen=True)
-class AssemblyPartMultiplicationValue(ManualDslValue):
+class SubassemblyMultiplicationValue(ManualDslValue):
     """
-    Runtime value referencing an assembly-part multiplication operation.
+    Runtime value referencing a subassembly multiplication operation.
     """
 
-    multiplication: AssemblyPartMultiplicationHandle
+    multiplication: SubassemblyMultiplicationHandle
 
 
 @dataclasses.dataclass(frozen=True)

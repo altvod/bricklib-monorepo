@@ -81,8 +81,10 @@ rendering code work with already-resolved values.
 The assembly layer owns low-level placement and connection geometry.
 
 - `AssemblyState` is mutable runtime state.
+- Subassemblies group placed bricks that move and merge as one unit.
 - `AssemblyGeometryProcessor` places bricks, connects ports, and advances
-  connection enactments.
+  connection enactments. It also connects or enacts connections between existing
+  subassemblies.
 - Assembly objects use evaluated geometry and concrete IDs, not raw asset-library
   formulas.
 

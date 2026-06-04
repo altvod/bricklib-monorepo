@@ -9,26 +9,26 @@ from bricklib.ids.asset_library import MaterialId, MaterializedBrickId
 from bricklib.manual.buffer import BufferedBrickItem
 from bricklib.manual.output import (
     AssemblyObjectSnapshot,
-    AssemblyPartMultiplicationStepOutput,
-    AssemblyPartStepOutput,
     BufferStepOutput,
     CountedBrickTypeBufferView,
     GridBufferLayout,
     HorizontalBufferLayout,
     LooseBrickBufferView,
     NoStepOutput,
+    SubassemblyMultiplicationStepOutput,
+    SubassemblyStepOutput,
 )
 from bricklib.manual.rendering.assets import StepRenderAsset, StepRenderAssetResolver
 from bricklib.manual.rendering.config import (
-    AssemblyPartMultiplicationOutputRenderConfig,
-    AssemblyPartOutputRenderConfig,
-    AssemblyPartOutputRenderOverrides,
     BufferOutputRenderConfig,
     BufferOutputRenderOverrides,
     BufferTileScaleMode,
     CountLabelConfig,
     CountLabelMode,
     StepOutputRendererConfig,
+    SubassemblyMultiplicationOutputRenderConfig,
+    SubassemblyOutputRenderConfig,
+    SubassemblyOutputRenderOverrides,
 )
 from bricklib.manual.rendering.renderer import DefaultStepOutputRenderer
 from bricklib.manual.rendering.request import (
@@ -186,7 +186,7 @@ class StepOutputRendererTest(unittest.TestCase):
             floor=FloorSettings(enabled=True, color=Color(0.8, 0.9, 1.0)),
         )
         self.config = StepOutputRendererConfig(
-            assembly_part=AssemblyPartOutputRenderConfig(
+            subassembly=SubassemblyOutputRenderConfig(
                 scene_preset=self.default_scene_preset,
                 output=PixelRenderOutput(ImageSize(100, 80)),
                 background=Color(0.9, 0.9, 0.9),
@@ -199,8 +199,8 @@ class StepOutputRendererTest(unittest.TestCase):
                 tile_scale_mode=BufferTileScaleMode.FIT_EACH,
                 environment=self.buffer_environment,
             ),
-            assembly_part_multiplication=(
-                AssemblyPartMultiplicationOutputRenderConfig(
+            subassembly_multiplication=(
+                SubassemblyMultiplicationOutputRenderConfig(
                     scene_preset=self.default_scene_preset,
                     tile_output=PixelRenderOutput(ImageSize(120, 90)),
                     tile_background=Color(0.95, 0.95, 0.95),
@@ -222,7 +222,7 @@ class StepOutputRendererTest(unittest.TestCase):
         self.assertEqual(self.renderer.requests, [])
         self.assertEqual(self.image_composer.collage_requests, [])
 
-    def test_renders_assembly_part_output_with_overrides(self) -> None:
+    def test_renders_subsubassembly_output_with_overrides(self) -> None:
         style = RenderStyle(emphasis=Transparent(0.4))
         snapshot = self._snapshot(
             brick_instance_id=BrickInstanceId("brick-1"),
@@ -234,13 +234,13 @@ class StepOutputRendererTest(unittest.TestCase):
 
         result = self.step_renderer.render(
             StepOutputRenderRequest(
-                AssemblyPartStepOutput(
-                    assembly_part_name="main",
+                SubassemblyStepOutput(
+                    subassembly_name="main",
                     objects=(snapshot,),
                     styles={BrickInstanceId("brick-1"): style},
                 ),
                 overrides=StepOutputRenderOverrides(
-                    assembly_part=AssemblyPartOutputRenderOverrides(
+                    subassembly=SubassemblyOutputRenderOverrides(
                         scene_preset=self.alt_scene_preset,
                         output=output_override,
                         background=Color(0.2, 0.3, 0.4),
@@ -345,7 +345,7 @@ class StepOutputRendererTest(unittest.TestCase):
                     image_composer=image_composer,
                     asset_resolver=self.asset_resolver,
                     config=StepOutputRendererConfig(
-                        assembly_part=self.config.assembly_part,
+                        subassembly=self.config.subassembly,
                         buffer=BufferOutputRenderConfig(
                             scene_preset=self.config.buffer.scene_preset,
                             tile_output=self.config.buffer.tile_output,
@@ -353,8 +353,8 @@ class StepOutputRendererTest(unittest.TestCase):
                             tile_scale_mode=self.config.buffer.tile_scale_mode,
                             count_label=CountLabelConfig(mode=mode),
                         ),
-                        assembly_part_multiplication=(
-                            self.config.assembly_part_multiplication
+                        subassembly_multiplication=(
+                            self.config.subassembly_multiplication
                         ),
                     ),
                 )
@@ -389,7 +389,7 @@ class StepOutputRendererTest(unittest.TestCase):
             image_composer=self.image_composer,
             asset_resolver=self.asset_resolver,
             config=StepOutputRendererConfig(
-                assembly_part=self.config.assembly_part,
+                subassembly=self.config.subassembly,
                 buffer=BufferOutputRenderConfig(
                     scene_preset=self.default_scene_preset,
                     tile_output=PixelRenderOutput(ImageSize(48, 48)),
@@ -401,7 +401,7 @@ class StepOutputRendererTest(unittest.TestCase):
                         placement=label_placement,
                     ),
                 ),
-                assembly_part_multiplication=(self.config.assembly_part_multiplication),
+                subassembly_multiplication=(self.config.subassembly_multiplication),
             ),
         )
 
@@ -511,14 +511,14 @@ class StepOutputRendererTest(unittest.TestCase):
             image_composer=self.image_composer,
             asset_resolver=self.asset_resolver,
             config=StepOutputRendererConfig(
-                assembly_part=self.config.assembly_part,
+                subassembly=self.config.subassembly,
                 buffer=BufferOutputRenderConfig(
                     scene_preset=self.default_scene_preset,
                     tile_background=Color(1.0, 1.0, 1.0),
                     tile_scale_mode=BufferTileScaleMode.FIT_EACH,
                     collage_output=PixelRenderOutput(ImageSize(1200, 900)),
                 ),
-                assembly_part_multiplication=(self.config.assembly_part_multiplication),
+                subassembly_multiplication=(self.config.subassembly_multiplication),
             ),
         )
 
@@ -549,14 +549,14 @@ class StepOutputRendererTest(unittest.TestCase):
             image_composer=self.image_composer,
             asset_resolver=self.asset_resolver,
             config=StepOutputRendererConfig(
-                assembly_part=self.config.assembly_part,
+                subassembly=self.config.subassembly,
                 buffer=BufferOutputRenderConfig(
                     scene_preset=self.default_scene_preset,
                     tile_background=Color(1.0, 1.0, 1.0),
                     tile_scale_mode=BufferTileScaleMode.FIT_EACH,
                     collage_output=PixelRenderOutput(ImageSize(1200, 900)),
                 ),
-                assembly_part_multiplication=(self.config.assembly_part_multiplication),
+                subassembly_multiplication=(self.config.subassembly_multiplication),
             ),
         )
 
@@ -601,7 +601,7 @@ class StepOutputRendererTest(unittest.TestCase):
         self.assertEqual(collage_request.layout.spacing_px, 5)
         self.assertEqual([tile.label for tile in collage_request.tiles], [None, None])
 
-    def test_renders_assembly_part_multiplication_as_labeled_tile(self) -> None:
+    def test_renders_subassembly_multiplication_as_labeled_tile(self) -> None:
         style = RenderStyle(emphasis=Transparent(0.6))
         snapshot = self._snapshot(
             brick_instance_id=BrickInstanceId("brick-1"),
@@ -611,8 +611,8 @@ class StepOutputRendererTest(unittest.TestCase):
 
         result = self.step_renderer.render(
             StepOutputRenderRequest(
-                AssemblyPartMultiplicationStepOutput(
-                    assembly_part_name="main",
+                SubassemblyMultiplicationStepOutput(
+                    subassembly_name="main",
                     objects=(snapshot,),
                     total_count=4,
                     styles={BrickInstanceId("brick-1"): style},
@@ -627,11 +627,11 @@ class StepOutputRendererTest(unittest.TestCase):
         render_request = self.renderer.requests[0]
         self.assertEqual(
             render_request.scene.background,
-            self.config.assembly_part_multiplication.tile_background,
+            self.config.subassembly_multiplication.tile_background,
         )
         self.assertEqual(
             render_request.output,
-            self.config.assembly_part_multiplication.tile_output,
+            self.config.subassembly_multiplication.tile_output,
         )
         self.assertEqual(render_request.environment, self.multiplication_environment)
         self.assertEqual(render_request.scene.objects[0].style, style)

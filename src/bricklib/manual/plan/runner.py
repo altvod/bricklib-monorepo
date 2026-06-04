@@ -7,8 +7,8 @@ from bricklib.manual.plan.actions import (
     ConnectBricksAction,
     ContinueEnactmentAction,
     EnactConnectionAction,
-    MultiplyAssemblyPartAction,
-    StartAssemblyPartAction,
+    MultiplySubassemblyAction,
+    StartSubassemblyAction,
 )
 from bricklib.manual.plan.errors import ManualPlanExecutionError
 from bricklib.manual.plan.model import ManualPlan, ManualPlanStep
@@ -84,9 +84,9 @@ class ManualPlanRunner:
                     elif isinstance(
                         action,
                         (
-                            StartAssemblyPartAction,
+                            StartSubassemblyAction,
                             ConnectBricksAction,
-                            MultiplyAssemblyPartAction,
+                            MultiplySubassemblyAction,
                         ),
                     ):
                         should_emphasize_bricks = True

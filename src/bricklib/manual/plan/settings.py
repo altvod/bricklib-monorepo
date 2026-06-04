@@ -8,9 +8,9 @@ from bricklib.manual.output import (
     HorizontalBufferLayout,
 )
 from bricklib.manual.rendering.config import (
-    AssemblyPartMultiplicationOutputRenderOverrides,
-    AssemblyPartOutputRenderOverrides,
     BufferOutputRenderOverrides,
+    SubassemblyMultiplicationOutputRenderOverrides,
+    SubassemblyOutputRenderOverrides,
 )
 from bricklib.manual.rendering.request import StepOutputRenderOverrides
 from bricklib.rendering.scene import RenderStyle
@@ -49,28 +49,28 @@ def merge_step_render_overrides(
         return base
 
     return StepOutputRenderOverrides(
-        assembly_part=_merge_assembly_part_overrides(
-            base.assembly_part,
-            override.assembly_part,
+        subassembly=_merge_subassembly_overrides(
+            base.subassembly,
+            override.subassembly,
         ),
         buffer=_merge_buffer_overrides(base.buffer, override.buffer),
-        assembly_part_multiplication=_merge_multiplication_overrides(
-            base.assembly_part_multiplication,
-            override.assembly_part_multiplication,
+        subassembly_multiplication=_merge_multiplication_overrides(
+            base.subassembly_multiplication,
+            override.subassembly_multiplication,
         ),
     )
 
 
-def _merge_assembly_part_overrides(
-    base: AssemblyPartOutputRenderOverrides | None,
-    override: AssemblyPartOutputRenderOverrides | None,
-) -> AssemblyPartOutputRenderOverrides | None:
+def _merge_subassembly_overrides(
+    base: SubassemblyOutputRenderOverrides | None,
+    override: SubassemblyOutputRenderOverrides | None,
+) -> SubassemblyOutputRenderOverrides | None:
     if base is None:
         return override
     if override is None:
         return base
 
-    return AssemblyPartOutputRenderOverrides(
+    return SubassemblyOutputRenderOverrides(
         scene_preset=_select(override.scene_preset, base.scene_preset),
         output=_select(override.output, base.output),
         background=_select(override.background, base.background),
@@ -110,15 +110,15 @@ def _merge_buffer_overrides(
 
 
 def _merge_multiplication_overrides(
-    base: AssemblyPartMultiplicationOutputRenderOverrides | None,
-    override: AssemblyPartMultiplicationOutputRenderOverrides | None,
-) -> AssemblyPartMultiplicationOutputRenderOverrides | None:
+    base: SubassemblyMultiplicationOutputRenderOverrides | None,
+    override: SubassemblyMultiplicationOutputRenderOverrides | None,
+) -> SubassemblyMultiplicationOutputRenderOverrides | None:
     if base is None:
         return override
     if override is None:
         return base
 
-    return AssemblyPartMultiplicationOutputRenderOverrides(
+    return SubassemblyMultiplicationOutputRenderOverrides(
         scene_preset=_select(override.scene_preset, base.scene_preset),
         tile_output=_select(override.tile_output, base.tile_output),
         tile_background=_select(override.tile_background, base.tile_background),

@@ -17,11 +17,11 @@ from bricklib.manual.dsl.parser.base import ManualDslParser
 from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
 from bricklib.manual.interpreter.interpreter import ManualDslInterpreter
 from bricklib.manual.output import (
-    AssemblyPartMultiplicationStepOutput,
-    AssemblyPartStepOutput,
     BufferStepOutput,
     NoStepOutput,
     StepOutput,
+    SubassemblyMultiplicationStepOutput,
+    SubassemblyStepOutput,
 )
 from bricklib.manual.plan.model import ManualPlan
 from bricklib.manual.plan.runner import ManualPlanRunner
@@ -141,10 +141,10 @@ def step_output_kind(output: StepOutput) -> StepOutputKind:
     """
     if isinstance(output, NoStepOutput):
         return StepOutputKind.NO_OUTPUT
-    if isinstance(output, AssemblyPartStepOutput):
-        return StepOutputKind.ASSEMBLY_PART
-    if isinstance(output, AssemblyPartMultiplicationStepOutput):
-        return StepOutputKind.ASSEMBLY_PART_MULTIPLICATION
+    if isinstance(output, SubassemblyStepOutput):
+        return StepOutputKind.SUBASSEMBLY
+    if isinstance(output, SubassemblyMultiplicationStepOutput):
+        return StepOutputKind.SUBASSEMBLY_MULTIPLICATION
     if isinstance(output, BufferStepOutput):
         return StepOutputKind.BUFFER
 

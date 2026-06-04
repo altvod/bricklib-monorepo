@@ -7,6 +7,7 @@ import yaml
 
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.manual.compilation.model import (
+    COMPILED_MANUAL_SCHEMA_VERSION,
     CompiledManualBuildInfo,
     CompiledManualCompilerInfo,
     CompiledManualDependencyInfo,
@@ -57,10 +58,18 @@ def manifest_from_data(data: dict[str, Any]) -> CompiledManualManifest:
     """
     Convert plain manifest data into compiled manual manifest DTOs.
     """
+    source_schema_version = int(data["schema_version"])
+    schema_version = (
+        COMPILED_MANUAL_SCHEMA_VERSION
+        if source_schema_version == 1
+        else source_schema_version
+    )
     return CompiledManualManifest(
-        schema_version=int(data["schema_version"]),
+        schema_version=schema_version,
         build_info=build_info_from_data(data.get("build_info") or {}),
-        steps=tuple(step_from_data(step) for step in data["steps"]),
+        steps=tuple(
+            step_from_data(step, source_schema_version) for step in data["steps"]
+        ),
     )
 
 
@@ -177,7 +186,7 @@ def step_to_data(step: CompiledManualStep) -> dict[str, Any]:
     }
 
 
-def step_from_data(data: dict[str, Any]) -> CompiledManualStep:
+def step_from_data(data: dict[str, Any], schema_version: int) -> CompiledManualStep:
     """
     Convert plain step data into a compiled manual step DTO.
     """
@@ -185,10 +194,24 @@ def step_from_data(data: dict[str, Any]) -> CompiledManualStep:
     return CompiledManualStep(
         index=int(data["index"]),
         name=str(data["name"]),
-        output_kind=StepOutputKind(str(data["output_kind"])),
+        output_kind=_step_output_kind_from_data(
+            str(data["output_kind"]),
+            schema_version,
+        ),
         visible=bool(data["visible"]),
         image=image_ref_from_data(image_data) if image_data is not None else None,
     )
+
+
+def _step_output_kind_from_data(value: str, schema_version: int) -> StepOutputKind:
+    if schema_version == 1:
+        value = {
+            "assembly-part": StepOutputKind.SUBASSEMBLY.value,
+            "assembly-part-multiplication": (
+                StepOutputKind.SUBASSEMBLY_MULTIPLICATION.value
+            ),
+        }.get(value, value)
+    return StepOutputKind(value)
 
 
 def image_ref_to_data(image_ref: CompiledStepImageRef) -> dict[str, Any]:

@@ -33,7 +33,7 @@ If no style is specified, `bricklib` uses the first style loaded from
 
 ```yaml
 id: default-manual
-assembly:
+subassembly:
   scene_preset_id: default-trimetric
   output:
     type: pixel
@@ -117,9 +117,9 @@ emphasis:
       type: normal
 ```
 
-## Assembly Settings
+## Subassembly Settings
 
-`assembly` controls rendered assembly-part steps:
+`subassembly` controls rendered subassembly steps:
 
 - `scene_preset_id`: scene preset from `scene-presets/`.
 - `output`: pixel or physical render output.
@@ -135,7 +135,7 @@ use `#RRGGBBAA` so alpha is explicit.
 
 ## Environment Settings
 
-`environment` is available under both `assembly` and `buffer`. It controls
+`environment` is available under both `subassembly` and `buffer`. It controls
 renderer-level effects that are not assembly objects:
 
 ```yaml
@@ -168,9 +168,9 @@ does not affect fit-camera framing.
 
 - `view`: how the buffer contents are represented.
 - `scene_preset_id`: optional scene preset for buffer tiles. If omitted, the
-  assembly scene preset is used.
+  subassembly scene preset is used.
 - `environment`: optional shadows and floor settings for rendered buffer tiles.
-  If omitted, the assembly environment is used.
+  If omitted, the subassembly environment is used.
 - `tile_output`: optional per-tile render size. If omitted, it is derived from
   `collage_output`.
 - `tile_background`: background used while rendering each brick tile.

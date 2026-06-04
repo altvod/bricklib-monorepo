@@ -3,12 +3,12 @@ from __future__ import annotations
 import abc
 import dataclasses
 
-from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
+from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.manual.handles import (
-    AssemblyPartHandle,
     BrickHandle,
     BrickHandleSequence,
     EnactmentHandle,
+    SubassemblyHandle,
 )
 from bricklib.models.asset_reference import MaterializedBrickAssetReference
 
@@ -40,12 +40,12 @@ class ManualHandleGenerator(abc.ABC):
         """
 
     @abc.abstractmethod
-    def generate_assembly_part(
+    def generate_subassembly(
         self,
         name: str | None = None,
-    ) -> AssemblyPartHandle:
+    ) -> SubassemblyHandle:
         """
-        Generate an assembly part handle.
+        Generate a subassembly handle.
         """
 
     @abc.abstractmethod
@@ -62,10 +62,10 @@ class CounterManualHandleGenerator(ManualHandleGenerator):
     """
 
     brick_prefix: str = "brick"
-    assembly_part_prefix: str = "assembly-part"
+    subassembly_prefix: str = "subassembly"
     enactment_prefix: str = "enactment"
     _next_brick_number: int = 1
-    _next_assembly_part_number: int = 1
+    _next_subassembly_number: int = 1
     _next_enactment_number: int = 1
 
     def generate_brick(
@@ -105,20 +105,20 @@ class CounterManualHandleGenerator(ManualHandleGenerator):
             )
         )
 
-    def generate_assembly_part(
+    def generate_subassembly(
         self,
         name: str | None = None,
-    ) -> AssemblyPartHandle:
+    ) -> SubassemblyHandle:
         """
-        Generate an assembly part handle.
+        Generate a subassembly handle.
         """
         value = _next_counter_value(
-            self.assembly_part_prefix,
-            self._next_assembly_part_number,
+            self.subassembly_prefix,
+            self._next_subassembly_number,
         )
-        self._next_assembly_part_number += 1
-        return AssemblyPartHandle(
-            assembly_part_id=AssemblyPartId(value if name is None else name),
+        self._next_subassembly_number += 1
+        return SubassemblyHandle(
+            subassembly_id=SubassemblyId(value if name is None else name),
             name=name,
         )
 

@@ -19,11 +19,11 @@ from bricklib.manual.plan.runner import ManualPlanRunner
 from bricklib.manual.plan.settings import ManualPlanSettings
 from bricklib.manual.processor import ManualPlanProcessor
 from bricklib.manual.rendering.config import (
-    AssemblyPartMultiplicationOutputRenderConfig,
-    AssemblyPartOutputRenderConfig,
     BufferOutputRenderConfig,
     BufferTileScaleMode,
     StepOutputRendererConfig,
+    SubassemblyMultiplicationOutputRenderConfig,
+    SubassemblyOutputRenderConfig,
 )
 from bricklib.manual.rendering.renderer import (
     DefaultStepOutputRenderer,
@@ -153,12 +153,12 @@ class ProjectManualRuntimeFactory:
     def _make_default_render_config(self) -> StepOutputRendererConfig:
         scene_preset = self._default_scene_preset()
         framing = FitCameraFraming(FrameVisibleObjects(), margin_ratio=0.12)
-        assembly_output = PixelRenderOutput(ImageSize(width_px=1200, height_px=900))
+        subassembly_output = PixelRenderOutput(ImageSize(width_px=1200, height_px=900))
         white = Color(1.0, 1.0, 1.0)
         return StepOutputRendererConfig(
-            assembly_part=AssemblyPartOutputRenderConfig(
+            subassembly=SubassemblyOutputRenderConfig(
                 scene_preset=scene_preset,
-                output=assembly_output,
+                output=subassembly_output,
                 background=white,
                 framing=framing,
             ),
@@ -167,10 +167,10 @@ class ProjectManualRuntimeFactory:
                 tile_background=white,
                 tile_framing=framing,
                 tile_scale_mode=BufferTileScaleMode.SAME_SCALE_STEP,
-                collage_output=assembly_output,
+                collage_output=subassembly_output,
                 collage_background=white,
             ),
-            assembly_part_multiplication=AssemblyPartMultiplicationOutputRenderConfig(
+            subassembly_multiplication=SubassemblyMultiplicationOutputRenderConfig(
                 scene_preset=scene_preset,
                 tile_output=PixelRenderOutput(ImageSize(width_px=1200, height_px=900)),
                 tile_background=white,

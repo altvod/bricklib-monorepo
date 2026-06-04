@@ -63,7 +63,6 @@ from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.models.connection import ConnectionParticipantRole
 from bricklib.project.manual_style import (
     HorizontalManualBufferLayout,
-    ManualAssemblyStyle,
     ManualBufferCountLabel,
     ManualBufferStyle,
     ManualBufferViewDefinition,
@@ -73,6 +72,7 @@ from bricklib.project.manual_style import (
     ManualEmphasisStyleSet,
     ManualStyle,
     ManualStyleId,
+    ManualSubassemblyStyle,
 )
 from bricklib.rendering.composition.model import (
     BottomRightTextAnchor,
@@ -435,7 +435,7 @@ class SerializationSchemaTest(unittest.TestCase):
     def test_manual_style_schema_round_trip(self) -> None:
         manual_style = ManualStyle(
             id=ManualStyleId("manual"),
-            assembly=ManualAssemblyStyle(
+            subassembly=ManualSubassemblyStyle(
                 scene_preset_id=ScenePresetId("default"),
                 output=PixelRenderOutput(ImageSize(1200, 900)),
                 background=Color(1.0, 1.0, 1.0),
@@ -489,16 +489,16 @@ class SerializationSchemaTest(unittest.TestCase):
         dumped = schema.dump(manual_style)
 
         self.assertEqual(dumped["id"], "manual")
-        self.assertEqual(dumped["assembly"]["background"], "#FFFFFFFF")
-        self.assertTrue(dumped["assembly"]["environment"]["shadows"]["enabled"])
-        self.assertNotIn("mode", dumped["assembly"]["environment"]["shadows"])
-        self.assertTrue(dumped["assembly"]["environment"]["floor"]["enabled"])
+        self.assertEqual(dumped["subassembly"]["background"], "#FFFFFFFF")
+        self.assertTrue(dumped["subassembly"]["environment"]["shadows"]["enabled"])
+        self.assertNotIn("mode", dumped["subassembly"]["environment"]["shadows"])
+        self.assertTrue(dumped["subassembly"]["environment"]["floor"]["enabled"])
         self.assertEqual(
-            dumped["assembly"]["environment"]["floor"]["color"],
+            dumped["subassembly"]["environment"]["floor"]["color"],
             "#F2F2F2FF",
         )
         self.assertEqual(
-            dumped["assembly"]["environment"]["floor"]["offset_z"]["value"],
+            dumped["subassembly"]["environment"]["floor"]["offset_z"]["value"],
             "1",
         )
         self.assertEqual(dumped["buffer"]["view"]["kind"], "counted")

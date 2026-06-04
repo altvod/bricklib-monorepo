@@ -1,7 +1,7 @@
 import unittest
 
 from bricklib.geometry.primitives.transformation import NullTransformation
-from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
+from bricklib.ids.assembly import BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import MaterializedBrickId
 from bricklib.manual.buffer import BrickBuffer, BufferedBrickItem
 from bricklib.manual.errors import (
@@ -14,16 +14,14 @@ from bricklib.manual.errors import (
     UnknownBufferedBrickError,
 )
 from bricklib.manual.handles import (
-    AssemblyPartCopyPlan,
-    AssemblyPartHandle,
-    AssemblyPartMultiplicationHandle,
     BrickHandle,
     BrickHandleSequence,
+    SubassemblyCopyPlan,
+    SubassemblyHandle,
+    SubassemblyMultiplicationHandle,
 )
 from bricklib.manual.output import (
     AssemblyObjectSnapshot,
-    AssemblyPartMultiplicationStepOutput,
-    AssemblyPartStepOutput,
     BufferStepOutput,
     CountedBrickTypeBufferView,
     GridBufferLayout,
@@ -31,6 +29,8 @@ from bricklib.manual.output import (
     LooseBrickBufferView,
     ManualPlanProcessorStepResult,
     NoStepOutput,
+    SubassemblyMultiplicationStepOutput,
+    SubassemblyStepOutput,
     VerticalBufferLayout,
 )
 from bricklib.manual.references import (
@@ -132,15 +132,15 @@ class ManualHandleTest(unittest.TestCase):
     def test_handle_values_validate_and_report_names(self) -> None:
         block = MaterializedBrickId("block")
         brick = BrickHandle(block, BrickInstanceId("block-1"))
-        part = AssemblyPartHandle(AssemblyPartId("main"), name="Main")
+        part = SubassemblyHandle(SubassemblyId("main"), name="Main")
         sequence = BrickHandleSequence((brick,))
-        multiplication = AssemblyPartMultiplicationHandle(
-            source_assembly_part=part,
+        multiplication = SubassemblyMultiplicationHandle(
+            source_subassembly=part,
             copies=(
                 # Empty copy maps are allowed at value level; the processor validates
                 # whether a specific copy can be performed.
-                AssemblyPartCopyPlan(
-                    AssemblyPartHandle(AssemblyPartId("copy")),
+                SubassemblyCopyPlan(
+                    SubassemblyHandle(SubassemblyId("copy")),
                     {},
                 ),
             ),
@@ -151,15 +151,15 @@ class ManualHandleTest(unittest.TestCase):
         self.assertEqual(multiplication.total_count, 2)
 
         with self.assertRaises(ValueError):
-            AssemblyPartHandle(AssemblyPartId("bad"), name="")
+            SubassemblyHandle(SubassemblyId("bad"), name="")
         with self.assertRaises(ValueError):
             BrickHandleSequence(())
         with self.assertRaises(ValueError):
-            AssemblyPartMultiplicationHandle(part, ())
+            SubassemblyMultiplicationHandle(part, ())
 
 
 class ManualOutputTest(unittest.TestCase):
-    def test_assembly_part_output_is_an_immutable_snapshot(self) -> None:
+    def test_subsubassembly_output_is_an_immutable_snapshot(self) -> None:
         brick_instance_id = BrickInstanceId("block-1")
         source_id = MaterializedBrickId("block")
         snapshot = AssemblyObjectSnapshot(
@@ -170,8 +170,8 @@ class ManualOutputTest(unittest.TestCase):
         )
         styles = {brick_instance_id: RenderStyle()}
 
-        output = AssemblyPartStepOutput(
-            assembly_part_name="main",
+        output = SubassemblyStepOutput(
+            subassembly_name="main",
             objects=[snapshot],
             styles=styles,
         )
@@ -182,9 +182,9 @@ class ManualOutputTest(unittest.TestCase):
         with self.assertRaises(TypeError):
             output.styles[BrickInstanceId("other")] = RenderStyle(Invisible())
         with self.assertRaises(ValueError):
-            AssemblyPartStepOutput("", ())
+            SubassemblyStepOutput("", ())
 
-    def test_assembly_part_multiplication_output_carries_total_count(self) -> None:
+    def test_subassembly_multiplication_output_carries_total_count(self) -> None:
         brick_instance_id = BrickInstanceId("block-1")
         snapshot = AssemblyObjectSnapshot(
             brick_instance_id=brick_instance_id,
@@ -192,8 +192,8 @@ class ManualOutputTest(unittest.TestCase):
             model=ModelReference("bricks/block.3mf"),
             transform=NullTransformation(),
         )
-        output = AssemblyPartMultiplicationStepOutput(
-            assembly_part_name="main",
+        output = SubassemblyMultiplicationStepOutput(
+            subassembly_name="main",
             objects=[snapshot],
             total_count=4,
             styles={brick_instance_id: RenderStyle()},
@@ -205,7 +205,7 @@ class ManualOutputTest(unittest.TestCase):
         with self.assertRaises(TypeError):
             output.styles[BrickInstanceId("other")] = RenderStyle()
         with self.assertRaises(ValueError):
-            AssemblyPartMultiplicationStepOutput("main", (), total_count=1)
+            SubassemblyMultiplicationStepOutput("main", (), total_count=1)
 
     def test_buffer_output_describes_loose_and_counted_buffer_views(self) -> None:
         block = MaterializedBrickId("block")

@@ -6,7 +6,7 @@ first_connection_parts = step {
 }
 
 first_connection = step {
-    assembly = new_assembly(first_connection_parts.left_block)
+    subassembly = new_subassembly(first_connection_parts.left_block)
     enactment = enact_connection(
         first_connection_parts.left_block@right,
         first_connection_parts.first_connector@bottom,

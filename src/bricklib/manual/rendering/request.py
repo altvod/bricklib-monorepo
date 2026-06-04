@@ -4,9 +4,9 @@ import dataclasses
 
 from bricklib.manual.output import StepOutput
 from bricklib.manual.rendering.config import (
-    AssemblyPartMultiplicationOutputRenderOverrides,
-    AssemblyPartOutputRenderOverrides,
     BufferOutputRenderOverrides,
+    SubassemblyMultiplicationOutputRenderOverrides,
+    SubassemblyOutputRenderOverrides,
 )
 
 
@@ -16,10 +16,10 @@ class StepOutputRenderOverrides:
     Sparse per-step overrides grouped by step output kind.
     """
 
-    assembly_part: AssemblyPartOutputRenderOverrides | None = None
+    subassembly: SubassemblyOutputRenderOverrides | None = None
     buffer: BufferOutputRenderOverrides | None = None
-    assembly_part_multiplication: (
-        AssemblyPartMultiplicationOutputRenderOverrides | None
+    subassembly_multiplication: (
+        SubassemblyMultiplicationOutputRenderOverrides | None
     ) = None
 
 

@@ -19,13 +19,13 @@ from bricklib.manual.output import (
 from bricklib.manual.plan.settings import ManualPlanSettings
 from bricklib.manual.rendering.assets import StepRenderAsset, StepRenderAssetResolver
 from bricklib.manual.rendering.config import (
-    AssemblyPartMultiplicationOutputRenderConfig,
-    AssemblyPartOutputRenderConfig,
     BufferOutputRenderConfig,
     BufferTileScaleMode,
     CountLabelConfig,
     CountLabelMode,
     StepOutputRendererConfig,
+    SubassemblyMultiplicationOutputRenderConfig,
+    SubassemblyOutputRenderConfig,
 )
 from bricklib.models.asset_reference import (
     MaterializedBrickAssetReference,
@@ -188,44 +188,46 @@ class ProjectManualStyleResolver:
         Resolve a selected manual style, or the first configured style.
         """
         style = self._get_manual_style(manual_style_id)
-        assembly_scene_preset = self._scene_resolver.resolve_scene_preset(
-            style.assembly.scene_preset_id
+        subassembly_scene_preset = self._scene_resolver.resolve_scene_preset(
+            style.subassembly.scene_preset_id
         )
         buffer_scene_preset = self._scene_resolver.resolve_scene_preset(
-            style.buffer.scene_preset_id or style.assembly.scene_preset_id
+            style.buffer.scene_preset_id or style.subassembly.scene_preset_id
         )
-        buffer_environment = style.buffer.environment or style.assembly.environment
+        buffer_environment = style.buffer.environment or style.subassembly.environment
 
         return ProjectManualStyleRuntimeConfig(
             render_config=StepOutputRendererConfig(
-                assembly_part=AssemblyPartOutputRenderConfig(
-                    scene_preset=assembly_scene_preset,
-                    output=style.assembly.output,
-                    background=style.assembly.background,
-                    framing=style.assembly.framing,
-                    environment=style.assembly.environment,
+                subassembly=SubassemblyOutputRenderConfig(
+                    scene_preset=subassembly_scene_preset,
+                    output=style.subassembly.output,
+                    background=style.subassembly.background,
+                    framing=style.subassembly.framing,
+                    environment=style.subassembly.environment,
                 ),
                 buffer=BufferOutputRenderConfig(
                     scene_preset=buffer_scene_preset,
                     tile_output=style.buffer.tile_output,
                     tile_background=(
-                        style.buffer.tile_background or style.assembly.background
+                        style.buffer.tile_background or style.subassembly.background
                     ),
                     tile_framing=(
                         style.buffer.tile_framing
                         if style.buffer.tile_framing is not None
-                        else style.assembly.framing
+                        else style.subassembly.framing
                     ),
                     environment=buffer_environment,
                     tile_scale_mode=_convert_tile_scale_mode(
                         style.buffer.tile_scale_mode
                     ),
-                    collage_output=style.buffer.collage_output or style.assembly.output,
+                    collage_output=(
+                        style.buffer.collage_output or style.subassembly.output
+                    ),
                     collage_content_fit=_convert_collage_content_fit(
                         style.buffer.collage_content_fit
                     ),
                     collage_background=(
-                        style.buffer.collage_background or style.assembly.background
+                        style.buffer.collage_background or style.subassembly.background
                     ),
                     collage_padding=style.buffer.collage_padding,
                     count_label=_convert_count_label(
@@ -233,14 +235,14 @@ class ProjectManualStyleResolver:
                         self._project_dir,
                     ),
                 ),
-                assembly_part_multiplication=(
-                    AssemblyPartMultiplicationOutputRenderConfig(
-                        scene_preset=assembly_scene_preset,
-                        tile_output=style.assembly.output,
-                        tile_background=style.assembly.background,
-                        tile_framing=style.assembly.framing,
-                        environment=style.assembly.environment,
-                        collage_background=style.assembly.background,
+                subassembly_multiplication=(
+                    SubassemblyMultiplicationOutputRenderConfig(
+                        scene_preset=subassembly_scene_preset,
+                        tile_output=style.subassembly.output,
+                        tile_background=style.subassembly.background,
+                        tile_framing=style.subassembly.framing,
+                        environment=style.subassembly.environment,
+                        collage_background=style.subassembly.background,
                     )
                 ),
             ),

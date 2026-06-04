@@ -1,5 +1,5 @@
 id: default-manual
-assembly:
+subassembly:
   scene_preset_id: default-trimetric
   output:
     type: pixel

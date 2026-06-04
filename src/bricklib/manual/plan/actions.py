@@ -10,11 +10,11 @@ from bricklib.geometry.primitives.transformation import (
     Transformation,
 )
 from bricklib.manual.handles import (
-    AssemblyPartHandle,
-    AssemblyPartMultiplicationHandle,
     BrickHandle,
     EnactmentHandle,
     PortReference,
+    SubassemblyHandle,
+    SubassemblyMultiplicationHandle,
 )
 from bricklib.manual.requests import (
     AllocateBrickRequest,
@@ -25,8 +25,8 @@ from bricklib.manual.requests import (
     EmphasizeBricksRequest,
     EmphasizeEnactmentRequest,
     EnactConnectionRequest,
-    MultiplyAssemblyPartRequest,
-    StartAssemblyPartRequest,
+    MultiplySubassemblyRequest,
+    StartSubassemblyRequest,
 )
 from bricklib.rendering.material import Color
 from bricklib.rendering.scene import Faded, RenderStyle, Transparent
@@ -81,22 +81,22 @@ class AllocateBricksAction(ManualStepAction):
 
 
 @dataclasses.dataclass(frozen=True)
-class StartAssemblyPartAction(ManualStepAction):
+class StartSubassemblyAction(ManualStepAction):
     """
-    Start a new assembly part from a buffered brick.
+    Start a new subassembly from a buffered brick.
     """
 
-    assembly_part: AssemblyPartHandle
+    subassembly: SubassemblyHandle
     brick: BrickHandle
     transform: Transformation = dataclasses.field(default_factory=NullTransformation)
 
     def apply(self, context: ManualPlanExecutionContext) -> None:
         """
-        Apply the start-assembly-part action.
+        Apply the start-subassembly action.
         """
-        context.processor.start_assembly_part(
-            StartAssemblyPartRequest(
-                assembly_part=self.assembly_part,
+        context.processor.start_subassembly(
+            StartSubassemblyRequest(
+                subassembly=self.subassembly,
                 brick=self.brick,
                 transform=self.transform,
             )
@@ -228,19 +228,19 @@ class EmphasizeEnactmentAction(ManualStepAction):
 
 
 @dataclasses.dataclass(frozen=True)
-class MultiplyAssemblyPartAction(ManualStepAction):
+class MultiplySubassemblyAction(ManualStepAction):
     """
-    Copy one assembly part into explicitly supplied target handles.
+    Copy one subassembly into explicitly supplied target handles.
     """
 
-    multiplication: AssemblyPartMultiplicationHandle
+    multiplication: SubassemblyMultiplicationHandle
 
     def apply(self, context: ManualPlanExecutionContext) -> None:
         """
-        Apply the assembly-part multiplication action.
+        Apply the subassembly multiplication action.
         """
-        context.processor.multiply_assembly_part(
-            MultiplyAssemblyPartRequest(self.multiplication)
+        context.processor.multiply_subassembly(
+            MultiplySubassemblyRequest(self.multiplication)
         )
 
 

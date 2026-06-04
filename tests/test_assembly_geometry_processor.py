@@ -17,16 +17,16 @@ from bricklib.assembly.connection_rotation import (
 from bricklib.assembly.errors import (
     AlreadyPlacedBrickError,
     AmbiguousConnectionEnactmentError,
-    DuplicateAssemblyPartError,
     DuplicateBrickInstanceError,
     DuplicateEnactmentError,
-    InvalidAssemblyPartConnectionError,
+    DuplicateSubassemblyError,
     InvalidConnectionRotationError,
+    InvalidSubassemblyConnectionError,
     MissingConnectionEnactmentError,
     OccupiedConnectionError,
-    UnknownAssemblyPartError,
     UnknownBrickInstanceError,
     UnknownEnactmentError,
+    UnknownSubassemblyError,
     UnplacedBrickError,
 )
 from bricklib.assembly.geometry_processor import AssemblyGeometryProcessor
@@ -59,7 +59,7 @@ from bricklib.geometry.primitives.transformation import (
     Translation,
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
-from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
+from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import (
     BrickConnectionName,
     ConnectionPortId,
@@ -151,8 +151,8 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             ports={self.plug_port_id: self.plug_port},
             primitives={self.primitive_id: self.primitive},
         )
-        self.part_id = AssemblyPartId("main")
-        self.other_part_id = AssemblyPartId("other")
+        self.part_id = SubassemblyId("main")
+        self.other_part_id = SubassemblyId("other")
 
     def test_register_brick_adds_unplaced_instance(self) -> None:
         processor = AssemblyGeometryProcessor()
@@ -172,22 +172,22 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         with self.assertRaises(DuplicateBrickInstanceError):
             processor.register_brick(self.first_instance)
 
-    def test_initialize_assembly_part_adds_empty_part(self) -> None:
+    def test_initialize_subassembly_adds_empty_subassembly(self) -> None:
         processor = AssemblyGeometryProcessor()
 
-        processor.initialize_assembly_part(self.part_id)
+        processor.initialize_subassembly(self.part_id)
 
         self.assertEqual(
-            processor.state.assembly_parts[self.part_id].brick_instance_ids,
+            processor.state.subassemblies[self.part_id].brick_instance_ids,
             set(),
         )
 
-    def test_initialize_assembly_part_rejects_duplicate_part_id(self) -> None:
+    def test_initialize_subassembly_rejects_duplicate_part_id(self) -> None:
         processor = AssemblyGeometryProcessor()
-        processor.initialize_assembly_part(self.part_id)
+        processor.initialize_subassembly(self.part_id)
 
-        with self.assertRaises(DuplicateAssemblyPartError):
-            processor.initialize_assembly_part(self.part_id)
+        with self.assertRaises(DuplicateSubassemblyError):
+            processor.initialize_subassembly(self.part_id)
 
     def test_place_brick_absolute_adds_transform_and_part_membership(self) -> None:
         processor = self._processor_with_registered_instances(self.first_instance)
@@ -207,17 +207,17 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             transform,
         )
         self.assertEqual(
-            processor.state.brick_instance_assembly_parts[self.first_instance.id],
+            processor.state.brick_instance_subassemblies[self.first_instance.id],
             self.part_id,
         )
         self.assertEqual(
-            processor.state.assembly_parts[self.part_id].brick_instance_ids,
+            processor.state.subassemblies[self.part_id].brick_instance_ids,
             {self.first_instance.id},
         )
 
     def test_place_brick_absolute_requires_registered_brick(self) -> None:
         processor = AssemblyGeometryProcessor()
-        processor.initialize_assembly_part(self.part_id)
+        processor.initialize_subassembly(self.part_id)
 
         with self.assertRaises(UnknownBrickInstanceError):
             processor.place_brick(
@@ -225,11 +225,11 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
                 AbsolutePlacement(self.part_id, NullTransformation()),
             )
 
-    def test_place_brick_absolute_requires_existing_part(self) -> None:
+    def test_place_brick_absolute_requires_existing_subassembly(self) -> None:
         processor = AssemblyGeometryProcessor()
         processor.register_brick(self.first_instance)
 
-        with self.assertRaises(UnknownAssemblyPartError):
+        with self.assertRaises(UnknownSubassemblyError):
             processor.place_brick(
                 self.first_instance.id,
                 AbsolutePlacement(self.part_id, NullTransformation()),
@@ -274,7 +274,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             ComplexTransformation([reference_transform, relative_transform]),
         )
         self.assertEqual(
-            processor.state.brick_instance_assembly_parts[self.second_instance.id],
+            processor.state.brick_instance_subassemblies[self.second_instance.id],
             self.part_id,
         )
 
@@ -351,7 +351,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             self._rotation(self._degrees("180"), self._x_axis_vector()),
         )
         self.assertEqual(
-            processor.state.brick_instance_assembly_parts[self.moving_plug_instance.id],
+            processor.state.brick_instance_subassemblies[self.moving_plug_instance.id],
             self.part_id,
         )
         self.assertEqual(
@@ -521,14 +521,16 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
                 ),
             )
 
-    def test_connect_assembly_parts_moves_and_merges_whole_moving_part(self) -> None:
+    def test_connect_subassemblies_moves_and_merges_whole_moving_subassembly(
+        self,
+    ) -> None:
         companion_instance = self._make_instance("moving-companion")
         processor = self._processor_with_registered_instances(
             self.reference_socket_instance,
             self.moving_plug_instance,
             companion_instance,
         )
-        processor.initialize_assembly_part(self.other_part_id)
+        processor.initialize_subassembly(self.other_part_id)
         moving_transform = self._translation(
             self.zero_distance,
             self.zero_distance,
@@ -556,7 +558,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             BrickConnectionName("socket"),
         )
 
-        moved_ids = processor.connect_assembly_parts(
+        moved_ids = processor.connect_subassemblies(
             moving=BrickConnectionReference(
                 self.moving_plug_instance.id,
                 BrickConnectionName("plug"),
@@ -587,14 +589,14 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             companion_final_transform,
         )
         self.assertEqual(
-            processor.state.assembly_parts[self.part_id].brick_instance_ids,
+            processor.state.subassemblies[self.part_id].brick_instance_ids,
             {
                 self.reference_socket_instance.id,
                 self.moving_plug_instance.id,
                 companion_instance.id,
             },
         )
-        self.assertNotIn(self.other_part_id, processor.state.assembly_parts)
+        self.assertNotIn(self.other_part_id, processor.state.subassemblies)
         self.assertEqual(
             processor.state.connections,
             [
@@ -609,7 +611,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             ],
         )
 
-    def test_connect_assembly_parts_rejects_same_part_connection(self) -> None:
+    def test_connect_subassemblies_rejects_same_part_connection(self) -> None:
         processor = self._processor_with_registered_instances(
             self.reference_socket_instance,
             self.moving_plug_instance,
@@ -630,8 +632,8 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             ),
         )
 
-        with self.assertRaises(InvalidAssemblyPartConnectionError):
-            processor.connect_assembly_parts(
+        with self.assertRaises(InvalidSubassemblyConnectionError):
+            processor.connect_subassemblies(
                 moving=BrickConnectionReference(
                     self.moving_plug_instance.id,
                     BrickConnectionName("plug"),
@@ -703,20 +705,20 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         self.assertEqual(len(processor.state.connections), 1)
         self.assertNotIn(enactment_id, processor.state.active_connection_enactments)
 
-    def test_enact_assembly_part_connection_moves_whole_part(self) -> None:
+    def test_enact_subassembly_connection_moves_whole_subassembly(self) -> None:
         moving_instance = self._make_instance(
-            "moving-part-enacted",
+            "moving-subassembly-enacted",
             connections=(self.plug_connection,),
             ports={self.plug_port_id: self.plug_port_with_enactment},
             primitives={self.primitive_id: self.primitive},
         )
-        companion_instance = self._make_instance("moving-part-companion")
+        companion_instance = self._make_instance("moving-subassembly-companion")
         processor = self._processor_with_registered_instances(
             self.reference_socket_instance,
             moving_instance,
             companion_instance,
         )
-        processor.initialize_assembly_part(self.other_part_id)
+        processor.initialize_subassembly(self.other_part_id)
         moving_transform = self._translation(
             self.zero_distance,
             self.zero_distance,
@@ -739,9 +741,9 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             companion_instance.id,
             AbsolutePlacement(self.other_part_id, companion_transform),
         )
-        enactment_id = AssemblyEnactmentId("join-part")
+        enactment_id = AssemblyEnactmentId("join-subassembly")
 
-        moved_ids = processor.enact_assembly_part_connection(
+        moved_ids = processor.enact_subassembly_connection(
             enactment_id=enactment_id,
             moving=BrickConnectionReference(
                 moving_instance.id,
@@ -783,7 +785,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
                 initial_offset,
             ),
         )
-        self.assertNotIn(self.other_part_id, processor.state.assembly_parts)
+        self.assertNotIn(self.other_part_id, processor.state.subassemblies)
         self.assertIn(enactment_id, processor.state.active_connection_enactments)
         self.assertEqual(processor.state.connections, [])
 
@@ -1078,10 +1080,10 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             processor.state.get_objects(),
         )
 
-    def test_state_get_objects_requires_existing_part(self) -> None:
+    def test_state_get_objects_requires_existing_subassembly(self) -> None:
         state = AssemblyState.empty()
 
-        with self.assertRaises(UnknownAssemblyPartError):
+        with self.assertRaises(UnknownSubassemblyError):
             state.get_objects(self.part_id)
 
     def _processor_with_registered_instances(
@@ -1089,7 +1091,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         *instances: BrickInstance,
     ) -> AssemblyGeometryProcessor:
         processor = AssemblyGeometryProcessor()
-        processor.initialize_assembly_part(self.part_id)
+        processor.initialize_subassembly(self.part_id)
         for instance in instances:
             processor.register_brick(instance)
 

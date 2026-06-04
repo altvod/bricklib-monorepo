@@ -4,7 +4,7 @@ import dataclasses
 from collections.abc import Mapping
 from types import MappingProxyType
 
-from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
+from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import BrickConnectionName
 from bricklib.models.asset_reference import MaterializedBrickAssetReference
 
@@ -44,24 +44,24 @@ class PortReference:
 
 
 @dataclasses.dataclass(frozen=True)
-class AssemblyPartHandle:
+class SubassemblyHandle:
     """
-    Manual-facing handle for one assembly part.
+    Manual-facing handle for one subassembly.
     """
 
-    assembly_part_id: AssemblyPartId
+    subassembly_id: SubassemblyId
     name: str | None = None
 
     def __post_init__(self) -> None:
         if self.name == "":
-            raise ValueError("Assembly part handle name cannot be empty")
+            raise ValueError("Subassembly handle name cannot be empty")
 
     @property
     def display_name(self) -> str:
         """
         Return a stable human-facing name for rendered step output.
         """
-        return self.name if self.name is not None else self.assembly_part_id.value
+        return self.name if self.name is not None else self.subassembly_id.value
 
 
 @dataclasses.dataclass(frozen=True)
@@ -74,12 +74,12 @@ class EnactmentHandle:
 
 
 @dataclasses.dataclass(frozen=True)
-class AssemblyPartCopyPlan:
+class SubassemblyCopyPlan:
     """
-    Describes one explicit assembly-part copy and its target brick handles.
+    Describes one explicit subassembly copy and its target brick handles.
     """
 
-    assembly_part: AssemblyPartHandle
+    subassembly: SubassemblyHandle
     brick_handles: Mapping[BrickHandle, BrickHandle]
 
     def __post_init__(self) -> None:
@@ -91,22 +91,22 @@ class AssemblyPartCopyPlan:
 
 
 @dataclasses.dataclass(frozen=True)
-class AssemblyPartMultiplicationHandle:
+class SubassemblyMultiplicationHandle:
     """
-    Manual-facing handle for one assembly-part multiplication operation.
+    Manual-facing handle for one subassembly multiplication operation.
     """
 
-    source_assembly_part: AssemblyPartHandle
-    copies: tuple[AssemblyPartCopyPlan, ...]
+    source_subassembly: SubassemblyHandle
+    copies: tuple[SubassemblyCopyPlan, ...]
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "copies", tuple(self.copies))
         if not self.copies:
-            raise ValueError("Assembly part multiplication needs at least one copy")
+            raise ValueError("Subassembly multiplication needs at least one copy")
 
     @property
     def total_count(self) -> int:
         """
-        Return the visible total count, including the source assembly part.
+        Return the visible total count, including the source subassembly.
         """
         return 1 + len(self.copies)

@@ -6,7 +6,7 @@ import dataclasses
 from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.assembly.state import BrickConnectionReference
 from bricklib.geometry.primitives.transformation import Transformation
-from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
+from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import BrickConnectionName
 
 
@@ -28,7 +28,7 @@ class AbsolutePlacement(BrickPlacement):
     Places a brick using a transform relative to the assembly origin.
     """
 
-    assembly_part_id: AssemblyPartId
+    subassembly_id: SubassemblyId
     transform: Transformation
 
 

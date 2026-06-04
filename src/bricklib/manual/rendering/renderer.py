@@ -8,8 +8,6 @@ from bricklib.ids.assembly import BrickInstanceId
 from bricklib.manual.buffer import BufferedBrickItem
 from bricklib.manual.output import (
     AssemblyObjectSnapshot,
-    AssemblyPartMultiplicationStepOutput,
-    AssemblyPartStepOutput,
     BufferLayout,
     BufferStepOutput,
     CountedBrickTypeBufferView,
@@ -17,19 +15,21 @@ from bricklib.manual.output import (
     HorizontalBufferLayout,
     LooseBrickBufferView,
     NoStepOutput,
+    SubassemblyMultiplicationStepOutput,
+    SubassemblyStepOutput,
     VerticalBufferLayout,
 )
 from bricklib.manual.rendering.assets import StepRenderAssetResolver
 from bricklib.manual.rendering.config import (
-    AssemblyPartMultiplicationOutputRenderConfig,
-    AssemblyPartOutputRenderConfig,
     BufferOutputRenderConfig,
     BufferTileScaleMode,
     CountLabelMode,
     StepOutputRendererConfig,
-    merge_assembly_part_config,
-    merge_assembly_part_multiplication_config,
+    SubassemblyMultiplicationOutputRenderConfig,
+    SubassemblyOutputRenderConfig,
     merge_buffer_config,
+    merge_subassembly_config,
+    merge_subassembly_multiplication_config,
 )
 from bricklib.manual.rendering.request import StepOutputRenderRequest
 from bricklib.models.asset_reference import (
@@ -109,30 +109,30 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
         if isinstance(request.output, NoStepOutput):
             return None
 
-        if isinstance(request.output, AssemblyPartStepOutput):
-            return self._render_assembly_part_output(request)
+        if isinstance(request.output, SubassemblyStepOutput):
+            return self._render_subsubassembly_output(request)
 
         if isinstance(request.output, BufferStepOutput):
             return self._render_buffer_output(request)
 
-        if isinstance(request.output, AssemblyPartMultiplicationStepOutput):
-            return self._render_assembly_part_multiplication_output(request)
+        if isinstance(request.output, SubassemblyMultiplicationStepOutput):
+            return self._render_subassembly_multiplication_output(request)
 
         raise StepOutputRenderError(
             f"Unsupported step output {type(request.output).__name__}"
         )
 
-    def _render_assembly_part_output(
+    def _render_subsubassembly_output(
         self,
         request: StepOutputRenderRequest,
     ) -> RasterImage:
         output = request.output
-        if not isinstance(output, AssemblyPartStepOutput):
-            raise StepOutputRenderError("Expected assembly-part step output")
+        if not isinstance(output, SubassemblyStepOutput):
+            raise StepOutputRenderError("Expected subassembly step output")
 
-        config = merge_assembly_part_config(
-            self._config.assembly_part,
-            request.overrides.assembly_part if request.overrides else None,
+        config = merge_subassembly_config(
+            self._config.subassembly,
+            request.overrides.subassembly if request.overrides else None,
         )
         return self._render_assembly_objects(
             objects=output.objects,
@@ -167,21 +167,19 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
         )
         return _composition_result_to_raster(result)
 
-    def _render_assembly_part_multiplication_output(
+    def _render_subassembly_multiplication_output(
         self,
         request: StepOutputRenderRequest,
     ) -> RasterImage:
         output = request.output
-        if not isinstance(output, AssemblyPartMultiplicationStepOutput):
+        if not isinstance(output, SubassemblyMultiplicationStepOutput):
             raise StepOutputRenderError(
-                "Expected assembly-part multiplication step output"
+                "Expected subassembly multiplication step output"
             )
 
-        config = merge_assembly_part_multiplication_config(
-            self._config.assembly_part_multiplication,
-            request.overrides.assembly_part_multiplication
-            if request.overrides
-            else None,
+        config = merge_subassembly_multiplication_config(
+            self._config.subassembly_multiplication,
+            request.overrides.subassembly_multiplication if request.overrides else None,
         )
         tile = ImageTile(
             image=self._render_assembly_objects(
@@ -207,8 +205,8 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
         self,
         objects: tuple[AssemblyObjectSnapshot, ...],
         styles: Mapping[BrickInstanceId, RenderStyle],
-        config: AssemblyPartOutputRenderConfig
-        | AssemblyPartMultiplicationOutputRenderConfig,
+        config: SubassemblyOutputRenderConfig
+        | SubassemblyMultiplicationOutputRenderConfig,
     ) -> RasterImage:
         render_result = self._renderer.render(
             RenderRequest(
@@ -218,18 +216,18 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
                         for snapshot in objects
                     ),
                     background=config.background
-                    if isinstance(config, AssemblyPartOutputRenderConfig)
+                    if isinstance(config, SubassemblyOutputRenderConfig)
                     else config.tile_background,
                 ),
                 scene_preset=config.scene_preset,
                 output=(
                     config.output
-                    if isinstance(config, AssemblyPartOutputRenderConfig)
+                    if isinstance(config, SubassemblyOutputRenderConfig)
                     else config.tile_output
                 ),
                 framing=(
                     config.framing
-                    if isinstance(config, AssemblyPartOutputRenderConfig)
+                    if isinstance(config, SubassemblyOutputRenderConfig)
                     else config.tile_framing
                 ),
                 environment=config.environment,

@@ -28,9 +28,9 @@ def _default_label_placement() -> TextPlacement:
 
 
 @dataclasses.dataclass(frozen=True)
-class AssemblyPartOutputRenderConfig:
+class SubassemblyOutputRenderConfig:
     """
-    Default rendering settings for assembly-part step outputs.
+    Default rendering settings for subassembly step outputs.
     """
 
     scene_preset: ScenePreset
@@ -43,9 +43,9 @@ class AssemblyPartOutputRenderConfig:
 
 
 @dataclasses.dataclass(frozen=True)
-class AssemblyPartOutputRenderOverrides:
+class SubassemblyOutputRenderOverrides:
     """
-    Sparse per-step overrides for assembly-part output rendering.
+    Sparse per-step overrides for subassembly output rendering.
     """
 
     scene_preset: ScenePreset | None = None
@@ -130,9 +130,9 @@ class BufferOutputRenderOverrides:
 
 
 @dataclasses.dataclass(frozen=True)
-class AssemblyPartMultiplicationOutputRenderConfig:
+class SubassemblyMultiplicationOutputRenderConfig:
     """
-    Default rendering settings for assembly-part multiplication outputs.
+    Default rendering settings for subassembly multiplication outputs.
     """
 
     scene_preset: ScenePreset
@@ -153,9 +153,9 @@ class AssemblyPartMultiplicationOutputRenderConfig:
 
 
 @dataclasses.dataclass(frozen=True)
-class AssemblyPartMultiplicationOutputRenderOverrides:
+class SubassemblyMultiplicationOutputRenderOverrides:
     """
-    Sparse per-step overrides for assembly-part multiplication output rendering.
+    Sparse per-step overrides for subassembly multiplication output rendering.
     """
 
     scene_preset: ScenePreset | None = None
@@ -175,22 +175,22 @@ class StepOutputRendererConfig:
     Default render settings for all supported manual step output kinds.
     """
 
-    assembly_part: AssemblyPartOutputRenderConfig
+    subassembly: SubassemblyOutputRenderConfig
     buffer: BufferOutputRenderConfig
-    assembly_part_multiplication: AssemblyPartMultiplicationOutputRenderConfig
+    subassembly_multiplication: SubassemblyMultiplicationOutputRenderConfig
 
 
-def merge_assembly_part_config(
-    config: AssemblyPartOutputRenderConfig,
-    overrides: AssemblyPartOutputRenderOverrides | None,
-) -> AssemblyPartOutputRenderConfig:
+def merge_subassembly_config(
+    config: SubassemblyOutputRenderConfig,
+    overrides: SubassemblyOutputRenderOverrides | None,
+) -> SubassemblyOutputRenderConfig:
     """
-    Merge assembly-part overrides over default config.
+    Merge subassembly overrides over default config.
     """
     if overrides is None:
         return config
 
-    return AssemblyPartOutputRenderConfig(
+    return SubassemblyOutputRenderConfig(
         scene_preset=overrides.scene_preset or config.scene_preset,
         output=overrides.output or config.output,
         background=overrides.background or config.background,
@@ -232,17 +232,17 @@ def merge_buffer_config(
     )
 
 
-def merge_assembly_part_multiplication_config(
-    config: AssemblyPartMultiplicationOutputRenderConfig,
-    overrides: AssemblyPartMultiplicationOutputRenderOverrides | None,
-) -> AssemblyPartMultiplicationOutputRenderConfig:
+def merge_subassembly_multiplication_config(
+    config: SubassemblyMultiplicationOutputRenderConfig,
+    overrides: SubassemblyMultiplicationOutputRenderOverrides | None,
+) -> SubassemblyMultiplicationOutputRenderConfig:
     """
-    Merge assembly-part multiplication overrides over default config.
+    Merge subassembly multiplication overrides over default config.
     """
     if overrides is None:
         return config
 
-    return AssemblyPartMultiplicationOutputRenderConfig(
+    return SubassemblyMultiplicationOutputRenderConfig(
         scene_preset=overrides.scene_preset or config.scene_preset,
         tile_output=overrides.tile_output or config.tile_output,
         tile_background=overrides.tile_background or config.tile_background,

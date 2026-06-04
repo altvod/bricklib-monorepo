@@ -10,11 +10,11 @@ from bricklib.geometry.primitives.transformation import (
 )
 from bricklib.manual.buffer import BufferedBrickItem
 from bricklib.manual.handles import (
-    AssemblyPartHandle,
-    AssemblyPartMultiplicationHandle,
     BrickHandle,
     EnactmentHandle,
     PortReference,
+    SubassemblyHandle,
+    SubassemblyMultiplicationHandle,
 )
 from bricklib.manual.output import BufferView
 from bricklib.rendering.material import Color
@@ -72,12 +72,12 @@ class AllocateBricksRequest(ManualProcessorRequest):
 
 
 @dataclasses.dataclass(frozen=True)
-class StartAssemblyPartRequest(ManualProcessorRequest):
+class StartSubassemblyRequest(ManualProcessorRequest):
     """
-    Request to start a new assembly part from a buffered brick.
+    Request to start a new subassembly from a buffered brick.
     """
 
-    assembly_part: AssemblyPartHandle
+    subassembly: SubassemblyHandle
     brick: BrickHandle
     transform: Transformation = dataclasses.field(default_factory=NullTransformation)
 
@@ -151,12 +151,12 @@ class EmphasizeEnactmentRequest(ManualProcessorRequest):
 
 
 @dataclasses.dataclass(frozen=True)
-class MultiplyAssemblyPartRequest(ManualProcessorRequest):
+class MultiplySubassemblyRequest(ManualProcessorRequest):
     """
-    Request to duplicate an assembly part with explicitly supplied handles.
+    Request to duplicate a subassembly with explicitly supplied handles.
     """
 
-    multiplication: AssemblyPartMultiplicationHandle
+    multiplication: SubassemblyMultiplicationHandle
 
 
 @dataclasses.dataclass(frozen=True)
@@ -186,21 +186,21 @@ class NoStepOutputRequest(StepOutputRequest):
 
 
 @dataclasses.dataclass(frozen=True)
-class AssemblyPartStepOutputRequest(StepOutputRequest):
+class SubassemblyStepOutputRequest(StepOutputRequest):
     """
-    Request output for an assembly part.
+    Request output for a subassembly.
     """
 
-    assembly_part: AssemblyPartHandle
+    subassembly: SubassemblyHandle
 
 
 @dataclasses.dataclass(frozen=True)
-class AssemblyPartMultiplicationStepOutputRequest(StepOutputRequest):
+class SubassemblyMultiplicationStepOutputRequest(StepOutputRequest):
     """
-    Request output for an assembly-part multiplication handle.
+    Request output for a subassembly multiplication handle.
     """
 
-    multiplication: AssemblyPartMultiplicationHandle
+    multiplication: SubassemblyMultiplicationHandle
 
 
 @dataclasses.dataclass(frozen=True)

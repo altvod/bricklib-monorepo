@@ -6,7 +6,7 @@ from types import MappingProxyType
 
 from bricklib.assembly.state import AssemblyState, PlacedBrick
 from bricklib.converters.render_reference import BrickRenderReference
-from bricklib.ids.assembly import AssemblyPartId, BrickInstanceId
+from bricklib.ids.assembly import BrickInstanceId, SubassemblyId
 from bricklib.rendering.material import Color
 from bricklib.rendering.scene import RenderObject, RenderScene, RenderStyle
 
@@ -25,7 +25,7 @@ class AssemblyRenderSceneSpec:
 
     background: Color
     render_references: Mapping[BrickInstanceId, BrickRenderReference]
-    assembly_part_id: AssemblyPartId | None = None
+    subassembly_id: SubassemblyId | None = None
     styles: Mapping[BrickInstanceId, RenderStyle] = dataclasses.field(
         default_factory=dict
     )
@@ -55,7 +55,7 @@ class AssemblyRenderSceneBuilder:
         return RenderScene(
             objects=tuple(
                 self._make_render_object(placed_brick, spec)
-                for placed_brick in state.get_objects(spec.assembly_part_id)
+                for placed_brick in state.get_objects(spec.subassembly_id)
             ),
             background=spec.background,
         )

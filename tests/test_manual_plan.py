@@ -27,9 +27,9 @@ from bricklib.manual.plan.output import ManualStepOutputSpec
 from bricklib.manual.plan.runner import ManualPlanExecutionContext, ManualPlanRunner
 from bricklib.manual.plan.settings import ManualPlanSettings
 from bricklib.manual.rendering.config import (
-    AssemblyPartOutputRenderOverrides,
     BufferTileScaleMode,
     CountLabelMode,
+    SubassemblyOutputRenderOverrides,
 )
 from bricklib.manual.rendering.renderer import StepOutputRenderer
 from bricklib.manual.rendering.request import (
@@ -95,7 +95,7 @@ class ManualPlanRunnerTest(unittest.TestCase):
         plan = ManualPlan(
             settings=ManualPlanSettings(
                 render_overrides=StepOutputRenderOverrides(
-                    assembly_part=AssemblyPartOutputRenderOverrides(
+                    subassembly=SubassemblyOutputRenderOverrides(
                         background=script_background
                     )
                 )
@@ -105,9 +105,7 @@ class ManualPlanRunnerTest(unittest.TestCase):
                     name="prepare",
                     actions=(AllocateBrickAction(brick),),
                     render_overrides=StepOutputRenderOverrides(
-                        assembly_part=AssemblyPartOutputRenderOverrides(
-                            output=step_output
-                        )
+                        subassembly=SubassemblyOutputRenderOverrides(output=step_output)
                     ),
                 ),
             ),
@@ -127,11 +125,11 @@ class ManualPlanRunnerTest(unittest.TestCase):
         self.assertEqual(result.steps[0].image.image, b"manual-step")
         self.assertEqual(len(output_renderer.requests), 1)
         self.assertEqual(
-            output_renderer.requests[0].overrides.assembly_part.background,
+            output_renderer.requests[0].overrides.subassembly.background,
             script_background,
         )
         self.assertEqual(
-            output_renderer.requests[0].overrides.assembly_part.output,
+            output_renderer.requests[0].overrides.subassembly.output,
             step_output,
         )
 
@@ -229,7 +227,7 @@ class ProjectManualRuntimeTest(unittest.TestCase):
         config = runtime.step_output_renderer._config
         self.assertEqual(
             config.buffer.collage_output.resolve().pixel_size,
-            config.assembly_part.output.resolve().pixel_size,
+            config.subassembly.output.resolve().pixel_size,
         )
         self.assertIsNone(config.buffer.tile_output)
         self.assertEqual(
@@ -263,7 +261,7 @@ class ProjectManualRuntimeTest(unittest.TestCase):
             """
             step {
                 block = allocate($$brick-01-default)
-                assembly = new_assembly(
+                subassembly = new_subassembly(
                     block,
                     translate(dx="[block_size]", dy="0", dz="0"),
                 )

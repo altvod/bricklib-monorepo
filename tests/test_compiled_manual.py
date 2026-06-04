@@ -31,7 +31,7 @@ from bricklib.rendering.output import ImageSize, OutputResolution
 
 class CompiledManualModelTest(unittest.TestCase):
     def test_manifest_constants_describe_current_bundle_format(self) -> None:
-        self.assertEqual(COMPILED_MANUAL_SCHEMA_VERSION, 1)
+        self.assertEqual(COMPILED_MANUAL_SCHEMA_VERSION, 2)
         self.assertEqual(DEFAULT_MANUAL_MANIFEST_FILENAME, "manual-manifest.yaml")
 
     def test_image_metadata_can_be_copied_from_raster_image(self) -> None:
@@ -59,7 +59,7 @@ class CompiledManualModelTest(unittest.TestCase):
         step = CompiledManualStep(
             index=1,
             name="step-1",
-            output_kind=StepOutputKind.ASSEMBLY_PART,
+            output_kind=StepOutputKind.SUBASSEMBLY,
             visible=True,
             image=image_ref,
         )
@@ -111,7 +111,7 @@ class CompiledManualModelTest(unittest.TestCase):
                 CompiledManualStep(
                     index=1,
                     name="step_1",
-                    output_kind=StepOutputKind.ASSEMBLY_PART,
+                    output_kind=StepOutputKind.SUBASSEMBLY,
                     visible=True,
                     image=CompiledStepImageRef(
                         path="images/0001-step_1.png",
@@ -132,9 +132,9 @@ class CompiledManualModelTest(unittest.TestCase):
 
         source = dump_manifest_yaml(manifest)
 
-        self.assertIn("schema_version: 1", source)
+        self.assertIn("schema_version: 2", source)
         self.assertIn("source_name: example/manual.bams", source)
-        self.assertIn("output_kind: assembly-part", source)
+        self.assertIn("output_kind: subassembly", source)
         self.assertIn("path: images/0001-step_1.png", source)
         self.assertIn("image: null", source)
         self.assertEqual(load_manifest_yaml(source), manifest)
@@ -151,6 +151,37 @@ class CompiledManualModelTest(unittest.TestCase):
                     pixel_size=ImageSize(100, 80),
                 ),
             )
+
+    def test_schema_version_one_manifest_migrates_subassembly_output_kinds(
+        self,
+    ) -> None:
+        manifest = load_manifest_yaml(
+            """
+schema_version: 1
+build_info: {}
+steps:
+  - index: 1
+    name: first
+    output_kind: assembly-part
+    visible: true
+    image: null
+  - index: 2
+    name: repeated
+    output_kind: assembly-part-multiplication
+    visible: true
+    image: null
+"""
+        )
+
+        self.assertEqual(manifest.schema_version, 2)
+        self.assertEqual(manifest.steps[0].output_kind, StepOutputKind.SUBASSEMBLY)
+        self.assertEqual(
+            manifest.steps[1].output_kind,
+            StepOutputKind.SUBASSEMBLY_MULTIPLICATION,
+        )
+        migrated_source = dump_manifest_yaml(manifest)
+        self.assertIn("schema_version: 2", migrated_source)
+        self.assertNotIn("assembly-part", migrated_source)
 
 
 class CompiledManualStoreTest(unittest.TestCase):
@@ -171,7 +202,7 @@ class CompiledManualStoreTest(unittest.TestCase):
         write_request = WriteCompiledManualStepRequest(
             index=1,
             step_name="step-1",
-            output_kind=StepOutputKind.ASSEMBLY_PART,
+            output_kind=StepOutputKind.SUBASSEMBLY,
             visible=True,
             image=image,
         )
@@ -207,7 +238,7 @@ class CompiledManualStoreTest(unittest.TestCase):
                 WriteCompiledManualStepRequest(
                     index=1,
                     step_name="step 1",
-                    output_kind=StepOutputKind.ASSEMBLY_PART,
+                    output_kind=StepOutputKind.SUBASSEMBLY,
                     visible=True,
                     image=image,
                 )
@@ -254,7 +285,7 @@ class CompiledManualStoreTest(unittest.TestCase):
                 WriteCompiledManualStepRequest(
                     index=1,
                     step_name="step 1",
-                    output_kind=StepOutputKind.ASSEMBLY_PART,
+                    output_kind=StepOutputKind.SUBASSEMBLY,
                     visible=True,
                     image=image,
                 )

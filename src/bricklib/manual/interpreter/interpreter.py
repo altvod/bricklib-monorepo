@@ -44,12 +44,12 @@ from bricklib.manual.dsl.ast import (
     VariableReferenceExpression,
 )
 from bricklib.manual.handles import (
-    AssemblyPartCopyPlan,
-    AssemblyPartHandle,
-    AssemblyPartMultiplicationHandle,
     BrickHandle,
     EnactmentHandle,
     PortReference,
+    SubassemblyCopyPlan,
+    SubassemblyHandle,
+    SubassemblyMultiplicationHandle,
 )
 from bricklib.manual.id_generation import (
     CounterManualHandleGenerator,
@@ -65,8 +65,6 @@ from bricklib.manual.interpreter.errors import (
 )
 from bricklib.manual.interpreter.scope import ManualDslScope
 from bricklib.manual.interpreter.values import (
-    AssemblyPartMultiplicationValue,
-    AssemblyPartValue,
     BrickReferenceValue,
     BrickSequenceValue,
     BrickValue,
@@ -80,6 +78,8 @@ from bricklib.manual.interpreter.values import (
     PortValue,
     StepSequenceValue,
     StepValue,
+    SubassemblyMultiplicationValue,
+    SubassemblyValue,
     TransformationValue,
 )
 from bricklib.manual.plan.actions import (
@@ -90,16 +90,16 @@ from bricklib.manual.plan.actions import (
     ContinueEnactmentAction,
     EnactConnectionAction,
     ManualStepAction,
-    MultiplyAssemblyPartAction,
-    StartAssemblyPartAction,
+    MultiplySubassemblyAction,
+    StartSubassemblyAction,
 )
 from bricklib.manual.plan.model import ManualPlan, ManualPlanStep
 from bricklib.manual.plan.output import (
-    AssemblyPartManualStepOutputSpec,
-    AssemblyPartMultiplicationManualStepOutputSpec,
     BufferManualStepOutputSpec,
     ManualStepOutputSpec,
     NoManualStepOutputSpec,
+    SubassemblyManualStepOutputSpec,
+    SubassemblyMultiplicationManualStepOutputSpec,
 )
 from bricklib.manual.plan.settings import ManualPlanSettings
 from bricklib.models.asset_reference import MaterializedBrickAssetReference
@@ -287,8 +287,8 @@ class ManualDslInterpreter:
                 assignment_target=assignment_target,
             )
 
-        if call.name == "new_assembly":
-            return self._evaluate_new_assembly(
+        if call.name == "new_subassembly":
+            return self._evaluate_new_subassembly(
                 call.name,
                 positional,
                 keywords,
@@ -367,8 +367,8 @@ class ManualDslInterpreter:
                 state,
             )
 
-        if call.name == "multiply_assembly_part":
-            return self._evaluate_multiply_assembly_part(
+        if call.name == "multiply_subassembly":
+            return self._evaluate_multiply_subassembly(
                 call.name,
                 positional,
                 keywords,
@@ -416,7 +416,7 @@ class ManualDslInterpreter:
         self._set_buffer_output(frame)
         return BrickSequenceValue(bricks.bricks)
 
-    def _evaluate_new_assembly(
+    def _evaluate_new_subassembly(
         self,
         function_name: str,
         positional: tuple[ManualDslValue, ...],
@@ -425,11 +425,11 @@ class ManualDslInterpreter:
         state: _InterpretationState,
         *,
         assignment_target: str | None,
-    ) -> AssemblyPartValue:
+    ) -> SubassemblyValue:
         self._require_no_keywords(function_name, keywords)
         if len(positional) not in {1, 2}:
             raise InvalidManualDslCallError(
-                "new_assembly expects a brick and optional transformation"
+                "new_subassembly expects a brick and optional transformation"
             )
 
         brick = self._as_brick_value(positional[0], function_name)
@@ -438,22 +438,22 @@ class ManualDslInterpreter:
             if len(positional) == 1
             else self._as_transformation(positional[1], function_name)
         )
-        assembly_part = state.handle_generator.generate_assembly_part(
+        subassembly = state.handle_generator.generate_subassembly(
             name=assignment_target
         )
 
         frame.actions.append(
-            StartAssemblyPartAction(
-                assembly_part=assembly_part,
+            StartSubassemblyAction(
+                subassembly=subassembly,
                 brick=brick.brick,
                 transform=transform,
             )
         )
-        state.brick_assembly_parts[brick.brick] = assembly_part
-        state.assembly_part_bricks[assembly_part] = [brick.brick]
+        state.brick_subassemblies[brick.brick] = subassembly
+        state.subassembly_bricks[subassembly] = [brick.brick]
         state.last_brick = brick.brick
-        frame.output = AssemblyPartManualStepOutputSpec(assembly_part)
-        return AssemblyPartValue(assembly_part)
+        frame.output = SubassemblyManualStepOutputSpec(subassembly)
+        return SubassemblyValue(subassembly)
 
     def _evaluate_connect(
         self,
@@ -476,7 +476,7 @@ class ManualDslInterpreter:
             if len(positional) == 2
             else self._as_connection_rotation(positional[2], function_name)
         )
-        assembly_part = self._assembly_part_for_brick(base.port.brick, state)
+        subassembly = self._subassembly_for_brick(base.port.brick, state)
 
         frame.actions.append(
             ConnectBricksAction(
@@ -485,13 +485,13 @@ class ManualDslInterpreter:
                 rotation=rotation,
             )
         )
-        self._move_brick_or_assembly_part_to_assembly_part(
+        self._move_brick_or_subassembly_to_subassembly(
             moving.port.brick,
-            assembly_part,
+            subassembly,
             state,
         )
         state.last_brick = moving.port.brick
-        frame.output = AssemblyPartManualStepOutputSpec(assembly_part)
+        frame.output = SubassemblyManualStepOutputSpec(subassembly)
         return BrickValue(moving.port.brick)
 
     def _evaluate_enact_connection(
@@ -515,7 +515,7 @@ class ManualDslInterpreter:
             if len(positional) == 2
             else self._as_connection_rotation(positional[2], function_name)
         )
-        assembly_part = self._assembly_part_for_brick(base.port.brick, state)
+        subassembly = self._subassembly_for_brick(base.port.brick, state)
         enactment = state.handle_generator.generate_enactment()
 
         frame.actions.append(
@@ -526,14 +526,14 @@ class ManualDslInterpreter:
                 rotation=rotation,
             )
         )
-        self._move_brick_or_assembly_part_to_assembly_part(
+        self._move_brick_or_subassembly_to_subassembly(
             moving.port.brick,
-            assembly_part,
+            subassembly,
             state,
         )
-        state.enactment_assembly_parts[enactment] = assembly_part
+        state.enactment_subassemblies[enactment] = subassembly
         state.last_brick = moving.port.brick
-        frame.output = AssemblyPartManualStepOutputSpec(assembly_part)
+        frame.output = SubassemblyManualStepOutputSpec(subassembly)
         return EnactmentValue(enactment)
 
     def _evaluate_continue_enactment(
@@ -560,7 +560,7 @@ class ManualDslInterpreter:
             )
         )
         try:
-            assembly_part = state.enactment_assembly_parts[enactment.enactment]
+            subassembly = state.enactment_subassemblies[enactment.enactment]
         except KeyError:
             raise InvalidManualDslValueError(
                 "Cannot continue an enactment not produced by this DSL document"
@@ -572,7 +572,7 @@ class ManualDslInterpreter:
                 step_count=step_count,
             )
         )
-        frame.output = AssemblyPartManualStepOutputSpec(assembly_part)
+        frame.output = SubassemblyManualStepOutputSpec(subassembly)
         return enactment
 
     def _evaluate_assert_exhausted(
@@ -763,68 +763,66 @@ class ManualDslInterpreter:
             ContinuousConnectionRotation(self._as_angle(angle_value, state))
         )
 
-    def _evaluate_multiply_assembly_part(
+    def _evaluate_multiply_subassembly(
         self,
         function_name: str,
         positional: tuple[ManualDslValue, ...],
         keywords: dict[str, ManualDslValue],
         frame: _StepFrame,
         state: _InterpretationState,
-    ) -> AssemblyPartMultiplicationValue:
+    ) -> SubassemblyMultiplicationValue:
         self._require_no_keywords(function_name, keywords)
         if len(positional) != 2:
             raise InvalidManualDslCallError(
-                "multiply_assembly_part expects assembly part and total count"
+                "multiply_subassembly expects subassembly and total count"
             )
 
-        assembly_part = self._as_assembly_part_value(positional[0], function_name)
+        subassembly = self._as_subassembly_value(positional[0], function_name)
         total_count = self._as_integer(positional[1], function_name)
         if total_count <= 1:
             raise InvalidManualDslCallError(
-                "Assembly part multiplication count must be greater than 1"
+                "Subassembly multiplication count must be greater than 1"
             )
 
         try:
-            source_bricks = tuple(
-                state.assembly_part_bricks[assembly_part.assembly_part]
-            )
+            source_bricks = tuple(state.subassembly_bricks[subassembly.subassembly])
         except KeyError:
             raise InvalidManualDslValueError(
-                "Cannot multiply an assembly part not produced by this DSL document"
+                "Cannot multiply a subassembly not produced by this DSL document"
             ) from None
 
         copies = tuple(
-            self._generate_assembly_part_copy(
-                assembly_part.assembly_part,
+            self._generate_subassembly_copy(
+                subassembly.subassembly,
                 source_bricks,
                 state,
             )
             for _ in range(total_count - 1)
         )
-        multiplication = AssemblyPartMultiplicationHandle(
-            source_assembly_part=assembly_part.assembly_part,
+        multiplication = SubassemblyMultiplicationHandle(
+            source_subassembly=subassembly.subassembly,
             copies=copies,
         )
-        frame.actions.append(MultiplyAssemblyPartAction(multiplication))
-        frame.output = AssemblyPartMultiplicationManualStepOutputSpec(multiplication)
-        return AssemblyPartMultiplicationValue(multiplication)
+        frame.actions.append(MultiplySubassemblyAction(multiplication))
+        frame.output = SubassemblyMultiplicationManualStepOutputSpec(multiplication)
+        return SubassemblyMultiplicationValue(multiplication)
 
-    def _generate_assembly_part_copy(
+    def _generate_subassembly_copy(
         self,
-        source_assembly_part: AssemblyPartHandle,
+        source_subassembly: SubassemblyHandle,
         source_bricks: tuple[BrickHandle, ...],
         state: _InterpretationState,
-    ) -> AssemblyPartCopyPlan:
-        assembly_part = state.handle_generator.generate_assembly_part()
+    ) -> SubassemblyCopyPlan:
+        subassembly = state.handle_generator.generate_subassembly()
         brick_handles = {
             brick: state.handle_generator.generate_brick(brick.materialized_brick_id)
             for brick in source_bricks
         }
-        state.assembly_part_bricks[assembly_part] = list(brick_handles.values())
+        state.subassembly_bricks[subassembly] = list(brick_handles.values())
         for brick in brick_handles.values():
-            state.brick_assembly_parts[brick] = assembly_part
+            state.brick_subassemblies[brick] = subassembly
 
-        return AssemblyPartCopyPlan(assembly_part, brick_handles)
+        return SubassemblyCopyPlan(subassembly, brick_handles)
 
     def _evaluate_arguments(
         self,
@@ -1009,46 +1007,46 @@ class ManualDslInterpreter:
     def _set_buffer_output(self, frame: _StepFrame) -> None:
         frame.output = BufferManualStepOutputSpec(self.settings.default_buffer_view)
 
-    def _add_brick_to_assembly_part(
+    def _add_brick_to_subassembly(
         self,
         brick: BrickHandle,
-        assembly_part: AssemblyPartHandle,
+        subassembly: SubassemblyHandle,
         state: _InterpretationState,
     ) -> None:
-        state.brick_assembly_parts[brick] = assembly_part
-        state.assembly_part_bricks.setdefault(assembly_part, []).append(brick)
+        state.brick_subassemblies[brick] = subassembly
+        state.subassembly_bricks.setdefault(subassembly, []).append(brick)
 
-    def _move_brick_or_assembly_part_to_assembly_part(
+    def _move_brick_or_subassembly_to_subassembly(
         self,
         brick: BrickHandle,
-        assembly_part: AssemblyPartHandle,
+        subassembly: SubassemblyHandle,
         state: _InterpretationState,
     ) -> None:
-        source_assembly_part = state.brick_assembly_parts.get(brick)
-        if source_assembly_part is None:
-            self._add_brick_to_assembly_part(brick, assembly_part, state)
+        source_subassembly = state.brick_subassemblies.get(brick)
+        if source_subassembly is None:
+            self._add_brick_to_subassembly(brick, subassembly, state)
             return
 
-        if source_assembly_part == assembly_part:
+        if source_subassembly == subassembly:
             raise InvalidManualDslValueError(
-                "Cannot connect two ports that already belong to the same assembly part"
+                "Cannot connect two ports that already belong to the same subassembly"
             )
 
-        moving_bricks = state.assembly_part_bricks.pop(source_assembly_part)
-        state.assembly_part_bricks.setdefault(assembly_part, []).extend(moving_bricks)
+        moving_bricks = state.subassembly_bricks.pop(source_subassembly)
+        state.subassembly_bricks.setdefault(subassembly, []).extend(moving_bricks)
         for moving_brick in moving_bricks:
-            state.brick_assembly_parts[moving_brick] = assembly_part
+            state.brick_subassemblies[moving_brick] = subassembly
 
-    def _assembly_part_for_brick(
+    def _subassembly_for_brick(
         self,
         brick: BrickHandle,
         state: _InterpretationState,
-    ) -> AssemblyPartHandle:
+    ) -> SubassemblyHandle:
         try:
-            return state.brick_assembly_parts[brick]
+            return state.brick_subassemblies[brick]
         except KeyError:
             raise InvalidManualDslValueError(
-                "Base brick is not part of an assembly yet"
+                "Base brick does not belong to a subassembly yet"
             ) from None
 
     def _as_brick_reference(
@@ -1087,16 +1085,16 @@ class ManualDslInterpreter:
             f"{context} expects a port reference, got {type(value).__name__}"
         )
 
-    def _as_assembly_part_value(
+    def _as_subassembly_value(
         self,
         value: ManualDslValue,
         context: str,
-    ) -> AssemblyPartValue:
-        if isinstance(value, AssemblyPartValue):
+    ) -> SubassemblyValue:
+        if isinstance(value, SubassemblyValue):
             return value
 
         raise InvalidManualDslValueError(
-            f"{context} expects an assembly part, got {type(value).__name__}"
+            f"{context} expects a subassembly, got {type(value).__name__}"
         )
 
     def _as_enactment_value(
@@ -1208,16 +1206,16 @@ class _InterpretationState:
     step_names: set[str] = dataclasses.field(default_factory=set)
     global_scope: ManualDslScope = dataclasses.field(default_factory=ManualDslScope)
     last_brick: BrickHandle | None = None
-    brick_assembly_parts: dict[BrickHandle, AssemblyPartHandle] = dataclasses.field(
+    brick_subassemblies: dict[BrickHandle, SubassemblyHandle] = dataclasses.field(
         default_factory=dict
     )
-    assembly_part_bricks: dict[
-        AssemblyPartHandle,
+    subassembly_bricks: dict[
+        SubassemblyHandle,
         list[BrickHandle],
     ] = dataclasses.field(default_factory=dict)
-    enactment_assembly_parts: dict[
+    enactment_subassemblies: dict[
         EnactmentHandle,
-        AssemblyPartHandle,
+        SubassemblyHandle,
     ] = dataclasses.field(default_factory=dict)
 
 

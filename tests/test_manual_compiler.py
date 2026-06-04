@@ -22,13 +22,13 @@ from bricklib.manual.compilation.store import (
 )
 from bricklib.manual.output import (
     AssemblyObjectSnapshot,
-    AssemblyPartMultiplicationStepOutput,
-    AssemblyPartStepOutput,
     BufferStepOutput,
     CountedBrickTypeBufferView,
     HorizontalBufferLayout,
     ManualPlanProcessorStepResult,
     NoStepOutput,
+    SubassemblyMultiplicationStepOutput,
+    SubassemblyStepOutput,
 )
 from bricklib.manual.plan.results import ManualPlanStepResult
 from bricklib.models.reference import ModelReference
@@ -145,18 +145,18 @@ class ManualCompilerTest(unittest.TestCase):
 
         self.assertEqual(step_output_kind(NoStepOutput()), StepOutputKind.NO_OUTPUT)
         self.assertEqual(
-            step_output_kind(AssemblyPartStepOutput("main", (snapshot,))),
-            StepOutputKind.ASSEMBLY_PART,
+            step_output_kind(SubassemblyStepOutput("main", (snapshot,))),
+            StepOutputKind.SUBASSEMBLY,
         )
         self.assertEqual(
             step_output_kind(
-                AssemblyPartMultiplicationStepOutput(
-                    assembly_part_name="main",
+                SubassemblyMultiplicationStepOutput(
+                    subassembly_name="main",
                     objects=(snapshot,),
                     total_count=2,
                 )
             ),
-            StepOutputKind.ASSEMBLY_PART_MULTIPLICATION,
+            StepOutputKind.SUBASSEMBLY_MULTIPLICATION,
         )
         self.assertEqual(
             step_output_kind(

@@ -226,7 +226,7 @@ class ProjectLoaderTest(unittest.TestCase):
             project_path / "manual-styles" / "manual.yaml",
             """
             id: manual
-            assembly:
+            subassembly:
               scene_preset_id: default
               output:
                 type: pixel

@@ -68,7 +68,7 @@ from bricklib.documents.sources import (
 from bricklib.evaluation.quantity import Unit
 from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.transformation import NullTransformation
-from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
+from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import MaterializedBrickId, ScenePresetId
 from bricklib.ids.project import BrickSetId, DocumentId, ManualStyleId
 from bricklib.manual.compilation.compiler import (
@@ -114,7 +114,7 @@ from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
 from bricklib.rendering.renderer import Renderer
 from bricklib.rendering.scene import RenderRequest, RenderScene
 
-_MAIN_ASSEMBLY_PART_ID = AssemblyPartId("main")
+_MAIN_SUBASSEMBLY_ID = SubassemblyId("main")
 _BRICK_INSTANCE_ID = BrickInstanceId("brick")
 _BASE_INSTANCE_ID = BrickInstanceId("base")
 _MOVING_INSTANCE_ID = BrickInstanceId("moving")
@@ -840,13 +840,13 @@ class BricklibApplication:
     ) -> tuple[AssemblyState, ProjectBrickInstantiator]:
         state = AssemblyState.empty()
         processor = AssemblyGeometryProcessor(state)
-        processor.initialize_assembly_part(_MAIN_ASSEMBLY_PART_ID)
+        processor.initialize_subassembly(_MAIN_SUBASSEMBLY_ID)
         instantiator = ProjectBrickInstantiator(self.registry)
         instance = instantiator.instantiate(materialized_brick_id, brick_instance_id)
         processor.register_brick(instance)
         processor.place_brick(
             brick_instance_id,
-            AbsolutePlacement(_MAIN_ASSEMBLY_PART_ID, NullTransformation()),
+            AbsolutePlacement(_MAIN_SUBASSEMBLY_ID, NullTransformation()),
         )
         return state, instantiator
 
@@ -900,7 +900,7 @@ class BricklibApplication:
     ]:
         state = AssemblyState.empty()
         processor = AssemblyGeometryProcessor(state)
-        processor.initialize_assembly_part(_MAIN_ASSEMBLY_PART_ID)
+        processor.initialize_subassembly(_MAIN_SUBASSEMBLY_ID)
         instantiator = ProjectBrickInstantiator(self.registry)
 
         base = instantiator.instantiate(
@@ -915,7 +915,7 @@ class BricklibApplication:
         processor.register_brick(moving)
         processor.place_brick(
             _BASE_INSTANCE_ID,
-            AbsolutePlacement(_MAIN_ASSEMBLY_PART_ID, NullTransformation()),
+            AbsolutePlacement(_MAIN_SUBASSEMBLY_ID, NullTransformation()),
         )
         return state, processor, instantiator
 

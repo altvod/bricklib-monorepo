@@ -6,7 +6,7 @@ import enum
 from bricklib.rendering.composition.model import RasterImage
 from bricklib.rendering.output import ImageSize, OutputResolution, PhysicalSize
 
-COMPILED_MANUAL_SCHEMA_VERSION = 1
+COMPILED_MANUAL_SCHEMA_VERSION = 2
 DEFAULT_MANUAL_MANIFEST_FILENAME = "manual-manifest.yaml"
 
 
@@ -16,8 +16,8 @@ class StepOutputKind(enum.Enum):
     """
 
     NO_OUTPUT = "no-output"
-    ASSEMBLY_PART = "assembly-part"
-    ASSEMBLY_PART_MULTIPLICATION = "assembly-part-multiplication"
+    SUBASSEMBLY = "subassembly"
+    SUBASSEMBLY_MULTIPLICATION = "subassembly-multiplication"
     BUFFER = "buffer"
 
 

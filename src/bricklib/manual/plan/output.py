@@ -4,14 +4,14 @@ import abc
 import dataclasses
 
 from bricklib.manual.buffer import BufferedBrickItem
-from bricklib.manual.handles import AssemblyPartHandle, AssemblyPartMultiplicationHandle
+from bricklib.manual.handles import SubassemblyHandle, SubassemblyMultiplicationHandle
 from bricklib.manual.output import BufferView
 from bricklib.manual.requests import (
-    AssemblyPartMultiplicationStepOutputRequest,
-    AssemblyPartStepOutputRequest,
     BufferStepOutputRequest,
     NoStepOutputRequest,
     StepOutputRequest,
+    SubassemblyMultiplicationStepOutputRequest,
+    SubassemblyStepOutputRequest,
 )
 
 
@@ -41,33 +41,33 @@ class NoManualStepOutputSpec(ManualStepOutputSpec):
 
 
 @dataclasses.dataclass(frozen=True)
-class AssemblyPartManualStepOutputSpec(ManualStepOutputSpec):
+class SubassemblyManualStepOutputSpec(ManualStepOutputSpec):
     """
-    Declares output that renders one assembly part.
+    Declares output that renders one subassembly.
     """
 
-    assembly_part: AssemblyPartHandle
+    subassembly: SubassemblyHandle
 
     def to_processor_request(self) -> StepOutputRequest:
         """
-        Convert this declaration to an assembly-part processor request.
+        Convert this declaration to a subassembly processor request.
         """
-        return AssemblyPartStepOutputRequest(self.assembly_part)
+        return SubassemblyStepOutputRequest(self.subassembly)
 
 
 @dataclasses.dataclass(frozen=True)
-class AssemblyPartMultiplicationManualStepOutputSpec(ManualStepOutputSpec):
+class SubassemblyMultiplicationManualStepOutputSpec(ManualStepOutputSpec):
     """
-    Declares output for an assembly-part multiplication operation.
+    Declares output for a subassembly multiplication operation.
     """
 
-    multiplication: AssemblyPartMultiplicationHandle
+    multiplication: SubassemblyMultiplicationHandle
 
     def to_processor_request(self) -> StepOutputRequest:
         """
-        Convert this declaration to an assembly-part multiplication request.
+        Convert this declaration to a subassembly multiplication request.
         """
-        return AssemblyPartMultiplicationStepOutputRequest(self.multiplication)
+        return SubassemblyMultiplicationStepOutputRequest(self.multiplication)
 
 
 @dataclasses.dataclass(frozen=True)

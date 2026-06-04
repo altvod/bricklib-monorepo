@@ -5,25 +5,25 @@ import dataclasses
 from bricklib.assembly.brick import BrickInstance
 from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.assembly.errors import (
-    UnknownAssemblyPartError,
     UnknownBrickInstanceError,
+    UnknownSubassemblyError,
 )
 from bricklib.geometry.primitives.transformation import (
     BasicTransformation,
     Transformation,
 )
-from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
+from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import BrickConnectionName
 from bricklib.models.reference import ModelReference
 
 
 @dataclasses.dataclass
-class AssemblyPart:
+class Subassembly:
     """
     Mutable group of brick instance IDs.
     """
 
-    id: AssemblyPartId
+    id: SubassemblyId
     brick_instance_ids: set[BrickInstanceId] = dataclasses.field(default_factory=set)
 
 
@@ -68,7 +68,7 @@ class ActiveConnectionEnactment:
     moving: BrickConnectionReference
     reference: BrickConnectionReference
     pending_connection: ConnectionInstance
-    assembly_part_id: AssemblyPartId
+    subassembly_id: SubassemblyId
     moving_brick_instance_ids: tuple[BrickInstanceId, ...]
     final_transforms: tuple[ActiveConnectionEnactmentTransform, ...]
     remaining_steps: tuple[BasicTransformation, ...]
@@ -108,19 +108,19 @@ class PlacedBrick:
 @dataclasses.dataclass
 class AssemblyState:
     """
-    Mutable state of registered bricks, assembly parts, placements, and connections.
+    Mutable state of registered bricks, subassemblies, placements, and connections.
     """
 
     brick_instances: dict[BrickInstanceId, BrickInstance] = dataclasses.field(
         default_factory=dict
     )
-    assembly_parts: dict[AssemblyPartId, AssemblyPart] = dataclasses.field(
+    subassemblies: dict[SubassemblyId, Subassembly] = dataclasses.field(
         default_factory=dict
     )
     brick_instance_transforms: dict[BrickInstanceId, Transformation] = (
         dataclasses.field(default_factory=dict)
     )
-    brick_instance_assembly_parts: dict[BrickInstanceId, AssemblyPartId] = (
+    brick_instance_subassemblies: dict[BrickInstanceId, SubassemblyId] = (
         dataclasses.field(default_factory=dict)
     )
     connections: list[ConnectionInstance] = dataclasses.field(default_factory=list)
@@ -137,23 +137,23 @@ class AssemblyState:
 
     def get_objects(
         self,
-        assembly_part_id: AssemblyPartId | None = None,
+        subassembly_id: SubassemblyId | None = None,
     ) -> list[PlacedBrick]:
         """
-        Return placed assembly bricks, optionally filtered by assembly part.
+        Return placed assembly bricks, optionally filtered by subassembly.
         """
-        if assembly_part_id is None:
+        if subassembly_id is None:
             brick_instance_ids = [
                 brick_instance_id
                 for brick_instance_id in self.brick_instances
                 if brick_instance_id in self.brick_instance_transforms
             ]
         else:
-            assembly_part = self._get_assembly_part(assembly_part_id)
+            subassembly = self._get_subassembly(subassembly_id)
             brick_instance_ids = [
                 brick_instance_id
                 for brick_instance_id in self.brick_instances
-                if brick_instance_id in assembly_part.brick_instance_ids
+                if brick_instance_id in subassembly.brick_instance_ids
             ]
 
         return [
@@ -180,10 +180,10 @@ class AssemblyState:
                 f"Unknown brick instance {brick_instance_id.value!r}"
             ) from None
 
-    def _get_assembly_part(self, assembly_part_id: AssemblyPartId) -> AssemblyPart:
+    def _get_subassembly(self, subassembly_id: SubassemblyId) -> Subassembly:
         try:
-            return self.assembly_parts[assembly_part_id]
+            return self.subassemblies[subassembly_id]
         except KeyError:
-            raise UnknownAssemblyPartError(
-                f"Unknown assembly part {assembly_part_id.value!r}"
+            raise UnknownSubassemblyError(
+                f"Unknown subassembly {subassembly_id.value!r}"
             ) from None

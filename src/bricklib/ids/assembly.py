@@ -13,7 +13,7 @@ class BrickInstanceId:
 
 
 @dataclasses.dataclass(frozen=True)
-class AssemblyPartId:
+class SubassemblyId:
     """
     Identifies a named group of placed brick instances.
     """

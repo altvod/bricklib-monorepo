@@ -16,21 +16,21 @@ class UnknownBrickInstanceError(AssemblyError):
     """
 
 
-class DuplicateAssemblyPartError(AssemblyError):
+class DuplicateSubassemblyError(AssemblyError):
     """
-    Raised when an assembly part ID is reused.
+    Raised when a subassembly ID is reused.
     """
 
 
-class UnknownAssemblyPartError(AssemblyError):
+class UnknownSubassemblyError(AssemblyError):
     """
-    Raised when an assembly part ID is not registered.
+    Raised when a subassembly ID is not registered.
     """
 
 
 class AlreadyPlacedBrickError(AssemblyError):
     """
-    Raised when placing a brick that already belongs to an assembly part.
+    Raised when placing a brick that already belongs to a subassembly.
     """
 
 
@@ -82,9 +82,9 @@ class IncompatibleConnectionError(AssemblyError):
     """
 
 
-class InvalidAssemblyPartConnectionError(AssemblyError):
+class InvalidSubassemblyConnectionError(AssemblyError):
     """
-    Raised when two assembly parts cannot be connected.
+    Raised when two subassemblies cannot be connected.
     """
 
 

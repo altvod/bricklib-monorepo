@@ -12,14 +12,14 @@ from bricklib.geometry.primitives.quantity import (
 )
 from bricklib.geometry.primitives.transformation import NullTransformation, Rotation
 from bricklib.geometry.primitives.vector import DirectionVector
-from bricklib.ids.assembly import AssemblyEnactmentId, AssemblyPartId, BrickInstanceId
+from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import BrickConnectionName, MaterializedBrickId
 from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
 from bricklib.manual.handles import (
-    AssemblyPartHandle,
     BrickHandle,
     EnactmentHandle,
     PortReference,
+    SubassemblyHandle,
 )
 from bricklib.manual.interpreter.errors import (
     UnknownManualDslFunctionError,
@@ -38,11 +38,11 @@ from bricklib.manual.plan.actions import (
     ConnectBricksAction,
     ContinueEnactmentAction,
     EnactConnectionAction,
-    StartAssemblyPartAction,
+    StartSubassemblyAction,
 )
 from bricklib.manual.plan.output import (
-    AssemblyPartManualStepOutputSpec,
     BufferManualStepOutputSpec,
+    SubassemblyManualStepOutputSpec,
 )
 
 
@@ -55,14 +55,14 @@ class ManualDslInterpreterTest(unittest.TestCase):
         with self.assertRaises(TypeError):
             ManualDslValue()
 
-    def test_interprets_allocation_assembly_enactment_and_continuation(self) -> None:
+    def test_interprets_allocation_subassembly_enactment_and_continuation(self) -> None:
         plan = self._interpret(
             """
             step_1 = step {
                 block = allocate($$brick-03-two-color)
                 connector = allocate($$brick-02-default)
 
-                assembly_1 = new_assembly(block)
+                subassembly_1 = new_subassembly(block)
                 enactment = enact_connection(block@right, connector@bottom)
 
                 assert_exhausted()
@@ -82,7 +82,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
             MaterializedBrickId("brick-02-default"),
             BrickInstanceId("connector"),
         )
-        assembly = AssemblyPartHandle(AssemblyPartId("assembly_1"), "assembly_1")
+        subassembly = SubassemblyHandle(SubassemblyId("subassembly_1"), "subassembly_1")
         enactment = EnactmentHandle(AssemblyEnactmentId("enactment-1"))
 
         self.assertEqual(len(plan.steps), 2)
@@ -93,8 +93,8 @@ class ManualDslInterpreterTest(unittest.TestCase):
             (
                 AllocateBrickAction(block),
                 AllocateBrickAction(connector),
-                StartAssemblyPartAction(
-                    assembly_part=assembly,
+                StartSubassemblyAction(
+                    subassembly=subassembly,
                     brick=block,
                     transform=NullTransformation(),
                 ),
@@ -108,7 +108,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
         )
         self.assertEqual(
             plan.steps[0].output,
-            AssemblyPartManualStepOutputSpec(assembly),
+            SubassemblyManualStepOutputSpec(subassembly),
         )
         self.assertEqual(
             plan.steps[1].actions,
@@ -116,7 +116,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
         )
         self.assertEqual(
             plan.steps[1].output,
-            AssemblyPartManualStepOutputSpec(assembly),
+            SubassemblyManualStepOutputSpec(subassembly),
         )
 
     def test_interprets_previous_step_values_sequences_next_and_last(self) -> None:
@@ -128,7 +128,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
 
             step {
                 blocks = .steps[-1].blocks
-                assembly = new_assembly(next(blocks))
+                subassembly = new_subassembly(next(blocks))
                 connect(.last@right, next(blocks)@left)
                 assert_exhausted()
             }
@@ -143,7 +143,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
             MaterializedBrickId("brick-03-two-color"),
             BrickInstanceId("blocks-2"),
         )
-        assembly = AssemblyPartHandle(AssemblyPartId("assembly"), "assembly")
+        subassembly = SubassemblyHandle(SubassemblyId("subassembly"), "subassembly")
 
         self.assertEqual(
             plan.steps[0].actions,
@@ -158,7 +158,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
         self.assertEqual(
             plan.steps[1].actions,
             (
-                StartAssemblyPartAction(assembly, block_1, NullTransformation()),
+                StartSubassemblyAction(subassembly, block_1, NullTransformation()),
                 ConnectBricksAction(
                     base=PortReference(block_1, BrickConnectionName("right")),
                     moving=PortReference(block_2, BrickConnectionName("left")),
@@ -168,7 +168,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
         )
         self.assertEqual(
             plan.steps[1].output,
-            AssemblyPartManualStepOutputSpec(assembly),
+            SubassemblyManualStepOutputSpec(subassembly),
         )
 
     def test_interprets_rotation_helper_for_start_transform(self) -> None:
@@ -176,7 +176,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
             """
             step {
                 block = allocate($$brick-03-two-color)
-                assembly = new_assembly(
+                subassembly = new_subassembly(
                     block,
                     rotate(
                         axis=axis(
@@ -204,8 +204,8 @@ class ManualDslInterpreterTest(unittest.TestCase):
 
         self.assertEqual(
             plan.steps[0].actions[1],
-            StartAssemblyPartAction(
-                AssemblyPartHandle(AssemblyPartId("assembly"), "assembly"),
+            StartSubassemblyAction(
+                SubassemblyHandle(SubassemblyId("subassembly"), "subassembly"),
                 BrickHandle(
                     MaterializedBrickId("brick-03-two-color"),
                     BrickInstanceId("block"),
@@ -223,7 +223,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
                 }
 
                 step {
-                    new_assembly(block)
+                    new_subassembly(block)
                 }
                 """
             )

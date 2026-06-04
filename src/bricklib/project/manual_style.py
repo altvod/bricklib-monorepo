@@ -137,9 +137,9 @@ class ManualBufferCountLabel:
 
 
 @dataclasses.dataclass(frozen=True)
-class ManualAssemblyStyle:
+class ManualSubassemblyStyle:
     """
-    User-defined rendering settings for assembly-part manual steps.
+    User-defined rendering settings for subassembly manual steps.
     """
 
     scene_preset_id: ScenePresetId
@@ -195,7 +195,7 @@ class ManualStyle(IdentifiedItem[ManualStyleId]):
     User-defined reusable visual style for compiling manuals.
     """
 
-    assembly: ManualAssemblyStyle
+    subassembly: ManualSubassemblyStyle
     buffer: ManualBufferStyle
     emphasis: ManualEmphasisStyleSet = dataclasses.field(
         default_factory=ManualEmphasisStyleSet
