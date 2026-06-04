@@ -7,6 +7,11 @@ from bricklib.documents.configuration import (
     DocumentConfigLoader,
     PageFormatConfigLoader,
 )
+from bricklib.documents.export_profiles import (
+    DocumentExportProfileLoader,
+    PdfConformance,
+    PdfDocumentExportProfile,
+)
 from bricklib.documents.layout import (
     GridFillMode,
     GridHorizontalAlignment,
@@ -26,6 +31,50 @@ from bricklib.rendering.composition.model import SystemFont
 
 
 class DocumentConfigLoaderTest(unittest.TestCase):
+    def test_loads_pdf_export_profile_with_registered_output_intent(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "pdf-x1a.yaml"
+            path.write_text(
+                textwrap.dedent(
+                    """
+                    id: print-pdf
+                    format: pdf
+                    conformance: pdf-x-1a-2003
+                    output-intent:
+                      registered: FOGRA27
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+
+            profile = DocumentExportProfileLoader().load(path)
+
+        self.assertIsInstance(profile, PdfDocumentExportProfile)
+        self.assertEqual(profile.conformance, PdfConformance.PDF_X_1A_2003)
+        self.assertEqual(profile.output_intent.registered, "FOGRA27")
+
+    def test_pdf_output_intent_requires_exactly_one_source(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "pdf-x1a.yaml"
+            path.write_text(
+                textwrap.dedent(
+                    """
+                    id: print-pdf
+                    format: pdf
+                    conformance: pdf-x-1a-2003
+                    output-intent:
+                      registered: FOGRA27
+                      icc-profile: resources/printer.icc
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(Exception, "exactly one"):
+                DocumentExportProfileLoader().load(path)
+
     def test_loads_paged_document_configuration(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             path = Path(temporary_directory) / "document.yaml"

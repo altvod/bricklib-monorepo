@@ -14,7 +14,6 @@ from bricklib.manual.handles import (
     EnactmentHandle,
     PortReference,
     SubassemblyHandle,
-    SubassemblyMultiplicationHandle,
 )
 from bricklib.models.asset_reference import MaterializedBrickAssetReference
 
@@ -131,12 +130,15 @@ class EnactmentValue(ManualDslValue):
 
 
 @dataclasses.dataclass(frozen=True)
-class SubassemblyMultiplicationValue(ManualDslValue):
+class SubassemblySequenceValue(ManualDslValue):
     """
-    Runtime value referencing a subassembly multiplication operation.
+    Runtime value referencing an ordered sequence of subassemblies.
     """
 
-    multiplication: SubassemblyMultiplicationHandle
+    subassemblies: tuple[SubassemblyHandle, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "subassemblies", tuple(self.subassemblies))
 
 
 @dataclasses.dataclass(frozen=True)

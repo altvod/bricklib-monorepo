@@ -51,6 +51,12 @@ from bricklib.documents.export import (
     PdfDocumentExporter,
     PdfExportRequest,
 )
+from bricklib.documents.export_profiles import (
+    DocumentExportProfileLoader,
+    PdfDocumentExportProfile,
+    ResolvedPdfExportProfile,
+    resolve_pdf_export_profile,
+)
 from bricklib.documents.rendering import BuildPagedDocumentRequest, PagedDocumentBuilder
 from bricklib.documents.sources import (
     CompiledManualDocumentSource,
@@ -70,7 +76,12 @@ from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import MaterializedBrickId, ScenePresetId
-from bricklib.ids.project import BrickSetId, DocumentId, ManualStyleId
+from bricklib.ids.project import (
+    BrickSetId,
+    DocumentExportProfileId,
+    DocumentId,
+    ManualStyleId,
+)
 from bricklib.manual.compilation.compiler import (
     ManualCompiler,
     ManualDocumentCompilationRequest,
@@ -151,6 +162,7 @@ class ProjectValidationResult:
     scene_presets: int
     manual_styles: int
     page_formats: int
+    document_export_profiles: int
     manuals: int
     documents: int
     sets: int
@@ -241,7 +253,8 @@ class RenderDocumentSpec:
 
     document_id: DocumentId
     output_dir: Path
-    document_format: DocumentOutputFormat
+    document_format: DocumentOutputFormat | None = None
+    export_profile_id: DocumentExportProfileId | None = None
     brick_set_id: BrickSetId | None = None
     compiled_manuals_base_dir: Path | None = None
     manual_compilation_mode: ManualCompilationMode = (
@@ -382,6 +395,10 @@ class BricklibApplication:
             manual_style_resolver.resolve(manual_style.id)
         for page_format in self.registry.page_formats:
             self._load_page_format(page_format.id)
+        for export_profile in self.registry.document_export_profiles:
+            profile = self._load_document_export_profile(export_profile.id)
+            if isinstance(profile, PdfDocumentExportProfile):
+                resolve_pdf_export_profile(profile, self.project_dir)
 
         instantiator = ProjectBrickInstantiator(self.registry)
         validation_index = 0
@@ -415,6 +432,7 @@ class BricklibApplication:
             scene_presets=len(asset_library.scene_presets),
             manual_styles=len(self.registry.manual_styles),
             page_formats=len(self.registry.page_formats),
+            document_export_profiles=len(self.registry.document_export_profiles),
             manuals=len(self.registry.manuals),
             documents=len(self.registry.documents),
             sets=len(self.registry.sets),
@@ -663,12 +681,13 @@ class BricklibApplication:
                 manual_compilation_mode=spec.manual_compilation_mode,
             ),
         ).build(BuildPagedDocumentRequest(document_config.spec))
+        document_format, pdf_profile = self._resolve_document_export(spec)
         output_path = _document_render_output_path(
             spec.output_dir,
             spec.document_id,
-            spec.document_format,
+            document_format,
         )
-        if spec.document_format == DocumentOutputFormat.IMAGES:
+        if document_format == DocumentOutputFormat.IMAGES:
             PageImageExporter().export_to_directory(
                 PageImageExportRequest(
                     document=document,
@@ -676,7 +695,7 @@ class BricklibApplication:
                 ),
                 output_path,
             )
-        elif spec.document_format == DocumentOutputFormat.DOCX:
+        elif document_format == DocumentOutputFormat.DOCX:
             DocxDocumentExporter().export_to_file(
                 DocxExportRequest(
                     document=document,
@@ -684,22 +703,23 @@ class BricklibApplication:
                 ),
                 output_path,
             )
-        elif spec.document_format == DocumentOutputFormat.PDF:
+        elif document_format == DocumentOutputFormat.PDF:
             PdfDocumentExporter().export_to_file(
                 PdfExportRequest(
                     document=document,
                     raster_image_policy=document_config.spec.raster_image_policy,
+                    profile=pdf_profile or ResolvedPdfExportProfile(),
                 ),
                 output_path,
             )
         else:
             raise BricklibApplicationError(
-                f"Unsupported document output format {spec.document_format.value!r}"
+                f"Unsupported document output format {document_format.value!r}"
             )
         return DocumentRenderResult(
             document_id=document_config.id,
             output_path=output_path,
-            document_format=spec.document_format,
+            document_format=document_format,
             page_count=len(document.pages),
         )
 
@@ -1104,6 +1124,51 @@ class BricklibApplication:
                 return page_format
 
         raise BricklibApplicationError(f"Unknown page format {page_format_id.value!r}")
+
+    def _resolve_document_export(
+        self,
+        spec: RenderDocumentSpec,
+    ) -> tuple[DocumentOutputFormat, ResolvedPdfExportProfile | None]:
+        if spec.export_profile_id is None:
+            if spec.document_format is None:
+                raise BricklibApplicationError(
+                    "Document render requires a document format or export profile"
+                )
+            return spec.document_format, None
+
+        profile = self._load_document_export_profile(spec.export_profile_id)
+        document_format = DocumentOutputFormat(profile.format.value)
+        if spec.document_format is not None and spec.document_format != document_format:
+            raise BricklibApplicationError(
+                f"Export profile {profile.id.value!r} produces "
+                f"{document_format.value!r}, not {spec.document_format.value!r}"
+            )
+        if isinstance(profile, PdfDocumentExportProfile):
+            return document_format, resolve_pdf_export_profile(
+                profile,
+                self.project_dir,
+            )
+        raise BricklibApplicationError(
+            f"Unsupported document export-profile format {profile.format.value!r}"
+        )
+
+    def _load_document_export_profile(self, profile_id):
+        definition = self._get_document_export_profile_definition(profile_id)
+        profile = DocumentExportProfileLoader().load(definition.path)
+        if profile.id != definition.id:
+            raise BricklibApplicationError(
+                f"Document export-profile file {definition.path} declares ID "
+                f"{profile.id.value!r}, expected {definition.id.value!r}"
+            )
+        return profile
+
+    def _get_document_export_profile_definition(self, profile_id):
+        for profile in self.registry.document_export_profiles:
+            if profile.id == profile_id:
+                return profile
+        raise BricklibApplicationError(
+            f"Unknown document export profile {profile_id.value!r}"
+        )
 
     def _make_paged_document_builder(
         self,

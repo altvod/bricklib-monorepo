@@ -41,9 +41,8 @@ class ManualCountLabelMode(enum.Enum):
     User-configured count label modes for counted buffer views.
     """
 
-    NONE = "none"
-    ALL = "all"
-    ONLY_MULTIPLE = "only_multiple"
+    ALWAYS = "always"
+    ONLY_MULTIPLE = "only-multiple"
 
 
 class ManualCollageContentFitMode(enum.Enum):
@@ -118,12 +117,12 @@ class ManualBufferViewDefinition:
 
 
 @dataclasses.dataclass(frozen=True)
-class ManualBufferCountLabel:
+class ManualCountLabel:
     """
     User-defined count-label rendering settings for counted buffer views.
     """
 
-    mode: ManualCountLabelMode = ManualCountLabelMode.ALL
+    mode: ManualCountLabelMode = ManualCountLabelMode.ONLY_MULTIPLE
     style: TextStyle = dataclasses.field(
         default_factory=lambda: TextStyle(Color(0.0, 0.0, 0.0), font_size_px=24)
     )
@@ -158,9 +157,7 @@ class ManualBufferStyle:
     """
 
     view: ManualBufferViewDefinition
-    count_label: ManualBufferCountLabel = dataclasses.field(
-        default_factory=ManualBufferCountLabel
-    )
+    count_label: ManualCountLabel = dataclasses.field(default_factory=ManualCountLabel)
     scene_preset_id: ScenePresetId | None = None
     environment: RenderEnvironment | None = None
     tile_output: RenderOutput | None = None
@@ -169,6 +166,54 @@ class ManualBufferStyle:
     tile_scale_mode: ManualBufferTileScaleMode = (
         ManualBufferTileScaleMode.SAME_SCALE_STEP
     )
+    collage_output: RenderOutput | None = None
+    collage_content_fit: ManualCollageContentFitMode = (
+        ManualCollageContentFitMode.SHRINK_TO_FIT
+    )
+    collage_background: Color | None = None
+    collage_padding: PixelPadding = dataclasses.field(default_factory=PixelPadding.zero)
+
+
+class ManualSubassemblyRepetitionPresentation(enum.Enum):
+    """
+    User-configured presentation modes for subassembly repetition.
+    """
+
+    MULTIPLICATION = "multiplication"
+    COUNTED_ADDITION = "counted-addition"
+    LOOSE_ADDITION = "loose-addition"
+
+
+@dataclasses.dataclass(frozen=True)
+class ManualAdditionSymbol:
+    """
+    User-defined addition symbol rendering settings.
+    """
+
+    text: str = "+"
+    style: TextStyle = dataclasses.field(
+        default_factory=lambda: TextStyle(Color(0.0, 0.0, 0.0), font_size_px=42)
+    )
+
+
+@dataclasses.dataclass(frozen=True)
+class ManualSubassemblyRepetitionStyle:
+    """
+    User-defined rendering settings for subassembly repetition steps.
+    """
+
+    presentation: ManualSubassemblyRepetitionPresentation = (
+        ManualSubassemblyRepetitionPresentation.COUNTED_ADDITION
+    )
+    count_label: ManualCountLabel = dataclasses.field(default_factory=ManualCountLabel)
+    addition_symbol: ManualAdditionSymbol = dataclasses.field(
+        default_factory=ManualAdditionSymbol
+    )
+    scene_preset_id: ScenePresetId | None = None
+    environment: RenderEnvironment | None = None
+    tile_output: RenderOutput | None = None
+    tile_background: Color | None = None
+    tile_framing: CameraFraming | None = None
     collage_output: RenderOutput | None = None
     collage_content_fit: ManualCollageContentFitMode = (
         ManualCollageContentFitMode.SHRINK_TO_FIT
@@ -197,6 +242,7 @@ class ManualStyle(IdentifiedItem[ManualStyleId]):
 
     subassembly: ManualSubassemblyStyle
     buffer: ManualBufferStyle
+    repetition: ManualSubassemblyRepetitionStyle
     emphasis: ManualEmphasisStyleSet = dataclasses.field(
         default_factory=ManualEmphasisStyleSet
     )

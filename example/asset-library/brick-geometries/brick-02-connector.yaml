@@ -3,13 +3,11 @@ filename: bricks/connector.3mf
 offset:
   type: null
 connections:
-  - name:
-      name: top
+  - name: top
     offset:
       type: null
     connection_port_id: connector-half
-  - name:
-      name: bottom
+  - name: bottom
     offset:
       type: complex
       steps:

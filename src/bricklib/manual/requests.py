@@ -14,7 +14,7 @@ from bricklib.manual.handles import (
     EnactmentHandle,
     PortReference,
     SubassemblyHandle,
-    SubassemblyMultiplicationHandle,
+    SubassemblyRepetitionHandle,
 )
 from bricklib.manual.output import BufferView
 from bricklib.rendering.material import Color
@@ -151,12 +151,12 @@ class EmphasizeEnactmentRequest(ManualProcessorRequest):
 
 
 @dataclasses.dataclass(frozen=True)
-class MultiplySubassemblyRequest(ManualProcessorRequest):
+class RepeatSubassemblyRequest(ManualProcessorRequest):
     """
     Request to duplicate a subassembly with explicitly supplied handles.
     """
 
-    multiplication: SubassemblyMultiplicationHandle
+    repetition: SubassemblyRepetitionHandle
 
 
 @dataclasses.dataclass(frozen=True)
@@ -195,12 +195,12 @@ class SubassemblyStepOutputRequest(StepOutputRequest):
 
 
 @dataclasses.dataclass(frozen=True)
-class SubassemblyMultiplicationStepOutputRequest(StepOutputRequest):
+class SubassemblyRepetitionStepOutputRequest(StepOutputRequest):
     """
-    Request output for a subassembly multiplication handle.
+    Request output for a subassembly repetition handle.
     """
 
-    multiplication: SubassemblyMultiplicationHandle
+    repetition: SubassemblyRepetitionHandle
 
 
 @dataclasses.dataclass(frozen=True)

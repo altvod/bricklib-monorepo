@@ -17,7 +17,7 @@ class StepOutputKind(enum.Enum):
 
     NO_OUTPUT = "no-output"
     SUBASSEMBLY = "subassembly"
-    SUBASSEMBLY_MULTIPLICATION = "subassembly-multiplication"
+    SUBASSEMBLY_REPETITION = "subassembly-repetition"
     BUFFER = "buffer"
 
 

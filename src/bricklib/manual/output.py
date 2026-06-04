@@ -65,26 +65,61 @@ class SubassemblyStepOutput(StepOutput):
 
 
 @dataclasses.dataclass(frozen=True)
-class SubassemblyMultiplicationStepOutput(StepOutput):
+class SubassemblyRepetitionStepOutput(StepOutput):
     """
-    Declarative output for rendering one subassembly with a total-copy count.
+    Declarative output for rendering a source subassembly and its new copies.
     """
 
     subassembly_name: str
-    objects: tuple[AssemblyObjectSnapshot, ...]
-    total_count: int
-    styles: Mapping[BrickInstanceId, RenderStyle] = dataclasses.field(
+    source_objects: tuple[AssemblyObjectSnapshot, ...]
+    copy_objects: tuple[AssemblyObjectSnapshot, ...]
+    copy_count: int
+    source_styles: Mapping[BrickInstanceId, RenderStyle] = dataclasses.field(
+        default_factory=dict
+    )
+    copy_styles: Mapping[BrickInstanceId, RenderStyle] = dataclasses.field(
         default_factory=dict
     )
 
     def __post_init__(self) -> None:
         if not self.subassembly_name:
-            raise ValueError("Subassembly multiplication output name cannot be empty")
-        if self.total_count <= 1:
-            raise ValueError("Subassembly multiplication count must be greater than 1")
+            raise ValueError("Subassembly repetition output name cannot be empty")
+        if self.copy_count <= 0:
+            raise ValueError("Subassembly repetition copy count must be positive")
 
-        object.__setattr__(self, "objects", tuple(self.objects))
-        object.__setattr__(self, "styles", MappingProxyType(dict(self.styles)))
+        object.__setattr__(self, "source_objects", tuple(self.source_objects))
+        object.__setattr__(self, "copy_objects", tuple(self.copy_objects))
+        object.__setattr__(
+            self,
+            "source_styles",
+            MappingProxyType(dict(self.source_styles)),
+        )
+        object.__setattr__(
+            self,
+            "copy_styles",
+            MappingProxyType(dict(self.copy_styles)),
+        )
+
+    @property
+    def total_count(self) -> int:
+        """
+        Return the source plus copy count.
+        """
+        return self.copy_count + 1
+
+    @property
+    def objects(self) -> tuple[AssemblyObjectSnapshot, ...]:
+        """
+        Return the source snapshot.
+        """
+        return self.source_objects
+
+    @property
+    def styles(self) -> Mapping[BrickInstanceId, RenderStyle]:
+        """
+        Return the source snapshot styles.
+        """
+        return self.source_styles
 
 
 class BufferLayout(abc.ABC):

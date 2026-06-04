@@ -14,7 +14,7 @@ from bricklib.manual.handles import (
     EnactmentHandle,
     PortReference,
     SubassemblyHandle,
-    SubassemblyMultiplicationHandle,
+    SubassemblyRepetitionHandle,
 )
 from bricklib.manual.requests import (
     AllocateBrickRequest,
@@ -25,7 +25,7 @@ from bricklib.manual.requests import (
     EmphasizeBricksRequest,
     EmphasizeEnactmentRequest,
     EnactConnectionRequest,
-    MultiplySubassemblyRequest,
+    RepeatSubassemblyRequest,
     StartSubassemblyRequest,
 )
 from bricklib.rendering.material import Color
@@ -228,20 +228,18 @@ class EmphasizeEnactmentAction(ManualStepAction):
 
 
 @dataclasses.dataclass(frozen=True)
-class MultiplySubassemblyAction(ManualStepAction):
+class RepeatSubassemblyAction(ManualStepAction):
     """
     Copy one subassembly into explicitly supplied target handles.
     """
 
-    multiplication: SubassemblyMultiplicationHandle
+    repetition: SubassemblyRepetitionHandle
 
     def apply(self, context: ManualPlanExecutionContext) -> None:
         """
-        Apply the subassembly multiplication action.
+        Apply the subassembly repetition action.
         """
-        context.processor.multiply_subassembly(
-            MultiplySubassemblyRequest(self.multiplication)
-        )
+        context.processor.repeat_subassembly(RepeatSubassemblyRequest(self.repetition))
 
 
 @dataclasses.dataclass(frozen=True)

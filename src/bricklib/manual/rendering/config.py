@@ -69,9 +69,8 @@ class CountLabelMode(enum.Enum):
     Controls when counted buffer outputs show quantity labels.
     """
 
-    NONE = "none"
-    ALL = "all"
-    ONLY_MULTIPLE = "only_multiple"
+    ALWAYS = "always"
+    ONLY_MULTIPLE = "only-multiple"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -80,7 +79,7 @@ class CountLabelConfig:
     Text styling and placement for counted buffer quantity labels.
     """
 
-    mode: CountLabelMode = CountLabelMode.ALL
+    mode: CountLabelMode = CountLabelMode.ONLY_MULTIPLE
     style: TextStyle = dataclasses.field(default_factory=_default_label_style)
     placement: TextPlacement = dataclasses.field(
         default_factory=_default_label_placement
@@ -129,15 +128,38 @@ class BufferOutputRenderOverrides:
     count_label: CountLabelConfig | None = None
 
 
-@dataclasses.dataclass(frozen=True)
-class SubassemblyMultiplicationOutputRenderConfig:
+class SubassemblyRepetitionPresentation(enum.Enum):
     """
-    Default rendering settings for subassembly multiplication outputs.
+    Controls how a repetition operation is presented.
+    """
+
+    MULTIPLICATION = "multiplication"
+    COUNTED_ADDITION = "counted-addition"
+    LOOSE_ADDITION = "loose-addition"
+
+
+@dataclasses.dataclass(frozen=True)
+class AdditionSymbolConfig:
+    """
+    Text and styling used between repetition addition tiles.
+    """
+
+    text: str = "+"
+    style: TextStyle = dataclasses.field(default_factory=_default_label_style)
+
+
+@dataclasses.dataclass(frozen=True)
+class SubassemblyRepetitionOutputRenderConfig:
+    """
+    Default rendering settings for subassembly repetition outputs.
     """
 
     scene_preset: ScenePreset
     tile_output: RenderOutput
     tile_background: Color
+    presentation: SubassemblyRepetitionPresentation = (
+        SubassemblyRepetitionPresentation.COUNTED_ADDITION
+    )
     tile_framing: CameraFraming | None = None
     environment: RenderEnvironment = dataclasses.field(
         default_factory=RenderEnvironment
@@ -145,28 +167,33 @@ class SubassemblyMultiplicationOutputRenderConfig:
     collage_background: Color = dataclasses.field(
         default_factory=lambda: Color(1.0, 1.0, 1.0)
     )
+    collage_output: RenderOutput | None = None
+    collage_content_fit: CollageContentFitMode = CollageContentFitMode.SHRINK_TO_FIT
     collage_padding: PixelPadding = dataclasses.field(default_factory=PixelPadding.zero)
-    label_style: TextStyle = dataclasses.field(default_factory=_default_label_style)
-    label_placement: TextPlacement = dataclasses.field(
-        default_factory=_default_label_placement
+    count_label: CountLabelConfig = dataclasses.field(default_factory=CountLabelConfig)
+    addition_symbol: AdditionSymbolConfig = dataclasses.field(
+        default_factory=AdditionSymbolConfig
     )
 
 
 @dataclasses.dataclass(frozen=True)
-class SubassemblyMultiplicationOutputRenderOverrides:
+class SubassemblyRepetitionOutputRenderOverrides:
     """
-    Sparse per-step overrides for subassembly multiplication output rendering.
+    Sparse per-step overrides for subassembly repetition output rendering.
     """
 
     scene_preset: ScenePreset | None = None
     tile_output: RenderOutput | None = None
     tile_background: Color | None = None
+    presentation: SubassemblyRepetitionPresentation | None = None
     tile_framing: CameraFraming | None = None
     environment: RenderEnvironment | None = None
     collage_background: Color | None = None
+    collage_output: RenderOutput | None = None
+    collage_content_fit: CollageContentFitMode | None = None
     collage_padding: PixelPadding | None = None
-    label_style: TextStyle | None = None
-    label_placement: TextPlacement | None = None
+    count_label: CountLabelConfig | None = None
+    addition_symbol: AdditionSymbolConfig | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -177,7 +204,7 @@ class StepOutputRendererConfig:
 
     subassembly: SubassemblyOutputRenderConfig
     buffer: BufferOutputRenderConfig
-    subassembly_multiplication: SubassemblyMultiplicationOutputRenderConfig
+    subassembly_repetition: SubassemblyRepetitionOutputRenderConfig
 
 
 def merge_subassembly_config(
@@ -232,20 +259,21 @@ def merge_buffer_config(
     )
 
 
-def merge_subassembly_multiplication_config(
-    config: SubassemblyMultiplicationOutputRenderConfig,
-    overrides: SubassemblyMultiplicationOutputRenderOverrides | None,
-) -> SubassemblyMultiplicationOutputRenderConfig:
+def merge_subassembly_repetition_config(
+    config: SubassemblyRepetitionOutputRenderConfig,
+    overrides: SubassemblyRepetitionOutputRenderOverrides | None,
+) -> SubassemblyRepetitionOutputRenderConfig:
     """
-    Merge subassembly multiplication overrides over default config.
+    Merge subassembly repetition overrides over default config.
     """
     if overrides is None:
         return config
 
-    return SubassemblyMultiplicationOutputRenderConfig(
+    return SubassemblyRepetitionOutputRenderConfig(
         scene_preset=overrides.scene_preset or config.scene_preset,
         tile_output=overrides.tile_output or config.tile_output,
         tile_background=overrides.tile_background or config.tile_background,
+        presentation=overrides.presentation or config.presentation,
         tile_framing=(
             overrides.tile_framing
             if overrides.tile_framing is not None
@@ -253,7 +281,13 @@ def merge_subassembly_multiplication_config(
         ),
         environment=overrides.environment or config.environment,
         collage_background=overrides.collage_background or config.collage_background,
+        collage_output=overrides.collage_output or config.collage_output,
+        collage_content_fit=(
+            overrides.collage_content_fit
+            if overrides.collage_content_fit is not None
+            else config.collage_content_fit
+        ),
         collage_padding=overrides.collage_padding or config.collage_padding,
-        label_style=overrides.label_style or config.label_style,
-        label_placement=overrides.label_placement or config.label_placement,
+        count_label=overrides.count_label or config.count_label,
+        addition_symbol=overrides.addition_symbol or config.addition_symbol,
     )

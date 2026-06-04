@@ -11,6 +11,11 @@ from bricklib.documents.export import (
     PdfDocumentExporter,
     PdfExportRequest,
 )
+from bricklib.documents.export_profiles import (
+    PdfConformance,
+    ResolvedPdfExportProfile,
+    ResolvedPdfOutputIntent,
+)
 from bricklib.documents.layout import (
     GridAlignment,
     GridFillMode,
@@ -384,6 +389,32 @@ class DocumentExportTest(unittest.TestCase):
         self.assertIn(b"/Type /Font", result.document)
         self.assertIn(b"] 0 d", result.document)
         self.assertIn(b" re S Q", result.document)
+
+    def test_standard_pdf_declares_srgb_for_images_and_vector_colors(self) -> None:
+        document = _paginate(_document_spec(), [_content(1)])
+
+        result = PdfDocumentExporter().export(PdfExportRequest(document))
+
+        self.assertIn(b"/ColorSpace [/ICCBased", result.document)
+        self.assertIn(b"/ColorSpace << /CS0 [/ICCBased", result.document)
+        self.assertNotIn(b"/ColorSpace /DeviceRGB", result.document)
+
+    def test_pdf_x_1a_flattens_pages_to_cmyk_with_output_intent(self) -> None:
+        document = _paginate(_document_spec(), [_content(1)])
+        profile = ResolvedPdfExportProfile(
+            conformance=PdfConformance.PDF_X_1A_2003,
+            output_intent=ResolvedPdfOutputIntent(registered="FOGRA27"),
+        )
+
+        result = PdfDocumentExporter().export(
+            PdfExportRequest(document, profile=profile)
+        )
+
+        self.assertIn(b"/GTS_PDFXVersion (PDF/X-1a:2003)", result.document)
+        self.assertIn(b"/OutputConditionIdentifier (FOGRA27)", result.document)
+        self.assertIn(b"/DeviceCMYK", result.document)
+        self.assertNotIn(b"/DeviceRGB", result.document)
+        self.assertNotIn(b"/Type /Font", result.document)
 
     def test_docx_export_writes_separate_image_parts(self) -> None:
         spec = _document_spec(

@@ -27,7 +27,7 @@ from bricklib.manual.output import (
     HorizontalBufferLayout,
     ManualPlanProcessorStepResult,
     NoStepOutput,
-    SubassemblyMultiplicationStepOutput,
+    SubassemblyRepetitionStepOutput,
     SubassemblyStepOutput,
 )
 from bricklib.manual.plan.results import ManualPlanStepResult
@@ -150,13 +150,14 @@ class ManualCompilerTest(unittest.TestCase):
         )
         self.assertEqual(
             step_output_kind(
-                SubassemblyMultiplicationStepOutput(
+                SubassemblyRepetitionStepOutput(
                     subassembly_name="main",
-                    objects=(snapshot,),
-                    total_count=2,
+                    source_objects=(snapshot,),
+                    copy_objects=(snapshot,),
+                    copy_count=1,
                 )
             ),
-            StepOutputKind.SUBASSEMBLY_MULTIPLICATION,
+            StepOutputKind.SUBASSEMBLY_REPETITION,
         )
         self.assertEqual(
             step_output_kind(

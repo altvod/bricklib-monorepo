@@ -9,8 +9,8 @@ from bricklib.manual.output import (
 )
 from bricklib.manual.rendering.config import (
     BufferOutputRenderOverrides,
-    SubassemblyMultiplicationOutputRenderOverrides,
     SubassemblyOutputRenderOverrides,
+    SubassemblyRepetitionOutputRenderOverrides,
 )
 from bricklib.manual.rendering.request import StepOutputRenderOverrides
 from bricklib.rendering.scene import RenderStyle
@@ -54,9 +54,9 @@ def merge_step_render_overrides(
             override.subassembly,
         ),
         buffer=_merge_buffer_overrides(base.buffer, override.buffer),
-        subassembly_multiplication=_merge_multiplication_overrides(
-            base.subassembly_multiplication,
-            override.subassembly_multiplication,
+        subassembly_repetition=_merge_repetition_overrides(
+            base.subassembly_repetition,
+            override.subassembly_repetition,
         ),
     )
 
@@ -109,28 +109,34 @@ def _merge_buffer_overrides(
     )
 
 
-def _merge_multiplication_overrides(
-    base: SubassemblyMultiplicationOutputRenderOverrides | None,
-    override: SubassemblyMultiplicationOutputRenderOverrides | None,
-) -> SubassemblyMultiplicationOutputRenderOverrides | None:
+def _merge_repetition_overrides(
+    base: SubassemblyRepetitionOutputRenderOverrides | None,
+    override: SubassemblyRepetitionOutputRenderOverrides | None,
+) -> SubassemblyRepetitionOutputRenderOverrides | None:
     if base is None:
         return override
     if override is None:
         return base
 
-    return SubassemblyMultiplicationOutputRenderOverrides(
+    return SubassemblyRepetitionOutputRenderOverrides(
         scene_preset=_select(override.scene_preset, base.scene_preset),
         tile_output=_select(override.tile_output, base.tile_output),
         tile_background=_select(override.tile_background, base.tile_background),
         tile_framing=_select(override.tile_framing, base.tile_framing),
         environment=_select(override.environment, base.environment),
+        presentation=_select(override.presentation, base.presentation),
+        collage_output=_select(override.collage_output, base.collage_output),
+        collage_content_fit=_select(
+            override.collage_content_fit,
+            base.collage_content_fit,
+        ),
         collage_background=_select(
             override.collage_background,
             base.collage_background,
         ),
         collage_padding=_select(override.collage_padding, base.collage_padding),
-        label_style=_select(override.label_style, base.label_style),
-        label_placement=_select(override.label_placement, base.label_placement),
+        count_label=_select(override.count_label, base.count_label),
+        addition_symbol=_select(override.addition_symbol, base.addition_symbol),
     )
 
 

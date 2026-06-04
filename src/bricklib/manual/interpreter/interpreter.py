@@ -32,6 +32,7 @@ from bricklib.manual.dsl.ast import (
     FormulaLiteralExpression,
     FunctionArgument,
     FunctionCallExpression,
+    GlobalAssignment,
     IndexExpression,
     IntegerLiteralExpression,
     KeywordArgument,
@@ -41,6 +42,7 @@ from bricklib.manual.dsl.ast import (
     SpecialReferenceExpression,
     Statement,
     StepBlock,
+    SubassemblyBindingsStatement,
     VariableReferenceExpression,
 )
 from bricklib.manual.handles import (
@@ -49,7 +51,7 @@ from bricklib.manual.handles import (
     PortReference,
     SubassemblyCopyPlan,
     SubassemblyHandle,
-    SubassemblyMultiplicationHandle,
+    SubassemblyRepetitionHandle,
 )
 from bricklib.manual.id_generation import (
     CounterManualHandleGenerator,
@@ -78,7 +80,7 @@ from bricklib.manual.interpreter.values import (
     PortValue,
     StepSequenceValue,
     StepValue,
-    SubassemblyMultiplicationValue,
+    SubassemblySequenceValue,
     SubassemblyValue,
     TransformationValue,
 )
@@ -90,7 +92,7 @@ from bricklib.manual.plan.actions import (
     ContinueEnactmentAction,
     EnactConnectionAction,
     ManualStepAction,
-    MultiplySubassemblyAction,
+    RepeatSubassemblyAction,
     StartSubassemblyAction,
 )
 from bricklib.manual.plan.model import ManualPlan, ManualPlanStep
@@ -99,7 +101,7 @@ from bricklib.manual.plan.output import (
     ManualStepOutputSpec,
     NoManualStepOutputSpec,
     SubassemblyManualStepOutputSpec,
-    SubassemblyMultiplicationManualStepOutputSpec,
+    SubassemblyRepetitionManualStepOutputSpec,
 )
 from bricklib.manual.plan.settings import ManualPlanSettings
 from bricklib.models.asset_reference import MaterializedBrickAssetReference
@@ -134,11 +136,42 @@ class ManualDslInterpreter:
             formula_evaluator=self.formula_evaluator,
             quantity_resolver=self.quantity_resolver,
         )
-        steps = tuple(
-            self._interpret_step(step, index, state)
-            for index, step in enumerate(document.steps, start=1)
-        )
+        steps: list[ManualPlanStep] = []
+        for item in document.items:
+            if isinstance(item, StepBlock):
+                steps.append(self._interpret_step(item, len(steps) + 1, state))
+            elif isinstance(item, GlobalAssignment):
+                self._interpret_global_assignment(item, state)
+            else:
+                raise ManualDslInterpretationError(
+                    f"Unsupported manual DSL document item {type(item).__name__}"
+                )
         return ManualPlan(steps=steps, settings=self.settings)
+
+    def _interpret_global_assignment(
+        self,
+        assignment: GlobalAssignment,
+        state: _InterpretationState,
+    ) -> None:
+        if state.global_scope.contains(assignment.target):
+            raise ManualDslInterpretationError(
+                f"Duplicate global manual DSL variable {assignment.target!r}"
+            )
+        if not _is_alias_expression(assignment.value):
+            raise InvalidManualDslCallError(
+                "Global assignments may only alias existing values"
+            )
+
+        frame = _StepFrame(name="<global>")
+        state.global_scope.set(
+            assignment.target,
+            self._evaluate_expression(
+                assignment.value,
+                frame,
+                state,
+                assignment_target=None,
+            ),
+        )
 
     def _interpret_step(
         self,
@@ -147,7 +180,7 @@ class ManualDslInterpreter:
         state: _InterpretationState,
     ) -> ManualPlanStep:
         step_name = step.name or f"step-{index}"
-        if step_name in state.step_names:
+        if step_name in state.step_names or state.global_scope.contains(step_name):
             raise ManualDslInterpretationError(
                 f"Duplicate manual DSL step name {step_name!r}"
             )
@@ -200,9 +233,59 @@ class ManualDslInterpreter:
             )
             return
 
+        if isinstance(statement, SubassemblyBindingsStatement):
+            self._interpret_subassembly_bindings(statement, frame, state)
+            return
+
         raise ManualDslInterpretationError(
             f"Unsupported manual DSL statement type {type(statement).__name__}"
         )
+
+    def _interpret_subassembly_bindings(
+        self,
+        statement: SubassemblyBindingsStatement,
+        frame: _StepFrame,
+        state: _InterpretationState,
+    ) -> None:
+        subassembly = self._as_subassembly_value(
+            self._evaluate_expression(
+                statement.subject,
+                frame,
+                state,
+                assignment_target=None,
+            ),
+            "subassembly binding block",
+        ).subassembly
+        if subassembly not in state.subassembly_bricks:
+            raise InvalidManualDslValueError(
+                "Cannot bind names on a merged subassembly"
+            )
+
+        bindings = state.subassembly_variables.setdefault(subassembly, {})
+        for binding in statement.bindings:
+            if binding.target in bindings:
+                raise InvalidManualDslValueError(
+                    f"Duplicate subassembly-local variable {binding.target!r}"
+                )
+            if not _is_alias_expression(binding.value):
+                raise InvalidManualDslCallError(
+                    "Subassembly-local bindings may only alias existing bricks"
+                )
+            brick = self._as_brick_value(
+                self._evaluate_expression(
+                    binding.value,
+                    frame,
+                    state,
+                    assignment_target=None,
+                ),
+                "subassembly binding",
+            ).brick
+            if state.brick_subassemblies.get(brick) != subassembly:
+                raise InvalidManualDslValueError(
+                    "Subassembly-local variables must reference bricks in the "
+                    "bound subassembly"
+                )
+            bindings[binding.target] = brick
 
     def _evaluate_expression(
         self,
@@ -367,8 +450,8 @@ class ManualDslInterpreter:
                 state,
             )
 
-        if call.name == "multiply_subassembly":
-            return self._evaluate_multiply_subassembly(
+        if call.name == "repeat":
+            return self._evaluate_repeat(
                 call.name,
                 positional,
                 keywords,
@@ -763,32 +846,36 @@ class ManualDslInterpreter:
             ContinuousConnectionRotation(self._as_angle(angle_value, state))
         )
 
-    def _evaluate_multiply_subassembly(
+    def _evaluate_repeat(
         self,
         function_name: str,
         positional: tuple[ManualDslValue, ...],
         keywords: dict[str, ManualDslValue],
         frame: _StepFrame,
         state: _InterpretationState,
-    ) -> SubassemblyMultiplicationValue:
+    ) -> SubassemblyValue | SubassemblySequenceValue:
         self._require_no_keywords(function_name, keywords)
-        if len(positional) != 2:
+        if len(positional) not in {1, 2}:
             raise InvalidManualDslCallError(
-                "multiply_subassembly expects subassembly and total count"
+                "repeat expects a subassembly and optional copy count"
             )
 
         subassembly = self._as_subassembly_value(positional[0], function_name)
-        total_count = self._as_integer(positional[1], function_name)
-        if total_count <= 1:
+        copy_count = (
+            1
+            if len(positional) == 1
+            else self._as_integer(positional[1], function_name)
+        )
+        if copy_count <= 0:
             raise InvalidManualDslCallError(
-                "Subassembly multiplication count must be greater than 1"
+                "Subassembly repetition count must be positive"
             )
 
         try:
             source_bricks = tuple(state.subassembly_bricks[subassembly.subassembly])
         except KeyError:
             raise InvalidManualDslValueError(
-                "Cannot multiply a subassembly not produced by this DSL document"
+                "Cannot repeat a merged or unknown subassembly"
             ) from None
 
         copies = tuple(
@@ -797,15 +884,17 @@ class ManualDslInterpreter:
                 source_bricks,
                 state,
             )
-            for _ in range(total_count - 1)
+            for _ in range(copy_count)
         )
-        multiplication = SubassemblyMultiplicationHandle(
+        repetition = SubassemblyRepetitionHandle(
             source_subassembly=subassembly.subassembly,
             copies=copies,
         )
-        frame.actions.append(MultiplySubassemblyAction(multiplication))
-        frame.output = SubassemblyMultiplicationManualStepOutputSpec(multiplication)
-        return SubassemblyMultiplicationValue(multiplication)
+        frame.actions.append(RepeatSubassemblyAction(repetition))
+        frame.output = SubassemblyRepetitionManualStepOutputSpec(repetition)
+        if len(copies) == 1:
+            return SubassemblyValue(copies[0].subassembly)
+        return SubassemblySequenceValue(tuple(copy.subassembly for copy in copies))
 
     def _generate_subassembly_copy(
         self,
@@ -819,6 +908,10 @@ class ManualDslInterpreter:
             for brick in source_bricks
         }
         state.subassembly_bricks[subassembly] = list(brick_handles.values())
+        source_variables = state.subassembly_variables.get(source_subassembly, {})
+        state.subassembly_variables[subassembly] = {
+            name: brick_handles[brick] for name, brick in source_variables.items()
+        }
         for brick in brick_handles.values():
             state.brick_subassemblies[brick] = subassembly
 
@@ -885,6 +978,15 @@ class ManualDslInterpreter:
                 _index_tuple(subject.bricks, expression.index, "brick sequence")
             )
 
+        if isinstance(subject, SubassemblySequenceValue):
+            return SubassemblyValue(
+                _index_tuple(
+                    subject.subassemblies,
+                    expression.index,
+                    "subassembly sequence",
+                )
+            )
+
         raise InvalidManualDslValueError(
             f"Cannot index value of type {type(subject).__name__}"
         )
@@ -907,6 +1009,19 @@ class ManualDslInterpreter:
             except KeyError:
                 raise UnknownManualDslVariableError(
                     f"Step {subject.name!r} has no variable {expression.attribute!r}"
+                ) from None
+
+        if isinstance(subject, SubassemblyValue):
+            try:
+                return BrickValue(
+                    state.subassembly_variables[subject.subassembly][
+                        expression.attribute
+                    ]
+                )
+            except KeyError:
+                raise UnknownManualDslVariableError(
+                    f"Subassembly {subject.subassembly.display_name!r} has no "
+                    f"variable {expression.attribute!r}"
                 ) from None
 
         raise InvalidManualDslValueError(
@@ -1213,6 +1328,10 @@ class _InterpretationState:
         SubassemblyHandle,
         list[BrickHandle],
     ] = dataclasses.field(default_factory=dict)
+    subassembly_variables: dict[
+        SubassemblyHandle,
+        dict[str, BrickHandle],
+    ] = dataclasses.field(default_factory=dict)
     enactment_subassemblies: dict[
         EnactmentHandle,
         SubassemblyHandle,
@@ -1226,3 +1345,13 @@ def _index_tuple(values: tuple, index: int, context: str):
         raise InvalidManualDslValueError(
             f"{context} index {index} is out of range"
         ) from None
+
+
+def _is_alias_expression(expression: Expression) -> bool:
+    return isinstance(
+        expression,
+        (VariableReferenceExpression, SpecialReferenceExpression),
+    ) or (
+        isinstance(expression, (AttributeExpression, IndexExpression))
+        and _is_alias_expression(expression.subject)
+    )

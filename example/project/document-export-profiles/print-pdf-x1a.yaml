@@ -1,0 +1,6 @@
+id: print-pdf-x1a
+format: pdf
+description: Flattened CMYK PDF/X-1a:2003 using the registered FOGRA27 condition.
+conformance: pdf-x-1a-2003
+output-intent:
+  registered: FOGRA27

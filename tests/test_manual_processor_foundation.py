@@ -23,7 +23,7 @@ from bricklib.manual.handles import (
     PortReference,
     SubassemblyCopyPlan,
     SubassemblyHandle,
-    SubassemblyMultiplicationHandle,
+    SubassemblyRepetitionHandle,
 )
 from bricklib.manual.id_generation import (
     CounterManualHandleGenerator,
@@ -45,11 +45,11 @@ from bricklib.manual.requests import (
     FinalizeStepRequest,
     InitializeStepRequest,
     ManualProcessorRequest,
-    MultiplySubassemblyRequest,
     NoStepOutputRequest,
+    RepeatSubassemblyRequest,
     StartSubassemblyRequest,
     StepOutputRequest,
-    SubassemblyMultiplicationStepOutputRequest,
+    SubassemblyRepetitionStepOutputRequest,
     SubassemblyStepOutputRequest,
 )
 from bricklib.manual.subassemblies import SubassemblyName, SubassemblyNameResolver
@@ -94,7 +94,7 @@ class ManualRequestDtoTest(unittest.TestCase):
         part = SubassemblyHandle(SubassemblyId("main"), name="main")
         enactment = EnactmentHandle(AssemblyEnactmentId("enactment-1"))
         port = PortReference(brick, BrickConnectionName("top"))
-        multiplication = SubassemblyMultiplicationHandle(
+        repetition = SubassemblyRepetitionHandle(
             source_subassembly=part,
             copies=(
                 # The processor validates copy contents against the actual source.
@@ -123,8 +123,8 @@ class ManualRequestDtoTest(unittest.TestCase):
             Faded,
         )
         self.assertEqual(
-            MultiplySubassemblyRequest(multiplication).multiplication,
-            multiplication,
+            RepeatSubassemblyRequest(repetition).repetition,
+            repetition,
         )
         self.assertEqual(
             FinalizeStepRequest(NoStepOutputRequest()).output,
@@ -135,8 +135,8 @@ class ManualRequestDtoTest(unittest.TestCase):
             part,
         )
         self.assertEqual(
-            SubassemblyMultiplicationStepOutputRequest(multiplication).multiplication,
-            multiplication,
+            SubassemblyRepetitionStepOutputRequest(repetition).repetition,
+            repetition,
         )
 
         with self.assertRaises(ValueError):

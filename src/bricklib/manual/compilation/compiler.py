@@ -20,7 +20,7 @@ from bricklib.manual.output import (
     BufferStepOutput,
     NoStepOutput,
     StepOutput,
-    SubassemblyMultiplicationStepOutput,
+    SubassemblyRepetitionStepOutput,
     SubassemblyStepOutput,
 )
 from bricklib.manual.plan.model import ManualPlan
@@ -143,8 +143,8 @@ def step_output_kind(output: StepOutput) -> StepOutputKind:
         return StepOutputKind.NO_OUTPUT
     if isinstance(output, SubassemblyStepOutput):
         return StepOutputKind.SUBASSEMBLY
-    if isinstance(output, SubassemblyMultiplicationStepOutput):
-        return StepOutputKind.SUBASSEMBLY_MULTIPLICATION
+    if isinstance(output, SubassemblyRepetitionStepOutput):
+        return StepOutputKind.SUBASSEMBLY_REPETITION
     if isinstance(output, BufferStepOutput):
         return StepOutputKind.BUFFER
 

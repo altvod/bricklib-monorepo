@@ -47,6 +47,10 @@ Guidelines for automated contributors working in this repository.
 
 - Put marshmallow schemas in concrete modules inside `bricklib.serialization.schemas`.
 - Expression serialization should support formula expressions only. Non-formula expressions should fail clearly.
+- Use `snake_case` for Python identifiers, BAMS identifiers and functions, and
+  configuration field names. Use `kebab-case` for serialized enum and tagged-type
+  values containing multiple words; do not use underscores in serialized enum
+  values.
 
 ## Parser
 

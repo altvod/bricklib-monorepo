@@ -91,9 +91,9 @@ class SubassemblyCopyPlan:
 
 
 @dataclasses.dataclass(frozen=True)
-class SubassemblyMultiplicationHandle:
+class SubassemblyRepetitionHandle:
     """
-    Manual-facing handle for one subassembly multiplication operation.
+    Manual-facing handle for one subassembly repetition operation.
     """
 
     source_subassembly: SubassemblyHandle
@@ -102,7 +102,7 @@ class SubassemblyMultiplicationHandle:
     def __post_init__(self) -> None:
         object.__setattr__(self, "copies", tuple(self.copies))
         if not self.copies:
-            raise ValueError("Subassembly multiplication needs at least one copy")
+            raise ValueError("Subassembly repetition needs at least one copy")
 
     @property
     def total_count(self) -> int:

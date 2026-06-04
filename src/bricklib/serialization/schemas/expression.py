@@ -4,7 +4,6 @@ from marshmallow import ValidationError, fields
 
 from bricklib.formula.formula import Formula
 from bricklib.formula.variable import VariableName
-from bricklib.serialization.schemas.base import DataclassSchema
 
 
 class FormulaField(fields.Field):
@@ -31,11 +30,29 @@ class FormulaField(fields.Field):
         return Formula(value)
 
 
-class VariableNameSchema(DataclassSchema):
+class VariableNameSchema(fields.Field):
     """
-    Marshmallow schema for variable names.
+    Marshmallow field for variable names.
     """
 
-    dataclass_type = VariableName
+    def _serialize(
+        self,
+        value: VariableName,
+        attr: str,
+        obj: Any,
+        **kwargs: Any,
+    ) -> str:
+        if not isinstance(value, VariableName):
+            raise ValidationError(f"Expected VariableName, got {type(value).__name__}")
+        return value.name
 
-    name = fields.String(required=True)
+    def _deserialize(
+        self,
+        value: Any,
+        attr: str | None,
+        data: Any,
+        **kwargs: Any,
+    ) -> VariableName:
+        if not isinstance(value, str):
+            raise ValidationError("Expected variable name string")
+        return VariableName(value)

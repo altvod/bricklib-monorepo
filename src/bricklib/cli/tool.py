@@ -74,7 +74,12 @@ from bricklib.ids.asset_library import (
     MaterializedBrickId,
     ScenePresetId,
 )
-from bricklib.ids.project import BrickSetId, DocumentId, ManualStyleId
+from bricklib.ids.project import (
+    BrickSetId,
+    DocumentExportProfileId,
+    DocumentId,
+    ManualStyleId,
+)
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
@@ -211,6 +216,7 @@ class BricklibCli:
             f"{result.scene_presets} scene presets, "
             f"{result.manual_styles} manual styles, "
             f"{result.page_formats} page formats, "
+            f"{result.document_export_profiles} document export profiles, "
             f"{result.documents} documents.\n"
         )
         return 0
@@ -305,7 +311,8 @@ class BricklibCli:
     def render_document(
         self,
         document_id: DocumentId,
-        document_format: DocumentOutputFormat,
+        document_format: DocumentOutputFormat | None = None,
+        export_profile_id: DocumentExportProfileId | None = None,
         output_dir: Path | None = None,
         brick_set_id: BrickSetId | None = None,
         compiled_manuals_base_dir: Path | None = None,
@@ -314,11 +321,21 @@ class BricklibCli:
         """
         Render one configured document.
         """
+        selected_profile_id = export_profile_id
+        if selected_profile_id is None and document_format is not None:
+            selected_profile_id = self._config.default_document_export_profiles.get(
+                document_format.value
+            )
+        if document_format is None and selected_profile_id is None:
+            raise BricklibCliError(
+                "Document render requires --document-format or --export-profile"
+            )
         result = self._app.render_document(
             RenderDocumentSpec(
                 document_id=document_id,
                 output_dir=self._document_output_base_dir(output_dir),
                 document_format=document_format,
+                export_profile_id=selected_profile_id,
                 brick_set_id=brick_set_id,
                 compiled_manuals_base_dir=self._compiled_manuals_dir(
                     compiled_manuals_base_dir
@@ -699,7 +716,11 @@ def _build_parser() -> _ArgumentParser:
         "--document-format",
         type=_enum_value_parser(DocumentOutputFormat),
         metavar=_enum_value_metavar(DocumentOutputFormat),
-        required=True,
+    )
+    document_render_parser.add_argument(
+        "--export-profile",
+        dest="export_profile_id",
+        type=DocumentExportProfileId,
     )
     document_render_parser.add_argument("--output-dir", type=Path)
     document_render_parser.add_argument(
@@ -849,6 +870,7 @@ def _make_document_render_command(namespace) -> DocumentRenderCommand:
     return DocumentRenderCommand(
         document_id=namespace.document_id,
         document_format=namespace.document_format,
+        export_profile_id=namespace.export_profile_id,
         output_dir=namespace.output_dir,
         brick_set_id=namespace.brick_set_id,
         compiled_manuals_base_dir=namespace.compiled_manuals_dir,

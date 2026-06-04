@@ -63,15 +63,16 @@ from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.models.connection import ConnectionParticipantRole
 from bricklib.project.manual_style import (
     HorizontalManualBufferLayout,
-    ManualBufferCountLabel,
     ManualBufferStyle,
     ManualBufferViewDefinition,
     ManualBufferViewKind,
     ManualCollageContentFitMode,
+    ManualCountLabel,
     ManualCountLabelMode,
     ManualEmphasisStyleSet,
     ManualStyle,
     ManualStyleId,
+    ManualSubassemblyRepetitionStyle,
     ManualSubassemblyStyle,
 )
 from bricklib.rendering.composition.model import (
@@ -292,7 +293,20 @@ class SerializationSchemaTest(unittest.TestCase):
         self.assertEqual(dumped["connections"][0]["offset"]["type"], "translation")
         self.assertEqual(dumped["id"], "brick-2x4")
         self.assertEqual(dumped["connections"][0]["connection_port_id"], "stud-port")
+        self.assertEqual(dumped["connections"][0]["name"], "top")
         self.assertEqual(schema.load(dumped), geometry)
+        with self.assertRaisesRegex(ValidationError, "connection name string"):
+            schema.load(
+                {
+                    **dumped,
+                    "connections": [
+                        {
+                            **dumped["connections"][0],
+                            "name": {"name": "top"},
+                        }
+                    ],
+                }
+            )
 
     def test_materialized_brick_schema_round_trip(self) -> None:
         single = MaterializedBrick(
@@ -332,8 +346,11 @@ class SerializationSchemaTest(unittest.TestCase):
         dumped = schema.dump(variable_definition)
 
         self.assertEqual(dumped["id"], "height")
+        self.assertEqual(dumped["name"], "height")
         self.assertEqual(dumped["value"], "2 * 3 mm")
         self.assertEqual(schema.load(dumped), variable_definition)
+        with self.assertRaisesRegex(ValidationError, "variable name string"):
+            schema.load({**dumped, "name": {"name": "height"}})
 
     def test_camera_preset_schema_round_trip(self) -> None:
         directional = CameraPreset(
@@ -455,7 +472,7 @@ class SerializationSchemaTest(unittest.TestCase):
                     kind=ManualBufferViewKind.COUNTED,
                     layout=HorizontalManualBufferLayout(spacing_px=12),
                 ),
-                count_label=ManualBufferCountLabel(
+                count_label=ManualCountLabel(
                     mode=ManualCountLabelMode.ONLY_MULTIPLE,
                     style=TextStyle(
                         color=Color(26 / 255, 51 / 255, 76 / 255),
@@ -479,6 +496,7 @@ class SerializationSchemaTest(unittest.TestCase):
                     floor=FloorSettings(enabled=False),
                 ),
             ),
+            repetition=ManualSubassemblyRepetitionStyle(),
             emphasis=ManualEmphasisStyleSet(
                 new=RenderStyle(Normal()),
                 old=RenderStyle(Faded(Color(0.8, 0.8, 0.8), coefficient=0.4)),
@@ -505,7 +523,7 @@ class SerializationSchemaTest(unittest.TestCase):
         self.assertFalse(dumped["buffer"]["environment"]["floor"]["enabled"])
         self.assertEqual(
             dumped["buffer"]["count_label"]["mode"],
-            "only_multiple",
+            "only-multiple",
         )
         self.assertEqual(dumped["buffer"]["count_label"]["style"]["color"], "#1A334CFF")
         self.assertEqual(
@@ -520,12 +538,23 @@ class SerializationSchemaTest(unittest.TestCase):
             dumped["buffer"]["count_label"]["placement"]["anchor"],
             "bottom-right",
         )
+        self.assertEqual(dumped["repetition"]["presentation"], "counted-addition")
+        self.assertEqual(
+            dumped["repetition"]["count_label"]["mode"],
+            "only-multiple",
+        )
         self.assertEqual(dumped["emphasis"]["old"]["emphasis"]["type"], "faded")
         self.assertEqual(
             dumped["emphasis"]["old"]["emphasis"]["target_color"],
             "#CCCCCCFF",
         )
         self.assertEqual(schema.load(dumped), manual_style)
+
+        for removed_mode in ("none", "all", "only_multiple"):
+            invalid = schema.dump(manual_style)
+            invalid["buffer"]["count_label"]["mode"] = removed_mode
+            with self.assertRaises(ValidationError):
+                schema.load(invalid)
 
     def test_physical_size_and_padding_schema_use_evaluated_distances(self) -> None:
         size = PhysicalSize(self._mm("50.8"), self._mm("25.4"))

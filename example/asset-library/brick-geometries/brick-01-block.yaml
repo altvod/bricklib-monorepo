@@ -3,8 +3,7 @@ filename: bricks/block.3mf
 offset:
   type: null
 connections:
-  - name:
-      name: top
+  - name: top
     offset:
       type: translation
       vector:
@@ -12,8 +11,7 @@ connections:
         dy: "0"
         dz: "[block_size] / 2"
     connection_port_id: block-socket
-  - name:
-      name: bottom
+  - name: bottom
     offset:
       type: complex
       steps:
@@ -34,8 +32,7 @@ connections:
             dy: "0"
             dz: "-[block_size] / 2"
     connection_port_id: block-socket
-  - name:
-      name: right
+  - name: right
     offset:
       type: complex
       steps:
@@ -56,8 +53,7 @@ connections:
             dy: "0"
             dz: "0"
     connection_port_id: block-socket
-  - name:
-      name: left
+  - name: left
     offset:
       type: complex
       steps:
@@ -78,8 +74,7 @@ connections:
             dy: "0"
             dz: "0"
     connection_port_id: block-socket
-  - name:
-      name: back
+  - name: back
     offset:
       type: complex
       steps:
@@ -100,8 +95,7 @@ connections:
             dy: "[block_size] / 2"
             dz: "0"
     connection_port_id: block-socket
-  - name:
-      name: front
+  - name: front
     offset:
       type: complex
       steps:

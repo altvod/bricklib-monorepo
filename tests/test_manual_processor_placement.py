@@ -39,14 +39,14 @@ from bricklib.manual.handles import (
     PortReference,
     SubassemblyCopyPlan,
     SubassemblyHandle,
-    SubassemblyMultiplicationHandle,
+    SubassemblyRepetitionHandle,
 )
 from bricklib.manual.output import (
     BufferStepOutput,
     CountedBrickTypeBufferView,
     HorizontalBufferLayout,
     NoStepOutput,
-    SubassemblyMultiplicationStepOutput,
+    SubassemblyRepetitionStepOutput,
     SubassemblyStepOutput,
 )
 from bricklib.manual.processor import ManualPlanProcessor
@@ -62,10 +62,10 @@ from bricklib.manual.requests import (
     EnactConnectionRequest,
     FinalizeStepRequest,
     InitializeStepRequest,
-    MultiplySubassemblyRequest,
     NoStepOutputRequest,
+    RepeatSubassemblyRequest,
     StartSubassemblyRequest,
-    SubassemblyMultiplicationStepOutputRequest,
+    SubassemblyRepetitionStepOutputRequest,
     SubassemblyStepOutputRequest,
 )
 from bricklib.models.connection import ConnectionParticipantRole
@@ -175,7 +175,7 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
             "continue_enactment",
             "emphasize_bricks",
             "emphasize_enactment",
-            "multiply_subassembly",
+            "repeat_subassembly",
             "finalize_step",
         ):
             signature = inspect.signature(getattr(ManualPlanProcessor, method_name))
@@ -539,7 +539,7 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
             processor.state.active_connection_enactments,
         )
 
-    def test_multiply_subassembly_copies_state_and_outputs_visible_count(
+    def test_repeat_subassembly_copies_state_and_outputs_visible_count(
         self,
     ) -> None:
         processor = self._processor()
@@ -554,12 +554,12 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
         processor.initialize_step(InitializeStepRequest("multiply"))
         copy_1 = self._copy_plan("copy-1")
         copy_2 = self._copy_plan("copy-2")
-        multiplication = SubassemblyMultiplicationHandle(
+        repetition = SubassemblyRepetitionHandle(
             source_subassembly=self.subassembly,
             copies=(copy_1, copy_2),
         )
 
-        processor.multiply_subassembly(MultiplySubassemblyRequest(multiplication))
+        processor.repeat_subassembly(RepeatSubassemblyRequest(repetition))
 
         self.assertEqual(
             len(processor.state.get_objects(copy_1.subassembly.subassembly_id)),
@@ -572,21 +572,19 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
         self.assertEqual(len(processor.state.connections), 3)
 
         result = processor.finalize_step(
-            FinalizeStepRequest(
-                SubassemblyMultiplicationStepOutputRequest(multiplication)
-            )
+            FinalizeStepRequest(SubassemblyRepetitionStepOutputRequest(repetition))
         )
 
-        self.assertIsInstance(result.output, SubassemblyMultiplicationStepOutput)
+        self.assertIsInstance(result.output, SubassemblyRepetitionStepOutput)
         self.assertEqual(result.output.subassembly_name, "main")
         self.assertEqual(result.output.total_count, 3)
         self.assertEqual(len(result.output.objects), 2)
 
-    def test_multiplication_requires_copy_handles_for_source_bricks(self) -> None:
+    def test_repetition_requires_copy_handles_for_source_bricks(self) -> None:
         processor = self._processor()
         self._place_block(processor)
         processor.initialize_step(InitializeStepRequest("multiply"))
-        multiplication = SubassemblyMultiplicationHandle(
+        repetition = SubassemblyRepetitionHandle(
             source_subassembly=self.subassembly,
             copies=(
                 SubassemblyCopyPlan(
@@ -597,7 +595,7 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
         )
 
         with self.assertRaises(InvalidManualStepError):
-            processor.multiply_subassembly(MultiplySubassemblyRequest(multiplication))
+            processor.repeat_subassembly(RepeatSubassemblyRequest(repetition))
 
     def _processor(self) -> ManualPlanProcessor:
         processor = ManualPlanProcessor(

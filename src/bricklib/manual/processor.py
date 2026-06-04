@@ -31,7 +31,7 @@ from bricklib.manual.output import (
     ManualPlanProcessorStepResult,
     NoStepOutput,
     StepOutput,
-    SubassemblyMultiplicationStepOutput,
+    SubassemblyRepetitionStepOutput,
     SubassemblyStepOutput,
 )
 from bricklib.manual.requests import (
@@ -46,10 +46,10 @@ from bricklib.manual.requests import (
     EnactConnectionRequest,
     FinalizeStepRequest,
     InitializeStepRequest,
-    MultiplySubassemblyRequest,
     NoStepOutputRequest,
+    RepeatSubassemblyRequest,
     StartSubassemblyRequest,
-    SubassemblyMultiplicationStepOutputRequest,
+    SubassemblyRepetitionStepOutputRequest,
     SubassemblyStepOutputRequest,
 )
 from bricklib.models.asset_reference import MaterializedBrickAssetReference
@@ -243,21 +243,21 @@ class ManualPlanProcessor:
             elif request.other_brick_style is not None:
                 self.styles[brick_instance_id] = request.other_brick_style
 
-    def multiply_subassembly(
+    def repeat_subassembly(
         self,
-        request: MultiplySubassemblyRequest,
+        request: RepeatSubassemblyRequest,
     ):
         """
         Create explicit handled copies of one subassembly.
         """
         self._ensure_step_initialized()
         self._ensure_no_active_enactments()
-        source_subassembly_id = request.multiplication.source_subassembly
+        source_subassembly_id = request.repetition.source_subassembly
         self._get_subassembly(source_subassembly_id.subassembly_id)
-        for copy in request.multiplication.copies:
+        for copy in request.repetition.copies:
             self._copy_subassembly(source_subassembly_id, copy)
 
-        return request.multiplication
+        return request.repetition
 
     def assert_exhausted(self, request: AssertExhaustedRequest) -> None:
         """
@@ -422,10 +422,10 @@ class ManualPlanProcessor:
             return NoStepOutput()
 
         if isinstance(request.output, SubassemblyStepOutputRequest):
-            return self._make_subsubassembly_output(request.output)
+            return self._make_subassembly_output(request.output)
 
-        if isinstance(request.output, SubassemblyMultiplicationStepOutputRequest):
-            return self._make_subassembly_multiplication_output(request.output)
+        if isinstance(request.output, SubassemblyRepetitionStepOutputRequest):
+            return self._make_subassembly_repetition_output(request.output)
 
         if isinstance(request.output, BufferStepOutputRequest):
             return BufferStepOutput(
@@ -441,7 +441,7 @@ class ManualPlanProcessor:
             f"Unsupported step output request {type(request.output).__name__}"
         )
 
-    def _make_subsubassembly_output(
+    def _make_subassembly_output(
         self,
         request: SubassemblyStepOutputRequest,
     ) -> SubassemblyStepOutput:
@@ -453,18 +453,23 @@ class ManualPlanProcessor:
             styles=self._snapshot_styles(request.subassembly.subassembly_id),
         )
 
-    def _make_subassembly_multiplication_output(
+    def _make_subassembly_repetition_output(
         self,
-        request: SubassemblyMultiplicationStepOutputRequest,
-    ) -> SubassemblyMultiplicationStepOutput:
-        source_subassembly = request.multiplication.source_subassembly
-        return SubassemblyMultiplicationStepOutput(
+        request: SubassemblyRepetitionStepOutputRequest,
+    ) -> SubassemblyRepetitionStepOutput:
+        source_subassembly = request.repetition.source_subassembly
+        representative_copy = request.repetition.copies[0].subassembly
+        return SubassemblyRepetitionStepOutput(
             subassembly_name=source_subassembly.display_name,
-            objects=self._snapshot_subassembly_objects(
+            source_objects=self._snapshot_subassembly_objects(
                 source_subassembly.subassembly_id
             ),
-            total_count=request.multiplication.total_count,
-            styles=self._snapshot_styles(source_subassembly.subassembly_id),
+            copy_objects=self._snapshot_subassembly_objects(
+                representative_copy.subassembly_id
+            ),
+            copy_count=len(request.repetition.copies),
+            source_styles=self._snapshot_styles(source_subassembly.subassembly_id),
+            copy_styles=self._snapshot_styles(representative_copy.subassembly_id),
         )
 
     def _snapshot_subassembly_objects(

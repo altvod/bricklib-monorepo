@@ -16,6 +16,7 @@ from bricklib.manual.dsl.ast import (
     FormulaLiteralExpression,
     FunctionArgument,
     FunctionCallExpression,
+    GlobalAssignment,
     GlobalBrickReferenceExpression,
     IndexExpression,
     IntegerLiteralExpression,
@@ -28,6 +29,7 @@ from bricklib.manual.dsl.ast import (
     SpecialReferenceExpression,
     Statement,
     StepBlock,
+    SubassemblyBindingsStatement,
     VariableReferenceExpression,
 )
 from bricklib.manual.dsl.errors import ManualDslParseError
@@ -39,7 +41,7 @@ class _ManualDslTransformer(Transformer):
     Converts Lark parse trees into manual DSL syntax nodes.
     """
 
-    def start(self, children: list[StepBlock]) -> ManualDslDocument:
+    def start(self, children: list[StepBlock | GlobalAssignment]) -> ManualDslDocument:
         """
         Transform the grammar start symbol.
         """
@@ -59,6 +61,15 @@ class _ManualDslTransformer(Transformer):
         """
         return children[0]
 
+    def global_assignment(
+        self, children: list[AssignmentStatement]
+    ) -> GlobalAssignment:
+        """
+        Transform a top-level alias assignment.
+        """
+        assignment = children[0]
+        return GlobalAssignment(assignment.target, assignment.value)
+
     def block(self, children: list[tuple[Statement, ...]]) -> StepBlock:
         """
         Transform a step body.
@@ -71,6 +82,34 @@ class _ManualDslTransformer(Transformer):
         Transform a sequence of statements.
         """
         return tuple(children)
+
+    def binding_block(
+        self, children: list[tuple[AssignmentStatement, ...]]
+    ) -> tuple[AssignmentStatement, ...]:
+        """
+        Transform a subassembly-local binding block.
+        """
+        return children[0] if children else ()
+
+    def binding_list(
+        self, children: list[AssignmentStatement]
+    ) -> tuple[AssignmentStatement, ...]:
+        """
+        Transform assignments inside a subassembly-local binding block.
+        """
+        return tuple(children)
+
+    def subassembly_bindings(
+        self,
+        children: list[Expression | tuple[AssignmentStatement, ...]],
+    ) -> SubassemblyBindingsStatement:
+        """
+        Transform a subassembly-local binding statement.
+        """
+        return SubassemblyBindingsStatement(
+            subject=typing.cast(Expression, children[0]),
+            bindings=typing.cast(tuple[AssignmentStatement, ...], children[1]),
+        )
 
     def assignment(self, children: list[Token | Expression]) -> AssignmentStatement:
         """

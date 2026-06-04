@@ -156,6 +156,9 @@ The interpreter is responsible for script-level conveniences such as:
 - `.steps` and `.last`
 - brick sequence cursors
 - allocation handle generation
+- sequential global alias resolution
+- persistent subassembly-local brick-name maps, separate from active membership
+- explicit subassembly repetition copy plans
 - conversion of quoted formulas into evaluated quantities where needed
 
 ### Manual Plan
@@ -267,6 +270,13 @@ reusable physical page definitions, and document configs can reference them by
 ID. Sections control content, layout, background, page numbering, and
 pagination/stretching behavior, but they do not change the physical page
 format. This keeps print-oriented exports predictable.
+
+Project-level `document-export-profiles/` keep reusable format-specific export
+policy separate from semantic document configuration. The application resolves
+the selected profile into a per-export policy before calling the exporter.
+Standard PDF export uses an explicit sRGB ICCBased color space. PDF/X-1a:2003
+export resolves an output intent, flattens pages, converts them to CMYK, and
+performs structural conformance checks before returning the result.
 
 ### Compiling From CLI
 

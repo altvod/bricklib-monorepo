@@ -43,6 +43,8 @@ example/
       default-manual.yaml
     page-formats/
       a5-landscape-booklet.yaml
+    document-export-profiles/
+      screen-pdf.yaml
     manuals/
       three-block-line.bams
     documents/
@@ -76,7 +78,9 @@ absolute.
 Project-level manuals live in `manuals/`. Project-level document configurations
 live in `documents/`. Project-level manual styles live in `manual-styles/`.
 Reusable page formats live in `page-formats/`. Sets live in `sets/`, with one
-folder per set. A set folder's name is only a storage path; the set ID comes
+folder per set. Reusable format-specific document export settings live in
+`document-export-profiles/`.
+A set folder's name is only a storage path; the set ID comes
 from `set.yaml`, so folders may use human-friendly names such as
 `set-001-skyscraper`.
 
@@ -107,6 +111,7 @@ Optional project-level configuration:
 | `cli.yaml` | CLI defaults and named CLI render presets. |
 | `manual-styles/` | Reusable visual styles for compiled manual images. |
 | `page-formats/` | Reusable physical page sizes, margins, bleed, safe area, and document DPI. |
+| `document-export-profiles/` | Reusable format-specific document export settings. |
 
 Optional manual source files:
 
@@ -225,8 +230,7 @@ and layered pages.
 ```yaml
 variables:
   - id: block-size
-    name:
-      name: block_size
+    name: block_size
     value: 20 mm
 ```
 
@@ -375,13 +379,11 @@ filename: bricks/connector.3mf
 offset:
   type: null
 connections:
-  - name:
-      name: top
+  - name: top
     offset:
       type: null
     connection_port_id: connector-half
-  - name:
-      name: bottom
+  - name: bottom
     offset:
       type: complex
       steps:

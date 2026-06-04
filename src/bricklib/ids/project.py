@@ -41,6 +41,13 @@ class PageFormatId(ItemId):
 
 
 @dataclasses.dataclass(frozen=True)
+class DocumentExportProfileId(ItemId):
+    """
+    Identifies a reusable project document export profile.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
 class BrickSetId(ItemId):
     """
     Identifies a brick set inside a project.

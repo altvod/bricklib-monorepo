@@ -22,8 +22,8 @@ from bricklib.manual.rendering.config import (
     BufferOutputRenderConfig,
     BufferTileScaleMode,
     StepOutputRendererConfig,
-    SubassemblyMultiplicationOutputRenderConfig,
     SubassemblyOutputRenderConfig,
+    SubassemblyRepetitionOutputRenderConfig,
 )
 from bricklib.manual.rendering.renderer import (
     DefaultStepOutputRenderer,
@@ -170,7 +170,7 @@ class ProjectManualRuntimeFactory:
                 collage_output=subassembly_output,
                 collage_background=white,
             ),
-            subassembly_multiplication=SubassemblyMultiplicationOutputRenderConfig(
+            subassembly_repetition=SubassemblyRepetitionOutputRenderConfig(
                 scene_preset=scene_preset,
                 tile_output=PixelRenderOutput(ImageSize(width_px=1200, height_px=900)),
                 tile_background=white,

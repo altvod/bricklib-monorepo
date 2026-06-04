@@ -19,13 +19,15 @@ from bricklib.manual.output import (
 from bricklib.manual.plan.settings import ManualPlanSettings
 from bricklib.manual.rendering.assets import StepRenderAsset, StepRenderAssetResolver
 from bricklib.manual.rendering.config import (
+    AdditionSymbolConfig,
     BufferOutputRenderConfig,
     BufferTileScaleMode,
     CountLabelConfig,
     CountLabelMode,
     StepOutputRendererConfig,
-    SubassemblyMultiplicationOutputRenderConfig,
     SubassemblyOutputRenderConfig,
+    SubassemblyRepetitionOutputRenderConfig,
+    SubassemblyRepetitionPresentation,
 )
 from bricklib.models.asset_reference import (
     MaterializedBrickAssetReference,
@@ -39,13 +41,14 @@ from bricklib.project.asset_resolver import (
 from bricklib.project.manual_style import (
     GridManualBufferLayout,
     HorizontalManualBufferLayout,
-    ManualBufferCountLabel,
     ManualBufferTileScaleMode,
     ManualBufferViewDefinition,
     ManualBufferViewKind,
     ManualCollageContentFitMode,
+    ManualCountLabel,
     ManualCountLabelMode,
     ManualStyle,
+    ManualSubassemblyRepetitionPresentation,
     VerticalManualBufferLayout,
 )
 from bricklib.project.model.project import Project
@@ -195,6 +198,12 @@ class ProjectManualStyleResolver:
             style.buffer.scene_preset_id or style.subassembly.scene_preset_id
         )
         buffer_environment = style.buffer.environment or style.subassembly.environment
+        repetition_scene_preset = self._scene_resolver.resolve_scene_preset(
+            style.repetition.scene_preset_id or style.subassembly.scene_preset_id
+        )
+        repetition_environment = (
+            style.repetition.environment or style.subassembly.environment
+        )
 
         return ProjectManualStyleRuntimeConfig(
             render_config=StepOutputRendererConfig(
@@ -235,14 +244,47 @@ class ProjectManualStyleResolver:
                         self._project_dir,
                     ),
                 ),
-                subassembly_multiplication=(
-                    SubassemblyMultiplicationOutputRenderConfig(
-                        scene_preset=subassembly_scene_preset,
-                        tile_output=style.subassembly.output,
-                        tile_background=style.subassembly.background,
-                        tile_framing=style.subassembly.framing,
-                        environment=style.subassembly.environment,
-                        collage_background=style.subassembly.background,
+                subassembly_repetition=(
+                    SubassemblyRepetitionOutputRenderConfig(
+                        scene_preset=repetition_scene_preset,
+                        tile_output=(
+                            style.repetition.tile_output or style.subassembly.output
+                        ),
+                        tile_background=(
+                            style.repetition.tile_background
+                            or style.subassembly.background
+                        ),
+                        presentation=_convert_repetition_presentation(
+                            style.repetition.presentation
+                        ),
+                        tile_framing=(
+                            style.repetition.tile_framing
+                            if style.repetition.tile_framing is not None
+                            else style.subassembly.framing
+                        ),
+                        environment=repetition_environment,
+                        collage_output=(
+                            style.repetition.collage_output or style.subassembly.output
+                        ),
+                        collage_content_fit=_convert_collage_content_fit(
+                            style.repetition.collage_content_fit
+                        ),
+                        collage_background=(
+                            style.repetition.collage_background
+                            or style.subassembly.background
+                        ),
+                        collage_padding=style.repetition.collage_padding,
+                        count_label=_convert_count_label(
+                            style.repetition.count_label,
+                            self._project_dir,
+                        ),
+                        addition_symbol=AdditionSymbolConfig(
+                            text=style.repetition.addition_symbol.text,
+                            style=_convert_text_style(
+                                style.repetition.addition_symbol.style,
+                                self._project_dir,
+                            ),
+                        ),
                     )
                 ),
             ),
@@ -300,18 +342,22 @@ def _convert_buffer_layout(view: ManualBufferViewDefinition):
 
 
 def _convert_count_label_mode(mode: ManualCountLabelMode) -> CountLabelMode:
-    if mode == ManualCountLabelMode.NONE:
-        return CountLabelMode.NONE
-    if mode == ManualCountLabelMode.ALL:
-        return CountLabelMode.ALL
+    if mode == ManualCountLabelMode.ALWAYS:
+        return CountLabelMode.ALWAYS
     if mode == ManualCountLabelMode.ONLY_MULTIPLE:
         return CountLabelMode.ONLY_MULTIPLE
 
     raise ManualStyleResolutionError(f"Unsupported count label mode {mode!r}")
 
 
+def _convert_repetition_presentation(
+    presentation: ManualSubassemblyRepetitionPresentation,
+) -> SubassemblyRepetitionPresentation:
+    return SubassemblyRepetitionPresentation(presentation.value)
+
+
 def _convert_count_label(
-    count_label: ManualBufferCountLabel,
+    count_label: ManualCountLabel,
     project_dir: Path | None,
 ) -> CountLabelConfig:
     return CountLabelConfig(

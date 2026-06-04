@@ -1,13 +1,21 @@
 from __future__ import annotations
 
 import dataclasses
+import datetime
 import decimal
+import hashlib
+import importlib
 import io
 import zlib
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 from bricklib.documents.errors import DocumentExportError
+from bricklib.documents.export_profiles import (
+    PdfConformance,
+    ResolvedPdfExportProfile,
+    ResolvedPdfOutputIntent,
+)
 from bricklib.documents.layout import ImageScaling, ImageScalingMode
 from bricklib.documents.model import (
     BorderLineStyle,
@@ -467,6 +475,9 @@ class PdfExportRequest:
     raster_image_policy: RasterImagePolicy = dataclasses.field(
         default_factory=RasterImagePolicy
     )
+    profile: ResolvedPdfExportProfile = dataclasses.field(
+        default_factory=ResolvedPdfExportProfile
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -491,7 +502,19 @@ class PdfDocumentExporter:
         """
         Export the document to PDF bytes.
         """
+        if request.profile.conformance == PdfConformance.PDF_X_1A_2003:
+            return self._export_pdf_x_1a_2003(request)
+        if request.profile.conformance != PdfConformance.STANDARD:
+            raise DocumentExportError(
+                f"Unsupported PDF conformance {request.profile.conformance.value!r}"
+            )
         builder = _PdfBuilder()
+        srgb_profile_id = builder.add_stream(
+            _srgb_profile_bytes(),
+            dictionary=(
+                f"<< /N 3 /Alternate /DeviceRGB /Length {len(_srgb_profile_bytes())} >>"
+            ).encode("ascii"),
+        )
         font_ids = {
             "F1": builder.add_object(
                 b"<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>"
@@ -509,7 +532,16 @@ class PdfDocumentExporter:
         pages_id = builder.reserve_object()
         page_ids = []
         for page in request.document.pages:
-            page_ids.append(self._add_page(builder, request, page, font_ids, pages_id))
+            page_ids.append(
+                self._add_page(
+                    builder,
+                    request,
+                    page,
+                    font_ids,
+                    pages_id,
+                    srgb_profile_id,
+                )
+            )
 
         builder.replace_object(
             pages_id,
@@ -521,6 +553,69 @@ class PdfDocumentExporter:
             f"<< /Type /Catalog /Pages {pages_id} 0 R >>".encode("ascii")
         )
         return PdfExportResult(builder.build(catalog_id))
+
+    def _export_pdf_x_1a_2003(self, request: PdfExportRequest) -> PdfExportResult:
+        output_intent = request.profile.output_intent
+        if output_intent is None:
+            raise DocumentExportError("PDF/X-1a:2003 requires an output intent")
+
+        builder = _PdfBuilder()
+        destination_profile_id = None
+        if output_intent.icc_profile is not None:
+            _validate_cmyk_icc_profile(output_intent.icc_profile)
+            destination_profile_id = builder.add_stream(
+                output_intent.icc_profile,
+                dictionary=(
+                    f"<< /N 4 /Alternate /DeviceCMYK "
+                    f"/Length {len(output_intent.icc_profile)} >>"
+                ).encode("ascii"),
+            )
+        output_intent_id = builder.add_object(
+            _pdf_x_output_intent_dictionary(output_intent, destination_profile_id)
+        )
+        pages_id = builder.reserve_object()
+        rasterized = PageImageExporter().export(
+            PageImageExportRequest(
+                document=request.document,
+                raster_image_policy=request.raster_image_policy,
+            )
+        )
+        page_ids = []
+        for raster_page in rasterized.pages:
+            image = self._dependencies.image.open(
+                io.BytesIO(raster_page.image)
+            ).convert("RGB")
+            cmyk_image = _convert_image_to_output_cmyk(image, output_intent)
+            image_id = self._add_pillow_image_object(
+                builder,
+                cmyk_image,
+                color_space="/DeviceCMYK",
+            )
+            page_ids.append(
+                self._add_flattened_pdf_x_page(
+                    builder,
+                    request,
+                    pages_id,
+                    image_id,
+                )
+            )
+
+        builder.replace_object(
+            pages_id,
+            b"<< /Type /Pages /Kids ["
+            + b" ".join(f"{page_id} 0 R".encode("ascii") for page_id in page_ids)
+            + f"] /Count {len(page_ids)} >>".encode("ascii"),
+        )
+        catalog_id = builder.add_object(
+            (
+                f"<< /Type /Catalog /Pages {pages_id} 0 R "
+                f"/OutputIntents [{output_intent_id} 0 R] >>"
+            ).encode("ascii")
+        )
+        info_id = builder.add_object(_pdf_x_info_dictionary())
+        result = PdfExportResult(builder.build(catalog_id, info_id=info_id))
+        _validate_generated_pdf_x_1a(result.document)
+        return result
 
     def export_to_file(
         self,
@@ -543,6 +638,7 @@ class PdfDocumentExporter:
         page,
         font_ids: dict[str, int],
         pages_id: int,
+        srgb_profile_id: int,
     ) -> int:
         page_setup = request.document.page_setup
         trim_width = _distance_to_points(page_setup.trim_size.width)
@@ -567,7 +663,11 @@ class PdfDocumentExporter:
         )
         if isinstance(background, ImagePageBackground):
             name = "Bg"
-            xobjects[name] = self._add_image_object(builder, background.image)
+            xobjects[name] = self._add_image_object(
+                builder,
+                background.image,
+                srgb_profile_id,
+            )
             content.append(
                 f"q {_pdf_number(trim_width)} 0 0 {_pdf_number(trim_height)} "
                 f"{_pdf_number(bleed_left)} {_pdf_number(bleed_bottom)} cm "
@@ -575,7 +675,11 @@ class PdfDocumentExporter:
             )
         for image_index, placed_image in enumerate(page.images, start=1):
             name = f"Im{image_index}"
-            xobjects[name] = self._add_image_object(builder, placed_image.image)
+            xobjects[name] = self._add_image_object(
+                builder,
+                placed_image.image,
+                srgb_profile_id,
+            )
             self._append_image(
                 content,
                 name,
@@ -589,7 +693,7 @@ class PdfDocumentExporter:
 
         content_stream = "\n".join(content).encode("latin-1")
         content_id = builder.add_stream(content_stream)
-        resources = _page_resources(font_ids, xobjects)
+        resources = _page_resources(font_ids, xobjects, srgb_profile_id)
         page_id = builder.reserve_object()
         builder.replace_object(
             page_id,
@@ -617,7 +721,7 @@ class PdfDocumentExporter:
     ) -> None:
         color = _background_color(background)
         content.append(
-            f"q {_pdf_color(color)} rg "
+            f"q /CS0 cs {_pdf_color(color)} scn "
             f"{_pdf_number(offset_x)} {_pdf_number(offset_y)} "
             f"{_pdf_number(width)} {_pdf_number(height)} re f Q"
         )
@@ -671,7 +775,7 @@ class PdfDocumentExporter:
         line_width = _distance_to_points(border.width)
         content.append(
             f"q {_pdf_number(line_width)} w "
-            f"{_pdf_color(border.color)} RG "
+            f"/CS0 CS {_pdf_color(border.color)} SCN "
             f"{_pdf_dash_pattern(border.style, line_width)} "
             f"{_pdf_number(x)} {_pdf_number(y)} "
             f"{_pdf_number(width)} {_pdf_number(height)} re S Q"
@@ -711,12 +815,17 @@ class PdfDocumentExporter:
         )
         content.append(
             f"BT /{font_name} {_pdf_number(font_size)} Tf "
-            f"{_pdf_color(placed_text.style.color)} rg "
+            f"/CS0 cs {_pdf_color(placed_text.style.color)} scn "
             f"{_pdf_number(x)} {_pdf_number(y)} Td "
             f"({_escape_pdf_text(placed_text.text)}) Tj ET"
         )
 
-    def _add_image_object(self, builder, raster_image: RasterImage) -> int:
+    def _add_image_object(
+        self,
+        builder,
+        raster_image: RasterImage,
+        srgb_profile_id: int,
+    ) -> int:
         image = self._dependencies.image.open(io.BytesIO(raster_image.image)).convert(
             "RGB"
         )
@@ -727,14 +836,62 @@ class PdfDocumentExporter:
             raise DocumentExportError(
                 "Raster image bytes do not match declared pixel size"
             )
+        return self._add_pillow_image_object(
+            builder,
+            image,
+            color_space=f"[/ICCBased {srgb_profile_id} 0 R]",
+        )
+
+    def _add_pillow_image_object(self, builder, image, color_space: str) -> int:
         compressed = zlib.compress(image.tobytes())
         dictionary = (
             f"<< /Type /XObject /Subtype /Image /Width {image.width} "
-            f"/Height {image.height} /ColorSpace /DeviceRGB "
+            f"/Height {image.height} /ColorSpace {color_space} "
             f"/BitsPerComponent 8 /Filter /FlateDecode "
             f"/Length {len(compressed)} >>"
         ).encode("ascii")
         return builder.add_stream(compressed, dictionary=dictionary)
+
+    def _add_flattened_pdf_x_page(
+        self,
+        builder,
+        request: PdfExportRequest,
+        pages_id: int,
+        image_id: int,
+    ) -> int:
+        page_setup = request.document.page_setup
+        trim_width = _distance_to_points(page_setup.trim_size.width)
+        trim_height = _distance_to_points(page_setup.trim_size.height)
+        bleed = page_setup.bleed
+        bleed_left = _distance_to_points(bleed.left)
+        bleed_right = _distance_to_points(bleed.right)
+        bleed_top = _distance_to_points(bleed.top)
+        bleed_bottom = _distance_to_points(bleed.bottom)
+        media_width = trim_width + bleed_left + bleed_right
+        media_height = trim_height + bleed_top + bleed_bottom
+        content_id = builder.add_stream(
+            (
+                f"q {_pdf_number(trim_width)} 0 0 {_pdf_number(trim_height)} "
+                f"{_pdf_number(bleed_left)} {_pdf_number(bleed_bottom)} "
+                "cm /PageImage Do Q"
+            ).encode("ascii")
+        )
+        page_id = builder.reserve_object()
+        builder.replace_object(
+            page_id,
+            (
+                f"<< /Type /Page /Parent {pages_id} 0 R /MediaBox [0 0 "
+                f"{_pdf_number(media_width)} {_pdf_number(media_height)}] "
+                f"/TrimBox [{_pdf_number(bleed_left)} {_pdf_number(bleed_bottom)} "
+                f"{_pdf_number(bleed_left + trim_width)} "
+                f"{_pdf_number(bleed_bottom + trim_height)}] "
+                f"/BleedBox [0 0 {_pdf_number(media_width)} "
+                f"{_pdf_number(media_height)}] "
+                f"/Resources << /XObject << /PageImage {image_id} 0 R >> >> "
+                f"/Contents {content_id} 0 R >>"
+            ).encode("ascii"),
+        )
+        return page_id
 
 
 class _PdfBuilder:
@@ -757,7 +914,7 @@ class _PdfBuilder:
             dictionary = f"<< /Length {len(data)} >>".encode("ascii")
         return self.add_object(dictionary + b"\nstream\n" + data + b"\nendstream")
 
-    def build(self, catalog_id: int) -> bytes:
+    def build(self, catalog_id: int, info_id: int | None = None) -> bytes:
         output = bytearray(b"%PDF-1.4\n")
         offsets = [0]
         for index, obj in enumerate(self._objects, start=1):
@@ -772,23 +929,34 @@ class _PdfBuilder:
         output.extend(b"0000000000 65535 f \n")
         for offset in offsets[1:]:
             output.extend(f"{offset:010d} 00000 n \n".encode("ascii"))
+        trailer_entries = f"/Size {len(self._objects) + 1} /Root {catalog_id} 0 R"
+        if info_id is not None:
+            trailer_entries += f" /Info {info_id} 0 R"
+        identifier = hashlib.md5(bytes(output), usedforsecurity=False).hexdigest()
+        trailer_entries += f" /ID [<{identifier}><{identifier}>]"
         output.extend(
             (
-                f"trailer\n<< /Size {len(self._objects) + 1} "
-                f"/Root {catalog_id} 0 R >>\nstartxref\n{xref_offset}\n%%EOF\n"
+                f"trailer\n<< {trailer_entries} >>\nstartxref\n{xref_offset}\n%%EOF\n"
             ).encode("ascii")
         )
         return bytes(output)
 
 
-def _page_resources(font_ids: dict[str, int], xobjects: dict[str, int]) -> str:
+def _page_resources(
+    font_ids: dict[str, int],
+    xobjects: dict[str, int],
+    srgb_profile_id: int,
+) -> str:
     font_entries = " ".join(
         f"/{name} {object_id} 0 R" for name, object_id in font_ids.items()
     )
     xobject_entries = " ".join(
         f"/{name} {object_id} 0 R" for name, object_id in xobjects.items()
     )
-    return f"<< /Font << {font_entries} >> /XObject << {xobject_entries} >> >>"
+    return (
+        f"<< /Font << {font_entries} >> /XObject << {xobject_entries} >> "
+        f"/ColorSpace << /CS0 [/ICCBased {srgb_profile_id} 0 R] >> >>"
+    )
 
 
 def _target_image_size_points(
@@ -913,6 +1081,103 @@ def _pdf_dash_pattern(style: BorderLineStyle, line_width: decimal.Decimal) -> st
 
 def _escape_pdf_text(value: str) -> str:
     return value.replace("\\", "\\\\").replace("(", "\\(").replace(")", "\\)")
+
+
+def _srgb_profile_bytes() -> bytes:
+    image_cms = importlib.import_module("PIL.ImageCms")
+    return image_cms.ImageCmsProfile(image_cms.createProfile("sRGB")).tobytes()
+
+
+def _validate_cmyk_icc_profile(profile_bytes: bytes) -> None:
+    image_cms = importlib.import_module("PIL.ImageCms")
+    try:
+        profile = image_cms.getOpenProfile(io.BytesIO(profile_bytes))
+    except Exception as exc:
+        raise DocumentExportError(
+            f"Could not open output-intent ICC profile: {exc}"
+        ) from exc
+    if profile.profile.xcolor_space.strip() != "CMYK":
+        raise DocumentExportError("PDF/X-1a output-intent ICC profile must be CMYK")
+
+
+def _convert_image_to_output_cmyk(image, output_intent: ResolvedPdfOutputIntent):
+    if output_intent.icc_profile is None:
+        return image.convert("CMYK")
+    image_cms = importlib.import_module("PIL.ImageCms")
+    try:
+        source = image_cms.ImageCmsProfile(image_cms.createProfile("sRGB"))
+        destination = image_cms.getOpenProfile(io.BytesIO(output_intent.icc_profile))
+        return image_cms.profileToProfile(
+            image,
+            source,
+            destination,
+            outputMode="CMYK",
+            renderingIntent=image_cms.Intent.RELATIVE_COLORIMETRIC,
+            flags=image_cms.Flags.BLACKPOINTCOMPENSATION,
+        )
+    except Exception as exc:
+        raise DocumentExportError(
+            f"Could not convert document page to output-intent CMYK: {exc}"
+        ) from exc
+
+
+def _pdf_x_output_intent_dictionary(
+    output_intent: ResolvedPdfOutputIntent,
+    destination_profile_id: int | None,
+) -> bytes:
+    if output_intent.registered is not None:
+        identifier = output_intent.registered
+        extra = "/RegistryName (http://www.color.org)"
+    else:
+        identifier = _icc_profile_description(output_intent.icc_profile)
+        extra = f"/DestOutputProfile {destination_profile_id} 0 R"
+    return (
+        f"<< /Type /OutputIntent /S /GTS_PDFX "
+        f"/OutputConditionIdentifier ({_escape_pdf_text(identifier)}) "
+        f"/Info ({_escape_pdf_text(identifier)}) {extra} >>"
+    ).encode("latin-1")
+
+
+def _icc_profile_description(profile_bytes: bytes) -> str:
+    image_cms = importlib.import_module("PIL.ImageCms")
+    profile = image_cms.getOpenProfile(io.BytesIO(profile_bytes))
+    return image_cms.getProfileDescription(profile).strip() or "Custom CMYK profile"
+
+
+def _pdf_x_info_dictionary() -> bytes:
+    now = datetime.datetime.now(datetime.timezone.utc).strftime("D:%Y%m%d%H%M%SZ")
+    return (
+        "<< /Title (bricklib document) /Creator (bricklib) /Producer (bricklib) "
+        f"/CreationDate ({now}) /ModDate ({now}) "
+        "/GTS_PDFXVersion (PDF/X-1a:2003) "
+        "/GTS_PDFXConformance (PDF/X-1a:2003) /Trapped /False >>"
+    ).encode("ascii")
+
+
+def _validate_generated_pdf_x_1a(document: bytes) -> None:
+    required = (
+        b"/GTS_PDFXVersion (PDF/X-1a:2003)",
+        b"/GTS_PDFXConformance (PDF/X-1a:2003)",
+        b"/OutputIntents [",
+        b"/S /GTS_PDFX",
+        b"/DeviceCMYK",
+        b"/Trapped /False",
+        b"/TrimBox",
+        b"/BleedBox",
+    )
+    missing = [value.decode("ascii") for value in required if value not in document]
+    forbidden = (b"/DeviceRGB", b"/SMask", b"/CA ", b"/ca ")
+    present = [value.decode("ascii") for value in forbidden if value in document]
+    if missing or present:
+        details = []
+        if missing:
+            details.append("missing " + ", ".join(missing))
+        if present:
+            details.append("contains " + ", ".join(present))
+        raise DocumentExportError(
+            "Generated PDF/X-1a:2003 failed structural validation: "
+            + "; ".join(details)
+        )
 
 
 @dataclasses.dataclass(frozen=True)

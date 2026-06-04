@@ -8,6 +8,7 @@ from bricklib.ids.project import (
     AssetLibraryReferenceId,
     BrickAlias,
     BrickSetId,
+    DocumentExportProfileId,
     DocumentId,
     PageFormatId,
     ProjectId,
@@ -64,6 +65,17 @@ class PageFormatDefinition:
     """
 
     id: PageFormatId
+    path: Path
+    description: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentExportProfileDefinition:
+    """
+    Reusable document export profile discovered in a project.
+    """
+
+    id: DocumentExportProfileId
     path: Path
     description: str | None = None
 
@@ -129,6 +141,9 @@ class Project:
     page_formats: tuple[PageFormatDefinition, ...] = dataclasses.field(
         default_factory=tuple
     )
+    document_export_profiles: tuple[DocumentExportProfileDefinition, ...] = (
+        dataclasses.field(default_factory=tuple)
+    )
     manuals: tuple[ManualDefinition, ...] = dataclasses.field(default_factory=tuple)
     documents: tuple[DocumentDefinition, ...] = dataclasses.field(default_factory=tuple)
     sets: tuple[BrickSet, ...] = dataclasses.field(default_factory=tuple)
@@ -143,6 +158,11 @@ class Project:
         object.__setattr__(self, "asset_libraries", tuple(self.asset_libraries))
         object.__setattr__(self, "manual_styles", tuple(self.manual_styles))
         object.__setattr__(self, "page_formats", tuple(self.page_formats))
+        object.__setattr__(
+            self,
+            "document_export_profiles",
+            tuple(self.document_export_profiles),
+        )
         object.__setattr__(self, "manuals", tuple(self.manuals))
         object.__setattr__(self, "documents", tuple(self.documents))
         object.__setattr__(self, "sets", tuple(self.sets))
@@ -162,6 +182,10 @@ class Project:
         _ensure_unique_values(
             [page_format.id.value for page_format in self.page_formats],
             "page format ID",
+        )
+        _ensure_unique_values(
+            [profile.id.value for profile in self.document_export_profiles],
+            "document export-profile ID",
         )
         _ensure_unique_values(
             [document.id.value for document in self.documents],

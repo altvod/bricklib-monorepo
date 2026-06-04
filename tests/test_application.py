@@ -86,7 +86,7 @@ class BricklibApplicationTest(unittest.TestCase):
         )
 
         self.assertTrue(result.syntax_only)
-        self.assertEqual(result.step_count, 10)
+        self.assertEqual(result.step_count, 11)
         self.assertIsNone(result.visible_output_count)
 
     def test_validate_manual_executes_bams_script_without_rendering(self) -> None:
@@ -95,8 +95,8 @@ class BricklibApplicationTest(unittest.TestCase):
         )
 
         self.assertFalse(result.syntax_only)
-        self.assertEqual(result.step_count, 10)
-        self.assertEqual(result.visible_output_count, 10)
+        self.assertEqual(result.step_count, 11)
+        self.assertEqual(result.visible_output_count, 11)
         self.assertEqual(self.renderer.requests, [])
 
     def test_validate_set_executes_alias_based_manuals(self) -> None:

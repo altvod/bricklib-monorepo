@@ -62,7 +62,7 @@ buffer:
       type: horizontal
       spacing_px: 24
   count_label:
-    mode: only_multiple
+    mode: only-multiple
     style:
       color: "#262626FF"
       font_size_px: 28
@@ -98,6 +98,15 @@ buffer:
     right_px: 0
     bottom_px: 0
     left_px: 0
+repetition:
+  presentation: counted-addition
+  count_label:
+    mode: only-multiple
+  addition_symbol:
+    text: "+"
+    style:
+      color: "#262626FF"
+      font_size_px: 42
 emphasis:
   new:
     emphasis:
@@ -135,7 +144,7 @@ use `#RRGGBBAA` so alpha is explicit.
 
 ## Environment Settings
 
-`environment` is available under both `subassembly` and `buffer`. It controls
+`environment` is available under `subassembly`, `buffer`, and `repetition`. It controls
 renderer-level effects that are not assembly objects:
 
 ```yaml
@@ -195,9 +204,29 @@ Buffer layouts support:
 
 Count labels are used only by counted buffer views:
 
-- `none`: never show count labels.
-- `all`: always show labels, including `x 1`.
-- `only_multiple`: show labels only when the count is greater than one.
+- `always`: always show labels, including `x 1`.
+- `only-multiple`: show labels only when the count is greater than one.
+
+`only-multiple` is the default count-label mode.
+
+## Repetition Settings
+
+`repetition` is required and controls steps produced by `repeat()`:
+
+- `presentation`: `multiplication`, `counted-addition`, or `loose-addition`.
+- `scene_preset_id`, `environment`, `tile_output`, `tile_background`, and
+  `tile_framing`: optional tile settings that fall back to `subassembly`.
+- `collage_output`, `collage_content_fit`, `collage_background`, and
+  `collage_padding`: composed repetition image settings.
+- `count_label`: count-label mode, style, and placement. Loose addition ignores it.
+- `addition_symbol`: text and text style placed between addition tiles.
+
+For `repeat(original, 3)`, the presentation modes are:
+
+- `multiplication`: one original tile labeled with total count `x 4`.
+- `counted-addition`: original tile, `+`, and one copy tile labeled `x 3`.
+- `loose-addition`: original tile followed by three individually rendered copy
+  tiles separated by `+`.
 
 The count-label `placement.anchor` values are `top-left`, `top-right`,
 `bottom-left`, `bottom-right`, and `center`. Offsets are pixels relative to that

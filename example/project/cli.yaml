@@ -3,6 +3,8 @@ defaults:
   render-preset: manual-step
   document-output-dir: reports/documents
   manual-compilation: compile-if-stale
+  document-export-profiles:
+    pdf: screen-pdf
 render-presets:
   manual-step:
     scene-preset: default-trimetric

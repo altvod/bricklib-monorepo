@@ -1,5 +1,4 @@
 variables:
   - id: variable-01
-    name:
-      name: block_size
+    name: block_size
     value: 20 mm

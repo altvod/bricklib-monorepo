@@ -17,7 +17,12 @@ from bricklib.ids.asset_library import (
     MaterializedBrickId,
     ScenePresetId,
 )
-from bricklib.ids.project import BrickSetId, DocumentId, ManualStyleId
+from bricklib.ids.project import (
+    BrickSetId,
+    DocumentExportProfileId,
+    DocumentId,
+    ManualStyleId,
+)
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.material import Color
@@ -297,7 +302,8 @@ class DocumentRenderCommand(CliCommand):
     """
 
     document_id: DocumentId
-    document_format: DocumentOutputFormat
+    document_format: DocumentOutputFormat | None = None
+    export_profile_id: DocumentExportProfileId | None = None
     output_dir: Path | None = None
     brick_set_id: BrickSetId | None = None
     compiled_manuals_base_dir: Path | None = None
@@ -312,6 +318,7 @@ class DocumentRenderCommand(CliCommand):
         return tool.render_document(
             self.document_id,
             self.document_format,
+            self.export_profile_id,
             self.output_dir,
             self.brick_set_id,
             self.compiled_manuals_base_dir,

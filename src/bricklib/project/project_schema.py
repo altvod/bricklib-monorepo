@@ -20,6 +20,7 @@ from bricklib.project.model.project import (
     AssetLibraryReference,
     BrickSet,
     DocumentDefinition,
+    DocumentExportProfileDefinition,
     ManualDefinition,
     PageFormatDefinition,
     Project,
@@ -30,6 +31,7 @@ from bricklib.serialization.schemas.ids import (
     AssetLibraryReferenceIdSchema,
     BrickAliasSchema,
     BrickSetIdSchema,
+    DocumentExportProfileIdSchema,
     DocumentIdSchema,
     PageFormatIdSchema,
 )
@@ -244,6 +246,40 @@ class PageFormatDefinitionFileSchema(MarshmallowSchema):
     description = fields.String(required=False, allow_none=True, load_default=None)
 
 
+class DocumentExportProfileDefinitionFile(NodeField):
+    """
+    Field loading document export-profile YAML catalog metadata.
+    """
+
+    def load(self, context: LoadContext) -> DocumentExportProfileDefinition:
+        path = self._resolve_path(context)
+        context.fs.require_file(path)
+        if path.suffix not in (".yaml", ".yml"):
+            raise ValueError(
+                f"Document export-profile files must use YAML extensions: {path}"
+            )
+        data = DocumentExportProfileDefinitionFileSchema().load(
+            YamlReader().read(context.fs.read_file(path))
+        )
+        return DocumentExportProfileDefinition(
+            id=data["id"],
+            path=path,
+            description=data["description"],
+        )
+
+
+class DocumentExportProfileDefinitionFileSchema(MarshmallowSchema):
+    """
+    Lightweight schema for document export-profile catalog metadata.
+    """
+
+    class Meta:
+        unknown = EXCLUDE
+
+    id = DocumentExportProfileIdSchema(required=True)
+    description = fields.String(required=False, allow_none=True, load_default=None)
+
+
 class OptionalListDirectory(ListDirectory):
     """
     fschema ListDirectory variant that treats a missing directory as empty.
@@ -303,6 +339,10 @@ class ProjectFSchema(Schema):
         PageFormatDefinitionFile(),
         fs_name="page-formats",
     )
+    document_export_profiles = OptionalListDirectory(
+        DocumentExportProfileDefinitionFile(),
+        fs_name="document-export-profiles",
+    )
     manuals = OptionalListDirectory(ManualDefinitionFile(), fs_name="manuals")
     documents = OptionalListDirectory(DocumentDefinitionFile(), fs_name="documents")
     sets = OptionalListDirectory(
@@ -320,6 +360,7 @@ class ProjectFSchema(Schema):
             asset_libraries=config.asset_libraries,
             manual_styles=tuple(data["manual_styles"]),
             page_formats=tuple(data["page_formats"]),
+            document_export_profiles=tuple(data["document_export_profiles"]),
             manuals=tuple(data["manuals"]),
             documents=tuple(data["documents"]),
             sets=tuple(data["sets"]),

@@ -15,7 +15,7 @@ from bricklib.manual.output import (
     HorizontalBufferLayout,
     LooseBrickBufferView,
     NoStepOutput,
-    SubassemblyMultiplicationStepOutput,
+    SubassemblyRepetitionStepOutput,
     SubassemblyStepOutput,
 )
 from bricklib.manual.rendering.assets import StepRenderAsset, StepRenderAssetResolver
@@ -26,9 +26,10 @@ from bricklib.manual.rendering.config import (
     CountLabelConfig,
     CountLabelMode,
     StepOutputRendererConfig,
-    SubassemblyMultiplicationOutputRenderConfig,
     SubassemblyOutputRenderConfig,
     SubassemblyOutputRenderOverrides,
+    SubassemblyRepetitionOutputRenderConfig,
+    SubassemblyRepetitionPresentation,
 )
 from bricklib.manual.rendering.renderer import DefaultStepOutputRenderer
 from bricklib.manual.rendering.request import (
@@ -181,7 +182,7 @@ class StepOutputRendererTest(unittest.TestCase):
         self.buffer_environment = RenderEnvironment(
             shadows=ShadowSettings(enabled=False)
         )
-        self.multiplication_environment = RenderEnvironment(
+        self.repetition_environment = RenderEnvironment(
             shadows=ShadowSettings(enabled=True),
             floor=FloorSettings(enabled=True, color=Color(0.8, 0.9, 1.0)),
         )
@@ -199,12 +200,12 @@ class StepOutputRendererTest(unittest.TestCase):
                 tile_scale_mode=BufferTileScaleMode.FIT_EACH,
                 environment=self.buffer_environment,
             ),
-            subassembly_multiplication=(
-                SubassemblyMultiplicationOutputRenderConfig(
+            subassembly_repetition=(
+                SubassemblyRepetitionOutputRenderConfig(
                     scene_preset=self.default_scene_preset,
                     tile_output=PixelRenderOutput(ImageSize(120, 90)),
                     tile_background=Color(0.95, 0.95, 0.95),
-                    environment=self.multiplication_environment,
+                    environment=self.repetition_environment,
                 )
             ),
         )
@@ -325,7 +326,7 @@ class StepOutputRendererTest(unittest.TestCase):
         self.assertEqual(collage_request.layout.spacing_px, 9)
         self.assertEqual(collage_request.background, Color(0.1, 0.1, 0.1))
         self.assertEqual(collage_request.padding, padding)
-        self.assertEqual([tile.label for tile in collage_request.tiles], ["x 3", "x 1"])
+        self.assertEqual([tile.label for tile in collage_request.tiles], ["x 3", None])
         self.assertEqual(
             [tile.image.image for tile in collage_request.tiles],
             [b"render-1", b"render-2"],
@@ -333,8 +334,7 @@ class StepOutputRendererTest(unittest.TestCase):
 
     def test_counted_buffer_label_modes_control_labels(self) -> None:
         for mode, expected_labels in (
-            (CountLabelMode.NONE, [None, None]),
-            (CountLabelMode.ALL, ["x 3", "x 1"]),
+            (CountLabelMode.ALWAYS, ["x 3", "x 1"]),
             (CountLabelMode.ONLY_MULTIPLE, ["x 3", None]),
         ):
             with self.subTest(mode=mode):
@@ -353,9 +353,7 @@ class StepOutputRendererTest(unittest.TestCase):
                             tile_scale_mode=self.config.buffer.tile_scale_mode,
                             count_label=CountLabelConfig(mode=mode),
                         ),
-                        subassembly_multiplication=(
-                            self.config.subassembly_multiplication
-                        ),
+                        subassembly_repetition=(self.config.subassembly_repetition),
                     ),
                 )
 
@@ -396,12 +394,12 @@ class StepOutputRendererTest(unittest.TestCase):
                     tile_background=Color(1.0, 1.0, 1.0),
                     tile_scale_mode=BufferTileScaleMode.FIT_EACH,
                     count_label=CountLabelConfig(
-                        mode=CountLabelMode.ALL,
+                        mode=CountLabelMode.ALWAYS,
                         style=label_style,
                         placement=label_placement,
                     ),
                 ),
-                subassembly_multiplication=(self.config.subassembly_multiplication),
+                subassembly_repetition=(self.config.subassembly_repetition),
             ),
         )
 
@@ -518,7 +516,7 @@ class StepOutputRendererTest(unittest.TestCase):
                     tile_scale_mode=BufferTileScaleMode.FIT_EACH,
                     collage_output=PixelRenderOutput(ImageSize(1200, 900)),
                 ),
-                subassembly_multiplication=(self.config.subassembly_multiplication),
+                subassembly_repetition=(self.config.subassembly_repetition),
             ),
         )
 
@@ -556,7 +554,7 @@ class StepOutputRendererTest(unittest.TestCase):
                     tile_scale_mode=BufferTileScaleMode.FIT_EACH,
                     collage_output=PixelRenderOutput(ImageSize(1200, 900)),
                 ),
-                subassembly_multiplication=(self.config.subassembly_multiplication),
+                subassembly_repetition=(self.config.subassembly_repetition),
             ),
         )
 
@@ -601,7 +599,7 @@ class StepOutputRendererTest(unittest.TestCase):
         self.assertEqual(collage_request.layout.spacing_px, 5)
         self.assertEqual([tile.label for tile in collage_request.tiles], [None, None])
 
-    def test_renders_subassembly_multiplication_as_labeled_tile(self) -> None:
+    def test_renders_subassembly_repetition_as_labeled_tile(self) -> None:
         style = RenderStyle(emphasis=Transparent(0.6))
         snapshot = self._snapshot(
             brick_instance_id=BrickInstanceId("brick-1"),
@@ -611,37 +609,123 @@ class StepOutputRendererTest(unittest.TestCase):
 
         result = self.step_renderer.render(
             StepOutputRenderRequest(
-                SubassemblyMultiplicationStepOutput(
+                SubassemblyRepetitionStepOutput(
                     subassembly_name="main",
-                    objects=(snapshot,),
-                    total_count=4,
-                    styles={BrickInstanceId("brick-1"): style},
+                    source_objects=(snapshot,),
+                    copy_objects=(snapshot,),
+                    copy_count=3,
+                    source_styles={BrickInstanceId("brick-1"): style},
                 )
             )
         )
 
         self.assertIsInstance(result, RasterImage)
         self.assertEqual(result.image, b"collage-1")
-        self.assertEqual(len(self.renderer.requests), 1)
+        self.assertEqual(len(self.renderer.requests), 2)
 
         render_request = self.renderer.requests[0]
         self.assertEqual(
             render_request.scene.background,
-            self.config.subassembly_multiplication.tile_background,
+            self.config.subassembly_repetition.tile_background,
         )
         self.assertEqual(
             render_request.output,
-            self.config.subassembly_multiplication.tile_output,
+            self.config.subassembly_repetition.tile_output,
         )
-        self.assertEqual(render_request.environment, self.multiplication_environment)
+        self.assertEqual(render_request.environment, self.repetition_environment)
         self.assertEqual(render_request.scene.objects[0].style, style)
 
         collage_request = self.image_composer.collage_requests[0]
         self.assertIsInstance(collage_request.layout, HorizontalCollageLayout)
-        self.assertEqual(collage_request.layout.spacing_px, 0)
-        self.assertEqual(len(collage_request.tiles), 1)
+        self.assertEqual(collage_request.layout.spacing_px, 12)
+        self.assertEqual(len(collage_request.tiles), 3)
         self.assertEqual(collage_request.tiles[0].image.image, b"render-1")
-        self.assertEqual(collage_request.tiles[0].label, "x 4")
+        self.assertEqual(collage_request.tiles[2].label, "x 3")
+
+    def test_repetition_presentation_modes_control_tiles_and_labels(self) -> None:
+        snapshot = self._snapshot(
+            brick_instance_id=BrickInstanceId("brick-1"),
+            materialized_brick_id=self.block_id,
+            model=ModelReference("snapshots/block.3mf"),
+        )
+        output = SubassemblyRepetitionStepOutput(
+            subassembly_name="main",
+            source_objects=(snapshot,),
+            copy_objects=(snapshot,),
+            copy_count=2,
+        )
+
+        for presentation, expected_labels in (
+            (SubassemblyRepetitionPresentation.MULTIPLICATION, ["x 3"]),
+            (
+                SubassemblyRepetitionPresentation.COUNTED_ADDITION,
+                [None, None, "x 2"],
+            ),
+            (
+                SubassemblyRepetitionPresentation.LOOSE_ADDITION,
+                [None, None, None, None, None],
+            ),
+        ):
+            with self.subTest(presentation=presentation):
+                image_composer = FakeImageComposer()
+                renderer = DefaultStepOutputRenderer(
+                    renderer=FakeRenderer(),
+                    image_composer=image_composer,
+                    asset_resolver=self.asset_resolver,
+                    config=StepOutputRendererConfig(
+                        subassembly=self.config.subassembly,
+                        buffer=self.config.buffer,
+                        subassembly_repetition=SubassemblyRepetitionOutputRenderConfig(
+                            scene_preset=self.default_scene_preset,
+                            tile_output=PixelRenderOutput(ImageSize(120, 90)),
+                            tile_background=Color(1.0, 1.0, 1.0),
+                            presentation=presentation,
+                        ),
+                    ),
+                )
+
+                renderer.render(StepOutputRenderRequest(output))
+
+                self.assertEqual(
+                    [tile.label for tile in image_composer.collage_requests[0].tiles],
+                    expected_labels,
+                )
+
+    def test_repetition_count_label_always_shows_x1(self) -> None:
+        snapshot = self._snapshot(
+            brick_instance_id=BrickInstanceId("brick-1"),
+            materialized_brick_id=self.block_id,
+            model=ModelReference("snapshots/block.3mf"),
+        )
+        config = SubassemblyRepetitionOutputRenderConfig(
+            scene_preset=self.default_scene_preset,
+            tile_output=PixelRenderOutput(ImageSize(120, 90)),
+            tile_background=Color(1.0, 1.0, 1.0),
+            count_label=CountLabelConfig(mode=CountLabelMode.ALWAYS),
+        )
+        renderer = DefaultStepOutputRenderer(
+            renderer=FakeRenderer(),
+            image_composer=self.image_composer,
+            asset_resolver=self.asset_resolver,
+            config=StepOutputRendererConfig(
+                subassembly=self.config.subassembly,
+                buffer=self.config.buffer,
+                subassembly_repetition=config,
+            ),
+        )
+
+        renderer.render(
+            StepOutputRenderRequest(
+                SubassemblyRepetitionStepOutput(
+                    "main",
+                    (snapshot,),
+                    (snapshot,),
+                    copy_count=1,
+                )
+            )
+        )
+
+        self.assertEqual(self.image_composer.collage_requests[0].tiles[2].label, "x 1")
 
     def _snapshot(
         self,

@@ -4,13 +4,13 @@ import abc
 import dataclasses
 
 from bricklib.manual.buffer import BufferedBrickItem
-from bricklib.manual.handles import SubassemblyHandle, SubassemblyMultiplicationHandle
+from bricklib.manual.handles import SubassemblyHandle, SubassemblyRepetitionHandle
 from bricklib.manual.output import BufferView
 from bricklib.manual.requests import (
     BufferStepOutputRequest,
     NoStepOutputRequest,
     StepOutputRequest,
-    SubassemblyMultiplicationStepOutputRequest,
+    SubassemblyRepetitionStepOutputRequest,
     SubassemblyStepOutputRequest,
 )
 
@@ -56,18 +56,18 @@ class SubassemblyManualStepOutputSpec(ManualStepOutputSpec):
 
 
 @dataclasses.dataclass(frozen=True)
-class SubassemblyMultiplicationManualStepOutputSpec(ManualStepOutputSpec):
+class SubassemblyRepetitionManualStepOutputSpec(ManualStepOutputSpec):
     """
-    Declares output for a subassembly multiplication operation.
+    Declares output for a subassembly repetition operation.
     """
 
-    multiplication: SubassemblyMultiplicationHandle
+    repetition: SubassemblyRepetitionHandle
 
     def to_processor_request(self) -> StepOutputRequest:
         """
-        Convert this declaration to a subassembly multiplication request.
+        Convert this declaration to a subassembly repetition request.
         """
-        return SubassemblyMultiplicationStepOutputRequest(self.multiplication)
+        return SubassemblyRepetitionStepOutputRequest(self.repetition)
 
 
 @dataclasses.dataclass(frozen=True)

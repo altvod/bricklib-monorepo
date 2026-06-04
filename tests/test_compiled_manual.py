@@ -152,11 +152,10 @@ class CompiledManualModelTest(unittest.TestCase):
                 ),
             )
 
-    def test_schema_version_one_manifest_migrates_subassembly_output_kinds(
-        self,
-    ) -> None:
-        manifest = load_manifest_yaml(
-            """
+    def test_old_subassembly_output_kinds_are_rejected(self) -> None:
+        with self.assertRaises(ValueError):
+            load_manifest_yaml(
+                """
 schema_version: 1
 build_info: {}
 steps:
@@ -167,21 +166,11 @@ steps:
     image: null
   - index: 2
     name: repeated
-    output_kind: assembly-part-multiplication
+    output_kind: assembly-part-repetition
     visible: true
     image: null
 """
-        )
-
-        self.assertEqual(manifest.schema_version, 2)
-        self.assertEqual(manifest.steps[0].output_kind, StepOutputKind.SUBASSEMBLY)
-        self.assertEqual(
-            manifest.steps[1].output_kind,
-            StepOutputKind.SUBASSEMBLY_MULTIPLICATION,
-        )
-        migrated_source = dump_manifest_yaml(manifest)
-        self.assertIn("schema_version: 2", migrated_source)
-        self.assertNotIn("assembly-part", migrated_source)
+            )
 
 
 class CompiledManualStoreTest(unittest.TestCase):

@@ -5,8 +5,8 @@ import dataclasses
 from bricklib.manual.output import StepOutput
 from bricklib.manual.rendering.config import (
     BufferOutputRenderOverrides,
-    SubassemblyMultiplicationOutputRenderOverrides,
     SubassemblyOutputRenderOverrides,
+    SubassemblyRepetitionOutputRenderOverrides,
 )
 
 
@@ -18,9 +18,7 @@ class StepOutputRenderOverrides:
 
     subassembly: SubassemblyOutputRenderOverrides | None = None
     buffer: BufferOutputRenderOverrides | None = None
-    subassembly_multiplication: (
-        SubassemblyMultiplicationOutputRenderOverrides | None
-    ) = None
+    subassembly_repetition: SubassemblyRepetitionOutputRenderOverrides | None = None
 
 
 @dataclasses.dataclass(frozen=True)

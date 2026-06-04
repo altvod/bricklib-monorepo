@@ -19,19 +19,32 @@ class ManualDslNode(abc.ABC):
 @dataclasses.dataclass(frozen=True)
 class ManualDslDocument(ManualDslNode):
     """
-    Parsed manual DSL document containing one or more step blocks.
+    Parsed manual DSL document containing ordered document items.
     """
 
-    steps: tuple[StepBlock, ...]
+    items: tuple[DocumentItem, ...]
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "steps", tuple(self.steps))
-        if not self.steps:
+        object.__setattr__(self, "items", tuple(self.items))
+        if not self.items:
             raise ValueError("Manual DSL document must contain at least one step")
+
+    @property
+    def steps(self) -> tuple[StepBlock, ...]:
+        """
+        Return the step blocks contained in this document.
+        """
+        return tuple(item for item in self.items if isinstance(item, StepBlock))
+
+
+class DocumentItem(ManualDslNode):
+    """
+    Base class for ordered top-level manual DSL items.
+    """
 
 
 @dataclasses.dataclass(frozen=True)
-class StepBlock(ManualDslNode):
+class StepBlock(DocumentItem):
     """
     Parsed manual DSL step block with optional assigned name.
     """
@@ -63,6 +76,35 @@ class AssignmentStatement(Statement):
     def __post_init__(self) -> None:
         if not self.target:
             raise ValueError("Manual DSL assignment target cannot be empty")
+
+
+@dataclasses.dataclass(frozen=True)
+class GlobalAssignment(DocumentItem):
+    """
+    Top-level alias assignment evaluated between manual steps.
+    """
+
+    target: str
+    value: Expression
+
+    def __post_init__(self) -> None:
+        if not self.target:
+            raise ValueError("Manual DSL global assignment target cannot be empty")
+
+
+@dataclasses.dataclass(frozen=True)
+class SubassemblyBindingsStatement(Statement):
+    """
+    Assign persistent local brick names to a subassembly.
+    """
+
+    subject: Expression
+    bindings: tuple[AssignmentStatement, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "bindings", tuple(self.bindings))
+        if not self.bindings:
+            raise ValueError("Subassembly bindings cannot be empty")
 
 
 @dataclasses.dataclass(frozen=True)

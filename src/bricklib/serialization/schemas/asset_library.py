@@ -184,14 +184,34 @@ class ConnectionPortSchema(DataclassSchema):
     )
 
 
-class BrickConnectionNameSchema(DataclassSchema):
+class BrickConnectionNameSchema(fields.Field):
     """
-    Marshmallow schema for brick connection names.
+    Marshmallow field for brick connection names.
     """
 
-    dataclass_type = BrickConnectionName
+    def _serialize(
+        self,
+        value: BrickConnectionName,
+        attr: str,
+        obj: Any,
+        **kwargs: Any,
+    ) -> str:
+        if not isinstance(value, BrickConnectionName):
+            raise ValidationError(
+                f"Expected BrickConnectionName, got {type(value).__name__}"
+            )
+        return value.name
 
-    name = fields.String(required=True)
+    def _deserialize(
+        self,
+        value: Any,
+        attr: str | None,
+        data: Any,
+        **kwargs: Any,
+    ) -> BrickConnectionName:
+        if not isinstance(value, str):
+            raise ValidationError("Expected brick connection name string")
+        return BrickConnectionName(value)
 
 
 class OffsetConnectionSchema(DataclassSchema):
@@ -201,7 +221,7 @@ class OffsetConnectionSchema(DataclassSchema):
 
     dataclass_type = BrickGeometry.OffsetConnection
 
-    name = fields.Nested(BrickConnectionNameSchema, required=True)
+    name = BrickConnectionNameSchema(required=True)
     offset = TransformationSchema(required=True)
     connection_port_id = ConnectionPortIdSchema(required=True)
 
@@ -239,5 +259,5 @@ class VariableDefinitionSchema(DataclassSchema):
     dataclass_type = VariableDefinition
 
     id = VariableDefinitionIdSchema(required=True)
-    name = fields.Nested(VariableNameSchema, required=True)
+    name = VariableNameSchema(required=True)
     value = FormulaField(required=True)

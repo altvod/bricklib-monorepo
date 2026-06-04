@@ -29,7 +29,12 @@ from bricklib.documents.sources import ManualCompilationMode
 from bricklib.evaluation.quantity import Unit
 from bricklib.formula.formula import Formula
 from bricklib.ids.asset_library import MaterializedBrickId, ScenePresetId
-from bricklib.ids.project import BrickSetId, DocumentId, ManualStyleId
+from bricklib.ids.project import (
+    BrickSetId,
+    DocumentExportProfileId,
+    DocumentId,
+    ManualStyleId,
+)
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.rendering.output import ImageSize, PixelRenderOutput
 
@@ -341,6 +346,28 @@ class BricklibCliTest(unittest.TestCase):
         self.assertEqual(command.document_format, DocumentOutputFormat.PDF)
         self.assertIsNone(command.output_dir)
 
+    def test_document_render_command_accepts_export_profile_without_format(
+        self,
+    ) -> None:
+        parser = _build_parser()
+
+        namespace = parser.parse_args(
+            [
+                "document",
+                "render",
+                "instruction-book",
+                "--export-profile",
+                "print-pdf-x1a",
+            ]
+        )
+        command = namespace.command_factory(namespace)
+
+        self.assertIsNone(command.document_format)
+        self.assertEqual(
+            command.export_profile_id,
+            DocumentExportProfileId("print-pdf-x1a"),
+        )
+
     def test_document_render_help_uses_enum_values(self) -> None:
         stdout = io.StringIO()
         stderr = io.StringIO()
@@ -479,6 +506,10 @@ class BricklibCliTest(unittest.TestCase):
         self.assertEqual(
             config.default_manual_compilation_mode,
             ManualCompilationMode.COMPILE_IF_STALE,
+        )
+        self.assertEqual(
+            config.default_document_export_profiles["pdf"],
+            DocumentExportProfileId("screen-pdf"),
         )
         self.assertEqual(preset.scene_preset_id, ScenePresetId("default-trimetric"))
         self.assertIsInstance(preset.output, PixelRenderOutput)

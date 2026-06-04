@@ -7,16 +7,19 @@ from marshmallow import Schema, ValidationError, fields
 from bricklib.project.manual_style import (
     GridManualBufferLayout,
     HorizontalManualBufferLayout,
-    ManualBufferCountLabel,
+    ManualAdditionSymbol,
     ManualBufferLayoutDefinition,
     ManualBufferStyle,
     ManualBufferTileScaleMode,
     ManualBufferViewDefinition,
     ManualBufferViewKind,
     ManualCollageContentFitMode,
+    ManualCountLabel,
     ManualCountLabelMode,
     ManualEmphasisStyleSet,
     ManualStyle,
+    ManualSubassemblyRepetitionPresentation,
+    ManualSubassemblyRepetitionStyle,
     ManualSubassemblyStyle,
     VerticalManualBufferLayout,
 )
@@ -135,28 +138,28 @@ class ManualBufferViewDefinitionSchema(DataclassSchema):
     layout = ManualBufferLayoutSchema(required=True)
 
 
-class ManualBufferCountLabelSchema(DataclassSchema):
+class ManualCountLabelSchema(DataclassSchema):
     """
     Marshmallow schema for counted manual buffer label settings.
     """
 
-    dataclass_type = ManualBufferCountLabel
+    dataclass_type = ManualCountLabel
 
     mode = fields.Enum(
         ManualCountLabelMode,
         by_value=True,
         required=False,
-        load_default=ManualCountLabelMode.ALL,
+        load_default=ManualCountLabelMode.ONLY_MULTIPLE,
     )
     style = fields.Nested(
         TextStyleSchema,
         required=False,
-        load_default=lambda: ManualBufferCountLabel().style,
+        load_default=lambda: ManualCountLabel().style,
     )
     placement = fields.Nested(
         TextPlacementSchema,
         required=False,
-        load_default=lambda: ManualBufferCountLabel().placement,
+        load_default=lambda: ManualCountLabel().placement,
     )
 
 
@@ -187,9 +190,9 @@ class ManualBufferStyleSchema(DataclassSchema):
 
     view = fields.Nested(ManualBufferViewDefinitionSchema, required=True)
     count_label = fields.Nested(
-        ManualBufferCountLabelSchema,
+        ManualCountLabelSchema,
         required=False,
-        load_default=ManualBufferCountLabel,
+        load_default=ManualCountLabel,
     )
     scene_preset_id = ScenePresetIdSchema(
         required=False,
@@ -218,6 +221,85 @@ class ManualBufferStyleSchema(DataclassSchema):
         by_value=True,
         required=False,
         load_default=ManualBufferTileScaleMode.SAME_SCALE_STEP,
+    )
+    collage_output = RenderOutputSchema(
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    collage_content_fit = fields.Enum(
+        ManualCollageContentFitMode,
+        by_value=True,
+        required=False,
+        load_default=ManualCollageContentFitMode.SHRINK_TO_FIT,
+    )
+    collage_background = ColorSchema(
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    collage_padding = fields.Nested(
+        PixelPaddingSchema,
+        required=False,
+        load_default=PixelPadding.zero,
+    )
+
+
+class ManualAdditionSymbolSchema(DataclassSchema):
+    """
+    Marshmallow schema for a manual repetition addition symbol.
+    """
+
+    dataclass_type = ManualAdditionSymbol
+
+    text = fields.String(required=False, load_default="+")
+    style = fields.Nested(
+        TextStyleSchema,
+        required=False,
+        load_default=lambda: ManualAdditionSymbol().style,
+    )
+
+
+class ManualSubassemblyRepetitionStyleSchema(DataclassSchema):
+    """
+    Marshmallow schema for manual subassembly repetition rendering settings.
+    """
+
+    dataclass_type = ManualSubassemblyRepetitionStyle
+
+    presentation = fields.Enum(
+        ManualSubassemblyRepetitionPresentation,
+        by_value=True,
+        required=False,
+        load_default=ManualSubassemblyRepetitionPresentation.COUNTED_ADDITION,
+    )
+    count_label = fields.Nested(
+        ManualCountLabelSchema,
+        required=False,
+        load_default=ManualCountLabel,
+    )
+    addition_symbol = fields.Nested(
+        ManualAdditionSymbolSchema,
+        required=False,
+        load_default=ManualAdditionSymbol,
+    )
+    scene_preset_id = ScenePresetIdSchema(
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    environment = fields.Nested(
+        RenderEnvironmentSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    tile_output = RenderOutputSchema(required=False, allow_none=True, load_default=None)
+    tile_background = ColorSchema(required=False, allow_none=True, load_default=None)
+    tile_framing = CameraFramingSchema(
+        required=False,
+        allow_none=True,
+        load_default=None,
     )
     collage_output = RenderOutputSchema(
         required=False,
@@ -275,6 +357,10 @@ class ManualStyleSchema(DataclassSchema):
     id = ManualStyleIdSchema(required=True)
     subassembly = fields.Nested(ManualSubassemblyStyleSchema, required=True)
     buffer = fields.Nested(ManualBufferStyleSchema, required=True)
+    repetition = fields.Nested(
+        ManualSubassemblyRepetitionStyleSchema,
+        required=True,
+    )
     emphasis = fields.Nested(
         ManualEmphasisStyleSetSchema,
         required=False,

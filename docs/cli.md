@@ -401,7 +401,7 @@ brickcli --project-dir example/project document compile-manuals instruction-book
 Renders a configured document to the selected output format.
 
 ```text
-brickcli document render DOCUMENT_ID --document-format images|pdf|docx [--output-dir DIR] [--set SET_ID] [build options]
+brickcli document render DOCUMENT_ID (--document-format images|pdf|docx | --export-profile PROFILE_ID) [--output-dir DIR] [--set SET_ID] [build options]
 ```
 
 `--output-dir` is the base output directory for every format. When omitted, the
@@ -415,6 +415,11 @@ images -> <output-dir>/<document-id>/
 pdf    -> <output-dir>/<document-id>.pdf
 docx   -> <output-dir>/<document-id>.docx
 ```
+
+`--export-profile` selects reusable format-specific settings from
+`document-export-profiles/` and infers the output format. If a profile is
+configured as the default for an explicitly selected format in `cli.yaml`, it
+is applied automatically.
 
 Example:
 

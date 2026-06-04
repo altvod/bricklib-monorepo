@@ -221,7 +221,8 @@ Manual rendering can produce:
 
 - buffer steps, showing staged bricks before they are assembled
 - subassembly steps, showing the current subassembly state
-- subassembly multiplication steps, showing that a subassembly should be repeated
+- subassembly repetition steps, presented as multiplication, counted addition,
+  or loose addition
 - no-output steps, which are intentionally hidden
 
 By default, buffer images use the same final image size as subassembly images.
@@ -234,8 +235,8 @@ Buffer pieces are shown at the same scale within each buffer image by default,
 so a small connector remains visibly smaller than a larger block instead of each
 piece filling its own tile independently.
 
-Counted buffer views can show quantity labels for every tile, only for counts
-greater than one, or not at all.
+Counted buffer and repetition views can show quantity labels for every tile or
+only for counts greater than one. The default is `only-multiple`.
 
 Project-level manual styles configure the default subassembly image size, buffer
 image size, buffer layout, backgrounds, and emphasis styles. See

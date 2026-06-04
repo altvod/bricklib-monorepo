@@ -12,7 +12,10 @@ SET_BRICK_ALIAS: "$" /[A-Za-z0-9_:-]+\.[A-Za-z0-9_:-]+/
 LOCAL_BRICK_ALIAS: "$" /[A-Za-z0-9_:-]+/
 PORT_NAME: /[A-Za-z_][A-Za-z0-9_-]*/
 
-start: step_declaration+
+start: document_item (";"? document_item)* ";"?
+
+?document_item: step_declaration
+              | assignment -> global_assignment
 
 step_declaration: IDENTIFIER "=" "step" block -> named_step
                 | "step" block -> anonymous_step
@@ -21,9 +24,12 @@ block: "{" statement_list? "}"
 statement_list: statement (";" statement)* ";"?
 
 ?statement: assignment
+          | postfix binding_block -> subassembly_bindings
           | expression -> expression_statement
 
 assignment: IDENTIFIER "=" expression
+binding_block: "{" binding_list? "}"
+binding_list: assignment (";" assignment)* ";"?
 
 ?expression: port_reference
 

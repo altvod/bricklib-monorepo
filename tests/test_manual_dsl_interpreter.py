@@ -22,6 +22,8 @@ from bricklib.manual.handles import (
     SubassemblyHandle,
 )
 from bricklib.manual.interpreter.errors import (
+    InvalidManualDslCallError,
+    InvalidManualDslValueError,
     UnknownManualDslFunctionError,
     UnknownManualDslVariableError,
 )
@@ -38,11 +40,13 @@ from bricklib.manual.plan.actions import (
     ConnectBricksAction,
     ContinueEnactmentAction,
     EnactConnectionAction,
+    RepeatSubassemblyAction,
     StartSubassemblyAction,
 )
 from bricklib.manual.plan.output import (
     BufferManualStepOutputSpec,
     SubassemblyManualStepOutputSpec,
+    SubassemblyRepetitionManualStepOutputSpec,
 )
 
 
@@ -224,6 +228,102 @@ class ManualDslInterpreterTest(unittest.TestCase):
 
                 step {
                     new_subassembly(block)
+                }
+                """
+            )
+
+    def test_interprets_global_alias_bindings_and_repeat_results(self) -> None:
+        plan = self._interpret(
+            """
+            built = step {
+                block = allocate($$brick-03-two-color)
+                connector = allocate($$brick-02-default)
+                original = new_subassembly(block)
+                connect(block@right, connector@bottom)
+                original {
+                    block = block
+                    connector = connector
+                }
+            }
+            original = built.original
+
+            repeated = step {
+                copies = repeat(original, 2)
+            }
+
+            step {
+                connect(original.block@left, repeated.copies[0].connector@top)
+            }
+            """
+        )
+
+        repetition_action = plan.steps[1].actions[0]
+        self.assertIsInstance(repetition_action, RepeatSubassemblyAction)
+        self.assertEqual(len(repetition_action.repetition.copies), 2)
+        self.assertEqual(
+            plan.steps[1].output,
+            SubassemblyRepetitionManualStepOutputSpec(repetition_action.repetition),
+        )
+        connection = plan.steps[2].actions[0]
+        self.assertIsInstance(connection, ConnectBricksAction)
+        self.assertEqual(
+            connection.moving.brick,
+            repetition_action.repetition.copies[0].brick_handles[
+                BrickHandle(
+                    MaterializedBrickId("brick-02-default"),
+                    BrickInstanceId("connector"),
+                )
+            ],
+        )
+
+    def test_repeat_single_copy_returns_repeatable_subassembly(self) -> None:
+        plan = self._interpret(
+            """
+            built = step {
+                block = allocate($$brick-03-two-color)
+                original = new_subassembly(block)
+            }
+            original = built.original
+            first = step { copy = repeat(original) }
+            second = step { copy = repeat(first.copy) }
+            """
+        )
+
+        self.assertIsInstance(plan.steps[1].actions[0], RepeatSubassemblyAction)
+        self.assertIsInstance(plan.steps[2].actions[0], RepeatSubassemblyAction)
+
+    def test_repeat_rejects_merged_subassembly_and_non_alias_global_call(self) -> None:
+        with self.assertRaises(InvalidManualDslValueError):
+            self._interpret(
+                """
+                built = step {
+                    first = allocate($$brick-03-two-color)
+                    second = allocate($$brick-03-two-color)
+                    original = new_subassembly(first)
+                    merged = new_subassembly(second)
+                    connect(first@right, second@left)
+                }
+                step { repeat(built.merged) }
+                """
+            )
+
+        with self.assertRaises(InvalidManualDslCallError):
+            self._interpret(
+                """
+                step { block = allocate($$brick-03-two-color) }
+                invalid = allocate($$brick-03-two-color)
+                """
+            )
+
+        with self.assertRaises(InvalidManualDslCallError):
+            self._interpret(
+                """
+                step {
+                    block = allocate($$brick-03-two-color)
+                    original = new_subassembly(block)
+                    original {
+                        invalid = allocate($$brick-03-two-color)
+                    }
                 }
                 """
             )

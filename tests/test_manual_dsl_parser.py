@@ -6,6 +6,7 @@ from bricklib.manual.dsl.ast import (
     ExpressionStatement,
     FormulaLiteralExpression,
     FunctionCallExpression,
+    GlobalAssignment,
     GlobalBrickReferenceExpression,
     IndexExpression,
     IntegerLiteralExpression,
@@ -16,6 +17,7 @@ from bricklib.manual.dsl.ast import (
     PositionalArgument,
     SetBrickAliasExpression,
     SpecialReferenceExpression,
+    SubassemblyBindingsStatement,
     VariableReferenceExpression,
 )
 from bricklib.manual.dsl.errors import ManualDslParseError
@@ -226,6 +228,34 @@ class LarkManualDslParserTest(unittest.TestCase):
                             PositionalArgument(IntegerLiteralExpression(3)),
                         ),
                     )
+                ),
+            ),
+        )
+
+    def test_parse_global_alias_and_subassembly_bindings(self) -> None:
+        document = self.parser.parse(
+            """
+            built = step {
+                subassembly = new_subassembly(block)
+                subassembly {
+                    block = block
+                }
+            }
+            original = built.subassembly
+            """
+        )
+
+        self.assertIsInstance(
+            document.steps[0].statements[1],
+            SubassemblyBindingsStatement,
+        )
+        self.assertEqual(
+            document.items[1],
+            GlobalAssignment(
+                "original",
+                AttributeExpression(
+                    VariableReferenceExpression("built"),
+                    "subassembly",
                 ),
             ),
         )

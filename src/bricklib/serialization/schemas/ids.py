@@ -16,6 +16,7 @@ from bricklib.ids.project import (
     AssetLibraryReferenceId,
     BrickAlias,
     BrickSetId,
+    DocumentExportProfileId,
     DocumentId,
     ManualStyleId,
     PageFormatId,
@@ -167,6 +168,14 @@ class PageFormatIdSchema(ItemIdSchema):
     """
 
     dataclass_type = PageFormatId
+
+
+class DocumentExportProfileIdSchema(ItemIdSchema):
+    """
+    Marshmallow field for reusable document export-profile IDs.
+    """
+
+    dataclass_type = DocumentExportProfileId
 
 
 class BrickSetIdSchema(ItemIdSchema):

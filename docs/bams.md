@@ -149,6 +149,26 @@ parts = step {
 
 Later steps can access variables captured by a named step using attribute access:
 
+Top-level assignments create global aliases to values that already exist. They
+are evaluated in document order and cannot call action-producing functions:
+
+```bams
+original_subassembly = subassembly_step.original_subassembly
+```
+
+Subassemblies can assign persistent local names to their bricks:
+
+```bams
+original_subassembly {
+    block = allocation_step.block
+    connector = allocation_step.connector
+}
+```
+
+The named bricks remain accessible through the subassembly handle after that
+subassembly is merged into another one. A merged subassembly can still be used
+for brick references, but it cannot be passed to `repeat()`.
+
 ```bams
 subassembly_step = step {
     subassembly = new_subassembly(parts.block)
@@ -404,19 +424,29 @@ Supported helpers:
 - `compose(...)` / `transform(...)`
 - `null_transform()` / `null_transformation()`
 
-## Multiplying Subassemblies
+## Repeating Subassemblies
 
-`multiply_subassembly(subassembly, total_count)` records that the same
-subassembly should be built multiple times.
+`repeat(subassembly)` creates one copy and returns its subassembly handle.
+`repeat(subassembly, count)` creates `count` copies and returns an indexable
+sequence of subassembly handles. The count does not include the original.
 
 ```bams
-repeat = step {
-    copies = multiply_subassembly(start.subassembly, 4)
+single = step {
+    copy = repeat(original_subassembly)
+}
+
+multiple = step {
+    copies = repeat(original_subassembly, 3)
+}
+
+step {
+    connect(single.copy.block@left, multiple.copies[0].connector@top)
 }
 ```
 
-`total_count` includes the original subassembly. For example, `4` means one
-original and three additional copies.
+The count must be positive. Copies inherit the source subassembly's local brick
+names. An active copy can itself be repeated; a copy that has been merged into
+another subassembly cannot.
 
 ## Complete Example
 

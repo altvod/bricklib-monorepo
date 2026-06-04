@@ -11,11 +11,13 @@ from marshmallow import EXCLUDE, Schema, ValidationError, fields, post_load, val
 
 from bricklib.documents.sources import ManualCompilationMode
 from bricklib.ids.asset_library import CameraPresetId, LightingPresetId, ScenePresetId
+from bricklib.ids.project import DocumentExportProfileId
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.material import Color
 from bricklib.rendering.output import RenderOutput
 from bricklib.serialization.schemas.ids import (
     CameraPresetIdSchema,
+    DocumentExportProfileIdSchema,
     LightingPresetIdSchema,
     ScenePresetIdSchema,
 )
@@ -60,6 +62,9 @@ class BricklibCliConfig:
     default_manual_compilation_mode: ManualCompilationMode = (
         ManualCompilationMode.COMPILE_IF_STALE
     )
+    default_document_export_profiles: Mapping[str, DocumentExportProfileId] = (
+        dataclasses.field(default_factory=dict)
+    )
     render_presets: Mapping[str, CliRenderPreset] = dataclasses.field(
         default_factory=dict
     )
@@ -69,6 +74,11 @@ class BricklibCliConfig:
             self,
             "render_presets",
             MappingProxyType(dict(self.render_presets)),
+        )
+        object.__setattr__(
+            self,
+            "default_document_export_profiles",
+            MappingProxyType(dict(self.default_document_export_profiles)),
         )
 
     @classmethod
@@ -177,6 +187,13 @@ class CliDefaultsSchema(Schema):
         required=False,
         load_default=ManualCompilationMode.COMPILE_IF_STALE,
     )
+    default_document_export_profiles = fields.Dict(
+        keys=fields.String(),
+        values=DocumentExportProfileIdSchema(),
+        data_key="document-export-profiles",
+        required=False,
+        load_default=dict,
+    )
 
 
 class BricklibCliConfigSchema(Schema):
@@ -230,6 +247,10 @@ class BricklibCliConfigSchema(Schema):
             default_manual_compilation_mode=defaults.get(
                 "default_manual_compilation_mode",
                 ManualCompilationMode.COMPILE_IF_STALE,
+            ),
+            default_document_export_profiles=defaults.get(
+                "default_document_export_profiles",
+                {},
             ),
             render_presets=data.get("render_presets", {}),
         )

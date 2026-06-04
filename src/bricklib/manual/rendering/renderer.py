@@ -15,7 +15,7 @@ from bricklib.manual.output import (
     HorizontalBufferLayout,
     LooseBrickBufferView,
     NoStepOutput,
-    SubassemblyMultiplicationStepOutput,
+    SubassemblyRepetitionStepOutput,
     SubassemblyStepOutput,
     VerticalBufferLayout,
 )
@@ -25,11 +25,12 @@ from bricklib.manual.rendering.config import (
     BufferTileScaleMode,
     CountLabelMode,
     StepOutputRendererConfig,
-    SubassemblyMultiplicationOutputRenderConfig,
     SubassemblyOutputRenderConfig,
+    SubassemblyRepetitionOutputRenderConfig,
+    SubassemblyRepetitionPresentation,
     merge_buffer_config,
     merge_subassembly_config,
-    merge_subassembly_multiplication_config,
+    merge_subassembly_repetition_config,
 )
 from bricklib.manual.rendering.request import StepOutputRenderRequest
 from bricklib.models.asset_reference import (
@@ -39,13 +40,17 @@ from bricklib.models.asset_reference import (
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
     CanvasSpec,
+    CenterTextAnchor,
     CollageLayout,
     GridCollageLayout,
     HorizontalCollageLayout,
     ImageCollageRequest,
+    ImageCompositionRequest,
     ImageCompositionResult,
     ImageTile,
     RasterImage,
+    TextAnnotation,
+    TextPlacement,
     VerticalCollageLayout,
 )
 from bricklib.rendering.errors import RenderingError
@@ -110,19 +115,19 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
             return None
 
         if isinstance(request.output, SubassemblyStepOutput):
-            return self._render_subsubassembly_output(request)
+            return self._render_subassembly_output(request)
 
         if isinstance(request.output, BufferStepOutput):
             return self._render_buffer_output(request)
 
-        if isinstance(request.output, SubassemblyMultiplicationStepOutput):
-            return self._render_subassembly_multiplication_output(request)
+        if isinstance(request.output, SubassemblyRepetitionStepOutput):
+            return self._render_subassembly_repetition_output(request)
 
         raise StepOutputRenderError(
             f"Unsupported step output {type(request.output).__name__}"
         )
 
-    def _render_subsubassembly_output(
+    def _render_subassembly_output(
         self,
         request: StepOutputRenderRequest,
     ) -> RasterImage:
@@ -167,36 +172,101 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
         )
         return _composition_result_to_raster(result)
 
-    def _render_subassembly_multiplication_output(
+    def _render_subassembly_repetition_output(
         self,
         request: StepOutputRenderRequest,
     ) -> RasterImage:
         output = request.output
-        if not isinstance(output, SubassemblyMultiplicationStepOutput):
-            raise StepOutputRenderError(
-                "Expected subassembly multiplication step output"
-            )
+        if not isinstance(output, SubassemblyRepetitionStepOutput):
+            raise StepOutputRenderError("Expected subassembly repetition step output")
 
-        config = merge_subassembly_multiplication_config(
-            self._config.subassembly_multiplication,
-            request.overrides.subassembly_multiplication if request.overrides else None,
+        config = merge_subassembly_repetition_config(
+            self._config.subassembly_repetition,
+            request.overrides.subassembly_repetition if request.overrides else None,
         )
-        tile = ImageTile(
-            image=self._render_assembly_objects(
-                objects=output.objects,
-                styles=output.styles,
-                config=config,
-            ),
-            label=f"x {output.total_count}",
-            label_placement=config.label_placement,
+        source = self._render_assembly_objects(
+            objects=output.source_objects,
+            styles=output.source_styles,
+            config=config,
+        )
+        copy = self._render_assembly_objects(
+            objects=output.copy_objects,
+            styles=output.copy_styles,
+            config=config,
         )
         result = self._image_composer.compose_collage(
             ImageCollageRequest(
-                tiles=(tile,),
-                layout=HorizontalCollageLayout(spacing_px=0),
+                tiles=self._make_repetition_tiles(output, config, source, copy),
+                layout=HorizontalCollageLayout(spacing_px=12),
                 background=config.collage_background,
+                canvas=_repetition_collage_canvas(config),
                 padding=config.collage_padding,
-                tile_label_style=config.label_style,
+                content_fit=config.collage_content_fit,
+                tile_label_style=config.count_label.style,
+            )
+        )
+        return _composition_result_to_raster(result)
+
+    def _make_repetition_tiles(
+        self,
+        output: SubassemblyRepetitionStepOutput,
+        config: SubassemblyRepetitionOutputRenderConfig,
+        source: RasterImage,
+        copy: RasterImage,
+    ) -> tuple[ImageTile, ...]:
+        if config.presentation == SubassemblyRepetitionPresentation.MULTIPLICATION:
+            return (
+                ImageTile(
+                    image=source,
+                    label=_count_label(config.count_label.mode, output.total_count),
+                    label_placement=config.count_label.placement,
+                ),
+            )
+
+        plus = ImageTile(image=self._make_addition_symbol_tile(config))
+        source_tile = ImageTile(image=source)
+        if config.presentation == SubassemblyRepetitionPresentation.COUNTED_ADDITION:
+            return (
+                source_tile,
+                plus,
+                ImageTile(
+                    image=copy,
+                    label=_count_label(config.count_label.mode, output.copy_count),
+                    label_placement=config.count_label.placement,
+                ),
+            )
+
+        if config.presentation == SubassemblyRepetitionPresentation.LOOSE_ADDITION:
+            tiles: list[ImageTile] = [source_tile]
+            for _ in range(output.copy_count):
+                tiles.extend((plus, ImageTile(image=copy)))
+            return tuple(tiles)
+
+        raise StepOutputRenderError(
+            f"Unsupported repetition presentation {config.presentation!r}"
+        )
+
+    def _make_addition_symbol_tile(
+        self,
+        config: SubassemblyRepetitionOutputRenderConfig,
+    ) -> RasterImage:
+        tile_size = config.tile_output.resolve().pixel_size
+        result = self._image_composer.compose(
+            ImageCompositionRequest(
+                canvas=CanvasSpec(
+                    size=ImageSize(
+                        width_px=max(48, config.addition_symbol.style.font_size_px * 2),
+                        height_px=tile_size.height_px,
+                    ),
+                    background=config.collage_background,
+                ),
+                annotations=(
+                    TextAnnotation(
+                        text=config.addition_symbol.text,
+                        style=config.addition_symbol.style,
+                        placement=TextPlacement(anchor=CenterTextAnchor()),
+                    ),
+                ),
             )
         )
         return _composition_result_to_raster(result)
@@ -205,8 +275,7 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
         self,
         objects: tuple[AssemblyObjectSnapshot, ...],
         styles: Mapping[BrickInstanceId, RenderStyle],
-        config: SubassemblyOutputRenderConfig
-        | SubassemblyMultiplicationOutputRenderConfig,
+        config: SubassemblyOutputRenderConfig | SubassemblyRepetitionOutputRenderConfig,
     ) -> RasterImage:
         render_result = self._renderer.render(
             RenderRequest(
@@ -553,16 +622,27 @@ def _buffer_scale_object_id(
 
 
 def _count_label(mode: CountLabelMode, count: int) -> str | None:
-    if mode == CountLabelMode.NONE:
-        return None
-
-    if mode == CountLabelMode.ALL:
+    if mode == CountLabelMode.ALWAYS:
         return f"x {count}"
 
     if mode == CountLabelMode.ONLY_MULTIPLE:
         return f"x {count}" if count > 1 else None
 
     raise StepOutputRenderError(f"Unsupported count label mode {mode!r}")
+
+
+def _repetition_collage_canvas(
+    config: SubassemblyRepetitionOutputRenderConfig,
+) -> CanvasSpec | None:
+    if config.collage_output is None:
+        return None
+    resolved = config.collage_output.resolve()
+    return CanvasSpec(
+        size=resolved.pixel_size,
+        background=config.collage_background,
+        physical_size=resolved.physical_size,
+        resolution=resolved.resolution,
+    )
 
 
 def _render_result_to_raster(result: RenderResult) -> RasterImage:

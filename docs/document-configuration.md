@@ -348,6 +348,17 @@ brickcli --project-dir example/project document render instruction-book \
   --document-format docx
 ```
 
+Reusable settings such as PDF conformance and output intents live in
+`document-export-profiles/`, separately from the document configuration:
+
+```bash
+brickcli --project-dir example/project document render instruction-book \
+  --set set-001 \
+  --export-profile print-pdf-x1a
+```
+
+See [Document Export Profiles](document-export-profiles.md).
+
 `--output-dir` is a base directory for all document formats:
 
 ```text

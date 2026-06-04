@@ -18,7 +18,7 @@ from bricklib.asset_library.rendering import (
     ScenePresetId,
 )
 from bricklib.formula.formula import Formula
-from bricklib.ids.project import DocumentId, PageFormatId
+from bricklib.ids.project import DocumentExportProfileId, DocumentId, PageFormatId
 from bricklib.project.manual_style import ManualCountLabelMode, ManualStyleId
 from bricklib.project.model.project import Project
 from bricklib.project.project_loader import ProjectLoader
@@ -80,6 +80,10 @@ class ProjectLoaderTest(unittest.TestCase):
         )
         self.assertEqual(registry.documents[0].id, DocumentId("project-book"))
         self.assertEqual(registry.page_formats[0].id, PageFormatId("booklet"))
+        self.assertEqual(
+            registry.document_export_profiles[0].id,
+            DocumentExportProfileId("screen-pdf"),
+        )
         self.assertEqual(registry.sets[0].slug, "basic")
         self.assertEqual(registry.sets[0].bricks[0].count, 2)
         self.assertEqual(registry.sets[0].documents[0].id, DocumentId("set-book"))
@@ -109,6 +113,7 @@ class ProjectLoaderTest(unittest.TestCase):
 
         (project_path / "manual-styles").mkdir()
         (project_path / "page-formats").mkdir()
+        (project_path / "document-export-profiles").mkdir()
         (project_path / "documents").mkdir()
         (project_path / "sets" / "basic" / "documents").mkdir(parents=True)
 
@@ -240,7 +245,7 @@ class ProjectLoaderTest(unittest.TestCase):
                 layout:
                   type: horizontal
               count_label:
-                mode: only_multiple
+                mode: only-multiple
                 style:
                   color: "#202020FF"
                   font_size_px: 26
@@ -253,6 +258,8 @@ class ProjectLoaderTest(unittest.TestCase):
                   anchor: bottom-right
                   offset_x_px: -14
                   offset_y_px: -10
+            repetition:
+              presentation: counted-addition
             """,
         )
         self._write(
@@ -273,12 +280,18 @@ class ProjectLoaderTest(unittest.TestCase):
             """,
         )
         self._write(
+            project_path / "document-export-profiles" / "screen-pdf.yaml",
+            """
+            id: screen-pdf
+            format: pdf
+            """,
+        )
+        self._write(
             library_path / "variables.yaml",
             """
             variables:
               - id: height
-                name:
-                  name: height
+                name: height
                 value: 9.6 mm
             """,
         )
