@@ -186,13 +186,15 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
         )
         source = self._render_assembly_objects(
             objects=output.source_objects,
-            styles=output.source_styles,
+            styles={},
             config=config,
+            default_style=self._config.default_style,
         )
         copy = self._render_assembly_objects(
             objects=output.copy_objects,
-            styles=output.copy_styles,
+            styles={},
             config=config,
+            default_style=self._config.default_style,
         )
         result = self._image_composer.compose_collage(
             ImageCollageRequest(
@@ -276,12 +278,13 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
         objects: tuple[AssemblyObjectSnapshot, ...],
         styles: Mapping[BrickInstanceId, RenderStyle],
         config: SubassemblyOutputRenderConfig | SubassemblyRepetitionOutputRenderConfig,
+        default_style: RenderStyle | None = None,
     ) -> RasterImage:
         render_result = self._renderer.render(
             RenderRequest(
                 scene=RenderScene(
                     objects=tuple(
-                        self._make_render_object(snapshot, styles)
+                        self._make_render_object(snapshot, styles, default_style)
                         for snapshot in objects
                     ),
                     background=config.background
@@ -308,6 +311,7 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
         self,
         snapshot: AssemblyObjectSnapshot,
         styles: Mapping[BrickInstanceId, RenderStyle],
+        default_style: RenderStyle | None,
     ) -> RenderObject:
         asset = self._asset_resolver.resolve_asset(snapshot.materialized_brick_id)
         return RenderObject(
@@ -315,7 +319,10 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
             model=snapshot.model,
             materialization=asset.materialization,
             transform=snapshot.transform,
-            style=styles.get(snapshot.brick_instance_id, RenderStyle()),
+            style=styles.get(
+                snapshot.brick_instance_id,
+                default_style or RenderStyle(),
+            ),
         )
 
     def _make_buffer_tiles(
@@ -390,6 +397,7 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
                             model=asset.model,
                             materialization=asset.materialization,
                             transform=NullTransformation(),
+                            style=self._config.default_style,
                         ),
                     ),
                     background=config.tile_background,
@@ -440,7 +448,7 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
             model=asset.model,
             materialization=asset.materialization,
             transform=NullTransformation(),
-            style=RenderStyle()
+            style=self._config.default_style
             if materialized_brick_id == visible_materialized_brick_id
             else RenderStyle(emphasis=Invisible()),
         )

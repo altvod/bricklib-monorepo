@@ -12,7 +12,7 @@ from bricklib.rendering.composition.model import (
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.material import Color
 from bricklib.rendering.output import PixelPadding, RenderOutput
-from bricklib.rendering.scene import RenderEnvironment, ScenePreset
+from bricklib.rendering.scene import RenderEnvironment, RenderStyle, ScenePreset
 
 
 def _default_label_style() -> TextStyle:
@@ -205,6 +205,7 @@ class StepOutputRendererConfig:
     subassembly: SubassemblyOutputRenderConfig
     buffer: BufferOutputRenderConfig
     subassembly_repetition: SubassemblyRepetitionOutputRenderConfig
+    default_style: RenderStyle = dataclasses.field(default_factory=RenderStyle)
 
 
 def merge_subassembly_config(

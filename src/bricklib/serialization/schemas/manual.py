@@ -16,7 +16,7 @@ from bricklib.project.manual_style import (
     ManualCollageContentFitMode,
     ManualCountLabel,
     ManualCountLabelMode,
-    ManualEmphasisStyleSet,
+    ManualRenderStyleSet,
     ManualStyle,
     ManualSubassemblyRepetitionPresentation,
     ManualSubassemblyRepetitionStyle,
@@ -24,7 +24,7 @@ from bricklib.project.manual_style import (
     VerticalManualBufferLayout,
 )
 from bricklib.rendering.output import PixelPadding
-from bricklib.rendering.scene import RenderEnvironment
+from bricklib.rendering.scene import RenderEnvironment, RenderStyle
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
 from bricklib.serialization.schemas.composition import (
     TextPlacementSchema,
@@ -324,13 +324,18 @@ class ManualSubassemblyRepetitionStyleSchema(DataclassSchema):
     )
 
 
-class ManualEmphasisStyleSetSchema(DataclassSchema):
+class ManualRenderStyleSetSchema(DataclassSchema):
     """
-    Marshmallow schema for default manual emphasis render styles.
+    Marshmallow schema for manual presentation render styles.
     """
 
-    dataclass_type = ManualEmphasisStyleSet
+    dataclass_type = ManualRenderStyleSet
 
+    default = fields.Nested(
+        RenderStyleSchema,
+        required=False,
+        load_default=RenderStyle,
+    )
     new = fields.Nested(RenderStyleSchema, required=False, allow_none=True)
     old = fields.Nested(RenderStyleSchema, required=False, allow_none=True)
     enactment_base = fields.Nested(
@@ -361,8 +366,8 @@ class ManualStyleSchema(DataclassSchema):
         ManualSubassemblyRepetitionStyleSchema,
         required=True,
     )
-    emphasis = fields.Nested(
-        ManualEmphasisStyleSetSchema,
+    render_style = fields.Nested(
+        ManualRenderStyleSetSchema,
         required=False,
-        load_default=ManualEmphasisStyleSet,
+        load_default=ManualRenderStyleSet,
     )

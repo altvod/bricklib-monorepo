@@ -69,7 +69,7 @@ from bricklib.project.manual_style import (
     ManualCollageContentFitMode,
     ManualCountLabel,
     ManualCountLabelMode,
-    ManualEmphasisStyleSet,
+    ManualRenderStyleSet,
     ManualStyle,
     ManualStyleId,
     ManualSubassemblyRepetitionStyle,
@@ -94,6 +94,7 @@ from bricklib.rendering.scene import (
     EdgeStyle,
     Faded,
     FloorSettings,
+    NoEdgeShading,
     Normal,
     RelativeEdgeShading,
     RenderEnvironment,
@@ -497,7 +498,8 @@ class SerializationSchemaTest(unittest.TestCase):
                 ),
             ),
             repetition=ManualSubassemblyRepetitionStyle(),
-            emphasis=ManualEmphasisStyleSet(
+            render_style=ManualRenderStyleSet(
+                default=RenderStyle(edge_style=EdgeStyle(NoEdgeShading())),
                 new=RenderStyle(Normal()),
                 old=RenderStyle(Faded(Color(0.8, 0.8, 0.8), coefficient=0.4)),
             ),
@@ -543,12 +545,23 @@ class SerializationSchemaTest(unittest.TestCase):
             dumped["repetition"]["count_label"]["mode"],
             "only-multiple",
         )
-        self.assertEqual(dumped["emphasis"]["old"]["emphasis"]["type"], "faded")
         self.assertEqual(
-            dumped["emphasis"]["old"]["emphasis"]["target_color"],
+            dumped["render_style"]["default"]["edge_style"]["shading"]["type"],
+            "no-lines",
+        )
+        self.assertEqual(
+            dumped["render_style"]["old"]["emphasis"]["type"],
+            "faded",
+        )
+        self.assertEqual(
+            dumped["render_style"]["old"]["emphasis"]["target_color"],
             "#CCCCCCFF",
         )
         self.assertEqual(schema.load(dumped), manual_style)
+        invalid = schema.dump(manual_style)
+        invalid["emphasis"] = invalid.pop("render_style")
+        with self.assertRaises(ValidationError):
+            schema.load(invalid)
 
         for removed_mode in ("none", "all", "only_multiple"):
             invalid = schema.dump(manual_style)

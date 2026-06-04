@@ -70,7 +70,10 @@ repetition:
     mode: only-multiple
   addition_symbol:
     text: "+"
-emphasis:
+render_style:
+  default:
+    emphasis:
+      type: normal
   new:
     emphasis:
       type: normal

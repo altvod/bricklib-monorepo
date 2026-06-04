@@ -74,12 +74,6 @@ class SubassemblyRepetitionStepOutput(StepOutput):
     source_objects: tuple[AssemblyObjectSnapshot, ...]
     copy_objects: tuple[AssemblyObjectSnapshot, ...]
     copy_count: int
-    source_styles: Mapping[BrickInstanceId, RenderStyle] = dataclasses.field(
-        default_factory=dict
-    )
-    copy_styles: Mapping[BrickInstanceId, RenderStyle] = dataclasses.field(
-        default_factory=dict
-    )
 
     def __post_init__(self) -> None:
         if not self.subassembly_name:
@@ -89,16 +83,6 @@ class SubassemblyRepetitionStepOutput(StepOutput):
 
         object.__setattr__(self, "source_objects", tuple(self.source_objects))
         object.__setattr__(self, "copy_objects", tuple(self.copy_objects))
-        object.__setattr__(
-            self,
-            "source_styles",
-            MappingProxyType(dict(self.source_styles)),
-        )
-        object.__setattr__(
-            self,
-            "copy_styles",
-            MappingProxyType(dict(self.copy_styles)),
-        )
 
     @property
     def total_count(self) -> int:
@@ -117,9 +101,9 @@ class SubassemblyRepetitionStepOutput(StepOutput):
     @property
     def styles(self) -> Mapping[BrickInstanceId, RenderStyle]:
         """
-        Return the source snapshot styles.
+        Return no transient assembly-step styles for repetition presentation.
         """
-        return self.source_styles
+        return MappingProxyType({})
 
 
 class BufferLayout(abc.ABC):

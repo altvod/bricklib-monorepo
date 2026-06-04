@@ -287,13 +287,14 @@ class ProjectManualStyleResolver:
                         ),
                     )
                 ),
+                default_style=style.render_style.default,
             ),
             plan_settings=ManualPlanSettings(
                 default_buffer_view=_convert_buffer_view(style.buffer.view),
-                new_brick_style=style.emphasis.new,
-                old_brick_style=style.emphasis.old,
-                enactment_base_style=style.emphasis.enactment_base,
-                enactment_moving_style=style.emphasis.enactment_moving,
+                new_brick_style=style.render_style.new,
+                old_brick_style=style.render_style.old,
+                enactment_base_style=style.render_style.enactment_base,
+                enactment_moving_style=style.render_style.enactment_moving,
             ),
         )
 

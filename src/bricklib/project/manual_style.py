@@ -223,11 +223,12 @@ class ManualSubassemblyRepetitionStyle:
 
 
 @dataclasses.dataclass(frozen=True)
-class ManualEmphasisStyleSet:
+class ManualRenderStyleSet:
     """
-    User-defined default render styles for common manual emphasis cases.
+    User-defined render styles for common manual presentation contexts.
     """
 
+    default: RenderStyle = dataclasses.field(default_factory=RenderStyle)
     new: RenderStyle | None = None
     old: RenderStyle | None = None
     enactment_base: RenderStyle | None = None
@@ -243,8 +244,8 @@ class ManualStyle(IdentifiedItem[ManualStyleId]):
     subassembly: ManualSubassemblyStyle
     buffer: ManualBufferStyle
     repetition: ManualSubassemblyRepetitionStyle
-    emphasis: ManualEmphasisStyleSet = dataclasses.field(
-        default_factory=ManualEmphasisStyleSet
+    render_style: ManualRenderStyleSet = dataclasses.field(
+        default_factory=ManualRenderStyleSet
     )
 
 

@@ -468,8 +468,6 @@ class ManualPlanProcessor:
                 representative_copy.subassembly_id
             ),
             copy_count=len(request.repetition.copies),
-            source_styles=self._snapshot_styles(source_subassembly.subassembly_id),
-            copy_styles=self._snapshot_styles(representative_copy.subassembly_id),
         )
 
     def _snapshot_subassembly_objects(

@@ -197,12 +197,11 @@ class ManualOutputTest(unittest.TestCase):
             source_objects=[snapshot],
             copy_objects=[snapshot],
             copy_count=3,
-            source_styles={brick_instance_id: RenderStyle()},
         )
 
         self.assertEqual(output.objects, (snapshot,))
         self.assertEqual(output.total_count, 4)
-        self.assertEqual(output.styles, {brick_instance_id: RenderStyle()})
+        self.assertEqual(output.styles, {})
         with self.assertRaises(TypeError):
             output.styles[BrickInstanceId("other")] = RenderStyle()
         with self.assertRaises(ValueError):

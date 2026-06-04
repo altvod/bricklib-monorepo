@@ -186,6 +186,7 @@ class StepOutputRendererTest(unittest.TestCase):
             shadows=ShadowSettings(enabled=True),
             floor=FloorSettings(enabled=True, color=Color(0.8, 0.9, 1.0)),
         )
+        self.default_style = RenderStyle(emphasis=Transparent(0.6))
         self.config = StepOutputRendererConfig(
             subassembly=SubassemblyOutputRenderConfig(
                 scene_preset=self.default_scene_preset,
@@ -208,6 +209,7 @@ class StepOutputRendererTest(unittest.TestCase):
                     environment=self.repetition_environment,
                 )
             ),
+            default_style=self.default_style,
         )
         self.step_renderer = DefaultStepOutputRenderer(
             renderer=self.renderer,
@@ -306,6 +308,10 @@ class StepOutputRendererTest(unittest.TestCase):
         self.assertEqual(self.renderer.requests[0].scene_preset, self.alt_scene_preset)
         self.assertEqual(self.renderer.requests[0].output, tile_output)
         self.assertEqual(self.renderer.requests[0].environment, self.buffer_environment)
+        self.assertEqual(
+            self.renderer.requests[0].scene.objects[0].style,
+            self.default_style,
+        )
         self.assertEqual(self.renderer.requests[1].environment, self.buffer_environment)
         self.assertEqual(
             self.renderer.requests[0].scene.background,
@@ -498,10 +504,10 @@ class StepOutputRendererTest(unittest.TestCase):
                 margin_ratio=0.23,
             ),
         )
-        self.assertTrue(first_request.scene.objects[0].style.emphasis.is_visible())
+        self.assertEqual(first_request.scene.objects[0].style, self.default_style)
         self.assertFalse(first_request.scene.objects[1].style.emphasis.is_visible())
         self.assertFalse(second_request.scene.objects[0].style.emphasis.is_visible())
-        self.assertTrue(second_request.scene.objects[1].style.emphasis.is_visible())
+        self.assertEqual(second_request.scene.objects[1].style, self.default_style)
 
     def test_derives_buffer_tile_output_from_fixed_collage_output(self) -> None:
         renderer = DefaultStepOutputRenderer(
@@ -600,7 +606,6 @@ class StepOutputRendererTest(unittest.TestCase):
         self.assertEqual([tile.label for tile in collage_request.tiles], [None, None])
 
     def test_renders_subassembly_repetition_as_labeled_tile(self) -> None:
-        style = RenderStyle(emphasis=Transparent(0.6))
         snapshot = self._snapshot(
             brick_instance_id=BrickInstanceId("brick-1"),
             materialized_brick_id=self.block_id,
@@ -614,7 +619,6 @@ class StepOutputRendererTest(unittest.TestCase):
                     source_objects=(snapshot,),
                     copy_objects=(snapshot,),
                     copy_count=3,
-                    source_styles={BrickInstanceId("brick-1"): style},
                 )
             )
         )
@@ -633,7 +637,11 @@ class StepOutputRendererTest(unittest.TestCase):
             self.config.subassembly_repetition.tile_output,
         )
         self.assertEqual(render_request.environment, self.repetition_environment)
-        self.assertEqual(render_request.scene.objects[0].style, style)
+        self.assertEqual(render_request.scene.objects[0].style, self.default_style)
+        self.assertEqual(
+            self.renderer.requests[1].scene.objects[0].style,
+            self.default_style,
+        )
 
         collage_request = self.image_composer.collage_requests[0]
         self.assertIsInstance(collage_request.layout, HorizontalCollageLayout)

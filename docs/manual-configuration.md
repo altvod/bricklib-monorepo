@@ -107,7 +107,10 @@ repetition:
     style:
       color: "#262626FF"
       font_size_px: 42
-emphasis:
+render_style:
+  default:
+    emphasis:
+      type: normal
   new:
     emphasis:
       type: normal
@@ -270,10 +273,12 @@ font weights are `normal` and `bold`; supported slants are `roman`, `italic`,
 and `oblique`. Generic system families `system-sans`, `system-serif`, and
 `system-mono` are supported as convenience aliases.
 
-## Emphasis
+## Render Styles
 
-`emphasis` defines default render styles applied while a manual plan runs:
+`render_style` defines render styles used for manual presentation contexts:
 
+- `default`: neutral style used for buffer bricks and all bricks in subassembly
+  repetition tiles.
 - `new`: newly placed bricks in normal assembly steps.
 - `old`: previously placed bricks.
 - `enactment-base`: the brick already in the assembly during an enacted
@@ -281,8 +286,9 @@ and `oblique`. Generic system families `system-sans`, `system-serif`, and
 - `enactment-moving`: the brick being moved into place during an enacted
   connection.
 
-Each value is a render style. At the moment, render styles can configure
-`emphasis` and optional `edge_style`.
+Each value is a render style. Render styles can configure nested `emphasis` and
+optional `edge_style`. Repetition tiles intentionally use `default` instead of
+preserving transient new, old, or enactment styles from assembly steps.
 
 Supported emphasis types:
 
