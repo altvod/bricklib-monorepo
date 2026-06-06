@@ -1,16 +1,16 @@
 # Command-Line Interface
 
-`brickcli` is the project-scoped command-line tool for `bricklib`. It validates
-projects, evaluates formulas, renders bricks and connections, compiles BAMS
-manuals, and exports configured documents.
+`brickcli` is the command-line tool for `bricklib`. It can run a project-backed
+HTTP API server, validate projects, evaluate formulas, render bricks and
+connections, compile BAMS manuals, and export configured documents.
 
 ## Project Selection
 
-Every command works against one project directory.
+Project and server commands currently work against one project directory.
 
 Project directory precedence:
 
-1. `project --project-dir`
+1. command-level `--project-dir`
 2. `BRICKLIB_PROJECT_DIR`
 3. the current working directory
 
@@ -21,6 +21,58 @@ brickcli project --project-dir example/project validate
 BRICKLIB_PROJECT_DIR=example/project brickcli project validate
 cd example/project && brickcli project validate
 ```
+
+## Server Command
+
+```text
+brickcli server [--project-dir PROJECT_DIR] [--host HOST] [--port PORT] [--render-cache-dir DIR] [--ui]
+```
+
+Runs the project-backed HTTP API server. The server is a thin HTTP wrapper over
+the same application layer used by the CLI. API routes are served under `/api`.
+
+Options:
+
+- `--project-dir PROJECT_DIR`: project directory. Defaults to
+  `BRICKLIB_PROJECT_DIR` when set, otherwise the current working directory.
+- `--host HOST`: bind host. Defaults to `127.0.0.1`.
+- `--port PORT`: bind port. Defaults to `8765`.
+- `--render-cache-dir DIR`: rendering cache directory for future preview
+  endpoints.
+- `--ui`: serve the bundled web UI at `/` in addition to the API.
+
+Examples:
+
+```bash
+brickcli server --project-dir example/project
+brickcli server --project-dir example/project --ui
+brickcli server --project-dir example/project --host 0.0.0.0 --port 9000
+```
+
+Without `--ui`, console output looks like:
+
+```text
+Serving bricklib API at http://127.0.0.1:8765/api
+```
+
+With `--ui`, console output includes both links:
+
+```text
+Serving bricklib UI at http://127.0.0.1:8765/
+Serving bricklib API at http://127.0.0.1:8765/api
+```
+
+Initial API endpoints:
+
+| Endpoint | Description |
+| --- | --- |
+| `GET /api/health` | Server health and loaded project ID. |
+| `GET /api/project` | Project overview, linked libraries, and counts. |
+| `GET /api/project/tree` | Project tree for navigation panels. |
+| `GET /api/libraries/assets` | Asset list filtered by `asset_type`, `library_id`, and repeated `tag` query parameters. |
+| `GET /api/assets/content` | Library asset source content by `library_id`, `asset_type`, and `asset_id`. |
+| `POST /api/assets/check-update` | Validate edited asset content without saving. |
+| `POST /api/assets/save-update` | Validate and save edited asset content, then reload the project. |
 
 ## Project Commands
 

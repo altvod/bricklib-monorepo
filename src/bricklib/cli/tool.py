@@ -9,6 +9,7 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TextIO
 
+from bricklib.api.server import BricklibServerConfig, serve_forever
 from bricklib.application.app import (
     BricklibApplication,
     CompileDocumentManualsSpec,
@@ -51,6 +52,7 @@ from bricklib.cli.commands import (
     RenderBrickCommand,
     RenderConnectionCommand,
     RenderEnactmentCommand,
+    ServerCommand,
     SetValidateCommand,
     ValidateCommand,
 )
@@ -304,6 +306,32 @@ class BricklibCli:
                 f"{source_filename} "
                 f"{tag_text}\n"
             )
+        return 0
+
+    def serve(
+        self,
+        host: str,
+        port: int,
+        render_cache_dir: Path | None = None,
+        serve_ui: bool = False,
+    ) -> int:
+        """
+        Run the project-backed HTTP API server.
+        """
+        config = BricklibServerConfig(
+            host=host,
+            port=port,
+            render_cache_dir=render_cache_dir,
+            serve_ui=serve_ui,
+        )
+        base_url = f"http://{host}:{port}"
+        if serve_ui:
+            self._stdout.write(f"Serving bricklib UI at {base_url}/\n")
+            self._stdout.write(f"Serving bricklib API at {base_url}/api\n")
+        else:
+            self._stdout.write(f"Serving bricklib API at {base_url}/api\n")
+        self._stdout.flush()
+        serve_forever(self._app, config)
         return 0
 
     def evaluate_formula(self, formula: Formula) -> int:
@@ -595,6 +623,29 @@ class BricklibCli:
 def _build_parser() -> _ArgumentParser:
     parser = _ArgumentParser(prog="brickcli")
     top_subparsers = parser.add_subparsers(dest="command_name", required=True)
+
+    server_parser = top_subparsers.add_parser(
+        "server",
+        help="run the bricklib HTTP API server",
+    )
+    server_parser.add_argument(
+        "--project-dir",
+        dest="project_dir",
+        help=(
+            "Project directory. Defaults to BRICKLIB_PROJECT_DIR when set, "
+            "otherwise the current working directory."
+        ),
+    )
+    server_parser.add_argument("--host", default="127.0.0.1")
+    server_parser.add_argument("--port", type=_positive_int, default=8765)
+    server_parser.add_argument("--render-cache-dir", type=Path)
+    server_parser.add_argument(
+        "--ui",
+        dest="serve_ui",
+        action="store_true",
+        help="serve the bundled web UI in addition to the API",
+    )
+    server_parser.set_defaults(command_factory=_make_server_command)
 
     project_parser = top_subparsers.add_parser(
         "project",
@@ -905,6 +956,15 @@ def _make_library_list_command(namespace) -> LibraryListCommand:
         asset_type=namespace.asset_type,
         library_id=namespace.library_id,
         tags=tuple(namespace.tags),
+    )
+
+
+def _make_server_command(namespace) -> ServerCommand:
+    return ServerCommand(
+        host=namespace.host,
+        port=namespace.port,
+        render_cache_dir=namespace.render_cache_dir,
+        serve_ui=namespace.serve_ui,
     )
 
 

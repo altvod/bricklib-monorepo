@@ -14,7 +14,7 @@ The project is early-stage, but the current toolkit already includes:
 - Rendering interfaces plus a `trimesh` + `pyrender` backend.
 - BAMS manual scripts for step-by-step assembly instructions.
 - A `brickcli` command-line tool for validating projects and sets, rendering
-  images, and compiling manuals.
+  images, compiling manuals, and running the HTTP API server.
 
 ## Documentation
 

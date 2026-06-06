@@ -66,6 +66,7 @@ package-dir = { "" = "src" }
 where = ["src"]
 
 [tool.setuptools.package-data]
+"bricklib.api.ui" = ["*.html", "*.css", "*.js"]
 "bricklib.evaluation.parser.lark" = ["grammar.lark"]
 "bricklib.manual.dsl.parser.lark" = ["grammar.lark"]
 

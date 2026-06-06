@@ -125,6 +125,29 @@ class LibraryListCommand(CliCommand):
 
 
 @dataclasses.dataclass(frozen=True)
+class ServerCommand(CliCommand):
+    """
+    Parsed CLI command for running the bricklib HTTP API server.
+    """
+
+    host: str
+    port: int
+    render_cache_dir: Path | None = None
+    serve_ui: bool = False
+
+    def invoke(self, tool: BricklibCli) -> int:
+        """
+        Run the HTTP API server with the configured CLI tool.
+        """
+        return tool.serve(
+            host=self.host,
+            port=self.port,
+            render_cache_dir=self.render_cache_dir,
+            serve_ui=self.serve_ui,
+        )
+
+
+@dataclasses.dataclass(frozen=True)
 class FormulaEvaluateCommand(CliCommand):
     """
     Parsed CLI command for evaluating a project-scoped formula.

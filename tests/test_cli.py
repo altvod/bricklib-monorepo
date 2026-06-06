@@ -22,6 +22,7 @@ from bricklib.cli.commands import (
     ManualCompileCommand,
     ManualValidateCommand,
     RenderConnectionCommand,
+    ServerCommand,
     SetValidateCommand,
 )
 from bricklib.cli.config import BricklibCliConfigLoader
@@ -102,6 +103,32 @@ class BricklibCliTest(unittest.TestCase):
 
         self.assertEqual(exit_code, 2)
         self.assertIn("invalid choice", stderr.getvalue())
+
+    def test_server_command_is_parsed(self) -> None:
+        parser = _build_parser()
+
+        namespace = parser.parse_args(
+            [
+                "server",
+                "--project-dir",
+                str(self.project_path),
+                "--host",
+                "0.0.0.0",
+                "--port",
+                "9876",
+                "--render-cache-dir",
+                "cache/previews",
+                "--ui",
+            ]
+        )
+        command = namespace.command_factory(namespace)
+
+        self.assertIsInstance(command, ServerCommand)
+        self.assertEqual(namespace.project_dir, str(self.project_path))
+        self.assertEqual(command.host, "0.0.0.0")
+        self.assertEqual(command.port, 9876)
+        self.assertEqual(command.render_cache_dir, Path("cache/previews"))
+        self.assertTrue(command.serve_ui)
 
     def test_incomplete_pixel_output_is_a_usage_error(self) -> None:
         stdout = io.StringIO()

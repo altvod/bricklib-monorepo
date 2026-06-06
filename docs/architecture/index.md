@@ -21,10 +21,16 @@ flowchart TD
     manual["Manual plan processor"]
     bams["BAMS parser and interpreter"]
     compiled["Compiled manual bundle"]
+    cli["CLI adapter"]
+    api["HTTP API adapter"]
+    app["Application services"]
 
     library_yaml --> library
     project --> project_dto
     library --> project_dto
+    cli --> app
+    api --> app
+    app --> project_dto
     project_dto --> formula
     formula --> assembly
     project_dto --> assembly
@@ -35,6 +41,18 @@ flowchart TD
     manual --> rendering
     manual --> compiled
 ```
+
+## Application Adapters
+
+`bricklib.application` contains project-scoped orchestration services used by
+external surfaces. The command-line interface and HTTP API are peer adapters:
+they deserialize requests, call application or project services, and serialize
+responses. They should not duplicate project loading rules, validation logic,
+asset reference behavior, or rendering behavior.
+
+The HTTP API server is started with `brickcli server`. It currently loads one
+project and exposes read-only project and library browsing endpoints under
+`/api`; UI serving is an optional static-file mode enabled with `--ui`.
 
 ## Project And Asset Library Loading
 
