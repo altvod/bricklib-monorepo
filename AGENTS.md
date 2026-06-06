@@ -38,6 +38,11 @@ Guidelines for automated contributors working in this repository.
 ## Asset Library And Project Data
 
 - User-defined item IDs should serialize as flat strings, not objects with nested `value` fields.
+- Asset file names are storage locations, not asset identities. Asset IDs must
+  be read from file content. Editors may use IDs to locate loaded DTOs and may
+  use loaded source filenames to write back to disk, but must not infer IDs from
+  file names. Matching filenames to IDs may be a validation convention, not a
+  loading or identity rule.
 - Reusable asset definitions belong in asset libraries where appropriate:
   cameras, lighting, scene presets, materials, brick geometries, and connection
   ports.

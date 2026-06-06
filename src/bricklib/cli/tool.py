@@ -43,6 +43,8 @@ from bricklib.cli.commands import (
     DocumentRenderCommand,
     DocumentValidateCommand,
     FormulaEvaluateCommand,
+    LibraryListCommand,
+    LibraryValidateCommand,
     ManualCompileCommand,
     ManualValidateCommand,
     RenderAllCommand,
@@ -75,12 +77,14 @@ from bricklib.ids.asset_library import (
     ScenePresetId,
 )
 from bricklib.ids.project import (
+    AssetLibraryReferenceId,
     BrickSetId,
     DocumentExportProfileId,
     DocumentId,
     ManualStyleId,
 )
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
+from bricklib.project.library import ProjectLibraryCatalog, ProjectLibraryError
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
 from bricklib.rendering.material import Color
@@ -193,7 +197,7 @@ class BricklibCli:
             if exc.message:
                 stderr.write(exc.message)
             return exc.status
-        except (BricklibCliError, BricklibCliConfigError) as exc:
+        except (BricklibCliError, BricklibCliConfigError, ProjectLibraryError) as exc:
             stderr.write(f"error: {exc}\n")
             return 2
         except FileOpenError as exc:
@@ -236,6 +240,70 @@ class BricklibCli:
             f"last manual {result.source_file}: "
             f"{result.step_count} steps.\n"
         )
+        return 0
+
+    def validate_library(
+        self,
+        library_id: AssetLibraryReferenceId | None = None,
+    ) -> int:
+        """
+        Validate linked project asset libraries.
+        """
+        result = ProjectLibraryCatalog(self._app.registry).validate(
+            library_id=library_id
+        )
+        if not result.is_valid:
+            for diagnostic in result.diagnostics:
+                self._stdout.write(f"{diagnostic.severity}: {diagnostic.message}\n")
+            return 1
+
+        if library_id is None:
+            self._stdout.write(
+                "Libraries are valid: "
+                f"{result.library_count} libraries, "
+                f"{result.materialized_bricks} materialized bricks, "
+                f"{result.brick_geometries} brick geometries, "
+                f"{result.connection_ports} connection ports, "
+                f"{result.scene_presets} scene presets, "
+                f"{result.tags} tags.\n"
+            )
+            return 0
+
+        self._stdout.write(
+            "Library is valid: "
+            f"{library_id.value}: "
+            f"{result.materialized_bricks} materialized bricks, "
+            f"{result.brick_geometries} brick geometries, "
+            f"{result.connection_ports} connection ports, "
+            f"{result.scene_presets} scene presets, "
+            f"{result.tags} tags.\n"
+        )
+        return 0
+
+    def list_library_assets(
+        self,
+        asset_type: str,
+        library_id: AssetLibraryReferenceId | None = None,
+        tags: tuple[str, ...] = (),
+    ) -> int:
+        """
+        List linked project asset-library items.
+        """
+        items = ProjectLibraryCatalog(self._app.registry).list_assets(
+            asset_type,
+            library_id=library_id,
+            tags=tags,
+        )
+        for item in items:
+            tag_text = ",".join(item.tags)
+            source_filename = item.source_filename or "-"
+            self._stdout.write(
+                f"{item.library_id.value} "
+                f"{item.asset_type} "
+                f"{item.asset_id} "
+                f"{source_filename} "
+                f"{tag_text}\n"
+            )
         return 0
 
     def evaluate_formula(self, formula: Formula) -> int:
@@ -526,16 +594,24 @@ class BricklibCli:
 
 def _build_parser() -> _ArgumentParser:
     parser = _ArgumentParser(prog="brickcli")
-    parser.add_argument(
+    top_subparsers = parser.add_subparsers(dest="command_name", required=True)
+
+    project_parser = top_subparsers.add_parser(
+        "project",
+        help="work with a bricklib project",
+    )
+    project_parser.add_argument(
         "--project-dir",
-        "--project-path",
         dest="project_dir",
         help=(
             "Project directory. Defaults to BRICKLIB_PROJECT_DIR when set, "
             "otherwise the current working directory."
         ),
     )
-    subparsers = parser.add_subparsers(dest="command_name", required=True)
+    subparsers = project_parser.add_subparsers(
+        dest="project_command_name",
+        required=True,
+    )
 
     validate_parser = subparsers.add_parser("validate", help="validate project config")
     validate_parser.set_defaults(command_factory=lambda _namespace: ValidateCommand())
@@ -551,6 +627,34 @@ def _build_parser() -> _ArgumentParser:
     )
     set_validate_parser.add_argument("brick_set_id", type=BrickSetId)
     set_validate_parser.set_defaults(command_factory=_make_set_validate_command)
+
+    library_parser = subparsers.add_parser(
+        "library",
+        help="validate and list linked project asset libraries",
+    )
+    library_parser.add_argument("--library-id", type=AssetLibraryReferenceId)
+    library_subparsers = library_parser.add_subparsers(
+        dest="library_command_name",
+        required=True,
+    )
+    library_validate_parser = library_subparsers.add_parser(
+        "validate",
+        help="validate linked project asset libraries",
+    )
+    library_validate_parser.set_defaults(command_factory=_make_library_validate_command)
+    library_list_parser = library_subparsers.add_parser(
+        "list",
+        help="list linked project asset-library items",
+    )
+    library_list_parser.add_argument("asset_type")
+    library_list_parser.add_argument(
+        "--tag",
+        dest="tags",
+        action="append",
+        default=[],
+        help="filter to assets containing this tag; repeat for AND filtering",
+    )
+    library_list_parser.set_defaults(command_factory=_make_library_list_command)
 
     formula_parser = subparsers.add_parser(
         "formula",
@@ -790,6 +894,18 @@ def _make_render_brick_command(namespace) -> RenderBrickCommand:
 
 def _make_set_validate_command(namespace) -> SetValidateCommand:
     return SetValidateCommand(brick_set_id=namespace.brick_set_id)
+
+
+def _make_library_validate_command(namespace) -> LibraryValidateCommand:
+    return LibraryValidateCommand(library_id=namespace.library_id)
+
+
+def _make_library_list_command(namespace) -> LibraryListCommand:
+    return LibraryListCommand(
+        asset_type=namespace.asset_type,
+        library_id=namespace.library_id,
+        tags=tuple(namespace.tags),
+    )
 
 
 def _make_formula_evaluate_command(namespace) -> FormulaEvaluateCommand:

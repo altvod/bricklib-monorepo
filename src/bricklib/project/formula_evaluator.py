@@ -15,7 +15,7 @@ class ProjectFormulaEvaluationError(EvaluationError):
 
 class DuplicateVariableDefinitionError(ProjectFormulaEvaluationError):
     """
-    Raised when an asset library contains multiple definitions for one variable name.
+    Raised when an asset library contains multiple definitions for one variable ID.
     """
 
 
@@ -42,7 +42,7 @@ class ProjectFormulaEvaluator(FormulaEvaluator):
         formula_parser: FormulaParser | None = None,
     ) -> None:
         super().__init__(formula_parser)
-        self._variables = _map_variables_by_name(variable_definitions)
+        self._variables = _map_variables_by_id(variable_definitions)
         self._variable_stack: tuple[str, ...] = ()
 
     def evaluate(
@@ -60,39 +60,39 @@ class ProjectFormulaEvaluator(FormulaEvaluator):
             self._variable_stack = previous_stack
 
     def _evaluate_variable(self, node: VariableNode) -> EvaluatedNumber:
-        variable_name = node.variable.name
-        if variable_name in self._variable_stack:
-            cycle = " -> ".join((*self._variable_stack, variable_name))
+        variable_id = node.variable.value
+        if variable_id in self._variable_stack:
+            cycle = " -> ".join((*self._variable_stack, variable_id))
             raise CircularVariableReferenceError(
                 f"Circular variable reference detected: {cycle}"
             )
 
         try:
-            variable_formula = self._variables[variable_name]
+            variable_formula = self._variables[variable_id]
         except KeyError:
             raise UnknownVariableError(
-                f"Unknown project variable {variable_name!r}"
+                f"Unknown project variable {variable_id!r}"
             ) from None
 
         previous_stack = self._variable_stack
         try:
-            self._variable_stack = (*self._variable_stack, variable_name)
+            self._variable_stack = (*self._variable_stack, variable_id)
             return self._evaluate(variable_formula)
         finally:
             self._variable_stack = previous_stack
 
 
-def _map_variables_by_name(
+def _map_variables_by_id(
     variable_definitions: list[VariableDefinition],
 ) -> dict[str, Formula]:
     variables: dict[str, Formula] = {}
     for variable_definition in variable_definitions:
-        variable_name = variable_definition.name.name
-        if variable_name in variables:
+        variable_id = variable_definition.id.value
+        if variable_id in variables:
             raise DuplicateVariableDefinitionError(
-                f"Duplicate project variable {variable_name!r}"
+                f"Duplicate project variable {variable_id!r}"
             )
 
-        variables[variable_name] = variable_definition.value
+        variables[variable_id] = variable_definition.value
 
     return variables

@@ -280,17 +280,17 @@ performs structural conformance checks before returning the result.
 
 ### Compiling From CLI
 
-The `brickcli manual compile` command wraps the parser, interpreter, runner,
+The `brickcli project manual compile` command wraps the parser, interpreter, runner,
 renderer, and compiled-manual store:
 
 ```bash
-brickcli --project-dir example/project manual compile \
+brickcli project --project-dir example/project manual compile \
   manuals/three-block-line.bams \
   --output-dir reports/three-block-line-manual
 ```
 
-Use `brickcli manual validate --syntax-only` to check only grammar, or
-`brickcli manual validate` to parse, interpret, and execute the plan without
+Use `brickcli project manual validate --syntax-only` to check only grammar, or
+`brickcli project manual validate` to parse, interpret, and execute the plan without
 rendering images.
 
 ### Compiling From Python

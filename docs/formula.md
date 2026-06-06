@@ -42,7 +42,8 @@ Parentheses (`()`) may be used for grouping and controlling operation order: `[x
 
 ### Variables
 
-Variable references are enclosed in brackets (`[]`): `[variable_name] + 8`
+Variable references are enclosed in brackets (`[]`) and use variable IDs:
+`[variable_id] + 8`
 
 BAMS quoted formula literals use this same syntax:
 

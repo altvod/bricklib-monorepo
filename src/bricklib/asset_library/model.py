@@ -1,14 +1,20 @@
 import dataclasses
+from types import MappingProxyType
 
 from bricklib.asset_library.brick_geometry import BrickGeometry
 from bricklib.asset_library.connection import ConnectionPort, ConnectionPrimitive
 from bricklib.asset_library.material import Material
 from bricklib.asset_library.materialized_brick import MaterializedBrick
 from bricklib.asset_library.rendering import CameraPreset, LightingPreset, ScenePreset
+from bricklib.asset_library.tags import (
+    AssetTagIndexEntry,
+    build_asset_tag_index,
+)
 from bricklib.asset_library.variable_definition import VariableDefinition
+from bricklib.ids.base import ItemId
 
 
-@dataclasses.dataclass(frozen=True)
+@dataclasses.dataclass
 class AssetLibrary:
     """
     Reusable brick, material, connection, and rendering definitions.
@@ -23,6 +29,9 @@ class AssetLibrary:
     lighting_presets: tuple[LightingPreset, ...]
     variable_definitions: tuple[VariableDefinition, ...]
     scene_presets: tuple[ScenePreset, ...] = dataclasses.field(default_factory=tuple)
+    tag_index: MappingProxyType[str, tuple[AssetTagIndexEntry, ...]] = (
+        dataclasses.field(init=False, repr=False)
+    )
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -46,3 +55,36 @@ class AssetLibrary:
             tuple(self.variable_definitions),
         )
         object.__setattr__(self, "scene_presets", tuple(self.scene_presets))
+        self.rebuild_indexes()
+
+    def rebuild_indexes(self) -> None:
+        """
+        Rebuild derived indexes for the current asset-library contents.
+        """
+        object.__setattr__(
+            self,
+            "tag_index",
+            build_asset_tag_index(
+                [
+                    *self._tag_entries(
+                        "connection-primitive",
+                        self.connection_primitives,
+                    ),
+                    *self._tag_entries("connection-port", self.connection_ports),
+                    *self._tag_entries("brick-geometry", self.brick_geometries),
+                    *self._tag_entries("material", self.materials),
+                    *self._tag_entries(
+                        "materialized-brick",
+                        self.materialized_bricks,
+                    ),
+                    *self._tag_entries("camera-preset", self.camera_presets),
+                    *self._tag_entries("lighting-preset", self.lighting_presets),
+                    *self._tag_entries("variable", self.variable_definitions),
+                    *self._tag_entries("scene-preset", self.scene_presets),
+                ]
+            ),
+        )
+
+    @staticmethod
+    def _tag_entries(kind: str, items) -> list[tuple[str, ItemId, tuple[str, ...]]]:
+        return [(kind, item.id, item.tags) for item in items]

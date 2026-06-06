@@ -90,6 +90,16 @@ Most reusable asset items live in their own file inside a type-specific
 subdirectory. Variables are the exception: all variable definitions live together
 in `variables.yaml`.
 
+Every library-level asset may define optional `tags`, a list of strings used for
+project-scoped library searches:
+
+```yaml
+id: brick-01-default
+tags:
+  - block
+  - starter
+```
+
 Required asset-library sections:
 
 | Path | Contents |
@@ -229,12 +239,11 @@ and layered pages.
 
 ```yaml
 variables:
-  - id: block-size
-    name: block_size
+  - id: block_size
     value: 20 mm
 ```
 
-Formulas reference variables with bracket syntax:
+Formulas reference variable IDs with bracket syntax:
 
 ```yaml
 dz: "[block_size] / 2"

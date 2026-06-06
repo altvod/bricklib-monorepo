@@ -18,6 +18,7 @@ from bricklib.ids.asset_library import (
     ScenePresetId,
 )
 from bricklib.ids.project import (
+    AssetLibraryReferenceId,
     BrickSetId,
     DocumentExportProfileId,
     DocumentId,
@@ -85,6 +86,42 @@ class SetValidateCommand(CliCommand):
         Validate one brick set with the configured CLI tool.
         """
         return tool.validate_set(self.brick_set_id)
+
+
+@dataclasses.dataclass(frozen=True)
+class LibraryValidateCommand(CliCommand):
+    """
+    Parsed CLI command for validating project asset libraries.
+    """
+
+    library_id: AssetLibraryReferenceId | None = None
+
+    def invoke(self, tool: BricklibCli) -> int:
+        """
+        Validate project asset libraries with the configured CLI tool.
+        """
+        return tool.validate_library(self.library_id)
+
+
+@dataclasses.dataclass(frozen=True)
+class LibraryListCommand(CliCommand):
+    """
+    Parsed CLI command for listing project asset-library items.
+    """
+
+    asset_type: str
+    library_id: AssetLibraryReferenceId | None = None
+    tags: tuple[str, ...] = ()
+
+    def invoke(self, tool: BricklibCli) -> int:
+        """
+        List project asset-library items with the configured CLI tool.
+        """
+        return tool.list_library_assets(
+            asset_type=self.asset_type,
+            library_id=self.library_id,
+            tags=self.tags,
+        )
 
 
 @dataclasses.dataclass(frozen=True)

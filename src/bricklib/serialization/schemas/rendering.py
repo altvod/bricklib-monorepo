@@ -62,6 +62,7 @@ from bricklib.serialization.schemas.ids import (
     ScenePresetIdSchema,
 )
 from bricklib.serialization.schemas.quantity import DistanceSchema
+from bricklib.serialization.schemas.tags import TagsField
 
 _HEX_COLOR_PATTERN = re.compile(r"^#([0-9a-fA-F]{6})([0-9a-fA-F]{2})?$")
 
@@ -856,6 +857,7 @@ class CameraPresetSchema(DataclassSchema):
 
     id = CameraPresetIdSchema(required=True)
     camera = CameraSchema(required=True)
+    tags = TagsField(load_default=tuple, dump_default=tuple)
 
 
 class LightingPresetSchema(DataclassSchema):
@@ -867,6 +869,7 @@ class LightingPresetSchema(DataclassSchema):
 
     id = LightingPresetIdSchema(required=True)
     lights = fields.List(LightSchema(), required=True)
+    tags = TagsField(load_default=tuple, dump_default=tuple)
 
 
 class ScenePresetSchema(DataclassSchema):
@@ -885,3 +888,4 @@ class ScenePresetSchema(DataclassSchema):
         allow_none=True,
         load_default=None,
     )
+    tags = TagsField(load_default=tuple, dump_default=tuple)

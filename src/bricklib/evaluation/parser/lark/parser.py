@@ -8,6 +8,7 @@ from lark.exceptions import LarkError
 from bricklib.evaluation.functions.function import Function
 from bricklib.evaluation.nodes import (
     FormulaNode,
+    FormulaSourceSpan,
     FunctionCallNode,
     NumberNode,
     VariableNode,
@@ -16,7 +17,7 @@ from bricklib.evaluation.parser.base import FormulaParser
 from bricklib.evaluation.quantity import Unit
 from bricklib.exc import EvaluationError
 from bricklib.formula.formula import Formula
-from bricklib.formula.variable import VariableName
+from bricklib.ids.asset_library import VariableDefinitionId
 
 _UNIT_BY_NAME = {
     "mm": Unit.MILLIMETERS,
@@ -43,7 +44,12 @@ class _FormulaNodeTransformer(Transformer):
         return NumberNode(value, unit)
 
     def variable(self, children: list[Token]) -> VariableNode:
-        return VariableNode(VariableName(str(children[0])))
+        token = children[0]
+        source_span = None
+        if token.start_pos is not None and token.end_pos is not None:
+            source_span = FormulaSourceSpan(token.start_pos - 1, token.end_pos + 1)
+
+        return VariableNode(VariableDefinitionId(str(token)), source_span=source_span)
 
     def function_call(self, children: list[FormulaNode | Token]) -> FunctionCallNode:
         function_name = str(children[0])
@@ -103,6 +109,7 @@ class LarkFormulaParser(FormulaParser):
                 parser="lalr",
                 start="start",
                 maybe_placeholders=False,
+                propagate_positions=True,
             ),
         )
 

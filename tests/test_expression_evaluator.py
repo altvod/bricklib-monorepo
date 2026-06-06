@@ -7,7 +7,7 @@ from bricklib.evaluation.nodes import FunctionCallNode, NumberNode, VariableNode
 from bricklib.evaluation.quantity import EvaluatedNumber, Unit
 from bricklib.exc import EvaluationError, UnitResolutionError
 from bricklib.formula.formula import Formula
-from bricklib.formula.variable import VariableName
+from bricklib.ids.asset_library import VariableDefinitionId
 
 
 class FormulaEvaluatorTest(unittest.TestCase):
@@ -86,7 +86,7 @@ class FormulaEvaluatorTest(unittest.TestCase):
 
     def test_unevaluated_variable_raises_evaluation_error(self) -> None:
         with self.assertRaises(EvaluationError):
-            self.evaluator.evaluate(VariableNode(VariableName("x")))
+            self.evaluator.evaluate(VariableNode(VariableDefinitionId("x")))
 
     def test_unit_resolution_error_is_propagated(self) -> None:
         expression = FunctionCallNode(

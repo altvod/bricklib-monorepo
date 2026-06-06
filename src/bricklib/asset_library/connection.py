@@ -5,6 +5,7 @@ import dataclasses
 
 from bricklib.asset_library.geometry.axis import RawAxis
 from bricklib.asset_library.geometry.transformation import RawBasicTransformation
+from bricklib.asset_library.tags import normalize_tags
 from bricklib.formula.formula import Formula
 from bricklib.ids.asset_library import ConnectionPortId, ConnectionPrimitiveId
 from bricklib.models.connection import ConnectionParticipantRole
@@ -54,6 +55,11 @@ class ConnectionPrimitive:
 
     id: ConnectionPrimitiveId
     rotation_symmetry: RotationSymmetry
+    tags: tuple[str, ...] = ()
+    source_filename: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "tags", normalize_tags(self.tags))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -83,6 +89,8 @@ class ConnectionPort(IdentifiedItem[ConnectionPortId]):
     provided_primitives: tuple[ConnectionPrimitivePlacement, ...]
     accepted_primitives: tuple[ConnectionPrimitivePlacement, ...]
     enactments: tuple[ConnectionPortEnactment, ...] = ()
+    tags: tuple[str, ...] = ()
+    source_filename: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -96,6 +104,7 @@ class ConnectionPort(IdentifiedItem[ConnectionPortId]):
             tuple(self.accepted_primitives),
         )
         object.__setattr__(self, "enactments", tuple(self.enactments))
+        object.__setattr__(self, "tags", normalize_tags(self.tags))
 
     @dataclasses.dataclass(frozen=True)
     class ConnectionPrimitivePlacement:

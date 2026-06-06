@@ -1,5 +1,6 @@
 import dataclasses
 
+from bricklib.asset_library.tags import normalize_tags
 from bricklib.ids.asset_library import MaterialId
 from bricklib.models.identified import IdentifiedItem
 
@@ -52,3 +53,8 @@ class Material(IdentifiedItem[MaterialId]):
     type: MaterialType
     vendor_info: MaterialVendorInfo
     representation: MaterialRepresentation
+    tags: tuple[str, ...] = ()
+    source_filename: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "tags", normalize_tags(self.tags))

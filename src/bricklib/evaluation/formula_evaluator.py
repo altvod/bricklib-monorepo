@@ -51,7 +51,7 @@ class FormulaEvaluator:
         raise EvaluationError(f"Cannot evaluate formula {formula!r}")
 
     def _evaluate_variable(self, node: VariableNode) -> EvaluatedNumber:
-        raise EvaluationError(f"Cannot evaluate variable {node.variable.name!r}")
+        raise EvaluationError(f"Cannot evaluate variable {node.variable.value!r}")
 
     def _evaluate_function_call(self, node: FunctionCallNode) -> EvaluatedNumber:
         try:

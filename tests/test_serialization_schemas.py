@@ -58,7 +58,6 @@ from bricklib.asset_library.variable_definition import (
 )
 from bricklib.evaluation.quantity import EvaluatedNumber, Unit
 from bricklib.formula.formula import Formula
-from bricklib.formula.variable import VariableName
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.models.connection import ConnectionParticipantRole
 from bricklib.project.manual_style import (
@@ -339,19 +338,21 @@ class SerializationSchemaTest(unittest.TestCase):
     def test_variable_definition_schema_round_trip(self) -> None:
         variable_definition = VariableDefinition(
             id=VariableDefinitionId("height"),
-            name=VariableName("height"),
             value=Formula("2 * 3 mm"),
+            tags=("dimension",),
         )
         schema = VariableDefinitionSchema()
 
         dumped = schema.dump(variable_definition)
 
         self.assertEqual(dumped["id"], "height")
-        self.assertEqual(dumped["name"], "height")
         self.assertEqual(dumped["value"], "2 * 3 mm")
+        self.assertEqual(dumped["tags"], ["dimension"])
         self.assertEqual(schema.load(dumped), variable_definition)
-        with self.assertRaisesRegex(ValidationError, "variable name string"):
-            schema.load({**dumped, "name": {"name": "height"}})
+        with self.assertRaisesRegex(ValidationError, "Duplicate asset tag"):
+            schema.load({**dumped, "tags": ["dimension", "dimension"]})
+        with self.assertRaisesRegex(ValidationError, "cannot be empty"):
+            schema.load({**dumped, "tags": [""]})
 
     def test_camera_preset_schema_round_trip(self) -> None:
         directional = CameraPreset(
@@ -593,7 +594,6 @@ class SerializationSchemaTest(unittest.TestCase):
                 "value",
                 VariableDefinition(
                     id=VariableDefinitionId("height"),
-                    name=VariableName("height"),
                     value=EvaluatedNumber(decimal.Decimal("2"), Unit.MILLIMETERS),
                 ),
             )

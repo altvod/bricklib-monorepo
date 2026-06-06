@@ -9,6 +9,7 @@ from bricklib.asset_library.material import (
 )
 from bricklib.serialization.schemas.base import DataclassSchema
 from bricklib.serialization.schemas.ids import MaterialIdSchema
+from bricklib.serialization.schemas.tags import TagsField
 
 
 class MaterialColorSchema(DataclassSchema):
@@ -68,3 +69,4 @@ class MaterialSchema(DataclassSchema):
     type = fields.Nested(MaterialTypeSchema, required=True)
     vendor_info = fields.Nested(MaterialVendorInfoSchema, required=True)
     representation = fields.Nested(MaterialRepresentationSchema, required=True)
+    tags = TagsField(load_default=tuple, dump_default=tuple)

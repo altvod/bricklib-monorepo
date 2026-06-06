@@ -51,7 +51,7 @@ printer-provided ICC profile when accurate press-specific conversion matters.
 Select a profile explicitly:
 
 ```bash
-brickcli document render instruction-book --export-profile print-pdf-x1a
+brickcli project document render instruction-book --export-profile print-pdf-x1a
 ```
 
 The profile determines the output format. When both `--document-format` and

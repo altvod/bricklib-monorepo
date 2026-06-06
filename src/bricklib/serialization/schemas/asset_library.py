@@ -16,7 +16,7 @@ from bricklib.asset_library.variable_definition import VariableDefinition
 from bricklib.ids.asset_library import BrickConnectionName
 from bricklib.models.connection import ConnectionParticipantRole
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
-from bricklib.serialization.schemas.expression import FormulaField, VariableNameSchema
+from bricklib.serialization.schemas.expression import FormulaField
 from bricklib.serialization.schemas.geometry import (
     AxisSchema,
     BasicTransformationSchema,
@@ -30,6 +30,7 @@ from bricklib.serialization.schemas.ids import (
     VariableDefinitionIdSchema,
 )
 from bricklib.serialization.schemas.materialization import MaterializationSchema
+from bricklib.serialization.schemas.tags import TagsField
 
 
 class ContinuousRotationSymmetrySchema(TaggedDataclassSchema):
@@ -106,6 +107,7 @@ class ConnectionPrimitiveSchema(DataclassSchema):
 
     id = ConnectionPrimitiveIdSchema(required=True)
     rotation_symmetry = RotationSymmetrySchema(required=True)
+    tags = TagsField(load_default=tuple, dump_default=tuple)
 
 
 class ConnectionPrimitivePlacementSchema(DataclassSchema):
@@ -182,6 +184,7 @@ class ConnectionPortSchema(DataclassSchema):
         fields.Nested(ConnectionPortEnactmentSchema),
         load_default=list,
     )
+    tags = TagsField(load_default=tuple, dump_default=tuple)
 
 
 class BrickConnectionNameSchema(fields.Field):
@@ -237,6 +240,7 @@ class BrickGeometrySchema(DataclassSchema):
     filename = fields.String(required=True)
     offset = TransformationSchema(required=True)
     connections = fields.List(fields.Nested(OffsetConnectionSchema), required=True)
+    tags = TagsField(load_default=tuple, dump_default=tuple)
 
 
 class MaterializedBrickSchema(DataclassSchema):
@@ -249,6 +253,7 @@ class MaterializedBrickSchema(DataclassSchema):
     id = MaterializedBrickIdSchema(required=True)
     geometry_id = BrickGeometryIdSchema(required=True)
     materialization = MaterializationSchema(required=True)
+    tags = TagsField(load_default=tuple, dump_default=tuple)
 
 
 class VariableDefinitionSchema(DataclassSchema):
@@ -259,5 +264,5 @@ class VariableDefinitionSchema(DataclassSchema):
     dataclass_type = VariableDefinition
 
     id = VariableDefinitionIdSchema(required=True)
-    name = VariableNameSchema(required=True)
     value = FormulaField(required=True)
+    tags = TagsField(load_default=tuple, dump_default=tuple)

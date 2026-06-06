@@ -5,7 +5,7 @@ import dataclasses
 import decimal
 
 from bricklib.evaluation.quantity import Unit
-from bricklib.formula.variable import VariableName
+from bricklib.ids.asset_library import VariableDefinitionId
 
 
 @dataclasses.dataclass(frozen=True)
@@ -32,12 +32,26 @@ class NumberNode(FormulaNode):
 
 
 @dataclasses.dataclass(frozen=True)
+class FormulaSourceSpan:
+    """
+    Character span for a parsed formula source fragment.
+    """
+
+    start: int
+    end: int
+
+
+@dataclasses.dataclass(frozen=True)
 class VariableNode(FormulaNode):
     """
     Parsed variable reference.
     """
 
-    variable: VariableName
+    variable: VariableDefinitionId
+    source_span: FormulaSourceSpan | None = dataclasses.field(
+        default=None,
+        compare=False,
+    )
 
 
 @dataclasses.dataclass(frozen=True)

@@ -291,7 +291,6 @@ class ProjectLoaderTest(unittest.TestCase):
             """
             variables:
               - id: height
-                name: height
                 value: 9.6 mm
             """,
         )

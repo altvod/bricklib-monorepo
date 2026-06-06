@@ -326,13 +326,13 @@ to their weights.
 Validate document configuration without using compiled artifacts:
 
 ```bash
-brickcli --project-dir example/project document validate instruction-book --set set-001
+brickcli project --project-dir example/project document validate instruction-book --set set-001
 ```
 
 Render page images:
 
 ```bash
-brickcli --project-dir example/project document render instruction-book \
+brickcli project --project-dir example/project document render instruction-book \
   --set set-001 \
   --document-format images
 ```
@@ -340,10 +340,10 @@ brickcli --project-dir example/project document render instruction-book \
 Export native PDF or DOCX:
 
 ```bash
-brickcli --project-dir example/project document render instruction-book \
+brickcli project --project-dir example/project document render instruction-book \
   --set set-001 \
   --document-format pdf
-brickcli --project-dir example/project document render instruction-book \
+brickcli project --project-dir example/project document render instruction-book \
   --set set-001 \
   --document-format docx
 ```
@@ -352,7 +352,7 @@ Reusable settings such as PDF conformance and output intents live in
 `document-export-profiles/`, separately from the document configuration:
 
 ```bash
-brickcli --project-dir example/project document render instruction-book \
+brickcli project --project-dir example/project document render instruction-book \
   --set set-001 \
   --export-profile print-pdf-x1a
 ```
@@ -374,7 +374,7 @@ directory. If omitted, the application uses
 Manual compilation behavior is selected at build time:
 
 ```bash
-brickcli --project-dir example/project document render instruction-book \
+brickcli project --project-dir example/project document render instruction-book \
   --set set-001 \
   --document-format images \
   --manual-compilation require-compiled

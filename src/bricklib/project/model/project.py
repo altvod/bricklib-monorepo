@@ -27,7 +27,7 @@ class AssetLibraryReference:
     description: str | None = None
 
 
-@dataclasses.dataclass(frozen=True)
+@dataclasses.dataclass
 class ProjectAssetLibrary:
     """
     Loaded asset library with its project-local reference metadata.
@@ -127,7 +127,7 @@ class BrickSet:
                 raise ValueError("Set brick count must be positive")
 
 
-@dataclasses.dataclass(frozen=True)
+@dataclasses.dataclass
 class Project:
     """
     Complete loaded project with linked asset libraries and project-local data.

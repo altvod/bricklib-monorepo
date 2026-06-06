@@ -17,6 +17,8 @@ from bricklib.cli.commands import (
     DocumentRenderCommand,
     DocumentValidateCommand,
     FormulaEvaluateCommand,
+    LibraryListCommand,
+    LibraryValidateCommand,
     ManualCompileCommand,
     ManualValidateCommand,
     RenderConnectionCommand,
@@ -30,6 +32,7 @@ from bricklib.evaluation.quantity import Unit
 from bricklib.formula.formula import Formula
 from bricklib.ids.asset_library import MaterializedBrickId, ScenePresetId
 from bricklib.ids.project import (
+    AssetLibraryReferenceId,
     BrickSetId,
     DocumentExportProfileId,
     DocumentId,
@@ -48,7 +51,7 @@ class BricklibCliTest(unittest.TestCase):
         stderr = io.StringIO()
 
         exit_code = BricklibCli.run(
-            ["--project-dir", str(self.project_path), "validate"],
+            ["project", "--project-dir", str(self.project_path), "validate"],
             env={},
             stdout=stdout,
             stderr=stderr,
@@ -63,7 +66,7 @@ class BricklibCliTest(unittest.TestCase):
         stderr = io.StringIO()
 
         exit_code = BricklibCli.run(
-            ["validate"],
+            ["project", "validate"],
             env={"BRICKLIB_PROJECT_DIR": str(self.project_path)},
             stdout=stdout,
             stderr=stderr,
@@ -72,12 +75,41 @@ class BricklibCliTest(unittest.TestCase):
         self.assertEqual(exit_code, 0)
         self.assertEqual(stderr.getvalue(), "")
 
+    def test_old_top_level_validate_is_rejected(self) -> None:
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+
+        exit_code = BricklibCli.run(
+            ["validate"],
+            env={"BRICKLIB_PROJECT_DIR": str(self.project_path)},
+            stdout=stdout,
+            stderr=stderr,
+        )
+
+        self.assertEqual(exit_code, 2)
+        self.assertIn("invalid choice", stderr.getvalue())
+
+    def test_project_path_argument_is_removed(self) -> None:
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+
+        exit_code = BricklibCli.run(
+            ["project", "--project-path", str(self.project_path), "validate"],
+            env={},
+            stdout=stdout,
+            stderr=stderr,
+        )
+
+        self.assertEqual(exit_code, 2)
+        self.assertIn("invalid choice", stderr.getvalue())
+
     def test_incomplete_pixel_output_is_a_usage_error(self) -> None:
         stdout = io.StringIO()
         stderr = io.StringIO()
 
         exit_code = BricklibCli.run(
             [
+                "project",
                 "--project-dir",
                 str(self.project_path),
                 "render",
@@ -99,6 +131,7 @@ class BricklibCliTest(unittest.TestCase):
 
         namespace = parser.parse_args(
             [
+                "project",
                 "render",
                 "brick",
                 "brick-01-default",
@@ -113,6 +146,7 @@ class BricklibCliTest(unittest.TestCase):
 
         namespace = parser.parse_args(
             [
+                "project",
                 "render",
                 "brick",
                 "brick-01-default",
@@ -128,6 +162,7 @@ class BricklibCliTest(unittest.TestCase):
 
         namespace = parser.parse_args(
             [
+                "project",
                 "render",
                 "connection",
                 "--base",
@@ -153,6 +188,7 @@ class BricklibCliTest(unittest.TestCase):
 
         exit_code = BricklibCli.run(
             [
+                "project",
                 "render",
                 "connection",
                 "--base",
@@ -177,6 +213,7 @@ class BricklibCliTest(unittest.TestCase):
 
         namespace = parser.parse_args(
             [
+                "project",
                 "manual",
                 "validate",
                 "manuals/three-block-line.bams",
@@ -197,6 +234,7 @@ class BricklibCliTest(unittest.TestCase):
 
         namespace = parser.parse_args(
             [
+                "project",
                 "manual",
                 "validate",
                 "sets/set-001-basic-bricks/manuals/three-block-line.bams",
@@ -215,6 +253,7 @@ class BricklibCliTest(unittest.TestCase):
 
         namespace = parser.parse_args(
             [
+                "project",
                 "manual",
                 "compile",
                 "manuals/three-block-line.bams",
@@ -234,16 +273,107 @@ class BricklibCliTest(unittest.TestCase):
     def test_set_validate_command_is_parsed(self) -> None:
         parser = _build_parser()
 
-        namespace = parser.parse_args(["set", "validate", "set-001"])
+        namespace = parser.parse_args(["project", "set", "validate", "set-001"])
         command = namespace.command_factory(namespace)
 
         self.assertIsInstance(command, SetValidateCommand)
         self.assertEqual(command.brick_set_id, BrickSetId("set-001"))
 
+    def test_library_validate_command_is_parsed(self) -> None:
+        parser = _build_parser()
+
+        namespace = parser.parse_args(
+            ["project", "library", "--library-id", "example", "validate"]
+        )
+        command = namespace.command_factory(namespace)
+
+        self.assertIsInstance(command, LibraryValidateCommand)
+        self.assertEqual(command.library_id, AssetLibraryReferenceId("example"))
+
+    def test_library_list_command_is_parsed(self) -> None:
+        parser = _build_parser()
+
+        namespace = parser.parse_args(
+            [
+                "project",
+                "library",
+                "--library-id",
+                "example",
+                "list",
+                "materialized-brick",
+                "--tag",
+                "block",
+                "--tag",
+                "starter",
+            ]
+        )
+        command = namespace.command_factory(namespace)
+
+        self.assertIsInstance(command, LibraryListCommand)
+        self.assertEqual(command.library_id, AssetLibraryReferenceId("example"))
+        self.assertEqual(command.asset_type, "materialized-brick")
+        self.assertEqual(command.tags, ("block", "starter"))
+
+    def test_library_list_filters_by_tag(self) -> None:
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+
+        exit_code = BricklibCli.run(
+            [
+                "project",
+                "--project-dir",
+                str(self.project_path),
+                "library",
+                "--library-id",
+                "example",
+                "list",
+                "materialized-brick",
+                "--tag",
+                "starter",
+            ],
+            env={},
+            stdout=stdout,
+            stderr=stderr,
+        )
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(stderr.getvalue(), "")
+        self.assertIn(
+            "example materialized-brick brick-01-default brick-01-block.yaml "
+            "block,starter",
+            stdout.getvalue(),
+        )
+        self.assertNotIn("brick-03-two-color", stdout.getvalue())
+
+    def test_library_validate_accepts_library_id(self) -> None:
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+
+        exit_code = BricklibCli.run(
+            [
+                "project",
+                "--project-dir",
+                str(self.project_path),
+                "library",
+                "--library-id",
+                "example",
+                "validate",
+            ],
+            env={},
+            stdout=stdout,
+            stderr=stderr,
+        )
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(stderr.getvalue(), "")
+        self.assertIn("Library is valid: example", stdout.getvalue())
+
     def test_formula_evaluate_command_is_parsed(self) -> None:
         parser = _build_parser()
 
-        namespace = parser.parse_args(["formula", "evaluate", "[block_size] / 2"])
+        namespace = parser.parse_args(
+            ["project", "formula", "evaluate", "[block_size] / 2"]
+        )
         command = namespace.command_factory(namespace)
 
         self.assertIsInstance(command, FormulaEvaluateCommand)
@@ -252,7 +382,7 @@ class BricklibCliTest(unittest.TestCase):
     def test_formula_eval_alias_is_parsed(self) -> None:
         parser = _build_parser()
 
-        namespace = parser.parse_args(["formula", "eval", "pi()"])
+        namespace = parser.parse_args(["project", "formula", "eval", "pi()"])
         command = namespace.command_factory(namespace)
 
         self.assertIsInstance(command, FormulaEvaluateCommand)
@@ -262,7 +392,7 @@ class BricklibCliTest(unittest.TestCase):
         parser = _build_parser()
 
         namespace = parser.parse_args(
-            ["document", "validate", "instruction-book", "--set", "set-001"]
+            ["project", "document", "validate", "instruction-book", "--set", "set-001"]
         )
         command = namespace.command_factory(namespace)
 
@@ -275,6 +405,7 @@ class BricklibCliTest(unittest.TestCase):
 
         namespace = parser.parse_args(
             [
+                "project",
                 "document",
                 "render",
                 "instruction-book",
@@ -306,6 +437,7 @@ class BricklibCliTest(unittest.TestCase):
 
         namespace = parser.parse_args(
             [
+                "project",
                 "document",
                 "render",
                 "instruction-book",
@@ -331,6 +463,7 @@ class BricklibCliTest(unittest.TestCase):
 
         namespace = parser.parse_args(
             [
+                "project",
                 "document",
                 "render",
                 "instruction-book",
@@ -353,6 +486,7 @@ class BricklibCliTest(unittest.TestCase):
 
         namespace = parser.parse_args(
             [
+                "project",
                 "document",
                 "render",
                 "instruction-book",
@@ -374,7 +508,7 @@ class BricklibCliTest(unittest.TestCase):
 
         with redirect_stdout(stdout):
             exit_code = BricklibCli.run(
-                ["document", "render", "--help"],
+                ["project", "document", "render", "--help"],
                 env={},
                 stderr=stderr,
             )
@@ -400,6 +534,7 @@ class BricklibCliTest(unittest.TestCase):
 
         exit_code = BricklibCli.run(
             [
+                "project",
                 "document",
                 "render",
                 "instruction-book",
@@ -449,6 +584,7 @@ class BricklibCliTest(unittest.TestCase):
 
         exit_code = BricklibCli.run(
             [
+                "project",
                 "--project-dir",
                 str(self.project_path),
                 "formula",

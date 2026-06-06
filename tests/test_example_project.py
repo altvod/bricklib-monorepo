@@ -146,7 +146,7 @@ class ExampleProjectTest(unittest.TestCase):
         )
         self.assertEqual(
             [
-                (variable_definition.name.name, variable_definition.value)
+                (variable_definition.id.value, variable_definition.value)
                 for variable_definition in asset_library.variable_definitions
             ],
             [("block_size", Formula("20 mm"))],
@@ -169,6 +169,16 @@ class ExampleProjectTest(unittest.TestCase):
                 for materialized_brick in asset_library.materialized_bricks
             ],
             ["brick-01-default", "brick-02-default", "brick-03-two-color"],
+        )
+        self.assertEqual(
+            [
+                (entry.kind, entry.id.value)
+                for entry in asset_library.tag_index["block"]
+            ],
+            [
+                ("materialized-brick", "brick-01-default"),
+                ("materialized-brick", "brick-03-two-color"),
+            ],
         )
         self.assertEqual(
             [

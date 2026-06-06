@@ -1,4 +1,7 @@
 id: brick-01-default
+tags:
+  - block
+  - starter
 geometry_id: brick-01
 materialization:
   type: single

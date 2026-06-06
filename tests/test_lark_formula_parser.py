@@ -3,12 +3,17 @@ import unittest
 
 from bricklib.evaluation.formula_evaluator import FormulaEvaluator
 from bricklib.evaluation.functions.function import Function
-from bricklib.evaluation.nodes import FunctionCallNode, NumberNode, VariableNode
+from bricklib.evaluation.nodes import (
+    FormulaSourceSpan,
+    FunctionCallNode,
+    NumberNode,
+    VariableNode,
+)
 from bricklib.evaluation.parser.lark.parser import LarkFormulaParser
 from bricklib.evaluation.quantity import EvaluatedNumber, Unit
 from bricklib.exc import EvaluationError
 from bricklib.formula.formula import Formula
-from bricklib.formula.variable import VariableName
+from bricklib.ids.asset_library import VariableDefinitionId
 
 
 class LarkFormulaParserTest(unittest.TestCase):
@@ -46,8 +51,13 @@ class LarkFormulaParserTest(unittest.TestCase):
     def test_parse_variable(self) -> None:
         self.assertEqual(
             self.parser.parse("[variable_name]"),
-            VariableNode(VariableName("variable_name")),
+            VariableNode(VariableDefinitionId("variable_name")),
         )
+
+    def test_parse_variable_records_source_span(self) -> None:
+        node = self.parser.parse("1 + [variable_name]")
+
+        self.assertEqual(node.arguments[1].source_span, FormulaSourceSpan(4, 19))
 
     def test_parse_rejects_unbracketed_variable(self) -> None:
         with self.assertRaises(EvaluationError):
@@ -97,7 +107,7 @@ class LarkFormulaParserTest(unittest.TestCase):
             FunctionCallNode(
                 Function.LOG.value,
                 (
-                    VariableNode(VariableName("x")),
+                    VariableNode(VariableDefinitionId("x")),
                     NumberNode(decimal.Decimal("10"), Unit.NONE),
                 ),
             ),

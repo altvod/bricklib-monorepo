@@ -5,6 +5,7 @@ import dataclasses
 
 from bricklib.asset_library.geometry.point import RawPoint
 from bricklib.asset_library.geometry.vector import RawDirectionVector
+from bricklib.asset_library.tags import normalize_tags
 from bricklib.formula.formula import Formula
 from bricklib.ids.asset_library import CameraPresetId, LightingPresetId, ScenePresetId
 from bricklib.models.identified import IdentifiedItem
@@ -99,6 +100,11 @@ class CameraPreset(IdentifiedItem[CameraPresetId]):
     """
 
     camera: CameraDefinition
+    tags: tuple[str, ...] = ()
+    source_filename: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "tags", normalize_tags(self.tags))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -108,9 +114,12 @@ class LightingPreset(IdentifiedItem[LightingPresetId]):
     """
 
     lights: tuple[LightDefinition, ...]
+    tags: tuple[str, ...] = ()
+    source_filename: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "lights", tuple(self.lights))
+        object.__setattr__(self, "tags", normalize_tags(self.tags))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -122,3 +131,8 @@ class ScenePreset(IdentifiedItem[ScenePresetId]):
     camera_preset_id: CameraPresetId
     lighting_preset_id: LightingPresetId
     edge_style: EdgeStyle | None = None
+    tags: tuple[str, ...] = ()
+    source_filename: str | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "tags", normalize_tags(self.tags))

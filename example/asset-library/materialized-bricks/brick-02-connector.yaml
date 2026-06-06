@@ -1,4 +1,6 @@
 id: brick-02-default
+tags:
+  - connector
 geometry_id: brick-02
 materialization:
   type: single

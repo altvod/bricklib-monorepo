@@ -24,7 +24,6 @@ from bricklib.asset_library.variable_definition import (
     VariableDefinitionId,
 )
 from bricklib.formula.formula import Formula
-from bricklib.formula.variable import VariableName
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.quantity import (
     Angle,
@@ -338,7 +337,6 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
     def _variable(self, name: str, formula: str) -> VariableDefinition:
         return VariableDefinition(
             VariableDefinitionId(name),
-            VariableName(name),
             Formula(formula),
         )
 

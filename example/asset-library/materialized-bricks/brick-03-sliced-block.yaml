@@ -1,4 +1,6 @@
 id: brick-03-two-color
+tags:
+  - block
 geometry_id: brick-03
 materialization:
   type: multi

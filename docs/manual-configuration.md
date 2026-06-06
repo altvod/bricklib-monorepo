@@ -20,7 +20,7 @@ example/project/manual-styles/default-manual.yaml
 Use the style from the CLI:
 
 ```bash
-brickcli --project-dir example/project manual compile \
+brickcli project --project-dir example/project manual compile \
   manuals/three-block-line.bams \
   --manual-style default-manual \
   --output-dir reports/three-block-line-manual

@@ -22,10 +22,7 @@ from bricklib.serialization.schemas.composition import (
     TextPlacementSchema,
     TextStyleSchema,
 )
-from bricklib.serialization.schemas.expression import (
-    FormulaField,
-    VariableNameSchema,
-)
+from bricklib.serialization.schemas.expression import FormulaField
 from bricklib.serialization.schemas.geometry import (
     AxisSchema,
     BasicTransformationSchema,
@@ -248,6 +245,5 @@ __all__ = [
     "TransparentSchema",
     "VariableDefinitionIdSchema",
     "VariableDefinitionSchema",
-    "VariableNameSchema",
     "VerticalManualBufferLayoutSchema",
 ]

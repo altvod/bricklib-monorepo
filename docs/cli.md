@@ -10,22 +10,22 @@ Every command works against one project directory.
 
 Project directory precedence:
 
-1. `--project-dir` or `--project-path`
+1. `project --project-dir`
 2. `BRICKLIB_PROJECT_DIR`
 3. the current working directory
 
 Examples:
 
 ```bash
-brickcli --project-dir example/project validate
-BRICKLIB_PROJECT_DIR=example/project brickcli validate
-cd example/project && brickcli validate
+brickcli project --project-dir example/project validate
+BRICKLIB_PROJECT_DIR=example/project brickcli project validate
+cd example/project && brickcli project validate
 ```
 
-## Top-Level Commands
+## Project Commands
 
 ```text
-brickcli [--project-dir PROJECT_DIR] {validate,set,formula,render,manual,document} ...
+brickcli project [--project-dir PROJECT_DIR] {validate,library,set,formula,render,manual,document} ...
 ```
 
 ### `validate`
@@ -34,7 +34,7 @@ Loads the project and resolves the configured data that can be checked without
 rendering an image.
 
 ```bash
-brickcli --project-dir example/project validate
+brickcli project --project-dir example/project validate
 ```
 
 Successful output looks like:
@@ -43,10 +43,56 @@ Successful output looks like:
 Project is valid: 3 materialized bricks, 3 brick geometries, 2 connection ports, 1 scene presets, 1 manual styles, 1 page formats, 0 documents.
 ```
 
+## Library Commands
+
+```text
+brickcli project library [--library-id LIBRARY_ID] {validate,list} ...
+```
+
+Library commands inspect the asset libraries linked by the project. Without
+`--library-id`, all linked libraries are included. With `--library-id`, results
+are limited to that project-local library reference.
+
+### `library validate`
+
+Validates linked library assets and their references.
+
+```text
+brickcli project library validate
+```
+
+Example:
+
+```bash
+brickcli project --project-dir example/project library validate
+brickcli project --project-dir example/project library --library-id example validate
+```
+
+### `library list`
+
+Lists loaded assets of one type. Repeated `--tag` arguments apply an
+intersection filter: an asset must have every requested tag.
+
+```text
+brickcli project library list ASSET_TYPE [--tag TAG ...]
+```
+
+Asset types are `connection-primitive`, `connection-port`, `brick-geometry`,
+`material`, `materialized-brick`, `camera-preset`, `lighting-preset`,
+`scene-preset`, and `variable`.
+
+Example:
+
+```bash
+brickcli project --project-dir example/project library list materialized-brick
+brickcli project --project-dir example/project library list materialized-brick --tag block
+brickcli project --project-dir example/project library --library-id example list materialized-brick --tag starter
+```
+
 ## Set Commands
 
 ```text
-brickcli set {validate} ...
+brickcli project set {validate} ...
 ```
 
 ### `set validate`
@@ -55,19 +101,19 @@ Validates one project brick set, including its aliases and discovered set-local
 manuals.
 
 ```text
-brickcli set validate SET_ID
+brickcli project set validate SET_ID
 ```
 
 Example:
 
 ```bash
-brickcli --project-dir example/project set validate set-001
+brickcli project --project-dir example/project set validate set-001
 ```
 
 ## Formula Commands
 
 ```text
-brickcli formula {evaluate} ...
+brickcli project formula {evaluate} ...
 ```
 
 Formula commands evaluate expressions with the loaded project's variable
@@ -79,7 +125,7 @@ brackets, or operators.
 Evaluates one formula and prints the raw result with its unit, if any.
 
 ```text
-brickcli formula evaluate FORMULA
+brickcli project formula evaluate FORMULA
 ```
 
 The alias `formula eval` is also supported.
@@ -87,15 +133,15 @@ The alias `formula eval` is also supported.
 Examples:
 
 ```bash
-brickcli --project-dir example/project formula evaluate "[block_size] / 2"
-brickcli --project-dir example/project formula evaluate "sin(90 deg)"
-brickcli --project-dir example/project formula eval "asin_deg(1)"
+brickcli project --project-dir example/project formula evaluate "[block_size] / 2"
+brickcli project --project-dir example/project formula evaluate "sin(90 deg)"
+brickcli project --project-dir example/project formula eval "asin_deg(1)"
 ```
 
 ## Render Commands
 
 ```text
-brickcli render {brick,connection,enactment,all} ...
+brickcli project render {brick,connection,enactment,all} ...
 ```
 
 All render commands use the same renderer option model:
@@ -134,7 +180,7 @@ framing is configured, it fits the camera to visible objects.
 Renders one materialized brick in its initial orientation.
 
 ```text
-brickcli render brick MATERIALIZED_BRICK_REFERENCE [options]
+brickcli project render brick MATERIALIZED_BRICK_REFERENCE [options]
 ```
 
 The reference can be an unqualified materialized brick ID, or
@@ -149,9 +195,9 @@ Single-image options:
 Examples:
 
 ```bash
-brickcli --project-dir example/project render brick brick-01-default
-brickcli --project-dir example/project render brick brick-03-two-color --output-file sliced.png
-brickcli --project-dir example/project render brick brick-02-default --width-px 800 --height-px 600 --open
+brickcli project --project-dir example/project render brick brick-01-default
+brickcli project --project-dir example/project render brick brick-03-two-color --output-file sliced.png
+brickcli project --project-dir example/project render brick brick-02-default --width-px 800 --height-px 600 --open
 ```
 
 ### `render connection`
@@ -159,7 +205,7 @@ brickcli --project-dir example/project render brick brick-02-default --width-px 
 Renders two materialized bricks in the final connected state.
 
 ```text
-brickcli render connection --base BRICK@PORT --moving BRICK@PORT [options]
+brickcli project render connection --base BRICK@PORT --moving BRICK@PORT [options]
 ```
 
 Connection references use:
@@ -186,11 +232,11 @@ Single-image options:
 Examples:
 
 ```bash
-brickcli --project-dir example/project render connection \
+brickcli project --project-dir example/project render connection \
   --base brick-03-two-color@top \
   --moving brick-02-default@bottom
 
-brickcli --project-dir example/project render connection \
+brickcli project --project-dir example/project render connection \
   --base brick-01-default@right \
   --moving brick-02-default@top \
   --rotation-index 2 \
@@ -202,7 +248,7 @@ brickcli --project-dir example/project render connection \
 Renders one step of an explicit connection enactment.
 
 ```text
-brickcli render enactment --base BRICK@PORT --moving BRICK@PORT --step N [options]
+brickcli project render enactment --base BRICK@PORT --moving BRICK@PORT --step N [options]
 ```
 
 Step `0` is the initial shown state. Each later step advances one configured
@@ -228,12 +274,12 @@ Single-image options:
 Examples:
 
 ```bash
-brickcli --project-dir example/project render enactment \
+brickcli project --project-dir example/project render enactment \
   --base brick-03-two-color@top \
   --moving brick-02-default@bottom \
   --step 0
 
-brickcli --project-dir example/project render enactment \
+brickcli project --project-dir example/project render enactment \
   --base brick-01-default@right \
   --moving brick-02-default@top \
   --step 0 \
@@ -246,7 +292,7 @@ brickcli --project-dir example/project render enactment \
 Renders every materialized brick in the project.
 
 ```text
-brickcli render all --output-dir DIR [options]
+brickcli project render all --output-dir DIR [options]
 ```
 
 Each output file is named from the materialized brick ID:
@@ -258,8 +304,8 @@ Each output file is named from the materialized brick ID:
 Examples:
 
 ```bash
-brickcli --project-dir example/project render all --output-dir renders
-brickcli --project-dir example/project render all --output-dir renders --render-preset manual-step
+brickcli project --project-dir example/project render all --output-dir renders
+brickcli project --project-dir example/project render all --output-dir renders --render-preset manual-step
 ```
 
 `render all` does not currently support `--open`; it writes a batch of files.
@@ -267,7 +313,7 @@ brickcli --project-dir example/project render all --output-dir renders --render-
 ## Manual Commands
 
 ```text
-brickcli manual {validate,compile} ...
+brickcli project manual {validate,compile} ...
 ```
 
 Manual commands operate on `.bams` scripts. Source paths are project-relative
@@ -282,7 +328,7 @@ details about manual compilation.
 Validates a BAMS manual script.
 
 ```text
-brickcli manual validate SOURCE_FILE [--syntax-only] [--manual-style ID] [--set SET_ID] [--mixed]
+brickcli project manual validate SOURCE_FILE [--syntax-only] [--manual-style ID] [--set SET_ID] [--mixed]
 ```
 
 Arguments:
@@ -303,9 +349,9 @@ errors, and buffer exhaustion failures. It does not render images.
 Examples:
 
 ```bash
-brickcli --project-dir example/project manual validate manuals/three-block-line.bams --syntax-only
-brickcli --project-dir example/project manual validate manuals/three-block-line.bams
-brickcli --project-dir example/project manual validate \
+brickcli project --project-dir example/project manual validate manuals/three-block-line.bams --syntax-only
+brickcli project --project-dir example/project manual validate manuals/three-block-line.bams
+brickcli project --project-dir example/project manual validate \
   sets/set-001-basic-bricks/manuals/three-block-line.bams \
   --set set-001
 ```
@@ -315,7 +361,7 @@ brickcli --project-dir example/project manual validate \
 Compiles a BAMS manual script into a reusable image bundle.
 
 ```text
-brickcli manual compile SOURCE_FILE --output-dir DIR [--manual-style ID] [--set SET_ID] [--mixed]
+brickcli project manual compile SOURCE_FILE --output-dir DIR [--manual-style ID] [--set SET_ID] [--mixed]
 ```
 
 Arguments:
@@ -335,7 +381,7 @@ without re-rendering the 3D scenes.
 Example:
 
 ```bash
-brickcli --project-dir example/project manual compile \
+brickcli project --project-dir example/project manual compile \
   manuals/three-block-line.bams \
   --manual-style default-manual \
   --output-dir reports/three-block-line-manual
@@ -344,7 +390,7 @@ brickcli --project-dir example/project manual compile \
 ## Document Commands
 
 ```text
-brickcli document {validate,compile-manuals,render} ...
+brickcli project document {validate,compile-manuals,render} ...
 ```
 
 Document commands operate on YAML files discovered in project-level
@@ -372,13 +418,13 @@ Validates one configured document without reading or requiring compiled manual
 artifacts.
 
 ```text
-brickcli document validate DOCUMENT_ID [--set SET_ID]
+brickcli project document validate DOCUMENT_ID [--set SET_ID]
 ```
 
 Example:
 
 ```bash
-brickcli --project-dir example/project document validate instruction-book --set set-001
+brickcli project --project-dir example/project document validate instruction-book --set set-001
 ```
 
 ### `document compile-manuals`
@@ -387,13 +433,13 @@ Compiles manual sources referenced by one document, without exporting the
 document.
 
 ```text
-brickcli document compile-manuals DOCUMENT_ID [--set SET_ID] [build options]
+brickcli project document compile-manuals DOCUMENT_ID [--set SET_ID] [build options]
 ```
 
 Example:
 
 ```bash
-brickcli --project-dir example/project document compile-manuals instruction-book --set set-001
+brickcli project --project-dir example/project document compile-manuals instruction-book --set set-001
 ```
 
 ### `document render`
@@ -401,7 +447,7 @@ brickcli --project-dir example/project document compile-manuals instruction-book
 Renders a configured document to the selected output format.
 
 ```text
-brickcli document render DOCUMENT_ID (--document-format images|pdf|docx | --export-profile PROFILE_ID) [--output-dir DIR] [--set SET_ID] [build options]
+brickcli project document render DOCUMENT_ID (--document-format images|pdf|docx | --export-profile PROFILE_ID) [--output-dir DIR] [--set SET_ID] [build options]
 ```
 
 `--output-dir` is the base output directory for every format. When omitted, the
@@ -424,8 +470,8 @@ is applied automatically.
 Example:
 
 ```bash
-brickcli --project-dir example/project document render instruction-book --set set-001 --document-format pdf
-brickcli --project-dir example/project document render instruction-book --set set-001 --document-format images --output-dir reports/manual-test
+brickcli project --project-dir example/project document render instruction-book --set set-001 --document-format pdf
+brickcli project --project-dir example/project document render instruction-book --set set-001 --document-format images --output-dir reports/manual-test
 ```
 
 ## Viewer Support

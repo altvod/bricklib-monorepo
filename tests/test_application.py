@@ -145,7 +145,7 @@ class BricklibApplicationTest(unittest.TestCase):
             ("scene-preset", "example.default-trimetric"),
             ("camera-preset", "example.default-trimetric"),
             ("lighting-preset", "example.default-studio"),
-            ("variable-definition", "example.variable-01"),
+            ("variable-definition", "example.block_size"),
         ):
             with self.subTest(dependency_key=dependency_key):
                 self.assertRegex(dependencies[dependency_key], r"^[0-9a-f]{64}$")

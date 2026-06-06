@@ -8,6 +8,7 @@ from __future__ import annotations
 import dataclasses
 
 from bricklib.asset_library.geometry.transformation import RawTransformation
+from bricklib.asset_library.tags import normalize_tags
 from bricklib.ids.asset_library import (
     BrickConnectionName,
     BrickGeometryId,
@@ -29,9 +30,12 @@ class BrickGeometry(IdentifiedItem[BrickGeometryId]):
     filename: str
     offset: RawTransformation
     connections: tuple[OffsetConnection, ...]
+    tags: tuple[str, ...] = ()
+    source_filename: str | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "connections", tuple(self.connections))
+        object.__setattr__(self, "tags", normalize_tags(self.tags))
 
     @dataclasses.dataclass(frozen=True)
     class OffsetConnection:
