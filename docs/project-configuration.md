@@ -241,10 +241,10 @@ spec:
 
 Supported document sources currently include manual scripts, compiled manual
 bundles, image directories, explicit image lists, fixed images, and empty
-sections. Manual sources are referenced only by project-relative path. Compiled
-manual cache directories and compilation behavior are command inputs, not
-portable project configuration. Supported layouts currently include fixed grids
-and layered pages.
+sections. Manual sources are referenced by manual asset ID. Compiled manual
+cache directories and compilation behavior are command inputs, not portable
+project configuration. Supported layouts currently include fixed grids and
+layered pages.
 
 ## Variables
 

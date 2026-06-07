@@ -20,6 +20,12 @@ const assetTypeIconNames = {
   "lighting-preset": "lighting-preset",
   "scene-preset": "scene-preset",
   variable: "variable",
+  manual: "file",
+  document: "file",
+  set: "project",
+  "manual-style": "file",
+  "page-format": "file",
+  "document-export-profile": "file",
 };
 
 const editorModeRegistry = {
@@ -82,6 +88,59 @@ const minAssetPreviewHeight = 72;
 const maxAssetPreviewHeight = 192;
 const defaultBrickGeometryPreviewColor = "#E19F5A";
 const bamsStepRefreshDelayMs = 700;
+
+function normalizeAssetRef(ref) {
+  if (ref?.owner && ref.kind && ref.id) {
+    return ref;
+  }
+  if (ref?.library_id && ref.asset_type && ref.asset_id) {
+    return {
+      owner: { type: "library", id: ref.library_id },
+      kind: ref.asset_type,
+      id: ref.asset_id,
+    };
+  }
+  return ref;
+}
+
+function assetFromRef(assetRef, fallback = {}) {
+  const normalizedRef = normalizeAssetRef(assetRef);
+  const owner = normalizedRef.owner || {};
+  return {
+    ...fallback,
+    asset_ref: normalizedRef,
+    owner_type: owner.type,
+    owner_id: owner.id,
+    library_id: owner.type === "library" ? owner.id : null,
+    project_id: owner.type === "project" ? owner.id : null,
+    asset_type: normalizedRef.kind,
+    asset_id: normalizedRef.id,
+    source_filename: fallback.source_filename || fallback.sourceFilename || null,
+    tags: fallback.tags || [],
+  };
+}
+
+function assetRefKey(assetRef) {
+  const ref = normalizeAssetRef(assetRef);
+  return `${ref.owner.type}:${ref.owner.id}:${ref.kind}:${ref.id}`;
+}
+
+function assetRefQuery(assetRef) {
+  const ref = normalizeAssetRef(assetRef);
+  return {
+    owner_type: ref.owner.type,
+    owner_id: ref.owner.id,
+    kind: ref.kind,
+    id: ref.id,
+  };
+}
+
+function assetOwnerLabel(asset) {
+  if (asset.owner_type === "project") {
+    return asset.project_id || asset.owner_id || "project";
+  }
+  return asset.library_id || asset.owner_id || "library";
+}
 
 const elements = {
   overviewTab: document.querySelector("#overview-tab"),
@@ -321,16 +380,10 @@ function renderTreeNode(node, parentKey = "", context = { libraryId: null }) {
 }
 
 function registerTreeLeaf(node, nodeKey, context) {
-  if (assetTypes.includes(node.kind)) {
-    state.assetTreeKeys[
-      assetKey({
-        library_id: context.libraryId,
-        asset_type: node.kind,
-        asset_id: node.id,
-      })
-    ] = nodeKey;
-  } else if (node.editor_ref && node.editor_ref.scope === "project-file") {
-    state.projectFileTreeKeys[projectFileKey(node.editor_ref)] = nodeKey;
+  if (node.asset_ref) {
+    state.assetTreeKeys[assetRefKey(node.asset_ref)] = nodeKey;
+  } else if (node.config_ref && node.config_ref.scope === "config-file") {
+    state.projectFileTreeKeys[projectFileKey(node.config_ref)] = nodeKey;
   }
 }
 
@@ -375,25 +428,20 @@ function collectExpandableTreeNodes(node, parentKey, expansion, expanded) {
 }
 
 async function openTreeNode(node, context) {
-  if (!assetTypes.includes(node.kind)) {
-    if (node.editor_ref && node.editor_ref.scope === "project-file") {
-      await openProjectFile(node.editor_ref, node.title || node.id);
-    }
+  if (node.asset_ref) {
+    const key = assetRefKey(node.asset_ref);
+    const asset =
+      state.assets.find((item) => assetKey(item) === key) ||
+      assetFromRef(node.asset_ref, {
+        source_filename: node.source_filename,
+        tags: node.tags || [],
+      });
+    await openAsset(asset);
     return;
   }
-
-  const asset =
-    state.assets.find(
-    (item) => item.asset_type === node.kind && item.asset_id === node.id,
-    ) ||
-    {
-      library_id: context.libraryId,
-      asset_type: node.kind,
-      asset_id: node.id,
-      source_filename: node.source_filename,
-      tags: node.tags || [],
-    };
-  await openAsset(asset);
+  if (node.config_ref && node.config_ref.scope === "config-file") {
+    await openProjectFile(node.config_ref, node.title || node.id);
+  }
 }
 
 function fillFilters() {
@@ -430,7 +478,9 @@ async function loadAssets() {
   const suffix = params.toString() ? `?${params.toString()}` : "";
   try {
     const payload = await loadJson(`/api/libraries/assets${suffix}`);
-    state.assets = payload.items;
+    state.assets = payload.items.map((item) =>
+      assetFromRef(item.asset_ref || item, item),
+    );
   } catch (error) {
     state.assets = [];
     state.assetsError = error.message;
@@ -675,24 +725,20 @@ function saveEditorWorkspace() {
 }
 
 function editorWorkspaceTab(tab) {
-  if (tab.scope === "project-file") {
+  if (tab.scope === "config-file") {
     return {
-      scope: "project-file",
+      scope: "config-file",
       title: tab.title,
       primary_view: tab.primaryView || "source",
-      file_ref: tab.fileRef,
+      config_ref: tab.fileRef,
     };
   }
   return {
     scope: "asset",
     primary_view: tab.primaryView || "source",
-    asset_ref: {
-      library_id: tab.asset.library_id,
-      asset_type: tab.asset.asset_type,
-      asset_id: tab.asset.asset_id,
-      source_filename: tab.asset.source_filename || tab.sourceFilename,
-      tags: tab.asset.tags || [],
-    },
+    asset_ref: tab.asset.asset_ref,
+    source_filename: tab.asset.source_filename || tab.sourceFilename,
+    tags: tab.asset.tags || [],
   };
 }
 
@@ -716,9 +762,23 @@ async function restoreEditorWorkspace() {
   try {
     for (const tab of workspace.tabs) {
       if (tab.scope === "asset" && tab.asset_ref) {
-        await restoreAssetTab(tab.asset_ref, tab.primary_view);
-      } else if (tab.scope === "project-file" && tab.file_ref) {
-        await restoreProjectFileTab(tab.file_ref, tab.title, tab.primary_view);
+        await restoreAssetTab(
+          tab.asset_ref,
+          tab.primary_view,
+          {
+            source_filename: tab.source_filename,
+            tags: tab.tags || [],
+          },
+        );
+      } else if (
+        (tab.scope === "config-file" && tab.config_ref) ||
+        (tab.scope === "project-file" && tab.file_ref)
+      ) {
+        await restoreProjectFileTab(
+          tab.config_ref || tab.file_ref,
+          tab.title,
+          tab.primary_view,
+        );
       }
     }
     const activeTab = state.openTabs.find(
@@ -1154,7 +1214,8 @@ function hideAssetDetails(details) {
 }
 
 async function openAsset(asset) {
-  const tabId = `${asset.library_id}:${asset.asset_type}:${asset.asset_id}`;
+  asset = assetFromRef(asset.asset_ref || asset, asset);
+  const tabId = assetKey(asset);
   let tab = state.openTabs.find((candidate) => candidate.tabId === tabId);
   if (!tab) {
     tab = {
@@ -1196,7 +1257,7 @@ async function openAsset(asset) {
 }
 
 function assetKey(asset) {
-  return `${asset.library_id}:${asset.asset_type}:${asset.asset_id}`;
+  return assetRefKey(asset.asset_ref || asset);
 }
 
 function projectFileKey(fileRef) {
@@ -1250,22 +1311,15 @@ function syncAndRenderSelection() {
   updateAssetSelection();
 }
 
-async function restoreAssetTab(assetRef, primaryView = "source") {
+async function restoreAssetTab(assetRef, primaryView = "source", fallback = {}) {
+  const normalizedRef = normalizeAssetRef(assetRef);
   const asset =
-    state.assets.find(
-      (item) =>
-        item.library_id === assetRef.library_id &&
-        item.asset_type === assetRef.asset_type &&
-        item.asset_id === assetRef.asset_id,
-    ) ||
-    {
-      library_id: assetRef.library_id,
-      asset_type: assetRef.asset_type,
-      asset_id: assetRef.asset_id,
-      source_filename: assetRef.source_filename,
-      tags: assetRef.tags || [],
-    };
-  const tabId = `${asset.library_id}:${asset.asset_type}:${asset.asset_id}`;
+    state.assets.find((item) => assetKey(item) === assetRefKey(normalizedRef)) ||
+    assetFromRef(normalizedRef, {
+      source_filename: fallback.source_filename || assetRef.source_filename,
+      tags: fallback.tags || assetRef.tags || [],
+    });
+  const tabId = assetKey(asset);
   if (state.openTabs.some((candidate) => candidate.tabId === tabId)) {
     return;
   }
@@ -1281,12 +1335,12 @@ async function restoreAssetTab(assetRef, primaryView = "source") {
 }
 
 async function openProjectFile(fileRef, title) {
-  const tabId = `project-file:${fileRef.kind}:${fileRef.id}`;
+  const tabId = `config-file:${fileRef.kind}:${fileRef.id}`;
   let tab = state.openTabs.find((candidate) => candidate.tabId === tabId);
   if (!tab) {
     tab = {
       tabId,
-      scope: "project-file",
+      scope: "config-file",
       title,
       fileRef,
       content: "",
@@ -1313,8 +1367,6 @@ async function openProjectFile(fileRef, title) {
     tab.originalContent = source.content;
     tab.sourceFile = source.source_file;
     tab.sourceFilename = source.source_filename;
-    tab.metadata = await loadProjectFileMetadata(fileRef);
-    tab.metadataStatus = "Metadata loaded.";
     tab.status = "Source loaded.";
     tab.diagnostics = [];
   }
@@ -1325,13 +1377,13 @@ async function openProjectFile(fileRef, title) {
 }
 
 async function restoreProjectFileTab(fileRef, title, primaryView = "source") {
-  const tabId = `project-file:${fileRef.kind}:${fileRef.id}`;
+  const tabId = `config-file:${fileRef.kind}:${fileRef.id}`;
   if (state.openTabs.some((candidate) => candidate.tabId === tabId)) {
     return;
   }
   const tab = makeSourceTab({
     tabId,
-    scope: "project-file",
+    scope: "config-file",
     title,
     fileRef,
     sourceFilename: title,
@@ -1369,7 +1421,7 @@ function makeSourceTab(options) {
 async function reloadTabSource(tab) {
   try {
     const source =
-      tab.scope === "project-file"
+      tab.scope === "config-file"
         ? await loadProjectFileContent(tab.fileRef)
         : await loadAssetContent(tab.asset);
     tab.content = source.content;
@@ -1379,9 +1431,6 @@ async function reloadTabSource(tab) {
     resetBamsStepInspection(tab);
     if (tab.scope === "asset") {
       await loadAssetAnnotations(tab);
-    } else if (tab.scope === "project-file") {
-      tab.metadata = await loadProjectFileMetadata(tab.fileRef);
-      tab.metadataStatus = "Metadata loaded.";
     }
     tab.status = "Source loaded.";
     tab.diagnostics = [];
@@ -1400,37 +1449,17 @@ async function reloadTabSource(tab) {
 }
 
 async function loadAssetContent(asset) {
-  const params = new URLSearchParams({
-    library_id: asset.library_id,
-    asset_type: asset.asset_type,
-    asset_id: asset.asset_id,
-  });
+  const params = new URLSearchParams(assetRefQuery(asset.asset_ref || asset));
   return loadJson(`/api/assets/content?${params.toString()}`);
 }
 
 async function loadAssetMetadata(asset) {
-  const params = new URLSearchParams({
-    library_id: asset.library_id,
-    asset_type: asset.asset_type,
-    asset_id: asset.asset_id,
-  });
+  const params = new URLSearchParams(assetRefQuery(asset.asset_ref || asset));
   return loadJson(`/api/assets/metadata?${params.toString()}`);
 }
 
-async function loadProjectFileMetadata(fileRef) {
-  const params = new URLSearchParams({
-    kind: fileRef.kind,
-    id: fileRef.id,
-  });
-  return loadJson(`/api/project-files/metadata?${params.toString()}`);
-}
-
 async function loadAssetDetails(asset) {
-  const params = new URLSearchParams({
-    library_id: asset.library_id,
-    asset_type: asset.asset_type,
-    asset_id: asset.asset_id,
-  });
+  const params = new URLSearchParams(assetRefQuery(asset.asset_ref || asset));
   return loadJson(`/api/assets/details?${params.toString()}`);
 }
 
@@ -1446,18 +1475,14 @@ async function loadAssetAnnotations(tab) {
 }
 
 function tabRequestPayload(tab) {
-  if (tab.scope === "project-file") {
+  if (tab.scope === "config-file") {
     return {
-      file_ref: tab.fileRef,
+      config_ref: tab.fileRef,
       updated_content: tab.content,
     };
   }
   return {
-    asset_ref: {
-      library_id: tab.asset.library_id,
-      asset_type: tab.asset.asset_type,
-      asset_id: tab.asset.asset_id,
-    },
+    asset_ref: tab.asset.asset_ref,
     updated_content: tab.content,
   };
 }
@@ -1467,7 +1492,7 @@ async function loadProjectFileContent(fileRef) {
     kind: fileRef.kind,
     id: fileRef.id,
   });
-  return loadJson(`/api/project-files/content?${params.toString()}`);
+  return loadJson(`/api/config-files/content?${params.toString()}`);
 }
 
 async function reloadActiveTab() {
@@ -1524,8 +1549,8 @@ async function checkActiveTab() {
   renderEditor();
   try {
     const endpoint =
-      tab.scope === "project-file"
-        ? "/api/project-files/check-update"
+      tab.scope === "config-file"
+        ? "/api/config-files/check-update"
         : "/api/assets/check-update";
     const result = await sendJson(endpoint, tabRequestPayload(tab));
     applyEditResult(tab, result, "Check complete.", "check");
@@ -1562,8 +1587,8 @@ async function saveActiveTab() {
       }
     }
     const endpoint =
-      tab.scope === "project-file"
-        ? "/api/project-files/save-update"
+      tab.scope === "config-file"
+        ? "/api/config-files/save-update"
         : "/api/assets/save-update";
     const result = await sendJson(endpoint, tabRequestPayload(tab));
     applyEditResult(tab, result, result.can_save ? "Saved." : "Save blocked.", "save");
@@ -1572,7 +1597,7 @@ async function saveActiveTab() {
       tab.content = result.updated_content;
       tab.originalContent = result.updated_content;
       tab.dirty = false;
-      if (tab.scope === "project-file") {
+      if (tab.scope === "config-file") {
         tab.originalContent = result.updated_content;
         tab.dirty = false;
       } else if (result.updated_asset) {
@@ -1585,7 +1610,11 @@ async function saveActiveTab() {
         result.updated_id !== tab.asset.asset_id
       ) {
         tab.asset.asset_id = result.updated_id;
-        tab.tabId = `${tab.asset.library_id}:${tab.asset.asset_type}:${tab.asset.asset_id}`;
+        tab.asset.asset_ref = {
+          ...tab.asset.asset_ref,
+          id: result.updated_id,
+        };
+        tab.tabId = assetKey(tab.asset);
         state.activeTabId = tab.tabId;
       }
       if (tab.scope === "asset") {
@@ -1593,10 +1622,6 @@ async function saveActiveTab() {
         await loadAssetAnnotations(tab);
       }
       await reloadProjectData();
-      if (tab.scope === "project-file") {
-        tab.metadata = await loadProjectFileMetadata(tab.fileRef);
-        tab.metadataStatus = "Metadata loaded.";
-      }
       syncAndRenderSelection();
       saveEditorWorkspace();
     }
@@ -1678,11 +1703,7 @@ async function renameAssetFile(tab, filename) {
 
 function assetFileRenamePayload(tab, filename) {
   return {
-    asset_ref: {
-      library_id: tab.asset.library_id,
-      asset_type: tab.asset.asset_type,
-      asset_id: tab.asset.asset_id,
-    },
+    asset_ref: tab.asset.asset_ref,
     new_filename: filename,
   };
 }
@@ -1766,14 +1787,14 @@ function applyRequestError(tab, error, status) {
 }
 
 function tabTitle(tab) {
-  if (tab.scope === "project-file") {
+  if (tab.scope === "config-file") {
     return tab.sourceFilename || tab.title;
   }
   return tab.asset.asset_id;
 }
 
 function editorMode(tab) {
-  if (tab.scope === "project-file") {
+  if (tab.scope === "config-file") {
     return editorModeRegistry[tab.fileRef.kind] || "yaml";
   }
   return editorModeRegistry[tab.asset.asset_type] || "yaml";
@@ -1836,9 +1857,9 @@ function renderEditor() {
   title.appendChild(
     makeElement("p", {
       text:
-        active.scope === "project-file"
-          ? `project / ${active.fileRef.kind}`
-          : `${active.asset.library_id} / ${active.asset.asset_type}`,
+        active.scope === "config-file"
+          ? `config / ${active.fileRef.kind}`
+          : `${assetOwnerLabel(active.asset)} / ${active.asset.asset_type}`,
     }),
   );
   const actions = makeElement("div", { className: "editor-actions" });
@@ -1936,25 +1957,33 @@ function renderPrimaryEditorTabs(tab) {
 function renderMetadataPanel(tab) {
   const card = makeElement("section", { className: "asset-editor-card metadata-panel" });
   const details = makeElement("dl", { className: "info-table" });
-  if (tab.scope === "project-file") {
-    addDetail(details, "Scope", "Project file");
+  if (tab.scope === "config-file") {
+    addDetail(details, "Scope", "Config file");
     addDetail(details, "Kind", tab.fileRef.kind);
     addDetail(details, "ID", tab.fileRef.id);
     addDetail(details, "Source file", tab.sourceFilename);
   } else {
-    addDetail(details, "Library", tab.asset.library_id);
+    addDetail(
+      details,
+      tab.asset.owner_type === "project" ? "Project" : "Library",
+      assetOwnerLabel(tab.asset),
+    );
     addDetail(details, "Asset type", tab.asset.asset_type);
     addDetail(details, "Asset ID", tab.asset.asset_id);
     addDetail(details, "Source file", tab.sourceFilename);
-    addDetail(details, "Tags", tab.asset.tags.join(", ") || "-");
+    if (tab.asset.owner_type === "library") {
+      addDetail(details, "Tags", tab.asset.tags.join(", ") || "-");
+    }
   }
   card.appendChild(details);
-  if (tab.scope === "asset") {
+  if (tab.scope === "asset" && tab.asset.owner_type === "library") {
     card.appendChild(renderAssetFileActions(tab));
   }
-  const referenceMetadata = renderAssetReferenceMetadata(tab);
-  if (referenceMetadata) {
-    card.appendChild(referenceMetadata);
+  if (tab.scope === "asset") {
+    const referenceMetadata = renderAssetReferenceMetadata(tab);
+    if (referenceMetadata) {
+      card.appendChild(referenceMetadata);
+    }
   }
   return card;
 }
@@ -2079,10 +2108,7 @@ function renderReferenceSubsection(label, items) {
 function groupReferenceItemsByType(items) {
   const groups = new Map();
   for (const item of items) {
-    const label =
-      item.scope === "library-asset"
-        ? item.asset_type
-        : item.kind || item.scope || "reference";
+    const label = item.asset_type || item.kind || item.scope || "reference";
     if (!groups.has(label)) {
       groups.set(label, []);
     }
@@ -2094,11 +2120,10 @@ function groupReferenceItemsByType(items) {
 function renderReferenceItem(item) {
   const button = makeElement("button", { className: "reference-item" });
   button.type = "button";
-  if (item.scope === "library-asset") {
-    button.appendChild(createIcon(assetIconName(item.asset_type), "reference-item-icon"));
-  } else {
-    button.appendChild(createIcon("file", "reference-item-icon"));
-  }
+  const kind = item.asset_type || item.kind;
+  const iconName =
+    item.scope === "library-asset" ? assetIconName(kind) : projectFileIconName(kind);
+  button.appendChild(createIcon(iconName, "reference-item-icon"));
   button.appendChild(
     makeElement("span", {
       text: item.asset_id || item.id || item.title || "-",
@@ -2109,25 +2134,21 @@ function renderReferenceItem(item) {
 }
 
 async function openReferenceItem(item) {
-  if (item.scope === "library-asset") {
+  if (item.asset_ref || item.scope === "library-asset" || item.scope === "project-asset") {
+    const ref =
+      item.asset_ref ||
+      {
+        owner: { type: "library", id: item.library_id },
+        kind: item.asset_type,
+        id: item.asset_id,
+      };
     const asset =
-      state.assets.find(
-        (candidate) =>
-          candidate.library_id === item.library_id &&
-          candidate.asset_type === item.asset_type &&
-          candidate.asset_id === item.asset_id,
-      ) || {
-        library_id: item.library_id,
-        asset_type: item.asset_type,
-        asset_id: item.asset_id,
+      state.assets.find((candidate) => assetKey(candidate) === assetRefKey(ref)) ||
+      assetFromRef(ref, {
         source_filename: item.source_filename || null,
         tags: item.tags || [],
-      };
+      });
     await openAsset(asset);
-    return;
-  }
-  if (item.scope === "project-file") {
-    await openProjectFile({ kind: item.kind, id: item.id }, item.title || item.id);
   }
 }
 
@@ -2147,7 +2168,7 @@ function companionAvailableForTab(tab) {
   if (previewAvailableForTab(tab)) {
     return true;
   }
-  if (tab.scope === "project-file") {
+  if (tab.scope === "config-file") {
     return editorMode(tab) === "bams-script";
   }
   return [
@@ -2823,9 +2844,6 @@ async function inspectBamsStepsBackend(tab, content) {
   const payload = {
     updated_content: content,
   };
-  if (tab.scope === "project-file") {
-    payload.file_ref = tab.fileRef;
-  }
   return sendJson("/api/manuals/inspect", payload);
 }
 

@@ -70,6 +70,51 @@ class DocumentDefinition:
 
 
 @dataclasses.dataclass(frozen=True)
+class ManualStyleDefinition:
+    """
+    Reusable manual style discovered in a project.
+    """
+
+    style: ManualStyle
+    path: Path
+
+    @property
+    def id(self):
+        """
+        Return the manual style ID.
+        """
+        return self.style.id
+
+    @property
+    def subassembly(self):
+        """
+        Return subassembly style settings.
+        """
+        return self.style.subassembly
+
+    @property
+    def buffer(self):
+        """
+        Return buffer style settings.
+        """
+        return self.style.buffer
+
+    @property
+    def repetition(self):
+        """
+        Return repetition style settings.
+        """
+        return self.style.repetition
+
+    @property
+    def render_style(self):
+        """
+        Return common manual render styles.
+        """
+        return self.style.render_style
+
+
+@dataclasses.dataclass(frozen=True)
 class PageFormatDefinition:
     """
     Reusable page format discovered in a project.
@@ -152,7 +197,9 @@ class Project:
     asset_library: AssetLibrary
     library_references: tuple[AssetLibraryReference, ...]
     asset_libraries: tuple[ProjectAssetLibrary, ...]
-    manual_styles: tuple[ManualStyle, ...] = dataclasses.field(default_factory=tuple)
+    manual_styles: tuple[ManualStyleDefinition, ...] = dataclasses.field(
+        default_factory=tuple
+    )
     page_formats: tuple[PageFormatDefinition, ...] = dataclasses.field(
         default_factory=tuple
     )
@@ -195,6 +242,10 @@ class Project:
         _ensure_unique_values([set_.id.value for set_ in self.sets], "brick set ID")
         _ensure_unique_values([set_.slug for set_ in self.sets], "brick set slug")
         _ensure_unique_values(
+            [manual_style.id.value for manual_style in self.manual_styles],
+            "manual style ID",
+        )
+        _ensure_unique_values(
             [page_format.id.value for page_format in self.page_formats],
             "page format ID",
         )
@@ -203,7 +254,13 @@ class Project:
             "document export-profile ID",
         )
         _ensure_unique_values(
-            [document.id.value for document in self.documents],
+            [
+                document.id.value
+                for document in (
+                    *self.documents,
+                    *(document for set_ in self.sets for document in set_.documents),
+                )
+            ],
             "project document ID",
         )
         _ensure_unique_values(

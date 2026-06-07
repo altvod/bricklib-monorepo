@@ -23,6 +23,7 @@ from bricklib.project.model.project import (
     DocumentDefinition,
     DocumentExportProfileDefinition,
     ManualDefinition,
+    ManualStyleDefinition,
     PageFormatDefinition,
     Project,
     ProjectAssetLibrary,
@@ -210,6 +211,24 @@ class DocumentDefinitionFileSchema(MarshmallowSchema):
     description = fields.String(required=False, allow_none=True, load_default=None)
 
 
+class ManualStyleDefinitionFile(NodeField):
+    """
+    fschema field loading one manual style YAML file as a catalog definition.
+    """
+
+    def load(self, context: LoadContext) -> ManualStyleDefinition:
+        """
+        Return the manual style definition represented by the current YAML file.
+        """
+        path = self._resolve_path(context)
+        context.fs.require_file(path)
+        if path.suffix not in (".yaml", ".yml"):
+            raise ValueError(f"Manual style files must use YAML extensions: {path}")
+
+        style = ManualStyleSchema().load(YamlReader().read(context.fs.read_file(path)))
+        return ManualStyleDefinition(style=style, path=path)
+
+
 class PageFormatDefinitionFile(NodeField):
     """
     fschema field loading one page format YAML file as a catalog definition.
@@ -337,10 +356,7 @@ class ProjectFSchema(Schema):
 
     config = ProjectConfigFile(fs_name="project.yaml")
     manual_styles = OptionalListDirectory(
-        File(
-            reader=YamlReader(),
-            data_transformer=MarshmallowLoader(ManualStyleSchema()),
-        ),
+        ManualStyleDefinitionFile(),
         fs_name="manual-styles",
     )
     page_formats = OptionalListDirectory(

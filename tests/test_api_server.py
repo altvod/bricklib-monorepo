@@ -220,6 +220,11 @@ class BricklibApiServerTest(unittest.TestCase):
             [
                 {
                     "asset_id": "brick-01-default",
+                    "asset_ref": {
+                        "owner": {"type": "library", "id": "example"},
+                        "kind": "materialized-brick",
+                        "id": "brick-01-default",
+                    },
                     "asset_type": "materialized-brick",
                     "library_id": "example",
                     "source_filename": "brick-01-block.yaml",
@@ -246,8 +251,8 @@ class BricklibApiServerTest(unittest.TestCase):
             _router(self.app)
             .handle_get(
                 "/api/assets/content?"
-                "library_id=example&asset_type=materialized-brick&"
-                "asset_id=brick-01-default"
+                "owner_type=library&owner_id=example&kind=materialized-brick&"
+                "id=brick-01-default"
             )
             .json()
         )
@@ -260,8 +265,8 @@ class BricklibApiServerTest(unittest.TestCase):
             _router(self.app)
             .handle_get(
                 "/api/assets/metadata?"
-                "library_id=example&asset_type=materialized-brick&"
-                "asset_id=brick-01-default"
+                "owner_type=library&owner_id=example&kind=materialized-brick&"
+                "id=brick-01-default"
             )
             .json()
         )
@@ -279,7 +284,7 @@ class BricklibApiServerTest(unittest.TestCase):
             ("library-asset", "brick-geometry", "brick-01"),
             direct_dependencies,
         )
-        self.assertIn(("project-file", "set", "set-001"), direct_used_by)
+        self.assertIn(("project-asset", "set", "set-001"), direct_used_by)
 
     def test_asset_details_endpoint_returns_materialized_brick_companion_data(
         self,
@@ -288,8 +293,8 @@ class BricklibApiServerTest(unittest.TestCase):
             _router(self.app)
             .handle_get(
                 "/api/assets/details?"
-                "library_id=example&asset_type=materialized-brick&"
-                "asset_id=brick-03-two-color"
+                "owner_type=library&owner_id=example&kind=materialized-brick&"
+                "id=brick-03-two-color"
             )
             .json()
         )
@@ -307,8 +312,8 @@ class BricklibApiServerTest(unittest.TestCase):
             _router(self.app)
             .handle_get(
                 "/api/assets/details?"
-                "library_id=example&asset_type=scene-preset&"
-                "asset_id=default-trimetric"
+                "owner_type=library&owner_id=example&kind=scene-preset&"
+                "id=default-trimetric"
             )
             .json()
         )
@@ -323,9 +328,9 @@ class BricklibApiServerTest(unittest.TestCase):
             "/api/assets/check-update",
             {
                 "asset_ref": {
-                    "library_id": "example",
-                    "asset_type": "materialized-brick",
-                    "asset_id": "brick-01-default",
+                    "owner": {"type": "library", "id": "example"},
+                    "kind": "materialized-brick",
+                    "id": "brick-01-default",
                 },
                 "updated_content": "id: brick-01-default\n",
             },
@@ -350,8 +355,8 @@ class BricklibApiServerTest(unittest.TestCase):
             router = _router(app)
             content = router.handle_get(
                 "/api/assets/content?"
-                "library_id=example&asset_type=materialized-brick&"
-                "asset_id=brick-01-default"
+                "owner_type=library&owner_id=example&kind=materialized-brick&"
+                "id=brick-01-default"
             ).json()["content"]
 
             payload = _post_json(
@@ -359,9 +364,9 @@ class BricklibApiServerTest(unittest.TestCase):
                 "/api/assets/save-update",
                 {
                     "asset_ref": {
-                        "library_id": "example",
-                        "asset_type": "materialized-brick",
-                        "asset_id": "brick-01-default",
+                        "owner": {"type": "library", "id": "example"},
+                        "kind": "materialized-brick",
+                        "id": "brick-01-default",
                     },
                     "updated_content": content.replace(
                         "  - starter\n",
@@ -382,22 +387,25 @@ class BricklibApiServerTest(unittest.TestCase):
             ).json()
             self.assertEqual(assets["items"][0]["asset_id"], "brick-01-default")
 
-    def test_project_file_content_endpoint_returns_project_yaml(self) -> None:
+    def test_config_file_content_endpoint_returns_project_yaml(self) -> None:
         payload = (
             _router(self.app)
-            .handle_get("/api/project-files/content?kind=project-config&id=project")
+            .handle_get("/api/config-files/content?kind=project-config&id=project")
             .json()
         )
 
         self.assertEqual(payload["source_filename"], "project.yaml")
         self.assertIn("id: example-project", payload["content"])
 
-    def test_project_file_metadata_endpoint_returns_precomputed_references(
+    def test_project_asset_metadata_endpoint_returns_precomputed_references(
         self,
     ) -> None:
         payload = (
             _router(self.app)
-            .handle_get("/api/project-files/metadata?kind=set&id=set-001")
+            .handle_get(
+                "/api/assets/metadata?"
+                "owner_type=project&owner_id=example-project&kind=set&id=set-001"
+            )
             .json()
         )
 
@@ -406,7 +414,14 @@ class BricklibApiServerTest(unittest.TestCase):
             for item in payload["dependencies"]["direct"]
         }
 
-        self.assertEqual(payload["file_ref"], {"kind": "set", "id": "set-001"})
+        self.assertEqual(
+            payload["asset_ref"],
+            {
+                "owner": {"type": "project", "id": "example-project"},
+                "kind": "set",
+                "id": "set-001",
+            },
+        )
         self.assertEqual(payload["source_filename"], "set.yaml")
         self.assertIn(
             ("library-asset", "materialized-brick", "brick-01-default"),
@@ -417,8 +432,49 @@ class BricklibApiServerTest(unittest.TestCase):
                 (item["scope"], item["kind"], item["id"])
                 for item in payload["used_by"]["direct"]
             ],
-            [("project-file", "manual", "set-001-three-block-line")],
+            [("project-asset", "manual", "set-001-three-block-line")],
         )
+
+    def test_project_asset_metadata_endpoint_links_documents_and_page_formats(
+        self,
+    ) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/assets/metadata?"
+                "owner_type=project&owner_id=example-project&"
+                "kind=document&id=instruction-book"
+            )
+            .json()
+        )
+
+        direct_dependencies = {
+            (item["scope"], item["kind"], item["id"])
+            for item in payload["dependencies"]["direct"]
+        }
+
+        self.assertIn(
+            ("project-asset", "manual", "set-001-three-block-line"),
+            direct_dependencies,
+        )
+        self.assertIn(
+            ("project-asset", "page-format", "a5-landscape-booklet"),
+            direct_dependencies,
+        )
+
+    def test_manual_style_project_asset_content_endpoint_returns_source(self) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/assets/content?"
+                "owner_type=project&owner_id=example-project&"
+                "kind=manual-style&id=default-manual"
+            )
+            .json()
+        )
+
+        self.assertEqual(payload["source_filename"], "default-manual.yaml")
+        self.assertIn("id: default-manual", payload["content"])
 
     def test_project_file_content_accepts_loaded_project_root_paths(self) -> None:
         project_path = Path("projects/at-sets/project")
@@ -428,7 +484,8 @@ class BricklibApiServerTest(unittest.TestCase):
         payload = (
             _router(app)
             .handle_get(
-                "/api/project-files/content?"
+                "/api/assets/content?"
+                "owner_type=project&owner_id=at-sets&"
                 "kind=document-export-profile&id=print-pdf-x1a"
             )
             .json()
@@ -437,12 +494,12 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(payload["source_filename"], "print-pdf-x1a.yaml")
         self.assertIn("id: print-pdf-x1a", payload["content"])
 
-    def test_project_file_check_update_reports_yaml_errors(self) -> None:
+    def test_config_file_check_update_reports_yaml_errors(self) -> None:
         payload = _post_json(
             _router(self.app),
-            "/api/project-files/check-update",
+            "/api/config-files/check-update",
             {
-                "file_ref": {
+                "config_ref": {
                     "kind": "project-config",
                     "id": "project",
                 },
@@ -453,7 +510,7 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertFalse(payload["can_save"])
         self.assertEqual(payload["diagnostics"][0]["severity"], "error")
 
-    def test_project_file_save_update_writes_and_reloads_project(self) -> None:
+    def test_config_file_save_update_writes_and_reloads_project(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             root = Path(temporary_dir)
             shutil.copytree(self.project_path, root / "project")
@@ -465,14 +522,14 @@ class BricklibApiServerTest(unittest.TestCase):
             app = BricklibApplication(root / "project", registry)
             router = _router(app)
             content = router.handle_get(
-                "/api/project-files/content?kind=project-config&id=project"
+                "/api/config-files/content?kind=project-config&id=project"
             ).json()["content"]
 
             payload = _post_json(
                 router,
-                "/api/project-files/save-update",
+                "/api/config-files/save-update",
                 {
-                    "file_ref": {
+                    "config_ref": {
                         "kind": "project-config",
                         "id": "project",
                     },
@@ -499,10 +556,6 @@ class BricklibApiServerTest(unittest.TestCase):
             _router(self.app),
             "/api/manuals/inspect",
             {
-                "file_ref": {
-                    "kind": "manual",
-                    "id": "three-block-line",
-                },
                 "updated_content": content,
             },
         )

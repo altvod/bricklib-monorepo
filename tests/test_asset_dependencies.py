@@ -3,7 +3,7 @@ from pathlib import Path
 
 from bricklib.asset_library.dependencies import AssetReference
 from bricklib.asset_library.loader import AssetLibraryLoader
-from bricklib.project.asset_dependencies import LibraryAssetNodeRef, ProjectFileNodeRef
+from bricklib.project.asset_dependencies import library_asset_node, project_asset_node
 from bricklib.project.project_loader import ProjectLoader
 
 
@@ -30,7 +30,7 @@ class AssetDependencyIndexTest(unittest.TestCase):
 
     def test_project_index_preserves_library_ids_and_project_file_usages(self) -> None:
         project = ProjectLoader().load_project(Path("example/project"))
-        brick = LibraryAssetNodeRef(
+        brick = library_asset_node(
             "example",
             "materialized-brick",
             "brick-01-default",
@@ -40,17 +40,37 @@ class AssetDependencyIndexTest(unittest.TestCase):
         dependencies = set(project.dependency_index.direct_dependencies(brick))
 
         self.assertTrue(
-            any(
-                isinstance(node, ProjectFileNodeRef)
-                and node.kind == "set"
-                and node.id == "set-001"
-                for node in used_by
-            )
+            any(node.kind == "set" and node.id == "set-001" for node in used_by)
         )
         self.assertIn(
-            LibraryAssetNodeRef("example", "brick-geometry", "brick-01"),
+            library_asset_node("example", "brick-geometry", "brick-01"),
             dependencies,
         )
+
+    def test_project_index_tracks_project_asset_dependencies(self) -> None:
+        project = ProjectLoader().load_project(Path("example/project"))
+        document = project_asset_node(
+            "example-project",
+            "document",
+            "instruction-book",
+        )
+        page_format = project_asset_node(
+            "example-project",
+            "page-format",
+            "a5-landscape-booklet",
+        )
+        manual = project_asset_node(
+            "example-project",
+            "manual",
+            "set-001-three-block-line",
+        )
+
+        dependencies = set(project.dependency_index.direct_dependencies(document))
+
+        self.assertIn(page_format, dependencies)
+        self.assertIn(manual, dependencies)
+        self.assertIn(document, project.dependency_index.direct_used_by(page_format))
+        self.assertIn(document, project.dependency_index.direct_used_by(manual))
 
 
 if __name__ == "__main__":

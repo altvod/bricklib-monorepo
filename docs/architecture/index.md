@@ -51,7 +51,7 @@ responses. They should not duplicate project loading rules, validation logic,
 asset reference behavior, or rendering behavior.
 
 The HTTP API server is started with `brickcli server`. It currently loads one
-project and exposes read-only project and library browsing endpoints under
+project and exposes project and library browsing/editing endpoints under
 `/api`; UI serving is an optional static-file mode enabled with `--ui`.
 
 ## Project And Asset Library Loading
@@ -66,9 +66,29 @@ DTOs. Asset libraries contain user-configured reusable definitions:
 - camera, lighting, and scene presets
 
 The project loader reads `project.yaml`, loads linked asset libraries, and then
-adds project-local data such as manual styles, project manuals, and brick sets.
-The outer `Project` is the loaded project view; reusable asset
-definitions remain grouped inside its merged asset library.
+adds project-local data such as manual styles, page formats, export profiles,
+project manuals, documents, and brick sets. The outer `Project` is the loaded
+project view; reusable asset definitions remain grouped inside linked libraries
+and the merged asset library.
+
+Library-level and project-level assets share one internal asset model under
+`bricklib.assets`. `EntityRef` identifies project and library namespaces, while
+`AssetRef(owner, kind, id)` identifies one asset inside one namespace. File names
+remain storage locations only; asset IDs are read from file content. Project
+configuration files such as `project.yaml`, `cli.yaml`, and `server.yaml` are
+editable files, but they are not assets and are handled through separate config
+file references.
+
+Project-level assets are first-class dependency-index nodes alongside
+library-level assets. Sets may structurally contain manuals and documents, but
+those contained items still use project-level asset IDs and can be resolved by
+`AssetRef(ProjectRef(project_id), kind, id)`. The containing set is recorded as
+the asset's `structural_parent`, not as its identity owner.
+
+Project dependency indexes are built at project load or reload time. The index
+stores direct and transitive dependencies and reverse usages for library and
+project assets, so API and UI metadata reads do not need to extract references on
+demand.
 
 Project-level materialized brick references resolve to both a project-local
 library reference and a materialized brick ID. The merged asset library is useful
@@ -273,14 +293,14 @@ format's own primitives where possible. For example, DOCX and PDF exporters
 should insert manual step images as separate placed images rather than importing
 each whole page as a screenshot.
 
-Manual document sources reference scripts by project-relative path. A document
-build receives the compiled-manual cache base directory and compilation mode as
-runtime inputs. When no cache base is provided, application commands use
+Manual document sources reference manual assets by ID. A document build receives
+the compiled-manual cache base directory and compilation mode as runtime inputs.
+When no cache base is provided, application commands use
 `~/.bricklib/cache/manuals/<project-id>`. Each manual's bundle directory is
-derived from its project-relative path without the `.bams` suffix, such as
-`sets/set-001-basic-bricks/manuals/three-block-line`. Freshness checks use the
-compiled manifest's source hash, flat dependency hash list, and compiler/config
-metadata.
+derived from the loaded manual asset's source path without the `.bams` suffix,
+such as `sets/set-001-basic-bricks/manuals/three-block-line`. Freshness checks
+use the compiled manifest's source hash, flat dependency hash list, and
+compiler/config metadata.
 
 Paged documents have one resolved document-wide page setup: page size, margins,
 bleed, safe area, and output resolution. Project-level `page-formats/` provide

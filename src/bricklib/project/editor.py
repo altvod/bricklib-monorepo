@@ -17,12 +17,13 @@ from bricklib.asset_library.editor import (
     validate_asset_library,
 )
 from bricklib.asset_library.loader import AssetLibraryLoader
+from bricklib.assets.catalog import ProjectAssetCatalog
+from bricklib.assets.references import AssetRef, LibraryRef, ProjectRef
 from bricklib.ids.project import AssetLibraryReferenceId
 from bricklib.project.asset_dependencies import (
     DependencyNodeRef,
-    LibraryAssetNodeRef,
-    ProjectFileNodeRef,
     ProjectReferenceOccurrence,
+    library_asset_node,
 )
 from bricklib.project.model.project import Project
 from bricklib.project.project_loader import ProjectLoader
@@ -202,6 +203,60 @@ class ProjectWorkspaceEditor:
         """
         return ProjectFileEditor(self.project_dir, self.registry)
 
+    def check_update(
+        self,
+        asset_ref: AssetRef,
+        updated_content: str,
+    ):
+        """
+        Validate a project-scoped or library-scoped asset update.
+        """
+        if isinstance(asset_ref.owner, LibraryRef):
+            return self.check_asset_update(
+                AssetLibraryReferenceId(asset_ref.owner.library_id),
+                AssetEditReference(asset_ref.kind, asset_ref.id),
+                updated_content,
+            )
+        if isinstance(asset_ref.owner, ProjectRef):
+            return self.project_file_editor().check_update(
+                ProjectFileEditReference(asset_ref.kind, asset_ref.id),
+                updated_content,
+            )
+        raise ValueError(f"Unsupported asset owner {type(asset_ref.owner).__name__}")
+
+    def save_update(
+        self,
+        asset_ref: AssetRef,
+        updated_content: str,
+    ):
+        """
+        Save a project-scoped or library-scoped asset update.
+        """
+        if isinstance(asset_ref.owner, LibraryRef):
+            return self.save_asset_update(
+                AssetLibraryReferenceId(asset_ref.owner.library_id),
+                AssetEditReference(asset_ref.kind, asset_ref.id),
+                updated_content,
+            )
+        if isinstance(asset_ref.owner, ProjectRef):
+            return self.project_file_editor().save_update(
+                ProjectFileEditReference(asset_ref.kind, asset_ref.id),
+                updated_content,
+            )
+        raise ValueError(f"Unsupported asset owner {type(asset_ref.owner).__name__}")
+
+    def source_file(self, asset_ref: AssetRef) -> Path:
+        """
+        Return the source path for one project-scoped or library-scoped asset.
+        """
+        return self._source_path_for_node(asset_ref)
+
+    def content(self, asset_ref: AssetRef) -> str:
+        """
+        Return the source content for one project-scoped or library-scoped asset.
+        """
+        return self.source_file(asset_ref).read_text(encoding="utf-8")
+
     def _asset_update(
         self,
         library_id: AssetLibraryReferenceId,
@@ -232,7 +287,7 @@ class ProjectWorkspaceEditor:
                 path=asset_result.source_file,
                 content=asset_result.updated_content,
                 reason="edited-asset",
-                node=LibraryAssetNodeRef(
+                node=library_asset_node(
                     library_id.value,
                     reference.kind,
                     asset_result.updated_id or reference.id,
@@ -245,7 +300,7 @@ class ProjectWorkspaceEditor:
         if asset_result.id_changed:
             planned_updates, planned_references, planned_diagnostics = (
                 self._reference_rewrite_updates(
-                    LibraryAssetNodeRef(library_id.value, reference.kind, reference.id),
+                    library_asset_node(library_id.value, reference.kind, reference.id),
                     asset_result.updated_id or reference.id,
                     exclude_path=asset_result.source_file,
                 )
@@ -277,7 +332,7 @@ class ProjectWorkspaceEditor:
 
     def _reference_rewrite_updates(
         self,
-        old_node: LibraryAssetNodeRef,
+        old_node: AssetRef,
         new_asset_id: str,
         *,
         exclude_path: Path,
@@ -319,7 +374,7 @@ class ProjectWorkspaceEditor:
                 source_node = nodes_by_path[path]
                 current_content = path.read_text(encoding="utf-8")
                 if (
-                    isinstance(source_node, ProjectFileNodeRef)
+                    isinstance(source_node.owner, ProjectRef)
                     and source_node.kind == "manual"
                 ):
                     content = _rewrite_bams_references(
@@ -446,29 +501,30 @@ class ProjectWorkspaceEditor:
         return result
 
     def _source_path_for_node(self, node: DependencyNodeRef) -> Path:
-        if isinstance(node, LibraryAssetNodeRef):
+        if isinstance(node.owner, LibraryRef):
             project_library = _project_library(
                 self.registry,
-                AssetLibraryReferenceId(node.library_id),
+                AssetLibraryReferenceId(node.owner.library_id),
             )
             asset = _find_asset(
                 project_library.library,
-                AssetEditReference(node.asset_type, node.asset_id),
+                AssetEditReference(node.kind, node.id),
             )
             source_filename = getattr(asset, "source_filename", None)
             if source_filename is None:
                 raise ValueError(
-                    f"Asset {node.asset_type} {node.asset_id!r} has no source filename"
+                    f"Asset {node.kind} {node.id!r} has no source filename"
                 )
             return (
                 _library_root(self.project_dir, project_library)
-                / _asset_directory(node.asset_type)
+                / _asset_directory(node.kind)
                 / source_filename
             )
-        if isinstance(node, ProjectFileNodeRef):
-            if node.path is None:
-                raise ValueError(f"Project file {node.kind} {node.id!r} has no path")
-            return _resolve_project_file_path(self.project_dir, node.path)
+        if isinstance(node.owner, ProjectRef):
+            asset = ProjectAssetCatalog(self.registry).resolve(node)
+            if asset.source_path is None:
+                raise ValueError(f"Project asset {node.kind} {node.id!r} has no path")
+            return _resolve_project_file_path(self.project_dir, asset.source_path)
         raise ValueError(f"Unsupported dependency node {type(node).__name__}")
 
 
@@ -713,9 +769,11 @@ def _project_file_path(
     elif reference.kind == "server-config" and reference.id == "server":
         relative_path = Path("server.yaml")
     elif reference.kind == "manual":
-        relative_path = _definition_path(project.manuals, reference.id)
+        relative_path = _definition_path(_project_manuals(project), reference.id)
     elif reference.kind == "document":
-        relative_path = _definition_path(project.documents, reference.id)
+        relative_path = _definition_path(_project_documents(project), reference.id)
+    elif reference.kind == "manual-style":
+        relative_path = _definition_path(project.manual_styles, reference.id)
     elif reference.kind == "page-format":
         relative_path = _definition_path(project.page_formats, reference.id)
     elif reference.kind == "document-export-profile":
@@ -745,6 +803,20 @@ def _definition_path(items, item_id: str) -> Path | None:
         if item_identifier == item_id:
             return getattr(item, "path", None)
     return None
+
+
+def _project_manuals(project: Project):
+    return (
+        *project.manuals,
+        *(manual for set_ in project.sets for manual in set_.manuals),
+    )
+
+
+def _project_documents(project: Project):
+    return (
+        *project.documents,
+        *(document for set_ in project.sets for document in set_.documents),
+    )
 
 
 def _resolve_project_file_path(project_dir: Path, path: Path) -> Path:

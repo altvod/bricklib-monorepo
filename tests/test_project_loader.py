@@ -71,6 +71,10 @@ class ProjectLoaderTest(unittest.TestCase):
         self.assertEqual(asset_library.scene_presets[0].id, ScenePresetId("default"))
         self.assertEqual(registry.manual_styles[0].id, ManualStyleId("manual"))
         self.assertEqual(
+            registry.manual_styles[0].path,
+            project_path / "manual-styles" / "manual.yaml",
+        )
+        self.assertEqual(
             registry.manual_styles[0].buffer.count_label.mode,
             ManualCountLabelMode.ONLY_MULTIPLE,
         )
@@ -87,6 +91,24 @@ class ProjectLoaderTest(unittest.TestCase):
         self.assertEqual(registry.sets[0].slug, "basic")
         self.assertEqual(registry.sets[0].bricks[0].count, 2)
         self.assertEqual(registry.sets[0].documents[0].id, DocumentId("set-book"))
+
+    def test_rejects_duplicate_document_id_across_project_and_set(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            project_path = Path(temporary_directory)
+            self._write_project_fixture(project_path)
+            set_document = (
+                project_path / "sets" / "basic" / "documents" / "set-book.yaml"
+            )
+            set_document.write_text(
+                set_document.read_text(encoding="utf-8").replace(
+                    "id: set-book",
+                    "id: project-book",
+                ),
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(ValueError, "Duplicate project document ID"):
+                ProjectLoader().load_project(str(project_path))
 
     def _write_project_fixture(self, project_path: Path) -> None:
         library_path = project_path / "asset-library"

@@ -85,13 +85,40 @@ Initial API endpoints:
 | `GET /api/previews/capabilities` | Preview availability by editor mode and resolved render cache directory. |
 | `GET /api/previews/asset` | Render or reuse cached asset previews. Supports materialized bricks and brick geometries; brick geometries accept `preview_color=#RRGGBB`. |
 | `POST /api/previews/cache/clear` | Clear server-generated UI preview images. |
-| `GET /api/assets/content` | Library asset source content by `library_id`, `asset_type`, and `asset_id`. |
+| `GET /api/assets/content` | Asset source content by `owner_type`, `owner_id`, `kind`, and `id`. |
+| `GET /api/assets/metadata` | Asset metadata, dependencies, and reverse usages by `owner_type`, `owner_id`, `kind`, and `id`. |
+| `GET /api/assets/details` | Asset-specific details by `owner_type`, `owner_id`, `kind`, and `id`. |
 | `POST /api/assets/check-update` | Validate edited asset content without saving. |
 | `POST /api/assets/save-update` | Validate and save edited asset content, then reload the project. |
+| `GET /api/config-files/content` | Editable project config source content by `kind` and `id`. |
+| `POST /api/config-files/check-update` | Validate edited project config content without saving. |
+| `POST /api/config-files/save-update` | Validate and save edited project config content, then reload the project. |
 
 Variable items returned by `GET /api/libraries/assets` include a `preview`
 object with the raw formula, evaluated value, formatted value, and any
 evaluation error for the web UI preview card.
+
+Asset update requests use an `asset_ref` object:
+
+```json
+{
+  "asset_ref": {
+    "owner": {"type": "project", "id": "example-project"},
+    "kind": "manual",
+    "id": "three-block-line"
+  },
+  "content": "..."
+}
+```
+
+Config-file update requests use a separate `config_ref` object:
+
+```json
+{
+  "config_ref": {"kind": "project-config", "id": "project"},
+  "content": "..."
+}
+```
 
 ## Project Commands
 

@@ -33,7 +33,12 @@ from bricklib.models.asset_reference import (
 )
 from bricklib.project.asset_resolver import ProjectAssetResolver
 from bricklib.project.manual_style import ManualStyle
-from bricklib.project.model.project import BrickSet, Project, ProjectAssetLibrary
+from bricklib.project.model.project import (
+    BrickSet,
+    ManualStyleDefinition,
+    Project,
+    ProjectAssetLibrary,
+)
 from bricklib.rendering.composition.model import FontFile
 from bricklib.serialization.schemas import (
     BrickGeometrySchema,
@@ -396,6 +401,7 @@ class _DependencyCollector:
         self._dependencies: dict[tuple[str, str], CompiledManualDependencyInfo] = {}
 
     def add_project_item(self, type_: str, id_: str, item: Any) -> None:
+        item = _serializable_item(item)
         self.add_project_data(type_, id_, _schema_for_item(item).dump(item))
 
     def add_project_data(self, type_: str, id_: str, data: Any) -> None:
@@ -540,6 +546,12 @@ def _schema_for_item(item: Any) -> Schema:
     raise ManualDependencyHashError(
         f"Unsupported dependency item {type(item).__name__}"
     )
+
+
+def _serializable_item(item: Any) -> Any:
+    if isinstance(item, ManualStyleDefinition):
+        return item.style
+    return item
 
 
 def _hash_canonical_data(data: Any) -> str:

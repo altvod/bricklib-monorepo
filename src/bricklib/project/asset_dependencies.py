@@ -1,9 +1,7 @@
 from __future__ import annotations
 
-import abc
 import dataclasses
 from collections.abc import Iterable, Mapping
-from pathlib import Path
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
@@ -11,6 +9,8 @@ from bricklib.asset_library.dependencies import (
     AssetReference,
     AssetReferenceOccurrence,
 )
+from bricklib.assets.catalog import ProjectAssetCatalog
+from bricklib.assets.references import AssetRef, LibraryRef, ProjectRef
 from bricklib.documents.configuration import DocumentConfigLoader
 from bricklib.documents.sources import ManualDocumentSource
 from bricklib.evaluation.nodes import FormulaSourceSpan
@@ -35,55 +35,11 @@ if TYPE_CHECKING:
     from bricklib.project.model.project import (
         DocumentDefinition,
         ManualDefinition,
+        ManualStyleDefinition,
         Project,
     )
 
-
-@dataclasses.dataclass(frozen=True)
-class DependencyNodeRef(abc.ABC):
-    """
-    Base class for project-scoped dependency graph nodes.
-    """
-
-    @abc.abstractmethod
-    def sort_key(self) -> tuple[str, str, str, str]:
-        """
-        Return a stable ordering key.
-        """
-
-
-@dataclasses.dataclass(frozen=True)
-class LibraryAssetNodeRef(DependencyNodeRef):
-    """
-    Project-scoped identity of one asset-library item.
-    """
-
-    library_id: str
-    asset_type: str
-    asset_id: str
-
-    def sort_key(self) -> tuple[str, str, str, str]:
-        """
-        Return a stable ordering key.
-        """
-        return ("library-asset", self.library_id, self.asset_type, self.asset_id)
-
-
-@dataclasses.dataclass(frozen=True)
-class ProjectFileNodeRef(DependencyNodeRef):
-    """
-    Project-scoped identity of one editable project file.
-    """
-
-    kind: str
-    id: str
-    path: Path | None = None
-
-    def sort_key(self) -> tuple[str, str, str, str]:
-        """
-        Return a stable ordering key.
-        """
-        return ("project-file", "", self.kind, self.id)
+DependencyNodeRef = AssetRef
 
 
 @dataclasses.dataclass(frozen=True)
@@ -92,8 +48,8 @@ class ProjectReferenceOccurrence:
     One reference occurrence in the loaded project registry.
     """
 
-    source: DependencyNodeRef
-    target: DependencyNodeRef
+    source: AssetRef
+    target: AssetRef
     field_path: str
     raw_value: str
     resolved: bool
@@ -108,7 +64,7 @@ class ProjectDependencyIndex:
 
     def __init__(
         self,
-        nodes: Iterable[DependencyNodeRef],
+        nodes: Iterable[AssetRef],
         occurrences: Iterable[ProjectReferenceOccurrence],
     ) -> None:
         self._nodes = tuple(sorted(set(nodes), key=lambda item: item.sort_key()))
@@ -153,7 +109,7 @@ class ProjectDependencyIndex:
         )
 
     @property
-    def nodes(self) -> tuple[DependencyNodeRef, ...]:
+    def nodes(self) -> tuple[AssetRef, ...]:
         """
         Return all graph nodes known to this index.
         """
@@ -173,43 +129,31 @@ class ProjectDependencyIndex:
         """
         return self._unresolved_references
 
-    def has_node(self, node: DependencyNodeRef) -> bool:
+    def has_node(self, node: AssetRef) -> bool:
         """
         Return whether the dependency graph contains the node.
         """
         return node in self._node_set
 
-    def direct_dependencies(
-        self,
-        node: DependencyNodeRef,
-    ) -> tuple[DependencyNodeRef, ...]:
+    def direct_dependencies(self, node: AssetRef) -> tuple[AssetRef, ...]:
         """
         Return nodes directly referenced by the given node.
         """
         return self._direct_dependencies.get(node, ())
 
-    def direct_used_by(
-        self,
-        node: DependencyNodeRef,
-    ) -> tuple[DependencyNodeRef, ...]:
+    def direct_used_by(self, node: AssetRef) -> tuple[AssetRef, ...]:
         """
         Return nodes that directly reference the given node.
         """
         return self._direct_used_by.get(node, ())
 
-    def transitive_dependencies(
-        self,
-        node: DependencyNodeRef,
-    ) -> tuple[DependencyNodeRef, ...]:
+    def transitive_dependencies(self, node: AssetRef) -> tuple[AssetRef, ...]:
         """
         Return indirect dependencies of the given node.
         """
         return self._transitive_dependencies.get(node, ())
 
-    def transitive_used_by(
-        self,
-        node: DependencyNodeRef,
-    ) -> tuple[DependencyNodeRef, ...]:
+    def transitive_used_by(self, node: AssetRef) -> tuple[AssetRef, ...]:
         """
         Return nodes that indirectly depend on the given node.
         """
@@ -217,7 +161,7 @@ class ProjectDependencyIndex:
 
     def direct_dependency_occurrences(
         self,
-        node: DependencyNodeRef,
+        node: AssetRef,
     ) -> tuple[ProjectReferenceOccurrence, ...]:
         """
         Return resolved direct reference occurrences from the given node.
@@ -226,7 +170,7 @@ class ProjectDependencyIndex:
 
     def direct_used_by_occurrences(
         self,
-        node: DependencyNodeRef,
+        node: AssetRef,
     ) -> tuple[ProjectReferenceOccurrence, ...]:
         """
         Return resolved direct reference occurrences targeting the given node.
@@ -238,7 +182,7 @@ def build_project_dependency_index(project: Project) -> ProjectDependencyIndex:
     """
     Build a dependency index for one loaded project registry.
     """
-    nodes: list[DependencyNodeRef] = []
+    nodes: list[AssetRef] = []
     occurrences: list[ProjectReferenceOccurrence] = []
     for project_library in project.asset_libraries:
         library_id = project_library.reference.id.value
@@ -247,9 +191,8 @@ def build_project_dependency_index(project: Project) -> ProjectDependencyIndex:
         for occurrence in project_library.library.dependency_index.occurrences:
             occurrences.append(_project_library_occurrence(library_id, occurrence))
 
-    project_file_nodes = _project_file_nodes(project)
-    nodes.extend(project_file_nodes)
-    occurrences.extend(_project_file_occurrences(project))
+    nodes.extend(asset.ref for asset in ProjectAssetCatalog(project).assets())
+    occurrences.extend(_project_asset_occurrences(project))
     return ProjectDependencyIndex(nodes, occurrences)
 
 
@@ -257,15 +200,22 @@ def library_asset_node(
     library_id: str,
     asset_type: str,
     asset_id: str,
-) -> LibraryAssetNodeRef:
+) -> AssetRef:
     """
     Create a project-scoped library asset dependency node.
     """
-    return LibraryAssetNodeRef(library_id, asset_type, asset_id)
+    return AssetRef(LibraryRef(library_id), asset_type, asset_id)
 
 
-def _library_node(library_id: str, asset: AssetReference) -> LibraryAssetNodeRef:
-    return LibraryAssetNodeRef(library_id, asset.kind, asset.id)
+def project_asset_node(project_id: str, kind: str, asset_id: str) -> AssetRef:
+    """
+    Create a project asset dependency node.
+    """
+    return AssetRef(ProjectRef(project_id), kind, asset_id)
+
+
+def _library_node(library_id: str, asset: AssetReference) -> AssetRef:
+    return library_asset_node(library_id, asset.kind, asset.id)
 
 
 def _project_library_occurrence(
@@ -282,20 +232,7 @@ def _project_library_occurrence(
     )
 
 
-def _project_file_nodes(project: Project) -> tuple[ProjectFileNodeRef, ...]:
-    nodes: list[ProjectFileNodeRef] = []
-    for manual in _project_manuals(project):
-        nodes.append(ProjectFileNodeRef("manual", manual.id.value, manual.path))
-    for document in _project_documents(project):
-        nodes.append(ProjectFileNodeRef("document", document.id.value, document.path))
-    for set_ in project.sets:
-        nodes.append(
-            ProjectFileNodeRef("set", set_.id.value, set_.root_path / "set.yaml")
-        )
-    return tuple(nodes)
-
-
-def _project_file_occurrences(
+def _project_asset_occurrences(
     project: Project,
 ) -> tuple[ProjectReferenceOccurrence, ...]:
     resolver = ProjectAssetResolver(project)
@@ -304,13 +241,15 @@ def _project_file_occurrences(
         occurrences.extend(_manual_occurrences(project, resolver, manual))
     for document in _project_documents(project):
         occurrences.extend(_document_occurrences(project, document))
+    for manual_style in project.manual_styles:
+        occurrences.extend(_manual_style_occurrences(project, manual_style))
     for set_ in project.sets:
-        source = ProjectFileNodeRef("set", set_.id.value, set_.root_path / "set.yaml")
+        source = _project_node(project, "set", set_.id.value)
         for index, brick in enumerate(set_.bricks):
             raw_value = brick.materialized_brick_id
             try:
                 resolved = resolver.resolve_materialized_brick(raw_value)
-                target = LibraryAssetNodeRef(
+                target = library_asset_node(
                     resolved.library_reference_id.value,
                     "materialized-brick",
                     resolved.materialized_brick_id.value,
@@ -329,7 +268,7 @@ def _project_file_occurrences(
                 occurrences.append(
                     ProjectReferenceOccurrence(
                         source=source,
-                        target=LibraryAssetNodeRef(
+                        target=library_asset_node(
                             parsed.library_id or "",
                             "materialized-brick",
                             parsed.asset_id,
@@ -362,7 +301,7 @@ def _manual_occurrences(
     resolver: ProjectAssetResolver,
     manual: ManualDefinition,
 ) -> tuple[ProjectReferenceOccurrence, ...]:
-    source = ProjectFileNodeRef("manual", manual.id.value, manual.path)
+    source = _project_node(project, "manual", manual.id.value)
     try:
         document = LarkManualDslParser().parse(manual.path.read_text())
         executable_document = executable_manual_document(document)
@@ -387,7 +326,7 @@ def _manual_occurrences(
 def _manual_reference_occurrence(
     project: Project,
     resolver: ProjectAssetResolver,
-    source: ProjectFileNodeRef,
+    source: AssetRef,
     manual: ManualDefinition,
     reference: ReferenceExpression,
     *,
@@ -418,7 +357,7 @@ def _manual_reference_occurrence(
         if manual.owner_set_id is None:
             return ProjectReferenceOccurrence(
                 source=source,
-                target=LibraryAssetNodeRef("", "materialized-brick", reference.alias),
+                target=library_asset_node("", "materialized-brick", reference.alias),
                 field_path=field_path,
                 raw_value=raw_value,
                 resolved=False,
@@ -426,7 +365,6 @@ def _manual_reference_occurrence(
             )
         return _manual_alias_occurrence(
             project,
-            resolver,
             source,
             manual.owner_set_id.value,
             reference.alias,
@@ -437,7 +375,6 @@ def _manual_reference_occurrence(
     if isinstance(reference, SetAliasReferenceExpression):
         return _manual_alias_occurrence(
             project,
-            resolver,
             source,
             reference.set_id,
             reference.alias,
@@ -447,7 +384,7 @@ def _manual_reference_occurrence(
 
     return ProjectReferenceOccurrence(
         source=source,
-        target=LibraryAssetNodeRef("", "materialized-brick", str(reference)),
+        target=library_asset_node("", "materialized-brick", str(reference)),
         field_path=field_path,
         raw_value=str(reference),
         resolved=False,
@@ -457,14 +394,12 @@ def _manual_reference_occurrence(
 
 def _manual_alias_occurrence(
     project: Project,
-    resolver: ProjectAssetResolver,
-    source: ProjectFileNodeRef,
+    source: AssetRef,
     set_id: str,
     alias: str,
     field_path: str,
     raw_value: str,
 ) -> ProjectReferenceOccurrence:
-    del resolver
     for brick_set in project.sets:
         if brick_set.id.value != set_id:
             continue
@@ -473,18 +408,14 @@ def _manual_alias_occurrence(
                 continue
             return ProjectReferenceOccurrence(
                 source=source,
-                target=ProjectFileNodeRef(
-                    "set",
-                    set_id,
-                    brick_set.root_path / "set.yaml",
-                ),
+                target=_project_node(project, "set", set_id),
                 field_path=field_path,
                 raw_value=raw_value,
                 resolved=True,
             )
     return ProjectReferenceOccurrence(
         source=source,
-        target=ProjectFileNodeRef("set", set_id),
+        target=_project_node(project, "set", set_id),
         field_path=field_path,
         raw_value=raw_value,
         resolved=False,
@@ -496,43 +427,130 @@ def _document_occurrences(
     project: Project,
     document: DocumentDefinition,
 ) -> tuple[ProjectReferenceOccurrence, ...]:
-    source = ProjectFileNodeRef("document", document.id.value, document.path)
+    source = _project_node(project, "document", document.id.value)
     try:
         config = DocumentConfigLoader().load(document.path)
     except Exception:
         return ()
 
-    occurrences = []
+    occurrences: list[ProjectReferenceOccurrence] = []
+    if config.spec.page_format_id is not None:
+        page_format_id = config.spec.page_format_id.value
+        occurrences.append(
+            ProjectReferenceOccurrence(
+                source=source,
+                target=_project_node(project, "page-format", page_format_id),
+                field_path="spec.page_format",
+                raw_value=page_format_id,
+                resolved=_project_asset_exists(project, "page-format", page_format_id),
+                message=None
+                if _project_asset_exists(project, "page-format", page_format_id)
+                else f"Unknown page format {page_format_id!r}",
+            )
+        )
+
     for index, section in enumerate(config.spec.sections):
         section_source = section.source
         if not isinstance(section_source, ManualDocumentSource):
             continue
         manual_id = section_source.manual.id.value
-        target = ProjectFileNodeRef(
-            "manual",
-            manual_id,
-            _manual_path(project, manual_id),
-        )
         occurrences.append(
             ProjectReferenceOccurrence(
                 source=source,
-                target=target,
+                target=_project_node(project, "manual", manual_id),
                 field_path=f"sections[{index}].source.manual.id",
                 raw_value=manual_id,
-                resolved=target.path is not None,
+                resolved=_project_asset_exists(project, "manual", manual_id),
                 message=None
-                if target.path is not None
+                if _project_asset_exists(project, "manual", manual_id)
                 else f"Unknown manual {manual_id!r}",
             )
         )
     return tuple(occurrences)
 
 
-def _manual_path(project: Project, manual_id: str) -> Path | None:
-    for manual in _project_manuals(project):
-        if manual.id.value == manual_id:
-            return manual.path
+def _manual_style_occurrences(
+    project: Project,
+    manual_style: ManualStyleDefinition,
+) -> tuple[ProjectReferenceOccurrence, ...]:
+    source = _project_node(project, "manual-style", manual_style.id.value)
+    occurrences = [
+        _library_asset_occurrence(
+            project,
+            source,
+            "scene-preset",
+            manual_style.subassembly.scene_preset_id.value,
+            field_path="subassembly.scene_preset_id",
+        )
+    ]
+    if manual_style.buffer.scene_preset_id is not None:
+        occurrences.append(
+            _library_asset_occurrence(
+                project,
+                source,
+                "scene-preset",
+                manual_style.buffer.scene_preset_id.value,
+                field_path="buffer.scene_preset_id",
+            )
+        )
+    if manual_style.repetition.scene_preset_id is not None:
+        occurrences.append(
+            _library_asset_occurrence(
+                project,
+                source,
+                "scene-preset",
+                manual_style.repetition.scene_preset_id.value,
+                field_path="repetition.scene_preset_id",
+            )
+        )
+    return tuple(occurrences)
+
+
+def _library_asset_occurrence(
+    project: Project,
+    source: AssetRef,
+    asset_type: str,
+    asset_id: str,
+    *,
+    field_path: str,
+) -> ProjectReferenceOccurrence:
+    target = _resolve_library_asset_node(project, asset_type, asset_id)
+    return ProjectReferenceOccurrence(
+        source=source,
+        target=target or library_asset_node("", asset_type, asset_id),
+        field_path=field_path,
+        raw_value=asset_id,
+        resolved=target is not None,
+        message=None if target is not None else f"Unknown {asset_type} {asset_id!r}",
+    )
+
+
+def _resolve_library_asset_node(
+    project: Project,
+    asset_type: str,
+    asset_id: str,
+) -> AssetRef | None:
+    attribute = _library_asset_attribute(asset_type)
+    for project_library in project.asset_libraries:
+        for item in getattr(project_library.library, attribute):
+            if item.id.value == asset_id:
+                return library_asset_node(
+                    project_library.reference.id.value,
+                    asset_type,
+                    asset_id,
+                )
     return None
+
+
+def _project_asset_exists(project: Project, kind: str, asset_id: str) -> bool:
+    return any(
+        asset.ref == _project_node(project, kind, asset_id)
+        for asset in ProjectAssetCatalog(project).assets()
+    )
+
+
+def _project_node(project: Project, kind: str, asset_id: str) -> AssetRef:
+    return project_asset_node(project.id.value, kind, asset_id)
 
 
 def _reference_expressions(node) -> tuple[ReferenceExpression, ...]:
@@ -551,14 +569,14 @@ def _reference_expressions(node) -> tuple[ReferenceExpression, ...]:
 
 
 def _resolved_materialized_occurrence(
-    source: ProjectFileNodeRef,
+    source: AssetRef,
     resolved: ResolvedMaterializedBrickReference,
     field_path: str,
     raw_value: str,
 ) -> ProjectReferenceOccurrence:
     return ProjectReferenceOccurrence(
         source=source,
-        target=LibraryAssetNodeRef(
+        target=library_asset_node(
             resolved.library_reference_id.value,
             "materialized-brick",
             resolved.materialized_brick_id.value,
@@ -570,7 +588,7 @@ def _resolved_materialized_occurrence(
 
 
 def _unresolved_materialized_occurrence(
-    source: ProjectFileNodeRef,
+    source: AssetRef,
     parsed: _ParsedMaterializedBrickReference,
     field_path: str,
     raw_value: str,
@@ -578,7 +596,7 @@ def _unresolved_materialized_occurrence(
 ) -> ProjectReferenceOccurrence:
     return ProjectReferenceOccurrence(
         source=source,
-        target=LibraryAssetNodeRef(
+        target=library_asset_node(
             parsed.library_id or "",
             "materialized-brick",
             parsed.asset_id,
@@ -611,12 +629,29 @@ def _parse_materialized_brick_reference(
     )
 
 
+def _library_asset_attribute(asset_type: str) -> str:
+    try:
+        return {
+            "connection-primitive": "connection_primitives",
+            "connection-port": "connection_ports",
+            "brick-geometry": "brick_geometries",
+            "material": "materials",
+            "materialized-brick": "materialized_bricks",
+            "camera-preset": "camera_presets",
+            "lighting-preset": "lighting_presets",
+            "scene-preset": "scene_presets",
+            "variable": "variable_definitions",
+        }[asset_type]
+    except KeyError:
+        raise ValueError(f"Unsupported asset type {asset_type!r}") from None
+
+
 def _occurrence_targets_by_source(
     occurrences: Iterable[ProjectReferenceOccurrence],
     *,
     resolved: bool,
-) -> dict[DependencyNodeRef, list[DependencyNodeRef]]:
-    result: dict[DependencyNodeRef, list[DependencyNodeRef]] = {}
+) -> dict[AssetRef, list[AssetRef]]:
+    result: dict[AssetRef, list[AssetRef]] = {}
     for occurrence in occurrences:
         if occurrence.resolved is not resolved:
             continue
@@ -628,8 +663,8 @@ def _occurrence_sources_by_target(
     occurrences: Iterable[ProjectReferenceOccurrence],
     *,
     resolved: bool,
-) -> dict[DependencyNodeRef, list[DependencyNodeRef]]:
-    result: dict[DependencyNodeRef, list[DependencyNodeRef]] = {}
+) -> dict[AssetRef, list[AssetRef]]:
+    result: dict[AssetRef, list[AssetRef]] = {}
     for occurrence in occurrences:
         if occurrence.resolved is not resolved:
             continue
@@ -641,8 +676,8 @@ def _occurrences_by_source(
     occurrences: Iterable[ProjectReferenceOccurrence],
     *,
     resolved: bool,
-) -> dict[DependencyNodeRef, list[ProjectReferenceOccurrence]]:
-    result: dict[DependencyNodeRef, list[ProjectReferenceOccurrence]] = {}
+) -> dict[AssetRef, list[ProjectReferenceOccurrence]]:
+    result: dict[AssetRef, list[ProjectReferenceOccurrence]] = {}
     for occurrence in occurrences:
         if occurrence.resolved is not resolved:
             continue
@@ -654,8 +689,8 @@ def _occurrences_by_target(
     occurrences: Iterable[ProjectReferenceOccurrence],
     *,
     resolved: bool,
-) -> dict[DependencyNodeRef, list[ProjectReferenceOccurrence]]:
-    result: dict[DependencyNodeRef, list[ProjectReferenceOccurrence]] = {}
+) -> dict[AssetRef, list[ProjectReferenceOccurrence]]:
+    result: dict[AssetRef, list[ProjectReferenceOccurrence]] = {}
     for occurrence in occurrences:
         if occurrence.resolved is not resolved:
             continue
@@ -664,11 +699,11 @@ def _occurrences_by_target(
 
 
 def _indirect_closure(
-    start: DependencyNodeRef,
-    direct_mapping: Mapping[DependencyNodeRef, tuple[DependencyNodeRef, ...]],
-) -> tuple[DependencyNodeRef, ...]:
+    start: AssetRef,
+    direct_mapping: Mapping[AssetRef, tuple[AssetRef, ...]],
+) -> tuple[AssetRef, ...]:
     direct = set(direct_mapping.get(start, ()))
-    visited: set[DependencyNodeRef] = set()
+    visited: set[AssetRef] = set()
     pending = list(direct)
     while pending:
         current = pending.pop()
@@ -680,8 +715,8 @@ def _indirect_closure(
 
 
 def _freeze_node_mapping(
-    mapping: Mapping[DependencyNodeRef, Iterable[DependencyNodeRef]],
-) -> MappingProxyType[DependencyNodeRef, tuple[DependencyNodeRef, ...]]:
+    mapping: Mapping[AssetRef, Iterable[AssetRef]],
+) -> MappingProxyType[AssetRef, tuple[AssetRef, ...]]:
     return MappingProxyType(
         {
             key: tuple(sorted(set(values), key=lambda item: item.sort_key()))
@@ -691,8 +726,8 @@ def _freeze_node_mapping(
 
 
 def _freeze_occurrence_mapping(
-    mapping: Mapping[DependencyNodeRef, Iterable[ProjectReferenceOccurrence]],
-) -> MappingProxyType[DependencyNodeRef, tuple[ProjectReferenceOccurrence, ...]]:
+    mapping: Mapping[AssetRef, Iterable[ProjectReferenceOccurrence]],
+) -> MappingProxyType[AssetRef, tuple[ProjectReferenceOccurrence, ...]]:
     return MappingProxyType(
         {
             key: tuple(
