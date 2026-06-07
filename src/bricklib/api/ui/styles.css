@@ -220,8 +220,20 @@ input {
   min-width: 0;
   min-height: 0;
   height: 100%;
-  border-right: 1px solid var(--border);
   background: var(--panel);
+  position: relative;
+}
+
+.main-panel::after {
+  content: "";
+  position: absolute;
+  top: calc(var(--top-bar-height) - 1px);
+  left: 48px;
+  right: 0;
+  height: 1px;
+  background: var(--border);
+  pointer-events: none;
+  z-index: 3;
 }
 
 .panel-header {
@@ -230,7 +242,7 @@ input {
   justify-content: center;
   height: var(--top-bar-height);
   padding: 8px 18px;
-  border-bottom: 1px solid var(--border);
+  background: var(--header);
 }
 
 .panel-header h1 {
@@ -252,6 +264,7 @@ input {
   min-height: 0;
   flex: 1;
   overflow: hidden;
+  border-right: 1px solid var(--border);
 }
 
 .main-tab-rail {
