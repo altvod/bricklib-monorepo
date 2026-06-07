@@ -123,6 +123,8 @@ class BricklibApiRouter:
                 return _json_response(_project_response(self._app))
             if parsed.path == "/api/project/tree":
                 return _json_response(_project_tree_response(self._app.registry))
+            if parsed.path == "/api/previews/capabilities":
+                return _json_response(_preview_capabilities_response(self._config))
             if parsed.path == "/api/libraries/assets":
                 return _json_response(
                     _library_assets_response(
@@ -307,6 +309,34 @@ def _health_response(
             else None
         ),
         "ui_enabled": config.serve_ui,
+    }
+
+
+def _preview_capabilities_response(config: BricklibServerConfig) -> dict[str, object]:
+    return {
+        "render_cache_dir": (
+            str(config.render_cache_dir)
+            if config.render_cache_dir is not None
+            else None
+        ),
+        "capabilities": [
+            _preview_capability("brick-geometry", cache_required=True),
+            _preview_capability("materialized-brick", cache_required=True),
+            _preview_capability("bams-script", cache_required=True),
+            _preview_capability("camera", cache_required=False),
+            _preview_capability("lighting", cache_required=False),
+            _preview_capability("scene", cache_required=True),
+            _preview_capability("layout", cache_required=True),
+        ],
+    }
+
+
+def _preview_capability(editor_mode: str, *, cache_required: bool) -> dict[str, object]:
+    return {
+        "editor_mode": editor_mode,
+        "preview_available": False,
+        "cache_required": cache_required,
+        "status": "not-implemented",
     }
 
 
@@ -706,13 +736,40 @@ def _project_file_path(app: BricklibApplication, kind: str, item_id: str) -> Pat
 
     if relative_path is None:
         raise ValueError(f"Unknown {kind} {item_id!r}")
-    path = (app.project_dir / relative_path).resolve()
-    project_dir = app.project_dir.resolve()
-    if project_dir not in path.parents and path != project_dir:
-        raise ValueError("Project file path escapes project directory")
+    path = _resolve_project_file_path(app.project_dir, relative_path)
     if not path.exists():
         raise ValueError(f"Project file does not exist: {relative_path}")
     return path
+
+
+def _resolve_project_file_path(project_dir: Path, path: Path) -> Path:
+    project_dir = project_dir.resolve()
+    candidates = (
+        [path.resolve()]
+        if path.is_absolute()
+        else [
+            (project_dir / path).resolve(),
+            path.resolve(),
+        ]
+    )
+    safe_candidates: list[Path] = []
+    for candidate in _unique_paths(candidates):
+        if candidate == project_dir or project_dir in candidate.parents:
+            safe_candidates.append(candidate)
+    if safe_candidates:
+        for candidate in safe_candidates:
+            if candidate.exists():
+                return candidate
+        return safe_candidates[0]
+    raise ValueError("Project file path escapes project directory")
+
+
+def _unique_paths(paths: list[Path]) -> tuple[Path, ...]:
+    result: list[Path] = []
+    for path in paths:
+        if path not in result:
+            result.append(path)
+    return tuple(result)
 
 
 def _definition_path(items, item_id: str) -> Path | None:

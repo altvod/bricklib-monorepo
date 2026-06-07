@@ -34,6 +34,23 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(payload["counts"]["libraries"], 1)
         self.assertEqual(payload["libraries"][0]["id"], "example")
 
+    def test_preview_capabilities_endpoint_reports_cache_and_modes(self) -> None:
+        payload = (
+            _router(
+                self.app,
+                render_cache_dir=Path("cache/previews"),
+            )
+            .handle_get("/api/previews/capabilities")
+            .json()
+        )
+
+        self.assertEqual(payload["render_cache_dir"], "cache/previews")
+        modes = [item["editor_mode"] for item in payload["capabilities"]]
+        self.assertIn("brick-geometry", modes)
+        self.assertIn("materialized-brick", modes)
+        self.assertFalse(payload["capabilities"][0]["preview_available"])
+        self.assertEqual(payload["capabilities"][0]["status"], "not-implemented")
+
     def test_project_tree_endpoint_returns_library_assets(self) -> None:
         payload = _router(self.app).handle_get("/api/project/tree").json()
 
@@ -158,6 +175,23 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(payload["source_filename"], "project.yaml")
         self.assertIn("id: example-project", payload["content"])
 
+    def test_project_file_content_accepts_loaded_project_root_paths(self) -> None:
+        project_path = Path("projects/at-sets/project")
+        registry = ProjectLoader().load_project(str(project_path))
+        app = BricklibApplication(project_path, registry)
+
+        payload = (
+            _router(app)
+            .handle_get(
+                "/api/project-files/content?"
+                "kind=document-export-profile&id=print-pdf-x1a"
+            )
+            .json()
+        )
+
+        self.assertEqual(payload["source_filename"], "print-pdf-x1a.yaml")
+        self.assertIn("id: print-pdf-x1a", payload["content"])
+
     def test_project_file_check_update_reports_yaml_errors(self) -> None:
         payload = _post_json(
             _router(self.app),
@@ -239,10 +273,16 @@ def _router(
     app: BricklibApplication,
     *,
     serve_ui: bool = False,
+    render_cache_dir: Path | None = None,
 ) -> BricklibApiRouter:
     return BricklibApiRouter(
         app,
-        BricklibServerConfig("127.0.0.1", 8765, serve_ui=serve_ui),
+        BricklibServerConfig(
+            "127.0.0.1",
+            8765,
+            render_cache_dir=render_cache_dir,
+            serve_ui=serve_ui,
+        ),
     )
 
 
