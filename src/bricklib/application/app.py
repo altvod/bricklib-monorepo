@@ -7,12 +7,19 @@ import hashlib
 from collections.abc import Callable
 from pathlib import Path
 
-from bricklib.application.manual import ProjectManualRuntimeFactory
+from bricklib.application.manual import (
+    ProjectManualRuntimeFactory,
+    resize_step_output_render_config,
+)
 from bricklib.application.manual_cache import ProjectManualDependencyHashBuilder
 from bricklib.application.manuals import (
     CompileManualSpec,
     ManualCompilationFileResult,
+    ManualStepPreviewOutputSpec,
+    ManualStepPreviewRenderResult,
+    ManualStepPreviewsRenderResult,
     ManualValidationResult,
+    RenderManualStepPreviewsSpec,
     ValidateManualSpec,
     ValidationStepOutputRenderer,
 )
@@ -96,6 +103,7 @@ from bricklib.ids.project import (
     BrickSetId,
     DocumentExportProfileId,
     DocumentId,
+    ManualId,
     ManualStyleId,
 )
 from bricklib.manual.compilation.compiler import (
@@ -109,7 +117,8 @@ from bricklib.manual.compilation.model import (
     CompiledManualManifest,
     CompiledManualSourceInfo,
 )
-from bricklib.manual.dsl.ast import LocalBrickAliasExpression
+from bricklib.manual.dsl.ast import LocalAliasReferenceExpression
+from bricklib.manual.dsl.metadata import executable_manual_document
 from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
 from bricklib.manual.interpreter.brick_references import (
     ManualBrickReferenceMode,
@@ -127,7 +136,11 @@ from bricklib.models.asset_reference import (
 )
 from bricklib.project.asset_resolver import ProjectAssetResolver
 from bricklib.project.formula_evaluator import ProjectFormulaEvaluator
-from bricklib.project.model.project import Project, ProjectAssetLibrary
+from bricklib.project.model.project import (
+    ManualDefinition,
+    Project,
+    ProjectAssetLibrary,
+)
 from bricklib.project.render_material_library_builder import (
     ProjectRenderMaterialLibraryBuilder,
 )
@@ -139,6 +152,7 @@ from bricklib.project.render_request_builder import (
 )
 from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
 from bricklib.rendering.material import Color
+from bricklib.rendering.output import PixelRenderOutput
 from bricklib.rendering.renderer import Renderer
 from bricklib.rendering.scene import RenderRequest, RenderScene
 
@@ -434,11 +448,7 @@ class BricklibApplication:
         for set_ in self.registry.sets:
             self.validate_set(set_.id)
         for manual in self.registry.manuals:
-            self.validate_manual(
-                ValidateManualSpec(
-                    source_file=manual.path.relative_to(self.project_dir)
-                )
-            )
+            self.validate_manual(ValidateManualSpec(manual_id=manual.id))
 
         return ProjectValidationResult(
             connection_primitives=len(asset_library.connection_primitives),
@@ -477,13 +487,13 @@ class BricklibApplication:
             current_set_id=brick_set.id.value,
         )
         for brick in brick_set.bricks:
-            resolver.resolve(LocalBrickAliasExpression(brick.alias.value))
+            resolver.resolve(LocalAliasReferenceExpression(brick.alias.value))
 
         result = None
         for manual in brick_set.manuals:
             result = self.validate_manual(
                 ValidateManualSpec(
-                    source_file=manual.path.relative_to(self.project_dir),
+                    manual_id=manual.id,
                     brick_reference_mode=ManualBrickReferenceMode.SET,
                     current_set_id=brick_set.id,
                 )
@@ -494,21 +504,28 @@ class BricklibApplication:
         """
         Validate a BAMS manual script against the loaded project.
         """
-        source_file = self._resolve_project_file(spec.source_file)
+        manual = self._get_manual_definition(spec.manual_id)
+        source_file = self._resolve_project_file(manual.path)
         source = source_file.read_text()
         parser = LarkManualDslParser()
         document = parser.parse(source)
+        executable_document = executable_manual_document(document)
+        current_set_id = _effective_manual_set_id(manual, spec.current_set_id)
         if spec.syntax_only:
             return ManualValidationResult(
                 source_file=source_file,
+                manual_id=manual.id,
                 syntax_only=True,
-                step_count=len(document.steps),
+                step_count=len(executable_document.steps),
             )
 
         interpreter = self._make_manual_interpreter(
             spec.manual_style_id,
-            mode=spec.brick_reference_mode,
-            current_set_id=spec.current_set_id,
+            mode=_effective_manual_reference_mode(
+                spec.brick_reference_mode,
+                current_set_id,
+            ),
+            current_set_id=current_set_id,
         )
         plan = interpreter.interpret(document)
         runner = ManualPlanRunner(
@@ -522,6 +539,7 @@ class BricklibApplication:
 
         return ManualValidationResult(
             source_file=source_file,
+            manual_id=manual.id,
             syntax_only=False,
             step_count=len(plan.steps),
             visible_output_count=visible_output_count,
@@ -531,17 +549,22 @@ class BricklibApplication:
         """
         Compile a BAMS manual script into a reusable image bundle.
         """
-        source_file = self._resolve_project_file(spec.source_file)
+        manual = self._get_manual_definition(spec.manual_id)
+        source_file = self._resolve_project_file(manual.path)
         output_dir = Path(spec.output_dir)
+        current_set_id = _effective_manual_set_id(manual, spec.current_set_id)
         runtime = ProjectManualRuntimeFactory(
             self.project_dir,
             self.registry,
             renderer_factory=self._renderer_factory,
             manual_style_id=spec.manual_style_id,
             brick_reference_resolver=self._manual_brick_reference_resolver(
-                mode=spec.brick_reference_mode,
+                mode=_effective_manual_reference_mode(
+                    spec.brick_reference_mode,
+                    current_set_id,
+                ),
                 current_set_id=(
-                    spec.current_set_id.value if spec.current_set_id else None
+                    current_set_id.value if current_set_id is not None else None
                 ),
             ),
         ).build_runtime()
@@ -559,14 +582,16 @@ class BricklibApplication:
                 plan=plan,
                 build_info=self._make_compiled_manual_build_info(
                     source_file,
+                    manual.id,
                     plan,
                     manual_style_id=spec.manual_style_id,
-                    current_set_id=spec.current_set_id,
+                    current_set_id=current_set_id,
                 ),
             )
         )
         return ManualCompilationFileResult(
             source_file=source_file,
+            manual_id=manual.id,
             output_dir=output_dir,
             manifest_file=output_dir / DEFAULT_MANUAL_MANIFEST_FILENAME,
             step_count=len(result.manifest.steps),
@@ -575,9 +600,88 @@ class BricklibApplication:
             ),
         )
 
+    def render_manual_step_previews(
+        self,
+        spec: RenderManualStepPreviewsSpec,
+    ) -> ManualStepPreviewsRenderResult:
+        """
+        Render requested step previews from unsaved BAMS source in one playback.
+        """
+        outputs_by_index: dict[int, ManualStepPreviewOutputSpec] = {}
+        for output_spec in spec.outputs:
+            if output_spec.step_index < 0:
+                raise BricklibApplicationError("Manual step index cannot be negative")
+            if output_spec.step_index in outputs_by_index:
+                raise BricklibApplicationError(
+                    f"Duplicate manual step index {output_spec.step_index}"
+                )
+            outputs_by_index[output_spec.step_index] = output_spec
+
+        base_factory = ProjectManualRuntimeFactory(
+            self.project_dir,
+            self.registry,
+            renderer_factory=self._renderer_factory,
+            manual_style_id=spec.manual_style_id,
+            brick_reference_resolver=self._manual_brick_reference_resolver(
+                mode=spec.brick_reference_mode,
+                current_set_id=(
+                    spec.current_set_id.value if spec.current_set_id else None
+                ),
+            ),
+        )
+        runtime_config = base_factory.build_runtime_config()
+        output = PixelRenderOutput(spec.output_size)
+        runtime = ProjectManualRuntimeFactory(
+            self.project_dir,
+            self.registry,
+            renderer_factory=self._renderer_factory,
+            render_config=resize_step_output_render_config(
+                runtime_config.render_config,
+                output,
+            ),
+            plan_settings=runtime_config.plan_settings,
+            brick_reference_resolver=self._manual_brick_reference_resolver(
+                mode=spec.brick_reference_mode,
+                current_set_id=(
+                    spec.current_set_id.value if spec.current_set_id else None
+                ),
+            ),
+        ).build_runtime()
+        document = runtime.dsl_runner.parser.parse(spec.content)
+        plan = runtime.dsl_runner.interpreter.interpret(document)
+        max_step_index = max(outputs_by_index)
+        if max_step_index >= len(plan.steps):
+            raise BricklibApplicationError(
+                f"Manual step index {max_step_index} is out of range"
+            )
+
+        rendered_steps: list[ManualStepPreviewRenderResult] = []
+        for index, candidate in enumerate(runtime.runner.iter_steps(plan)):
+            output_spec = outputs_by_index.get(index)
+            if output_spec is not None:
+                if candidate.image is None:
+                    raise BricklibApplicationError(
+                        f"Manual step {candidate.step_name!r} has no visible output"
+                    )
+                output_spec.output_file.parent.mkdir(parents=True, exist_ok=True)
+                output_spec.output_file.write_bytes(candidate.image.image)
+                rendered_steps.append(
+                    ManualStepPreviewRenderResult(
+                        step_index=index,
+                        step_name=candidate.step_name,
+                        output_file=output_spec.output_file,
+                        mime_type=candidate.image.mime_type,
+                        pixel_size=candidate.image.pixel_size,
+                    )
+                )
+            if len(rendered_steps) == len(outputs_by_index):
+                break
+        return ManualStepPreviewsRenderResult(tuple(rendered_steps))
+
     def _make_compiled_manual_build_info(
         self,
         source_file: Path,
+        manual_id: ManualId,
         plan: ManualPlan,
         *,
         manual_style_id: ManualStyleId | None = None,
@@ -586,6 +690,7 @@ class BricklibApplication:
         return CompiledManualBuildInfo(
             source_name=self._project_relative_name(source_file),
             source=CompiledManualSourceInfo(
+                manual_id=manual_id.value,
                 path=self._project_relative_name(source_file),
                 hash=_hash_file(source_file),
             ),
@@ -1123,6 +1228,16 @@ class BricklibApplication:
 
         raise BricklibApplicationError(f"Unknown brick set {brick_set_id.value!r}")
 
+    def _get_manual_definition(self, manual_id: ManualId) -> ManualDefinition:
+        for manual in self.registry.manuals:
+            if manual.id == manual_id:
+                return manual
+        for set_ in self.registry.sets:
+            for manual in set_.manuals:
+                if manual.id == manual_id:
+                    return manual
+        raise BricklibApplicationError(f"Unknown manual {manual_id.value!r}")
+
     def _get_document_definition(
         self,
         document_id: DocumentId,
@@ -1256,8 +1371,11 @@ class BricklibApplication:
         for section in spec.sections:
             source = section.source
             if isinstance(source, ManualDocumentSource):
-                path = self._resolve_safe_project_file(source.manual.path)
-                LarkManualDslParser().parse(path.read_text())
+                manual = self._get_manual_definition(source.manual.id)
+                path = self._resolve_project_file(manual.path)
+                executable_manual_document(
+                    LarkManualDslParser().parse(path.read_text())
+                )
             elif isinstance(source, CompiledManualDocumentSource):
                 self._resolve_safe_project_file(source.bundle_dir)
             elif isinstance(source, FixedImageSource):
@@ -1400,6 +1518,24 @@ def _color_channel_to_hex(value: float) -> str:
     return f"{channel:02X}"
 
 
+def _effective_manual_set_id(
+    manual: ManualDefinition,
+    requested_set_id: BrickSetId | None,
+) -> BrickSetId | None:
+    if requested_set_id is not None:
+        return requested_set_id
+    return manual.owner_set_id
+
+
+def _effective_manual_reference_mode(
+    requested_mode: ManualBrickReferenceMode,
+    current_set_id: BrickSetId | None,
+) -> ManualBrickReferenceMode:
+    if requested_mode == ManualBrickReferenceMode.GLOBAL and current_set_id is not None:
+        return ManualBrickReferenceMode.SET
+    return requested_mode
+
+
 def _make_default_renderer(project_dir: Path, registry: Project) -> Renderer:
     material_library = ProjectRenderMaterialLibraryBuilder(
         registry.asset_library
@@ -1448,7 +1584,7 @@ class _ApplicationManualCompilerService(ManualCompilerService):
         """
         self.app.compile_manual(
             CompileManualSpec(
-                source_file=reference.path,
+                manual_id=reference.id,
                 output_dir=output_dir,
                 brick_reference_mode=(
                     ManualBrickReferenceMode.SET
@@ -1493,22 +1629,25 @@ class _ProjectManualFreshnessChecker(ManualFreshnessChecker):
         self,
         reference: ManualReference,
     ) -> CompiledManualBuildInfo:
-        source_file = self.app._resolve_project_file(reference.path)
+        manual = self.app._get_manual_definition(reference.id)
+        current_set_id = _effective_manual_set_id(manual, self.brick_set_id)
+        source_file = self.app._resolve_project_file(manual.path)
         source = source_file.read_text()
         document = LarkManualDslParser().parse(source)
         interpreter = self.app._make_manual_interpreter(
             mode=(
                 ManualBrickReferenceMode.SET
-                if self.brick_set_id is not None
+                if current_set_id is not None
                 else ManualBrickReferenceMode.GLOBAL
             ),
-            current_set_id=self.brick_set_id,
+            current_set_id=current_set_id,
         )
         plan = interpreter.interpret(document)
         return self.app._make_compiled_manual_build_info(
             source_file,
+            manual.id,
             plan,
-            current_set_id=self.brick_set_id,
+            current_set_id=current_set_id,
         )
 
 
@@ -1519,4 +1658,4 @@ def _hash_file(path: Path) -> str:
 
 
 def _compiled_manual_output_dir(base_dir: Path, reference: ManualReference) -> Path:
-    return base_dir / reference.path.with_suffix("")
+    return base_dir / reference.id.value

@@ -6,23 +6,24 @@ from collections.abc import Iterable
 
 from bricklib.manual.dsl.ast import (
     AssignmentStatement,
-    BrickReferenceExpression,
     Expression,
     ExpressionStatement,
     FunctionCallExpression,
-    GlobalBrickReferenceExpression,
+    IdReferenceExpression,
     KeywordArgument,
-    LocalBrickAliasExpression,
+    LocalAliasReferenceExpression,
     ManualDslDocument,
     ManualDslNode,
     PositionalArgument,
-    SetBrickAliasExpression,
+    ReferenceExpression,
+    SetAliasReferenceExpression,
     SpecialReferenceExpression,
     StepBlock,
     SubassemblyBindingsStatement,
     VariableReferenceExpression,
 )
 from bricklib.manual.dsl.errors import ManualDslParseError
+from bricklib.manual.dsl.metadata import ManualMetadataError, executable_manual_document
 from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
 from bricklib.models.asset_reference import ResolvedMaterializedBrickReference
 from bricklib.project.asset_resolver import ProjectAssetResolver
@@ -172,7 +173,8 @@ class ManualScriptInspector:
         scanned_steps = _scan_step_sources(spec.content)
         try:
             document = LarkManualDslParser().parse(spec.content)
-        except ManualDslParseError as exc:
+            executable_document = executable_manual_document(document)
+        except (ManualDslParseError, ManualMetadataError) as exc:
             return ManualInspectionResult(
                 source="backend",
                 status="error",
@@ -184,7 +186,7 @@ class ManualScriptInspector:
                 diagnostics=(_parse_error_diagnostic(exc),),
             )
 
-        parsed_steps = document.steps
+        parsed_steps = executable_document.steps
         return ManualInspectionResult(
             source="backend",
             status="ready",
@@ -274,7 +276,7 @@ class _ManualStepMetadataCollector:
             self._collect_expression(node.subject)
             for binding in node.bindings:
                 self._collect_node(binding)
-        elif isinstance(node, BrickReferenceExpression):
+        elif isinstance(node, ReferenceExpression):
             self._brick_references.append(self._brick_reference(node))
         elif isinstance(node, Expression):
             self._collect_expression(node)
@@ -291,7 +293,7 @@ class _ManualStepMetadataCollector:
             self._variables.append(expression.name)
         elif isinstance(expression, SpecialReferenceExpression):
             self._special_references.append(expression.name)
-        elif isinstance(expression, BrickReferenceExpression):
+        elif isinstance(expression, ReferenceExpression):
             self._brick_references.append(self._brick_reference(expression))
         else:
             for child in _dataclass_children(expression):
@@ -300,11 +302,11 @@ class _ManualStepMetadataCollector:
 
     def _brick_reference(
         self,
-        expression: BrickReferenceExpression,
+        expression: ReferenceExpression,
     ) -> ManualBrickReferenceInspection:
-        if isinstance(expression, GlobalBrickReferenceExpression):
+        if isinstance(expression, IdReferenceExpression):
             return self._global_brick_reference(expression.value)
-        if isinstance(expression, LocalBrickAliasExpression):
+        if isinstance(expression, LocalAliasReferenceExpression):
             if self._current_set_id is None:
                 return ManualBrickReferenceInspection(
                     syntax="local-alias",
@@ -321,7 +323,7 @@ class _ManualStepMetadataCollector:
                 syntax="local-alias",
                 raw_value=f"${expression.alias}",
             )
-        if isinstance(expression, SetBrickAliasExpression):
+        if isinstance(expression, SetAliasReferenceExpression):
             return self._set_alias_reference(expression.set_id, expression.alias)
         return ManualBrickReferenceInspection(
             syntax="unknown",
@@ -533,9 +535,7 @@ def _step_key(name: str | None, line: int) -> str:
     return f"named:{name}" if name else f"anonymous:{line}"
 
 
-def _parse_error_diagnostic(
-    exc: ManualDslParseError,
-) -> ManualInspectionDiagnostic:
+def _parse_error_diagnostic(exc: Exception) -> ManualInspectionDiagnostic:
     cause = exc.__cause__
     detail = str(cause) if cause is not None else str(exc)
     message = "Could not parse manual DSL source"

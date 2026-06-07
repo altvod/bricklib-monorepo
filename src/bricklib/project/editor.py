@@ -316,11 +316,23 @@ class ProjectWorkspaceEditor:
 
         for path, path_occurrences in occurrences_by_path.items():
             try:
-                content = _rewrite_yaml_references(
-                    path.read_text(encoding="utf-8"),
-                    path_occurrences,
-                    new_asset_id,
-                )
+                source_node = nodes_by_path[path]
+                current_content = path.read_text(encoding="utf-8")
+                if (
+                    isinstance(source_node, ProjectFileNodeRef)
+                    and source_node.kind == "manual"
+                ):
+                    content = _rewrite_bams_references(
+                        current_content,
+                        path_occurrences,
+                        new_asset_id,
+                    )
+                else:
+                    content = _rewrite_yaml_references(
+                        current_content,
+                        path_occurrences,
+                        new_asset_id,
+                    )
             except (TypeError, ValueError, yaml.YAMLError) as exc:
                 diagnostics.append(
                     AssetEditDiagnostic(
@@ -524,6 +536,23 @@ class ProjectFileEditor:
         return result
 
 
+def _rewrite_bams_references(
+    content: str,
+    occurrences: list[ProjectReferenceOccurrence],
+    new_asset_id: str,
+) -> str:
+    result = content
+    for occurrence in occurrences:
+        if not occurrence.raw_value.startswith("$$"):
+            continue
+        replacement = "$$" + _replacement_raw_value(
+            occurrence.raw_value[2:],
+            new_asset_id,
+        )
+        result = result.replace(occurrence.raw_value, replacement)
+    return result
+
+
 def _rewrite_yaml_references(
     content: str,
     occurrences: list[ProjectReferenceOccurrence],
@@ -713,11 +742,8 @@ def _project_file_path(
 def _definition_path(items, item_id: str) -> Path | None:
     for item in items:
         item_identifier = getattr(getattr(item, "id", None), "value", None)
-        path = getattr(item, "path", None)
         if item_identifier == item_id:
-            return path
-        if path is not None and Path(path).name == item_id:
-            return path
+            return getattr(item, "path", None)
     return None
 
 

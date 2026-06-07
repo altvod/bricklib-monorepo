@@ -38,6 +38,7 @@ from bricklib.ids.project import (
     BrickSetId,
     DocumentExportProfileId,
     DocumentId,
+    ManualId,
     ManualStyleId,
 )
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
@@ -276,7 +277,7 @@ class BricklibCliTest(unittest.TestCase):
                 "project",
                 "manual",
                 "validate",
-                "manuals/three-block-line.bams",
+                "three-block-line",
                 "--syntax-only",
                 "--manual-style",
                 "default-manual",
@@ -285,7 +286,7 @@ class BricklibCliTest(unittest.TestCase):
         command = namespace.command_factory(namespace)
 
         self.assertIsInstance(command, ManualValidateCommand)
-        self.assertEqual(command.source_file, Path("manuals/three-block-line.bams"))
+        self.assertEqual(command.manual_id, ManualId("three-block-line"))
         self.assertTrue(command.syntax_only)
         self.assertEqual(command.manual_style_id, ManualStyleId("default-manual"))
 
@@ -297,7 +298,7 @@ class BricklibCliTest(unittest.TestCase):
                 "project",
                 "manual",
                 "validate",
-                "sets/set-001-basic-bricks/manuals/three-block-line.bams",
+                "set-001-three-block-line",
                 "--set",
                 "set-001",
             ]
@@ -316,7 +317,7 @@ class BricklibCliTest(unittest.TestCase):
                 "project",
                 "manual",
                 "compile",
-                "manuals/three-block-line.bams",
+                "three-block-line",
                 "--output-dir",
                 "reports/manual",
                 "--manual-style",
@@ -326,7 +327,7 @@ class BricklibCliTest(unittest.TestCase):
         command = namespace.command_factory(namespace)
 
         self.assertIsInstance(command, ManualCompileCommand)
-        self.assertEqual(command.source_file, Path("manuals/three-block-line.bams"))
+        self.assertEqual(command.manual_id, ManualId("three-block-line"))
         self.assertEqual(command.output_dir, Path("reports/manual"))
         self.assertEqual(command.manual_style_id, ManualStyleId("default-manual"))
 
@@ -666,7 +667,7 @@ class BricklibCliTest(unittest.TestCase):
         tool = BricklibCli(app, stdout=stdout)
 
         exit_code = tool.validate_manual(
-            ValidateManualSpec(source_file=Path("manuals/three-block-line.bams"))
+            ValidateManualSpec(manual_id=ManualId("three-block-line"))
         )
 
         self.assertEqual(exit_code, 0)
@@ -680,7 +681,7 @@ class BricklibCliTest(unittest.TestCase):
 
         exit_code = tool.compile_manual(
             CompileManualSpec(
-                source_file=Path("manuals/three-block-line.bams"),
+                manual_id=ManualId("three-block-line"),
                 output_dir=Path("reports/manual"),
             )
         )
@@ -746,7 +747,8 @@ class FakeCliApplication:
         Return deterministic manual validation metadata.
         """
         return ManualValidationResult(
-            source_file=spec.source_file,
+            source_file=Path(f"manuals/{spec.manual_id.value}.bams"),
+            manual_id=spec.manual_id,
             syntax_only=spec.syntax_only,
             step_count=10,
             visible_output_count=None if spec.syntax_only else 10,
@@ -757,7 +759,8 @@ class FakeCliApplication:
         Return deterministic manual compilation metadata.
         """
         return ManualCompilationFileResult(
-            source_file=spec.source_file,
+            source_file=Path(f"manuals/{spec.manual_id.value}.bams"),
+            manual_id=spec.manual_id,
             output_dir=spec.output_dir,
             manifest_file=spec.output_dir / "manual-manifest.yaml",
             step_count=10,

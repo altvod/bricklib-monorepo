@@ -259,6 +259,8 @@ class ProjectManualRuntimeTest(unittest.TestCase):
 
         compilation = runtime.dsl_runner.compile_source(
             """
+            id = $$runtime-test
+
             step {
                 block = allocate($$brick-01-default)
                 subassembly = new_subassembly(

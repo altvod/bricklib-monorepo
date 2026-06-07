@@ -420,10 +420,10 @@ errors, and buffer exhaustion failures. It does not render images.
 Examples:
 
 ```bash
-brickcli project --project-dir example/project manual validate manuals/three-block-line.bams --syntax-only
-brickcli project --project-dir example/project manual validate manuals/three-block-line.bams
+brickcli project --project-dir example/project manual validate three-block-line --syntax-only
+brickcli project --project-dir example/project manual validate three-block-line
 brickcli project --project-dir example/project manual validate \
-  sets/set-001-basic-bricks/manuals/three-block-line.bams \
+  set-001-three-block-line \
   --set set-001
 ```
 
@@ -432,12 +432,12 @@ brickcli project --project-dir example/project manual validate \
 Compiles a BAMS manual script into a reusable image bundle.
 
 ```text
-brickcli project manual compile SOURCE_FILE --output-dir DIR [--manual-style ID] [--set SET_ID] [--mixed]
+brickcli project manual compile MANUAL_ID --output-dir DIR [--manual-style ID] [--set SET_ID] [--mixed]
 ```
 
 Arguments:
 
-- `SOURCE_FILE`: project-relative or absolute path to a `.bams` script.
+- `MANUAL_ID`: ID declared by the BAMS script.
 - `--output-dir DIR`: directory where the compiled bundle should be written.
 - `--manual-style ID`: use a named project manual style. When omitted, the first
   style in `manual-styles/` is used.
@@ -453,7 +453,7 @@ Example:
 
 ```bash
 brickcli project --project-dir example/project manual compile \
-  manuals/three-block-line.bams \
+  three-block-line \
   --manual-style default-manual \
   --output-dir reports/three-block-line-manual
 ```

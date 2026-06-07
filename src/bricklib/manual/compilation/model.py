@@ -90,10 +90,13 @@ class CompiledManualSourceInfo:
     Source file metadata used to check compiled manual freshness.
     """
 
+    manual_id: str
     path: str
     hash: str
 
     def __post_init__(self) -> None:
+        if not self.manual_id:
+            raise ValueError("Compiled manual source ID cannot be empty")
         if not self.path:
             raise ValueError("Compiled manual source path cannot be empty")
         if not self.hash:

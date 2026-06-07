@@ -9,13 +9,13 @@ from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.geometry import Geometry
 from bricklib.geometry.primitives.transformation import Transformation
+from bricklib.manual.dsl.ast import ReferenceExpression
 from bricklib.manual.handles import (
     BrickHandle,
     EnactmentHandle,
     PortReference,
     SubassemblyHandle,
 )
-from bricklib.models.asset_reference import MaterializedBrickAssetReference
 
 
 class ManualDslValue(abc.ABC):
@@ -38,12 +38,12 @@ class NoValue(ManualDslValue):
 
 
 @dataclasses.dataclass(frozen=True)
-class BrickReferenceValue(ManualDslValue):
+class AssetReferenceValue(ManualDslValue):
     """
-    Runtime value wrapping a resolved materialized brick asset reference.
+    Runtime value wrapping a parsed BAMS asset reference.
     """
 
-    materialized_brick_id: MaterializedBrickAssetReference
+    reference: ReferenceExpression
 
 
 @dataclasses.dataclass(frozen=True)

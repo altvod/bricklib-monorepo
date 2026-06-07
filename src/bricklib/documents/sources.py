@@ -5,9 +5,10 @@ import dataclasses
 import enum
 import hashlib
 from collections.abc import Callable
-from pathlib import Path, PurePath
+from pathlib import Path
 
 from bricklib.documents.errors import DocumentSourceError
+from bricklib.ids.project import ManualId
 from bricklib.manual.compilation.filesystem import FileSystemCompiledManualStore
 from bricklib.manual.compilation.model import CompiledManualManifest
 from bricklib.manual.compilation.store import (
@@ -25,18 +26,17 @@ from bricklib.rendering.output import ImageSize
 @dataclasses.dataclass(frozen=True)
 class ManualReference:
     """
-    Project-relative reference to a manual source script.
+    Project-local reference to a manual source script.
     """
 
-    path: Path | str
+    id: ManualId | str
 
     def __post_init__(self) -> None:
-        path = Path(self.path)
-        if path.is_absolute():
-            raise ValueError("Manual references must be project-relative paths")
-        if not path.parts:
-            raise ValueError("Manual reference path cannot be empty")
-        object.__setattr__(self, "path", path)
+        if isinstance(self.id, ManualId):
+            manual_id = self.id
+        else:
+            manual_id = ManualId(self.id)
+        object.__setattr__(self, "id", manual_id)
 
 
 class ManualCompilationMode(enum.Enum):
@@ -212,7 +212,7 @@ class SourcePathFreshnessChecker(ManualFreshnessChecker):
         Return whether manifest source metadata points at the same manual path.
         """
         source = manifest.build_info.source
-        return source is not None and Path(source.path) == reference.path
+        return source is not None and source.manual_id == reference.id.value
 
 
 @dataclasses.dataclass(frozen=True)
@@ -235,10 +235,10 @@ class SourceHashFreshnessChecker(ManualFreshnessChecker):
         Return whether manifest source metadata matches the current source file.
         """
         source = manifest.build_info.source
-        if source is None or Path(source.path) != reference.path:
+        if source is None or source.manual_id != reference.id.value:
             return False
 
-        source_path = self.project_dir / reference.path
+        source_path = self.project_dir / source.path
         if not source_path.is_file():
             return False
 
@@ -306,11 +306,12 @@ class DocumentSourceResolver:
         if mode == ManualCompilationMode.REQUIRE_COMPILED:
             if manifest is None:
                 raise DocumentSourceError(
-                    f"Manual {source.manual.path} is not compiled at {output_dir}"
+                    f"Manual {source.manual.id.value} is not compiled at {output_dir}"
                 )
             if not self.freshness_checker.is_fresh(source.manual, manifest):
                 raise DocumentSourceError(
-                    f"Compiled manual {output_dir} is stale for {source.manual.path}"
+                    f"Compiled manual {output_dir} is stale for "
+                    f"{source.manual.id.value}"
                 )
         elif mode == ManualCompilationMode.COMPILE_ONLY:
             self._compile_manual(source.manual, output_dir)
@@ -433,15 +434,7 @@ def _is_supported_image_path(path: Path) -> bool:
 
 
 def _compiled_manual_output_dir(base_dir: Path, reference: ManualReference) -> Path:
-    _ensure_safe_relative_path(reference.path)
-    return base_dir / reference.path.with_suffix("")
-
-
-def _ensure_safe_relative_path(path: PurePath) -> None:
-    if path.is_absolute():
-        raise DocumentSourceError("Manual references must be project-relative paths")
-    if ".." in path.parts:
-        raise DocumentSourceError("Manual references cannot contain '..'")
+    return base_dir / reference.id.value
 
 
 def _hash_file(path: Path) -> str:

@@ -148,42 +148,42 @@ class SpecialReferenceExpression(Expression):
             raise ValueError("Manual DSL special reference name cannot be empty")
 
 
-class BrickReferenceExpression(Expression):
+class ReferenceExpression(Expression):
     """
-    Base class for materialized brick reference expressions.
+    Base class for BAMS asset reference expressions.
     """
 
 
 @dataclasses.dataclass(frozen=True)
-class GlobalBrickReferenceExpression(BrickReferenceExpression):
+class IdReferenceExpression(ReferenceExpression):
     """
-    Expression referencing a materialized brick asset with $$ syntax.
+    Expression referencing an asset by ID with $$ syntax.
     """
 
     value: str
 
     def __post_init__(self) -> None:
         if not self.value:
-            raise ValueError("Manual DSL global brick reference cannot be empty")
+            raise ValueError("Manual DSL ID reference cannot be empty")
 
 
 @dataclasses.dataclass(frozen=True)
-class LocalBrickAliasExpression(BrickReferenceExpression):
+class LocalAliasReferenceExpression(ReferenceExpression):
     """
-    Expression referencing a set-local materialized brick alias with $ syntax.
+    Expression referencing a local alias with $ syntax.
     """
 
     alias: str
 
     def __post_init__(self) -> None:
         if not self.alias:
-            raise ValueError("Manual DSL local brick alias cannot be empty")
+            raise ValueError("Manual DSL local alias cannot be empty")
 
 
 @dataclasses.dataclass(frozen=True)
-class SetBrickAliasExpression(BrickReferenceExpression):
+class SetAliasReferenceExpression(ReferenceExpression):
     """
-    Expression referencing a materialized brick alias from an explicit set.
+    Expression referencing an alias from an explicit set.
     """
 
     set_id: str
@@ -191,9 +191,9 @@ class SetBrickAliasExpression(BrickReferenceExpression):
 
     def __post_init__(self) -> None:
         if not self.set_id:
-            raise ValueError("Manual DSL set brick reference set ID cannot be empty")
+            raise ValueError("Manual DSL set reference set ID cannot be empty")
         if not self.alias:
-            raise ValueError("Manual DSL set brick reference alias cannot be empty")
+            raise ValueError("Manual DSL set alias cannot be empty")
 
 
 @dataclasses.dataclass(frozen=True)

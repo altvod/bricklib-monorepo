@@ -106,14 +106,18 @@ def source_info_to_data(source: CompiledManualSourceInfo) -> dict[str, Any]:
     """
     Convert compiled manual source metadata to plain data.
     """
-    return {"path": source.path, "hash": source.hash}
+    return {"manual_id": source.manual_id, "path": source.path, "hash": source.hash}
 
 
 def source_info_from_data(data: dict[str, Any]) -> CompiledManualSourceInfo:
     """
     Convert plain source metadata into a DTO.
     """
-    return CompiledManualSourceInfo(path=str(data["path"]), hash=str(data["hash"]))
+    return CompiledManualSourceInfo(
+        manual_id=str(data["manual_id"]),
+        path=str(data["path"]),
+        hash=str(data["hash"]),
+    )
 
 
 def dependency_info_to_data(

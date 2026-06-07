@@ -25,13 +25,18 @@ from bricklib.application.manual_inspection import (
     ManualStepMetadata,
     ManualStepPreviewInspection,
 )
+from bricklib.application.manuals import (
+    ManualStepPreviewOutputSpec,
+    RenderManualStepPreviewsSpec,
+)
 from bricklib.application.rendering import (
     ApplicationRenderOptions,
     RenderBrickGeometrySpec,
     RenderBrickSpec,
 )
 from bricklib.asset_library.editor import AssetEditReference
-from bricklib.ids.project import AssetLibraryReferenceId
+from bricklib.ids.project import AssetLibraryReferenceId, BrickSetId
+from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.project.asset_dependencies import (
     DependencyNodeRef,
     LibraryAssetNodeRef,
@@ -222,6 +227,14 @@ class BricklibApiRouter:
         try:
             if parsed.path == "/api/previews/cache/clear":
                 return _json_response(_clear_preview_cache_response(self._config))
+            if parsed.path == "/api/previews/manual-steps":
+                return _json_response(
+                    _manual_steps_preview_endpoint_response(
+                        self._app,
+                        self._config,
+                        body,
+                    )
+                )
             if parsed.path == "/api/assets/check-update":
                 return _json_response(
                     _asset_update_response(
@@ -434,7 +447,12 @@ def _preview_capabilities_response(config: BricklibServerConfig) -> dict[str, ob
                 preview_available=has_cache,
                 status="available" if has_cache else "cache-unconfigured",
             ),
-            _preview_capability("bams-script", cache_required=True),
+            _preview_capability(
+                "bams-script",
+                cache_required=True,
+                preview_available=has_cache,
+                status="available" if has_cache else "cache-unconfigured",
+            ),
             _preview_capability("camera", cache_required=False),
             _preview_capability("lighting", cache_required=False),
             _preview_capability("scene", cache_required=True),
@@ -544,6 +562,177 @@ def _asset_preview_response(
     }
 
 
+def _manual_steps_preview_endpoint_response(
+    app: BricklibApplication,
+    config: BricklibServerConfig,
+    body: bytes,
+) -> dict[str, object]:
+    payload = _json_request(body)
+    content = payload.get("updated_content", payload.get("content"))
+    if not isinstance(content, str):
+        raise ValueError("Expected string field 'updated_content'")
+    steps = _manual_step_preview_requests(payload)
+    current_set_id = payload.get("current_set_id")
+    if current_set_id is not None and not isinstance(current_set_id, str):
+        raise ValueError("Expected string field 'current_set_id'")
+
+    if config.render_cache_dir is None:
+        return {
+            "status": "unavailable",
+            "previews": [
+                {
+                    "status": "unavailable",
+                    "preview_url": None,
+                    "cache_hit": False,
+                    "step_index": step["step_index"],
+                    "step_key": step["step_key"],
+                    "message": "Render cache directory is not configured",
+                }
+                for step in steps
+            ],
+            "message": "Render cache directory is not configured",
+        }
+
+    preview_width, preview_height, preview_scale = _preview_dimensions_from_payload(
+        payload
+    )
+    preview_entries = []
+    missing_outputs: list[ManualStepPreviewOutputSpec] = []
+    for step in steps:
+        output_file = _manual_step_preview_output_file(
+            app,
+            config,
+            content=content,
+            step_index=step["step_index"],
+            step_key=step["step_key"],
+            current_set_id=current_set_id,
+            preview_width=preview_width,
+            preview_height=preview_height,
+            preview_scale=preview_scale,
+        )
+        cache_hit = output_file.exists()
+        preview_entries.append(
+            {
+                "status": "ready",
+                "preview_url": f"/api/previews/cache/{output_file.name}",
+                "cache_hit": cache_hit,
+                "mime_type": "image/png",
+                "step_index": step["step_index"],
+                "step_key": step["step_key"],
+                "preview_width": preview_width,
+                "preview_height": preview_height,
+                "preview_scale": preview_scale,
+                "render_width": preview_width * preview_scale,
+                "render_height": preview_height * preview_scale,
+            }
+        )
+        if not cache_hit:
+            missing_outputs.append(
+                ManualStepPreviewOutputSpec(
+                    step_index=step["step_index"],
+                    output_file=output_file,
+                )
+            )
+
+    if missing_outputs:
+        _render_manual_step_previews(
+            app,
+            content=content,
+            outputs=tuple(missing_outputs),
+            current_set_id=current_set_id,
+            preview_width=preview_width,
+            preview_height=preview_height,
+            preview_scale=preview_scale,
+        )
+    return {
+        "status": "ready",
+        "previews": preview_entries,
+        "preview_width": preview_width,
+        "preview_height": preview_height,
+        "preview_scale": preview_scale,
+        "render_width": preview_width * preview_scale,
+        "render_height": preview_height * preview_scale,
+    }
+
+
+def _manual_step_preview_requests(
+    payload: dict[str, object],
+) -> tuple[dict[str, object], ...]:
+    raw_steps = payload.get("steps")
+    if not isinstance(raw_steps, list) or not raw_steps:
+        raise ValueError("Expected non-empty list field 'steps'")
+    steps = []
+    seen_indexes: set[int] = set()
+    for raw_step in raw_steps:
+        if not isinstance(raw_step, dict):
+            raise ValueError("Expected object entries in 'steps'")
+        step_index = raw_step.get("step_index")
+        if not isinstance(step_index, int) or step_index < 0:
+            raise ValueError("Expected non-negative integer field 'step_index'")
+        if step_index in seen_indexes:
+            raise ValueError(f"Duplicate manual step index {step_index}")
+        seen_indexes.add(step_index)
+        step_key = raw_step.get("step_key")
+        if step_key is not None and not isinstance(step_key, str):
+            raise ValueError("Expected string field 'step_key'")
+        steps.append({"step_index": step_index, "step_key": step_key})
+    return tuple(steps)
+
+
+def _manual_step_preview_output_file(
+    app: BricklibApplication,
+    config: BricklibServerConfig,
+    *,
+    content: str,
+    step_index: int,
+    step_key: str | None,
+    current_set_id: str | None,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+) -> Path:
+    cache_key = _manual_step_preview_cache_key(
+        app,
+        content=content,
+        step_index=step_index,
+        step_key=step_key,
+        current_set_id=current_set_id,
+        preview_width=preview_width,
+        preview_height=preview_height,
+        preview_scale=preview_scale,
+    )
+    return _preview_cache_dir(config) / f"{cache_key}.png"
+
+
+def _preview_dimensions_from_payload(
+    payload: dict[str, object],
+) -> tuple[int, int, int]:
+    width = _optional_positive_int_payload(payload, "preview_width", default=360)
+    height = _optional_positive_int_payload(payload, "preview_height", default=180)
+    scale = _optional_positive_int_payload(payload, "preview_scale", default=1)
+    return (
+        min(max(width, 96), 1200),
+        min(max(height, 72), 600),
+        min(max(scale, 1), 2),
+    )
+
+
+def _optional_positive_int_payload(
+    payload: dict[str, object],
+    key: str,
+    *,
+    default: int,
+) -> int:
+    value = payload.get(key)
+    if value is None:
+        return default
+    if not isinstance(value, int):
+        raise ValueError(f"Expected integer field {key!r}")
+    if value <= 0:
+        raise ValueError(f"Expected positive integer field {key!r}")
+    return value
+
+
 def _preview_dimensions_from_query(query: dict[str, list[str]]) -> tuple[int, int, int]:
     width = _optional_positive_int(query, "preview_width", default=360)
     height = _optional_positive_int(query, "preview_height", default=112)
@@ -629,6 +818,32 @@ def _preview_cache_key(
         "height_px": preview_height,
         "scale": preview_scale,
         "preview_color": _color_to_hex(preview_color) if preview_color else None,
+    }
+    encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _manual_step_preview_cache_key(
+    app: BricklibApplication,
+    *,
+    content: str,
+    step_index: int,
+    step_key: str | None,
+    current_set_id: str | None,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+) -> str:
+    payload = {
+        "version": 1,
+        "project_id": app.registry.id.value,
+        "content_hash": hashlib.sha256(content.encode("utf-8")).hexdigest(),
+        "step_index": step_index,
+        "step_key": step_key,
+        "current_set_id": current_set_id,
+        "width_px": preview_width,
+        "height_px": preview_height,
+        "scale": preview_scale,
     }
     encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
@@ -753,6 +968,105 @@ def _render_materialized_brick_preview_process(
                     preview_width=preview_width,
                     preview_height=preview_height,
                     preview_scale=preview_scale,
+                ),
+            )
+        )
+        result_queue.put(None)
+    except Exception as exc:
+        result_queue.put(str(exc))
+
+
+def _render_manual_step_previews(
+    app: BricklibApplication,
+    *,
+    content: str,
+    outputs: tuple[ManualStepPreviewOutputSpec, ...],
+    current_set_id: str | None,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+) -> None:
+    if type(app) is not BricklibApplication:
+        app.render_manual_step_previews(
+            RenderManualStepPreviewsSpec(
+                content=content,
+                outputs=outputs,
+                output_size=ImageSize(
+                    width_px=preview_width * preview_scale,
+                    height_px=preview_height * preview_scale,
+                ),
+                current_set_id=(
+                    BrickSetId(current_set_id) if current_set_id is not None else None
+                ),
+                brick_reference_mode=(
+                    ManualBrickReferenceMode.SET
+                    if current_set_id is not None
+                    else ManualBrickReferenceMode.GLOBAL
+                ),
+            )
+        )
+        return
+
+    context = multiprocessing.get_context("spawn")
+    result_queue = context.Queue()
+    process = context.Process(
+        target=_render_manual_step_previews_process,
+        args=(
+            str(app.project_dir),
+            content,
+            tuple((output.step_index, str(output.output_file)) for output in outputs),
+            current_set_id,
+            preview_width,
+            preview_height,
+            preview_scale,
+            result_queue,
+        ),
+    )
+    process.start()
+    process.join()
+    error = result_queue.get() if not result_queue.empty() else None
+    if process.exitcode != 0:
+        detail = f": {error}" if error else ""
+        raise ValueError(f"Manual step preview process failed{detail}")
+    if error:
+        raise ValueError(f"Failed to render manual step preview: {error}")
+
+
+def _render_manual_step_previews_process(
+    project_dir_text: str,
+    content: str,
+    outputs: tuple[tuple[int, str], ...],
+    current_set_id: str | None,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+    result_queue,
+) -> None:
+    try:
+        project_dir = Path(project_dir_text)
+        registry = ProjectLoader().load_project(str(project_dir))
+        app = BricklibApplication(project_dir, registry)
+        app.render_manual_step_previews(
+            RenderManualStepPreviewsSpec(
+                content=content,
+                outputs=tuple(
+                    ManualStepPreviewOutputSpec(
+                        step_index=step_index,
+                        output_file=Path(output_file_text),
+                    )
+                    for step_index, output_file_text in outputs
+                ),
+                output_size=ImageSize(
+                    width_px=preview_width * preview_scale,
+                    height_px=preview_height * preview_scale,
+                ),
+                current_set_id=(
+                    BrickSetId(current_set_id) if current_set_id is not None else None
+                ),
+                brick_reference_mode=(
+                    ManualBrickReferenceMode.SET
+                    if current_set_id is not None
+                    else ManualBrickReferenceMode.GLOBAL
                 ),
             )
         )

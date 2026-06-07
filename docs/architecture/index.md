@@ -303,7 +303,7 @@ renderer, and compiled-manual store:
 
 ```bash
 brickcli project --project-dir example/project manual compile \
-  manuals/three-block-line.bams \
+  three-block-line \
   --output-dir reports/three-block-line-manual
 ```
 

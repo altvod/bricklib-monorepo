@@ -7,10 +7,10 @@ from types import MappingProxyType
 
 from bricklib.ids.asset_library import MaterializedBrickId
 from bricklib.manual.dsl.ast import (
-    BrickReferenceExpression,
-    GlobalBrickReferenceExpression,
-    LocalBrickAliasExpression,
-    SetBrickAliasExpression,
+    IdReferenceExpression,
+    LocalAliasReferenceExpression,
+    ReferenceExpression,
+    SetAliasReferenceExpression,
 )
 from bricklib.models.asset_reference import MaterializedBrickAssetReference
 from bricklib.project.asset_resolver import ProjectAssetResolver
@@ -65,18 +65,19 @@ class ManualBrickReferenceResolver:
         object.__setattr__(self, "sets", MappingProxyType(dict(self.sets)))
 
     def resolve(
-        self, expression: BrickReferenceExpression
+        self,
+        expression: ReferenceExpression,
     ) -> MaterializedBrickAssetReference:
         """
         Resolve one parsed BAMS brick reference expression.
         """
-        if isinstance(expression, GlobalBrickReferenceExpression):
+        if isinstance(expression, IdReferenceExpression):
             return self._resolve_global(expression.value)
 
-        if isinstance(expression, LocalBrickAliasExpression):
+        if isinstance(expression, LocalAliasReferenceExpression):
             return self._resolve_local_alias(expression.alias)
 
-        if isinstance(expression, SetBrickAliasExpression):
+        if isinstance(expression, SetAliasReferenceExpression):
             return self._resolve_set_alias(expression.set_id, expression.alias)
 
         raise ManualBrickReferenceError(

@@ -77,10 +77,17 @@ class BricklibApiServerTest(unittest.TestCase):
             for item in payload["capabilities"]
             if item["editor_mode"] == "brick-geometry"
         )
+        bams = next(
+            item
+            for item in payload["capabilities"]
+            if item["editor_mode"] == "bams-script"
+        )
         self.assertTrue(brick_geometry["preview_available"])
         self.assertEqual(brick_geometry["status"], "available")
         self.assertTrue(materialized["preview_available"])
         self.assertEqual(materialized["status"], "available")
+        self.assertTrue(bams["preview_available"])
+        self.assertEqual(bams["status"], "available")
 
     def test_materialized_brick_preview_renders_and_reuses_cache(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
@@ -405,7 +412,13 @@ class BricklibApiServerTest(unittest.TestCase):
             ("library-asset", "materialized-brick", "brick-01-default"),
             direct_dependencies,
         )
-        self.assertEqual(payload["used_by"]["direct"], [])
+        self.assertEqual(
+            [
+                (item["scope"], item["kind"], item["id"])
+                for item in payload["used_by"]["direct"]
+            ],
+            [("project-file", "manual", "set-001-three-block-line")],
+        )
 
     def test_project_file_content_accepts_loaded_project_root_paths(self) -> None:
         project_path = Path("projects/at-sets/project")
@@ -488,7 +501,7 @@ class BricklibApiServerTest(unittest.TestCase):
             {
                 "file_ref": {
                     "kind": "manual",
-                    "id": "three-block-line.bams",
+                    "id": "three-block-line",
                 },
                 "updated_content": content,
             },
@@ -500,8 +513,8 @@ class BricklibApiServerTest(unittest.TestCase):
         first_step = payload["steps"][0]
         self.assertEqual(first_step["key"], "named:first_connection_parts")
         self.assertEqual(first_step["label"], "first_connection_parts")
-        self.assertEqual(first_step["line"], 3)
-        self.assertEqual(first_step["source_range"]["start_line"], 3)
+        self.assertEqual(first_step["line"], 5)
+        self.assertEqual(first_step["source_range"]["start_line"], 5)
         metadata = first_step["metadata"]
         self.assertEqual(metadata["statement_count"], 2)
         self.assertEqual(metadata["assignments"], ["left_block", "first_connector"])
@@ -512,6 +525,76 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(brick_references[0]["asset_type"], "materialized-brick")
         self.assertEqual(brick_references[0]["asset_id"], "brick-01-default")
         self.assertEqual(first_step["preview"]["status"], "not-implemented")
+
+    def test_manual_step_preview_endpoint_renders_batch_and_reuses_cache(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            render_cache_dir = Path(temporary_dir) / "render-cache"
+            app = FakePreviewApplication(self.app)
+            router = _router(app, render_cache_dir=render_cache_dir)
+            content = (
+                self.project_path / "manuals" / "three-block-line.bams"
+            ).read_text(encoding="utf-8")
+
+            first = _post_json(
+                router,
+                "/api/previews/manual-steps",
+                {
+                    "updated_content": content,
+                    "steps": [
+                        {
+                            "step_index": 0,
+                            "step_key": "named:first_connection_parts",
+                        },
+                        {
+                            "step_index": 1,
+                            "step_key": "named:first_connection",
+                        },
+                    ],
+                    "preview_width": 320,
+                    "preview_height": 180,
+                    "preview_scale": 2,
+                },
+            )
+            second = _post_json(
+                router,
+                "/api/previews/manual-steps",
+                {
+                    "updated_content": content,
+                    "steps": [
+                        {
+                            "step_index": 0,
+                            "step_key": "named:first_connection_parts",
+                        },
+                        {
+                            "step_index": 1,
+                            "step_key": "named:first_connection",
+                        },
+                    ],
+                    "preview_width": 320,
+                    "preview_height": 180,
+                    "preview_scale": 2,
+                },
+            )
+
+            self.assertEqual(first["status"], "ready")
+            self.assertEqual(len(first["previews"]), 2)
+            self.assertFalse(first["previews"][0]["cache_hit"])
+            self.assertFalse(first["previews"][1]["cache_hit"])
+            self.assertEqual(first["preview_width"], 320)
+            self.assertEqual(first["preview_height"], 180)
+            self.assertEqual(first["preview_scale"], 2)
+            self.assertEqual(first["render_width"], 640)
+            self.assertEqual(first["render_height"], 360)
+            self.assertEqual(second["status"], "ready")
+            self.assertEqual(len(second["previews"]), 2)
+            self.assertTrue(second["previews"][0]["cache_hit"])
+            self.assertTrue(second["previews"][1]["cache_hit"])
+            self.assertEqual(app.rendered_manual_step_batches, [(0, 1)])
+
+            image = router.handle_get(first["previews"][0]["preview_url"])
+            self.assertEqual(image.status, HTTPStatus.OK)
+            self.assertEqual(image.content_type, "image/png")
+            self.assertEqual(image.body, b"manual-step-preview-0")
 
     def test_manual_inspection_endpoint_reports_parse_errors(self) -> None:
         payload = _post_json(
@@ -593,6 +676,7 @@ class FakePreviewApplication:
         self.registry = wrapped.registry
         self.rendered_specs: list[str] = []
         self.rendered_geometries: list[str] = []
+        self.rendered_manual_step_batches: list[tuple[int, ...]] = []
 
     def get_default_scene_preset_id(self) -> ScenePresetId:
         """
@@ -636,3 +720,16 @@ class FakePreviewApplication:
                 spec.options.output.size.height_px,
             ),
         )
+
+    def render_manual_step_previews(self, spec):
+        """
+        Write deterministic manual step preview bytes.
+        """
+        self.rendered_manual_step_batches.append(
+            tuple(output.step_index for output in spec.outputs)
+        )
+        for output in spec.outputs:
+            output.output_file.parent.mkdir(parents=True, exist_ok=True)
+            output.output_file.write_bytes(
+                f"manual-step-preview-{output.step_index}".encode()
+            )

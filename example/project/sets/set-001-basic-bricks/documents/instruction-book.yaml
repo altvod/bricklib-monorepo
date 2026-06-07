@@ -53,7 +53,7 @@ spec:
       source:
         type: manual
         manual:
-          path: sets/set-001-basic-bricks/manuals/three-block-line.bams
+          id: set-001-three-block-line
       layout:
         type: grid
         columns: 2

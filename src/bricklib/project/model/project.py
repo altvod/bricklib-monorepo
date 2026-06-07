@@ -11,6 +11,7 @@ from bricklib.ids.project import (
     BrickSetId,
     DocumentExportProfileId,
     DocumentId,
+    ManualId,
     PageFormatId,
     ProjectId,
 )
@@ -51,7 +52,9 @@ class ManualDefinition:
     Manual script discovered in a project or set.
     """
 
+    id: ManualId
     path: Path
+    owner_set_id: BrickSetId | None = None
     description: str | None = None
 
 
@@ -116,6 +119,10 @@ class BrickSet:
         _ensure_unique_values(
             [document.id.value for document in self.documents],
             "brick set document ID",
+        )
+        _ensure_unique_values(
+            [manual.id.value for manual in self.manuals],
+            "brick set manual ID",
         )
 
     @dataclasses.dataclass(frozen=True)
@@ -198,6 +205,16 @@ class Project:
         _ensure_unique_values(
             [document.id.value for document in self.documents],
             "project document ID",
+        )
+        _ensure_unique_values(
+            [
+                manual.id.value
+                for manual in (
+                    *self.manuals,
+                    *(manual for set_ in self.sets for manual in set_.manuals),
+                )
+            ],
+            "project manual ID",
         )
         from bricklib.project.asset_dependencies import build_project_dependency_index
 

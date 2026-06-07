@@ -26,7 +26,6 @@ from bricklib.ids.asset_library import BrickConnectionName
 from bricklib.manual.dsl.ast import (
     AssignmentStatement,
     AttributeExpression,
-    BrickReferenceExpression,
     Expression,
     ExpressionStatement,
     FormulaLiteralExpression,
@@ -39,12 +38,14 @@ from bricklib.manual.dsl.ast import (
     ManualDslDocument,
     PortReferenceExpression,
     PositionalArgument,
+    ReferenceExpression,
     SpecialReferenceExpression,
     Statement,
     StepBlock,
     SubassemblyBindingsStatement,
     VariableReferenceExpression,
 )
+from bricklib.manual.dsl.metadata import executable_manual_document
 from bricklib.manual.handles import (
     BrickHandle,
     EnactmentHandle,
@@ -67,7 +68,7 @@ from bricklib.manual.interpreter.errors import (
 )
 from bricklib.manual.interpreter.scope import ManualDslScope
 from bricklib.manual.interpreter.values import (
-    BrickReferenceValue,
+    AssetReferenceValue,
     BrickSequenceValue,
     BrickValue,
     ConnectionRotationValue,
@@ -131,6 +132,7 @@ class ManualDslInterpreter:
         """
         Interpret a manual DSL document into a manual plan.
         """
+        document = executable_manual_document(document)
         state = _InterpretationState(
             handle_generator=self.handle_generator,
             formula_evaluator=self.formula_evaluator,
@@ -301,10 +303,8 @@ class ManualDslInterpreter:
         if isinstance(expression, SpecialReferenceExpression):
             return self._resolve_special_reference(expression.name, state)
 
-        if isinstance(expression, BrickReferenceExpression):
-            return BrickReferenceValue(
-                self.brick_reference_resolver.resolve(expression)
-            )
+        if isinstance(expression, ReferenceExpression):
+            return AssetReferenceValue(expression)
 
         if isinstance(expression, FormulaLiteralExpression):
             return FormulaValue(Formula(expression.source))
@@ -1169,8 +1169,8 @@ class ManualDslInterpreter:
         value: ManualDslValue,
         context: str,
     ) -> MaterializedBrickAssetReference:
-        if isinstance(value, BrickReferenceValue):
-            return value.materialized_brick_id
+        if isinstance(value, AssetReferenceValue):
+            return self.brick_reference_resolver.resolve(value.reference)
 
         raise InvalidManualDslValueError(
             f"{context} expects a brick reference, got {type(value).__name__}"

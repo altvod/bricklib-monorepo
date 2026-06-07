@@ -132,13 +132,13 @@ Supported section sources:
 - `empty`: creates a page without source images, useful for text-only layered
   pages.
 
-Manual sources are portable references. They do not contain manual IDs, compiled
-output directories, or compilation policy.
+Manual sources are portable references. They contain manual IDs, not source file
+paths, compiled output directories, or compilation policy.
 
 ## Manual Grid Section
 
-Manual sources reference BAMS scripts by project-relative path. The compiled
-manual cache location is not stored here.
+Manual sources reference BAMS scripts by the ID declared inside the `.bams` file.
+The compiled manual cache location is not stored here.
 
 ```yaml
 sections:
@@ -146,7 +146,7 @@ sections:
     source:
       type: manual
       manual:
-        path: sets/set-001-basic-bricks/manuals/three-block-line.bams
+        id: set-001-three-block-line
     layout:
       type: grid
       columns: 2

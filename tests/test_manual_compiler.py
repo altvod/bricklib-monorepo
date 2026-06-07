@@ -77,6 +77,8 @@ class ManualCompilerTest(unittest.TestCase):
             result = compiler.compile_source(
                 ManualCompilationRequest(
                     source="""
+                    id = $$compiler-test
+
                     step {
                         block = allocate($$brick-01-default)
                     }
@@ -123,6 +125,8 @@ class ManualCompilerTest(unittest.TestCase):
                 ManualCompiler(plan_runner=plan_runner, store=store).compile_source(
                     ManualCompilationRequest(
                         source="""
+                        id = $$compiler-test
+
                         step {
                             block = allocate($$brick-01-default)
                         }

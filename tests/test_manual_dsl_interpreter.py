@@ -339,7 +339,9 @@ class ManualDslInterpreterTest(unittest.TestCase):
             )
 
     def _interpret(self, source: str):
-        return self.interpreter.interpret(self.parser.parse(source))
+        return self.interpreter.interpret(
+            self.parser.parse(f"id = $$test-manual\n{source}")
+        )
 
     def _mm(self, value: str) -> Distance:
         return Distance(decimal.Decimal(value), DistanceUnit.MILLIMETERS)

@@ -11,7 +11,12 @@ from bricklib.application.app import (
     EvaluateFormulaSpec,
     _ProjectManualFreshnessChecker,
 )
-from bricklib.application.manuals import CompileManualSpec, ValidateManualSpec
+from bricklib.application.manuals import (
+    CompileManualSpec,
+    ManualStepPreviewOutputSpec,
+    RenderManualStepPreviewsSpec,
+    ValidateManualSpec,
+)
 from bricklib.application.rendering import (
     ApplicationRenderOptions,
     MaterializedBrickConnectionReference,
@@ -29,7 +34,7 @@ from bricklib.ids.asset_library import (
     MaterializedBrickId,
     ScenePresetId,
 )
-from bricklib.ids.project import BrickSetId
+from bricklib.ids.project import BrickSetId, ManualId
 from bricklib.manual.compilation.filesystem import FileSystemCompiledManualStore
 from bricklib.manual.compilation.model import CompiledManualDependencyInfo
 from bricklib.manual.compilation.store import LoadCompiledManualManifestRequest
@@ -81,7 +86,7 @@ class BricklibApplicationTest(unittest.TestCase):
     def test_validate_manual_syntax_only_parses_bams_script(self) -> None:
         result = self.app.validate_manual(
             ValidateManualSpec(
-                source_file=Path("manuals/three-block-line.bams"),
+                manual_id=ManualId("three-block-line"),
                 syntax_only=True,
             )
         )
@@ -92,7 +97,7 @@ class BricklibApplicationTest(unittest.TestCase):
 
     def test_validate_manual_executes_bams_script_without_rendering(self) -> None:
         result = self.app.validate_manual(
-            ValidateManualSpec(source_file=Path("manuals/three-block-line.bams"))
+            ValidateManualSpec(manual_id=ManualId("three-block-line"))
         )
 
         self.assertFalse(result.syntax_only)
@@ -106,11 +111,58 @@ class BricklibApplicationTest(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertEqual(result.step_count, 10)
 
+    def test_render_manual_step_previews_writes_unsaved_step_images(self) -> None:
+        content = (self.project_path / "manuals" / "three-block-line.bams").read_text(
+            encoding="utf-8"
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            output_file = Path(temp_dir) / "step.png"
+            second_output_file = Path(temp_dir) / "second-step.png"
+
+            result = self.app.render_manual_step_previews(
+                RenderManualStepPreviewsSpec(
+                    content=content,
+                    outputs=(
+                        ManualStepPreviewOutputSpec(
+                            step_index=0,
+                            output_file=output_file,
+                        ),
+                        ManualStepPreviewOutputSpec(
+                            step_index=1,
+                            output_file=second_output_file,
+                        ),
+                    ),
+                    output_size=ImageSize(160, 90),
+                )
+            )
+
+            self.assertEqual(
+                [step.step_name for step in result.steps],
+                ["first_connection_parts", "first_connection"],
+            )
+            self.assertEqual(
+                [step.output_file for step in result.steps],
+                [output_file, second_output_file],
+            )
+            self.assertEqual(
+                [step.mime_type for step in result.steps],
+                ["image/png"] * 2,
+            )
+            self.assertEqual(
+                [step.pixel_size for step in result.steps],
+                [ImageSize(160, 90)] * 2,
+            )
+            self.assertTrue(output_file.exists())
+            self.assertTrue(second_output_file.exists())
+            self.assertGreater(len(output_file.read_bytes()), 0)
+            self.assertGreater(len(second_output_file.read_bytes()), 0)
+            self.assertGreater(len(self.renderer.requests), 0)
+
     def test_compile_manual_manifest_records_project_dependency_hashes(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             self.app.compile_manual(
                 CompileManualSpec(
-                    source_file=_SET_MANUAL_PATH,
+                    manual_id=ManualId("set-001-three-block-line"),
                     output_dir=Path(temp_dir),
                     brick_reference_mode=ManualBrickReferenceMode.SET,
                     current_set_id=BrickSetId("set-001"),
@@ -155,7 +207,7 @@ class BricklibApplicationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temp_dir:
             self.app.compile_manual(
                 CompileManualSpec(
-                    source_file=_SET_MANUAL_PATH,
+                    manual_id=ManualId("set-001-three-block-line"),
                     output_dir=Path(temp_dir),
                     brick_reference_mode=ManualBrickReferenceMode.SET,
                     current_set_id=BrickSetId("set-001"),
@@ -166,7 +218,7 @@ class BricklibApplicationTest(unittest.TestCase):
             )
 
         checker = _ProjectManualFreshnessChecker(self.app, BrickSetId("set-001"))
-        reference = ManualReference(_SET_MANUAL_PATH)
+        reference = ManualReference(ManualId("set-001-three-block-line"))
         dependency = manifest.build_info.dependencies[0]
         stale_manifest = dataclasses.replace(
             manifest,

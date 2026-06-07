@@ -18,6 +18,7 @@ from bricklib.ids.project import (
     BrickSetId,
     DocumentExportProfileId,
     DocumentId,
+    ManualId,
     ManualStyleId,
     PageFormatId,
     ProjectId,
@@ -136,6 +137,14 @@ class ManualStyleIdSchema(ItemIdSchema):
     """
 
     dataclass_type = ManualStyleId
+
+
+class ManualIdSchema(ItemIdSchema):
+    """
+    Marshmallow field for manual IDs.
+    """
+
+    dataclass_type = ManualId
 
 
 class ProjectIdSchema(ItemIdSchema):

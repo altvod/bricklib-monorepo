@@ -17,15 +17,15 @@ from bricklib.manual.dsl.ast import (
     FunctionArgument,
     FunctionCallExpression,
     GlobalAssignment,
-    GlobalBrickReferenceExpression,
+    IdReferenceExpression,
     IndexExpression,
     IntegerLiteralExpression,
     KeywordArgument,
-    LocalBrickAliasExpression,
+    LocalAliasReferenceExpression,
     ManualDslDocument,
     PortReferenceExpression,
     PositionalArgument,
-    SetBrickAliasExpression,
+    SetAliasReferenceExpression,
     SpecialReferenceExpression,
     Statement,
     StepBlock,
@@ -175,30 +175,32 @@ class _ManualDslTransformer(Transformer):
         """
         return SpecialReferenceExpression(str(children[0]))
 
-    def global_brick_reference(
+    def id_reference(
         self,
         children: list[Token],
-    ) -> GlobalBrickReferenceExpression:
+    ) -> IdReferenceExpression:
         """
-        Transform a global materialized brick reference literal.
-        """
-        value = str(children[0])
-        return GlobalBrickReferenceExpression(value[2:])
-
-    def local_brick_alias(self, children: list[Token]) -> LocalBrickAliasExpression:
-        """
-        Transform a set-local brick alias literal.
+        Transform an ID reference literal.
         """
         value = str(children[0])
-        return LocalBrickAliasExpression(value[1:])
+        return IdReferenceExpression(value[2:])
 
-    def set_brick_alias(self, children: list[Token]) -> SetBrickAliasExpression:
+    def local_alias_reference(
+        self, children: list[Token]
+    ) -> LocalAliasReferenceExpression:
         """
-        Transform a set-qualified brick alias literal.
+        Transform a local alias reference literal.
+        """
+        value = str(children[0])
+        return LocalAliasReferenceExpression(value[1:])
+
+    def set_alias_reference(self, children: list[Token]) -> SetAliasReferenceExpression:
+        """
+        Transform a set-qualified alias reference literal.
         """
         value = str(children[0])[1:]
         set_id, alias = value.split(".", 1)
-        return SetBrickAliasExpression(set_id=set_id, alias=alias)
+        return SetAliasReferenceExpression(set_id=set_id, alias=alias)
 
     def formula_literal(self, children: list[Token]) -> FormulaLiteralExpression:
         """

@@ -87,6 +87,7 @@ from bricklib.ids.project import (
     BrickSetId,
     DocumentExportProfileId,
     DocumentId,
+    ManualId,
     ManualStyleId,
 )
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
@@ -832,7 +833,7 @@ def _build_parser() -> _ArgumentParser:
         "validate",
         help="validate a BAMS manual script",
     )
-    manual_validate_parser.add_argument("source_file", type=Path)
+    manual_validate_parser.add_argument("manual_id", type=ManualId)
     manual_validate_parser.add_argument(
         "--syntax-only",
         action="store_true",
@@ -846,7 +847,7 @@ def _build_parser() -> _ArgumentParser:
         "compile",
         help="compile a BAMS manual script into an image bundle",
     )
-    manual_compile_parser.add_argument("source_file", type=Path)
+    manual_compile_parser.add_argument("manual_id", type=ManualId)
     manual_compile_parser.add_argument("--output-dir", type=Path, required=True)
     manual_compile_parser.add_argument("--manual-style", type=ManualStyleId)
     _add_manual_brick_reference_arguments(manual_compile_parser)
@@ -1025,7 +1026,7 @@ def _make_render_all_command(namespace) -> RenderAllCommand:
 def _make_manual_validate_command(namespace) -> ManualValidateCommand:
     brick_reference_mode, current_set_id = _make_manual_brick_reference_mode(namespace)
     return ManualValidateCommand(
-        source_file=namespace.source_file,
+        manual_id=namespace.manual_id,
         syntax_only=namespace.syntax_only,
         manual_style_id=namespace.manual_style,
         brick_reference_mode=brick_reference_mode,
@@ -1036,7 +1037,7 @@ def _make_manual_validate_command(namespace) -> ManualValidateCommand:
 def _make_manual_compile_command(namespace) -> ManualCompileCommand:
     brick_reference_mode, current_set_id = _make_manual_brick_reference_mode(namespace)
     return ManualCompileCommand(
-        source_file=namespace.source_file,
+        manual_id=namespace.manual_id,
         output_dir=namespace.output_dir,
         manual_style_id=namespace.manual_style,
         brick_reference_mode=brick_reference_mode,

@@ -7,15 +7,15 @@ from bricklib.manual.dsl.ast import (
     FormulaLiteralExpression,
     FunctionCallExpression,
     GlobalAssignment,
-    GlobalBrickReferenceExpression,
+    IdReferenceExpression,
     IndexExpression,
     IntegerLiteralExpression,
     KeywordArgument,
-    LocalBrickAliasExpression,
+    LocalAliasReferenceExpression,
     ManualDslNode,
     PortReferenceExpression,
     PositionalArgument,
-    SetBrickAliasExpression,
+    SetAliasReferenceExpression,
     SpecialReferenceExpression,
     SubassemblyBindingsStatement,
     VariableReferenceExpression,
@@ -71,9 +71,7 @@ class LarkManualDslParserTest(unittest.TestCase):
                 value=FunctionCallExpression(
                     name="allocate",
                     arguments=(
-                        PositionalArgument(
-                            GlobalBrickReferenceExpression("brick-03-two-color")
-                        ),
+                        PositionalArgument(IdReferenceExpression("brick-03-two-color")),
                     ),
                 ),
             ),
@@ -97,7 +95,7 @@ class LarkManualDslParserTest(unittest.TestCase):
                     value=FunctionCallExpression(
                         name="allocate",
                         arguments=(
-                            PositionalArgument(LocalBrickAliasExpression("block")),
+                            PositionalArgument(LocalAliasReferenceExpression("block")),
                         ),
                     ),
                 ),
@@ -107,7 +105,7 @@ class LarkManualDslParserTest(unittest.TestCase):
                         name="allocate",
                         arguments=(
                             PositionalArgument(
-                                SetBrickAliasExpression("set-001", "block")
+                                SetAliasReferenceExpression("set-001", "block")
                             ),
                         ),
                     ),
@@ -223,7 +221,7 @@ class LarkManualDslParserTest(unittest.TestCase):
                         name="allocate",
                         arguments=(
                             PositionalArgument(
-                                GlobalBrickReferenceExpression("brick-02-default")
+                                IdReferenceExpression("brick-02-default")
                             ),
                             PositionalArgument(IntegerLiteralExpression(3)),
                         ),

@@ -67,7 +67,11 @@ from bricklib.ids.project import DocumentId
 from bricklib.rendering.composition.model import DefaultFont
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
 from bricklib.serialization.schemas.composition import FontSelectorSchema
-from bricklib.serialization.schemas.ids import DocumentIdSchema, PageFormatIdSchema
+from bricklib.serialization.schemas.ids import (
+    DocumentIdSchema,
+    ManualIdSchema,
+    PageFormatIdSchema,
+)
 from bricklib.serialization.schemas.quantity import DistanceSchema
 from bricklib.serialization.schemas.rendering import (
     ColorSchema,
@@ -471,12 +475,12 @@ class PageBackgroundSchema(fields.Field):
 
 class ManualReferenceSchema(DataclassSchema):
     """
-    Marshmallow schema for project-relative manual references.
+    Marshmallow schema for project-local manual references.
     """
 
     dataclass_type = ManualReference
 
-    path = fields.String(required=True)
+    id = ManualIdSchema(required=True)
 
 
 class ManualDocumentSourceSchema(TaggedDataclassSchema):

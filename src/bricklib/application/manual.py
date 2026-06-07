@@ -39,7 +39,7 @@ from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
 from bricklib.rendering.material import Color
-from bricklib.rendering.output import ImageSize, PixelRenderOutput
+from bricklib.rendering.output import ImageSize, PixelRenderOutput, RenderOutput
 from bricklib.rendering.renderer import Renderer
 from bricklib.rendering.scene import ScenePreset
 
@@ -83,6 +83,7 @@ class ProjectManualRuntimeFactory:
         renderer_factory: RendererFactory | None = None,
         image_composer_factory: ImageComposerFactory | None = None,
         render_config: StepOutputRendererConfig | None = None,
+        plan_settings: ManualPlanSettings | None = None,
         manual_style_id: ManualStyleId | None = None,
         brick_reference_resolver: ManualBrickReferenceResolver | None = None,
     ) -> None:
@@ -93,6 +94,7 @@ class ProjectManualRuntimeFactory:
             image_composer_factory or _make_default_image_composer
         )
         self._render_config = render_config
+        self._plan_settings = plan_settings
         self._manual_style_id = manual_style_id
         self._brick_reference_resolver = brick_reference_resolver
 
@@ -102,7 +104,7 @@ class ProjectManualRuntimeFactory:
         """
         instantiator = ProjectBrickInstantiator(self.registry)
         processor = ManualPlanProcessor(instantiator)
-        runtime_config = self._make_runtime_config()
+        runtime_config = self.build_runtime_config()
         render_config = self._render_config or runtime_config.render_config
         step_output_renderer = DefaultStepOutputRenderer(
             renderer=self._renderer_factory(self.project_dir, self.registry),
@@ -133,11 +135,17 @@ class ProjectManualRuntimeFactory:
             step_output_renderer=step_output_renderer,
         )
 
+    def build_runtime_config(self) -> ProjectManualStyleRuntimeConfig:
+        """
+        Resolve the manual plan and render configuration for this factory.
+        """
+        return self._make_runtime_config()
+
     def _make_runtime_config(self):
         if self._render_config is not None:
             return ProjectManualStyleRuntimeConfig(
                 render_config=self._render_config,
-                plan_settings=ManualPlanSettings(),
+                plan_settings=self._plan_settings or ManualPlanSettings(),
             )
 
         if self._manual_style_id is not None or self.registry.manual_styles:
@@ -210,3 +218,29 @@ def _make_default_image_composer() -> ImageComposer:
     )
 
     return PillowImageComposer(import_pillow_image_composer_dependencies())
+
+
+def resize_step_output_render_config(
+    config: StepOutputRendererConfig,
+    output: RenderOutput,
+) -> StepOutputRendererConfig:
+    """
+    Return a manual render config resized to one output target.
+    """
+    return StepOutputRendererConfig(
+        subassembly=dataclasses.replace(
+            config.subassembly,
+            output=output,
+        ),
+        buffer=dataclasses.replace(
+            config.buffer,
+            tile_output=output,
+            collage_output=output,
+        ),
+        subassembly_repetition=dataclasses.replace(
+            config.subassembly_repetition,
+            tile_output=output,
+            collage_output=output,
+        ),
+        default_style=config.default_style,
+    )

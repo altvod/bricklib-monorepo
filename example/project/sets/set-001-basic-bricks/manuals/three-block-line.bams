@@ -1,5 +1,7 @@
 # Build three simple blocks in a line with connector bricks, then attach a
 # two-colored block on top of the middle block with a 45 degree indexed rotation.
+id = $$set-001-three-block-line
+
 first_connection_parts = step {
     left_block = allocate($block)
     first_connector = allocate($connector)

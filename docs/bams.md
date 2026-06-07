@@ -26,7 +26,14 @@ example/project/manuals/three-block-line.bams
 
 ## Steps
 
-A script is made of one or more `step` blocks.
+A script must declare its manual ID as the first meaningful statement. The ID is
+read from the script content, not from the file name:
+
+```bams
+id = $$three-block-line
+```
+
+After the ID declaration, a script is made of one or more `step` blocks.
 
 Named steps can be referenced by later steps:
 

@@ -229,7 +229,7 @@ spec:
       source:
         type: manual
         manual:
-          path: manuals/three-block-line.bams
+          id: three-block-line
       layout:
         type: grid
         columns: 2

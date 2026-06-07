@@ -15,6 +15,8 @@ class ManualDslRunnerTest(unittest.TestCase):
 
         compilation = runner.compile_source(
             """
+            id = $$runner-test
+
             step {
                 block = allocate($$brick-01-default)
             }
@@ -37,6 +39,8 @@ class ManualDslRunnerTest(unittest.TestCase):
 
         result = runner.run_source(
             """
+            id = $$runner-test
+
             step {
                 block = allocate($$brick-01-default)
             }

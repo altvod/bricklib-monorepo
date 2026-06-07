@@ -16,6 +16,7 @@ from bricklib.asset_library.brick_geometry import BrickGeometry
 from bricklib.asset_library.model import AssetLibrary
 from bricklib.asset_library.schema import AssetLibraryFSchema
 from bricklib.ids.project import ProjectId
+from bricklib.manual.dsl.metadata import extract_manual_id_from_source
 from bricklib.project.model.project import (
     AssetLibraryReference,
     BrickSet,
@@ -163,7 +164,10 @@ class ManualDefinitionFile(NodeField):
         if path.suffix != ".bams":
             raise ValueError(f"Manual files must use the .bams extension: {path}")
 
-        return ManualDefinition(path=path)
+        return ManualDefinition(
+            id=extract_manual_id_from_source(context.fs.read_file(path)),
+            path=path,
+        )
 
 
 class DocumentDefinitionFile(NodeField):
@@ -311,13 +315,17 @@ class BrickSetDirectoryFSchema(Schema):
     documents = OptionalListDirectory(DocumentDefinitionFile(), fs_name="documents")
 
     def __fschema_post_load__(self, data: dict[str, Any]) -> BrickSet:
+        brick_set_id = data["config"]["id"]
         return BrickSet(
-            id=data["config"]["id"],
+            id=brick_set_id,
             root_path=data["root_path"],
             slug=data["config"]["slug"],
             description=data["config"]["description"],
             bricks=tuple(data["config"]["bricks"]),
-            manuals=tuple(data["manuals"]),
+            manuals=tuple(
+                dataclasses.replace(manual, owner_set_id=brick_set_id)
+                for manual in data["manuals"]
+            ),
             documents=tuple(data["documents"]),
         )
 

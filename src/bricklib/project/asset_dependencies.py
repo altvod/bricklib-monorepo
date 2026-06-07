@@ -11,7 +11,20 @@ from bricklib.asset_library.dependencies import (
     AssetReference,
     AssetReferenceOccurrence,
 )
+from bricklib.documents.configuration import DocumentConfigLoader
+from bricklib.documents.sources import ManualDocumentSource
 from bricklib.evaluation.nodes import FormulaSourceSpan
+from bricklib.manual.dsl.ast import (
+    FunctionArgument,
+    IdReferenceExpression,
+    LocalAliasReferenceExpression,
+    ManualDslNode,
+    ReferenceExpression,
+    SetAliasReferenceExpression,
+)
+from bricklib.manual.dsl.metadata import executable_manual_document
+from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
+from bricklib.models.asset_reference import ResolvedMaterializedBrickReference
 from bricklib.project.asset_resolver import (
     MaterializedBrickReference,
     ProjectAssetResolutionError,
@@ -19,7 +32,11 @@ from bricklib.project.asset_resolver import (
 )
 
 if TYPE_CHECKING:
-    from bricklib.project.model.project import Project
+    from bricklib.project.model.project import (
+        DocumentDefinition,
+        ManualDefinition,
+        Project,
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -267,6 +284,10 @@ def _project_library_occurrence(
 
 def _project_file_nodes(project: Project) -> tuple[ProjectFileNodeRef, ...]:
     nodes: list[ProjectFileNodeRef] = []
+    for manual in _project_manuals(project):
+        nodes.append(ProjectFileNodeRef("manual", manual.id.value, manual.path))
+    for document in _project_documents(project):
+        nodes.append(ProjectFileNodeRef("document", document.id.value, document.path))
     for set_ in project.sets:
         nodes.append(
             ProjectFileNodeRef("set", set_.id.value, set_.root_path / "set.yaml")
@@ -279,6 +300,10 @@ def _project_file_occurrences(
 ) -> tuple[ProjectReferenceOccurrence, ...]:
     resolver = ProjectAssetResolver(project)
     occurrences: list[ProjectReferenceOccurrence] = []
+    for manual in _project_manuals(project):
+        occurrences.extend(_manual_occurrences(project, resolver, manual))
+    for document in _project_documents(project):
+        occurrences.extend(_document_occurrences(project, document))
     for set_ in project.sets:
         source = ProjectFileNodeRef("set", set_.id.value, set_.root_path / "set.yaml")
         for index, brick in enumerate(set_.bricks):
@@ -316,6 +341,253 @@ def _project_file_occurrences(
                     )
                 )
     return tuple(occurrences)
+
+
+def _project_manuals(project: Project) -> tuple[ManualDefinition, ...]:
+    return (
+        *project.manuals,
+        *(manual for set_ in project.sets for manual in set_.manuals),
+    )
+
+
+def _project_documents(project: Project) -> tuple[DocumentDefinition, ...]:
+    return (
+        *project.documents,
+        *(document for set_ in project.sets for document in set_.documents),
+    )
+
+
+def _manual_occurrences(
+    project: Project,
+    resolver: ProjectAssetResolver,
+    manual: ManualDefinition,
+) -> tuple[ProjectReferenceOccurrence, ...]:
+    source = ProjectFileNodeRef("manual", manual.id.value, manual.path)
+    try:
+        document = LarkManualDslParser().parse(manual.path.read_text())
+        executable_document = executable_manual_document(document)
+    except Exception:
+        return ()
+
+    occurrences: list[ProjectReferenceOccurrence] = []
+    for index, reference in enumerate(_reference_expressions(executable_document)):
+        occurrences.append(
+            _manual_reference_occurrence(
+                project,
+                resolver,
+                source,
+                manual,
+                reference,
+                field_path=f"references[{index}]",
+            )
+        )
+    return tuple(occurrences)
+
+
+def _manual_reference_occurrence(
+    project: Project,
+    resolver: ProjectAssetResolver,
+    source: ProjectFileNodeRef,
+    manual: ManualDefinition,
+    reference: ReferenceExpression,
+    *,
+    field_path: str,
+) -> ProjectReferenceOccurrence:
+    if isinstance(reference, IdReferenceExpression):
+        raw_value = f"$${reference.value}"
+        try:
+            resolved = resolver.resolve_materialized_brick(reference.value)
+        except ProjectAssetResolutionError as exc:
+            parsed = _parse_materialized_brick_reference(reference.value)
+            return _unresolved_materialized_occurrence(
+                source,
+                parsed,
+                field_path,
+                raw_value,
+                str(exc),
+            )
+        return _resolved_materialized_occurrence(
+            source,
+            resolved,
+            field_path,
+            raw_value,
+        )
+
+    if isinstance(reference, LocalAliasReferenceExpression):
+        raw_value = f"${reference.alias}"
+        if manual.owner_set_id is None:
+            return ProjectReferenceOccurrence(
+                source=source,
+                target=LibraryAssetNodeRef("", "materialized-brick", reference.alias),
+                field_path=field_path,
+                raw_value=raw_value,
+                resolved=False,
+                message="Set-local alias has no owning set",
+            )
+        return _manual_alias_occurrence(
+            project,
+            resolver,
+            source,
+            manual.owner_set_id.value,
+            reference.alias,
+            field_path,
+            raw_value,
+        )
+
+    if isinstance(reference, SetAliasReferenceExpression):
+        return _manual_alias_occurrence(
+            project,
+            resolver,
+            source,
+            reference.set_id,
+            reference.alias,
+            field_path,
+            f"${reference.set_id}.{reference.alias}",
+        )
+
+    return ProjectReferenceOccurrence(
+        source=source,
+        target=LibraryAssetNodeRef("", "materialized-brick", str(reference)),
+        field_path=field_path,
+        raw_value=str(reference),
+        resolved=False,
+        message=f"Unsupported manual reference {type(reference).__name__}",
+    )
+
+
+def _manual_alias_occurrence(
+    project: Project,
+    resolver: ProjectAssetResolver,
+    source: ProjectFileNodeRef,
+    set_id: str,
+    alias: str,
+    field_path: str,
+    raw_value: str,
+) -> ProjectReferenceOccurrence:
+    del resolver
+    for brick_set in project.sets:
+        if brick_set.id.value != set_id:
+            continue
+        for brick in brick_set.bricks:
+            if brick.alias.value != alias:
+                continue
+            return ProjectReferenceOccurrence(
+                source=source,
+                target=ProjectFileNodeRef(
+                    "set",
+                    set_id,
+                    brick_set.root_path / "set.yaml",
+                ),
+                field_path=field_path,
+                raw_value=raw_value,
+                resolved=True,
+            )
+    return ProjectReferenceOccurrence(
+        source=source,
+        target=ProjectFileNodeRef("set", set_id),
+        field_path=field_path,
+        raw_value=raw_value,
+        resolved=False,
+        message=f"Unknown brick alias {set_id}.{alias}",
+    )
+
+
+def _document_occurrences(
+    project: Project,
+    document: DocumentDefinition,
+) -> tuple[ProjectReferenceOccurrence, ...]:
+    source = ProjectFileNodeRef("document", document.id.value, document.path)
+    try:
+        config = DocumentConfigLoader().load(document.path)
+    except Exception:
+        return ()
+
+    occurrences = []
+    for index, section in enumerate(config.spec.sections):
+        section_source = section.source
+        if not isinstance(section_source, ManualDocumentSource):
+            continue
+        manual_id = section_source.manual.id.value
+        target = ProjectFileNodeRef(
+            "manual",
+            manual_id,
+            _manual_path(project, manual_id),
+        )
+        occurrences.append(
+            ProjectReferenceOccurrence(
+                source=source,
+                target=target,
+                field_path=f"sections[{index}].source.manual.id",
+                raw_value=manual_id,
+                resolved=target.path is not None,
+                message=None
+                if target.path is not None
+                else f"Unknown manual {manual_id!r}",
+            )
+        )
+    return tuple(occurrences)
+
+
+def _manual_path(project: Project, manual_id: str) -> Path | None:
+    for manual in _project_manuals(project):
+        if manual.id.value == manual_id:
+            return manual.path
+    return None
+
+
+def _reference_expressions(node) -> tuple[ReferenceExpression, ...]:
+    result: list[ReferenceExpression] = []
+    if isinstance(node, ReferenceExpression):
+        result.append(node)
+    if isinstance(node, (ManualDslNode, FunctionArgument)) and dataclasses.is_dataclass(
+        node
+    ):
+        for field in dataclasses.fields(node):
+            result.extend(_reference_expressions(getattr(node, field.name)))
+    elif isinstance(node, tuple):
+        for item in node:
+            result.extend(_reference_expressions(item))
+    return tuple(result)
+
+
+def _resolved_materialized_occurrence(
+    source: ProjectFileNodeRef,
+    resolved: ResolvedMaterializedBrickReference,
+    field_path: str,
+    raw_value: str,
+) -> ProjectReferenceOccurrence:
+    return ProjectReferenceOccurrence(
+        source=source,
+        target=LibraryAssetNodeRef(
+            resolved.library_reference_id.value,
+            "materialized-brick",
+            resolved.materialized_brick_id.value,
+        ),
+        field_path=field_path,
+        raw_value=raw_value,
+        resolved=True,
+    )
+
+
+def _unresolved_materialized_occurrence(
+    source: ProjectFileNodeRef,
+    parsed: _ParsedMaterializedBrickReference,
+    field_path: str,
+    raw_value: str,
+    message: str,
+) -> ProjectReferenceOccurrence:
+    return ProjectReferenceOccurrence(
+        source=source,
+        target=LibraryAssetNodeRef(
+            parsed.library_id or "",
+            "materialized-brick",
+            parsed.asset_id,
+        ),
+        field_path=field_path,
+        raw_value=raw_value,
+        resolved=False,
+        message=message,
+    )
 
 
 @dataclasses.dataclass(frozen=True)

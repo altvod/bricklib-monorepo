@@ -20,9 +20,9 @@ from bricklib.ids.project import (
     ProjectId,
 )
 from bricklib.manual.dsl.ast import (
-    GlobalBrickReferenceExpression,
-    LocalBrickAliasExpression,
-    SetBrickAliasExpression,
+    IdReferenceExpression,
+    LocalAliasReferenceExpression,
+    SetAliasReferenceExpression,
 )
 from bricklib.manual.interpreter.brick_references import (
     ManualBrickReferenceError,
@@ -254,21 +254,21 @@ class ManualBrickReferenceResolverTest(unittest.TestCase):
         )
 
         self.assertEqual(
-            resolver.resolve(LocalBrickAliasExpression("block")),
+            resolver.resolve(LocalAliasReferenceExpression("block")),
             ResolvedMaterializedBrickReference(
                 AssetLibraryReferenceId("first"),
                 MaterializedBrickId("shared"),
             ),
         )
         self.assertEqual(
-            resolver.resolve(SetBrickAliasExpression("set-b", "block")),
+            resolver.resolve(SetAliasReferenceExpression("set-b", "block")),
             ResolvedMaterializedBrickReference(
                 AssetLibraryReferenceId("second"),
                 MaterializedBrickId("shared"),
             ),
         )
         self.assertEqual(
-            resolver.resolve(GlobalBrickReferenceExpression("unique")),
+            resolver.resolve(IdReferenceExpression("unique")),
             ResolvedMaterializedBrickReference(
                 AssetLibraryReferenceId("third"),
                 MaterializedBrickId("unique"),
@@ -297,11 +297,11 @@ class ManualBrickReferenceResolverTest(unittest.TestCase):
         )
 
         with self.assertRaises(ManualBrickReferenceError):
-            global_resolver.resolve(LocalBrickAliasExpression("block"))
+            global_resolver.resolve(LocalAliasReferenceExpression("block"))
         with self.assertRaises(ManualBrickReferenceError):
-            set_resolver.resolve(GlobalBrickReferenceExpression("block"))
+            set_resolver.resolve(IdReferenceExpression("block"))
         with self.assertRaises(ManualBrickReferenceError):
-            set_resolver.resolve(SetBrickAliasExpression("set-a", "block"))
+            set_resolver.resolve(SetAliasReferenceExpression("set-a", "block"))
 
 
 def _project_registry(*libraries: ProjectAssetLibrary) -> Project:

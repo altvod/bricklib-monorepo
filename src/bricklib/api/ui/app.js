@@ -42,6 +42,11 @@ const state = {
   previewActiveCount: 0,
   previewGeneration: 0,
   previewQueuedKeys: new Set(),
+  bamsStepPreviewStates: {},
+  bamsStepPreviewQueue: [],
+  bamsStepPreviewActiveCount: 0,
+  bamsStepPreviewQueuedKeys: new Set(),
+  bamsStepPreviewGeneration: 0,
   assets: [],
   openTabs: [],
   activeTabId: null,
@@ -71,6 +76,7 @@ const previewRenderScaleStorageKey = "bricklib-preview-render-scale";
 const brickGeometryPreviewColorStorageKey = "bricklib-brick-geometry-preview-color";
 const bamsAutoRefreshStorageKey = "bricklib-bams-step-auto-refresh";
 const maxConcurrentPreviewRequests = 6;
+const maxConcurrentBamsStepPreviewRequests = 1;
 const defaultAssetPreviewHeight = 112;
 const minAssetPreviewHeight = 72;
 const maxAssetPreviewHeight = 192;
@@ -614,8 +620,10 @@ function normalizeHexColor(value) {
 function refreshPreviewCacheVariant() {
   elements.previewCacheWarning.hidden = false;
   resetPreviewQueue();
+  resetBamsStepPreviewQueue();
   refreshAllAssetPreviews();
   enqueueVisibleAssetPreviews();
+  refreshAllBamsStepPreviews();
 }
 
 async function clearRenderCache() {
@@ -624,8 +632,10 @@ async function clearRenderCache() {
   try {
     const result = await sendJson("/api/previews/cache/clear", {});
     resetPreviewQueue();
+    resetBamsStepPreviewQueue();
     refreshAllAssetPreviews();
     enqueueVisibleAssetPreviews();
+    refreshAllBamsStepPreviews();
     elements.renderCacheStatus.textContent = `Cleared ${result.deleted_files} preview files.`;
   } catch (error) {
     elements.renderCacheStatus.textContent = `Could not clear render cache: ${error.message}`;
@@ -1020,6 +1030,14 @@ function resetPreviewQueue() {
   state.previewQueue = [];
   state.previewActiveCount = 0;
   state.previewQueuedKeys = new Set();
+}
+
+function resetBamsStepPreviewQueue() {
+  state.bamsStepPreviewGeneration += 1;
+  state.bamsStepPreviewStates = {};
+  state.bamsStepPreviewQueue = [];
+  state.bamsStepPreviewActiveCount = 0;
+  state.bamsStepPreviewQueuedKeys = new Set();
 }
 
 function refreshAllAssetPreviews() {
@@ -1865,6 +1883,7 @@ function renderEditor() {
   }
   elements.editorContent.replaceChildren(view);
   initializeAssetPreviewsIn(view);
+  initializeBamsStepPreviewsIn(view);
 }
 
 function initializeAssetPreviewsIn(root) {
@@ -1874,6 +1893,20 @@ function initializeAssetPreviewsIn(root) {
       initializeAssetPreview(asset, element);
     }
   });
+}
+
+function initializeBamsStepPreviewsIn(root) {
+  const tabIds = new Set(
+    [...root.querySelectorAll("[data-bams-step-preview-tab-id]")].map(
+      (element) => element.dataset.bamsStepPreviewTabId,
+    ),
+  );
+  for (const tabId of tabIds) {
+    const tab = state.openTabs.find((candidate) => candidate.tabId === tabId);
+    if (tab) {
+      queueBamsStepPreviews(tab);
+    }
+  }
 }
 
 function renderPrimaryEditorTabs(tab) {
@@ -2525,6 +2558,7 @@ function refreshBamsStepPanel(tab) {
     return;
   }
   panel.replaceChildren(renderBamsStepPanelContent(tab));
+  queueBamsStepPreviews(tab);
 }
 
 function refreshBamsStepSummary(tab) {
@@ -2543,6 +2577,7 @@ function renderBamsStep(tab, step) {
   item.open = Boolean(openState[step.key]);
   item.addEventListener("toggle", () => {
     openState[step.key] = item.open;
+    queueBamsStepPreviews(tab);
   });
   item.appendChild(
     makeElement("summary", {
@@ -2550,7 +2585,7 @@ function renderBamsStep(tab, step) {
     }),
   );
   const body = makeElement("div", { className: "bams-step-body" });
-  body.appendChild(renderBamsStepPreview(step));
+  body.appendChild(renderBamsStepPreview(tab, step));
   const metadata = makeElement("details", { className: "companion-disclosure" });
   metadata.appendChild(makeElement("summary", { text: "Derived metadata" }));
   metadata.appendChild(renderBamsStepMetadata(step));
@@ -2582,29 +2617,64 @@ function renderBamsInspectionDiagnostics(diagnostics) {
   return container;
 }
 
-function renderBamsStepPreview(step) {
+function renderBamsStepPreview(tab, step) {
   const preview = makeElement("div", { className: "bams-step-preview" });
-  const previewState = step.preview || {};
-  preview.dataset.previewStatus = previewState.status || "not-implemented";
-  if (previewState.status === "ready" && previewState.preview_url) {
+  preview.dataset.bamsStepPreviewTabId = tab.tabId;
+  preview.dataset.bamsStepIndex = String(step.index);
+  preview.dataset.bamsStepKey = step.key;
+  renderBamsStepPreviewElement(tab, step, preview);
+  return preview;
+}
+
+function renderBamsStepPreviewElement(tab, step, preview) {
+  const capability = previewCapabilityForTab(tab);
+  if (!previewAvailableForTab(tab)) {
+    preview.replaceChildren();
+    preview.dataset.previewStatus = capability?.status || "unavailable";
+    preview.appendChild(createIcon("scene-preset", "bams-step-preview-icon"));
+    preview.appendChild(
+      makeElement("span", {
+        text:
+          capability?.status === "cache-unconfigured"
+            ? "Preview cache unavailable"
+            : "Preview unavailable",
+      }),
+    );
+    return;
+  }
+  const dimensions = previewDimensionsForElement(preview);
+  const key = bamsStepPreviewStateKey(tab, step, dimensions);
+  preview.dataset.bamsStepPreviewStateKey = key;
+  const previewState = state.bamsStepPreviewStates[key] || step.preview || {};
+  preview.replaceChildren();
+  preview.dataset.previewStatus = previewState.status || "pending";
+  if (previewState.status === "ready" && previewState.previewUrl) {
     const image = makeElement("img", { className: "bams-step-preview-image" });
-    image.src = previewState.preview_url;
+    image.src = previewState.previewUrl;
     image.alt = `${step.label} preview`;
     preview.appendChild(image);
     return preview;
+  }
+  if (previewState.status === "queued" || previewState.status === "rendering") {
+    const status = makeElement("div", { className: "asset-preview-status" });
+    status.appendChild(makeElement("span", { className: "preview-spinner" }));
+    status.appendChild(
+      makeElement("span", {
+        text: previewState.status === "queued" ? "Queued" : "Rendering...",
+      }),
+    );
+    preview.appendChild(status);
+    return;
   }
   preview.appendChild(createIcon("scene-preset", "bams-step-preview-icon"));
   preview.appendChild(
     makeElement("span", {
       text:
-        previewState.status === "rendering"
-          ? "Rendering..."
-          : previewState.status === "queued"
-            ? "Queued"
-            : "Preview pending",
+        previewState.status === "error"
+          ? previewState.message || "Preview error"
+          : "Preview pending",
     }),
   );
-  return preview;
 }
 
 function renderBamsStepMetadata(step) {
@@ -2769,6 +2839,195 @@ function normalizeBamsInspection(payload, inspectedContent, currentContent) {
     diagnostics: payload.diagnostics || [],
     refreshedAt: Date.now(),
   };
+}
+
+function queueBamsStepPreviews(tab) {
+  const inspection = bamsStepInspection(tab);
+  if (inspection.status !== "ready" || inspection.stale || !previewAvailableForTab(tab)) {
+    return;
+  }
+  const elements = [
+    ...document.querySelectorAll(
+      `[data-bams-step-preview-tab-id="${CSS.escape(tab.tabId)}"]`,
+    ),
+  ];
+  if (elements.length === 0) {
+    return;
+  }
+  const openState = bamsStepOpenState(tab);
+  elements.sort((left, right) => {
+    const leftOpen = openState[left.dataset.bamsStepKey] ? 0 : 1;
+    const rightOpen = openState[right.dataset.bamsStepKey] ? 0 : 1;
+    return leftOpen - rightOpen;
+  });
+  const dimensions = previewDimensionsForElement(elements[0]);
+  const steps = [];
+  const keys = [];
+  for (const element of elements) {
+    const step = bamsStepForPreviewElement(tab, element);
+    if (!step) {
+      continue;
+    }
+    renderBamsStepPreviewElement(tab, step, element);
+    const key = bamsStepPreviewStateKey(tab, step, dimensions);
+    const previewState = state.bamsStepPreviewStates[key];
+    if (
+      previewState?.status === "ready" ||
+      previewState?.status === "rendering" ||
+      state.bamsStepPreviewQueuedKeys.has(key)
+    ) {
+      continue;
+    }
+    steps.push(step);
+    keys.push(key);
+  }
+  if (steps.length === 0) {
+    return;
+  }
+  for (const key of keys) {
+    state.bamsStepPreviewStates[key] = { status: "queued" };
+    state.bamsStepPreviewQueuedKeys.add(key);
+    refreshBamsStepPreviewDisplays(key);
+  }
+  state.bamsStepPreviewQueue.push({
+    tabId: tab.tabId,
+    content: inspection.content,
+    steps,
+    dimensions,
+    keys,
+  });
+  runBamsStepPreviewQueue();
+}
+
+function runBamsStepPreviewQueue() {
+  while (
+    state.bamsStepPreviewActiveCount < maxConcurrentBamsStepPreviewRequests &&
+    state.bamsStepPreviewQueue.length > 0
+  ) {
+    const job = state.bamsStepPreviewQueue.shift();
+    for (const key of job.keys) {
+      state.bamsStepPreviewQueuedKeys.delete(key);
+      state.bamsStepPreviewStates[key] = { status: "rendering" };
+      refreshBamsStepPreviewDisplays(key);
+    }
+    state.bamsStepPreviewActiveCount += 1;
+    const generation = state.bamsStepPreviewGeneration;
+    loadBamsStepPreviews(job)
+      .then((payload) => {
+        if (generation !== state.bamsStepPreviewGeneration) {
+          return;
+        }
+        const previewsByIndex = new Map(
+          (payload.previews || []).map((preview) => [preview.step_index, preview]),
+        );
+        job.steps.forEach((step, index) => {
+          const key = job.keys[index];
+          const preview = previewsByIndex.get(step.index);
+          state.bamsStepPreviewStates[key] =
+            payload.status === "ready" && preview?.preview_url
+              ? { status: "ready", previewUrl: preview.preview_url }
+              : {
+                  status: "error",
+                  message:
+                    preview?.message || payload.message || "Preview unavailable",
+                };
+        });
+      })
+      .catch((error) => {
+        if (generation !== state.bamsStepPreviewGeneration) {
+          return;
+        }
+        for (const key of job.keys) {
+          state.bamsStepPreviewStates[key] = {
+            status: "error",
+            message: error.message || "Preview error",
+          };
+        }
+      })
+      .finally(() => {
+        if (generation !== state.bamsStepPreviewGeneration) {
+          return;
+        }
+        state.bamsStepPreviewActiveCount -= 1;
+        for (const key of job.keys) {
+          refreshBamsStepPreviewDisplays(key);
+        }
+        runBamsStepPreviewQueue();
+      });
+  }
+}
+
+function refreshAllBamsStepPreviews() {
+  for (const tab of state.openTabs) {
+    if (editorMode(tab) !== "bams-script") {
+      continue;
+    }
+    document
+      .querySelectorAll(
+        `[data-bams-step-preview-tab-id="${CSS.escape(tab.tabId)}"]`,
+      )
+      .forEach((element) => {
+        const step = bamsStepForPreviewElement(tab, element);
+        if (step) {
+          renderBamsStepPreviewElement(tab, step, element);
+        }
+      });
+    queueBamsStepPreviews(tab);
+  }
+}
+
+async function loadBamsStepPreviews(job) {
+  return sendJson("/api/previews/manual-steps", {
+    updated_content: job.content,
+    steps: job.steps.map((step) => ({
+      step_index: step.index,
+      step_key: step.key,
+    })),
+    preview_width: job.dimensions.width,
+    preview_height: job.dimensions.height,
+    preview_scale: job.dimensions.scale,
+  });
+}
+
+function refreshBamsStepPreviewDisplays(key) {
+  document
+    .querySelectorAll(`[data-bams-step-preview-state-key="${CSS.escape(key)}"]`)
+    .forEach((element) => {
+      const tab = state.openTabs.find(
+        (candidate) => candidate.tabId === element.dataset.bamsStepPreviewTabId,
+      );
+      if (!tab) {
+        return;
+      }
+      const step = bamsStepForPreviewElement(tab, element);
+      if (step) {
+        renderBamsStepPreviewElement(tab, step, element);
+      }
+    });
+}
+
+function bamsStepForPreviewElement(tab, element) {
+  const index = Number.parseInt(element.dataset.bamsStepIndex || "", 10);
+  if (!Number.isFinite(index)) {
+    return null;
+  }
+  return bamsStepInspection(tab).steps.find((step) => step.index === index) || null;
+}
+
+function bamsStepPreviewStateKey(tab, step, dimensions) {
+  const inspection = bamsStepInspection(tab);
+  return `${tab.tabId}:${stableStringHash(inspection.content)}:${step.index}:${
+    step.key
+  }:${dimensions.width}x${dimensions.height}@${dimensions.scale}`;
+}
+
+function stableStringHash(value) {
+  let hash = 2166136261;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 16777619);
+  }
+  return (hash >>> 0).toString(16);
 }
 
 function markBamsStepsStale(tab) {

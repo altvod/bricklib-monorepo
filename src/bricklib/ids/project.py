@@ -13,6 +13,13 @@ class ManualStyleId(ItemId):
 
 
 @dataclasses.dataclass(frozen=True)
+class ManualId(ItemId):
+    """
+    Identifies a BAMS manual script.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
 class ProjectId(ItemId):
     """
     Identifies a bricklib project.

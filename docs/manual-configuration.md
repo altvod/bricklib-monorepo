@@ -21,7 +21,7 @@ Use the style from the CLI:
 
 ```bash
 brickcli project --project-dir example/project manual compile \
-  manuals/three-block-line.bams \
+  three-block-line \
   --manual-style default-manual \
   --output-dir reports/three-block-line-manual
 ```

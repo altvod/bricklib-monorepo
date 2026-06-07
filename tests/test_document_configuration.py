@@ -26,7 +26,7 @@ from bricklib.documents.model import (
     DocumentTextVerticalAlignment,
 )
 from bricklib.documents.sources import ManualDocumentSource
-from bricklib.ids.project import DocumentId, PageFormatId
+from bricklib.ids.project import DocumentId, ManualId, PageFormatId
 from bricklib.rendering.composition.model import SystemFont
 
 
@@ -96,7 +96,7 @@ class DocumentConfigLoaderTest(unittest.TestCase):
                           source:
                             type: manual
                             manual:
-                              path: manuals/build.bams
+                              id: build
                           layout:
                             type: grid
                             columns: 2
@@ -127,7 +127,7 @@ class DocumentConfigLoaderTest(unittest.TestCase):
         self.assertEqual(config.spec.page_count_policy.multiple_of, 4)
         section = config.spec.sections[0]
         self.assertIsInstance(section.source, ManualDocumentSource)
-        self.assertEqual(section.source.manual.path, Path("manuals/build.bams"))
+        self.assertEqual(section.source.manual.id, ManualId("build"))
         self.assertIsInstance(section.layout, GridSectionLayout)
         self.assertEqual(section.layout.columns, 2)
         self.assertEqual(section.layout.rows, 2)

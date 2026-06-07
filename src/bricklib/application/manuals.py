@@ -3,11 +3,12 @@ from __future__ import annotations
 import dataclasses
 from pathlib import Path
 
-from bricklib.ids.project import BrickSetId, ManualStyleId
+from bricklib.ids.project import BrickSetId, ManualId, ManualStyleId
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.manual.rendering.renderer import StepOutputRenderer
 from bricklib.manual.rendering.request import StepOutputRenderRequest
 from bricklib.rendering.composition.model import RasterImage
+from bricklib.rendering.output import ImageSize
 
 
 @dataclasses.dataclass(frozen=True)
@@ -16,7 +17,7 @@ class ValidateManualSpec:
     Application request for validating a BAMS manual script.
     """
 
-    source_file: Path
+    manual_id: ManualId
     syntax_only: bool = False
     manual_style_id: ManualStyleId | None = None
     brick_reference_mode: ManualBrickReferenceMode = ManualBrickReferenceMode.GLOBAL
@@ -30,6 +31,7 @@ class ManualValidationResult:
     """
 
     source_file: Path
+    manual_id: ManualId
     syntax_only: bool
     step_count: int
     visible_output_count: int | None = None
@@ -41,7 +43,7 @@ class CompileManualSpec:
     Application request for compiling a BAMS manual into an image bundle.
     """
 
-    source_file: Path
+    manual_id: ManualId
     output_dir: Path
     manual_style_id: ManualStyleId | None = None
     brick_reference_mode: ManualBrickReferenceMode = ManualBrickReferenceMode.GLOBAL
@@ -55,10 +57,65 @@ class ManualCompilationFileResult:
     """
 
     source_file: Path
+    manual_id: ManualId
     output_dir: Path
     manifest_file: Path
     step_count: int
     image_count: int
+
+
+@dataclasses.dataclass(frozen=True)
+class ManualStepPreviewOutputSpec:
+    """
+    Output target for one BAMS manual step preview.
+    """
+
+    step_index: int
+    output_file: Path
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderManualStepPreviewsSpec:
+    """
+    Application request for rendering multiple unsaved BAMS step previews.
+    """
+
+    content: str
+    outputs: tuple[ManualStepPreviewOutputSpec, ...]
+    output_size: ImageSize
+    manual_style_id: ManualStyleId | None = None
+    brick_reference_mode: ManualBrickReferenceMode = ManualBrickReferenceMode.GLOBAL
+    current_set_id: BrickSetId | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "outputs", tuple(self.outputs))
+        if not self.outputs:
+            raise ValueError("Manual step preview rendering needs at least one output")
+
+
+@dataclasses.dataclass(frozen=True)
+class ManualStepPreviewRenderResult:
+    """
+    File-oriented summary of rendering one BAMS step preview in a batch.
+    """
+
+    step_index: int
+    step_name: str
+    output_file: Path
+    mime_type: str
+    pixel_size: ImageSize
+
+
+@dataclasses.dataclass(frozen=True)
+class ManualStepPreviewsRenderResult:
+    """
+    Summary of rendering BAMS step previews in one manual playback.
+    """
+
+    steps: tuple[ManualStepPreviewRenderResult, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "steps", tuple(self.steps))
 
 
 class ValidationStepOutputRenderer(StepOutputRenderer):

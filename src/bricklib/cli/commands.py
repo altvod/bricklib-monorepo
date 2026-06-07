@@ -22,6 +22,7 @@ from bricklib.ids.project import (
     BrickSetId,
     DocumentExportProfileId,
     DocumentId,
+    ManualId,
     ManualStyleId,
 )
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
@@ -266,7 +267,7 @@ class ManualValidateCommand(CliCommand):
     Parsed CLI command for validating one BAMS manual script.
     """
 
-    source_file: Path
+    manual_id: ManualId
     syntax_only: bool = False
     manual_style_id: ManualStyleId | None = None
     brick_reference_mode: ManualBrickReferenceMode = ManualBrickReferenceMode.GLOBAL
@@ -278,7 +279,7 @@ class ManualValidateCommand(CliCommand):
         """
         return tool.validate_manual(
             ValidateManualSpec(
-                source_file=self.source_file,
+                manual_id=self.manual_id,
                 syntax_only=self.syntax_only,
                 manual_style_id=self.manual_style_id,
                 brick_reference_mode=self.brick_reference_mode,
@@ -293,7 +294,7 @@ class ManualCompileCommand(CliCommand):
     Parsed CLI command for compiling one BAMS manual script.
     """
 
-    source_file: Path
+    manual_id: ManualId
     output_dir: Path
     manual_style_id: ManualStyleId | None = None
     brick_reference_mode: ManualBrickReferenceMode = ManualBrickReferenceMode.GLOBAL
@@ -305,7 +306,7 @@ class ManualCompileCommand(CliCommand):
         """
         return tool.compile_manual(
             CompileManualSpec(
-                source_file=self.source_file,
+                manual_id=self.manual_id,
                 output_dir=self.output_dir,
                 manual_style_id=self.manual_style_id,
                 brick_reference_mode=self.brick_reference_mode,
