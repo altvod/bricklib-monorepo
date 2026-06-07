@@ -6,11 +6,13 @@ from pathlib import Path
 from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.ids.asset_library import (
     BrickConnectionName,
+    BrickGeometryId,
     CameraPresetId,
     LightingPresetId,
     MaterializedBrickId,
     ScenePresetId,
 )
+from bricklib.ids.project import AssetLibraryReferenceId
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.material import Color
 from bricklib.rendering.output import (
@@ -52,6 +54,19 @@ class RenderBrickSpec:
     """
 
     materialized_brick_id: str | MaterializedBrickId
+    output_file: Path
+    options: ApplicationRenderOptions
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderBrickGeometrySpec:
+    """
+    Application request for rendering one brick geometry with a preview material.
+    """
+
+    library_id: str | AssetLibraryReferenceId
+    brick_geometry_id: str | BrickGeometryId
+    preview_color: Color
     output_file: Path
     options: ApplicationRenderOptions
 

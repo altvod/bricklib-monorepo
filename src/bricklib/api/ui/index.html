@@ -55,17 +55,14 @@
         <path d="M14 3v5h4"></path>
       </symbol>
       <symbol id="icon-connection-primitive" viewBox="0 0 24 24">
-        <ellipse cx="12" cy="12" rx="4.2" ry="7"></ellipse>
-        <path d="M12 12h10"></path>
-        <circle cx="12" cy="12" r="1"></circle>
+        <path d="M8 12h10"></path>
+        <circle cx="8" cy="12" r="4" style="fill: currentColor; stroke: none;"></circle>
       </symbol>
       <symbol id="icon-connection-port" viewBox="0 0 24 24">
-        <path d="M2 12h4"></path>
-        <path d="M18 12h4"></path>
-        <path d="M10.5 5c-3.5.7-5.5 3.5-5.5 7s2 6.3 5.5 7"></path>
-        <path d="M10 6c-2 1.5-3 3.5-3 6s1 4.5 3 6"></path>
-        <ellipse cx="15" cy="12" rx="4.2" ry="7"></ellipse>
-        <circle cx="15" cy="12" r="1"></circle>
+        <path d="M2 12h3.6"></path>
+        <path d="M10.2 6.5C7 7.3 5.6 9.6 5.6 12s1.4 4.7 4.6 5.5"></path>
+        <path d="M13 12h7.5"></path>
+        <circle cx="13" cy="12" r="4" style="fill: currentColor; stroke: none;"></circle>
       </symbol>
       <symbol id="icon-brick-geometry" viewBox="0 0 24 24">
         <path d="M4 9l8-4 8 4-8 4z"></path>
@@ -73,15 +70,17 @@
         <path d="M12 13v6"></path>
       </symbol>
       <symbol id="icon-material" viewBox="0 0 24 24">
-        <ellipse cx="12" cy="12" rx="7" ry="8"></ellipse>
-        <ellipse cx="12" cy="12" rx="4.5" ry="5.5"></ellipse>
-        <circle cx="12" cy="12" r="1.8"></circle>
-        <path d="M16.5 16.5c2.8.3 4.5 1.2 4.5 2.5 0 1-1 1.7-3 2"></path>
+        <circle cx="12" cy="10" r="7"></circle>
+        <circle cx="12" cy="10" r="3.3"></circle>
+        <path d="M7.8 15.5v5.5"></path>
       </symbol>
       <symbol id="icon-materialized-brick" viewBox="0 0 24 24">
-        <path d="M4 8h16v10H4z"></path>
-        <circle cx="8" cy="8" r="2"></circle>
-        <circle cx="16" cy="8" r="2"></circle>
+        <path d="M13 9a5 5 0 1 0-3.6 4.8"></path>
+        <path d="M9.8 10.6a2.4 2.4 0 1 0-1.2 .6"></path>
+        <path d="M5.1 12.8v4"></path>
+        <path d="M10 11l5-2.5 5 2.5-5 2.5z"></path>
+        <path d="M10 11v5l5 2.5 5-2.5v-5"></path>
+        <path d="M15 13.5v5"></path>
       </symbol>
       <symbol id="icon-camera-preset" viewBox="0 0 24 24">
         <path d="M4 8h4l2-3h4l2 3h4v11H4z"></path>
@@ -119,6 +118,13 @@
         <path d="M5 18h8a5 5 0 0 0 0-10H6"></path>
         <path d="M6 8l4-4"></path>
         <path d="M6 8l4 4"></path>
+      </symbol>
+      <symbol id="icon-trash" viewBox="0 0 24 24">
+        <path d="M4 7h16"></path>
+        <path d="M9 7V4h6v3"></path>
+        <path d="M7 7l1 16h8l1-16"></path>
+        <path d="M10 11v8"></path>
+        <path d="M14 11v8"></path>
       </symbol>
     </svg>
     <div class="app-shell">
@@ -158,7 +164,7 @@
               <header class="main-section-heading">
                 <h2 class="main-section-title">Settings</h2>
               </header>
-              <div class="main-section-content">
+              <div class="main-section-content settings-content">
                 <label class="setting-row">
                   <span>Theme</span>
                   <select id="theme-select" aria-label="Theme">
@@ -166,6 +172,31 @@
                     <option value="dark">Dark</option>
                   </select>
                 </label>
+                <label class="setting-row">
+                  <span>Asset preview height</span>
+                  <input id="asset-preview-height" type="number" min="72" max="192" step="8" aria-label="Asset preview height">
+                </label>
+                <label class="setting-row">
+                  <span>Preview render scale</span>
+                  <select id="preview-render-scale" aria-label="Preview render scale">
+                    <option value="auto">Auto</option>
+                    <option value="1">1x</option>
+                    <option value="2">2x</option>
+                  </select>
+                </label>
+                <label class="setting-row">
+                  <span>Brick geometry color</span>
+                  <input id="brick-geometry-preview-color" type="color" value="#E19F5A" aria-label="Brick geometry preview color">
+                </label>
+                <p id="preview-cache-warning" class="settings-warning" hidden>Changing preview settings will use a new render cache.</p>
+                <div class="setting-row">
+                  <span>Render cache</span>
+                  <button id="clear-render-cache" class="action-button danger" type="button">
+                    <svg class="ui-icon action-button-icon"><use href="#icon-trash"></use></svg>
+                    <span>Clear</span>
+                  </button>
+                </div>
+                <p id="render-cache-status" class="status-line"></p>
               </div>
             </section>
           </div>

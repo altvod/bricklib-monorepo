@@ -7,9 +7,13 @@ import unittest
 from http import HTTPStatus
 from pathlib import Path
 
+from bricklib.api.config import BricklibServerDefaultsLoader
 from bricklib.api.server import BricklibApiRouter, BricklibServerConfig
 from bricklib.application.app import BricklibApplication
+from bricklib.application.rendering import RenderFileResult
+from bricklib.ids.asset_library import ScenePresetId
 from bricklib.project.project_loader import ProjectLoader
+from bricklib.rendering.output import ImageSize
 
 
 class BricklibApiServerTest(unittest.TestCase):
@@ -26,6 +30,21 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(payload["status"], "ok")
         self.assertEqual(payload["project_id"], "example-project")
         self.assertFalse(payload["ui_enabled"])
+
+    def test_server_yaml_loads_render_cache_dir_with_user_expansion(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            project_dir = Path(temporary_dir)
+            (project_dir / "server.yaml").write_text(
+                "render-cache-dir: ~/.bricklib/cache/render/custom\n",
+                encoding="utf-8",
+            )
+
+            defaults = BricklibServerDefaultsLoader().load(project_dir)
+
+            self.assertEqual(
+                defaults.render_cache_dir,
+                Path.home() / ".bricklib" / "cache" / "render" / "custom",
+            )
 
     def test_project_endpoint_returns_overview(self) -> None:
         payload = _router(self.app).handle_get("/api/project").json()
@@ -48,8 +67,119 @@ class BricklibApiServerTest(unittest.TestCase):
         modes = [item["editor_mode"] for item in payload["capabilities"]]
         self.assertIn("brick-geometry", modes)
         self.assertIn("materialized-brick", modes)
-        self.assertFalse(payload["capabilities"][0]["preview_available"])
-        self.assertEqual(payload["capabilities"][0]["status"], "not-implemented")
+        materialized = next(
+            item
+            for item in payload["capabilities"]
+            if item["editor_mode"] == "materialized-brick"
+        )
+        brick_geometry = next(
+            item
+            for item in payload["capabilities"]
+            if item["editor_mode"] == "brick-geometry"
+        )
+        self.assertTrue(brick_geometry["preview_available"])
+        self.assertEqual(brick_geometry["status"], "available")
+        self.assertTrue(materialized["preview_available"])
+        self.assertEqual(materialized["status"], "available")
+
+    def test_materialized_brick_preview_renders_and_reuses_cache(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            render_cache_dir = Path(temporary_dir) / "render-cache"
+            app = FakePreviewApplication(self.app)
+            router = _router(app, render_cache_dir=render_cache_dir)
+
+            first = router.handle_get(
+                "/api/previews/asset?"
+                "library_id=example&asset_type=materialized-brick&"
+                "asset_id=brick-01-default&preview_width=448&preview_height=112&"
+                "preview_scale=2"
+            ).json()
+            second = router.handle_get(
+                "/api/previews/asset?"
+                "library_id=example&asset_type=materialized-brick&"
+                "asset_id=brick-01-default&preview_width=448&preview_height=112&"
+                "preview_scale=2"
+            ).json()
+
+            self.assertEqual(first["status"], "ready")
+            self.assertFalse(first["cache_hit"])
+            self.assertTrue(first["preview_url"].startswith("/api/previews/cache/"))
+            self.assertEqual(first["preview_width"], 448)
+            self.assertEqual(first["preview_height"], 112)
+            self.assertEqual(first["preview_scale"], 2)
+            self.assertEqual(first["render_width"], 896)
+            self.assertEqual(first["render_height"], 224)
+            self.assertEqual(second["status"], "ready")
+            self.assertTrue(second["cache_hit"])
+            self.assertEqual(app.rendered_specs, ["example.brick-01-default"])
+
+            image = router.handle_get(first["preview_url"])
+            self.assertEqual(image.status, HTTPStatus.OK)
+            self.assertEqual(image.content_type, "image/png")
+            self.assertEqual(image.body, b"preview-png")
+
+    def test_brick_geometry_preview_renders_with_preview_color(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            render_cache_dir = Path(temporary_dir) / "render-cache"
+            app = FakePreviewApplication(self.app)
+            router = _router(app, render_cache_dir=render_cache_dir)
+
+            first = router.handle_get(
+                "/api/previews/asset?"
+                "library_id=example&asset_type=brick-geometry&"
+                "asset_id=brick-01&preview_width=448&preview_height=112&"
+                "preview_scale=2&preview_color=%23E19F5A"
+            ).json()
+            second = router.handle_get(
+                "/api/previews/asset?"
+                "library_id=example&asset_type=brick-geometry&"
+                "asset_id=brick-01&preview_width=448&preview_height=112&"
+                "preview_scale=2&preview_color=%23E19F5A"
+            ).json()
+
+            self.assertEqual(first["status"], "ready")
+            self.assertFalse(first["cache_hit"])
+            self.assertEqual(first["preview_color"], "#E19F5A")
+            self.assertEqual(second["status"], "ready")
+            self.assertTrue(second["cache_hit"])
+            self.assertEqual(app.rendered_geometries, ["example.brick-01:#E19F5A"])
+
+    def test_preview_endpoint_reports_unavailable_for_unimplemented_asset_types(
+        self,
+    ) -> None:
+        payload = (
+            _router(self.app, render_cache_dir=Path("cache/previews"))
+            .handle_get(
+                "/api/previews/asset?"
+                "library_id=example&asset_type=material&asset_id=example-material"
+            )
+            .json()
+        )
+
+        self.assertEqual(payload["status"], "unavailable")
+        self.assertIsNone(payload["preview_url"])
+
+    def test_clear_preview_cache_deletes_only_ui_previews(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            render_cache_dir = Path(temporary_dir) / "render-cache"
+            preview_dir = render_cache_dir / "ui-previews"
+            preview_dir.mkdir(parents=True)
+            (preview_dir / "one.png").write_bytes(b"1")
+            (preview_dir / "two.png").write_bytes(b"2")
+            sibling = render_cache_dir / "other-cache.txt"
+            sibling.write_text("keep", encoding="utf-8")
+
+            payload = _post_json(
+                _router(self.app, render_cache_dir=render_cache_dir),
+                "/api/previews/cache/clear",
+                {},
+            )
+
+            self.assertTrue(payload["cleared"])
+            self.assertEqual(payload["deleted_files"], 2)
+            self.assertTrue(preview_dir.exists())
+            self.assertEqual(list(preview_dir.iterdir()), [])
+            self.assertEqual(sibling.read_text(encoding="utf-8"), "keep")
 
     def test_project_tree_endpoint_returns_library_assets(self) -> None:
         payload = _router(self.app).handle_get("/api/project/tree").json()
@@ -61,6 +191,11 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(
             [item["id"] for item in materialized_bricks["children"]],
             ["brick-01-default", "brick-02-default", "brick-03-two-color"],
+        )
+        project_config = payload["children"][1]["children"][0]
+        self.assertIn(
+            "server",
+            [item["id"] for item in project_config["children"]],
         )
 
     def test_library_assets_endpoint_filters_by_tag(self) -> None:
@@ -85,6 +220,19 @@ class BricklibApiServerTest(unittest.TestCase):
                 }
             ],
         )
+
+    def test_library_assets_endpoint_includes_variable_preview(self) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get("/api/libraries/assets?asset_type=variable&library_id=example")
+            .json()
+        )
+
+        self.assertEqual(len(payload["items"]), 1)
+        preview = payload["items"][0]["preview"]
+        self.assertEqual(preview["formula"], "20 mm")
+        self.assertEqual(preview["formatted_value"], "20 mm")
+        self.assertIsNone(preview["error"])
 
     def test_asset_content_endpoint_returns_source(self) -> None:
         payload = (
@@ -258,6 +406,7 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertIn('id="assets-tab"', body)
         self.assertIn('id="settings-tab"', body)
         self.assertIn('id="theme-select"', body)
+        self.assertIn('id="clear-render-cache"', body)
 
     def test_ui_static_asset_is_served_with_ui_enabled(self) -> None:
         response = _router(self.app, serve_ui=True).handle_get("/app.js")
@@ -293,3 +442,58 @@ def _post_json(
 ):
     response = router.handle_post(path, json.dumps(payload).encode("utf-8"))
     return response.json()
+
+
+class FakePreviewApplication:
+    """
+    Application double that writes deterministic preview bytes.
+    """
+
+    def __init__(self, wrapped: BricklibApplication) -> None:
+        self.project_dir = wrapped.project_dir
+        self.registry = wrapped.registry
+        self.rendered_specs: list[str] = []
+        self.rendered_geometries: list[str] = []
+
+    def get_default_scene_preset_id(self) -> ScenePresetId:
+        """
+        Return a valid scene preset ID for preview render options.
+        """
+        return ScenePresetId("default-trimetric")
+
+    def render_brick(self, spec) -> RenderFileResult:
+        """
+        Write deterministic preview bytes to the requested output path.
+        """
+        self.rendered_specs.append(str(spec.materialized_brick_id))
+        spec.output_file.parent.mkdir(parents=True, exist_ok=True)
+        spec.output_file.write_bytes(b"preview-png")
+        return RenderFileResult(
+            output_file=spec.output_file,
+            mime_type="image/png",
+            pixel_size=ImageSize(
+                spec.options.output.size.width_px,
+                spec.options.output.size.height_px,
+            ),
+        )
+
+    def render_brick_geometry(self, spec) -> RenderFileResult:
+        """
+        Write deterministic geometry preview bytes to the requested output path.
+        """
+        self.rendered_geometries.append(
+            f"{spec.library_id.value}.{spec.brick_geometry_id}:"
+            f"#{round(spec.preview_color.red * 255):02X}"
+            f"{round(spec.preview_color.green * 255):02X}"
+            f"{round(spec.preview_color.blue * 255):02X}"
+        )
+        spec.output_file.parent.mkdir(parents=True, exist_ok=True)
+        spec.output_file.write_bytes(b"preview-png")
+        return RenderFileResult(
+            output_file=spec.output_file,
+            mime_type="image/png",
+            pixel_size=ImageSize(
+                spec.options.output.size.width_px,
+                spec.options.output.size.height_px,
+            ),
+        )

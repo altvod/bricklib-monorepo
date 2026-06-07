@@ -1,9 +1,12 @@
 from __future__ import annotations
 
 import dataclasses
+import hashlib
 import json
 import mimetypes
+import multiprocessing
 import os
+import shutil
 import tempfile
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -14,7 +17,12 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import yaml
 
-from bricklib.application.app import BricklibApplication
+from bricklib.application.app import BricklibApplication, EvaluateFormulaSpec
+from bricklib.application.rendering import (
+    ApplicationRenderOptions,
+    RenderBrickGeometrySpec,
+    RenderBrickSpec,
+)
 from bricklib.asset_library.editor import (
     AssetEditReference,
     AssetEditResult,
@@ -24,6 +32,9 @@ from bricklib.ids.project import AssetLibraryReferenceId
 from bricklib.project.library import ProjectLibraryCatalog, ProjectLibraryError
 from bricklib.project.model.project import Project
 from bricklib.project.project_loader import ProjectLoader
+from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
+from bricklib.rendering.material import Color
+from bricklib.rendering.output import ImageSize, PixelPadding, PixelRenderOutput
 
 _ASSET_TYPES = (
     "connection-primitive",
@@ -90,6 +101,7 @@ class BricklibApiResponse:
     status: HTTPStatus
     content_type: str
     body: bytes
+    headers: dict[str, str] = dataclasses.field(default_factory=dict)
 
     def json(self) -> object:
         """
@@ -125,10 +137,20 @@ class BricklibApiRouter:
                 return _json_response(_project_tree_response(self._app.registry))
             if parsed.path == "/api/previews/capabilities":
                 return _json_response(_preview_capabilities_response(self._config))
+            if parsed.path == "/api/previews/asset":
+                return _json_response(
+                    _asset_preview_response(
+                        self._app,
+                        self._config,
+                        parse_qs(parsed.query),
+                    )
+                )
+            if parsed.path.startswith("/api/previews/cache/"):
+                return self._preview_cache_response(self._config, parsed.path)
             if parsed.path == "/api/libraries/assets":
                 return _json_response(
                     _library_assets_response(
-                        self._app.registry,
+                        self._app,
                         parse_qs(parsed.query),
                     )
                 )
@@ -162,6 +184,8 @@ class BricklibApiRouter:
         """
         parsed = urlparse(raw_path)
         try:
+            if parsed.path == "/api/previews/cache/clear":
+                return _json_response(_clear_preview_cache_response(self._config))
             if parsed.path == "/api/assets/check-update":
                 return _json_response(
                     _asset_update_response(
@@ -239,6 +263,27 @@ class BricklibApiRouter:
             return _error_response(HTTPStatus.NOT_FOUND, "Not found")
         return _file_response(candidate)
 
+    def _preview_cache_response(
+        self,
+        config: BricklibServerConfig,
+        path: str,
+    ) -> BricklibApiResponse:
+        if config.render_cache_dir is None:
+            return _error_response(HTTPStatus.NOT_FOUND, "Not found")
+        filename = Path(path.removeprefix("/api/previews/cache/")).name
+        if not filename or filename != path.removeprefix("/api/previews/cache/"):
+            return _error_response(HTTPStatus.NOT_FOUND, "Not found")
+        candidate = (_preview_cache_dir(config) / filename).resolve()
+        cache_root = _preview_cache_dir(config).resolve()
+        if cache_root not in candidate.parents:
+            return _error_response(HTTPStatus.NOT_FOUND, "Not found")
+        if not candidate.is_file():
+            return _error_response(HTTPStatus.NOT_FOUND, "Not found")
+        return _file_response(
+            candidate,
+            headers={"Cache-Control": "public, max-age=31536000, immutable"},
+        )
+
 
 def build_http_server(
     app: BricklibApplication,
@@ -292,6 +337,8 @@ class _BricklibRequestHandler(BaseHTTPRequestHandler):
         self.send_response(response.status)
         self.send_header("Content-Type", response.content_type)
         self.send_header("Content-Length", str(len(response.body)))
+        for name, value in response.headers.items():
+            self.send_header(name, value)
         self.end_headers()
         self.wfile.write(response.body)
 
@@ -313,6 +360,7 @@ def _health_response(
 
 
 def _preview_capabilities_response(config: BricklibServerConfig) -> dict[str, object]:
+    has_cache = config.render_cache_dir is not None
     return {
         "render_cache_dir": (
             str(config.render_cache_dir)
@@ -320,8 +368,18 @@ def _preview_capabilities_response(config: BricklibServerConfig) -> dict[str, ob
             else None
         ),
         "capabilities": [
-            _preview_capability("brick-geometry", cache_required=True),
-            _preview_capability("materialized-brick", cache_required=True),
+            _preview_capability(
+                "brick-geometry",
+                cache_required=True,
+                preview_available=has_cache,
+                status="available" if has_cache else "cache-unconfigured",
+            ),
+            _preview_capability(
+                "materialized-brick",
+                cache_required=True,
+                preview_available=has_cache,
+                status="available" if has_cache else "cache-unconfigured",
+            ),
             _preview_capability("bams-script", cache_required=True),
             _preview_capability("camera", cache_required=False),
             _preview_capability("lighting", cache_required=False),
@@ -331,13 +389,414 @@ def _preview_capabilities_response(config: BricklibServerConfig) -> dict[str, ob
     }
 
 
-def _preview_capability(editor_mode: str, *, cache_required: bool) -> dict[str, object]:
+def _preview_capability(
+    editor_mode: str,
+    *,
+    cache_required: bool,
+    preview_available: bool = False,
+    status: str = "not-implemented",
+) -> dict[str, object]:
     return {
         "editor_mode": editor_mode,
-        "preview_available": False,
+        "preview_available": preview_available,
         "cache_required": cache_required,
-        "status": "not-implemented",
+        "status": status,
     }
+
+
+def _asset_preview_response(
+    app: BricklibApplication,
+    config: BricklibServerConfig,
+    query: dict[str, list[str]],
+) -> dict[str, object]:
+    library_id, asset_type, asset_id = _asset_ref_from_query(query)
+    if asset_type not in ("brick-geometry", "materialized-brick"):
+        return {
+            "asset_ref": _asset_ref_response(library_id, asset_type, asset_id),
+            "status": "unavailable",
+            "preview_url": None,
+            "cache_hit": False,
+            "message": f"Preview is not implemented for {asset_type}",
+        }
+    if config.render_cache_dir is None:
+        return {
+            "asset_ref": _asset_ref_response(library_id, asset_type, asset_id),
+            "status": "unavailable",
+            "preview_url": None,
+            "cache_hit": False,
+            "message": "Render cache directory is not configured",
+        }
+
+    preview_width, preview_height, preview_scale = _preview_dimensions_from_query(query)
+    preview_color = (
+        _preview_color_from_query(query) if asset_type == "brick-geometry" else None
+    )
+    project_library = _project_library(app.registry, library_id)
+    asset = _find_asset(project_library.library, asset_type, asset_id)
+    source_file = _asset_source_file(
+        _library_root(app, project_library),
+        asset_type,
+        asset.source_filename,
+    )
+    cache_key = _preview_cache_key(
+        app,
+        library_id=library_id,
+        asset_type=asset_type,
+        asset_id=asset_id,
+        source_filename=asset.source_filename,
+        source_hash=_file_sha256(source_file),
+        preview_width=preview_width,
+        preview_height=preview_height,
+        preview_scale=preview_scale,
+        preview_color=preview_color,
+    )
+    output_file = _preview_cache_dir(config) / f"{cache_key}.png"
+    cache_hit = output_file.exists()
+    if not cache_hit:
+        if asset_type == "brick-geometry":
+            if preview_color is None:
+                raise ValueError("Brick geometry preview color was not resolved")
+            _render_brick_geometry_preview(
+                app,
+                library_id=library_id,
+                brick_geometry_id=asset_id,
+                preview_color=preview_color,
+                output_file=output_file,
+                preview_width=preview_width,
+                preview_height=preview_height,
+                preview_scale=preview_scale,
+            )
+        else:
+            _render_materialized_brick_preview(
+                app,
+                materialized_brick_reference=f"{library_id.value}.{asset_id}",
+                output_file=output_file,
+                preview_width=preview_width,
+                preview_height=preview_height,
+                preview_scale=preview_scale,
+            )
+    return {
+        "asset_ref": _asset_ref_response(library_id, asset_type, asset_id),
+        "status": "ready",
+        "preview_url": f"/api/previews/cache/{output_file.name}",
+        "cache_hit": cache_hit,
+        "mime_type": "image/png",
+        "preview_width": preview_width,
+        "preview_height": preview_height,
+        "preview_scale": preview_scale,
+        "render_width": preview_width * preview_scale,
+        "render_height": preview_height * preview_scale,
+        "preview_color": _color_to_hex(preview_color) if preview_color else None,
+    }
+
+
+def _preview_dimensions_from_query(query: dict[str, list[str]]) -> tuple[int, int, int]:
+    width = _optional_positive_int(query, "preview_width", default=360)
+    height = _optional_positive_int(query, "preview_height", default=112)
+    scale = _optional_positive_int(query, "preview_scale", default=1)
+    return (
+        min(max(width, 96), 1200),
+        min(max(height, 72), 600),
+        min(max(scale, 1), 2),
+    )
+
+
+def _optional_positive_int(
+    query: dict[str, list[str]],
+    key: str,
+    *,
+    default: int,
+) -> int:
+    value = _optional_single(query, key)
+    if value is None:
+        return default
+    try:
+        parsed = int(value)
+    except ValueError as exc:
+        raise ValueError(f"Expected integer {key!r} query parameter") from exc
+    if parsed <= 0:
+        raise ValueError(f"Expected positive {key!r} query parameter")
+    return parsed
+
+
+def _preview_color_from_query(query: dict[str, list[str]]) -> Color:
+    value = _optional_single(query, "preview_color") or "#E19F5A"
+    return _hex_color(value)
+
+
+def _hex_color(value: str) -> Color:
+    normalized = value.strip()
+    if not normalized.startswith("#") or len(normalized) != 7:
+        raise ValueError("Expected preview_color in #RRGGBB format")
+    try:
+        red = int(normalized[1:3], 16)
+        green = int(normalized[3:5], 16)
+        blue = int(normalized[5:7], 16)
+    except ValueError as exc:
+        raise ValueError("Expected preview_color in #RRGGBB format") from exc
+    return Color(red / 255, green / 255, blue / 255)
+
+
+def _color_to_hex(color: Color) -> str:
+    return (
+        f"#{_color_channel_to_hex(color.red)}"
+        f"{_color_channel_to_hex(color.green)}"
+        f"{_color_channel_to_hex(color.blue)}"
+    )
+
+
+def _color_channel_to_hex(value: float) -> str:
+    channel = round(max(0.0, min(1.0, value)) * 255)
+    return f"{channel:02X}"
+
+
+def _preview_cache_key(
+    app: BricklibApplication,
+    *,
+    library_id: AssetLibraryReferenceId,
+    asset_type: str,
+    asset_id: str,
+    source_filename: str | None,
+    source_hash: str,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+    preview_color: Color | None,
+) -> str:
+    payload = {
+        "version": 6,
+        "project_id": app.registry.id.value,
+        "library_id": library_id.value,
+        "asset_type": asset_type,
+        "asset_id": asset_id,
+        "source_filename": source_filename,
+        "source_hash": source_hash,
+        "width_px": preview_width,
+        "height_px": preview_height,
+        "scale": preview_scale,
+        "preview_color": _color_to_hex(preview_color) if preview_color else None,
+    }
+    encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _preview_cache_dir(config: BricklibServerConfig) -> Path:
+    if config.render_cache_dir is None:
+        raise ValueError("Render cache directory is not configured")
+    return config.render_cache_dir / "ui-previews"
+
+
+def _clear_preview_cache_response(config: BricklibServerConfig) -> dict[str, object]:
+    cache_dir = _preview_cache_dir(config)
+    deleted_files = _count_files(cache_dir) if cache_dir.exists() else 0
+    if cache_dir.exists():
+        shutil.rmtree(cache_dir)
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    return {
+        "cleared": True,
+        "deleted_files": deleted_files,
+        "cache_dir": str(cache_dir),
+    }
+
+
+def _count_files(path: Path) -> int:
+    return sum(1 for item in path.rglob("*") if item.is_file())
+
+
+def _preview_render_options(
+    app: BricklibApplication,
+    *,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+) -> ApplicationRenderOptions:
+    render_width = preview_width * preview_scale
+    render_height = preview_height * preview_scale
+    padding = 4 * preview_scale
+    return ApplicationRenderOptions(
+        scene_preset_id=app.get_default_scene_preset_id(),
+        output=PixelRenderOutput(
+            ImageSize(width_px=render_width, height_px=render_height),
+            padding=PixelPadding(
+                top_px=padding,
+                right_px=padding,
+                bottom_px=padding,
+                left_px=padding,
+            ),
+        ),
+        background=Color(1.0, 1.0, 1.0),
+        framing=FitCameraFraming(target=FrameVisibleObjects(), margin_ratio=0.08),
+    )
+
+
+def _render_materialized_brick_preview(
+    app: BricklibApplication,
+    *,
+    materialized_brick_reference: str,
+    output_file: Path,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+) -> None:
+    if type(app) is not BricklibApplication:
+        app.render_brick(
+            RenderBrickSpec(
+                materialized_brick_id=materialized_brick_reference,
+                output_file=output_file,
+                options=_preview_render_options(
+                    app,
+                    preview_width=preview_width,
+                    preview_height=preview_height,
+                    preview_scale=preview_scale,
+                ),
+            )
+        )
+        return
+
+    context = multiprocessing.get_context("spawn")
+    result_queue = context.Queue()
+    process = context.Process(
+        target=_render_materialized_brick_preview_process,
+        args=(
+            str(app.project_dir),
+            materialized_brick_reference,
+            str(output_file),
+            preview_width,
+            preview_height,
+            preview_scale,
+            result_queue,
+        ),
+    )
+    process.start()
+    process.join()
+    error = result_queue.get() if not result_queue.empty() else None
+    if process.exitcode != 0:
+        detail = f": {error}" if error else ""
+        raise ValueError(f"Preview renderer process failed{detail}")
+    if error:
+        raise ValueError(f"Failed to render preview: {error}")
+
+
+def _render_materialized_brick_preview_process(
+    project_dir_text: str,
+    materialized_brick_reference: str,
+    output_file_text: str,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+    result_queue,
+) -> None:
+    try:
+        project_dir = Path(project_dir_text)
+        registry = ProjectLoader().load_project(str(project_dir))
+        app = BricklibApplication(project_dir, registry)
+        app.render_brick(
+            RenderBrickSpec(
+                materialized_brick_id=materialized_brick_reference,
+                output_file=Path(output_file_text),
+                options=_preview_render_options(
+                    app,
+                    preview_width=preview_width,
+                    preview_height=preview_height,
+                    preview_scale=preview_scale,
+                ),
+            )
+        )
+        result_queue.put(None)
+    except Exception as exc:
+        result_queue.put(str(exc))
+
+
+def _render_brick_geometry_preview(
+    app: BricklibApplication,
+    *,
+    library_id: AssetLibraryReferenceId,
+    brick_geometry_id: str,
+    preview_color: Color,
+    output_file: Path,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+) -> None:
+    if type(app) is not BricklibApplication:
+        app.render_brick_geometry(
+            RenderBrickGeometrySpec(
+                library_id=library_id,
+                brick_geometry_id=brick_geometry_id,
+                preview_color=preview_color,
+                output_file=output_file,
+                options=_preview_render_options(
+                    app,
+                    preview_width=preview_width,
+                    preview_height=preview_height,
+                    preview_scale=preview_scale,
+                ),
+            )
+        )
+        return
+
+    context = multiprocessing.get_context("spawn")
+    result_queue = context.Queue()
+    process = context.Process(
+        target=_render_brick_geometry_preview_process,
+        args=(
+            str(app.project_dir),
+            library_id.value,
+            brick_geometry_id,
+            _color_to_hex(preview_color),
+            str(output_file),
+            preview_width,
+            preview_height,
+            preview_scale,
+            result_queue,
+        ),
+    )
+    process.start()
+    process.join()
+    error = result_queue.get() if not result_queue.empty() else None
+    if process.exitcode != 0:
+        detail = f": {error}" if error else ""
+        raise ValueError(f"Preview renderer process failed{detail}")
+    if error:
+        raise ValueError(f"Failed to render preview: {error}")
+
+
+def _render_brick_geometry_preview_process(
+    project_dir_text: str,
+    library_id_text: str,
+    brick_geometry_id: str,
+    preview_color_hex: str,
+    output_file_text: str,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+    result_queue,
+) -> None:
+    try:
+        project_dir = Path(project_dir_text)
+        registry = ProjectLoader().load_project(str(project_dir))
+        app = BricklibApplication(project_dir, registry)
+        app.render_brick_geometry(
+            RenderBrickGeometrySpec(
+                library_id=library_id_text,
+                brick_geometry_id=brick_geometry_id,
+                preview_color=_hex_color(preview_color_hex),
+                output_file=Path(output_file_text),
+                options=_preview_render_options(
+                    app,
+                    preview_width=preview_width,
+                    preview_height=preview_height,
+                    preview_scale=preview_scale,
+                ),
+            )
+        )
+        result_queue.put(None)
+    except Exception as exc:
+        result_queue.put(str(exc))
+
+
+def _file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
 def _project_response(app: BricklibApplication) -> dict[str, object]:
@@ -426,6 +885,10 @@ def _project_config_group(project: Project) -> dict[str, object]:
     ]
     cli_path = Path("cli.yaml")
     children.append(_project_file_node("cli-config", "cli", "cli.yaml", cli_path))
+    server_path = Path("server.yaml")
+    children.append(
+        _project_file_node("server-config", "server", "server.yaml", server_path)
+    )
     return {
         "id": "project-config",
         "kind": "project-definition-type",
@@ -523,9 +986,10 @@ def _project_file_node(
 
 
 def _library_assets_response(
-    project: Project,
+    app: BricklibApplication,
     query: dict[str, list[str]],
 ) -> dict[str, object]:
+    project = app.registry
     library_id = _optional_single(query, "library_id")
     selected_library_id = (
         AssetLibraryReferenceId(library_id) if library_id is not None else None
@@ -536,7 +1000,7 @@ def _library_assets_response(
     items = []
     for asset_type in asset_types:
         items.extend(
-            _asset_item_response(item)
+            _asset_item_response(app, item)
             for item in catalog.list_assets(
                 asset_type,
                 library_id=selected_library_id,
@@ -603,14 +1067,60 @@ def _asset_update_response(
     return _asset_edit_result_response(result, library_id)
 
 
-def _asset_item_response(item) -> dict[str, object]:
-    return {
+def _asset_item_response(app: BricklibApplication, item) -> dict[str, object]:
+    response = {
         "library_id": item.library_id.value,
         "asset_type": item.asset_type,
         "asset_id": item.asset_id,
         "source_filename": item.source_filename,
         "tags": list(item.tags),
     }
+    if item.asset_type == "variable":
+        project_library = _project_library(app.registry, item.library_id)
+        variable = _find_asset(project_library.library, item.asset_type, item.asset_id)
+        response["preview"] = _variable_preview_response(app, variable)
+    return response
+
+
+def _variable_preview_response(
+    app: BricklibApplication,
+    variable,
+) -> dict[str, object]:
+    try:
+        result = app.evaluate_formula(EvaluateFormulaSpec(variable.value))
+    except Exception as exc:
+        return {
+            "formula": variable.value.body,
+            "value": None,
+            "unit": None,
+            "formatted_value": None,
+            "error": str(exc),
+        }
+
+    return {
+        "formula": variable.value.body,
+        "value": str(result.value),
+        "unit": _unit_label(result.unit),
+        "formatted_value": _formatted_formula_value(result.value, result.unit),
+        "error": None,
+    }
+
+
+def _formatted_formula_value(value, unit) -> str:
+    unit_label = _unit_label(unit)
+    if unit_label is None:
+        return str(value)
+    return f"{value} {unit_label}"
+
+
+def _unit_label(unit) -> str | None:
+    return {
+        "NONE": None,
+        "RADIANS": "rad",
+        "DEGREES": "deg",
+        "MILLIMETERS": "mm",
+        "METERS": "m",
+    }.get(unit.name, unit.name.lower())
 
 
 def _asset_edit_result_response(
@@ -649,6 +1159,8 @@ def _asset_edit_result_response(
                 "severity": diagnostic.severity,
                 "message": diagnostic.message,
                 "field_path": diagnostic.field_path,
+                "line": getattr(diagnostic, "line", None),
+                "column": getattr(diagnostic, "column", None),
             }
             for diagnostic in result.diagnostics
         ],
@@ -665,7 +1177,7 @@ def _project_file_content_response(
         "file_ref": _project_file_ref_response(kind, item_id),
         "source_file": str(path),
         "source_filename": path.name,
-        "content": path.read_text(encoding="utf-8"),
+        "content": path.read_text(encoding="utf-8") if path.exists() else "",
     }
 
 
@@ -718,6 +1230,8 @@ def _project_file_path(app: BricklibApplication, kind: str, item_id: str) -> Pat
         relative_path = Path("project.yaml")
     elif kind == "cli-config" and item_id == "cli":
         relative_path = Path("cli.yaml")
+    elif kind == "server-config" and item_id == "server":
+        relative_path = Path("server.yaml")
     elif kind == "manual":
         relative_path = _definition_path(project.manuals, item_id)
     elif kind == "document":
@@ -737,7 +1251,7 @@ def _project_file_path(app: BricklibApplication, kind: str, item_id: str) -> Pat
     if relative_path is None:
         raise ValueError(f"Unknown {kind} {item_id!r}")
     path = _resolve_project_file_path(app.project_dir, relative_path)
-    if not path.exists():
+    if not path.exists() and kind != "server-config":
         raise ValueError(f"Project file does not exist: {relative_path}")
     return path
 
@@ -926,11 +1440,15 @@ def _error_response(status: HTTPStatus, message: str) -> BricklibApiResponse:
     return _json_response({"error": message}, status)
 
 
-def _file_response(path: Path) -> BricklibApiResponse:
+def _file_response(
+    path: Path,
+    headers: dict[str, str] | None = None,
+) -> BricklibApiResponse:
     return BricklibApiResponse(
         status=HTTPStatus.OK,
         content_type=mimetypes.guess_type(path.name)[0] or "application/octet-stream",
         body=path.read_bytes(),
+        headers=headers or {},
     )
 
 

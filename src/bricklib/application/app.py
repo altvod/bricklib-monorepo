@@ -19,6 +19,7 @@ from bricklib.application.manuals import (
 from bricklib.application.rendering import (
     ApplicationRenderOptions,
     RenderAllSpec,
+    RenderBrickGeometrySpec,
     RenderBrickSpec,
     RenderConnectionSpec,
     RenderEnactmentSpec,
@@ -31,6 +32,15 @@ from bricklib.assembly.placement import (
     EnactedConnectedPlacement,
 )
 from bricklib.assembly.state import AssemblyState, BrickConnectionReference
+from bricklib.asset_library.material import (
+    Material,
+    MaterialColor,
+    MaterialRepresentation,
+    MaterialType,
+    MaterialVendorInfo,
+)
+from bricklib.asset_library.materialization import SingleMaterial
+from bricklib.asset_library.materialized_brick import MaterializedBrick
 from bricklib.converters.assembly_to_rendering import (
     AssemblyRenderSceneBuilder,
     AssemblyRenderSceneSpec,
@@ -75,8 +85,14 @@ from bricklib.evaluation.quantity import Unit
 from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
-from bricklib.ids.asset_library import MaterializedBrickId, ScenePresetId
+from bricklib.ids.asset_library import (
+    BrickGeometryId,
+    MaterialId,
+    MaterializedBrickId,
+    ScenePresetId,
+)
 from bricklib.ids.project import (
+    AssetLibraryReferenceId,
     BrickSetId,
     DocumentExportProfileId,
     DocumentId,
@@ -111,7 +127,7 @@ from bricklib.models.asset_reference import (
 )
 from bricklib.project.asset_resolver import ProjectAssetResolver
 from bricklib.project.formula_evaluator import ProjectFormulaEvaluator
-from bricklib.project.model.project import Project
+from bricklib.project.model.project import Project, ProjectAssetLibrary
 from bricklib.project.render_material_library_builder import (
     ProjectRenderMaterialLibraryBuilder,
 )
@@ -122,6 +138,7 @@ from bricklib.project.render_request_builder import (
     ProjectScenePresetSpec,
 )
 from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
+from bricklib.rendering.material import Color
 from bricklib.rendering.renderer import Renderer
 from bricklib.rendering.scene import RenderRequest, RenderScene
 
@@ -130,6 +147,8 @@ _BRICK_INSTANCE_ID = BrickInstanceId("brick")
 _BASE_INSTANCE_ID = BrickInstanceId("base")
 _MOVING_INSTANCE_ID = BrickInstanceId("moving")
 _ENACTMENT_ID = AssemblyEnactmentId("enactment")
+_PREVIEW_GEOMETRY_MATERIAL_ID = MaterialId("__bricklib_preview_geometry_material__")
+_PREVIEW_GEOMETRY_BRICK_ID = MaterializedBrickId("__bricklib_preview_geometry_brick__")
 
 RendererFactory = Callable[[Path, Project], Renderer]
 
@@ -802,6 +821,49 @@ class BricklibApplication:
         scene = self._build_scene(state, instantiator, spec.options)
         return self._render_scene_to_file(scene, spec.options, spec.output_file)
 
+    def render_brick_geometry(self, spec: RenderBrickGeometrySpec) -> RenderFileResult:
+        """
+        Render one brick geometry with a synthetic preview material.
+        """
+        library_id = _asset_library_reference_id(spec.library_id)
+        brick_geometry_id = _brick_geometry_id(spec.brick_geometry_id)
+        project_library = _get_project_library(self.registry, library_id)
+        if not any(
+            brick_geometry.id == brick_geometry_id
+            for brick_geometry in project_library.library.brick_geometries
+        ):
+            raise BricklibApplicationError(
+                f"Unknown brick geometry {brick_geometry_id.value!r} "
+                f"in asset library {library_id.value!r}"
+            )
+
+        preview_material = _preview_geometry_material(spec.preview_color)
+        preview_brick = MaterializedBrick(
+            id=_PREVIEW_GEOMETRY_BRICK_ID,
+            geometry_id=brick_geometry_id,
+            materialization=SingleMaterial(_PREVIEW_GEOMETRY_MATERIAL_ID),
+        )
+        preview_registry = _with_geometry_preview_assets(
+            self.registry,
+            library_id,
+            preview_material,
+            preview_brick,
+        )
+        preview_app = BricklibApplication(
+            self.project_dir,
+            preview_registry,
+            renderer_factory=self._renderer_factory,
+        )
+        return preview_app.render_brick(
+            RenderBrickSpec(
+                materialized_brick_id=(
+                    f"{library_id.value}.{_PREVIEW_GEOMETRY_BRICK_ID.value}"
+                ),
+                output_file=spec.output_file,
+                options=spec.options,
+            )
+        )
+
     def render_connection(self, spec: RenderConnectionSpec) -> RenderFileResult:
         """
         Render two materialized bricks in their connected placement.
@@ -1234,6 +1296,108 @@ class BricklibApplication:
             return str(path.resolve().relative_to(self.project_dir.resolve()))
         except ValueError:
             return str(path)
+
+
+def _asset_library_reference_id(
+    value: str | AssetLibraryReferenceId,
+) -> AssetLibraryReferenceId:
+    if isinstance(value, AssetLibraryReferenceId):
+        return value
+    return AssetLibraryReferenceId(value)
+
+
+def _brick_geometry_id(value: str | BrickGeometryId) -> BrickGeometryId:
+    if isinstance(value, BrickGeometryId):
+        return value
+    return BrickGeometryId(value)
+
+
+def _get_project_library(
+    registry: Project,
+    library_id: AssetLibraryReferenceId,
+) -> ProjectAssetLibrary:
+    for project_library in registry.asset_libraries:
+        if project_library.reference.id == library_id:
+            return project_library
+    raise BricklibApplicationError(f"Unknown asset library {library_id.value!r}")
+
+
+def _preview_geometry_material(color: Color) -> Material:
+    return Material(
+        id=_PREVIEW_GEOMETRY_MATERIAL_ID,
+        type=MaterialType("preview"),
+        vendor_info=MaterialVendorInfo(
+            vendor_name=None,
+            vendor_material_id=None,
+            vendor_material_name=None,
+        ),
+        representation=MaterialRepresentation(
+            color=MaterialColor(hex=_color_to_hex(color)),
+            opacity=color.alpha,
+        ),
+    )
+
+
+def _with_geometry_preview_assets(
+    registry: Project,
+    library_id: AssetLibraryReferenceId,
+    preview_material: Material,
+    preview_brick: MaterializedBrick,
+) -> Project:
+    project_libraries = tuple(
+        dataclasses.replace(
+            project_library,
+            library=_with_preview_brick(project_library.library, preview_brick),
+        )
+        if project_library.reference.id == library_id
+        else project_library
+        for project_library in registry.asset_libraries
+    )
+    return dataclasses.replace(
+        registry,
+        asset_library=_with_preview_material(registry.asset_library, preview_material),
+        asset_libraries=project_libraries,
+    )
+
+
+def _with_preview_material(asset_library, preview_material: Material):
+    return dataclasses.replace(
+        asset_library,
+        materials=(
+            *(
+                material
+                for material in asset_library.materials
+                if material.id != preview_material.id
+            ),
+            preview_material,
+        ),
+    )
+
+
+def _with_preview_brick(asset_library, preview_brick: MaterializedBrick):
+    return dataclasses.replace(
+        asset_library,
+        materialized_bricks=(
+            *(
+                brick
+                for brick in asset_library.materialized_bricks
+                if brick.id != preview_brick.id
+            ),
+            preview_brick,
+        ),
+    )
+
+
+def _color_to_hex(color: Color) -> str:
+    red = _color_channel_to_hex(color.red)
+    green = _color_channel_to_hex(color.green)
+    blue = _color_channel_to_hex(color.blue)
+    return f"#{red}{green}{blue}"
+
+
+def _color_channel_to_hex(value: float) -> str:
+    channel = round(max(0.0, min(1.0, value)) * 255)
+    return f"{channel:02X}"
 
 
 def _make_default_renderer(project_dir: Path, registry: Project) -> Renderer:

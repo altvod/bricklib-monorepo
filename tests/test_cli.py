@@ -1,5 +1,6 @@
 import decimal
 import io
+import tempfile
 import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
@@ -129,6 +130,38 @@ class BricklibCliTest(unittest.TestCase):
         self.assertEqual(command.port, 9876)
         self.assertEqual(command.render_cache_dir, Path("cache/previews"))
         self.assertTrue(command.serve_ui)
+
+    def test_server_render_cache_dir_uses_cli_override(self) -> None:
+        app = FakeCliApplication()
+        tool = BricklibCli(app)
+
+        self.assertEqual(
+            tool._server_render_cache_dir(Path("~/custom-cache")),
+            Path.home() / "custom-cache",
+        )
+
+    def test_server_render_cache_dir_uses_server_yaml_default(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            project_dir = Path(temporary_dir)
+            (project_dir / "server.yaml").write_text(
+                "render-cache-dir: server-cache\n",
+                encoding="utf-8",
+            )
+            app = FakeCliApplication(project_dir=project_dir)
+            tool = BricklibCli(app)
+
+            self.assertEqual(tool._server_render_cache_dir(None), Path("server-cache"))
+
+    def test_server_render_cache_dir_uses_project_default(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            project_dir = Path(temporary_dir)
+            app = FakeCliApplication(project_dir=project_dir)
+            tool = BricklibCli(app)
+
+            self.assertEqual(
+                tool._server_render_cache_dir(None),
+                Path.home() / ".bricklib" / "cache" / "render" / "fake-project",
+            )
 
     def test_incomplete_pixel_output_is_a_usage_error(self) -> None:
         stdout = io.StringIO()
@@ -688,6 +721,10 @@ class FakeCliApplication:
     Minimal application double for CLI command behavior tests.
     """
 
+    def __init__(self, project_dir: Path | None = None) -> None:
+        self.project_dir = project_dir or Path(".")
+        self.registry = FakeCliRegistry()
+
     def get_default_scene_preset_id(self) -> ScenePresetId:
         """
         Return a stable scene preset ID.
@@ -732,6 +769,14 @@ class FakeCliApplication:
         Return deterministic formula evaluation metadata.
         """
         return FormulaEvaluationResult(decimal.Decimal("4.8"), Unit.MILLIMETERS)
+
+
+class FakeCliRegistry:
+    """
+    Minimal registry double carrying a project ID.
+    """
+
+    id = type("ProjectId", (), {"value": "fake-project"})()
 
 
 class FakeFileOpener(FileOpener):

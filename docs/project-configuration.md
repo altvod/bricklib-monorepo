@@ -39,6 +39,7 @@ example/
   project/
     project.yaml
     cli.yaml
+    server.yaml
     manual-styles/
       default-manual.yaml
     page-formats/
@@ -74,6 +75,19 @@ libraries:
 `libraries[*].id` is a project-local library reference and must be unique within
 one project. `libraries[*].path` is relative to the project root unless
 absolute.
+
+`server.yaml` contains HTTP server defaults, such as the server render cache
+directory used for UI materialized-brick and brick-geometry previews:
+
+```yaml
+render-cache-dir: ~/.bricklib/cache/render/example-project
+```
+
+Command-line server arguments override `server.yaml`. When no render cache
+directory is configured, `bricklib` uses
+`~/.bricklib/cache/render/<project-id>`.
+The brick-geometry preview color is a browser UI setting, not a project
+configuration field; the UI default is `#E19F5A`.
 
 Project-level manuals live in `manuals/`. Project-level document configurations
 live in `documents/`. Project-level manual styles live in `manual-styles/`.

@@ -16,6 +16,7 @@ from bricklib.application.rendering import (
     ApplicationRenderOptions,
     MaterializedBrickConnectionReference,
     RenderAllSpec,
+    RenderBrickGeometrySpec,
     RenderBrickSpec,
     RenderConnectionSpec,
     RenderEnactmentSpec,
@@ -211,6 +212,30 @@ class BricklibApplicationTest(unittest.TestCase):
             )
 
         self.assertEqual(self.renderer.requests[0].scene.objects[0].id, "brick")
+
+    def test_render_brick_geometry_uses_preview_material(self) -> None:
+        with tempfile.TemporaryDirectory() as temp_dir:
+            result = self.app.render_brick_geometry(
+                RenderBrickGeometrySpec(
+                    library_id="example",
+                    brick_geometry_id="brick-01",
+                    preview_color=Color(225 / 255, 159 / 255, 90 / 255),
+                    output_file=Path(temp_dir) / "brick-geometry.png",
+                    options=self.options,
+                )
+            )
+
+        render_object = self.renderer.requests[0].scene.objects[0]
+        self.assertEqual(result.pixel_size.width_px, 64)
+        self.assertEqual(render_object.id, "brick")
+        self.assertEqual(
+            render_object.model.filename,
+            "../asset-library/bricks/block.3mf",
+        )
+        self.assertEqual(
+            render_object.materialization.material_id.value,
+            "__bricklib_preview_geometry_material__",
+        )
 
     def test_render_connection_places_base_and_moving_bricks(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

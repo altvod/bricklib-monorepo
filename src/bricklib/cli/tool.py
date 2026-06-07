@@ -9,6 +9,10 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TextIO
 
+from bricklib.api.config import (
+    BricklibServerConfigError,
+    BricklibServerDefaultsLoader,
+)
 from bricklib.api.server import BricklibServerConfig, serve_forever
 from bricklib.application.app import (
     BricklibApplication,
@@ -199,7 +203,12 @@ class BricklibCli:
             if exc.message:
                 stderr.write(exc.message)
             return exc.status
-        except (BricklibCliError, BricklibCliConfigError, ProjectLibraryError) as exc:
+        except (
+            BricklibCliError,
+            BricklibCliConfigError,
+            BricklibServerConfigError,
+            ProjectLibraryError,
+        ) as exc:
             stderr.write(f"error: {exc}\n")
             return 2
         except FileOpenError as exc:
@@ -318,10 +327,11 @@ class BricklibCli:
         """
         Run the project-backed HTTP API server.
         """
+        effective_render_cache_dir = self._server_render_cache_dir(render_cache_dir)
         config = BricklibServerConfig(
             host=host,
             port=port,
-            render_cache_dir=render_cache_dir,
+            render_cache_dir=effective_render_cache_dir,
             serve_ui=serve_ui,
         )
         base_url = f"http://{host}:{port}"
@@ -568,6 +578,16 @@ class BricklibCli:
 
     def _compiled_manuals_dir(self, override: Path | None) -> Path | None:
         return override or self._config.default_compiled_manuals_dir
+
+    def _server_render_cache_dir(self, override: Path | None) -> Path:
+        if override is not None:
+            return override.expanduser()
+        defaults = BricklibServerDefaultsLoader().load(self._app.project_dir)
+        if defaults.render_cache_dir is not None:
+            return defaults.render_cache_dir
+        return (
+            Path.home() / ".bricklib" / "cache" / "render" / self._app.registry.id.value
+        )
 
     def _manual_compilation_mode(
         self,

@@ -37,9 +37,21 @@ Options:
   `BRICKLIB_PROJECT_DIR` when set, otherwise the current working directory.
 - `--host HOST`: bind host. Defaults to `127.0.0.1`.
 - `--port PORT`: bind port. Defaults to `8765`.
-- `--render-cache-dir DIR`: rendering cache directory for future preview
-  endpoints.
+- `--render-cache-dir DIR`: rendering cache directory for server-generated
+  previews. This overrides `server.yaml`. If neither is set, `bricklib` uses
+  `~/.bricklib/cache/render/<project-id>`.
 - `--ui`: serve the bundled web UI at `/` in addition to the API.
+
+`server.yaml` may provide server defaults:
+
+```yaml
+render-cache-dir: ~/.bricklib/cache/render/example-project
+```
+
+UI preview images are stored below the resolved render cache directory in
+`ui-previews/`. The web UI renders materialized-brick and brick-geometry preview
+images through this cache. Brick-geometry previews use the UI-configured preview
+color, defaulting to `#E19F5A`.
 
 Examples:
 
@@ -70,9 +82,16 @@ Initial API endpoints:
 | `GET /api/project` | Project overview, linked libraries, and counts. |
 | `GET /api/project/tree` | Project tree for navigation panels. |
 | `GET /api/libraries/assets` | Asset list filtered by `asset_type`, `library_id`, and repeated `tag` query parameters. |
+| `GET /api/previews/capabilities` | Preview availability by editor mode and resolved render cache directory. |
+| `GET /api/previews/asset` | Render or reuse cached asset previews. Supports materialized bricks and brick geometries; brick geometries accept `preview_color=#RRGGBB`. |
+| `POST /api/previews/cache/clear` | Clear server-generated UI preview images. |
 | `GET /api/assets/content` | Library asset source content by `library_id`, `asset_type`, and `asset_id`. |
 | `POST /api/assets/check-update` | Validate edited asset content without saving. |
 | `POST /api/assets/save-update` | Validate and save edited asset content, then reload the project. |
+
+Variable items returned by `GET /api/libraries/assets` include a `preview`
+object with the raw formula, evaluated value, formatted value, and any
+evaluation error for the web UI preview card.
 
 ## Project Commands
 

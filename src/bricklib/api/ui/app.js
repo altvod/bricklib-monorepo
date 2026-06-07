@@ -25,6 +25,7 @@ const assetTypeIconNames = {
 const editorModeRegistry = {
   "brick-geometry": "brick-geometry",
   "materialized-brick": "materialized-brick",
+  variable: "variable",
   manual: "bams-script",
   "camera-preset": "camera",
   "lighting-preset": "lighting",
@@ -36,6 +37,11 @@ const state = {
   tree: null,
   previewCapabilities: {},
   previewCapabilitiesError: null,
+  previewStates: {},
+  previewQueue: [],
+  previewActiveCount: 0,
+  previewGeneration: 0,
+  previewQueuedKeys: new Set(),
   assets: [],
   openTabs: [],
   activeTabId: null,
@@ -57,6 +63,14 @@ const mainPanelModeStorageKey = "bricklib-main-panel-mode";
 const assetFiltersStorageKey = "bricklib-asset-filters";
 const treeExpansionStorageKey = "bricklib-tree-expansion";
 const editorWorkspaceStorageKey = "bricklib-editor-workspace";
+const assetPreviewHeightStorageKey = "bricklib-asset-preview-height";
+const previewRenderScaleStorageKey = "bricklib-preview-render-scale";
+const brickGeometryPreviewColorStorageKey = "bricklib-brick-geometry-preview-color";
+const maxConcurrentPreviewRequests = 6;
+const defaultAssetPreviewHeight = 112;
+const minAssetPreviewHeight = 72;
+const maxAssetPreviewHeight = 192;
+const defaultBrickGeometryPreviewColor = "#E19F5A";
 
 const elements = {
   overviewTab: document.querySelector("#overview-tab"),
@@ -78,6 +92,12 @@ const elements = {
   clearAssetFilters: document.querySelector("#clear-asset-filters"),
   refreshAssets: document.querySelector("#refresh-assets"),
   themeSelect: document.querySelector("#theme-select"),
+  assetPreviewHeight: document.querySelector("#asset-preview-height"),
+  previewRenderScale: document.querySelector("#preview-render-scale"),
+  brickGeometryPreviewColor: document.querySelector("#brick-geometry-preview-color"),
+  previewCacheWarning: document.querySelector("#preview-cache-warning"),
+  clearRenderCache: document.querySelector("#clear-render-cache"),
+  renderCacheStatus: document.querySelector("#render-cache-status"),
 };
 
 async function loadJson(url) {
@@ -247,6 +267,7 @@ function renderTreeNode(node, parentKey = "", context = { libraryId: null }) {
   const row = makeElement("div", { className: "tree-row" });
   const button = makeElement("button", { className: "tree-button" });
   button.type = "button";
+  button.title = node.title || node.id;
   row.classList.toggle("selected", nodeKey === state.selectedTreeNodeKey);
 
   const marker = makeElement("span", {
@@ -501,6 +522,105 @@ function clearAssetFilters() {
   loadAssets().catch(showError);
 }
 
+function applyAssetPreviewHeight(value, options = {}) {
+  const parsed = Number.parseInt(value, 10);
+  const height = Math.min(
+    maxAssetPreviewHeight,
+    Math.max(
+      minAssetPreviewHeight,
+      Number.isFinite(parsed) ? parsed : defaultAssetPreviewHeight,
+    ),
+  );
+  const previousHeight =
+    Number.parseInt(localStorage.getItem(assetPreviewHeightStorageKey), 10) ||
+    defaultAssetPreviewHeight;
+  document.documentElement.style.setProperty("--asset-preview-height", `${height}px`);
+  elements.assetPreviewHeight.value = String(height);
+  localStorage.setItem(assetPreviewHeightStorageKey, String(height));
+  if (options.refreshPreviews && previousHeight !== height) {
+    refreshPreviewCacheVariant();
+  }
+}
+
+function restoreAssetPreviewHeight() {
+  applyAssetPreviewHeight(
+    localStorage.getItem(assetPreviewHeightStorageKey) || String(defaultAssetPreviewHeight),
+  );
+}
+
+function applyPreviewRenderScale(value, options = {}) {
+  const selected = ["auto", "1", "2"].includes(value) ? value : "auto";
+  const previous = localStorage.getItem(previewRenderScaleStorageKey) || "auto";
+  elements.previewRenderScale.value = selected;
+  localStorage.setItem(previewRenderScaleStorageKey, selected);
+  if (options.refreshPreviews && previous !== selected) {
+    refreshPreviewCacheVariant();
+  }
+}
+
+function restorePreviewRenderScale() {
+  applyPreviewRenderScale(
+    localStorage.getItem(previewRenderScaleStorageKey) || "auto",
+  );
+}
+
+function applyBrickGeometryPreviewColor(value, options = {}) {
+  const selected = normalizeHexColor(value) || defaultBrickGeometryPreviewColor;
+  const previous =
+    localStorage.getItem(brickGeometryPreviewColorStorageKey) ||
+    defaultBrickGeometryPreviewColor;
+  elements.brickGeometryPreviewColor.value = selected;
+  localStorage.setItem(brickGeometryPreviewColorStorageKey, selected);
+  if (options.refreshPreviews && previous.toLowerCase() !== selected.toLowerCase()) {
+    refreshPreviewCacheVariant();
+  }
+}
+
+function restoreBrickGeometryPreviewColor() {
+  applyBrickGeometryPreviewColor(
+    localStorage.getItem(brickGeometryPreviewColorStorageKey) ||
+      defaultBrickGeometryPreviewColor,
+  );
+}
+
+function brickGeometryPreviewColor() {
+  return (
+    normalizeHexColor(elements.brickGeometryPreviewColor.value) ||
+    defaultBrickGeometryPreviewColor
+  );
+}
+
+function normalizeHexColor(value) {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const match = /^#([0-9a-fA-F]{6})$/.exec(value.trim());
+  return match ? `#${match[1].toUpperCase()}` : null;
+}
+
+function refreshPreviewCacheVariant() {
+  elements.previewCacheWarning.hidden = false;
+  resetPreviewQueue();
+  refreshAllAssetPreviews();
+  enqueueVisibleAssetPreviews();
+}
+
+async function clearRenderCache() {
+  elements.clearRenderCache.disabled = true;
+  elements.renderCacheStatus.textContent = "Clearing render cache...";
+  try {
+    const result = await sendJson("/api/previews/cache/clear", {});
+    resetPreviewQueue();
+    refreshAllAssetPreviews();
+    enqueueVisibleAssetPreviews();
+    elements.renderCacheStatus.textContent = `Cleared ${result.deleted_files} preview files.`;
+  } catch (error) {
+    elements.renderCacheStatus.textContent = `Could not clear render cache: ${error.message}`;
+  } finally {
+    elements.clearRenderCache.disabled = false;
+  }
+}
+
 function saveTreeExpansion() {
   localStorage.setItem(treeExpansionStorageKey, JSON.stringify(state.treeExpansion));
 }
@@ -621,9 +741,7 @@ function renderAssets() {
     );
     card.classList.toggle("selected", assetKey(asset) === state.selectedAssetKey);
     const preview = makeElement("div", { className: "asset-card-preview" });
-    preview.appendChild(
-      createIcon(assetIconName(asset.asset_type), "asset-card-preview-icon"),
-    );
+    preview.dataset.previewAssetKey = assetKey(asset);
     card.appendChild(preview);
 
     const title = makeElement("strong", { className: "asset-card-title" });
@@ -645,7 +763,252 @@ function renderAssets() {
     card.addEventListener("blur", () => hideAssetDetails(details));
     card.addEventListener("click", () => openAsset(asset).catch(showError));
     elements.assetList.appendChild(card);
+    initializeAssetPreview(asset, preview);
   }
+}
+
+function initializeAssetPreview(asset, container) {
+  renderAssetPreview(asset, container);
+  enqueueAssetPreview(asset, container);
+}
+
+function renderAssetPreview(asset, container) {
+  if (asset.asset_type === "variable") {
+    renderVariablePreview(asset, container);
+    return;
+  }
+  const dimensions = previewDimensionsForElement(container);
+  const key = previewStateKey(asset, dimensions);
+  container.dataset.previewStateKey = key;
+  const previewState = state.previewStates[key];
+  container.replaceChildren();
+  container.dataset.previewStatus = previewState?.status || "placeholder";
+  if (previewState?.status === "ready" && previewState.previewUrl) {
+    const image = makeElement("img", { className: "asset-preview-image" });
+    image.src = previewState.previewUrl;
+    image.alt = "";
+    container.appendChild(image);
+    return;
+  }
+  if (previewState?.status === "queued" || previewState?.status === "rendering") {
+    const status = makeElement("div", { className: "asset-preview-status" });
+    status.appendChild(makeElement("span", { className: "preview-spinner" }));
+    status.appendChild(
+      makeElement("span", {
+        text: previewState.status === "queued" ? "Queued" : "Rendering...",
+      }),
+    );
+    container.appendChild(status);
+    return;
+  }
+  container.appendChild(
+    createIcon(assetIconName(asset.asset_type), "asset-card-preview-icon"),
+  );
+}
+
+function renderVariablePreview(asset, container) {
+  const preview = asset.preview || {};
+  delete container.dataset.previewStateKey;
+  container.replaceChildren();
+  container.dataset.previewStatus = preview.error ? "error" : "ready";
+
+  const content = makeElement("div", { className: "variable-preview" });
+  appendVariablePreviewField(
+    content,
+    "Value",
+    preview.formatted_value || preview.value || "-",
+  );
+  appendVariablePreviewField(content, "Formula", preview.formula || "-");
+  if (preview.error) {
+    appendVariablePreviewField(content, "Error", preview.error, "error");
+  }
+  container.appendChild(content);
+}
+
+function appendVariablePreviewField(container, label, value, variant = "") {
+  const field = makeElement("div", {
+    className: `variable-preview-field${variant ? ` ${variant}` : ""}`,
+  });
+  field.appendChild(makeElement("span", { text: label }));
+  field.appendChild(makeElement("strong", { text: value }));
+  container.appendChild(field);
+}
+
+function enqueueAssetPreview(asset, container = null) {
+  if (asset.asset_type === "variable") {
+    return;
+  }
+  if (!previewAvailableForAsset(asset)) {
+    return;
+  }
+  const dimensions = container
+    ? previewDimensionsForElement(container)
+    : defaultAssetPreviewDimensions();
+  const key = previewStateKey(asset, dimensions);
+  const previewState = state.previewStates[key];
+  if (
+    previewState?.status === "ready" ||
+    previewState?.status === "rendering" ||
+    state.previewQueuedKeys.has(key)
+  ) {
+    return;
+  }
+  state.previewStates[key] = { status: "queued" };
+  state.previewQueuedKeys.add(key);
+  state.previewQueue.push({ asset, dimensions, key });
+  refreshAssetPreviewDisplays(key);
+  runPreviewQueue();
+}
+
+function runPreviewQueue() {
+  while (
+    state.previewActiveCount < maxConcurrentPreviewRequests &&
+    state.previewQueue.length > 0
+  ) {
+    const job = state.previewQueue.shift();
+    const { asset, dimensions, key } = job;
+    state.previewQueuedKeys.delete(key);
+    state.previewActiveCount += 1;
+    const generation = state.previewGeneration;
+    state.previewStates[key] = { status: "rendering" };
+    refreshAssetPreviewDisplays(key);
+    loadAssetPreview(asset, dimensions)
+      .then((payload) => {
+        if (generation !== state.previewGeneration) {
+          return;
+        }
+        state.previewStates[key] =
+          payload.status === "ready" && payload.preview_url
+            ? { status: "ready", previewUrl: payload.preview_url }
+            : { status: "error", message: payload.message || "Preview unavailable" };
+      })
+      .catch((error) => {
+        if (generation !== state.previewGeneration) {
+          return;
+        }
+        state.previewStates[key] = { status: "error", message: error.message };
+      })
+      .finally(() => {
+        if (generation !== state.previewGeneration) {
+          return;
+        }
+        state.previewActiveCount -= 1;
+        refreshAssetPreviewDisplays(key);
+        runPreviewQueue();
+      });
+  }
+}
+
+async function loadAssetPreview(asset, dimensions) {
+  const params = new URLSearchParams({
+    library_id: asset.library_id,
+    asset_type: asset.asset_type,
+    asset_id: asset.asset_id,
+    preview_width: String(dimensions.width),
+    preview_height: String(dimensions.height),
+    preview_scale: String(dimensions.scale),
+  });
+  if (asset.asset_type === "brick-geometry") {
+    params.set("preview_color", brickGeometryPreviewColor());
+  }
+  return loadJson(`/api/previews/asset?${params.toString()}`);
+}
+
+function previewDimensionsForElement(element) {
+  const width = Math.round(element.clientWidth || elements.assetList.clientWidth || 360);
+  const height = Math.round(
+    element.clientHeight ||
+      Number.parseInt(elements.assetPreviewHeight.value, 10) ||
+      defaultAssetPreviewHeight,
+  );
+  return {
+    width: Math.max(96, width),
+    height: Math.max(minAssetPreviewHeight, height),
+    scale: previewRenderScale(),
+  };
+}
+
+function defaultAssetPreviewDimensions() {
+  return {
+    width: Math.max(96, Math.round(elements.assetList.clientWidth || 360)),
+    height: Math.max(
+      minAssetPreviewHeight,
+      Math.round(
+        Number.parseInt(elements.assetPreviewHeight.value, 10) ||
+          defaultAssetPreviewHeight,
+      ),
+    ),
+    scale: previewRenderScale(),
+  };
+}
+
+function previewStateKey(asset, dimensions) {
+  return `${assetKey(asset)}:${dimensions.width}x${dimensions.height}@${
+    dimensions.scale
+  }:${previewVariantForAsset(asset)}`;
+}
+
+function previewVariantForAsset(asset) {
+  if (asset.asset_type === "brick-geometry") {
+    return `color=${brickGeometryPreviewColor()}`;
+  }
+  return "default";
+}
+
+function previewRenderScale() {
+  const selected = elements.previewRenderScale.value || "auto";
+  if (selected === "1" || selected === "2") {
+    return Number.parseInt(selected, 10);
+  }
+  return Math.min(2, Math.max(1, Math.round(window.devicePixelRatio || 1)));
+}
+
+function refreshAssetPreviewDisplays(key) {
+  document
+    .querySelectorAll(`[data-preview-state-key="${CSS.escape(key)}"]`)
+    .forEach((element) => {
+      const asset = previewElementAsset(element);
+      if (asset) {
+        renderAssetPreview(asset, element);
+      }
+    });
+}
+
+function resetPreviewQueue() {
+  state.previewGeneration += 1;
+  state.previewStates = {};
+  state.previewQueue = [];
+  state.previewActiveCount = 0;
+  state.previewQueuedKeys = new Set();
+}
+
+function refreshAllAssetPreviews() {
+  for (const asset of state.assets) {
+    document
+      .querySelectorAll(`[data-preview-asset-key="${CSS.escape(assetKey(asset))}"]`)
+      .forEach((element) => renderAssetPreview(asset, element));
+  }
+}
+
+function enqueueVisibleAssetPreviews() {
+  for (const asset of state.assets) {
+    document
+      .querySelectorAll(`[data-preview-asset-key="${CSS.escape(assetKey(asset))}"]`)
+      .forEach((element) => enqueueAssetPreview(asset, element));
+  }
+}
+
+function previewElementAsset(element) {
+  const key = element.dataset.previewAssetKey;
+  if (!key) {
+    return null;
+  }
+  return (
+    state.assets.find((asset) => assetKey(asset) === key) ||
+    state.openTabs.find((tab) => tab.scope === "asset" && assetKey(tab.asset) === key)
+      ?.asset ||
+    null
+  );
 }
 
 function showAssetDetails(details, event = null, anchor = null) {
@@ -1135,7 +1498,18 @@ function previewCapabilityForTab(tab) {
 }
 
 function previewAvailableForTab(tab) {
+  if (tab.scope === "asset" && tab.asset.asset_type === "variable") {
+    return true;
+  }
   return previewCapabilityForTab(tab)?.preview_available === true;
+}
+
+function editorModeForAsset(asset) {
+  return editorModeRegistry[asset.asset_type] || "yaml";
+}
+
+function previewAvailableForAsset(asset) {
+  return state.previewCapabilities[editorModeForAsset(asset)]?.preview_available === true;
 }
 
 function activeTab() {
@@ -1178,11 +1552,11 @@ function renderEditor() {
     }),
   );
   const actions = makeElement("div", { className: "editor-actions" });
-  const reloadButton = makeActionButton("secondary", "Reload", "refresh");
+  const reloadButton = makeActionButton("reload", "Reload", "refresh");
   reloadButton.type = "button";
   reloadButton.disabled = active.busy;
   reloadButton.addEventListener("click", () => reloadActiveTab().catch(showError));
-  const revertButton = makeActionButton("secondary", "Revert", "revert");
+  const revertButton = makeActionButton("danger", "Revert", "revert");
   revertButton.type = "button";
   revertButton.disabled = active.busy || !active.dirty;
   revertButton.addEventListener("click", revertActiveTab);
@@ -1218,6 +1592,16 @@ function renderEditor() {
     view.appendChild(renderSourcePanel(active));
   }
   elements.editorContent.replaceChildren(view);
+  initializeAssetPreviewsIn(view);
+}
+
+function initializeAssetPreviewsIn(root) {
+  root.querySelectorAll("[data-preview-asset-key]").forEach((element) => {
+    const asset = previewElementAsset(element);
+    if (asset) {
+      initializeAssetPreview(asset, element);
+    }
+  });
 }
 
 function renderPrimaryEditorTabs(tab) {
@@ -1305,7 +1689,13 @@ function renderPreviewCompanionPanel(tab) {
   const panel = makeElement("aside", {
     className: `preview-companion preview-companion-mode-${editorMode(tab)}`,
   });
-  panel.hidden = !previewAvailableForTab(tab);
+  if (!previewAvailableForTab(tab) || tab.scope !== "asset") {
+    panel.hidden = true;
+    return panel;
+  }
+  const preview = makeElement("div", { className: "editor-preview" });
+  preview.dataset.previewAssetKey = assetKey(tab.asset);
+  panel.appendChild(preview);
   return panel;
 }
 
@@ -1418,6 +1808,15 @@ function renderDiagnostics(tab) {
       });
       if (diagnostic.field_path) {
         item.appendChild(makeElement("small", { text: ` (${diagnostic.field_path})` }));
+      }
+      if (diagnostic.line || diagnostic.column) {
+        const location = [
+          diagnostic.line ? `line ${diagnostic.line}` : null,
+          diagnostic.column ? `column ${diagnostic.column}` : null,
+        ]
+          .filter(Boolean)
+          .join(", ");
+        item.appendChild(makeElement("small", { text: ` (${location})` }));
       }
       list.appendChild(item);
     }
@@ -1580,6 +1979,24 @@ function bindEvents() {
   elements.themeSelect.addEventListener("change", () => {
     applyTheme(elements.themeSelect.value);
   });
+  elements.assetPreviewHeight.addEventListener("change", () => {
+    applyAssetPreviewHeight(elements.assetPreviewHeight.value, {
+      refreshPreviews: true,
+    });
+  });
+  elements.previewRenderScale.addEventListener("change", () => {
+    applyPreviewRenderScale(elements.previewRenderScale.value, {
+      refreshPreviews: true,
+    });
+  });
+  elements.brickGeometryPreviewColor.addEventListener("change", () => {
+    applyBrickGeometryPreviewColor(elements.brickGeometryPreviewColor.value, {
+      refreshPreviews: true,
+    });
+  });
+  elements.clearRenderCache.addEventListener("click", () =>
+    clearRenderCache().catch(showError),
+  );
   window.addEventListener("keydown", handleKeyboardShortcut);
   window.addEventListener("beforeunload", (event) => {
     if (!hasDirtyTabs()) {
@@ -1635,6 +2052,9 @@ function showError(error) {
 
 async function start() {
   restoreTheme();
+  restoreAssetPreviewHeight();
+  restorePreviewRenderScale();
+  restoreBrickGeometryPreviewColor();
   restoreTreeExpansion();
   bindEvents();
   attachPanelScroller(
