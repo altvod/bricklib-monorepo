@@ -248,6 +248,68 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(payload["source_filename"], "brick-01-block.yaml")
         self.assertIn("id: brick-01-default", payload["content"])
 
+    def test_asset_metadata_endpoint_returns_precomputed_references(self) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/assets/metadata?"
+                "library_id=example&asset_type=materialized-brick&"
+                "asset_id=brick-01-default"
+            )
+            .json()
+        )
+
+        direct_dependencies = {
+            (item["scope"], item.get("asset_type"), item.get("asset_id"))
+            for item in payload["dependencies"]["direct"]
+        }
+        direct_used_by = {
+            (item["scope"], item.get("kind"), item.get("id"))
+            for item in payload["used_by"]["direct"]
+        }
+
+        self.assertIn(
+            ("library-asset", "brick-geometry", "brick-01"),
+            direct_dependencies,
+        )
+        self.assertIn(("project-file", "set", "set-001"), direct_used_by)
+
+    def test_asset_details_endpoint_returns_materialized_brick_companion_data(
+        self,
+    ) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/assets/details?"
+                "library_id=example&asset_type=materialized-brick&"
+                "asset_id=brick-03-two-color"
+            )
+            .json()
+        )
+
+        self.assertEqual(payload["asset_type"], "materialized-brick")
+        self.assertEqual(payload["data"]["geometry"]["asset_id"], "brick-03")
+        self.assertEqual(payload["data"]["materialization_type"], "multi")
+        materials = payload["data"]["materials"]
+        self.assertEqual([item["part_id"] for item in materials], ["2", "3"])
+        self.assertEqual(materials[0]["material"]["asset_id"], "example-material")
+        self.assertEqual(materials[0]["color"], "#3094ff")
+
+    def test_asset_details_endpoint_returns_scene_companion_data(self) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/assets/details?"
+                "library_id=example&asset_type=scene-preset&"
+                "asset_id=default-trimetric"
+            )
+            .json()
+        )
+
+        self.assertEqual(payload["data"]["camera"]["asset_id"], "default-trimetric")
+        self.assertEqual(payload["data"]["lighting"]["asset_id"], "default-studio")
+        self.assertEqual(payload["data"]["edge_style"]["type"], "edge-style")
+
     def test_asset_check_update_reports_diagnostics(self) -> None:
         payload = _post_json(
             _router(self.app),

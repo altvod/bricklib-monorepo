@@ -10,10 +10,7 @@ import yaml
 from marshmallow import Schema, ValidationError
 
 from bricklib.asset_library.loader import AssetLibraryLoader
-from bricklib.asset_library.materialization import MultiMaterial, SingleMaterial
-from bricklib.asset_library.materialized_brick import MaterializedBrick
 from bricklib.asset_library.model import AssetLibrary
-from bricklib.asset_library.variable_definition import VariableDefinition
 from bricklib.exc import EvaluationError
 from bricklib.formula.formula import Formula
 from bricklib.ids.asset_library import (
@@ -39,8 +36,6 @@ from bricklib.serialization.schemas import (
     ScenePresetSchema,
     VariableDefinitionSchema,
 )
-
-_VARIABLES_FILENAME = "variables.yaml"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -112,7 +107,23 @@ class AssetLibraryEditor:
         """
         Validate one asset update without writing it to disk.
         """
-        return self._prepare_update(reference, updated_content)
+        return self.prepare_update(reference, updated_content)
+
+    def prepare_update(
+        self,
+        reference: AssetEditReference,
+        updated_content: str,
+        *,
+        validate_library: bool = True,
+    ) -> AssetEditResult:
+        """
+        Load and optionally validate one asset update without writing it.
+        """
+        return self._prepare_update(
+            reference,
+            updated_content,
+            validate_library=validate_library,
+        )
 
     def save_update(
         self,
@@ -122,7 +133,7 @@ class AssetLibraryEditor:
         """
         Validate and save one asset update.
         """
-        result = self._prepare_update(reference, updated_content)
+        result = self.prepare_update(reference, updated_content)
         if result.can_save and result.source_file is not None:
             _atomic_write_text(result.source_file, result.updated_content)
             self.asset_library = AssetLibraryLoader().load_library(self.library_path)
@@ -132,6 +143,8 @@ class AssetLibraryEditor:
         self,
         reference: AssetEditReference,
         updated_content: str,
+        *,
+        validate_library: bool,
     ) -> AssetEditResult:
         diagnostics: list[AssetEditDiagnostic] = []
         try:
@@ -207,14 +220,8 @@ class AssetLibraryEditor:
             current_asset,
             updated_asset,
         )
-        diagnostics.extend(validate_asset_library(would_be_library))
-
-        if kind.name == "variable":
-            updated_content = _replace_variable_content(
-                source_file,
-                original_id,
-                updated_asset,
-            )
+        if validate_library:
+            diagnostics.extend(validate_asset_library(would_be_library))
 
         return AssetEditResult(
             reference=reference,
@@ -305,7 +312,7 @@ _ASSET_KINDS = {
     "variable": _AssetKind(
         "variable",
         "variable_definitions",
-        "",
+        "variables",
         VariableDefinitionSchema,
         VariableDefinitionId,
     ),
@@ -341,27 +348,6 @@ def _replace_asset(
     return dataclasses.replace(asset_library, **{kind.attribute: items})
 
 
-def _replace_variable_content(
-    source_file: Path,
-    original_id: str,
-    updated_asset: VariableDefinition,
-) -> str:
-    data = yaml.safe_load(source_file.read_text(encoding="utf-8")) or {}
-    variables = data.get("variables")
-    if not isinstance(variables, list):
-        raise ValueError("variables.yaml must contain a variables list")
-
-    dumped_variable = VariableDefinitionSchema().dump(updated_asset)
-    for index, item in enumerate(variables):
-        if isinstance(item, dict) and item.get("id") == original_id:
-            variables[index] = dumped_variable
-            break
-    else:
-        raise ValueError(f"Variable {original_id!r} not found in variables.yaml")
-
-    return yaml.safe_dump(data, sort_keys=False)
-
-
 def validate_asset_library(
     asset_library: AssetLibrary,
 ) -> tuple[AssetEditDiagnostic, ...]:
@@ -370,10 +356,7 @@ def validate_asset_library(
     """
     diagnostics: list[AssetEditDiagnostic] = []
     diagnostics.extend(_validate_unique_ids(asset_library))
-    diagnostics.extend(_validate_materialized_bricks(asset_library))
-    diagnostics.extend(_validate_brick_geometries(asset_library))
-    diagnostics.extend(_validate_connection_ports(asset_library))
-    diagnostics.extend(_validate_scene_presets(asset_library))
+    diagnostics.extend(_validate_dependency_references(asset_library))
     diagnostics.extend(_validate_formulas(asset_library))
     return tuple(diagnostics)
 
@@ -398,111 +381,18 @@ def _validate_unique_ids(
     return tuple(diagnostics)
 
 
-def _validate_materialized_bricks(
+def _validate_dependency_references(
     asset_library: AssetLibrary,
 ) -> tuple[AssetEditDiagnostic, ...]:
-    diagnostics: list[AssetEditDiagnostic] = []
-    geometry_ids = {item.id for item in asset_library.brick_geometries}
-    material_ids = {item.id for item in asset_library.materials}
-    for brick in asset_library.materialized_bricks:
-        if brick.geometry_id not in geometry_ids:
-            diagnostics.append(
-                _unknown_reference(
-                    "materialized-brick",
-                    brick.id.value,
-                    "geometry_id",
-                    brick.geometry_id.value,
-                )
-            )
-        for material_id in _material_ids(brick):
-            if material_id not in material_ids:
-                diagnostics.append(
-                    _unknown_reference(
-                        "materialized-brick",
-                        brick.id.value,
-                        "materialization",
-                        material_id.value,
-                    )
-                )
-    return tuple(diagnostics)
-
-
-def _validate_brick_geometries(
-    asset_library: AssetLibrary,
-) -> tuple[AssetEditDiagnostic, ...]:
-    diagnostics: list[AssetEditDiagnostic] = []
-    port_ids = {item.id for item in asset_library.connection_ports}
-    for geometry in asset_library.brick_geometries:
-        for index, connection in enumerate(geometry.connections):
-            if connection.connection_port_id not in port_ids:
-                diagnostics.append(
-                    _unknown_reference(
-                        "brick-geometry",
-                        geometry.id.value,
-                        f"connections[{index}].connection_port_id",
-                        connection.connection_port_id.value,
-                    )
-                )
-    return tuple(diagnostics)
-
-
-def _validate_connection_ports(
-    asset_library: AssetLibrary,
-) -> tuple[AssetEditDiagnostic, ...]:
-    diagnostics: list[AssetEditDiagnostic] = []
-    port_ids = {item.id for item in asset_library.connection_ports}
-    primitive_ids = {item.id for item in asset_library.connection_primitives}
-    for port in asset_library.connection_ports:
-        placements = (*port.provided_primitives, *port.accepted_primitives)
-        for index, placement in enumerate(placements):
-            if placement.primitive_id not in primitive_ids:
-                diagnostics.append(
-                    _unknown_reference(
-                        "connection-port",
-                        port.id.value,
-                        f"primitive_placements[{index}].primitive_id",
-                        placement.primitive_id.value,
-                    )
-                )
-        for index, enactment in enumerate(port.enactments):
-            if enactment.counterpart_port_id not in port_ids:
-                diagnostics.append(
-                    _unknown_reference(
-                        "connection-port",
-                        port.id.value,
-                        f"enactments[{index}].counterpart_port_id",
-                        enactment.counterpart_port_id.value,
-                    )
-                )
-    return tuple(diagnostics)
-
-
-def _validate_scene_presets(
-    asset_library: AssetLibrary,
-) -> tuple[AssetEditDiagnostic, ...]:
-    diagnostics: list[AssetEditDiagnostic] = []
-    camera_ids = {item.id for item in asset_library.camera_presets}
-    lighting_ids = {item.id for item in asset_library.lighting_presets}
-    for scene in asset_library.scene_presets:
-        if scene.camera_preset_id not in camera_ids:
-            diagnostics.append(
-                _unknown_reference(
-                    "scene-preset",
-                    scene.id.value,
-                    "camera_preset_id",
-                    scene.camera_preset_id.value,
-                )
-            )
-        if scene.lighting_preset_id not in lighting_ids:
-            diagnostics.append(
-                _unknown_reference(
-                    "scene-preset",
-                    scene.id.value,
-                    "lighting_preset_id",
-                    scene.lighting_preset_id.value,
-                )
-            )
-    return tuple(diagnostics)
+    return tuple(
+        _unknown_reference(
+            occurrence.source.kind,
+            occurrence.source.id,
+            occurrence.field_path,
+            occurrence.target.id,
+        )
+        for occurrence in asset_library.dependency_index.unresolved_references
+    )
 
 
 def _validate_formulas(asset_library: AssetLibrary) -> tuple[AssetEditDiagnostic, ...]:
@@ -541,15 +431,6 @@ def _iter_formula_fields(
     if isinstance(value, tuple | list):
         for index, item in enumerate(value):
             yield from _iter_formula_fields(item, f"{path}[{index}]")
-
-
-def _material_ids(brick: MaterializedBrick) -> tuple[MaterialId, ...]:
-    materialization = brick.materialization
-    if isinstance(materialization, SingleMaterial):
-        return (materialization.material_id,)
-    if isinstance(materialization, MultiMaterial):
-        return tuple(part.material_id for part in materialization.materialized_parts)
-    return ()
 
 
 def _unknown_reference(

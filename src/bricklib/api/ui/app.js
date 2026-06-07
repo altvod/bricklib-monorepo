@@ -56,6 +56,9 @@ const state = {
   panelScroll: {},
   activeAssetDetails: null,
   assetTooltipHideTimer: null,
+  previewResizeObserver: null,
+  previewResizeElements: new Set(),
+  previewResizeTimer: null,
 };
 
 const themeStorageKey = "bricklib-theme";
@@ -735,6 +738,7 @@ function renderAssets() {
   for (const asset of state.assets) {
     const card = makeElement("button", { className: "asset-card" });
     card.type = "button";
+    card.dataset.assetKey = assetKey(asset);
     card.setAttribute(
       "aria-label",
       `${asset.asset_id}, ${asset.library_id} ${asset.asset_type}`,
@@ -767,7 +771,14 @@ function renderAssets() {
   }
 }
 
+function updateAssetSelection() {
+  elements.assetList.querySelectorAll(".asset-card").forEach((card) => {
+    card.classList.toggle("selected", card.dataset.assetKey === state.selectedAssetKey);
+  });
+}
+
 function initializeAssetPreview(asset, container) {
+  observePreviewElement(container);
   renderAssetPreview(asset, container);
   enqueueAssetPreview(asset, container);
 }
@@ -915,12 +926,15 @@ async function loadAssetPreview(asset, dimensions) {
 }
 
 function previewDimensionsForElement(element) {
-  const width = Math.round(element.clientWidth || elements.assetList.clientWidth || 360);
-  const height = Math.round(
-    element.clientHeight ||
-      Number.parseInt(elements.assetPreviewHeight.value, 10) ||
-      defaultAssetPreviewHeight,
-  );
+  const rect = element.getBoundingClientRect();
+  const width = Math.round(rect.width || element.clientWidth || elements.assetList.clientWidth || 360);
+  const height = element.classList.contains("asset-card-preview")
+    ? configuredAssetPreviewHeight()
+    : Math.round(
+        rect.height ||
+          element.clientHeight ||
+          configuredAssetPreviewHeight(),
+      );
   return {
     width: Math.max(96, width),
     height: Math.max(minAssetPreviewHeight, height),
@@ -928,16 +942,18 @@ function previewDimensionsForElement(element) {
   };
 }
 
+function configuredAssetPreviewHeight() {
+  return Math.max(
+    minAssetPreviewHeight,
+    Number.parseInt(elements.assetPreviewHeight.value, 10) ||
+      defaultAssetPreviewHeight,
+  );
+}
+
 function defaultAssetPreviewDimensions() {
   return {
     width: Math.max(96, Math.round(elements.assetList.clientWidth || 360)),
-    height: Math.max(
-      minAssetPreviewHeight,
-      Math.round(
-        Number.parseInt(elements.assetPreviewHeight.value, 10) ||
-          defaultAssetPreviewHeight,
-      ),
-    ),
+    height: configuredAssetPreviewHeight(),
     scale: previewRenderScale(),
   };
 }
@@ -995,6 +1011,52 @@ function enqueueVisibleAssetPreviews() {
     document
       .querySelectorAll(`[data-preview-asset-key="${CSS.escape(assetKey(asset))}"]`)
       .forEach((element) => enqueueAssetPreview(asset, element));
+  }
+}
+
+function observePreviewElement(element) {
+  if (!("ResizeObserver" in window)) {
+    return;
+  }
+  if (!state.previewResizeObserver) {
+    state.previewResizeObserver = new ResizeObserver(handlePreviewResize);
+  }
+  state.previewResizeObserver.observe(element);
+}
+
+function handlePreviewResize(entries) {
+  for (const entry of entries) {
+    const element = entry.target;
+    const asset = previewElementAsset(element);
+    if (!asset || asset.asset_type === "variable") {
+      continue;
+    }
+    const dimensions = previewDimensionsForElement(element);
+    const nextKey = previewStateKey(asset, dimensions);
+    if (element.dataset.previewStateKey !== nextKey) {
+      state.previewResizeElements.add(element);
+    }
+  }
+  if (state.previewResizeElements.size === 0) {
+    return;
+  }
+  clearTimeout(state.previewResizeTimer);
+  state.previewResizeTimer = setTimeout(refreshResizedPreviews, 120);
+}
+
+function refreshResizedPreviews() {
+  const elements = [...state.previewResizeElements];
+  state.previewResizeElements.clear();
+  for (const element of elements) {
+    if (!element.isConnected) {
+      continue;
+    }
+    const asset = previewElementAsset(element);
+    if (!asset) {
+      continue;
+    }
+    renderAssetPreview(asset, element);
+    enqueueAssetPreview(asset, element);
   }
 }
 
@@ -1067,6 +1129,11 @@ async function openAsset(asset) {
       dirty: false,
       sourceFile: null,
       sourceFilename: asset.source_filename,
+      metadata: null,
+      metadataStatus: "Loading metadata...",
+      details: null,
+      detailsStatus: "Loading details...",
+      companionState: {},
     };
     state.openTabs.push(tab);
     state.activeTabId = tabId;
@@ -1076,6 +1143,7 @@ async function openAsset(asset) {
     tab.originalContent = source.content;
     tab.sourceFile = source.source_file;
     tab.sourceFilename = source.source_filename;
+    await loadAssetAnnotations(tab);
     tab.status = "Source loaded.";
     tab.diagnostics = [];
   }
@@ -1137,7 +1205,7 @@ function syncAndRenderSelection() {
     syncSelectionToActiveTab();
     renderTree();
   }
-  renderAssets();
+  updateAssetSelection();
 }
 
 async function restoreAssetTab(assetRef, primaryView = "source") {
@@ -1189,6 +1257,11 @@ async function openProjectFile(fileRef, title) {
       dirty: false,
       sourceFile: null,
       sourceFilename: title,
+      metadata: null,
+      metadataStatus: null,
+      details: null,
+      detailsStatus: null,
+      companionState: {},
     };
     state.openTabs.push(tab);
     state.activeTabId = tabId;
@@ -1241,6 +1314,11 @@ function makeSourceTab(options) {
     dirty: false,
     sourceFile: null,
     sourceFilename: options.sourceFilename,
+    metadata: null,
+    metadataStatus: null,
+    details: null,
+    detailsStatus: null,
+    companionState: {},
   };
 }
 
@@ -1254,6 +1332,9 @@ async function reloadTabSource(tab) {
     tab.originalContent = source.content;
     tab.sourceFile = source.source_file;
     tab.sourceFilename = source.source_filename;
+    if (tab.scope === "asset") {
+      await loadAssetAnnotations(tab);
+    }
     tab.status = "Source loaded.";
     tab.diagnostics = [];
   } catch (error) {
@@ -1277,6 +1358,35 @@ async function loadAssetContent(asset) {
     asset_id: asset.asset_id,
   });
   return loadJson(`/api/assets/content?${params.toString()}`);
+}
+
+async function loadAssetMetadata(asset) {
+  const params = new URLSearchParams({
+    library_id: asset.library_id,
+    asset_type: asset.asset_type,
+    asset_id: asset.asset_id,
+  });
+  return loadJson(`/api/assets/metadata?${params.toString()}`);
+}
+
+async function loadAssetDetails(asset) {
+  const params = new URLSearchParams({
+    library_id: asset.library_id,
+    asset_type: asset.asset_type,
+    asset_id: asset.asset_id,
+  });
+  return loadJson(`/api/assets/details?${params.toString()}`);
+}
+
+async function loadAssetAnnotations(tab) {
+  const [metadata, details] = await Promise.all([
+    loadAssetMetadata(tab.asset),
+    loadAssetDetails(tab.asset),
+  ]);
+  tab.metadata = metadata;
+  tab.metadataStatus = "Metadata loaded.";
+  tab.details = details;
+  tab.detailsStatus = "Details loaded.";
 }
 
 function tabRequestPayload(tab) {
@@ -1410,6 +1520,7 @@ async function saveActiveTab() {
       }
       if (tab.scope === "asset") {
         state.selectedAssetKey = assetKey(tab.asset);
+        await loadAssetAnnotations(tab);
       }
       await reloadProjectData();
       syncAndRenderSelection();
@@ -1644,19 +1755,183 @@ function renderMetadataPanel(tab) {
     addDetail(details, "Tags", tab.asset.tags.join(", ") || "-");
   }
   card.appendChild(details);
+  if (tab.scope === "asset") {
+    const referenceMetadata = renderAssetReferenceMetadata(tab);
+    if (referenceMetadata) {
+      card.appendChild(referenceMetadata);
+    }
+  }
   return card;
 }
 
+function renderAssetReferenceMetadata(tab) {
+  const section = makeElement("div", { className: "asset-reference-metadata" });
+  if (!tab.metadata) {
+    section.appendChild(
+      makeElement("p", {
+        className: "status-line",
+        text: tab.metadataStatus || "Metadata unavailable.",
+      }),
+    );
+    return section;
+  }
+  const dependsOn = renderTopReferenceSection(
+    "Depends on",
+    tab.metadata.dependencies || {},
+  );
+  const usedBy = renderTopReferenceSection("Used by", tab.metadata.used_by || {});
+  if (dependsOn) {
+    section.appendChild(dependsOn);
+  }
+  if (usedBy) {
+    section.appendChild(usedBy);
+  }
+  const unresolved = tab.metadata.unresolved_references || [];
+  if (unresolved.length > 0) {
+    const warning = makeElement("p", {
+      className: "metadata-warning",
+      text: `${unresolved.length} unresolved ${
+        unresolved.length === 1 ? "reference" : "references"
+      }`,
+    });
+    section.appendChild(warning);
+  }
+  if (section.children.length === 0) {
+    return null;
+  }
+  return section;
+}
+
+function renderTopReferenceSection(label, groups) {
+  const direct = groups.direct || [];
+  const transitive = groups.transitive || [];
+  if (direct.length + transitive.length === 0) {
+    return null;
+  }
+  const section = makeElement("details", { className: "reference-section" });
+  section.appendChild(
+    makeElement("summary", {
+      className: "reference-section-summary",
+      text: `${label} (${direct.length + transitive.length})`,
+    }),
+  );
+  const directSection = renderReferenceSubsection("Direct", direct);
+  const transitiveSection = renderReferenceSubsection("Transitive", transitive);
+  if (directSection) {
+    section.appendChild(directSection);
+  }
+  if (transitiveSection) {
+    section.appendChild(transitiveSection);
+  }
+  return section;
+}
+
+function renderReferenceSubsection(label, items) {
+  if (items.length === 0) {
+    return null;
+  }
+  const section = makeElement("details", { className: "reference-subsection" });
+  section.appendChild(
+    makeElement("summary", {
+      className: "reference-subsection-summary",
+      text: `${label} (${items.length})`,
+    }),
+  );
+  const groups = groupReferenceItemsByType(items);
+  for (const [groupLabel, groupItems] of groups) {
+    const group = makeElement("div", { className: "reference-group" });
+    group.appendChild(makeElement("h3", { text: groupLabel }));
+    const list = makeElement("div", { className: "reference-list" });
+    for (const item of groupItems) {
+      list.appendChild(renderReferenceItem(item));
+    }
+    group.appendChild(list);
+    section.appendChild(group);
+  }
+  return section;
+}
+
+function groupReferenceItemsByType(items) {
+  const groups = new Map();
+  for (const item of items) {
+    const label =
+      item.scope === "library-asset"
+        ? item.asset_type
+        : item.kind || item.scope || "reference";
+    if (!groups.has(label)) {
+      groups.set(label, []);
+    }
+    groups.get(label).push(item);
+  }
+  return [...groups.entries()].sort(([left], [right]) => left.localeCompare(right));
+}
+
+function renderReferenceItem(item) {
+  const button = makeElement("button", { className: "reference-item" });
+  button.type = "button";
+  if (item.scope === "library-asset") {
+    button.appendChild(createIcon(assetIconName(item.asset_type), "reference-item-icon"));
+  } else {
+    button.appendChild(createIcon("file", "reference-item-icon"));
+  }
+  button.appendChild(
+    makeElement("span", {
+      text: item.asset_id || item.id || item.title || "-",
+    }),
+  );
+  button.addEventListener("click", () => openReferenceItem(item).catch(showError));
+  return button;
+}
+
+async function openReferenceItem(item) {
+  if (item.scope === "library-asset") {
+    const asset =
+      state.assets.find(
+        (candidate) =>
+          candidate.library_id === item.library_id &&
+          candidate.asset_type === item.asset_type &&
+          candidate.asset_id === item.asset_id,
+      ) || {
+        library_id: item.library_id,
+        asset_type: item.asset_type,
+        asset_id: item.asset_id,
+        source_filename: item.source_filename || null,
+        tags: item.tags || [],
+      };
+    await openAsset(asset);
+    return;
+  }
+  if (item.scope === "project-file") {
+    await openProjectFile({ kind: item.kind, id: item.id }, item.title || item.id);
+  }
+}
+
 function renderSourcePanel(tab) {
-  if (previewAvailableForTab(tab)) {
+  if (companionAvailableForTab(tab)) {
     const layout = makeElement("div", {
       className: `source-workspace source-workspace-mode-${editorMode(tab)}`,
     });
     layout.appendChild(renderSourceEditor(tab));
-    layout.appendChild(renderPreviewCompanionPanel(tab));
+    layout.appendChild(renderCompanionPanel(tab));
     return layout;
   }
   return renderSourceEditor(tab);
+}
+
+function companionAvailableForTab(tab) {
+  if (previewAvailableForTab(tab)) {
+    return true;
+  }
+  if (tab.scope === "project-file") {
+    return editorMode(tab) === "bams-script";
+  }
+  return [
+    "brick-geometry",
+    "materialized-brick",
+    "camera-preset",
+    "lighting-preset",
+    "scene-preset",
+  ].includes(tab.asset.asset_type);
 }
 
 function renderSourceEditor(tab) {
@@ -1685,18 +1960,508 @@ function renderSourceEditor(tab) {
   return editorShell;
 }
 
-function renderPreviewCompanionPanel(tab) {
+function renderCompanionPanel(tab) {
   const panel = makeElement("aside", {
     className: `preview-companion preview-companion-mode-${editorMode(tab)}`,
   });
-  if (!previewAvailableForTab(tab) || tab.scope !== "asset") {
-    panel.hidden = true;
-    return panel;
+  if (tab.scope === "asset" && previewAvailableForTab(tab)) {
+    panel.appendChild(renderEditorPreview(tab));
   }
+  if (tab.scope === "asset") {
+    appendAssetCompanionSections(panel, tab);
+  } else if (editorMode(tab) === "bams-script") {
+    panel.appendChild(renderBamsCompanion(tab));
+  }
+  if (panel.children.length === 0) {
+    panel.hidden = true;
+  }
+  return panel;
+}
+
+function renderEditorPreview(tab) {
   const preview = makeElement("div", { className: "editor-preview" });
   preview.dataset.previewAssetKey = assetKey(tab.asset);
-  panel.appendChild(preview);
-  return panel;
+  return preview;
+}
+
+function appendAssetCompanionSections(panel, tab) {
+  if (tab.asset.asset_type === "brick-geometry") {
+    panel.appendChild(renderBrickGeometryCompanion(tab));
+  } else if (tab.asset.asset_type === "materialized-brick") {
+    for (const section of renderMaterializedBrickCompanion(tab)) {
+      panel.appendChild(section);
+    }
+  } else if (tab.asset.asset_type === "camera-preset") {
+    panel.appendChild(renderCameraCompanion(tab));
+  } else if (tab.asset.asset_type === "lighting-preset") {
+    panel.appendChild(renderLightingCompanion(tab));
+  } else if (tab.asset.asset_type === "scene-preset") {
+    panel.appendChild(renderSceneCompanion(tab));
+  }
+}
+
+function renderBrickGeometryCompanion(tab) {
+  const section = makeCompanionSection("Ports");
+  const data = assetDetailData(tab);
+  if (!data) {
+    section.appendChild(makeElement("p", { className: "status-line", text: tab.detailsStatus || "Loading details..." }));
+    return section;
+  }
+  const controls = makeElement("div", { className: "companion-control-group" });
+  const transparency = brickTransparency(tab);
+  const value = makeElement("span", { text: `${transparency}%` });
+  const slider = makeElement("input", {
+    className: "companion-slider",
+  });
+  slider.type = "range";
+  slider.min = "0";
+  slider.max = "90";
+  slider.step = "5";
+  slider.value = String(transparency);
+  slider.addEventListener("input", () => {
+    tab.companionState.brickTransparency = Number.parseInt(slider.value, 10);
+    value.textContent = `${tab.companionState.brickTransparency}%`;
+    const ghost = section.querySelector(".matching-main-ghost");
+    if (ghost) {
+      ghost.style.opacity = String(mainBrickOpacity(tab));
+    }
+  });
+  const label = makeElement("label", { className: "companion-slider-row" });
+  label.appendChild(makeElement("span", { text: "Transparency" }));
+  label.appendChild(slider);
+  label.appendChild(value);
+  controls.appendChild(label);
+  section.appendChild(controls);
+
+  const connections = data.connections || [];
+  if (connections.length === 0) {
+    section.appendChild(makeElement("p", { className: "status-line", text: "No ports." }));
+    return section;
+  }
+  const selectedPorts = selectedPortMap(tab);
+  const list = makeElement("div", { className: "companion-list" });
+  for (const connection of connections) {
+    const key = `${connection.name}:${connection.port?.asset_id || ""}`;
+    const row = makeElement("label", { className: "companion-row companion-checkbox-row" });
+    const checkbox = makeElement("input");
+    checkbox.type = "checkbox";
+    checkbox.checked = Boolean(selectedPorts[key]);
+    checkbox.addEventListener("change", () => {
+      selectedPorts[key] = checkbox.checked;
+      renderEditor();
+    });
+    row.appendChild(checkbox);
+    row.appendChild(createIcon("connection-port", "companion-row-icon"));
+    row.appendChild(makeElement("span", { className: "companion-row-title", text: connection.name || "-" }));
+    row.appendChild(renderCompanionReferenceButton(connection.port, "connection-port"));
+    list.appendChild(row);
+  }
+  section.appendChild(list);
+  section.appendChild(renderPortMatchPreview(tab, connections));
+  return section;
+}
+
+function renderPortMatchPreview(tab, connections) {
+  const selected = connections.filter((connection) =>
+    selectedPortMap(tab)[`${connection.name}:${connection.port?.asset_id || ""}`],
+  );
+  const preview = makeElement("div", { className: "port-match-preview" });
+  const iconStack = makeElement("div", { className: "port-match-icons" });
+  const mainIcon = createIcon("brick-geometry", "matching-main-ghost");
+  mainIcon.style.opacity = String(mainBrickOpacity(tab));
+  iconStack.appendChild(mainIcon);
+  for (const connection of selected.slice(0, 4)) {
+    const portIcon = createIcon("connection-port", "matching-port-icon");
+    portIcon.setAttribute("title", connection.name || "");
+    iconStack.appendChild(portIcon);
+  }
+  preview.appendChild(iconStack);
+  preview.appendChild(
+    makeElement("p", {
+      className: "status-line",
+      text:
+        selected.length === 0
+          ? "Select ports for matching connector preview."
+          : "Matching connector render pending.",
+    }),
+  );
+  return preview;
+}
+
+function renderMaterializedBrickCompanion(tab) {
+  const data = assetDetailData(tab);
+  if (!data) {
+    const loading = makeCompanionSection("Materialization");
+    loading.appendChild(makeElement("p", { className: "status-line", text: tab.detailsStatus || "Loading details..." }));
+    return [loading];
+  }
+  const summary = makeCompanionSection("Materialization");
+  const fields = makeElement("dl", { className: "companion-info" });
+  addDetail(fields, "Type", data.materialization_type || "-");
+  const geometryDetail = makeElement("div", { className: "companion-detail-value" });
+  geometryDetail.appendChild(renderCompanionReferenceButton(data.geometry, "brick-geometry"));
+  fields.appendChild(makeElement("dt", { text: "Geometry" }));
+  const geometryValue = makeElement("dd");
+  geometryValue.appendChild(geometryDetail);
+  fields.appendChild(geometryValue);
+  summary.appendChild(fields);
+
+  const materials = makeCompanionSection("Materials");
+  const assignments = data.materials || [];
+  if (assignments.length === 0) {
+    materials.appendChild(makeElement("p", { className: "status-line", text: "No materials." }));
+    return [summary, materials];
+  }
+  const list = makeElement("div", { className: "companion-list" });
+  for (const assignment of assignments) {
+    const row = makeElement("div", { className: "companion-row companion-material-row" });
+    row.appendChild(renderMaterialSwatch(assignment.color));
+    row.appendChild(
+      makeElement("span", {
+        className: "companion-row-title",
+        text: assignment.part_id ? `Part ${assignment.part_id}` : "Whole brick",
+      }),
+    );
+    row.appendChild(renderCompanionReferenceButton(assignment.material, "material"));
+    if (assignment.opacity !== undefined && assignment.opacity !== null) {
+      row.appendChild(
+        makeElement("span", {
+          className: "companion-muted",
+          text: `${Math.round(Number(assignment.opacity) * 100)}%`,
+        }),
+      );
+    }
+    list.appendChild(row);
+  }
+  materials.appendChild(list);
+  return [summary, materials];
+}
+
+function renderCameraCompanion(tab) {
+  const section = makeCompanionSection("Camera");
+  const data = assetDetailData(tab);
+  if (!data) {
+    section.appendChild(makeElement("p", { className: "status-line", text: tab.detailsStatus || "Loading details..." }));
+    return section;
+  }
+  section.appendChild(
+    makeElement("p", {
+      className: "companion-section-note",
+      text: titleCase((data.camera_type || "camera").replaceAll("-", " ")),
+    }),
+  );
+  section.appendChild(renderCompanionFields(flattenDetailFields(data.camera)));
+  return section;
+}
+
+function renderLightingCompanion(tab) {
+  const section = makeCompanionSection("Lights");
+  const data = assetDetailData(tab);
+  if (!data) {
+    section.appendChild(makeElement("p", { className: "status-line", text: tab.detailsStatus || "Loading details..." }));
+    return section;
+  }
+  const lights = data.lights || [];
+  if (lights.length === 0) {
+    section.appendChild(makeElement("p", { className: "status-line", text: "No lights." }));
+    return section;
+  }
+  const list = makeElement("div", { className: "companion-list" });
+  lights.forEach((light, index) => {
+    const item = makeElement("details", { className: "companion-disclosure" });
+    item.open = true;
+    item.appendChild(
+      makeElement("summary", {
+        text: `${titleCase((light.type || "light").replaceAll("-", " "))} ${index + 1}`,
+      }),
+    );
+    item.appendChild(renderCompanionFields(flattenDetailFields(light.definition)));
+    list.appendChild(item);
+  });
+  section.appendChild(list);
+  return section;
+}
+
+function renderSceneCompanion(tab) {
+  const section = makeCompanionSection("Scene");
+  const data = assetDetailData(tab);
+  if (!data) {
+    section.appendChild(makeElement("p", { className: "status-line", text: tab.detailsStatus || "Loading details..." }));
+    return section;
+  }
+  const refs = makeElement("div", { className: "companion-list" });
+  refs.appendChild(renderCompanionReferenceRow("Camera", data.camera, "camera-preset"));
+  refs.appendChild(renderCompanionReferenceRow("Lighting", data.lighting, "lighting-preset"));
+  section.appendChild(refs);
+  const edgeFields = flattenDetailFields(data.edge_style);
+  if (edgeFields.length > 0) {
+    const edge = makeCompanionSection("Edges");
+    edge.appendChild(renderCompanionFields(edgeFields));
+    const fragment = document.createDocumentFragment();
+    fragment.appendChild(section);
+    fragment.appendChild(edge);
+    return fragment;
+  }
+  return section;
+}
+
+function renderBamsCompanion(tab) {
+  const section = makeCompanionSection("Steps");
+  const steps = extractBamsSteps(tab.content);
+  const actions = makeElement("div", { className: "companion-action-row" });
+  const expandAll = makeElement("button", { className: "action-button companion-action-button", text: "Expand all" });
+  expandAll.type = "button";
+  expandAll.addEventListener("click", () => {
+    setAllBamsStepsOpen(tab, steps, true);
+    renderEditor();
+  });
+  const collapseAll = makeElement("button", { className: "action-button companion-action-button", text: "Collapse all" });
+  collapseAll.type = "button";
+  collapseAll.addEventListener("click", () => {
+    setAllBamsStepsOpen(tab, steps, false);
+    renderEditor();
+  });
+  actions.appendChild(expandAll);
+  actions.appendChild(collapseAll);
+  section.appendChild(actions);
+  if (steps.length === 0) {
+    section.appendChild(makeElement("p", { className: "status-line", text: "No steps." }));
+    return section;
+  }
+  const list = makeElement("div", { className: "bams-step-list" });
+  for (const step of steps) {
+    list.appendChild(renderBamsStep(tab, step));
+  }
+  section.appendChild(list);
+  return section;
+}
+
+function renderBamsStep(tab, step) {
+  const openState = bamsStepOpenState(tab);
+  const item = makeElement("details", { className: "bams-step" });
+  item.open = Boolean(openState[step.key]);
+  item.addEventListener("toggle", () => {
+    openState[step.key] = item.open;
+  });
+  item.appendChild(
+    makeElement("summary", {
+      text: `${step.label} · line ${step.line}`,
+    }),
+  );
+  const body = makeElement("div", { className: "bams-step-body" });
+  const preview = makeElement("div", { className: "bams-step-preview" });
+  preview.appendChild(createIcon("scene-preset", "bams-step-preview-icon"));
+  preview.appendChild(makeElement("span", { text: "Preview pending" }));
+  body.appendChild(preview);
+  const metadata = makeElement("details", { className: "companion-disclosure" });
+  metadata.appendChild(makeElement("summary", { text: "Derived metadata" }));
+  metadata.appendChild(makeElement("p", { className: "status-line", text: "Pending." }));
+  body.appendChild(metadata);
+  const statements = stepStatements(step.body);
+  if (statements.length > 0) {
+    const code = makeElement("pre", { className: "bams-step-code" });
+    code.textContent = statements.slice(0, 5).join("\n");
+    body.appendChild(code);
+  }
+  item.appendChild(body);
+  return item;
+}
+
+function renderCompanionReferenceRow(label, reference, fallbackType) {
+  const row = makeElement("div", { className: "companion-row" });
+  row.appendChild(makeElement("span", { className: "companion-row-title", text: label }));
+  row.appendChild(renderCompanionReferenceButton(reference, fallbackType));
+  return row;
+}
+
+function makeCompanionSection(title) {
+  const section = makeElement("section", { className: "companion-section" });
+  section.appendChild(makeElement("h3", { text: title }));
+  return section;
+}
+
+function assetDetailData(tab) {
+  return tab.details?.data || null;
+}
+
+function brickTransparency(tab) {
+  return Number.isFinite(tab.companionState?.brickTransparency)
+    ? tab.companionState.brickTransparency
+    : 45;
+}
+
+function mainBrickOpacity(tab) {
+  return Math.max(0.1, 1 - brickTransparency(tab) / 100);
+}
+
+function selectedPortMap(tab) {
+  tab.companionState ||= {};
+  tab.companionState.selectedPorts ||= {};
+  return tab.companionState.selectedPorts;
+}
+
+function bamsStepOpenState(tab) {
+  tab.companionState ||= {};
+  tab.companionState.bamsStepsOpen ||= {};
+  return tab.companionState.bamsStepsOpen;
+}
+
+function setAllBamsStepsOpen(tab, steps, open) {
+  const openState = bamsStepOpenState(tab);
+  for (const step of steps) {
+    openState[step.key] = open;
+  }
+}
+
+function renderCompanionReferenceButton(reference, fallbackType) {
+  if (!reference) {
+    return makeElement("span", { className: "companion-muted", text: "-" });
+  }
+  const button = makeElement("button", {
+    className: `companion-reference${reference.resolved === false ? " unresolved" : ""}`,
+  });
+  button.type = "button";
+  button.disabled = reference.resolved === false;
+  button.appendChild(
+    createIcon(
+      assetIconName(reference.asset_type || fallbackType),
+      "companion-reference-icon",
+    ),
+  );
+  button.appendChild(makeElement("span", { text: reference.asset_id || reference.title || "-" }));
+  if (reference.resolved !== false) {
+    button.addEventListener("click", () => openReferenceItem(reference).catch(showError));
+  }
+  return button;
+}
+
+function renderMaterialSwatch(color) {
+  const swatch = makeElement("span", { className: "material-swatch" });
+  if (typeof color === "string" && color.startsWith("#")) {
+    swatch.style.background = color;
+  }
+  return swatch;
+}
+
+function renderCompanionFields(fields) {
+  if (!fields || fields.length === 0) {
+    return makeElement("p", { className: "status-line", text: "No fields." });
+  }
+  const list = makeElement("dl", { className: "companion-info" });
+  for (const field of fields) {
+    addDetail(list, field.label, field.value);
+  }
+  return list;
+}
+
+function flattenDetailFields(value, prefix = "") {
+  if (value === null || value === undefined) {
+    return [];
+  }
+  if (Array.isArray(value)) {
+    return value.flatMap((item, index) =>
+      flattenDetailFields(item, `${prefix}${prefix ? " " : ""}${index + 1}`),
+    );
+  }
+  if (typeof value !== "object") {
+    return [{ label: prefix || "Value", value: formatDetailValue(value) }];
+  }
+  return Object.entries(value)
+    .filter(([key]) => key !== "type")
+    .flatMap(([key, child]) => {
+      const label = prefix ? `${prefix} ${humanizeIdentifier(key)}` : humanizeIdentifier(key);
+      if (child && typeof child === "object") {
+        return flattenDetailFields(child, label);
+      }
+      return [{ label, value: formatDetailValue(child) }];
+    });
+}
+
+function formatDetailValue(value) {
+  if (value === null || value === undefined || value === "") {
+    return "-";
+  }
+  if (typeof value === "boolean") {
+    return value ? "true" : "false";
+  }
+  return String(value);
+}
+
+function humanizeIdentifier(value) {
+  return titleCase(String(value).replaceAll("_", " ").replaceAll("-", " "));
+}
+
+function extractBamsSteps(content) {
+  const steps = [];
+  const pattern = /(^|\n)[ \t]*(?:([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*)?step[ \t]*\{/g;
+  let match;
+  while ((match = pattern.exec(content)) !== null) {
+    const start = match.index + (match[1] ? match[1].length : 0);
+    const openBrace = content.indexOf("{", start);
+    const closeBrace = findMatchingBrace(content, openBrace);
+    const end = closeBrace >= 0 ? closeBrace + 1 : pattern.lastIndex;
+    const line = content.slice(0, start).split("\n").length;
+    const label = match[2] || `Step ${steps.length + 1}`;
+    steps.push({
+      key: `${line}:${label}`,
+      label,
+      line,
+      body: content.slice(start, end),
+    });
+    if (end > pattern.lastIndex) {
+      pattern.lastIndex = end;
+    }
+  }
+  return steps;
+}
+
+function findMatchingBrace(content, openBrace) {
+  if (openBrace < 0) {
+    return -1;
+  }
+  let depth = 0;
+  let quote = null;
+  let escaped = false;
+  for (let index = openBrace; index < content.length; index += 1) {
+    const character = content[index];
+    if (quote) {
+      if (escaped) {
+        escaped = false;
+      } else if (character === "\\") {
+        escaped = true;
+      } else if (character === quote) {
+        quote = null;
+      }
+      continue;
+    }
+    if (character === "#") {
+      index = content.indexOf("\n", index);
+      if (index < 0) {
+        return -1;
+      }
+      continue;
+    }
+    if (character === "\"" || character === "'") {
+      quote = character;
+      continue;
+    }
+    if (character === "{") {
+      depth += 1;
+    } else if (character === "}") {
+      depth -= 1;
+      if (depth === 0) {
+        return index;
+      }
+    }
+  }
+  return -1;
+}
+
+function stepStatements(body) {
+  return body
+    .split("\n")
+    .map((line) => line.trim())
+    .filter((line) => line && line !== "{" && line !== "}" && !line.startsWith("#"));
 }
 
 function renderEditorTab(tab) {

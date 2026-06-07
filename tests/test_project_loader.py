@@ -108,6 +108,7 @@ class ProjectLoaderTest(unittest.TestCase):
             "camera-presets",
             "lighting-presets",
             "scene-presets",
+            "variables",
         ):
             (library_path / directory).mkdir(parents=True)
 
@@ -287,11 +288,10 @@ class ProjectLoaderTest(unittest.TestCase):
             """,
         )
         self._write(
-            library_path / "variables.yaml",
+            library_path / "variables" / "height.yaml",
             """
-            variables:
-              - id: height
-                value: 9.6 mm
+            id: height
+            value: 9.6 mm
             """,
         )
         self._write(

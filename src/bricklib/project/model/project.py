@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 from pathlib import Path
+from typing import TYPE_CHECKING
 
 from bricklib.asset_library.model import AssetLibrary
 from bricklib.ids.project import (
@@ -15,6 +16,9 @@ from bricklib.ids.project import (
 )
 from bricklib.project.manual_style import ManualStyle
 
+if TYPE_CHECKING:
+    from bricklib.project.asset_dependencies import ProjectDependencyIndex
+
 
 @dataclasses.dataclass(frozen=True)
 class AssetLibraryReference:
@@ -25,6 +29,10 @@ class AssetLibraryReference:
     id: AssetLibraryReferenceId
     path: Path
     description: str | None = None
+    dependency_index: ProjectDependencyIndex = dataclasses.field(
+        init=False,
+        repr=False,
+    )
 
 
 @dataclasses.dataclass
@@ -190,6 +198,13 @@ class Project:
         _ensure_unique_values(
             [document.id.value for document in self.documents],
             "project document ID",
+        )
+        from bricklib.project.asset_dependencies import build_project_dependency_index
+
+        object.__setattr__(
+            self,
+            "dependency_index",
+            build_project_dependency_index(self),
         )
 
 

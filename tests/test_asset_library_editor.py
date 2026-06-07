@@ -6,6 +6,7 @@ from pathlib import Path
 
 from bricklib.asset_library.editor import AssetEditReference, AssetLibraryEditor
 from bricklib.asset_library.loader import AssetLibraryLoader
+from bricklib.formula.formula import Formula
 
 
 class AssetLibraryEditorTest(unittest.TestCase):
@@ -83,6 +84,31 @@ class AssetLibraryEditorTest(unittest.TestCase):
             loaded.materialized_bricks[0].geometry_id.value,
             "brick-02",
         )
+
+    def test_save_variable_update_writes_variable_source_file(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            library_path = self._copy_example_library(Path(temporary_directory))
+            editor = AssetLibraryEditor(library_path)
+
+            result = editor.save_update(
+                AssetEditReference("variable", "block_size"),
+                _dedent(
+                    """
+                id: block_size
+                value: 22 mm
+                """
+                ),
+            )
+
+            saved = (library_path / "variables" / "block_size.yaml").read_text(
+                encoding="utf-8"
+            )
+            loaded = AssetLibraryLoader().load_library(library_path)
+
+        self.assertTrue(result.can_save)
+        self.assertEqual(result.source_file.name, "block_size.yaml")
+        self.assertIn("value: 22 mm", saved)
+        self.assertEqual(loaded.variable_definitions[0].value, Formula("22 mm"))
 
     def test_variable_id_change_requires_formula_reference_rewrite(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:

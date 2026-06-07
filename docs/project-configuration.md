@@ -15,7 +15,8 @@ and its linked asset library is
 ```text
 example/
   asset-library/
-    variables.yaml
+    variables/
+      block_size.yaml
     bricks/
       block.3mf
       connector.3mf
@@ -100,9 +101,7 @@ from `set.yaml`, so folders may use human-friendly names such as
 
 ## Asset Library
 
-Most reusable asset items live in their own file inside a type-specific
-subdirectory. Variables are the exception: all variable definitions live together
-in `variables.yaml`.
+Reusable asset items live in their own file inside a type-specific subdirectory.
 
 Every library-level asset may define optional `tags`, a list of strings used for
 project-scoped library searches:
@@ -118,7 +117,7 @@ Required asset-library sections:
 
 | Path | Contents |
 | --- | --- |
-| `variables.yaml` | Shared formula variables for this asset library. |
+| `variables/` | Shared formula variables for this asset library. |
 | `connection-primitives/` | Atomic connection capabilities and rotation symmetry. |
 | `connection-ports/` | Provided and accepted primitives, plus optional enactments. |
 | `brick-geometries/` | Model file references, model offsets, and named connections. |
@@ -249,12 +248,11 @@ and layered pages.
 
 ## Variables
 
-`variables.yaml` contains a top-level `variables` list.
+Each file in `variables/` defines one shared formula variable.
 
 ```yaml
-variables:
-  - id: block_size
-    value: 20 mm
+id: block_size
+value: 20 mm
 ```
 
 Formulas reference variable IDs with bracket syntax:

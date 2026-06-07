@@ -5,9 +5,7 @@ import hashlib
 import json
 import mimetypes
 import multiprocessing
-import os
 import shutil
-import tempfile
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -15,20 +13,26 @@ from socketserver import BaseServer
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
-import yaml
-
 from bricklib.application.app import BricklibApplication, EvaluateFormulaSpec
 from bricklib.application.rendering import (
     ApplicationRenderOptions,
     RenderBrickGeometrySpec,
     RenderBrickSpec,
 )
-from bricklib.asset_library.editor import (
-    AssetEditReference,
-    AssetEditResult,
-    AssetLibraryEditor,
-)
+from bricklib.asset_library.editor import AssetEditReference
 from bricklib.ids.project import AssetLibraryReferenceId
+from bricklib.project.asset_dependencies import (
+    DependencyNodeRef,
+    LibraryAssetNodeRef,
+    ProjectFileNodeRef,
+    library_asset_node,
+)
+from bricklib.project.editor import (
+    AssetFileRenameResult,
+    ProjectFileEditReference,
+    ProjectWorkspaceEditor,
+    WorkspaceAssetEditResult,
+)
 from bricklib.project.library import ProjectLibraryCatalog, ProjectLibraryError
 from bricklib.project.model.project import Project
 from bricklib.project.project_loader import ProjectLoader
@@ -57,7 +61,7 @@ _ASSET_DIRECTORIES = {
     "camera-preset": "camera-presets",
     "lighting-preset": "lighting-presets",
     "scene-preset": "scene-presets",
-    "variable": "",
+    "variable": "variables",
 }
 
 
@@ -161,6 +165,20 @@ class BricklibApiRouter:
                         parse_qs(parsed.query),
                     )
                 )
+            if parsed.path == "/api/assets/metadata":
+                return _json_response(
+                    _asset_metadata_response(
+                        self._app,
+                        parse_qs(parsed.query),
+                    )
+                )
+            if parsed.path == "/api/assets/details":
+                return _json_response(
+                    _asset_details_response(
+                        self._app,
+                        parse_qs(parsed.query),
+                    )
+                )
             if parsed.path == "/api/project-files/content":
                 return _json_response(
                     _project_file_content_response(
@@ -205,6 +223,22 @@ class BricklibApiRouter:
                         str(self._app.project_dir)
                     )
                 return _json_response(response)
+            if parsed.path == "/api/assets/check-file-rename":
+                return _json_response(
+                    _asset_file_rename_response(
+                        self._app,
+                        body,
+                        save=False,
+                    )
+                )
+            if parsed.path == "/api/assets/rename-file":
+                return _json_response(
+                    _asset_file_rename_response(
+                        self._app,
+                        body,
+                        save=True,
+                    )
+                )
             if parsed.path == "/api/project-files/check-update":
                 return _json_response(
                     _project_file_update_response(
@@ -564,7 +598,7 @@ def _preview_cache_key(
     preview_color: Color | None,
 ) -> str:
     payload = {
-        "version": 6,
+        "version": 7,
         "project_id": app.registry.id.value,
         "library_id": library_id.value,
         "asset_type": asset_type,
@@ -1030,6 +1064,320 @@ def _asset_content_response(
     }
 
 
+def _asset_metadata_response(
+    app: BricklibApplication,
+    query: dict[str, list[str]],
+) -> dict[str, object]:
+    library_id, asset_type, asset_id = _asset_ref_from_query(query)
+    project_library = _project_library(app.registry, library_id)
+    asset = _find_asset(project_library.library, asset_type, asset_id)
+    node = library_asset_node(library_id.value, asset_type, asset_id)
+    dependency_index = app.registry.dependency_index
+    return {
+        "asset_ref": _asset_ref_response(library_id, asset_type, asset_id),
+        "source_filename": asset.source_filename,
+        "tags": list(asset.tags),
+        "dependencies": {
+            "direct": _metadata_entries(
+                dependency_index.direct_dependencies(node),
+                dependency_index.direct_dependency_occurrences(node),
+                direction="dependencies",
+            ),
+            "transitive": _metadata_entries(
+                dependency_index.transitive_dependencies(node),
+                (),
+                direction="dependencies",
+            ),
+        },
+        "used_by": {
+            "direct": _metadata_entries(
+                dependency_index.direct_used_by(node),
+                dependency_index.direct_used_by_occurrences(node),
+                direction="used_by",
+            ),
+            "transitive": _metadata_entries(
+                dependency_index.transitive_used_by(node),
+                (),
+                direction="used_by",
+            ),
+        },
+        "unresolved_references": [
+            _reference_occurrence_response(occurrence)
+            for occurrence in dependency_index.unresolved_references
+            if occurrence.source == node
+        ],
+    }
+
+
+def _asset_details_response(
+    app: BricklibApplication,
+    query: dict[str, list[str]],
+) -> dict[str, object]:
+    library_id, asset_type, asset_id = _asset_ref_from_query(query)
+    project_library = _project_library(app.registry, library_id)
+    asset = _find_asset(project_library.library, asset_type, asset_id)
+    return {
+        "asset_ref": _asset_ref_response(library_id, asset_type, asset_id),
+        "source_filename": asset.source_filename,
+        "asset_type": asset_type,
+        "data": _asset_detail_data(app, library_id, asset_type, asset),
+    }
+
+
+def _asset_detail_data(
+    app: BricklibApplication,
+    library_id: AssetLibraryReferenceId,
+    asset_type: str,
+    asset,
+) -> dict[str, object]:
+    if asset_type == "brick-geometry":
+        return _brick_geometry_detail_data(app, library_id, asset)
+    if asset_type == "materialized-brick":
+        return _materialized_brick_detail_data(app, library_id, asset)
+    if asset_type == "material":
+        return _material_detail_data(asset)
+    if asset_type == "camera-preset":
+        return {
+            "camera_type": _object_type_label(asset.camera),
+            "camera": _plain_detail_value(asset.camera),
+        }
+    if asset_type == "lighting-preset":
+        return {
+            "lights": [
+                {
+                    "type": _object_type_label(light),
+                    "definition": _plain_detail_value(light),
+                }
+                for light in asset.lights
+            ],
+        }
+    if asset_type == "scene-preset":
+        return {
+            "camera": _maybe_library_asset_ref_response(
+                app.registry,
+                library_id,
+                "camera-preset",
+                asset.camera_preset_id.value,
+            ),
+            "lighting": _maybe_library_asset_ref_response(
+                app.registry,
+                library_id,
+                "lighting-preset",
+                asset.lighting_preset_id.value,
+            ),
+            "edge_style": _plain_detail_value(asset.edge_style),
+        }
+    if asset_type == "variable":
+        return {
+            "formula": asset.value.body,
+            "preview": _variable_preview_response(app, asset),
+        }
+    return {}
+
+
+def _brick_geometry_detail_data(
+    app: BricklibApplication,
+    library_id: AssetLibraryReferenceId,
+    asset,
+) -> dict[str, object]:
+    return {
+        "model_file": asset.filename,
+        "connections": [
+            {
+                "name": connection.name.name,
+                "port": _maybe_library_asset_ref_response(
+                    app.registry,
+                    library_id,
+                    "connection-port",
+                    connection.connection_port_id.value,
+                ),
+                "offset": _plain_detail_value(connection.offset),
+            }
+            for connection in asset.connections
+        ],
+    }
+
+
+def _materialized_brick_detail_data(
+    app: BricklibApplication,
+    library_id: AssetLibraryReferenceId,
+    asset,
+) -> dict[str, object]:
+    materialization = asset.materialization
+    if hasattr(materialization, "material_id"):
+        materialization_type = "single"
+        material_entries = [
+            _material_assignment_detail(
+                app,
+                library_id,
+                materialization.material_id.value,
+                part_id=None,
+            )
+        ]
+    else:
+        materialization_type = "multi"
+        material_entries = [
+            _material_assignment_detail(
+                app,
+                library_id,
+                part.material_id.value,
+                part_id=part.part_id,
+            )
+            for part in materialization.materialized_parts
+        ]
+    return {
+        "geometry": _maybe_library_asset_ref_response(
+            app.registry,
+            library_id,
+            "brick-geometry",
+            asset.geometry_id.value,
+        ),
+        "materialization_type": materialization_type,
+        "materials": material_entries,
+    }
+
+
+def _material_assignment_detail(
+    app: BricklibApplication,
+    library_id: AssetLibraryReferenceId,
+    material_id: str,
+    *,
+    part_id: str | None,
+) -> dict[str, object]:
+    material_ref = _maybe_library_asset_ref_response(
+        app.registry,
+        library_id,
+        "material",
+        material_id,
+    )
+    if material_ref["resolved"]:
+        material_library_id = AssetLibraryReferenceId(str(material_ref["library_id"]))
+        project_library = _project_library(app.registry, material_library_id)
+        material = _find_asset(project_library.library, "material", material_id)
+        material_summary = _material_detail_data(material)
+    else:
+        material_summary = {}
+    return {
+        "part_id": part_id,
+        "material": material_ref,
+        **material_summary,
+    }
+
+
+def _material_detail_data(asset) -> dict[str, object]:
+    return {
+        "type": _plain_detail_value(asset.type),
+        "color": asset.representation.color.hex,
+        "opacity": asset.representation.opacity,
+        "vendor_info": _plain_detail_value(asset.vendor_info),
+    }
+
+
+def _maybe_library_asset_ref_response(
+    project: Project,
+    preferred_library_id: AssetLibraryReferenceId,
+    asset_type: str,
+    asset_id: str,
+) -> dict[str, object]:
+    try:
+        project_library = _resolve_project_asset(
+            project,
+            preferred_library_id,
+            asset_type,
+            asset_id,
+        )[0]
+    except ValueError:
+        return {
+            "scope": "library-asset",
+            "library_id": preferred_library_id.value,
+            "asset_type": asset_type,
+            "asset_id": asset_id,
+            "title": asset_id,
+            "resolved": False,
+        }
+    return {
+        "scope": "library-asset",
+        "library_id": project_library.reference.id.value,
+        "asset_type": asset_type,
+        "asset_id": asset_id,
+        "title": asset_id,
+        "resolved": True,
+    }
+
+
+def _resolve_project_asset(
+    project: Project,
+    preferred_library_id: AssetLibraryReferenceId,
+    asset_type: str,
+    asset_id: str,
+):
+    preferred = _project_library(project, preferred_library_id)
+    libraries = [
+        preferred,
+        *(
+            project_library
+            for project_library in project.asset_libraries
+            if project_library.reference.id != preferred_library_id
+        ),
+    ]
+    for project_library in libraries:
+        try:
+            asset = _find_asset(project_library.library, asset_type, asset_id)
+        except ValueError:
+            continue
+        return project_library, asset
+    raise ValueError(f"Unknown {asset_type} {asset_id!r}")
+
+
+def _plain_detail_value(value) -> object:
+    if value is None or isinstance(value, str | int | float | bool):
+        return value
+    if isinstance(value, tuple | list):
+        return [_plain_detail_value(item) for item in value]
+    if isinstance(value, dict):
+        return {str(key): _plain_detail_value(item) for key, item in value.items()}
+    if hasattr(value, "value") and isinstance(value.value, str):
+        return value.value
+    if hasattr(value, "body") and isinstance(value.body, str):
+        return value.body
+    if hasattr(value, "hex") and isinstance(value.hex, str):
+        return value.hex
+    if isinstance(value, Color):
+        return _color_to_hex(value)
+    if dataclasses.is_dataclass(value):
+        return {
+            "type": _object_type_label(value),
+            **{
+                field.name: _plain_detail_value(getattr(value, field.name))
+                for field in dataclasses.fields(value)
+            },
+        }
+    return str(value)
+
+
+def _object_type_label(value) -> str:
+    name = type(value).__name__
+    for suffix in (
+        "Definition",
+        "Materialization",
+        "RotationSymmetry",
+        "Symmetry",
+    ):
+        if name.endswith(suffix):
+            name = name.removesuffix(suffix)
+            break
+    return _pascal_to_kebab(name)
+
+
+def _pascal_to_kebab(value: str) -> str:
+    characters: list[str] = []
+    for index, character in enumerate(value):
+        if character.isupper() and index > 0:
+            characters.append("-")
+        characters.append(character.lower())
+    return "".join(characters)
+
+
 def _asset_update_response(
     app: BricklibApplication,
     body: bytes,
@@ -1047,24 +1395,57 @@ def _asset_update_response(
     library_id = _required_string(asset_ref, "library_id")
     asset_type = _required_string(asset_ref, "asset_type")
     asset_id = _required_string(asset_ref, "asset_id")
-    project_library = _project_library(
-        app.registry,
-        AssetLibraryReferenceId(library_id),
-    )
-    editor = AssetLibraryEditor(
-        _library_root(app, project_library),
-        project_library.library,
-    )
+    workspace_editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
     reference = AssetEditReference(kind=asset_type, id=asset_id)
     result = (
-        editor.save_update(reference, content)
+        workspace_editor.save_asset_update(
+            AssetLibraryReferenceId(library_id),
+            reference,
+            content,
+        )
         if save
-        else editor.check_update(
+        else workspace_editor.check_asset_update(
+            AssetLibraryReferenceId(library_id),
             reference,
             content,
         )
     )
-    return _asset_edit_result_response(result, library_id)
+    if save and result.can_save:
+        app.registry = workspace_editor.registry
+    return _workspace_asset_edit_result_response(result)
+
+
+def _asset_file_rename_response(
+    app: BricklibApplication,
+    body: bytes,
+    *,
+    save: bool,
+) -> dict[str, object]:
+    payload = _json_request(body)
+    asset_ref = payload.get("asset_ref")
+    if not isinstance(asset_ref, dict):
+        raise ValueError("Expected object field 'asset_ref'")
+    new_filename = payload.get("new_filename")
+    if not isinstance(new_filename, str):
+        raise ValueError("Expected string field 'new_filename'")
+
+    library_id = AssetLibraryReferenceId(_required_string(asset_ref, "library_id"))
+    asset_type = _required_string(asset_ref, "asset_type")
+    asset_id = _required_string(asset_ref, "asset_id")
+    workspace_editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
+    reference = AssetEditReference(kind=asset_type, id=asset_id)
+    result = (
+        workspace_editor.rename_asset_file(library_id, reference, new_filename)
+        if save
+        else workspace_editor.check_asset_file_rename(
+            library_id,
+            reference,
+            new_filename,
+        )
+    )
+    if save and result.can_save:
+        app.registry = workspace_editor.registry
+    return _asset_file_rename_result_response(result)
 
 
 def _asset_item_response(app: BricklibApplication, item) -> dict[str, object]:
@@ -1123,26 +1504,91 @@ def _unit_label(unit) -> str | None:
     }.get(unit.name, unit.name.lower())
 
 
-def _asset_edit_result_response(
-    result: AssetEditResult,
-    library_id: str,
+def _metadata_entries(
+    nodes: tuple[DependencyNodeRef, ...],
+    occurrences,
+    *,
+    direction: str,
+) -> list[dict[str, object]]:
+    occurrences_by_node: dict[DependencyNodeRef, list] = {}
+    for occurrence in occurrences:
+        node = occurrence.target if direction == "dependencies" else occurrence.source
+        occurrences_by_node.setdefault(node, []).append(occurrence)
+    return [
+        {
+            **_dependency_node_response(node),
+            "field_paths": sorted(
+                {
+                    occurrence.field_path
+                    for occurrence in occurrences_by_node.get(node, [])
+                }
+            ),
+            "raw_values": sorted(
+                {
+                    occurrence.raw_value
+                    for occurrence in occurrences_by_node.get(node, [])
+                }
+            ),
+        }
+        for node in nodes
+    ]
+
+
+def _reference_occurrence_response(occurrence) -> dict[str, object]:
+    return {
+        "source": _dependency_node_response(occurrence.source),
+        "target": _dependency_node_response(occurrence.target),
+        "field_path": occurrence.field_path,
+        "raw_value": occurrence.raw_value,
+        "resolved": occurrence.resolved,
+        "message": occurrence.message,
+    }
+
+
+def _dependency_node_response(node: DependencyNodeRef) -> dict[str, object]:
+    if isinstance(node, LibraryAssetNodeRef):
+        return {
+            "scope": "library-asset",
+            "library_id": node.library_id,
+            "asset_type": node.asset_type,
+            "asset_id": node.asset_id,
+            "title": node.asset_id,
+        }
+    if isinstance(node, ProjectFileNodeRef):
+        return {
+            "scope": "project-file",
+            "kind": node.kind,
+            "id": node.id,
+            "path": str(node.path) if node.path is not None else None,
+            "title": node.id,
+        }
+    raise ValueError(f"Unsupported dependency node {type(node).__name__}")
+
+
+def _workspace_asset_edit_result_response(
+    result: WorkspaceAssetEditResult,
 ) -> dict[str, object]:
-    updated_asset = result.updated_asset
+    asset_result = result.asset_result
+    updated_asset = asset_result.updated_asset
     return {
         "asset_ref": _asset_ref_response(
-            AssetLibraryReferenceId(library_id),
-            result.reference.kind,
-            result.reference.id,
+            result.library_id,
+            asset_result.reference.kind,
+            asset_result.reference.id,
         ),
         "source_file": (
-            str(result.source_file) if result.source_file is not None else None
+            str(asset_result.source_file)
+            if asset_result.source_file is not None
+            else None
         ),
         "source_filename": (
-            Path(result.source_file).name if result.source_file is not None else None
+            Path(asset_result.source_file).name
+            if asset_result.source_file is not None
+            else None
         ),
-        "original_id": result.original_id,
-        "updated_id": result.updated_id,
-        "id_changed": result.id_changed,
+        "original_id": asset_result.original_id,
+        "updated_id": asset_result.updated_id,
+        "id_changed": asset_result.id_changed,
         "can_save": result.can_save,
         "updated_content": result.updated_content,
         "updated_asset": (
@@ -1154,17 +1600,77 @@ def _asset_edit_result_response(
             if updated_asset is not None
             else None
         ),
-        "diagnostics": [
+        "updated_files": [
             {
-                "severity": diagnostic.severity,
-                "message": diagnostic.message,
-                "field_path": diagnostic.field_path,
-                "line": getattr(diagnostic, "line", None),
-                "column": getattr(diagnostic, "column", None),
+                "source_file": str(update.path),
+                "source_filename": update.path.name,
+                "reason": update.reason,
+                "node": (
+                    _dependency_node_response(update.node)
+                    if update.node is not None
+                    else None
+                ),
             }
-            for diagnostic in result.diagnostics
+            for update in result.file_updates
         ],
+        "updated_references": [
+            _dependency_node_response(node) for node in result.updated_references
+        ],
+        "diagnostics": _diagnostic_responses(result.diagnostics),
     }
+
+
+def _asset_file_rename_result_response(
+    result: AssetFileRenameResult,
+) -> dict[str, object]:
+    return {
+        "asset_ref": _asset_ref_response(
+            result.library_id,
+            result.reference.kind,
+            result.reference.id,
+        ),
+        "source_file": (
+            str(result.source_file) if result.source_file is not None else None
+        ),
+        "source_filename": (
+            result.source_file.name if result.source_file is not None else None
+        ),
+        "target_file": (
+            str(result.target_file) if result.target_file is not None else None
+        ),
+        "target_filename": (
+            result.target_file.name if result.target_file is not None else None
+        ),
+        "can_save": result.can_save,
+        "diagnostics": _diagnostic_responses(result.diagnostics),
+    }
+
+
+def _project_file_edit_result_response(result) -> dict[str, object]:
+    return {
+        "file_ref": _project_file_ref_response(
+            result.reference.kind,
+            result.reference.id,
+        ),
+        "source_file": str(result.source_file),
+        "source_filename": result.source_filename,
+        "can_save": result.can_save,
+        "updated_content": result.updated_content,
+        "diagnostics": _diagnostic_responses(result.diagnostics),
+    }
+
+
+def _diagnostic_responses(diagnostics) -> list[dict[str, object]]:
+    return [
+        {
+            "severity": diagnostic.severity,
+            "message": diagnostic.message,
+            "field_path": diagnostic.field_path,
+            "line": getattr(diagnostic, "line", None),
+            "column": getattr(diagnostic, "column", None),
+        }
+        for diagnostic in diagnostics
+    ]
 
 
 def _project_file_content_response(
@@ -1172,12 +1678,14 @@ def _project_file_content_response(
     query: dict[str, list[str]],
 ) -> dict[str, object]:
     kind, item_id = _project_file_ref_from_query(query)
-    path = _project_file_path(app, kind, item_id)
+    editor = ProjectWorkspaceEditor(app.project_dir, app.registry).project_file_editor()
+    reference = ProjectFileEditReference(kind, item_id)
+    path = editor.source_file(reference)
     return {
         "file_ref": _project_file_ref_response(kind, item_id),
         "source_file": str(path),
         "source_filename": path.name,
-        "content": path.read_text(encoding="utf-8") if path.exists() else "",
+        "content": editor.content(reference),
     }
 
 
@@ -1197,19 +1705,16 @@ def _project_file_update_response(
 
     kind = _required_string(file_ref, "kind")
     item_id = _required_string(file_ref, "id")
-    path = _project_file_path(app, kind, item_id)
-    diagnostics = list(_check_project_file_content(path, content))
-    can_save = not any(diagnostic["severity"] == "error" for diagnostic in diagnostics)
-    if save and can_save:
-        _atomic_write_text(path, content)
-    return {
-        "file_ref": _project_file_ref_response(kind, item_id),
-        "source_file": str(path),
-        "source_filename": path.name,
-        "can_save": can_save,
-        "updated_content": content,
-        "diagnostics": diagnostics,
-    }
+    editor = ProjectWorkspaceEditor(app.project_dir, app.registry).project_file_editor()
+    reference = ProjectFileEditReference(kind, item_id)
+    result = (
+        editor.save_update(reference, content)
+        if save
+        else editor.check_update(reference, content)
+    )
+    if save and result.can_save:
+        app.registry = editor.registry
+    return _project_file_edit_result_response(result)
 
 
 def _project_file_ref_from_query(query: dict[str, list[str]]) -> tuple[str, str]:
@@ -1221,99 +1726,6 @@ def _project_file_ref_from_query(query: dict[str, list[str]]) -> tuple[str, str]
 
 def _project_file_ref_response(kind: str, item_id: str) -> dict[str, str]:
     return {"kind": kind, "id": item_id}
-
-
-def _project_file_path(app: BricklibApplication, kind: str, item_id: str) -> Path:
-    project = app.registry
-    relative_path: Path | None = None
-    if kind == "project-config" and item_id == "project":
-        relative_path = Path("project.yaml")
-    elif kind == "cli-config" and item_id == "cli":
-        relative_path = Path("cli.yaml")
-    elif kind == "server-config" and item_id == "server":
-        relative_path = Path("server.yaml")
-    elif kind == "manual":
-        relative_path = _definition_path(project.manuals, item_id)
-    elif kind == "document":
-        relative_path = _definition_path(project.documents, item_id)
-    elif kind == "page-format":
-        relative_path = _definition_path(project.page_formats, item_id)
-    elif kind == "document-export-profile":
-        relative_path = _definition_path(project.document_export_profiles, item_id)
-    elif kind == "set":
-        for item in project.sets:
-            if item.id.value == item_id:
-                relative_path = item.root_path / "set.yaml"
-                break
-    else:
-        raise ValueError(f"Unsupported project file kind {kind!r}")
-
-    if relative_path is None:
-        raise ValueError(f"Unknown {kind} {item_id!r}")
-    path = _resolve_project_file_path(app.project_dir, relative_path)
-    if not path.exists() and kind != "server-config":
-        raise ValueError(f"Project file does not exist: {relative_path}")
-    return path
-
-
-def _resolve_project_file_path(project_dir: Path, path: Path) -> Path:
-    project_dir = project_dir.resolve()
-    candidates = (
-        [path.resolve()]
-        if path.is_absolute()
-        else [
-            (project_dir / path).resolve(),
-            path.resolve(),
-        ]
-    )
-    safe_candidates: list[Path] = []
-    for candidate in _unique_paths(candidates):
-        if candidate == project_dir or project_dir in candidate.parents:
-            safe_candidates.append(candidate)
-    if safe_candidates:
-        for candidate in safe_candidates:
-            if candidate.exists():
-                return candidate
-        return safe_candidates[0]
-    raise ValueError("Project file path escapes project directory")
-
-
-def _unique_paths(paths: list[Path]) -> tuple[Path, ...]:
-    result: list[Path] = []
-    for path in paths:
-        if path not in result:
-            result.append(path)
-    return tuple(result)
-
-
-def _definition_path(items, item_id: str) -> Path | None:
-    for item in items:
-        item_identifier = getattr(getattr(item, "id", None), "value", None)
-        path = getattr(item, "path", None)
-        if item_identifier == item_id:
-            return path
-        if path is not None and Path(path).name == item_id:
-            return path
-    return None
-
-
-def _check_project_file_content(
-    path: Path,
-    content: str,
-) -> tuple[dict[str, object], ...]:
-    if not content.strip():
-        return ({"severity": "error", "message": "Updated content is empty"},)
-    if path.suffix in {".yaml", ".yml"}:
-        try:
-            yaml.safe_load(content)
-        except yaml.YAMLError as exc:
-            return (
-                {
-                    "severity": "error",
-                    "message": f"Invalid YAML content: {exc}",
-                },
-            )
-    return ()
 
 
 def _asset_ref_from_query(
@@ -1411,18 +1823,6 @@ def _json_request(body: bytes) -> dict[str, object]:
     if not isinstance(payload, dict):
         raise ValueError("Expected JSON object request body")
     return payload
-
-
-def _atomic_write_text(path: Path, content: str) -> None:
-    with tempfile.NamedTemporaryFile(
-        "w",
-        encoding="utf-8",
-        dir=path.parent,
-        delete=False,
-    ) as temporary_file:
-        temporary_file.write(content)
-        temporary_name = temporary_file.name
-    os.replace(temporary_name, path)
 
 
 def _json_response(

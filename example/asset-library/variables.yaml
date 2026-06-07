@@ -1,3 +1,0 @@
-variables:
-  - id: block_size
-    value: 20 mm

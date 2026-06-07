@@ -3,6 +3,10 @@ from types import MappingProxyType
 
 from bricklib.asset_library.brick_geometry import BrickGeometry
 from bricklib.asset_library.connection import ConnectionPort, ConnectionPrimitive
+from bricklib.asset_library.dependencies import (
+    AssetDependencyIndex,
+    build_asset_dependency_index,
+)
 from bricklib.asset_library.material import Material
 from bricklib.asset_library.materialized_brick import MaterializedBrick
 from bricklib.asset_library.rendering import CameraPreset, LightingPreset, ScenePreset
@@ -32,6 +36,7 @@ class AssetLibrary:
     tag_index: MappingProxyType[str, tuple[AssetTagIndexEntry, ...]] = (
         dataclasses.field(init=False, repr=False)
     )
+    dependency_index: AssetDependencyIndex = dataclasses.field(init=False, repr=False)
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -83,6 +88,11 @@ class AssetLibrary:
                     *self._tag_entries("scene-preset", self.scene_presets),
                 ]
             ),
+        )
+        object.__setattr__(
+            self,
+            "dependency_index",
+            build_asset_dependency_index(self),
         )
 
     @staticmethod
