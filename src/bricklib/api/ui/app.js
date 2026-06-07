@@ -1,4 +1,4 @@
-const assetTypes = [
+const libraryAssetTypes = [
   "connection-primitive",
   "connection-port",
   "brick-geometry",
@@ -10,6 +10,17 @@ const assetTypes = [
   "variable",
 ];
 
+const projectAssetTypes = [
+  "manual",
+  "document",
+  "set",
+  "manual-style",
+  "page-format",
+  "document-export-profile",
+];
+
+const allAssetTypes = [...libraryAssetTypes, ...projectAssetTypes];
+
 const assetTypeIconNames = {
   "connection-primitive": "connection-primitive",
   "connection-port": "connection-port",
@@ -20,12 +31,12 @@ const assetTypeIconNames = {
   "lighting-preset": "lighting-preset",
   "scene-preset": "scene-preset",
   variable: "variable",
-  manual: "file",
-  document: "file",
-  set: "project",
-  "manual-style": "file",
-  "page-format": "file",
-  "document-export-profile": "file",
+  manual: "manual",
+  document: "document",
+  set: "set",
+  "manual-style": "manual-style",
+  "page-format": "page-format",
+  "document-export-profile": "document-export-profile",
 };
 
 const editorModeRegistry = {
@@ -453,7 +464,7 @@ function fillFilters() {
 
   elements.assetTypeFilter.replaceChildren();
   elements.assetTypeFilter.appendChild(new Option("All asset types", ""));
-  for (const assetType of assetTypes) {
+  for (const assetType of libraryAssetTypes) {
     elements.assetTypeFilter.appendChild(new Option(titleCase(assetType), assetType));
   }
 }
@@ -2122,7 +2133,9 @@ function renderReferenceItem(item) {
   button.type = "button";
   const kind = item.asset_type || item.kind;
   const iconName =
-    item.scope === "library-asset" ? assetIconName(kind) : projectFileIconName(kind);
+    item.scope === "library-asset" || item.scope === "project-asset"
+      ? assetIconName(kind)
+      : configFileIconName(kind);
   button.appendChild(createIcon(iconName, "reference-item-icon"));
   button.appendChild(
     makeElement("span", {
@@ -3247,19 +3260,14 @@ function editorTabIconName(tab) {
   if (tab.scope === "asset") {
     return assetIconName(tab.asset.asset_type);
   }
-  return projectFileIconName(tab.fileRef?.kind);
+  return configFileIconName(tab.fileRef?.kind);
 }
 
-function projectFileIconName(kind) {
+function configFileIconName(kind) {
   return {
-    manual: "file",
-    set: "project",
     "project-config": "settings",
+    "cli-config": "settings",
     "server-config": "settings",
-    "render-preset": "scene-preset",
-    "scene-preset": "scene-preset",
-    "manual-style": "file",
-    "document-export-profile": "file",
   }[kind] || "file";
 }
 
@@ -3514,7 +3522,7 @@ function makeActionButton(variant, label, iconName) {
 }
 
 function treeNodeIconName(node) {
-  if (assetTypes.includes(node.kind)) {
+  if (allAssetTypes.includes(node.kind)) {
     return assetIconName(node.kind);
   }
   if (node.kind === "asset-type") {

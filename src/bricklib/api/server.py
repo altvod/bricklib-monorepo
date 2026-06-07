@@ -1337,7 +1337,7 @@ def _asset_group(library_id: str, kind: str, items) -> dict[str, object]:
 def _definition_group(project_id: str, kind: str, items) -> dict[str, object]:
     return {
         "id": kind,
-        "kind": "project-definition-type",
+        "kind": "asset-type",
         "title": kind,
         "children": [_definition_node(project_id, kind, item) for item in items],
     }

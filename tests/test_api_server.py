@@ -204,6 +204,8 @@ class BricklibApiServerTest(unittest.TestCase):
             "server",
             [item["id"] for item in project_config["children"]],
         )
+        manual_styles = payload["children"][1]["children"][1]
+        self.assertEqual(manual_styles["kind"], "asset-type")
 
     def test_library_assets_endpoint_filters_by_tag(self) -> None:
         payload = (
