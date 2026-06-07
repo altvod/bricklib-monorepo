@@ -69,11 +69,13 @@ const editorWorkspaceStorageKey = "bricklib-editor-workspace";
 const assetPreviewHeightStorageKey = "bricklib-asset-preview-height";
 const previewRenderScaleStorageKey = "bricklib-preview-render-scale";
 const brickGeometryPreviewColorStorageKey = "bricklib-brick-geometry-preview-color";
+const bamsAutoRefreshStorageKey = "bricklib-bams-step-auto-refresh";
 const maxConcurrentPreviewRequests = 6;
 const defaultAssetPreviewHeight = 112;
 const minAssetPreviewHeight = 72;
 const maxAssetPreviewHeight = 192;
 const defaultBrickGeometryPreviewColor = "#E19F5A";
+const bamsStepRefreshDelayMs = 700;
 
 const elements = {
   overviewTab: document.querySelector("#overview-tab"),
@@ -593,6 +595,14 @@ function brickGeometryPreviewColor() {
   );
 }
 
+function bamsAutoRefreshEnabled() {
+  return localStorage.getItem(bamsAutoRefreshStorageKey) === "true";
+}
+
+function setBamsAutoRefreshEnabled(enabled) {
+  localStorage.setItem(bamsAutoRefreshStorageKey, enabled ? "true" : "false");
+}
+
 function normalizeHexColor(value) {
   if (typeof value !== "string") {
     return null;
@@ -744,9 +754,14 @@ function renderAssets() {
       `${asset.asset_id}, ${asset.library_id} ${asset.asset_type}`,
     );
     card.classList.toggle("selected", assetKey(asset) === state.selectedAssetKey);
-    const preview = makeElement("div", { className: "asset-card-preview" });
-    preview.dataset.previewAssetKey = assetKey(asset);
-    card.appendChild(preview);
+    const previewSupported = assetCardPreviewSupported(asset);
+    card.classList.toggle("no-preview", !previewSupported);
+    let preview = null;
+    if (previewSupported) {
+      preview = makeElement("div", { className: "asset-card-preview" });
+      preview.dataset.previewAssetKey = assetKey(asset);
+      card.appendChild(preview);
+    }
 
     const title = makeElement("strong", { className: "asset-card-title" });
     title.appendChild(createIcon(assetIconName(asset.asset_type), "asset-card-icon"));
@@ -767,8 +782,17 @@ function renderAssets() {
     card.addEventListener("blur", () => hideAssetDetails(details));
     card.addEventListener("click", () => openAsset(asset).catch(showError));
     elements.assetList.appendChild(card);
-    initializeAssetPreview(asset, preview);
+    if (preview) {
+      initializeAssetPreview(asset, preview);
+    }
   }
+}
+
+function assetCardPreviewSupported(asset) {
+  if (asset.asset_type === "variable") {
+    return true;
+  }
+  return previewAvailableForAsset(asset);
 }
 
 function updateAssetSelection() {
@@ -1271,6 +1295,8 @@ async function openProjectFile(fileRef, title) {
     tab.originalContent = source.content;
     tab.sourceFile = source.source_file;
     tab.sourceFilename = source.source_filename;
+    tab.metadata = await loadProjectFileMetadata(fileRef);
+    tab.metadataStatus = "Metadata loaded.";
     tab.status = "Source loaded.";
     tab.diagnostics = [];
   }
@@ -1332,8 +1358,12 @@ async function reloadTabSource(tab) {
     tab.originalContent = source.content;
     tab.sourceFile = source.source_file;
     tab.sourceFilename = source.source_filename;
+    resetBamsStepInspection(tab);
     if (tab.scope === "asset") {
       await loadAssetAnnotations(tab);
+    } else if (tab.scope === "project-file") {
+      tab.metadata = await loadProjectFileMetadata(tab.fileRef);
+      tab.metadataStatus = "Metadata loaded.";
     }
     tab.status = "Source loaded.";
     tab.diagnostics = [];
@@ -1367,6 +1397,14 @@ async function loadAssetMetadata(asset) {
     asset_id: asset.asset_id,
   });
   return loadJson(`/api/assets/metadata?${params.toString()}`);
+}
+
+async function loadProjectFileMetadata(fileRef) {
+  const params = new URLSearchParams({
+    kind: fileRef.kind,
+    id: fileRef.id,
+  });
+  return loadJson(`/api/project-files/metadata?${params.toString()}`);
 }
 
 async function loadAssetDetails(asset) {
@@ -1443,6 +1481,7 @@ function revertActiveTab() {
     return;
   }
   tab.content = tab.originalContent;
+  resetBamsStepInspection(tab);
   tab.dirty = false;
   tab.status = "Reverted.";
   renderEditor();
@@ -1491,6 +1530,19 @@ async function saveActiveTab() {
   tab.status = "Saving...";
   renderEditor();
   try {
+    if (tab.scope === "asset") {
+      const precheck = await sendJson("/api/assets/check-update", tabRequestPayload(tab));
+      if (!precheck.can_save) {
+        applyEditResult(tab, precheck, "Save blocked.", "check");
+        showDiagnosticsIfMeaningful(tab);
+        return;
+      }
+      if (precheck.id_changed && !confirmAssetIdChange(precheck)) {
+        applyEditResult(tab, precheck, "Save cancelled.", "check");
+        tab.primaryView = "diagnostics";
+        return;
+      }
+    }
     const endpoint =
       tab.scope === "project-file"
         ? "/api/project-files/save-update"
@@ -1523,6 +1575,10 @@ async function saveActiveTab() {
         await loadAssetAnnotations(tab);
       }
       await reloadProjectData();
+      if (tab.scope === "project-file") {
+        tab.metadata = await loadProjectFileMetadata(tab.fileRef);
+        tab.metadataStatus = "Metadata loaded.";
+      }
       syncAndRenderSelection();
       saveEditorWorkspace();
     }
@@ -1535,6 +1591,84 @@ async function saveActiveTab() {
   }
 }
 
+function confirmAssetIdChange(result) {
+  return window.confirm(
+    `Change asset ID from ${result.original_id || "-"} to ${result.updated_id || "-"}?`,
+  );
+}
+
+async function checkAssetFileRename(tab, filename) {
+  if (tab.scope !== "asset" || tab.busy) {
+    return;
+  }
+  tab.fileRenameName = filename;
+  tab.busy = true;
+  tab.status = "Checking file rename...";
+  renderEditor();
+  try {
+    const result = await sendJson(
+      "/api/assets/check-file-rename",
+      assetFileRenamePayload(tab, filename),
+    );
+    applyFileRenameResult(tab, result, "File rename check complete.", "file-rename-check");
+    showDiagnosticsIfMeaningful(tab);
+  } catch (error) {
+    applyRequestError(tab, error, "File rename check failed.");
+    tab.primaryView = "diagnostics";
+  } finally {
+    tab.busy = false;
+    renderEditor();
+  }
+}
+
+async function renameAssetFile(tab, filename) {
+  if (tab.scope !== "asset" || tab.busy) {
+    return;
+  }
+  tab.fileRenameName = filename;
+  tab.busy = true;
+  tab.status = "Checking file rename...";
+  renderEditor();
+  try {
+    const payload = assetFileRenamePayload(tab, filename);
+    const precheck = await sendJson("/api/assets/check-file-rename", payload);
+    if (!precheck.can_save) {
+      applyFileRenameResult(tab, precheck, "File rename blocked.", "file-rename-check");
+      showDiagnosticsIfMeaningful(tab);
+      return;
+    }
+    const result = await sendJson("/api/assets/rename-file", payload);
+    applyFileRenameResult(tab, result, result.can_save ? "File renamed." : "File rename blocked.", "file-rename");
+    showDiagnosticsIfMeaningful(tab);
+    if (result.can_save) {
+      tab.sourceFilename = result.target_filename || tab.sourceFilename;
+      tab.fileRenameName = tab.sourceFilename;
+      tab.asset.source_filename = tab.sourceFilename;
+      await reloadProjectData();
+      await loadAssetAnnotations(tab);
+      syncAndRenderSelection();
+      saveEditorWorkspace();
+    }
+  } catch (error) {
+    applyRequestError(tab, error, "File rename failed.");
+    tab.primaryView = "diagnostics";
+  } finally {
+    tab.busy = false;
+    renderEditor();
+  }
+}
+
+function assetFileRenamePayload(tab, filename) {
+  return {
+    asset_ref: {
+      library_id: tab.asset.library_id,
+      asset_type: tab.asset.asset_type,
+      asset_id: tab.asset.asset_id,
+    },
+    new_filename: filename,
+  };
+}
+
 function showDiagnosticsIfMeaningful(tab) {
   if (hasMeaningfulDiagnostics(tab)) {
     tab.primaryView = "diagnostics";
@@ -1545,6 +1679,8 @@ function hasMeaningfulDiagnostics(tab) {
   return (
     (tab.diagnostics || []).length > 0 ||
     tab.lastResult?.operation === "check" ||
+    tab.lastResult?.operation === "file-rename-check" ||
+    hasResultDetails(tab.lastResult) ||
     tab.status === "Save blocked." ||
     Boolean(tab.status?.endsWith("failed."))
   );
@@ -1556,17 +1692,38 @@ function applyEditResult(tab, result, status, operation) {
   tab.lastResult = {
     operation,
     canSave: result.can_save,
+    originalId: result.original_id || null,
     idChanged: Boolean(result.id_changed),
     updatedId: result.updated_id || null,
     sourceFilename: result.source_filename || null,
+    targetFilename: result.target_filename || null,
+    updatedFiles: result.updated_files || [],
+    updatedReferences: result.updated_references || [],
   };
   if (typeof result.updated_content === "string") {
     tab.content = result.updated_content;
     tab.dirty = tab.content !== tab.originalContent;
+    resetBamsStepInspection(tab);
   }
   if (result.source_filename) {
     tab.sourceFilename = result.source_filename;
   }
+}
+
+function applyFileRenameResult(tab, result, status, operation) {
+  tab.diagnostics = result.diagnostics || [];
+  tab.status = status;
+  tab.lastResult = {
+    operation,
+    canSave: result.can_save,
+    originalId: null,
+    idChanged: false,
+    updatedId: null,
+    sourceFilename: result.source_filename || null,
+    targetFilename: result.target_filename || null,
+    updatedFiles: [],
+    updatedReferences: [],
+  };
 }
 
 function applyRequestError(tab, error, status) {
@@ -1574,9 +1731,13 @@ function applyRequestError(tab, error, status) {
   tab.lastResult = {
     operation: "request",
     canSave: false,
+    originalId: null,
     idChanged: false,
     updatedId: null,
     sourceFilename: null,
+    targetFilename: null,
+    updatedFiles: [],
+    updatedReferences: [],
   };
   tab.diagnostics = [
     {
@@ -1756,12 +1917,43 @@ function renderMetadataPanel(tab) {
   }
   card.appendChild(details);
   if (tab.scope === "asset") {
-    const referenceMetadata = renderAssetReferenceMetadata(tab);
-    if (referenceMetadata) {
-      card.appendChild(referenceMetadata);
-    }
+    card.appendChild(renderAssetFileActions(tab));
+  }
+  const referenceMetadata = renderAssetReferenceMetadata(tab);
+  if (referenceMetadata) {
+    card.appendChild(referenceMetadata);
   }
   return card;
+}
+
+function renderAssetFileActions(tab) {
+  const section = makeElement("div", { className: "asset-file-actions" });
+  section.appendChild(makeElement("h3", { text: "Source File" }));
+  const form = makeElement("div", { className: "asset-file-rename" });
+  const input = makeElement("input", { className: "asset-file-rename-input" });
+  input.type = "text";
+  input.value = tab.fileRenameName || tab.sourceFilename || "";
+  input.spellcheck = false;
+  input.addEventListener("input", () => {
+    tab.fileRenameName = input.value;
+  });
+  const checkButton = makeActionButton("check", "Check", "check");
+  checkButton.type = "button";
+  checkButton.disabled = tab.busy;
+  checkButton.addEventListener("click", () =>
+    checkAssetFileRename(tab, input.value).catch(showError),
+  );
+  const renameButton = makeActionButton("save", "Rename", "file");
+  renameButton.type = "button";
+  renameButton.disabled = tab.busy;
+  renameButton.addEventListener("click", () =>
+    renameAssetFile(tab, input.value).catch(showError),
+  );
+  form.appendChild(input);
+  form.appendChild(checkButton);
+  form.appendChild(renameButton);
+  section.appendChild(form);
+  return section;
 }
 
 function renderAssetReferenceMetadata(tab) {
@@ -1947,6 +2139,7 @@ function renderSourceEditor(tab) {
     tab.content = editor.value;
     tab.dirty = tab.content !== tab.originalContent;
     updateEditorPositionStatus(editor, editorStatus);
+    handleSourceEditorInput(tab);
     renderEditorTabsOnly();
   });
   editor.addEventListener("selectionchange", () =>
@@ -2206,34 +2399,142 @@ function renderSceneCompanion(tab) {
 }
 
 function renderBamsCompanion(tab) {
-  const section = makeCompanionSection("Steps");
-  const steps = extractBamsSteps(tab.content);
+  ensureBamsStepInspection(tab);
+  const section = makeElement("section", {
+    className: "companion-section bams-companion-section",
+  });
+  const header = makeElement("div", { className: "bams-step-header" });
+  header.appendChild(makeElement("h3", { text: "Steps" }));
   const actions = makeElement("div", { className: "companion-action-row" });
-  const expandAll = makeElement("button", { className: "action-button companion-action-button", text: "Expand all" });
+  const refresh = makeElement("button", {
+    className: "action-button companion-action-button",
+    text: "Refresh",
+  });
+  refresh.type = "button";
+  refresh.addEventListener("click", () => {
+    refreshBamsStepInspection(tab).catch(showError);
+  });
+  const expandAll = makeElement("button", {
+    className: "action-button companion-action-button",
+    text: "Expand all",
+  });
   expandAll.type = "button";
   expandAll.addEventListener("click", () => {
-    setAllBamsStepsOpen(tab, steps, true);
-    renderEditor();
+    setAllBamsStepsOpen(tab, bamsStepInspection(tab).steps, true);
+    refreshBamsStepPanel(tab);
   });
-  const collapseAll = makeElement("button", { className: "action-button companion-action-button", text: "Collapse all" });
+  const collapseAll = makeElement("button", {
+    className: "action-button companion-action-button",
+    text: "Collapse all",
+  });
   collapseAll.type = "button";
   collapseAll.addEventListener("click", () => {
-    setAllBamsStepsOpen(tab, steps, false);
-    renderEditor();
+    setAllBamsStepsOpen(tab, bamsStepInspection(tab).steps, false);
+    refreshBamsStepPanel(tab);
   });
+  const autoRefresh = makeElement("label", { className: "bams-auto-refresh" });
+  const autoRefreshCheckbox = makeElement("input");
+  autoRefreshCheckbox.type = "checkbox";
+  autoRefreshCheckbox.checked = bamsAutoRefreshEnabled();
+  autoRefreshCheckbox.addEventListener("change", () => {
+    setBamsAutoRefreshEnabled(autoRefreshCheckbox.checked);
+    if (autoRefreshCheckbox.checked && bamsStepInspection(tab).stale) {
+      refreshBamsStepInspection(tab).catch(showError);
+    }
+  });
+  autoRefresh.appendChild(autoRefreshCheckbox);
+  autoRefresh.appendChild(makeElement("span", { text: "Auto-refresh" }));
+  actions.appendChild(refresh);
   actions.appendChild(expandAll);
   actions.appendChild(collapseAll);
-  section.appendChild(actions);
+  actions.appendChild(autoRefresh);
+  header.appendChild(actions);
+  const summary = makeElement("div", { className: "bams-step-summary" });
+  summary.dataset.bamsStepSummaryTabId = tab.tabId;
+  summary.appendChild(renderBamsStepSummaryContent(tab));
+  header.appendChild(summary);
+  section.appendChild(header);
+  const frame = makeElement("div", { className: "bams-step-frame" });
+  const panel = makeElement("div", { className: "bams-step-panel" });
+  panel.dataset.bamsStepPanelTabId = tab.tabId;
+  panel.appendChild(renderBamsStepPanelContent(tab));
+  frame.appendChild(panel);
+  section.appendChild(frame);
+  return section;
+}
+
+function renderBamsStepSummaryContent(tab) {
+  const fragment = document.createDocumentFragment();
+  const inspection = bamsStepInspection(tab);
+  fragment.appendChild(
+    makeElement("span", {
+      text: `${inspection.steps.length} ${inspection.steps.length === 1 ? "step" : "steps"}`,
+    }),
+  );
+  if (inspection.stale) {
+    fragment.appendChild(makeElement("span", { className: "bams-step-status stale", text: "Stale" }));
+  }
+  if (inspection.status === "loading") {
+    fragment.appendChild(makeElement("span", { className: "bams-step-status loading", text: "Loading" }));
+  }
+  if (inspection.status === "error") {
+    fragment.appendChild(makeElement("span", { className: "bams-step-status error", text: "Error" }));
+  }
+  if ((inspection.diagnostics || []).length > 0) {
+    fragment.appendChild(
+      makeElement("span", {
+        className: "bams-step-status",
+        text: `${inspection.diagnostics.length} ${
+          inspection.diagnostics.length === 1 ? "issue" : "issues"
+        }`,
+      }),
+    );
+  }
+  return fragment;
+}
+
+function renderBamsStepPanelContent(tab) {
+  const fragment = document.createDocumentFragment();
+  const inspection = bamsStepInspection(tab);
+  if (inspection.status === "loading" && inspection.steps.length === 0) {
+    fragment.appendChild(makeElement("p", { className: "status-line", text: "Inspecting steps..." }));
+    return fragment;
+  }
+  if ((inspection.diagnostics || []).length > 0) {
+    fragment.appendChild(renderBamsInspectionDiagnostics(inspection.diagnostics));
+  }
+  const steps = inspection.steps;
   if (steps.length === 0) {
-    section.appendChild(makeElement("p", { className: "status-line", text: "No steps." }));
-    return section;
+    fragment.appendChild(makeElement("p", { className: "status-line", text: "No steps." }));
+    return fragment;
   }
   const list = makeElement("div", { className: "bams-step-list" });
   for (const step of steps) {
     list.appendChild(renderBamsStep(tab, step));
   }
-  section.appendChild(list);
-  return section;
+  fragment.appendChild(list);
+  return fragment;
+}
+
+function refreshBamsStepPanel(tab) {
+  refreshBamsStepSummary(tab);
+  const panel = document.querySelector(
+    `[data-bams-step-panel-tab-id="${CSS.escape(tab.tabId)}"]`,
+  );
+  if (!panel) {
+    return;
+  }
+  panel.replaceChildren(renderBamsStepPanelContent(tab));
+}
+
+function refreshBamsStepSummary(tab) {
+  const summary = document.querySelector(
+    `[data-bams-step-summary-tab-id="${CSS.escape(tab.tabId)}"]`,
+  );
+  if (!summary) {
+    return;
+  }
+  summary.replaceChildren(renderBamsStepSummaryContent(tab));
 }
 
 function renderBamsStep(tab, step) {
@@ -2249,15 +2550,12 @@ function renderBamsStep(tab, step) {
     }),
   );
   const body = makeElement("div", { className: "bams-step-body" });
-  const preview = makeElement("div", { className: "bams-step-preview" });
-  preview.appendChild(createIcon("scene-preset", "bams-step-preview-icon"));
-  preview.appendChild(makeElement("span", { text: "Preview pending" }));
-  body.appendChild(preview);
+  body.appendChild(renderBamsStepPreview(step));
   const metadata = makeElement("details", { className: "companion-disclosure" });
   metadata.appendChild(makeElement("summary", { text: "Derived metadata" }));
-  metadata.appendChild(makeElement("p", { className: "status-line", text: "Pending." }));
+  metadata.appendChild(renderBamsStepMetadata(step));
   body.appendChild(metadata);
-  const statements = stepStatements(step.body);
+  const statements = step.statements || [];
   if (statements.length > 0) {
     const code = makeElement("pre", { className: "bams-step-code" });
     code.textContent = statements.slice(0, 5).join("\n");
@@ -2265,6 +2563,245 @@ function renderBamsStep(tab, step) {
   }
   item.appendChild(body);
   return item;
+}
+
+function renderBamsInspectionDiagnostics(diagnostics) {
+  const container = makeElement("div", { className: "bams-step-diagnostics" });
+  for (const diagnostic of diagnostics) {
+    const line =
+      diagnostic.line !== null && diagnostic.line !== undefined
+        ? `Line ${diagnostic.line}${diagnostic.column ? `:${diagnostic.column}` : ""}: `
+        : "";
+    container.appendChild(
+      makeElement("p", {
+        className: `bams-step-diagnostic ${diagnostic.severity || "info"}`,
+        text: `${line}${diagnostic.message || "Diagnostic"}`,
+      }),
+    );
+  }
+  return container;
+}
+
+function renderBamsStepPreview(step) {
+  const preview = makeElement("div", { className: "bams-step-preview" });
+  const previewState = step.preview || {};
+  preview.dataset.previewStatus = previewState.status || "not-implemented";
+  if (previewState.status === "ready" && previewState.preview_url) {
+    const image = makeElement("img", { className: "bams-step-preview-image" });
+    image.src = previewState.preview_url;
+    image.alt = `${step.label} preview`;
+    preview.appendChild(image);
+    return preview;
+  }
+  preview.appendChild(createIcon("scene-preset", "bams-step-preview-icon"));
+  preview.appendChild(
+    makeElement("span", {
+      text:
+        previewState.status === "rendering"
+          ? "Rendering..."
+          : previewState.status === "queued"
+            ? "Queued"
+            : "Preview pending",
+    }),
+  );
+  return preview;
+}
+
+function renderBamsStepMetadata(step) {
+  const metadata = step.metadata;
+  if (!metadata) {
+    return makeElement("p", {
+      className: "status-line",
+      text: "Metadata is unavailable until the source parses.",
+    });
+  }
+  const container = makeElement("div", { className: "bams-step-metadata" });
+  const fields = makeElement("dl", { className: "companion-info" });
+  addDetail(fields, "Statements", metadata.statement_count ?? 0);
+  appendOptionalListDetail(fields, "Assignments", metadata.assignments);
+  appendOptionalListDetail(fields, "Functions", metadata.functions);
+  appendOptionalListDetail(fields, "Variables", metadata.variables);
+  appendOptionalListDetail(fields, "Special refs", metadata.special_references);
+  container.appendChild(fields);
+  const references = metadata.brick_references || [];
+  if (references.length > 0) {
+    const referenceList = makeElement("div", { className: "bams-reference-list" });
+    referenceList.appendChild(makeElement("h4", { text: "Brick references" }));
+    for (const reference of references) {
+      referenceList.appendChild(renderBamsBrickReference(reference));
+    }
+    container.appendChild(referenceList);
+  }
+  return container;
+}
+
+function appendOptionalListDetail(fields, label, values) {
+  if (!values || values.length === 0) {
+    return;
+  }
+  addDetail(fields, label, values.join(", "));
+}
+
+function renderBamsBrickReference(reference) {
+  const row = makeElement("div", { className: "bams-reference-row" });
+  if (reference.resolved) {
+    row.appendChild(renderCompanionReferenceButton(reference, "materialized-brick"));
+  } else {
+    row.appendChild(createIcon("materialized-brick", "companion-reference-icon"));
+    row.appendChild(
+      makeElement("span", {
+        className: "companion-row-title",
+        text: reference.raw_value || reference.alias || reference.asset_id || "-",
+      }),
+    );
+  }
+  row.appendChild(
+    makeElement("span", {
+      className: `bams-reference-state${reference.resolved ? " resolved" : " unresolved"}`,
+      text: reference.resolved ? "Resolved" : reference.message || "Unresolved",
+    }),
+  );
+  return row;
+}
+
+function handleSourceEditorInput(tab) {
+  if (editorMode(tab) !== "bams-script") {
+    return;
+  }
+  markBamsStepsStale(tab);
+  refreshBamsStepSummary(tab);
+  if (bamsAutoRefreshEnabled()) {
+    scheduleBamsStepAutoRefresh(tab);
+  }
+}
+
+function ensureBamsStepInspection(tab) {
+  const inspection = bamsStepInspection(tab);
+  if (inspection.status === "initial") {
+    refreshBamsStepInspection(tab).catch(showError);
+  }
+}
+
+function bamsStepInspection(tab) {
+  tab.companionState ||= {};
+  tab.companionState.bamsInspection ||= {
+    source: "backend",
+    status: "initial",
+    stale: true,
+    content: "",
+    steps: [],
+    diagnostics: [],
+    refreshedAt: null,
+  };
+  return tab.companionState.bamsInspection;
+}
+
+async function refreshBamsStepInspection(tab) {
+  tab.companionState ||= {};
+  const content = tab.content;
+  const requestId = `${Date.now()}:${Math.random()}`;
+  tab.companionState.bamsInspectionRequestId = requestId;
+  const currentInspection = bamsStepInspection(tab);
+  currentInspection.source = "backend";
+  currentInspection.status = "loading";
+  currentInspection.content = content;
+  currentInspection.stale = false;
+  refreshBamsStepSummary(tab);
+  if (currentInspection.steps.length === 0) {
+    refreshBamsStepPanel(tab);
+  }
+
+  let inspection;
+  try {
+    const payload = await inspectBamsStepsBackend(tab, content);
+    if (tab.companionState.bamsInspectionRequestId !== requestId) {
+      return;
+    }
+    inspection = normalizeBamsInspection(payload, content, tab.content);
+  } catch (error) {
+    if (tab.companionState.bamsInspectionRequestId !== requestId) {
+      return;
+    }
+    inspection = {
+      source: "backend",
+      status: "error",
+      stale: content !== tab.content,
+      content,
+      steps: currentInspection.steps || [],
+      diagnostics: [
+        {
+          severity: "error",
+          message: error.message || "Could not inspect manual steps.",
+          line: null,
+          column: null,
+        },
+      ],
+      refreshedAt: Date.now(),
+    };
+  }
+  const openState = bamsStepOpenState(tab);
+  const nextOpenState = {};
+  for (const step of inspection.steps) {
+    nextOpenState[step.key] = Boolean(openState[step.key]);
+  }
+  tab.companionState.bamsStepsOpen = nextOpenState;
+  tab.companionState.bamsInspection = inspection;
+  refreshBamsStepPanel(tab);
+}
+
+async function inspectBamsStepsBackend(tab, content) {
+  const payload = {
+    updated_content: content,
+  };
+  if (tab.scope === "project-file") {
+    payload.file_ref = tab.fileRef;
+  }
+  return sendJson("/api/manuals/inspect", payload);
+}
+
+function normalizeBamsInspection(payload, inspectedContent, currentContent) {
+  return {
+    source: payload.source || "backend",
+    status: payload.status || "ready",
+    stale: inspectedContent !== currentContent,
+    content: inspectedContent,
+    steps: payload.steps || [],
+    diagnostics: payload.diagnostics || [],
+    refreshedAt: Date.now(),
+  };
+}
+
+function markBamsStepsStale(tab) {
+  const inspection = bamsStepInspection(tab);
+  if (inspection.content === tab.content) {
+    inspection.stale = false;
+    inspection.status = "ready";
+    return;
+  }
+  inspection.stale = true;
+  inspection.status = "stale";
+}
+
+function scheduleBamsStepAutoRefresh(tab) {
+  tab.companionState ||= {};
+  clearTimeout(tab.companionState.bamsAutoRefreshTimer);
+  tab.companionState.bamsAutoRefreshTimer = setTimeout(() => {
+    refreshBamsStepInspection(tab).catch(showError);
+  }, bamsStepRefreshDelayMs);
+}
+
+function clearBamsStepAutoRefresh(tab) {
+  clearTimeout(tab.companionState?.bamsAutoRefreshTimer);
+}
+
+function resetBamsStepInspection(tab) {
+  if (editorMode(tab) !== "bams-script") {
+    return;
+  }
+  clearBamsStepAutoRefresh(tab);
+  tab.companionState ||= {};
+  delete tab.companionState.bamsInspection;
+  tab.companionState.bamsStepsOpen = {};
 }
 
 function renderCompanionReferenceRow(label, reference, fallbackType) {
@@ -2391,79 +2928,6 @@ function humanizeIdentifier(value) {
   return titleCase(String(value).replaceAll("_", " ").replaceAll("-", " "));
 }
 
-function extractBamsSteps(content) {
-  const steps = [];
-  const pattern = /(^|\n)[ \t]*(?:([A-Za-z_][A-Za-z0-9_]*)[ \t]*=[ \t]*)?step[ \t]*\{/g;
-  let match;
-  while ((match = pattern.exec(content)) !== null) {
-    const start = match.index + (match[1] ? match[1].length : 0);
-    const openBrace = content.indexOf("{", start);
-    const closeBrace = findMatchingBrace(content, openBrace);
-    const end = closeBrace >= 0 ? closeBrace + 1 : pattern.lastIndex;
-    const line = content.slice(0, start).split("\n").length;
-    const label = match[2] || `Step ${steps.length + 1}`;
-    steps.push({
-      key: `${line}:${label}`,
-      label,
-      line,
-      body: content.slice(start, end),
-    });
-    if (end > pattern.lastIndex) {
-      pattern.lastIndex = end;
-    }
-  }
-  return steps;
-}
-
-function findMatchingBrace(content, openBrace) {
-  if (openBrace < 0) {
-    return -1;
-  }
-  let depth = 0;
-  let quote = null;
-  let escaped = false;
-  for (let index = openBrace; index < content.length; index += 1) {
-    const character = content[index];
-    if (quote) {
-      if (escaped) {
-        escaped = false;
-      } else if (character === "\\") {
-        escaped = true;
-      } else if (character === quote) {
-        quote = null;
-      }
-      continue;
-    }
-    if (character === "#") {
-      index = content.indexOf("\n", index);
-      if (index < 0) {
-        return -1;
-      }
-      continue;
-    }
-    if (character === "\"" || character === "'") {
-      quote = character;
-      continue;
-    }
-    if (character === "{") {
-      depth += 1;
-    } else if (character === "}") {
-      depth -= 1;
-      if (depth === 0) {
-        return index;
-      }
-    }
-  }
-  return -1;
-}
-
-function stepStatements(body) {
-  return body
-    .split("\n")
-    .map((line) => line.trim())
-    .filter((line) => line && line !== "{" && line !== "}" && !line.startsWith("#"));
-}
-
 function renderEditorTab(tab) {
   const tabButton = makeElement("button", {
     className: `editor-tab${tab.tabId === state.activeTabId ? " active" : ""}${
@@ -2471,12 +2935,16 @@ function renderEditorTab(tab) {
     }`,
   });
   tabButton.type = "button";
+  tabButton.appendChild(createIcon(editorTabIconName(tab), "editor-tab-icon"));
   tabButton.appendChild(
     makeElement("span", {
       className: "editor-tab-title",
       text: tabTitle(tab),
     }),
   );
+  if (tab.dirty) {
+    tabButton.appendChild(makeElement("span", { className: "editor-tab-dirty-marker", text: "*" }));
+  }
   const closeButton = makeElement("span", {
     className: "editor-tab-close",
     text: "x",
@@ -2498,6 +2966,26 @@ function renderEditorTab(tab) {
   return tabButton;
 }
 
+function editorTabIconName(tab) {
+  if (tab.scope === "asset") {
+    return assetIconName(tab.asset.asset_type);
+  }
+  return projectFileIconName(tab.fileRef?.kind);
+}
+
+function projectFileIconName(kind) {
+  return {
+    manual: "file",
+    set: "project",
+    "project-config": "settings",
+    "server-config": "settings",
+    "render-preset": "scene-preset",
+    "scene-preset": "scene-preset",
+    "manual-style": "file",
+    "document-export-profile": "file",
+  }[kind] || "file";
+}
+
 function canLeaveActiveTab() {
   const tab = activeTab();
   if (!tab || !tab.dirty) {
@@ -2514,6 +3002,7 @@ function closeTab(tabId) {
   if (tab.dirty && !window.confirm("Close this tab and discard unsaved changes?")) {
     return;
   }
+  clearBamsStepAutoRefresh(tab);
   const index = state.openTabs.indexOf(tab);
   state.openTabs.splice(index, 1);
   if (state.activeTabId === tabId) {
@@ -2546,6 +3035,10 @@ function renderDiagnostics(tab) {
     }),
   );
   panel.appendChild(renderResultSummary(tab));
+  const resultDetails = renderResultDetails(tab);
+  if (resultDetails) {
+    panel.appendChild(resultDetails);
+  }
   if (!tab.diagnostics || tab.diagnostics.length === 0) {
     panel.appendChild(makeElement("p", { className: "status-line", text: "No diagnostics." }));
     return panel;
@@ -2591,6 +3084,75 @@ function renderDiagnostics(tab) {
   return panel;
 }
 
+function renderResultDetails(tab) {
+  const result = tab.lastResult;
+  if (!hasResultDetails(result)) {
+    return null;
+  }
+  const section = makeElement("div", { className: "result-details" });
+  if (result.idChanged) {
+    const group = makeElement("div", { className: "result-detail-group" });
+    group.appendChild(makeElement("h4", { text: "ID Change" }));
+    const details = makeElement("dl", { className: "result-info" });
+    addDetail(details, "Original", result.originalId || "-");
+    addDetail(details, "Updated", result.updatedId || "-");
+    group.appendChild(details);
+    section.appendChild(group);
+  }
+  if (result.sourceFilename && result.targetFilename) {
+    const group = makeElement("div", { className: "result-detail-group" });
+    group.appendChild(makeElement("h4", { text: "File Rename" }));
+    const details = makeElement("dl", { className: "result-info" });
+    addDetail(details, "From", result.sourceFilename);
+    addDetail(details, "To", result.targetFilename);
+    group.appendChild(details);
+    section.appendChild(group);
+  }
+  if ((result.updatedFiles || []).length > 0) {
+    const group = makeElement("div", { className: "result-detail-group" });
+    group.appendChild(makeElement("h4", { text: `Updated Files (${result.updatedFiles.length})` }));
+    const list = makeElement("div", { className: "result-list" });
+    for (const file of result.updatedFiles) {
+      list.appendChild(renderUpdatedFileItem(file));
+    }
+    group.appendChild(list);
+    section.appendChild(group);
+  }
+  if ((result.updatedReferences || []).length > 0) {
+    const group = makeElement("div", { className: "result-detail-group" });
+    group.appendChild(
+      makeElement("h4", {
+        text: `Updated References (${result.updatedReferences.length})`,
+      }),
+    );
+    const list = makeElement("div", { className: "reference-list" });
+    for (const item of result.updatedReferences) {
+      list.appendChild(renderReferenceItem(item));
+    }
+    group.appendChild(list);
+    section.appendChild(group);
+  }
+  return section;
+}
+
+function renderUpdatedFileItem(file) {
+  const item = makeElement("div", { className: "updated-file-item" });
+  item.appendChild(createIcon("file", "reference-item-icon"));
+  item.appendChild(
+    makeElement("span", {
+      className: "updated-file-name",
+      text: file.source_filename || file.source_file || "-",
+    }),
+  );
+  if (file.reason) {
+    item.appendChild(makeElement("span", { className: "updated-file-reason", text: file.reason }));
+  }
+  if (file.node) {
+    item.appendChild(renderReferenceItem(file.node));
+  }
+  return item;
+}
+
 function renderResultSummary(tab) {
   const summary = makeElement("div", { className: "diagnostic-summary" });
   const counts = diagnosticCounts(tab.diagnostics || []);
@@ -2618,7 +3180,25 @@ function renderResultSummary(tab) {
       }),
     );
   }
+  if (tab.lastResult?.sourceFilename && tab.lastResult?.targetFilename) {
+    summary.appendChild(
+      makeElement("span", {
+        className: "summary-pill warning",
+        text: `File rename to ${tab.lastResult.targetFilename}`,
+      }),
+    );
+  }
   return summary;
+}
+
+function hasResultDetails(result) {
+  return Boolean(
+    result &&
+      (result.idChanged ||
+        (result.sourceFilename && result.targetFilename) ||
+        (result.updatedFiles || []).length > 0 ||
+        (result.updatedReferences || []).length > 0),
+  );
 }
 
 function diagnosticCounts(diagnostics) {

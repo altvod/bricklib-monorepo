@@ -385,6 +385,28 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(payload["source_filename"], "project.yaml")
         self.assertIn("id: example-project", payload["content"])
 
+    def test_project_file_metadata_endpoint_returns_precomputed_references(
+        self,
+    ) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get("/api/project-files/metadata?kind=set&id=set-001")
+            .json()
+        )
+
+        direct_dependencies = {
+            (item["scope"], item.get("asset_type"), item.get("asset_id"))
+            for item in payload["dependencies"]["direct"]
+        }
+
+        self.assertEqual(payload["file_ref"], {"kind": "set", "id": "set-001"})
+        self.assertEqual(payload["source_filename"], "set.yaml")
+        self.assertIn(
+            ("library-asset", "materialized-brick", "brick-01-default"),
+            direct_dependencies,
+        )
+        self.assertEqual(payload["used_by"]["direct"], [])
+
     def test_project_file_content_accepts_loaded_project_root_paths(self) -> None:
         project_path = Path("projects/at-sets/project")
         registry = ProjectLoader().load_project(str(project_path))
@@ -454,6 +476,61 @@ class BricklibApiServerTest(unittest.TestCase):
                 (root / "project" / "project.yaml").read_text(encoding="utf-8"),
             )
             self.assertIn("Edited example project", app.registry.description)
+
+    def test_manual_inspection_endpoint_returns_backend_step_metadata(self) -> None:
+        content = (self.project_path / "manuals" / "three-block-line.bams").read_text(
+            encoding="utf-8"
+        )
+
+        payload = _post_json(
+            _router(self.app),
+            "/api/manuals/inspect",
+            {
+                "file_ref": {
+                    "kind": "manual",
+                    "id": "three-block-line.bams",
+                },
+                "updated_content": content,
+            },
+        )
+
+        self.assertEqual(payload["source"], "backend")
+        self.assertEqual(payload["status"], "ready")
+        self.assertEqual(len(payload["steps"]), 11)
+        first_step = payload["steps"][0]
+        self.assertEqual(first_step["key"], "named:first_connection_parts")
+        self.assertEqual(first_step["label"], "first_connection_parts")
+        self.assertEqual(first_step["line"], 3)
+        self.assertEqual(first_step["source_range"]["start_line"], 3)
+        metadata = first_step["metadata"]
+        self.assertEqual(metadata["statement_count"], 2)
+        self.assertEqual(metadata["assignments"], ["left_block", "first_connector"])
+        self.assertEqual(metadata["functions"], ["allocate"])
+        brick_references = metadata["brick_references"]
+        self.assertEqual(brick_references[0]["scope"], "library-asset")
+        self.assertEqual(brick_references[0]["library_id"], "example")
+        self.assertEqual(brick_references[0]["asset_type"], "materialized-brick")
+        self.assertEqual(brick_references[0]["asset_id"], "brick-01-default")
+        self.assertEqual(first_step["preview"]["status"], "not-implemented")
+
+    def test_manual_inspection_endpoint_reports_parse_errors(self) -> None:
+        payload = _post_json(
+            _router(self.app),
+            "/api/manuals/inspect",
+            {
+                "updated_content": "broken = step {\n  allocate(\n",
+            },
+        )
+
+        self.assertEqual(payload["source"], "backend")
+        self.assertEqual(payload["status"], "error")
+        self.assertEqual(len(payload["steps"]), 1)
+        self.assertEqual(payload["steps"][0]["metadata"], None)
+        self.assertEqual(payload["diagnostics"][0]["severity"], "error")
+        self.assertIn(
+            "Could not parse manual DSL source",
+            payload["diagnostics"][0]["message"],
+        )
 
     def test_root_reports_api_without_ui(self) -> None:
         payload = _router(self.app).handle_get("/").json()

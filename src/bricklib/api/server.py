@@ -14,6 +14,17 @@ from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
 from bricklib.application.app import BricklibApplication, EvaluateFormulaSpec
+from bricklib.application.manual_inspection import (
+    ManualBrickReferenceInspection,
+    ManualInspectionDiagnostic,
+    ManualInspectionResult,
+    ManualInspectionSpec,
+    ManualScriptInspector,
+    ManualSourceRange,
+    ManualStepInspection,
+    ManualStepMetadata,
+    ManualStepPreviewInspection,
+)
 from bricklib.application.rendering import (
     ApplicationRenderOptions,
     RenderBrickGeometrySpec,
@@ -186,6 +197,13 @@ class BricklibApiRouter:
                         parse_qs(parsed.query),
                     )
                 )
+            if parsed.path == "/api/project-files/metadata":
+                return _json_response(
+                    _project_file_metadata_response(
+                        self._app,
+                        parse_qs(parsed.query),
+                    )
+                )
             if parsed.path == "/":
                 return self._root_response()
             if self._config.serve_ui:
@@ -258,6 +276,8 @@ class BricklibApiRouter:
                         str(self._app.project_dir)
                     )
                 return _json_response(response)
+            if parsed.path == "/api/manuals/inspect":
+                return _json_response(_manual_inspection_response(self._app, body))
             return _error_response(HTTPStatus.NOT_FOUND, "Not found")
         except ProjectLibraryError as exc:
             return _error_response(HTTPStatus.BAD_REQUEST, str(exc))
@@ -1072,11 +1092,49 @@ def _asset_metadata_response(
     project_library = _project_library(app.registry, library_id)
     asset = _find_asset(project_library.library, asset_type, asset_id)
     node = library_asset_node(library_id.value, asset_type, asset_id)
-    dependency_index = app.registry.dependency_index
     return {
         "asset_ref": _asset_ref_response(library_id, asset_type, asset_id),
         "source_filename": asset.source_filename,
         "tags": list(asset.tags),
+        **_node_metadata_response(app, node),
+    }
+
+
+def _project_file_metadata_response(
+    app: BricklibApplication,
+    query: dict[str, list[str]],
+) -> dict[str, object]:
+    kind, item_id = _project_file_ref_from_query(query)
+    editor = ProjectWorkspaceEditor(app.project_dir, app.registry).project_file_editor()
+    reference = ProjectFileEditReference(kind, item_id)
+    path = editor.source_file(reference)
+    node = _project_file_dependency_node(app.registry, kind, item_id, path)
+    return {
+        "file_ref": _project_file_ref_response(kind, item_id),
+        "source_filename": path.name,
+        **_node_metadata_response(app, node),
+    }
+
+
+def _project_file_dependency_node(
+    project: Project,
+    kind: str,
+    item_id: str,
+    path: Path,
+) -> ProjectFileNodeRef:
+    if kind == "set":
+        for set_ in project.sets:
+            if set_.id.value == item_id:
+                return ProjectFileNodeRef(kind, item_id, set_.root_path / "set.yaml")
+    return ProjectFileNodeRef(kind, item_id, path)
+
+
+def _node_metadata_response(
+    app: BricklibApplication,
+    node: DependencyNodeRef,
+) -> dict[str, object]:
+    dependency_index = app.registry.dependency_index
+    return {
         "dependencies": {
             "direct": _metadata_entries(
                 dependency_index.direct_dependencies(node),
@@ -1715,6 +1773,128 @@ def _project_file_update_response(
     if save and result.can_save:
         app.registry = editor.registry
     return _project_file_edit_result_response(result)
+
+
+def _manual_inspection_response(
+    app: BricklibApplication,
+    body: bytes,
+) -> dict[str, object]:
+    payload = _json_request(body)
+    content = payload.get("updated_content", payload.get("content"))
+    if not isinstance(content, str):
+        raise ValueError("Expected string field 'updated_content'")
+    current_set_id = payload.get("current_set_id")
+    if current_set_id is not None and not isinstance(current_set_id, str):
+        raise ValueError("Expected string field 'current_set_id'")
+
+    result = ManualScriptInspector(app.registry).inspect(
+        ManualInspectionSpec(
+            content=content,
+            current_set_id=current_set_id,
+        )
+    )
+    return _manual_inspection_result_response(result)
+
+
+def _manual_inspection_result_response(
+    result: ManualInspectionResult,
+) -> dict[str, object]:
+    return {
+        "source": result.source,
+        "status": result.status,
+        "content": result.content,
+        "steps": [_manual_step_response(step) for step in result.steps],
+        "diagnostics": [
+            _manual_inspection_diagnostic_response(diagnostic)
+            for diagnostic in result.diagnostics
+        ],
+    }
+
+
+def _manual_step_response(step: ManualStepInspection) -> dict[str, object]:
+    return {
+        "key": step.key,
+        "index": step.index,
+        "label": step.label,
+        "name": step.name,
+        "line": step.line,
+        "source_range": _manual_source_range_response(step.source_range),
+        "statements": list(step.statements),
+        "metadata": (
+            _manual_step_metadata_response(step.metadata)
+            if step.metadata is not None
+            else None
+        ),
+        "preview": _manual_step_preview_response(step.preview),
+    }
+
+
+def _manual_source_range_response(source_range: ManualSourceRange) -> dict[str, int]:
+    return {
+        "start_offset": source_range.start_offset,
+        "end_offset": source_range.end_offset,
+        "start_line": source_range.start_line,
+        "start_column": source_range.start_column,
+        "end_line": source_range.end_line,
+        "end_column": source_range.end_column,
+    }
+
+
+def _manual_step_metadata_response(
+    metadata: ManualStepMetadata,
+) -> dict[str, object]:
+    return {
+        "statement_count": metadata.statement_count,
+        "assignments": list(metadata.assignments),
+        "functions": list(metadata.functions),
+        "variables": list(metadata.variables),
+        "special_references": list(metadata.special_references),
+        "brick_references": [
+            _manual_brick_reference_response(reference)
+            for reference in metadata.brick_references
+        ],
+    }
+
+
+def _manual_brick_reference_response(
+    reference: ManualBrickReferenceInspection,
+) -> dict[str, object]:
+    response = {
+        "syntax": reference.syntax,
+        "raw_value": reference.raw_value,
+        "resolved": reference.resolved,
+        "library_id": reference.library_id,
+        "asset_type": "materialized-brick",
+        "asset_id": reference.asset_id,
+        "set_id": reference.set_id,
+        "alias": reference.alias,
+        "message": reference.message,
+    }
+    if reference.resolved and reference.library_id and reference.asset_id:
+        response["scope"] = "library-asset"
+        response["title"] = reference.asset_id
+    return response
+
+
+def _manual_step_preview_response(
+    preview: ManualStepPreviewInspection,
+) -> dict[str, object]:
+    return {
+        "status": preview.status,
+        "preview_url": preview.preview_url,
+        "message": preview.message,
+    }
+
+
+def _manual_inspection_diagnostic_response(
+    diagnostic: ManualInspectionDiagnostic,
+) -> dict[str, object]:
+    return {
+        "severity": diagnostic.severity,
+        "message": diagnostic.message,
+        "line": diagnostic.line,
+        "column": diagnostic.column,
+    }
 
 
 def _project_file_ref_from_query(query: dict[str, list[str]]) -> tuple[str, str]:
