@@ -19,6 +19,7 @@
   --check-border: #d9bb61;
   --check-hover: #f7e5a7;
   --shadow: 0 10px 24px rgba(23, 31, 39, 0.08);
+  --top-bar-height: 48px;
   font-family:
     Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI",
     sans-serif;
@@ -191,7 +192,11 @@ input {
 }
 
 .panel-header {
-  padding: 18px 18px 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  height: var(--top-bar-height);
+  padding: 8px 18px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -362,7 +367,7 @@ input {
 
 .editor-panel {
   display: grid;
-  grid-template-rows: 42px minmax(0, 1fr);
+  grid-template-rows: var(--top-bar-height) minmax(0, 1fr);
   min-width: 0;
   min-height: 0;
   height: 100%;
@@ -374,7 +379,7 @@ input {
   gap: 6px;
   align-items: end;
   overflow-x: auto;
-  padding: 8px 12px 0;
+  padding: 10px 12px 0;
 }
 
 .editor-tab {
@@ -570,6 +575,22 @@ input {
   gap: 6px;
 }
 
+.source-workspace {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) minmax(220px, 32%);
+  gap: 12px;
+  min-width: 0;
+}
+
+.preview-companion {
+  min-width: 0;
+  min-height: 0;
+}
+
+.preview-companion[hidden] {
+  display: none;
+}
+
 .source-editor-status {
   color: var(--muted);
   font-size: 12px;
@@ -732,9 +753,10 @@ input {
 
 .asset-card {
   display: grid;
-  gap: 8px;
-  min-height: 104px;
-  padding: 12px;
+  grid-template-rows: minmax(96px, 1fr) auto;
+  gap: 7px;
+  min-height: 138px;
+  padding: 7px;
   border: 1px solid var(--border);
   border-radius: 6px;
   background: var(--panel);
@@ -752,15 +774,32 @@ input {
   box-shadow: inset 3px 0 0 var(--accent);
 }
 
-.asset-card strong {
-  overflow-wrap: anywhere;
+.asset-card-preview {
+  display: grid;
+  place-items: center;
+  min-height: 0;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--header) 45%, var(--panel));
+  color: color-mix(in srgb, var(--accent-strong) 72%, var(--muted));
+}
+
+.asset-card-preview-icon {
+  width: 44px;
+  height: 44px;
+  opacity: 0.72;
+  stroke-width: 1.5;
 }
 
 .asset-card-title {
   display: flex;
   align-items: center;
-  gap: 7px;
+  gap: 5px;
   min-width: 0;
+  font-size: 13px;
+  font-weight: 400;
+  line-height: 1.25;
+  overflow-wrap: anywhere;
 }
 
 .asset-card-title span {
@@ -772,21 +811,37 @@ input {
   color: var(--accent-strong);
 }
 
-.asset-card small {
+.asset-card-details {
+  display: none;
+  position: fixed;
+  z-index: 30;
+  grid-template-columns: max-content max-content;
+  gap: 5px 10px;
+  max-width: calc(100vw - 16px);
+  max-height: calc(100vh - 16px);
+  margin: 0;
+  overflow: hidden;
+  padding: 8px;
+  border: 1px solid var(--border);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--panel) 94%, var(--header));
+  box-shadow: var(--shadow);
+  color: var(--text);
+  pointer-events: none;
+  white-space: nowrap;
+}
+
+.asset-card-details.visible {
+  display: grid;
+}
+
+.asset-card-details dt {
   color: var(--muted);
+  font-size: 12px;
 }
 
-.tag-list {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 4px;
-}
-
-.tag {
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 16%, var(--panel));
-  color: var(--accent-strong);
+.asset-card-details dd {
+  margin: 0;
   font-size: 12px;
 }
 

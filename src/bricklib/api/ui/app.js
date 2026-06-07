@@ -34,6 +34,8 @@ const editorModeRegistry = {
 const state = {
   project: null,
   tree: null,
+  previewCapabilities: {},
+  previewCapabilitiesError: null,
   assets: [],
   openTabs: [],
   activeTabId: null,
@@ -46,6 +48,8 @@ const state = {
   assetsError: null,
   restoringWorkspace: false,
   panelScroll: {},
+  activeAssetDetails: null,
+  assetTooltipHideTimer: null,
 };
 
 const themeStorageKey = "bricklib-theme";
@@ -98,6 +102,22 @@ async function sendJson(url, payload) {
     throw new Error(responsePayload.error || `Request failed: ${response.status}`);
   }
   return responsePayload;
+}
+
+async function loadPreviewCapabilities() {
+  try {
+    const payload = await loadJson("/api/previews/capabilities");
+    state.previewCapabilities = Object.fromEntries(
+      (payload.capabilities || []).map((capability) => [
+        capability.editor_mode,
+        capability,
+      ]),
+    );
+    state.previewCapabilitiesError = null;
+  } catch (error) {
+    state.previewCapabilities = {};
+    state.previewCapabilitiesError = error.message;
+  }
 }
 
 function text(value) {
@@ -595,25 +615,74 @@ function renderAssets() {
   for (const asset of state.assets) {
     const card = makeElement("button", { className: "asset-card" });
     card.type = "button";
+    card.setAttribute(
+      "aria-label",
+      `${asset.asset_id}, ${asset.library_id} ${asset.asset_type}`,
+    );
     card.classList.toggle("selected", assetKey(asset) === state.selectedAssetKey);
+    const preview = makeElement("div", { className: "asset-card-preview" });
+    preview.appendChild(
+      createIcon(assetIconName(asset.asset_type), "asset-card-preview-icon"),
+    );
+    card.appendChild(preview);
+
     const title = makeElement("strong", { className: "asset-card-title" });
     title.appendChild(createIcon(assetIconName(asset.asset_type), "asset-card-icon"));
     title.appendChild(makeElement("span", { text: asset.asset_id }));
     card.appendChild(title);
-    card.appendChild(
-      makeElement("small", {
-        text: `${asset.library_id} / ${asset.asset_type}`,
-      }),
-    );
-    card.appendChild(makeElement("small", { text: asset.source_filename || "-" }));
 
-    const tags = makeElement("div", { className: "tag-list" });
-    for (const tag of asset.tags) {
-      tags.appendChild(makeElement("span", { className: "tag", text: tag }));
-    }
-    card.appendChild(tags);
+    const details = makeElement("dl", { className: "asset-card-details" });
+    addDetail(details, "Library", asset.library_id);
+    addDetail(details, "Asset type", asset.asset_type);
+    addDetail(details, "Source file", asset.source_filename || "-");
+    addDetail(details, "Tags", asset.tags.join(", ") || "-");
+    card.appendChild(details);
+
+    card.addEventListener("mouseenter", (event) => showAssetDetails(details, event));
+    card.addEventListener("mousemove", (event) => showAssetDetails(details, event));
+    card.addEventListener("focus", () => showAssetDetails(details, null, card));
+    card.addEventListener("mouseleave", () => scheduleHideAssetDetails(details));
+    card.addEventListener("blur", () => hideAssetDetails(details));
     card.addEventListener("click", () => openAsset(asset).catch(showError));
     elements.assetList.appendChild(card);
+  }
+}
+
+function showAssetDetails(details, event = null, anchor = null) {
+  clearTimeout(state.assetTooltipHideTimer);
+  if (state.activeAssetDetails && state.activeAssetDetails !== details) {
+    hideAssetDetails(state.activeAssetDetails);
+  }
+  state.activeAssetDetails = details;
+  details.classList.add("visible");
+  positionAssetDetails(details, event, anchor);
+  state.assetTooltipHideTimer = setTimeout(() => hideAssetDetails(details), 3000);
+}
+
+function positionAssetDetails(details, event = null, anchor = null) {
+  const offset = 10;
+  const anchorRect = anchor?.getBoundingClientRect();
+  const desiredLeft = event?.clientX ?? (anchorRect ? anchorRect.right + offset : offset);
+  const desiredTop = event?.clientY ?? (anchorRect ? anchorRect.top : offset);
+  details.style.left = `${desiredLeft + offset}px`;
+  details.style.top = `${desiredTop + offset}px`;
+  const rect = details.getBoundingClientRect();
+  const left = Math.max(8, Math.min(desiredLeft + offset, window.innerWidth - rect.width - 8));
+  const top = Math.max(8, Math.min(desiredTop + offset, window.innerHeight - rect.height - 8));
+  details.style.left = `${left}px`;
+  details.style.top = `${top}px`;
+}
+
+function scheduleHideAssetDetails(details) {
+  clearTimeout(state.assetTooltipHideTimer);
+  state.assetTooltipHideTimer = setTimeout(() => hideAssetDetails(details), 3000);
+}
+
+function hideAssetDetails(details) {
+  clearTimeout(state.assetTooltipHideTimer);
+  details.classList.remove("visible");
+  if (state.activeAssetDetails === details) {
+    state.activeAssetDetails = null;
   }
 }
 
@@ -1061,6 +1130,14 @@ function editorModeClass(tab) {
   return `editor-mode-${editorMode(tab)}`;
 }
 
+function previewCapabilityForTab(tab) {
+  return state.previewCapabilities[editorMode(tab)] || null;
+}
+
+function previewAvailableForTab(tab) {
+  return previewCapabilityForTab(tab)?.preview_available === true;
+}
+
 function activeTab() {
   return state.openTabs.find((tab) => tab.tabId === state.activeTabId);
 }
@@ -1083,7 +1160,12 @@ function renderEditor() {
   const view = makeElement("div", {
     className: `asset-editor-view ${editorModeClass(active)}`,
   });
-  view.dataset.editorMode = editorMode(active);
+  const activeEditorMode = editorMode(active);
+  const previewCapability = previewCapabilityForTab(active);
+  view.dataset.editorMode = activeEditorMode;
+  view.dataset.previewStatus =
+    previewCapability?.status ||
+    (state.previewCapabilitiesError ? "capability-error" : "unavailable");
   const header = makeElement("div", { className: "editor-header" });
   const title = makeElement("div");
   title.appendChild(makeElement("h2", { text: tabTitle(active) }));
@@ -1182,6 +1264,18 @@ function renderMetadataPanel(tab) {
 }
 
 function renderSourcePanel(tab) {
+  if (previewAvailableForTab(tab)) {
+    const layout = makeElement("div", {
+      className: `source-workspace source-workspace-mode-${editorMode(tab)}`,
+    });
+    layout.appendChild(renderSourceEditor(tab));
+    layout.appendChild(renderPreviewCompanionPanel(tab));
+    return layout;
+  }
+  return renderSourceEditor(tab);
+}
+
+function renderSourceEditor(tab) {
   const editorShell = makeElement("div", {
     className: `source-editor-shell source-editor-mode-${editorMode(tab)}`,
   });
@@ -1205,6 +1299,14 @@ function renderSourcePanel(tab) {
   editorShell.appendChild(editor);
   editorShell.appendChild(editorStatus);
   return editorShell;
+}
+
+function renderPreviewCompanionPanel(tab) {
+  const panel = makeElement("aside", {
+    className: `preview-companion preview-companion-mode-${editorMode(tab)}`,
+  });
+  panel.hidden = !previewAvailableForTab(tab);
+  return panel;
 }
 
 function renderEditorTab(tab) {
@@ -1546,6 +1648,7 @@ async function start() {
   const [project, tree] = await Promise.all([
     loadJson("/api/project"),
     loadJson("/api/project/tree"),
+    loadPreviewCapabilities(),
   ]);
   state.project = project;
   state.tree = tree;
