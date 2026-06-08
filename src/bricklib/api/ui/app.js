@@ -1728,7 +1728,11 @@ async function checkAssetFileRename(tab, filename) {
   if (tab.scope !== "asset" || tab.busy) {
     return;
   }
-  tab.fileRenameName = filename;
+  const normalizedFilename = normalizedAssetRenameFilename(filename);
+  tab.fileRenameName = normalizedFilename;
+  if (isAssetFileRenameNoop(tab, normalizedFilename)) {
+    return;
+  }
   tab.busy = true;
   tab.status = "Checking file rename...";
   renderEditor();
@@ -1752,12 +1756,16 @@ async function renameAssetFile(tab, filename) {
   if (tab.scope !== "asset" || tab.busy) {
     return;
   }
-  tab.fileRenameName = filename;
+  const normalizedFilename = normalizedAssetRenameFilename(filename);
+  tab.fileRenameName = normalizedFilename;
+  if (isAssetFileRenameNoop(tab, normalizedFilename)) {
+    return;
+  }
   tab.busy = true;
   tab.status = "Checking file rename...";
   renderEditor();
   try {
-    const payload = assetFileRenamePayload(tab, filename);
+    const payload = assetFileRenamePayload(tab, normalizedFilename);
     const precheck = await sendJson("/api/assets/check-file-rename", payload);
     if (!precheck.can_save) {
       applyFileRenameResult(tab, precheck, "File rename blocked.", "file-rename-check");
@@ -1788,8 +1796,16 @@ async function renameAssetFile(tab, filename) {
 function assetFileRenamePayload(tab, filename) {
   return {
     asset_ref: tab.asset.asset_ref,
-    new_filename: filename,
+    new_filename: normalizedAssetRenameFilename(filename),
   };
+}
+
+function normalizedAssetRenameFilename(filename) {
+  return String(filename || "").trim();
+}
+
+function isAssetFileRenameNoop(tab, filename) {
+  return normalizedAssetRenameFilename(filename) === (tab.sourceFilename || "");
 }
 
 function showDiagnosticsIfMeaningful(tab) {
@@ -2185,21 +2201,26 @@ function renderAssetFileActions(tab) {
   input.type = "text";
   input.value = tab.fileRenameName || tab.sourceFilename || "";
   input.spellcheck = false;
-  input.addEventListener("input", () => {
-    tab.fileRenameName = input.value;
-  });
   const checkButton = makeActionButton("check", "Check", "check");
   checkButton.type = "button";
-  checkButton.disabled = tab.busy;
   checkButton.addEventListener("click", () =>
     checkAssetFileRename(tab, input.value).catch(showError),
   );
   const renameButton = makeActionButton("save", "Rename", "file");
   renameButton.type = "button";
-  renameButton.disabled = tab.busy;
   renameButton.addEventListener("click", () =>
     renameAssetFile(tab, input.value).catch(showError),
   );
+  const updateButtonState = () => {
+    const disabled = tab.busy || isAssetFileRenameNoop(tab, input.value);
+    checkButton.disabled = disabled;
+    renameButton.disabled = disabled;
+  };
+  input.addEventListener("input", () => {
+    tab.fileRenameName = input.value;
+    updateButtonState();
+  });
+  updateButtonState();
   form.appendChild(input);
   form.appendChild(checkButton);
   form.appendChild(renameButton);

@@ -111,6 +111,36 @@ class ProjectWorkspaceEditorTest(unittest.TestCase):
         self.assertTrue(renamed_exists)
         self.assertIn("id: block_size", renamed_content)
 
+    def test_asset_file_rename_to_same_file_is_noop(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            project_dir = self._copy_example_workspace(Path(temporary_dir))
+            source = (
+                project_dir.parent / "asset-library" / "variables" / "block_size.yaml"
+            )
+            original_content = source.read_text(encoding="utf-8")
+            registry = ProjectLoader().load_project(project_dir)
+            editor = ProjectWorkspaceEditor(project_dir, registry)
+
+            check_result = editor.check_asset_file_rename(
+                AssetLibraryReferenceId("example"),
+                AssetEditReference("variable", "block_size"),
+                "block_size.yaml",
+            )
+            rename_result = editor.rename_asset_file(
+                AssetLibraryReferenceId("example"),
+                AssetEditReference("variable", "block_size"),
+                "block_size.yaml",
+            )
+            final_content = source.read_text(encoding="utf-8")
+
+        self.assertTrue(check_result.can_save)
+        self.assertEqual((), check_result.diagnostics)
+        self.assertEqual(check_result.source_file, check_result.target_file)
+        self.assertTrue(rename_result.can_save)
+        self.assertEqual((), rename_result.diagnostics)
+        self.assertEqual(rename_result.source_file, rename_result.target_file)
+        self.assertEqual(original_content, final_content)
+
     def _copy_example_workspace(self, temporary_dir: Path) -> Path:
         shutil.copytree(Path("example/project"), temporary_dir / "project")
         shutil.copytree(Path("example/asset-library"), temporary_dir / "asset-library")

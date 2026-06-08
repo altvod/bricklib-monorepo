@@ -475,7 +475,7 @@ class ProjectWorkspaceEditor:
             directory = _asset_directory(reference.kind)
             source_file = library_root / directory / source_filename
             target_file = library_root / directory / new_filename
-            if target_file.exists():
+            if target_file.exists() and target_file != source_file:
                 diagnostics.append(
                     AssetEditDiagnostic(
                         severity="error",
@@ -494,6 +494,7 @@ class ProjectWorkspaceEditor:
             and result.can_save
             and source_file is not None
             and target_file is not None
+            and target_file != source_file
         ):
             target_file.parent.mkdir(parents=True, exist_ok=True)
             source_file.rename(target_file)
