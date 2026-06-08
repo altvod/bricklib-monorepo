@@ -90,6 +90,7 @@ from bricklib.documents.sources import (
 )
 from bricklib.evaluation.quantity import Unit
 from bricklib.formula.formula import Formula
+from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
 from bricklib.geometry.primitives.transformation import NullTransformation
 from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import (
@@ -1120,11 +1121,28 @@ class BricklibApplication:
         instantiator: ProjectBrickInstantiator,
         options: ApplicationRenderOptions,
     ) -> RenderScene:
-        return AssemblyRenderSceneBuilder().build_scene(
+        scene = AssemblyRenderSceneBuilder().build_scene(
             state,
             AssemblyRenderSceneSpec(
                 background=options.background,
                 render_references=instantiator.get_render_references(),
+            ),
+        )
+        if options.object_transform is None:
+            return scene
+
+        preprocessor = TransformationPreprocessor()
+        return dataclasses.replace(
+            scene,
+            objects=tuple(
+                dataclasses.replace(
+                    render_object,
+                    transform=preprocessor.compose(
+                        render_object.transform,
+                        options.object_transform,
+                    ),
+                )
+                for render_object in scene.objects
             ),
         )
 
@@ -1162,6 +1180,7 @@ class BricklibApplication:
                     scene_preset_id=options.scene_preset_id,
                     camera_preset_id=options.camera_preset_id,
                     lighting_preset_id=options.lighting_preset_id,
+                    camera_override=options.camera_override,
                 ),
                 output=options.output,
                 framing=options.framing,

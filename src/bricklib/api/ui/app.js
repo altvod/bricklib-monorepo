@@ -103,6 +103,7 @@ const assetPreviewHeightStorageKey = "bricklib-asset-preview-height";
 const previewRenderScaleStorageKey = "bricklib-preview-render-scale";
 const brickGeometryPreviewColorStorageKey = "bricklib-brick-geometry-preview-color";
 const bamsAutoRefreshStorageKey = "bricklib-bams-step-auto-refresh";
+const previewViewControlsStorageKey = "bricklib-preview-view-controls";
 const maxConcurrentPreviewRequests = 6;
 const maxConcurrentBamsStepPreviewRequests = 1;
 const defaultAssetPreviewHeight = 112;
@@ -110,6 +111,12 @@ const minAssetPreviewHeight = 72;
 const maxAssetPreviewHeight = 192;
 const defaultBrickGeometryPreviewColor = "#E19F5A";
 const bamsStepRefreshDelayMs = 700;
+const previewViewStepDegrees = 15;
+const previewViewPitchLimit = 90;
+const previewViewSupportedAssetTypes = new Set([
+  "brick-geometry",
+  "materialized-brick",
+]);
 
 function normalizeAssetRef(ref) {
   if (ref?.owner && ref.kind && ref.id) {
@@ -187,6 +194,7 @@ const elements = {
   assetPreviewHeight: document.querySelector("#asset-preview-height"),
   previewRenderScale: document.querySelector("#preview-render-scale"),
   brickGeometryPreviewColor: document.querySelector("#brick-geometry-preview-color"),
+  previewViewControls: document.querySelector("#preview-view-controls"),
   previewCacheWarning: document.querySelector("#preview-cache-warning"),
   clearRenderCache: document.querySelector("#clear-render-cache"),
   renderCacheStatus: document.querySelector("#render-cache-status"),
@@ -673,6 +681,23 @@ function brickGeometryPreviewColor() {
   );
 }
 
+function applyPreviewViewControlsEnabled(enabled, options = {}) {
+  const selected = Boolean(enabled);
+  const previous = localStorage.getItem(previewViewControlsStorageKey) !== "false";
+  elements.previewViewControls.checked = selected;
+  localStorage.setItem(previewViewControlsStorageKey, selected ? "true" : "false");
+  if (options.refreshPreviews && previous !== selected) {
+    renderEditor();
+    refreshPreviewCacheVariant();
+  }
+}
+
+function restorePreviewViewControlsEnabled() {
+  applyPreviewViewControlsEnabled(
+    localStorage.getItem(previewViewControlsStorageKey) !== "false",
+  );
+}
+
 function bamsAutoRefreshEnabled() {
   return localStorage.getItem(bamsAutoRefreshStorageKey) === "true";
 }
@@ -759,6 +784,7 @@ function editorWorkspaceTab(tab) {
     scope: "asset",
     primary_view: tab.primaryView || "source",
     preview_mode: tab.companionState?.previewMode || null,
+    preview_view: tab.companionState?.previewView || null,
     asset_ref: tab.asset.asset_ref,
     source_filename: tab.asset.source_filename || tab.sourceFilename,
     tags: tab.asset.tags || [],
@@ -790,6 +816,7 @@ async function restoreEditorWorkspace() {
           tab.primary_view,
           {
             preview_mode: tab.preview_mode,
+            preview_view: tab.preview_view,
             source_filename: tab.source_filename,
             tags: tab.tags || [],
           },
@@ -897,11 +924,12 @@ function updateAssetSelection() {
 
 function initializeAssetPreview(asset, container) {
   observePreviewElement(container);
-  renderAssetPreview(asset, container);
-  enqueueAssetPreview(asset, container);
+  const options = previewOptionsForElement(container);
+  renderAssetPreview(asset, container, options);
+  enqueueAssetPreview(asset, container, options);
 }
 
-function renderAssetPreview(asset, container) {
+function renderAssetPreview(asset, container, options = previewOptionsForElement(container)) {
   if (asset.asset_type === "material") {
     renderMaterialPreview(asset, container);
     return;
@@ -911,7 +939,7 @@ function renderAssetPreview(asset, container) {
     return;
   }
   const dimensions = previewDimensionsForElement(container);
-  const key = previewStateKey(asset, dimensions);
+  const key = previewStateKey(asset, dimensions, options);
   container.dataset.previewStateKey = key;
   const previewState = state.previewStates[key];
   container.replaceChildren();
@@ -921,6 +949,7 @@ function renderAssetPreview(asset, container) {
     image.src = previewState.previewUrl;
     image.alt = "";
     container.appendChild(image);
+    appendPreviewViewControls(asset, container, options);
     return;
   }
   if (previewState?.status === "queued" || previewState?.status === "rendering") {
@@ -932,11 +961,13 @@ function renderAssetPreview(asset, container) {
       }),
     );
     container.appendChild(status);
+    appendPreviewViewControls(asset, container, options);
     return;
   }
   container.appendChild(
     createIcon(assetIconName(asset.asset_type), "asset-card-preview-icon"),
   );
+  appendPreviewViewControls(asset, container, options);
 }
 
 function renderVariablePreview(asset, container) {
@@ -1018,7 +1049,11 @@ function appendVariablePreviewField(container, label, value, variant = "") {
   container.appendChild(field);
 }
 
-function enqueueAssetPreview(asset, container = null) {
+function enqueueAssetPreview(
+  asset,
+  container = null,
+  options = container ? previewOptionsForElement(container) : {},
+) {
   if (asset.asset_type === "material" || asset.asset_type === "variable") {
     return;
   }
@@ -1028,7 +1063,7 @@ function enqueueAssetPreview(asset, container = null) {
   const dimensions = container
     ? previewDimensionsForElement(container)
     : defaultAssetPreviewDimensions();
-  const key = previewStateKey(asset, dimensions);
+  const key = previewStateKey(asset, dimensions, options);
   const previewState = state.previewStates[key];
   if (
     previewState?.status === "ready" ||
@@ -1039,7 +1074,7 @@ function enqueueAssetPreview(asset, container = null) {
   }
   state.previewStates[key] = { status: "queued" };
   state.previewQueuedKeys.add(key);
-  state.previewQueue.push({ asset, dimensions, key });
+  state.previewQueue.push({ asset, dimensions, key, options });
   refreshAssetPreviewDisplays(key);
   runPreviewQueue();
 }
@@ -1056,7 +1091,7 @@ function runPreviewQueue() {
     const generation = state.previewGeneration;
     state.previewStates[key] = { status: "rendering" };
     refreshAssetPreviewDisplays(key);
-    loadAssetPreview(asset, dimensions)
+    loadAssetPreview(asset, dimensions, job.options)
       .then((payload) => {
         if (generation !== state.previewGeneration) {
           return;
@@ -1083,7 +1118,7 @@ function runPreviewQueue() {
   }
 }
 
-async function loadAssetPreview(asset, dimensions) {
+async function loadAssetPreview(asset, dimensions, options = {}) {
   const params = new URLSearchParams({
     library_id: asset.library_id,
     asset_type: asset.asset_type,
@@ -1094,6 +1129,12 @@ async function loadAssetPreview(asset, dimensions) {
   });
   if (asset.asset_type === "brick-geometry") {
     params.set("preview_color", brickGeometryPreviewColor());
+  }
+  const viewState = options.viewState || null;
+  if (viewState && !isDefaultPreviewViewState(viewState)) {
+    params.set("preview_view_mode", viewState.mode);
+    params.set("preview_yaw", String(viewState.yaw));
+    params.set("preview_pitch", String(viewState.pitch));
   }
   return loadJson(`/api/previews/asset?${params.toString()}`);
 }
@@ -1131,17 +1172,24 @@ function defaultAssetPreviewDimensions() {
   };
 }
 
-function previewStateKey(asset, dimensions) {
+function previewStateKey(asset, dimensions, options = {}) {
   return `${assetKey(asset)}:${dimensions.width}x${dimensions.height}@${
     dimensions.scale
-  }:${previewVariantForAsset(asset)}`;
+  }:${previewVariantForAsset(asset, options)}`;
 }
 
-function previewVariantForAsset(asset) {
+function previewVariantForAsset(asset, options = {}) {
+  const parts = [];
   if (asset.asset_type === "brick-geometry") {
-    return `color=${brickGeometryPreviewColor()}`;
+    parts.push(`color=${brickGeometryPreviewColor()}`);
   }
-  return "default";
+  const viewState = options.viewState || null;
+  if (viewState && !isDefaultPreviewViewState(viewState)) {
+    parts.push(
+      `view=${viewState.mode}:yaw=${viewState.yaw}:pitch=${viewState.pitch}`,
+    );
+  }
+  return parts.length > 0 ? parts.join(";") : "default";
 }
 
 function previewRenderScale() {
@@ -1213,7 +1261,11 @@ function handlePreviewResize(entries) {
       continue;
     }
     const dimensions = previewDimensionsForElement(element);
-    const nextKey = previewStateKey(asset, dimensions);
+    const nextKey = previewStateKey(
+      asset,
+      dimensions,
+      previewOptionsForElement(element),
+    );
     if (element.dataset.previewStateKey !== nextKey) {
       state.previewResizeElements.add(element);
     }
@@ -1236,8 +1288,9 @@ function refreshResizedPreviews() {
     if (!asset) {
       continue;
     }
-    renderAssetPreview(asset, element);
-    enqueueAssetPreview(asset, element);
+    const options = previewOptionsForElement(element);
+    renderAssetPreview(asset, element, options);
+    enqueueAssetPreview(asset, element, options);
   }
 }
 
@@ -1252,6 +1305,154 @@ function previewElementAsset(element) {
       ?.asset ||
     null
   );
+}
+
+function previewOptionsForElement(element) {
+  const tab = previewElementTab(element);
+  if (!tab || !previewViewControlsEnabled() || !previewViewSupportedForTab(tab)) {
+    return {};
+  }
+  return {
+    tab,
+    viewState: previewViewStateForTab(tab),
+  };
+}
+
+function previewElementTab(element) {
+  const tabId = element.dataset.previewTabId;
+  if (!tabId) {
+    return null;
+  }
+  return state.openTabs.find((tab) => tab.tabId === tabId) || null;
+}
+
+function previewViewSupportedForTab(tab) {
+  return (
+    tab.scope === "asset" &&
+    previewViewSupportedAssetTypes.has(tab.asset.asset_type) &&
+    selectedPreviewMode(tab) === "brick"
+  );
+}
+
+function previewViewControlsEnabled() {
+  return elements.previewViewControls?.checked !== false;
+}
+
+function previewViewStateForTab(tab) {
+  tab.companionState ||= {};
+  tab.companionState.previewView = normalizePreviewViewState(
+    tab.companionState.previewView,
+  );
+  return tab.companionState.previewView;
+}
+
+function normalizePreviewViewState(value = {}) {
+  const mode = value?.mode === "object" ? "object" : "camera";
+  return {
+    mode,
+    yaw: normalizePreviewYaw(value?.yaw ?? value?.yaw_degrees ?? 0),
+    pitch: normalizePreviewPitch(value?.pitch ?? value?.pitch_degrees ?? 0),
+  };
+}
+
+function normalizePreviewYaw(value) {
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed)) {
+    return 0;
+  }
+  const normalized = ((parsed + 180) % 360) - 180;
+  return normalized === -180 ? 180 : normalized;
+}
+
+function normalizePreviewPitch(value) {
+  const parsed = Number.parseInt(value, 10);
+  if (!Number.isFinite(parsed)) {
+    return 0;
+  }
+  return Math.max(-previewViewPitchLimit, Math.min(previewViewPitchLimit, parsed));
+}
+
+function isDefaultPreviewViewState(viewState) {
+  return !viewState || (viewState.yaw === 0 && viewState.pitch === 0);
+}
+
+function appendPreviewViewControls(asset, container, options) {
+  const tab = options.tab;
+  if (!tab || !previewViewSupportedForTab(tab) || !previewViewControlsEnabled()) {
+    return;
+  }
+  container.appendChild(renderPreviewViewControls(tab));
+}
+
+function renderPreviewViewControls(tab) {
+  const viewState = previewViewStateForTab(tab);
+  const controls = makeElement("div", { className: "preview-view-controls" });
+  const pad = makeElement("div", { className: "preview-view-pad" });
+  pad.appendChild(makePreviewViewButton("up", "Tilt up", "view-up", () =>
+    updatePreviewView(tab, { pitch: viewState.pitch + previewViewStepDegrees }),
+  ));
+  pad.appendChild(makePreviewViewButton("left", "Rotate left", "view-left", () =>
+    updatePreviewView(tab, { yaw: viewState.yaw - previewViewStepDegrees }),
+  ));
+  pad.appendChild(makePreviewViewButton("reset", "Reset view", "refresh", () =>
+    updatePreviewView(tab, { yaw: 0, pitch: 0 }),
+  ));
+  pad.appendChild(makePreviewViewButton("right", "Rotate right", "view-right", () =>
+    updatePreviewView(tab, { yaw: viewState.yaw + previewViewStepDegrees }),
+  ));
+  pad.appendChild(makePreviewViewButton("down", "Tilt down", "view-down", () =>
+    updatePreviewView(tab, { pitch: viewState.pitch - previewViewStepDegrees }),
+  ));
+  controls.appendChild(pad);
+  controls.appendChild(makePreviewViewModeButton(tab));
+  return controls;
+}
+
+function makePreviewViewButton(gridArea, label, iconName, onClick) {
+  const button = makeElement("button", {
+    className: `preview-view-button preview-view-${gridArea}`,
+  });
+  button.type = "button";
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.appendChild(createIcon(iconName, "preview-view-icon"));
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    onClick();
+  });
+  return button;
+}
+
+function makePreviewViewModeButton(tab) {
+  const viewState = previewViewStateForTab(tab);
+  const nextMode = viewState.mode === "camera" ? "object" : "camera";
+  const iconName = viewState.mode === "camera" ? "camera-preset" : "brick-geometry";
+  const label =
+    viewState.mode === "camera"
+      ? "Switch to object rotation"
+      : "Switch to camera rotation";
+  const button = makeElement("button", { className: "preview-view-mode-button" });
+  button.type = "button";
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.appendChild(createIcon(iconName, "preview-view-mode-icon"));
+  button.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    updatePreviewView(tab, { mode: nextMode });
+  });
+  return button;
+}
+
+function updatePreviewView(tab, patch) {
+  tab.companionState ||= {};
+  tab.companionState.previewView = normalizePreviewViewState({
+    ...previewViewStateForTab(tab),
+    ...patch,
+  });
+  renderEditor();
+  saveEditorWorkspace();
 }
 
 function showAssetDetails(details, event = null, anchor = null) {
@@ -1409,6 +1610,7 @@ async function restoreAssetTab(assetRef, primaryView = "source", fallback = {}) 
     sourceFilename: asset.source_filename,
     primaryView,
     previewMode: fallback.preview_mode,
+    previewView: fallback.preview_view,
   });
   state.openTabs.push(tab);
   await reloadTabSource(tab);
@@ -1498,6 +1700,9 @@ function makeSourceTab(options) {
   };
   if (options.previewMode) {
     tab.companionState.previewMode = options.previewMode;
+  }
+  if (options.previewView) {
+    tab.companionState.previewView = normalizePreviewViewState(options.previewView);
   }
   return tab;
 }
@@ -2466,6 +2671,7 @@ function renderPreviewModeContent(tab, mode) {
 function renderEditorPreview(tab) {
   const preview = makeElement("div", { className: "editor-preview" });
   preview.dataset.previewAssetKey = assetKey(tab.asset);
+  preview.dataset.previewTabId = tab.tabId;
   return preview;
 }
 
@@ -4000,6 +4206,11 @@ function bindEvents() {
       refreshPreviews: true,
     });
   });
+  elements.previewViewControls.addEventListener("change", () => {
+    applyPreviewViewControlsEnabled(elements.previewViewControls.checked, {
+      refreshPreviews: true,
+    });
+  });
   elements.clearRenderCache.addEventListener("click", () =>
     clearRenderCache().catch(showError),
   );
@@ -4061,6 +4272,7 @@ async function start() {
   restoreAssetPreviewHeight();
   restorePreviewRenderScale();
   restoreBrickGeometryPreviewColor();
+  restorePreviewViewControlsEnabled();
   restoreTreeExpansion();
   bindEvents();
   attachPanelScroller(

@@ -4,6 +4,7 @@ import dataclasses
 
 from bricklib.ids.asset_library import CameraPresetId, LightingPresetId, ScenePresetId
 from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
+from bricklib.rendering.camera import Camera
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.output import RenderOutput
 from bricklib.rendering.scene import EdgeStyle, RenderRequest, RenderScene, ScenePreset
@@ -26,6 +27,7 @@ class ProjectScenePresetSpec:
     name: str | None = None
     camera_preset_id: CameraPresetId | None = None
     lighting_preset_id: LightingPresetId | None = None
+    camera_override: Camera | None = None
     edge_style: EdgeStyle | None = None
 
 
@@ -59,6 +61,8 @@ class ProjectScenePresetFactory:
             if spec.camera_preset_id is not None
             else preset.camera
         )
+        if spec.camera_override is not None:
+            camera = spec.camera_override
         lights = (
             self._resolver.resolve_lighting_preset(spec.lighting_preset_id)
             if spec.lighting_preset_id is not None

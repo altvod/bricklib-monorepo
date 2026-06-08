@@ -155,6 +155,28 @@ class ProjectRenderRequestBuilderTest(unittest.TestCase):
         self.assertEqual(preset.name, "override")
         self.assertEqual(preset.edge_style, override_edge_style)
 
+    def test_preset_factory_applies_camera_override(self) -> None:
+        camera = DirectionalCamera(
+            direction=DirectionVector(
+                self._number("-1"),
+                self._number("0"),
+                self._number("0"),
+            ),
+            up=DirectionVector(
+                self._number("0"),
+                self._number("0"),
+                self._number("1"),
+            ),
+        )
+        spec = ProjectScenePresetSpec(
+            scene_preset_id=self.scene_preset_id,
+            camera_override=camera,
+        )
+
+        preset = self._factory().build_scene_preset(spec)
+
+        self.assertEqual(preset.camera, camera)
+
     def _factory(self) -> ProjectScenePresetFactory:
         return ProjectScenePresetFactory(ProjectScenePresetResolver(self.asset_library))
 

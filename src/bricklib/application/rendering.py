@@ -4,6 +4,7 @@ import dataclasses
 from pathlib import Path
 
 from bricklib.assembly.connection_rotation import ConnectionRotation
+from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.ids.asset_library import (
     BrickConnectionName,
     BrickGeometryId,
@@ -13,6 +14,7 @@ from bricklib.ids.asset_library import (
     ScenePresetId,
 )
 from bricklib.ids.project import AssetLibraryReferenceId
+from bricklib.rendering.camera import Camera
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.material import Color
 from bricklib.rendering.output import (
@@ -35,6 +37,8 @@ class ApplicationRenderOptions:
     framing: CameraFraming | None = None
     camera_preset_id: CameraPresetId | None = None
     lighting_preset_id: LightingPresetId | None = None
+    camera_override: Camera | None = None
+    object_transform: Transformation | None = None
 
 
 @dataclasses.dataclass(frozen=True)

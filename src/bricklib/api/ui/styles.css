@@ -923,10 +923,103 @@ input {
 .editor-preview {
   display: grid;
   place-items: center;
+  position: relative;
   min-height: 300px;
   border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
   border-radius: 6px;
   background: color-mix(in srgb, var(--header) 35%, var(--panel));
+}
+
+.preview-view-controls {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  justify-items: center;
+  gap: 0;
+  padding: 2px;
+}
+
+.preview-view-pad {
+  display: grid;
+  grid-template-areas:
+    ". up ."
+    "left reset right"
+    ". down .";
+  grid-template-columns: repeat(3, 18px);
+  grid-template-rows: repeat(3, 18px);
+  gap: 0;
+}
+
+.preview-view-up {
+  grid-area: up;
+  transform: translateY(4.5px);
+}
+
+.preview-view-left {
+  grid-area: left;
+  transform: translateX(4.5px);
+}
+
+.preview-view-reset {
+  grid-area: reset;
+}
+
+.preview-view-right {
+  grid-area: right;
+  transform: translateX(-4.5px);
+}
+
+.preview-view-down {
+  grid-area: down;
+  transform: translateY(-4.5px);
+}
+
+.preview-view-button,
+.preview-view-mode-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: color-mix(in srgb, var(--muted) 38%, var(--panel));
+}
+
+.preview-view-button {
+  width: 18px;
+  height: 18px;
+  overflow: visible;
+}
+
+.preview-view-button:hover,
+.preview-view-mode-button:hover {
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent-strong);
+}
+
+.preview-view-icon {
+  width: 20px;
+  height: 20px;
+}
+
+.preview-view-reset .preview-view-icon {
+  width: 14px;
+  height: 14px;
+}
+
+.preview-view-mode-button {
+  width: 22px;
+  height: 20px;
+  margin-top: -4px;
+}
+
+.preview-view-mode-icon {
+  width: 16px;
+  height: 16px;
 }
 
 .structured-editor-panel {

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import dataclasses
+import decimal
 import hashlib
 import json
+import math
 import mimetypes
 import multiprocessing
 import shutil
@@ -36,6 +38,20 @@ from bricklib.application.rendering import (
 )
 from bricklib.asset_library.editor import AssetEditReference
 from bricklib.assets.references import AssetRef, LibraryRef, ProjectRef
+from bricklib.geometry.primitives.axis import Axis
+from bricklib.geometry.primitives.point import Point
+from bricklib.geometry.primitives.quantity import (
+    Angle,
+    AngleUnit,
+    Distance,
+    DistanceUnit,
+    Number,
+)
+from bricklib.geometry.primitives.transformation import (
+    Rotation,
+    Transformation,
+)
+from bricklib.geometry.primitives.vector import DirectionVector
 from bricklib.ids.project import AssetLibraryReferenceId, BrickSetId
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.project.asset_dependencies import (
@@ -50,6 +66,8 @@ from bricklib.project.editor import (
 from bricklib.project.library import ProjectLibraryCatalog, ProjectLibraryError
 from bricklib.project.model.project import Project
 from bricklib.project.project_loader import ProjectLoader
+from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
+from bricklib.rendering.camera import Camera, DirectionalCamera, PositionalCamera
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
 from bricklib.rendering.material import Color
 from bricklib.rendering.output import ImageSize, PixelPadding, PixelRenderOutput
@@ -77,6 +95,41 @@ _ASSET_DIRECTORIES = {
     "scene-preset": "scene-presets",
     "variable": "variables",
 }
+
+_PREVIEW_VIEW_DEFAULT_MODE = "camera"
+_PREVIEW_VIEW_SUPPORTED_MODES = frozenset({"camera", "object"})
+_PREVIEW_VIEW_OBJECT_TYPES = frozenset({"brick-geometry", "materialized-brick"})
+_PREVIEW_VIEW_PITCH_LIMIT = 90
+
+
+@dataclasses.dataclass(frozen=True)
+class _PreviewViewState:
+    """
+    Normalized editor preview view rotation request.
+    """
+
+    mode: str = _PREVIEW_VIEW_DEFAULT_MODE
+    yaw_degrees: int = 0
+    pitch_degrees: int = 0
+
+    @property
+    def is_default(self) -> bool:
+        """
+        Return whether this state should use the legacy default preview cache.
+        """
+        return self.yaw_degrees == 0 and self.pitch_degrees == 0
+
+    def cache_payload(self) -> dict[str, object] | None:
+        """
+        Return the canonical cache-key payload for non-default previews.
+        """
+        if self.is_default:
+            return None
+        return {
+            "mode": self.mode,
+            "yaw_degrees": self.yaw_degrees,
+            "pitch_degrees": self.pitch_degrees,
+        }
 
 
 @dataclasses.dataclass(frozen=True)
@@ -431,12 +484,14 @@ def _preview_capabilities_response(config: BricklibServerConfig) -> dict[str, ob
                 cache_required=True,
                 preview_available=has_cache,
                 status="available" if has_cache else "cache-unconfigured",
+                view_control_modes=("camera", "object"),
             ),
             _preview_capability(
                 "materialized-brick",
                 cache_required=True,
                 preview_available=has_cache,
                 status="available" if has_cache else "cache-unconfigured",
+                view_control_modes=("camera", "object"),
             ),
             _preview_capability(
                 "bams-script",
@@ -458,13 +513,20 @@ def _preview_capability(
     cache_required: bool,
     preview_available: bool = False,
     status: str = "not-implemented",
+    view_control_modes: tuple[str, ...] = (),
 ) -> dict[str, object]:
-    return {
+    result = {
         "editor_mode": editor_mode,
         "preview_available": preview_available,
         "cache_required": cache_required,
         "status": status,
     }
+    if view_control_modes:
+        result["view_controls"] = {
+            "enabled": True,
+            "modes": list(view_control_modes),
+        }
+    return result
 
 
 def _asset_preview_response(
@@ -492,6 +554,7 @@ def _asset_preview_response(
         }
 
     preview_width, preview_height, preview_scale = _preview_dimensions_from_query(query)
+    preview_view = _preview_view_from_query(query, asset_type)
     preview_color = (
         _preview_color_from_query(query) if asset_type == "brick-geometry" else None
     )
@@ -513,6 +576,7 @@ def _asset_preview_response(
         preview_height=preview_height,
         preview_scale=preview_scale,
         preview_color=preview_color,
+        preview_view=preview_view,
     )
     output_file = _preview_cache_dir(config) / f"{cache_key}.png"
     cache_hit = output_file.exists()
@@ -529,6 +593,7 @@ def _asset_preview_response(
                 preview_width=preview_width,
                 preview_height=preview_height,
                 preview_scale=preview_scale,
+                preview_view=preview_view,
             )
         else:
             _render_materialized_brick_preview(
@@ -538,6 +603,7 @@ def _asset_preview_response(
                 preview_width=preview_width,
                 preview_height=preview_height,
                 preview_scale=preview_scale,
+                preview_view=preview_view,
             )
     return {
         "asset_ref": _asset_ref_response(asset_ref),
@@ -551,6 +617,11 @@ def _asset_preview_response(
         "render_width": preview_width * preview_scale,
         "render_height": preview_height * preview_scale,
         "preview_color": _color_to_hex(preview_color) if preview_color else None,
+        "preview_view": {
+            "mode": preview_view.mode,
+            "yaw_degrees": preview_view.yaw_degrees,
+            "pitch_degrees": preview_view.pitch_degrees,
+        },
     }
 
 
@@ -759,6 +830,50 @@ def _preview_color_from_query(query: dict[str, list[str]]) -> Color:
     return _hex_color(value)
 
 
+def _preview_view_from_query(
+    query: dict[str, list[str]],
+    asset_type: str,
+) -> _PreviewViewState:
+    mode = _optional_single(query, "preview_view_mode") or _PREVIEW_VIEW_DEFAULT_MODE
+    if mode not in _PREVIEW_VIEW_SUPPORTED_MODES:
+        raise ValueError("Expected preview_view_mode to be 'camera' or 'object'")
+    if mode == "object" and asset_type not in _PREVIEW_VIEW_OBJECT_TYPES:
+        raise ValueError(f"Object preview rotation is not supported for {asset_type}")
+    return _PreviewViewState(
+        mode=mode,
+        yaw_degrees=_normalize_yaw_degrees(
+            _optional_int(query, "preview_yaw", default=0)
+        ),
+        pitch_degrees=_normalize_pitch_degrees(
+            _optional_int(query, "preview_pitch", default=0)
+        ),
+    )
+
+
+def _optional_int(
+    query: dict[str, list[str]],
+    key: str,
+    *,
+    default: int,
+) -> int:
+    value = _optional_single(query, key)
+    if value is None:
+        return default
+    try:
+        return int(value)
+    except ValueError as exc:
+        raise ValueError(f"Expected integer {key!r} query parameter") from exc
+
+
+def _normalize_yaw_degrees(value: int) -> int:
+    normalized = ((value + 180) % 360) - 180
+    return 180 if normalized == -180 else normalized
+
+
+def _normalize_pitch_degrees(value: int) -> int:
+    return max(-_PREVIEW_VIEW_PITCH_LIMIT, min(_PREVIEW_VIEW_PITCH_LIMIT, value))
+
+
 def _hex_color(value: str) -> Color:
     normalized = value.strip()
     if not normalized.startswith("#") or len(normalized) != 7:
@@ -797,6 +912,7 @@ def _preview_cache_key(
     preview_height: int,
     preview_scale: int,
     preview_color: Color | None,
+    preview_view: _PreviewViewState,
 ) -> str:
     payload = {
         "version": 7,
@@ -811,6 +927,9 @@ def _preview_cache_key(
         "scale": preview_scale,
         "preview_color": _color_to_hex(preview_color) if preview_color else None,
     }
+    preview_view_payload = preview_view.cache_payload()
+    if preview_view_payload is not None:
+        payload["preview_view"] = preview_view_payload
     encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
@@ -870,7 +989,9 @@ def _preview_render_options(
     preview_width: int,
     preview_height: int,
     preview_scale: int,
+    preview_view: _PreviewViewState | None = None,
 ) -> ApplicationRenderOptions:
+    view = preview_view or _PreviewViewState()
     render_width = preview_width * preview_scale
     render_height = preview_height * preview_scale
     padding = 4 * preview_scale
@@ -887,7 +1008,140 @@ def _preview_render_options(
         ),
         background=Color(1.0, 1.0, 1.0),
         framing=FitCameraFraming(target=FrameVisibleObjects(), margin_ratio=0.08),
+        camera_override=_preview_camera_override(app, view),
+        object_transform=_preview_object_transform(view),
     )
+
+
+def _preview_camera_override(
+    app: BricklibApplication,
+    view: _PreviewViewState,
+) -> Camera | None:
+    if view.is_default or view.mode != "camera":
+        return None
+    preset = ProjectScenePresetResolver(
+        app.registry.asset_library
+    ).resolve_scene_preset(app.get_default_scene_preset_id())
+    return _rotate_camera(preset.camera, view)
+
+
+def _rotate_camera(camera: Camera, view: _PreviewViewState) -> Camera:
+    if isinstance(camera, DirectionalCamera):
+        forward = _direction_vector_to_tuple(camera.direction)
+        up = _direction_vector_to_tuple(camera.up)
+        if view.yaw_degrees:
+            forward = _rotate_vector(forward, (0.0, 0.0, 1.0), view.yaw_degrees)
+            up = _rotate_vector(up, (0.0, 0.0, 1.0), view.yaw_degrees)
+        if view.pitch_degrees:
+            right = _normalize_vector(_cross(forward, up))
+            forward = _rotate_vector(forward, right, view.pitch_degrees)
+            up = _rotate_vector(up, right, view.pitch_degrees)
+        return dataclasses.replace(
+            camera,
+            direction=_tuple_to_direction_vector(forward),
+            up=_tuple_to_direction_vector(up),
+        )
+
+    if isinstance(camera, PositionalCamera):
+        return camera
+
+    return camera
+
+
+def _preview_object_transform(view: _PreviewViewState) -> Transformation | None:
+    if view.is_default or view.mode != "object":
+        return None
+    steps = []
+    if view.yaw_degrees:
+        steps.append(_rotation_transform((0.0, 0.0, 1.0), view.yaw_degrees))
+    if view.pitch_degrees:
+        steps.append(_rotation_transform((1.0, 0.0, 0.0), view.pitch_degrees))
+    if not steps:
+        return None
+    from bricklib.geometry.preprocessing.transformation import (  # noqa: PLC0415
+        TransformationPreprocessor,
+    )
+
+    return TransformationPreprocessor().compose(*steps)
+
+
+def _rotation_transform(axis: tuple[float, float, float], degrees: int) -> Rotation:
+    return Rotation(
+        Axis(
+            Point(
+                Distance(decimal.Decimal("0"), DistanceUnit.MILLIMETERS),
+                Distance(decimal.Decimal("0"), DistanceUnit.MILLIMETERS),
+                Distance(decimal.Decimal("0"), DistanceUnit.MILLIMETERS),
+            ),
+            _tuple_to_direction_vector(axis),
+        ),
+        Angle(decimal.Decimal(degrees), AngleUnit.DEGREES),
+    )
+
+
+def _direction_vector_to_tuple(vector: DirectionVector) -> tuple[float, float, float]:
+    return (
+        float(vector.dx.value),
+        float(vector.dy.value),
+        float(vector.dz.value),
+    )
+
+
+def _tuple_to_direction_vector(vector: tuple[float, float, float]) -> DirectionVector:
+    return DirectionVector(
+        Number(decimal.Decimal(str(vector[0]))),
+        Number(decimal.Decimal(str(vector[1]))),
+        Number(decimal.Decimal(str(vector[2]))),
+    )
+
+
+def _rotate_vector(
+    vector: tuple[float, float, float],
+    axis: tuple[float, float, float],
+    degrees: int,
+) -> tuple[float, float, float]:
+    normalized_axis = _normalize_vector(axis)
+    radians = math.radians(degrees)
+    cos_value = math.cos(radians)
+    sin_value = math.sin(radians)
+    dot_value = _dot(normalized_axis, vector)
+    cross_value = _cross(normalized_axis, vector)
+    return (
+        vector[0] * cos_value
+        + cross_value[0] * sin_value
+        + normalized_axis[0] * dot_value * (1 - cos_value),
+        vector[1] * cos_value
+        + cross_value[1] * sin_value
+        + normalized_axis[1] * dot_value * (1 - cos_value),
+        vector[2] * cos_value
+        + cross_value[2] * sin_value
+        + normalized_axis[2] * dot_value * (1 - cos_value),
+    )
+
+
+def _normalize_vector(vector: tuple[float, float, float]) -> tuple[float, float, float]:
+    length = math.sqrt(_dot(vector, vector))
+    if length == 0:
+        return (0.0, 0.0, 1.0)
+    return (vector[0] / length, vector[1] / length, vector[2] / length)
+
+
+def _cross(
+    first: tuple[float, float, float],
+    second: tuple[float, float, float],
+) -> tuple[float, float, float]:
+    return (
+        first[1] * second[2] - first[2] * second[1],
+        first[2] * second[0] - first[0] * second[2],
+        first[0] * second[1] - first[1] * second[0],
+    )
+
+
+def _dot(
+    first: tuple[float, float, float],
+    second: tuple[float, float, float],
+) -> float:
+    return first[0] * second[0] + first[1] * second[1] + first[2] * second[2]
 
 
 def _render_materialized_brick_preview(
@@ -898,6 +1152,7 @@ def _render_materialized_brick_preview(
     preview_width: int,
     preview_height: int,
     preview_scale: int,
+    preview_view: _PreviewViewState,
 ) -> None:
     if type(app) is not BricklibApplication:
         app.render_brick(
@@ -909,6 +1164,7 @@ def _render_materialized_brick_preview(
                     preview_width=preview_width,
                     preview_height=preview_height,
                     preview_scale=preview_scale,
+                    preview_view=preview_view,
                 ),
             )
         )
@@ -925,6 +1181,9 @@ def _render_materialized_brick_preview(
             preview_width,
             preview_height,
             preview_scale,
+            preview_view.mode,
+            preview_view.yaw_degrees,
+            preview_view.pitch_degrees,
             result_queue,
         ),
     )
@@ -945,6 +1204,9 @@ def _render_materialized_brick_preview_process(
     preview_width: int,
     preview_height: int,
     preview_scale: int,
+    preview_view_mode: str,
+    preview_yaw_degrees: int,
+    preview_pitch_degrees: int,
     result_queue,
 ) -> None:
     try:
@@ -960,6 +1222,11 @@ def _render_materialized_brick_preview_process(
                     preview_width=preview_width,
                     preview_height=preview_height,
                     preview_scale=preview_scale,
+                    preview_view=_PreviewViewState(
+                        preview_view_mode,
+                        preview_yaw_degrees,
+                        preview_pitch_degrees,
+                    ),
                 ),
             )
         )
@@ -1077,6 +1344,7 @@ def _render_brick_geometry_preview(
     preview_width: int,
     preview_height: int,
     preview_scale: int,
+    preview_view: _PreviewViewState,
 ) -> None:
     if type(app) is not BricklibApplication:
         app.render_brick_geometry(
@@ -1090,6 +1358,7 @@ def _render_brick_geometry_preview(
                     preview_width=preview_width,
                     preview_height=preview_height,
                     preview_scale=preview_scale,
+                    preview_view=preview_view,
                 ),
             )
         )
@@ -1108,6 +1377,9 @@ def _render_brick_geometry_preview(
             preview_width,
             preview_height,
             preview_scale,
+            preview_view.mode,
+            preview_view.yaw_degrees,
+            preview_view.pitch_degrees,
             result_queue,
         ),
     )
@@ -1130,6 +1402,9 @@ def _render_brick_geometry_preview_process(
     preview_width: int,
     preview_height: int,
     preview_scale: int,
+    preview_view_mode: str,
+    preview_yaw_degrees: int,
+    preview_pitch_degrees: int,
     result_queue,
 ) -> None:
     try:
@@ -1147,6 +1422,11 @@ def _render_brick_geometry_preview_process(
                     preview_width=preview_width,
                     preview_height=preview_height,
                     preview_scale=preview_scale,
+                    preview_view=_PreviewViewState(
+                        preview_view_mode,
+                        preview_yaw_degrees,
+                        preview_pitch_degrees,
+                    ),
                 ),
             )
         )
