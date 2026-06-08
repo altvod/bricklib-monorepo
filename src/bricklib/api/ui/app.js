@@ -23,6 +23,14 @@ const allAssetTypes = [...libraryAssetTypes, ...projectAssetTypes];
 
 const themes = ["light", "dark", "autumn"];
 const genericPreviewAssetTypes = new Set(["brick-geometry", "materialized-brick"]);
+const structuredEditorAssetTypes = new Set([
+  "brick-geometry",
+  "materialized-brick",
+  "material",
+  "camera-preset",
+  "lighting-preset",
+  "scene-preset",
+]);
 
 const assetTypeIconNames = {
   "connection-primitive": "connection-primitive",
@@ -750,6 +758,7 @@ function editorWorkspaceTab(tab) {
   return {
     scope: "asset",
     primary_view: tab.primaryView || "source",
+    preview_mode: tab.companionState?.previewMode || null,
     asset_ref: tab.asset.asset_ref,
     source_filename: tab.asset.source_filename || tab.sourceFilename,
     tags: tab.asset.tags || [],
@@ -780,6 +789,7 @@ async function restoreEditorWorkspace() {
           tab.asset_ref,
           tab.primary_view,
           {
+            preview_mode: tab.preview_mode,
             source_filename: tab.source_filename,
             tags: tab.tags || [],
           },
@@ -1398,6 +1408,7 @@ async function restoreAssetTab(assetRef, primaryView = "source", fallback = {}) 
     asset,
     sourceFilename: asset.source_filename,
     primaryView,
+    previewMode: fallback.preview_mode,
   });
   state.openTabs.push(tab);
   await reloadTabSource(tab);
@@ -1463,7 +1474,7 @@ async function restoreProjectFileTab(fileRef, title, primaryView = "source") {
 }
 
 function makeSourceTab(options) {
-  return {
+  const tab = {
     tabId: options.tabId,
     scope: options.scope,
     title: options.title,
@@ -1485,6 +1496,10 @@ function makeSourceTab(options) {
     detailsStatus: null,
     companionState: {},
   };
+  if (options.previewMode) {
+    tab.companionState.previewMode = options.previewMode;
+  }
+  return tab;
 }
 
 async function reloadTabSource(tab) {
@@ -1898,14 +1913,73 @@ function genericPreviewAvailableForAsset(asset) {
   );
 }
 
-function editorAssetPreviewAvailableForTab(tab) {
+function structuredEditorAvailableForTab(tab) {
+  return (
+    tab.scope === "asset" && structuredEditorAssetTypes.has(tab.asset.asset_type)
+  );
+}
+
+function primaryEditorViewsForTab(tab) {
+  const views = [["source", "Source"]];
+  if (structuredEditorAvailableForTab(tab)) {
+    views.push(["editor", "Editor"]);
+  }
+  views.push(["metadata", "Metadata"]);
+  views.push(["diagnostics", "Diagnostics"]);
+  return views;
+}
+
+function normalizedPrimaryView(tab) {
+  const selected = tab.primaryView || "source";
+  const available = new Set(primaryEditorViewsForTab(tab).map(([viewName]) => viewName));
+  return available.has(selected) ? selected : "source";
+}
+
+function previewPaneAvailableForTab(tab) {
+  if (editorMode(tab) === "bams-script") {
+    return true;
+  }
   if (tab.scope !== "asset") {
     return false;
   }
-  if (tab.asset.asset_type === "variable") {
-    return true;
+  return previewModesForTab(tab).length > 0;
+}
+
+function previewModesForTab(tab) {
+  if (tab.scope !== "asset") {
+    return [];
   }
-  return genericPreviewAvailableForAsset(tab.asset);
+  switch (tab.asset.asset_type) {
+    case "brick-geometry":
+      return [
+        ["brick", "Brick"],
+        ["ports", "Ports"],
+      ];
+    case "materialized-brick":
+      return [["brick", "Brick"]];
+    case "material":
+      return [["material", "Material"]];
+    case "variable":
+      return [["value", "Value"]];
+    case "camera-preset":
+    case "lighting-preset":
+    case "scene-preset":
+      return [["preview", "Preview"]];
+    default:
+      return [];
+  }
+}
+
+function selectedPreviewMode(tab) {
+  const modes = previewModesForTab(tab);
+  if (modes.length === 0) {
+    return null;
+  }
+  const selected = tab.companionState?.previewMode;
+  if (modes.some(([mode]) => mode === selected)) {
+    return selected;
+  }
+  return modes[0][0];
 }
 
 function activeTab() {
@@ -1927,9 +2001,13 @@ function renderEditor() {
     return;
   }
 
-  const activePrimaryView = active.primaryView || "source";
+  const activePrimaryView = normalizedPrimaryView(active);
+  active.primaryView = activePrimaryView;
+  const hasPreviewPane = previewPaneAvailableForTab(active);
   const view = makeElement("div", {
-    className: `asset-editor-view ${editorModeClass(active)} editor-primary-${activePrimaryView}`,
+    className: `asset-editor-view ${editorModeClass(active)} editor-primary-${activePrimaryView}${
+      hasPreviewPane ? " has-preview-pane" : ""
+    }`,
   });
   const activeEditorMode = editorMode(active);
   const previewCapability = previewCapabilityForTab(active);
@@ -1980,17 +2058,46 @@ function renderEditor() {
   header.appendChild(title);
   header.appendChild(actions);
   view.appendChild(header);
-  view.appendChild(renderPrimaryEditorTabs(active));
-  if (activePrimaryView === "metadata") {
-    view.appendChild(renderMetadataPanel(active));
-  } else if (activePrimaryView === "diagnostics") {
-    view.appendChild(renderDiagnostics(active));
-  } else {
-    view.appendChild(renderSourcePanel(active));
-  }
+  const primaryPanel = renderPrimaryEditorView(active, activePrimaryView);
+  view.appendChild(renderEditorWorkspace(active, primaryPanel, hasPreviewPane));
   elements.editorContent.replaceChildren(view);
   initializeAssetPreviewsIn(view);
   initializeBamsStepPreviewsIn(view);
+}
+
+function renderPrimaryEditorView(tab, viewName) {
+  if (viewName === "editor") {
+    return renderStructuredEditorPanel(tab);
+  }
+  if (viewName === "metadata") {
+    return renderMetadataPanel(tab);
+  }
+  if (viewName === "diagnostics") {
+    return renderDiagnostics(tab);
+  }
+  return renderSourcePanel(tab);
+}
+
+function renderEditorWorkspace(tab, primaryPanel, hasPreviewPane) {
+  const workspace = makeElement("div", {
+    className: `editor-workspace editor-workspace-mode-${editorMode(tab)}${
+      hasPreviewPane ? " has-preview-pane" : ""
+    }`,
+  });
+  const left = makeElement("div", {
+    className: "editor-subpanel editor-left-pane",
+  });
+  left.appendChild(renderPrimaryEditorTabs(tab));
+  const leftContent = makeElement("div", {
+    className: "editor-subpanel-content editor-left-content",
+  });
+  leftContent.appendChild(primaryPanel);
+  left.appendChild(leftContent);
+  workspace.appendChild(left);
+  if (hasPreviewPane) {
+    workspace.appendChild(renderPreviewPane(tab));
+  }
+  return workspace;
 }
 
 function initializeAssetPreviewsIn(root) {
@@ -2018,14 +2125,10 @@ function initializeBamsStepPreviewsIn(root) {
 
 function renderPrimaryEditorTabs(tab) {
   const tabs = makeElement("div", { className: "primary-editor-tabs" });
-  for (const [viewName, label] of [
-    ["source", "Source"],
-    ["metadata", "Metadata"],
-    ["diagnostics", "Diagnostics"],
-  ]) {
+  for (const [viewName, label] of primaryEditorViewsForTab(tab)) {
     const button = makeElement("button", {
       className: `primary-editor-tab${
-        (tab.primaryView || "source") === viewName ? " active" : ""
+        normalizedPrimaryView(tab) === viewName ? " active" : ""
       }${viewName === "diagnostics" && hasMeaningfulDiagnostics(tab) ? " attention" : ""}`,
       text: label,
     });
@@ -2252,34 +2355,7 @@ function renderEditorTitle(tab) {
 }
 
 function renderSourcePanel(tab) {
-  if (companionAvailableForTab(tab)) {
-    const layout = makeElement("div", {
-      className: `source-workspace source-workspace-mode-${editorMode(tab)}`,
-    });
-    layout.appendChild(renderSourceEditor(tab));
-    layout.appendChild(renderCompanionPanel(tab));
-    return layout;
-  }
   return renderSourceEditor(tab);
-}
-
-function companionAvailableForTab(tab) {
-  if (editorMode(tab) === "bams-script") {
-    return true;
-  }
-  if (editorAssetPreviewAvailableForTab(tab)) {
-    return true;
-  }
-  if (tab.scope === "config-file") {
-    return false;
-  }
-  return [
-    "brick-geometry",
-    "materialized-brick",
-    "camera-preset",
-    "lighting-preset",
-    "scene-preset",
-  ].includes(tab.asset.asset_type);
 }
 
 function renderSourceEditor(tab) {
@@ -2309,24 +2385,61 @@ function renderSourceEditor(tab) {
   return editorShell;
 }
 
-function renderCompanionPanel(tab) {
+function renderPreviewPane(tab) {
+  const modes = editorMode(tab) === "bams-script" ? [] : previewModesForTab(tab);
   const panel = makeElement("aside", {
-    className: `preview-companion preview-companion-mode-${editorMode(tab)}`,
+    className: `editor-subpanel editor-preview-pane preview-companion preview-companion-mode-${editorMode(tab)}`,
   });
   if (editorMode(tab) === "bams-script") {
     panel.appendChild(renderBamsCompanion(tab));
-  } else if (editorAssetPreviewAvailableForTab(tab)) {
-    panel.appendChild(renderEditorPreview(tab));
-    if (tab.scope === "asset") {
-      appendAssetCompanionSections(panel, tab);
+  } else {
+    if (modes.length > 0) {
+      panel.appendChild(renderPreviewModeTabs(tab, modes));
     }
-  } else if (tab.scope === "asset") {
-    appendAssetCompanionSections(panel, tab);
+    const content = makeElement("div", { className: "preview-pane-content" });
+    content.appendChild(renderPreviewModeContent(tab, selectedPreviewMode(tab)));
+    panel.appendChild(content);
   }
   if (panel.children.length === 0) {
     panel.hidden = true;
   }
   return panel;
+}
+
+function renderPreviewModeTabs(tab, modes) {
+  const tabs = makeElement("div", { className: "preview-mode-tabs" });
+  const selected = selectedPreviewMode(tab);
+  for (const [mode, label] of modes) {
+    const button = makeElement("button", {
+      className: `preview-mode-tab${selected === mode ? " active" : ""}`,
+      text: label,
+    });
+    button.type = "button";
+    button.addEventListener("click", () => {
+      tab.companionState ||= {};
+      tab.companionState.previewMode = mode;
+      renderEditor();
+      saveEditorWorkspace();
+    });
+    tabs.appendChild(button);
+  }
+  return tabs;
+}
+
+function renderPreviewModeContent(tab, mode) {
+  if (mode === "ports") {
+    return renderBrickGeometryCompanion(tab);
+  }
+  if (mode === "material") {
+    return renderMaterialPreviewPane(tab);
+  }
+  if (mode === "value") {
+    return renderVariablePreviewPane(tab);
+  }
+  if (mode === "preview") {
+    return renderPresetPreviewPlaceholder(tab);
+  }
+  return renderEditorPreview(tab);
 }
 
 function renderEditorPreview(tab) {
@@ -2335,20 +2448,176 @@ function renderEditorPreview(tab) {
   return preview;
 }
 
-function appendAssetCompanionSections(panel, tab) {
-  if (tab.asset.asset_type === "brick-geometry") {
-    panel.appendChild(renderBrickGeometryCompanion(tab));
-  } else if (tab.asset.asset_type === "materialized-brick") {
-    for (const section of renderMaterializedBrickCompanion(tab)) {
-      panel.appendChild(section);
-    }
-  } else if (tab.asset.asset_type === "camera-preset") {
-    panel.appendChild(renderCameraCompanion(tab));
-  } else if (tab.asset.asset_type === "lighting-preset") {
-    panel.appendChild(renderLightingCompanion(tab));
-  } else if (tab.asset.asset_type === "scene-preset") {
-    panel.appendChild(renderSceneCompanion(tab));
+function renderMaterialPreviewPane(tab) {
+  const preview = makeElement("div", {
+    className: "editor-preview material-editor-preview",
+  });
+  const data = assetDetailData(tab);
+  if (!data) {
+    preview.appendChild(
+      makeElement("p", {
+        className: "status-line",
+        text: tab.detailsStatus || "Loading material preview...",
+      }),
+    );
+    return preview;
   }
+  renderMaterialPreview(
+    {
+      preview: {
+        color: data.color,
+        hex: data.color,
+        opacity: data.opacity,
+      },
+    },
+    preview,
+  );
+  return preview;
+}
+
+function renderVariablePreviewPane(tab) {
+  const preview = makeElement("div", {
+    className: "editor-preview variable-editor-preview",
+  });
+  const data = assetDetailData(tab);
+  if (!data?.preview) {
+    preview.appendChild(
+      makeElement("p", {
+        className: "status-line",
+        text: tab.detailsStatus || "Loading variable preview...",
+      }),
+    );
+    return preview;
+  }
+  renderVariablePreview({ preview: data.preview }, preview);
+  return preview;
+}
+
+function renderPresetPreviewPlaceholder(tab) {
+  const preview = makeElement("div", {
+    className: "editor-preview preset-preview-placeholder",
+  });
+  const iconName = tab.scope === "asset" ? assetIconName(tab.asset.asset_type) : "scene-preset";
+  preview.appendChild(createIcon(iconName, "asset-card-preview-icon"));
+  preview.appendChild(
+    makeElement("p", {
+      className: "status-line",
+      text: "Simulated preset preview pending.",
+    }),
+  );
+  return preview;
+}
+
+function renderStructuredEditorPanel(tab) {
+  const card = makeElement("section", {
+    className: "asset-editor-card structured-editor-panel",
+  });
+  if (!structuredEditorAvailableForTab(tab)) {
+    card.appendChild(
+      makeElement("p", { className: "status-line", text: "Editor unavailable." }),
+    );
+    return card;
+  }
+  const data = assetDetailData(tab);
+  if (!data) {
+    card.appendChild(
+      makeElement("p", {
+        className: "status-line",
+        text: tab.detailsStatus || "Loading editor...",
+      }),
+    );
+    return card;
+  }
+  switch (tab.asset.asset_type) {
+    case "brick-geometry":
+      card.appendChild(renderBrickGeometryEditor(tab));
+      break;
+    case "materialized-brick":
+      for (const section of renderMaterializedBrickCompanion(tab)) {
+        card.appendChild(section);
+      }
+      break;
+    case "material":
+      card.appendChild(renderMaterialEditor(tab));
+      break;
+    case "camera-preset":
+      card.appendChild(renderCameraCompanion(tab));
+      break;
+    case "lighting-preset":
+      card.appendChild(renderLightingCompanion(tab));
+      break;
+    case "scene-preset":
+      card.appendChild(renderSceneCompanion(tab));
+      break;
+    default:
+      card.appendChild(
+        makeElement("p", { className: "status-line", text: "Editor unavailable." }),
+      );
+  }
+  return card;
+}
+
+function renderBrickGeometryEditor(tab) {
+  const section = makeCompanionSection("Geometry");
+  const data = assetDetailData(tab);
+  const fields = makeElement("dl", { className: "companion-info" });
+  addDetail(fields, "Model file", data.model_file || "-");
+  addDetail(fields, "Ports", (data.connections || []).length);
+  section.appendChild(fields);
+  const connections = data.connections || [];
+  if (connections.length === 0) {
+    section.appendChild(makeElement("p", { className: "status-line", text: "No ports." }));
+    return section;
+  }
+  const list = makeElement("div", { className: "companion-list" });
+  for (const connection of connections) {
+    const item = makeElement("details", { className: "companion-disclosure" });
+    item.appendChild(makeElement("summary", { text: connection.name || "-" }));
+    const details = makeElement("dl", { className: "companion-info" });
+    details.appendChild(makeElement("dt", { text: "Port" }));
+    const portValue = makeElement("dd");
+    portValue.appendChild(renderCompanionReferenceButton(connection.port, "connection-port"));
+    details.appendChild(portValue);
+    for (const field of flattenDetailFields(connection.offset, "Offset")) {
+      addDetail(details, field.label, field.value);
+    }
+    item.appendChild(details);
+    list.appendChild(item);
+  }
+  section.appendChild(list);
+  return section;
+}
+
+function renderMaterialEditor(tab) {
+  const section = makeCompanionSection("Material");
+  const data = assetDetailData(tab);
+  const fields = makeElement("dl", { className: "companion-info" });
+  addDetail(fields, "Type", data.type || "-");
+  const colorValue = makeElement("dd");
+  const colorDetail = makeElement("div", { className: "companion-color-value" });
+  colorDetail.appendChild(renderMaterialSwatch(data.color));
+  colorDetail.appendChild(makeElement("span", { text: materialPreviewDisplayHex(data.color) }));
+  colorValue.appendChild(colorDetail);
+  fields.appendChild(makeElement("dt", { text: "Color" }));
+  fields.appendChild(colorValue);
+  addDetail(
+    fields,
+    "Opacity",
+    Number.isFinite(Number(data.opacity))
+      ? `${Math.round(Number(data.opacity) * 100)}%`
+      : "-",
+  );
+  section.appendChild(fields);
+  const vendorFields = flattenDetailFields(data.vendor_info);
+  if (vendorFields.length > 0) {
+    const vendor = makeCompanionSection("Vendor");
+    vendor.appendChild(renderCompanionFields(vendorFields));
+    const fragment = document.createDocumentFragment();
+    fragment.appendChild(section);
+    fragment.appendChild(vendor);
+    return fragment;
+  }
+  return section;
 }
 
 function renderBrickGeometryCompanion(tab) {
