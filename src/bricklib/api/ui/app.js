@@ -21,6 +21,9 @@ const projectAssetTypes = [
 
 const allAssetTypes = [...libraryAssetTypes, ...projectAssetTypes];
 
+const themes = ["light", "dark", "autumn"];
+const genericPreviewAssetTypes = new Set(["brick-geometry", "materialized-brick"]);
+
 const assetTypeIconNames = {
   "connection-primitive": "connection-primitive",
   "connection-port": "connection-port",
@@ -870,10 +873,10 @@ function renderAssets() {
 }
 
 function assetCardPreviewSupported(asset) {
-  if (asset.asset_type === "variable") {
+  if (asset.asset_type === "material" || asset.asset_type === "variable") {
     return true;
   }
-  return previewAvailableForAsset(asset);
+  return genericPreviewAvailableForAsset(asset);
 }
 
 function updateAssetSelection() {
@@ -889,6 +892,10 @@ function initializeAssetPreview(asset, container) {
 }
 
 function renderAssetPreview(asset, container) {
+  if (asset.asset_type === "material") {
+    renderMaterialPreview(asset, container);
+    return;
+  }
   if (asset.asset_type === "variable") {
     renderVariablePreview(asset, container);
     return;
@@ -941,6 +948,57 @@ function renderVariablePreview(asset, container) {
   container.appendChild(content);
 }
 
+function renderMaterialPreview(asset, container) {
+  const preview = asset.preview || {};
+  delete container.dataset.previewStateKey;
+  container.replaceChildren();
+  container.dataset.previewStatus = "ready";
+
+  const hex = materialPreviewDisplayHex(preview.hex || preview.color || "-");
+  const opacity = Number(preview.opacity);
+  const opacityLabel = Number.isFinite(opacity)
+    ? `${Math.round(opacity * 100)}%`
+    : "-";
+  const content = makeElement("div", { className: "material-preview-card" });
+  const swatch = makeElement("div", { className: "material-preview-swatch" });
+  const fill = makeElement("div", { className: "material-preview-fill" });
+  fill.style.backgroundColor = materialPreviewFillColor(hex, opacity);
+  swatch.appendChild(fill);
+  content.appendChild(swatch);
+  content.appendChild(makeElement("strong", { text: hex }));
+  content.appendChild(
+    makeElement("span", {
+      text: `Opacity ${opacityLabel}`,
+    }),
+  );
+  container.appendChild(content);
+}
+
+function materialPreviewDisplayHex(hex) {
+  const normalizedHex = typeof hex === "string" ? hex.trim() : "";
+  const match = normalizedHex.match(/^#?([0-9a-fA-F]{6})$/);
+  if (!match) {
+    return normalizedHex || "-";
+  }
+  return `#${match[1].toUpperCase()}`;
+}
+
+function materialPreviewFillColor(hex, opacity) {
+  const normalizedHex = typeof hex === "string" ? hex.trim() : "";
+  const match = normalizedHex.match(/^#?([0-9a-fA-F]{6})$/);
+  const safeOpacity = Number.isFinite(opacity)
+    ? Math.max(0, Math.min(1, opacity))
+    : 1;
+  if (!match) {
+    return `rgba(0, 0, 0, ${safeOpacity})`;
+  }
+  const value = match[1];
+  const red = parseInt(value.slice(0, 2), 16);
+  const green = parseInt(value.slice(2, 4), 16);
+  const blue = parseInt(value.slice(4, 6), 16);
+  return `rgba(${red}, ${green}, ${blue}, ${safeOpacity})`;
+}
+
 function appendVariablePreviewField(container, label, value, variant = "") {
   const field = makeElement("div", {
     className: `variable-preview-field${variant ? ` ${variant}` : ""}`,
@@ -951,10 +1009,10 @@ function appendVariablePreviewField(container, label, value, variant = "") {
 }
 
 function enqueueAssetPreview(asset, container = null) {
-  if (asset.asset_type === "variable") {
+  if (asset.asset_type === "material" || asset.asset_type === "variable") {
     return;
   }
-  if (!previewAvailableForAsset(asset)) {
+  if (!genericPreviewAvailableForAsset(asset)) {
     return;
   }
   const dimensions = container
@@ -1834,6 +1892,22 @@ function previewAvailableForAsset(asset) {
   return state.previewCapabilities[editorModeForAsset(asset)]?.preview_available === true;
 }
 
+function genericPreviewAvailableForAsset(asset) {
+  return (
+    genericPreviewAssetTypes.has(asset.asset_type) && previewAvailableForAsset(asset)
+  );
+}
+
+function editorAssetPreviewAvailableForTab(tab) {
+  if (tab.scope !== "asset") {
+    return false;
+  }
+  if (tab.asset.asset_type === "variable") {
+    return true;
+  }
+  return genericPreviewAvailableForAsset(tab.asset);
+}
+
 function activeTab() {
   return state.openTabs.find((tab) => tab.tabId === state.activeTabId);
 }
@@ -1853,8 +1927,9 @@ function renderEditor() {
     return;
   }
 
+  const activePrimaryView = active.primaryView || "source";
   const view = makeElement("div", {
-    className: `asset-editor-view ${editorModeClass(active)}`,
+    className: `asset-editor-view ${editorModeClass(active)} editor-primary-${activePrimaryView}`,
   });
   const activeEditorMode = editorMode(active);
   const previewCapability = previewCapabilityForTab(active);
@@ -1864,7 +1939,7 @@ function renderEditor() {
     (state.previewCapabilitiesError ? "capability-error" : "unavailable");
   const header = makeElement("div", { className: "editor-header" });
   const title = makeElement("div");
-  title.appendChild(makeElement("h2", { text: tabTitle(active) }));
+  title.appendChild(renderEditorTitle(active));
   title.appendChild(
     makeElement("p", {
       text:
@@ -1906,9 +1981,9 @@ function renderEditor() {
   header.appendChild(actions);
   view.appendChild(header);
   view.appendChild(renderPrimaryEditorTabs(active));
-  if ((active.primaryView || "source") === "metadata") {
+  if (activePrimaryView === "metadata") {
     view.appendChild(renderMetadataPanel(active));
-  } else if ((active.primaryView || "source") === "diagnostics") {
+  } else if (activePrimaryView === "diagnostics") {
     view.appendChild(renderDiagnostics(active));
   } else {
     view.appendChild(renderSourcePanel(active));
@@ -2165,6 +2240,17 @@ async function openReferenceItem(item) {
   }
 }
 
+function renderEditorTitle(tab) {
+  const title = makeElement("h2", { className: "editor-title" });
+  if (tab.scope === "asset") {
+    title.appendChild(
+      createIcon(assetIconName(tab.asset.asset_type), "editor-title-icon"),
+    );
+  }
+  title.appendChild(makeElement("span", { text: tabTitle(tab) }));
+  return title;
+}
+
 function renderSourcePanel(tab) {
   if (companionAvailableForTab(tab)) {
     const layout = makeElement("div", {
@@ -2178,11 +2264,14 @@ function renderSourcePanel(tab) {
 }
 
 function companionAvailableForTab(tab) {
-  if (previewAvailableForTab(tab)) {
+  if (editorMode(tab) === "bams-script") {
+    return true;
+  }
+  if (editorAssetPreviewAvailableForTab(tab)) {
     return true;
   }
   if (tab.scope === "config-file") {
-    return editorMode(tab) === "bams-script";
+    return false;
   }
   return [
     "brick-geometry",
@@ -2224,13 +2313,15 @@ function renderCompanionPanel(tab) {
   const panel = makeElement("aside", {
     className: `preview-companion preview-companion-mode-${editorMode(tab)}`,
   });
-  if (tab.scope === "asset" && previewAvailableForTab(tab)) {
-    panel.appendChild(renderEditorPreview(tab));
-  }
-  if (tab.scope === "asset") {
-    appendAssetCompanionSections(panel, tab);
-  } else if (editorMode(tab) === "bams-script") {
+  if (editorMode(tab) === "bams-script") {
     panel.appendChild(renderBamsCompanion(tab));
+  } else if (editorAssetPreviewAvailableForTab(tab)) {
+    panel.appendChild(renderEditorPreview(tab));
+    if (tab.scope === "asset") {
+      appendAssetCompanionSections(panel, tab);
+    }
+  } else if (tab.scope === "asset") {
+    appendAssetCompanionSections(panel, tab);
   }
   if (panel.children.length === 0) {
     panel.hidden = true;
@@ -2621,15 +2712,10 @@ function renderBamsStep(tab, step) {
   const body = makeElement("div", { className: "bams-step-body" });
   body.appendChild(renderBamsStepPreview(tab, step));
   const metadata = makeElement("details", { className: "companion-disclosure" });
+  metadata.open = true;
   metadata.appendChild(makeElement("summary", { text: "Derived metadata" }));
   metadata.appendChild(renderBamsStepMetadata(step));
   body.appendChild(metadata);
-  const statements = step.statements || [];
-  if (statements.length > 0) {
-    const code = makeElement("pre", { className: "bams-step-code" });
-    code.textContent = statements.slice(0, 5).join("\n");
-    body.appendChild(code);
-  }
   item.appendChild(body);
   return item;
 }
@@ -3237,8 +3323,8 @@ function renderEditorTab(tab) {
   }
   const closeButton = makeElement("span", {
     className: "editor-tab-close",
-    text: "x",
   });
+  closeButton.appendChild(createIcon("close-tab", "editor-tab-close-icon"));
   closeButton.addEventListener("click", (event) => {
     event.stopPropagation();
     closeTab(tab.tabId);
@@ -3659,7 +3745,7 @@ function handleKeyboardShortcut(event) {
 }
 
 function applyTheme(theme) {
-  const selectedTheme = theme === "dark" ? "dark" : "light";
+  const selectedTheme = themes.includes(theme) ? theme : "light";
   document.documentElement.dataset.theme = selectedTheme;
   localStorage.setItem(themeStorageKey, selectedTheme);
   elements.themeSelect.value = selectedTheme;

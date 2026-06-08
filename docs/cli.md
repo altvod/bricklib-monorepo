@@ -94,9 +94,10 @@ Initial API endpoints:
 | `POST /api/config-files/check-update` | Validate edited project config content without saving. |
 | `POST /api/config-files/save-update` | Validate and save edited project config content, then reload the project. |
 
-Variable items returned by `GET /api/libraries/assets` include a `preview`
-object with the raw formula, evaluated value, formatted value, and any
-evaluation error for the web UI preview card.
+Variable and material items returned by `GET /api/libraries/assets` include a
+`preview` object for web UI preview cards. Variable previews contain the raw
+formula, evaluated value, formatted value, and any evaluation error. Material
+previews contain the material color hex value and opacity.
 
 Asset update requests use an `asset_ref` object:
 

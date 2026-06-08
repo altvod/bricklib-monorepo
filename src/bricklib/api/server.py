@@ -1853,7 +1853,31 @@ def _asset_item_response(app: BricklibApplication, item) -> dict[str, object]:
         project_library = _project_library(app.registry, item.library_id)
         variable = _find_asset(project_library.library, item.asset_type, item.asset_id)
         response["preview"] = _variable_preview_response(app, variable)
+    elif item.asset_type == "material":
+        project_library = _project_library(app.registry, item.library_id)
+        material = _find_asset(project_library.library, item.asset_type, item.asset_id)
+        response["preview"] = _material_preview_response(material)
     return response
+
+
+def _material_preview_response(material) -> dict[str, object]:
+    color = _normalize_material_hex(material.representation.color.hex)
+    return {
+        "color": color,
+        "hex": color,
+        "opacity": material.representation.opacity,
+    }
+
+
+def _normalize_material_hex(value: str) -> str:
+    stripped = value.strip()
+    if len(stripped) == 7 and stripped.startswith("#"):
+        try:
+            int(stripped[1:], 16)
+        except ValueError:
+            return stripped
+        return f"#{stripped[1:].upper()}"
+    return stripped
 
 
 def _variable_preview_response(

@@ -248,6 +248,23 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(preview["formatted_value"], "20 mm")
         self.assertIsNone(preview["error"])
 
+    def test_library_assets_endpoint_includes_material_preview(self) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get("/api/libraries/assets?asset_type=material&library_id=example")
+            .json()
+        )
+
+        previews = {item["asset_id"]: item["preview"] for item in payload["items"]}
+        self.assertEqual(
+            previews["example-material"],
+            {
+                "color": "#3094FF",
+                "hex": "#3094FF",
+                "opacity": 1.0,
+            },
+        )
+
     def test_asset_content_endpoint_returns_source(self) -> None:
         payload = (
             _router(self.app)
