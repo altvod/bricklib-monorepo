@@ -2642,7 +2642,53 @@ def _asset_item_response(app: BricklibApplication, item) -> dict[str, object]:
         project_library = _project_library(app.registry, item.library_id)
         material = _find_asset(project_library.library, item.asset_type, item.asset_id)
         response["preview"] = _material_preview_response(material)
+    elif item.asset_type == "brick-geometry":
+        project_library = _project_library(app.registry, item.library_id)
+        brick_geometry = _find_asset(
+            project_library.library,
+            item.asset_type,
+            item.asset_id,
+        )
+        response["preview"] = _brick_geometry_preview_response(brick_geometry)
+    elif item.asset_type == "materialized-brick":
+        project_library = _project_library(app.registry, item.library_id)
+        materialized_brick = _find_asset(
+            project_library.library,
+            item.asset_type,
+            item.asset_id,
+        )
+        response["preview"] = _materialized_brick_preview_response(
+            project_library.library,
+            materialized_brick,
+        )
     return response
+
+
+def _brick_geometry_preview_response(brick_geometry) -> dict[str, object]:
+    return {
+        "connections": [
+            {
+                "name": connection.name.name,
+                "connection_port_id": connection.connection_port_id.value,
+            }
+            for connection in brick_geometry.connections
+        ],
+    }
+
+
+def _materialized_brick_preview_response(
+    library,
+    materialized_brick,
+) -> dict[str, object]:
+    brick_geometry = _find_asset(
+        library,
+        "brick-geometry",
+        materialized_brick.geometry_id.value,
+    )
+    return {
+        "brick_geometry_id": materialized_brick.geometry_id.value,
+        "connections": _brick_geometry_preview_response(brick_geometry)["connections"],
+    }
 
 
 def _material_preview_response(material) -> dict[str, object]:

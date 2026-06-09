@@ -363,6 +363,17 @@ class BricklibApiServerTest(unittest.TestCase):
                     "asset_type": "materialized-brick",
                     "library_id": "example",
                     "source_filename": "brick-01-block.yaml",
+                    "preview": {
+                        "brick_geometry_id": "brick-01",
+                        "connections": [
+                            {"name": "top", "connection_port_id": "block-socket"},
+                            {"name": "bottom", "connection_port_id": "block-socket"},
+                            {"name": "right", "connection_port_id": "block-socket"},
+                            {"name": "left", "connection_port_id": "block-socket"},
+                            {"name": "back", "connection_port_id": "block-socket"},
+                            {"name": "front", "connection_port_id": "block-socket"},
+                        ],
+                    },
                     "tags": ["block", "starter"],
                 }
             ],
@@ -399,6 +410,47 @@ class BricklibApiServerTest(unittest.TestCase):
                 "vendor_name": None,
                 "vendor_material_id": None,
                 "vendor_material_name": None,
+            },
+        )
+
+    def test_library_assets_endpoint_includes_materialized_brick_preview(self) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/libraries/assets?asset_type=materialized-brick&library_id=example"
+            )
+            .json()
+        )
+
+        previews = {item["asset_id"]: item["preview"] for item in payload["items"]}
+        self.assertEqual(
+            previews["brick-02-default"],
+            {
+                "brick_geometry_id": "brick-02",
+                "connections": [
+                    {"name": "top", "connection_port_id": "connector-half"},
+                    {"name": "bottom", "connection_port_id": "connector-half"},
+                ],
+            },
+        )
+
+    def test_library_assets_endpoint_includes_brick_geometry_preview(self) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/libraries/assets?asset_type=brick-geometry&library_id=example"
+            )
+            .json()
+        )
+
+        previews = {item["asset_id"]: item["preview"] for item in payload["items"]}
+        self.assertEqual(
+            previews["brick-02"],
+            {
+                "connections": [
+                    {"name": "top", "connection_port_id": "connector-half"},
+                    {"name": "bottom", "connection_port_id": "connector-half"},
+                ],
             },
         )
 

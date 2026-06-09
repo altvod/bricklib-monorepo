@@ -23,6 +23,10 @@ const allAssetTypes = [...libraryAssetTypes, ...projectAssetTypes];
 
 const themes = ["light", "dark", "autumn"];
 const genericPreviewAssetTypes = new Set(["brick-geometry", "materialized-brick"]);
+const connectionPreviewAssetTypes = new Set([
+  "brick-geometry",
+  "materialized-brick",
+]);
 const structuredEditorAssetTypes = new Set([
   "brick-geometry",
   "materialized-brick",
@@ -1114,7 +1118,9 @@ function updateAssetSelection() {
 }
 
 function initializeAssetPreview(asset, container) {
-  observePreviewElement(container);
+  if (!container.classList.contains("asset-card-preview")) {
+    observePreviewElement(container);
+  }
   const options = previewOptionsForElement(container);
   renderAssetPreview(asset, container, options);
   enqueueAssetPreview(asset, container, options);
@@ -1129,13 +1135,20 @@ function renderAssetPreview(asset, container, options = previewOptionsForElement
     renderVariablePreview(asset, container);
     return;
   }
-  const dimensions = previewDimensionsForElement(container);
+  const dimensions = previewDimensionsForPreview(asset, container);
   const key = previewStateKey(asset, dimensions, options);
   container.dataset.previewStateKey = key;
   const previewState = state.previewStates[key];
   container.replaceChildren();
   container.dataset.previewStatus = previewState?.status || "placeholder";
   if (previewState?.status === "ready" && previewState.previewUrl) {
+    if (
+      connectionPreviewAssetTypes.has(asset.asset_type) &&
+      container.classList.contains("asset-card-preview")
+    ) {
+      renderConnectionAssetCardPreview(asset, previewState, container, options);
+      return;
+    }
     const image = makeElement("img", { className: "asset-preview-image" });
     image.src = previewState.previewUrl;
     image.alt = "";
@@ -1170,6 +1183,51 @@ function renderAssetPreview(asset, container, options = previewOptionsForElement
   container.appendChild(
     createIcon(assetIconName(asset.asset_type), "asset-card-preview-icon"),
   );
+  appendPreviewViewControls(asset, container, options);
+}
+
+function renderConnectionAssetCardPreview(asset, previewState, container, options) {
+  const content = makeElement("div", { className: "connection-asset-preview-card" });
+  const imageFrame = makeElement("div", {
+    className: "connection-asset-preview-image-frame",
+  });
+  const image = makeElement("img", {
+    className: "connection-asset-preview-image",
+  });
+  image.src = previewState.previewUrl;
+  image.alt = "";
+  imageFrame.appendChild(image);
+  content.appendChild(imageFrame);
+
+  const connectionList = makeElement("div", {
+    className: "connection-asset-preview-list",
+  });
+  const connections = asset.preview?.connections || [];
+  if (connections.length === 0) {
+    connectionList.appendChild(
+      makeElement("span", {
+        className: "connection-asset-preview-empty",
+        text: "No connections",
+      }),
+    );
+  } else {
+    for (const connection of connections) {
+      const name = text(connection.name);
+      const portId = text(connection.connection_port_id);
+      const item = makeElement("div", {
+        className: "connection-asset-preview-item",
+      });
+      item.title = portId === "-" ? name : `${name} (${portId})`;
+      if (portId !== "-") {
+        item.dataset.connectionPortId = portId;
+      }
+      item.appendChild(createIcon("connection-port", "connection-asset-preview-icon"));
+      item.appendChild(makeElement("span", { text: name }));
+      connectionList.appendChild(item);
+    }
+  }
+  content.appendChild(connectionList);
+  container.appendChild(content);
   appendPreviewViewControls(asset, container, options);
 }
 
@@ -1283,8 +1341,8 @@ function enqueueAssetPreview(
     return;
   }
   const dimensions = container
-    ? previewDimensionsForElement(container)
-    : defaultAssetPreviewDimensions();
+    ? previewDimensionsForPreview(asset, container)
+    : defaultAssetPreviewDimensions(asset);
   const key = previewStateKey(asset, dimensions, options);
   const previewState = state.previewStates[key];
   if (
@@ -1381,18 +1439,39 @@ async function loadAssetPreview(asset, dimensions, options = {}) {
 }
 
 function previewDimensionsForElement(element) {
+  if (element.classList.contains("asset-card-preview")) {
+    return assetCardPreviewDimensions(previewElementAsset(element));
+  }
   const rect = element.getBoundingClientRect();
-  const width = Math.round(rect.width || element.clientWidth || elements.assetList.clientWidth || 360);
-  const height = element.classList.contains("asset-card-preview")
-    ? configuredAssetPreviewHeight()
-    : Math.round(
-        rect.height ||
-          element.clientHeight ||
-          configuredAssetPreviewHeight(),
-      );
+  const width = Math.round(
+    rect.width || element.clientWidth || elements.assetList.clientWidth || 360,
+  );
+  const height = Math.round(
+    rect.height || element.clientHeight || configuredAssetPreviewHeight(),
+  );
   return {
     width: Math.max(96, width),
     height: Math.max(minAssetPreviewHeight, height),
+    scale: previewRenderScale(),
+  };
+}
+
+function previewDimensionsForPreview(asset, element) {
+  if (element.classList.contains("asset-card-preview")) {
+    return assetCardPreviewDimensions(asset);
+  }
+  return previewDimensionsForElement(element);
+}
+
+function assetCardPreviewDimensions(asset) {
+  const height = configuredAssetPreviewHeight();
+  const width =
+    connectionPreviewAssetTypes.has(asset?.asset_type)
+      ? height
+      : Math.max(96, height * 4);
+  return {
+    width,
+    height,
     scale: previewRenderScale(),
   };
 }
@@ -1405,12 +1484,8 @@ function configuredAssetPreviewHeight() {
   );
 }
 
-function defaultAssetPreviewDimensions() {
-  return {
-    width: Math.max(96, Math.round(elements.assetList.clientWidth || 360)),
-    height: configuredAssetPreviewHeight(),
-    scale: previewRenderScale(),
-  };
+function defaultAssetPreviewDimensions(asset) {
+  return assetCardPreviewDimensions(asset);
 }
 
 function previewStateKey(asset, dimensions, options = {}) {
