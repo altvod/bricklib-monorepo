@@ -41,6 +41,7 @@ class ProjectLibraryValidationResult:
     camera_presets: int
     lighting_presets: int
     scene_presets: int
+    transform_templates: int
     variable_definitions: int
     tags: int
     diagnostics: tuple[AssetEditDiagnostic, ...] = ()
@@ -129,6 +130,9 @@ class ProjectLibraryCatalog:
             scene_presets=sum(
                 len(item.library.scene_presets) for item in selected_libraries
             ),
+            transform_templates=sum(
+                len(item.library.transform_templates) for item in selected_libraries
+            ),
             variable_definitions=sum(
                 len(item.library.variable_definitions) for item in selected_libraries
             ),
@@ -169,6 +173,7 @@ _ASSET_KINDS = {
     "camera-preset": _AssetKind("camera-preset", "camera_presets"),
     "lighting-preset": _AssetKind("lighting-preset", "lighting_presets"),
     "scene-preset": _AssetKind("scene-preset", "scene_presets"),
+    "transform-template": _AssetKind("transform-template", "transform_templates"),
     "variable": _AssetKind("variable", "variable_definitions"),
 }
 

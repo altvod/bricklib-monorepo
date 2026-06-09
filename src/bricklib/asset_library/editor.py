@@ -22,6 +22,7 @@ from bricklib.ids.asset_library import (
     MaterialId,
     MaterializedBrickId,
     ScenePresetId,
+    TransformTemplateId,
     VariableDefinitionId,
 )
 from bricklib.project.formula_evaluator import ProjectFormulaEvaluator
@@ -34,6 +35,7 @@ from bricklib.serialization.schemas import (
     MaterializedBrickSchema,
     MaterialSchema,
     ScenePresetSchema,
+    TransformTemplateSchema,
     VariableDefinitionSchema,
 )
 
@@ -308,6 +310,13 @@ _ASSET_KINDS = {
         "scene-presets",
         ScenePresetSchema,
         ScenePresetId,
+    ),
+    "transform-template": _AssetKind(
+        "transform-template",
+        "transform_templates",
+        "transform-templates",
+        TransformTemplateSchema,
+        TransformTemplateId,
     ),
     "variable": _AssetKind(
         "variable",

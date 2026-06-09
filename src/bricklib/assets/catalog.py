@@ -226,5 +226,6 @@ _LIBRARY_ASSET_KINDS = (
     ("camera-preset", "camera_presets", "camera-presets"),
     ("lighting-preset", "lighting_presets", "lighting-presets"),
     ("scene-preset", "scene_presets", "scene-presets"),
+    ("transform-template", "transform_templates", "transform-templates"),
     ("variable", "variable_definitions", "variables"),
 )

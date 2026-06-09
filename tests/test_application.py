@@ -71,6 +71,7 @@ class BricklibApplicationTest(unittest.TestCase):
 
         self.assertEqual(result.materialized_bricks, 3)
         self.assertEqual(result.scene_presets, 1)
+        self.assertEqual(result.transform_templates, 3)
         self.assertEqual(result.manual_styles, 1)
         self.assertEqual(result.page_formats, 1)
         self.assertEqual(result.connection_ports, 2)

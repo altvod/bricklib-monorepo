@@ -194,6 +194,7 @@ class ProjectValidationResult:
     camera_presets: int
     lighting_presets: int
     scene_presets: int
+    transform_templates: int
     manual_styles: int
     page_formats: int
     document_export_profiles: int
@@ -460,6 +461,7 @@ class BricklibApplication:
             camera_presets=len(asset_library.camera_presets),
             lighting_presets=len(asset_library.lighting_presets),
             scene_presets=len(asset_library.scene_presets),
+            transform_templates=len(asset_library.transform_templates),
             manual_styles=len(self.registry.manual_styles),
             page_formats=len(self.registry.page_formats),
             document_export_profiles=len(self.registry.document_export_profiles),

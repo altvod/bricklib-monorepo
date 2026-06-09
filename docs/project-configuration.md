@@ -37,6 +37,8 @@ example/
       default-studio.yaml
     scene-presets/
       default-trimetric.yaml
+    transform-templates/
+      block-half-up.yaml
   project/
     project.yaml
     cli.yaml
@@ -126,6 +128,7 @@ Required asset-library sections:
 | `camera-presets/` | Reusable camera definitions. |
 | `lighting-presets/` | Reusable lighting definitions. |
 | `scene-presets/` | Reusable visual scene styles. |
+| `transform-templates/` | Reusable copy-by-value transformation templates. |
 
 Optional project-level configuration:
 
@@ -312,6 +315,25 @@ steps:
     angle: 180 deg
   - type: translation
     vector: {dx: "0 mm", dy: "0 mm", dz: "-[block_size] / 2"}
+```
+
+## Transform Templates
+
+Each file in `transform-templates/` defines one reusable transformation template.
+Templates are assets for browsing, tagging, and editing, but they are intended to
+be copied into other editable fields rather than referenced by ID.
+
+```yaml
+id: block-half-up
+transformation:
+  type: translation
+  vector:
+    dx: 0 mm
+    dy: 0 mm
+    dz: "[block_size] / 2"
+tags:
+  - placement
+  - block
 ```
 
 ## Connection Primitives

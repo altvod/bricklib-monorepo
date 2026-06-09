@@ -180,7 +180,7 @@ brickcli project library list ASSET_TYPE [--tag TAG ...]
 
 Asset types are `connection-primitive`, `connection-port`, `brick-geometry`,
 `material`, `materialized-brick`, `camera-preset`, `lighting-preset`,
-`scene-preset`, and `variable`.
+`scene-preset`, `transform-template`, and `variable`.
 
 Example:
 

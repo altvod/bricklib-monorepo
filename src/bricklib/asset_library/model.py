@@ -14,6 +14,7 @@ from bricklib.asset_library.tags import (
     AssetTagIndexEntry,
     build_asset_tag_index,
 )
+from bricklib.asset_library.transform_template import TransformTemplate
 from bricklib.asset_library.variable_definition import VariableDefinition
 from bricklib.ids.base import ItemId
 
@@ -33,6 +34,9 @@ class AssetLibrary:
     lighting_presets: tuple[LightingPreset, ...]
     variable_definitions: tuple[VariableDefinition, ...]
     scene_presets: tuple[ScenePreset, ...] = dataclasses.field(default_factory=tuple)
+    transform_templates: tuple[TransformTemplate, ...] = dataclasses.field(
+        default_factory=tuple
+    )
     tag_index: MappingProxyType[str, tuple[AssetTagIndexEntry, ...]] = (
         dataclasses.field(init=False, repr=False)
     )
@@ -60,6 +64,11 @@ class AssetLibrary:
             tuple(self.variable_definitions),
         )
         object.__setattr__(self, "scene_presets", tuple(self.scene_presets))
+        object.__setattr__(
+            self,
+            "transform_templates",
+            tuple(self.transform_templates),
+        )
         self.rebuild_indexes()
 
     def rebuild_indexes(self) -> None:
@@ -86,6 +95,7 @@ class AssetLibrary:
                     *self._tag_entries("lighting-preset", self.lighting_presets),
                     *self._tag_entries("variable", self.variable_definitions),
                     *self._tag_entries("scene-preset", self.scene_presets),
+                    *self._tag_entries("transform-template", self.transform_templates),
                 ]
             ),
         )

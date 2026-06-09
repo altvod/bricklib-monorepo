@@ -18,6 +18,7 @@ from bricklib.serialization.schemas import (
     MaterializedBrickSchema,
     MaterialSchema,
     ScenePresetSchema,
+    TransformTemplateSchema,
     VariableDefinitionSchema,
 )
 
@@ -74,6 +75,10 @@ class AssetLibraryFSchema(Schema):
     scene_presets = ListDirectory(
         SourceTrackedYamlFile(ScenePresetSchema()),
         fs_name="scene-presets",
+    )
+    transform_templates = ListDirectory(
+        SourceTrackedYamlFile(TransformTemplateSchema()),
+        fs_name="transform-templates",
     )
     variable_definitions = ListDirectory(
         SourceTrackedYamlFile(VariableDefinitionSchema()),

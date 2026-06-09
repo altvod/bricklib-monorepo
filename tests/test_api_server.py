@@ -339,6 +339,10 @@ class BricklibApiServerTest(unittest.TestCase):
         )
         manual_styles = payload["children"][1]["children"][1]
         self.assertEqual(manual_styles["kind"], "asset-type")
+        library_asset_types = [
+            item["title"] for item in libraries["children"][0]["children"]
+        ]
+        self.assertIn("transform-template", library_asset_types)
 
     def test_library_assets_endpoint_filters_by_tag(self) -> None:
         payload = (
@@ -391,6 +395,35 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(preview["formula"], "20 mm")
         self.assertEqual(preview["formatted_value"], "20 mm")
         self.assertIsNone(preview["error"])
+
+    def test_library_assets_endpoint_includes_transform_template_preview(
+        self,
+    ) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/libraries/assets?asset_type=transform-template&library_id=example"
+            )
+            .json()
+        )
+
+        previews = {item["asset_id"]: item["preview"] for item in payload["items"]}
+        self.assertEqual(previews["identity"]["steps"][0]["type"], "null")
+        self.assertEqual(
+            previews["block-half-up"]["steps"],
+            [
+                {
+                    "type": "translation",
+                    "label": "Translation",
+                    "parameters": [
+                        "dx: 0 mm",
+                        "dy: 0 mm",
+                        "dz: [block_size] / 2",
+                    ],
+                }
+            ],
+        )
+        self.assertEqual(previews["rotate-quarter-z"]["steps"][0]["type"], "rotation")
 
     def test_library_assets_endpoint_includes_material_preview(self) -> None:
         payload = (
@@ -468,6 +501,20 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(payload["source_filename"], "brick-01-block.yaml")
         self.assertIn("id: brick-01-default", payload["content"])
 
+    def test_transform_template_content_endpoint_returns_source(self) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/assets/content?"
+                "owner_type=library&owner_id=example&kind=transform-template&"
+                "id=block-half-up"
+            )
+            .json()
+        )
+
+        self.assertEqual(payload["source_filename"], "block-half-up.yaml")
+        self.assertIn("id: block-half-up", payload["content"])
+
     def test_asset_metadata_endpoint_returns_precomputed_references(self) -> None:
         payload = (
             _router(self.app)
@@ -514,6 +561,24 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual([item["part_id"] for item in materials], ["2", "3"])
         self.assertEqual(materials[0]["material"]["asset_id"], "example-material")
         self.assertEqual(materials[0]["color"], "#3094ff")
+
+    def test_asset_details_endpoint_returns_transform_template_data(self) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/assets/details?"
+                "owner_type=library&owner_id=example&kind=transform-template&"
+                "id=block-half-up"
+            )
+            .json()
+        )
+
+        self.assertEqual(payload["asset_type"], "transform-template")
+        self.assertEqual(payload["data"]["preview"]["type"], "translation")
+        self.assertEqual(
+            payload["data"]["preview"]["steps"][0]["parameters"],
+            ["dx: 0 mm", "dy: 0 mm", "dz: [block_size] / 2"],
+        )
 
     def test_model_parts_endpoint_returns_inspected_brick_geometry_parts(self) -> None:
         app = FakePreviewApplication(self.app)

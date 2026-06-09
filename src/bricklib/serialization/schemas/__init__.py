@@ -11,6 +11,7 @@ from bricklib.serialization.schemas.asset_library import (
     MaterializedBrickSchema,
     OffsetConnectionSchema,
     RotationSymmetrySchema,
+    TransformTemplateSchema,
     VariableDefinitionSchema,
 )
 from bricklib.serialization.schemas.composition import (
@@ -53,6 +54,7 @@ from bricklib.serialization.schemas.ids import (
     PageFormatIdSchema,
     ProjectIdSchema,
     ScenePresetIdSchema,
+    TransformTemplateIdSchema,
     VariableDefinitionIdSchema,
 )
 from bricklib.serialization.schemas.manual import (
@@ -240,6 +242,8 @@ __all__ = [
     "TextAnchorSchema",
     "TextPlacementSchema",
     "TextStyleSchema",
+    "TransformTemplateIdSchema",
+    "TransformTemplateSchema",
     "TransformationSchema",
     "TranslationSchema",
     "TransparentSchema",

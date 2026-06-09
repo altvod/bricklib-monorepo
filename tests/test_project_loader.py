@@ -18,6 +18,7 @@ from bricklib.asset_library.rendering import (
     ScenePresetId,
 )
 from bricklib.formula.formula import Formula
+from bricklib.ids.asset_library import TransformTemplateId
 from bricklib.ids.project import DocumentExportProfileId, DocumentId, PageFormatId
 from bricklib.project.manual_style import ManualCountLabelMode, ManualStyleId
 from bricklib.project.model.project import Project
@@ -69,6 +70,10 @@ class ProjectLoaderTest(unittest.TestCase):
             LightingPresetId("studio"),
         )
         self.assertEqual(asset_library.scene_presets[0].id, ScenePresetId("default"))
+        self.assertEqual(
+            asset_library.transform_templates[0].id,
+            TransformTemplateId("half-up"),
+        )
         self.assertEqual(registry.manual_styles[0].id, ManualStyleId("manual"))
         self.assertEqual(
             registry.manual_styles[0].path,
@@ -130,6 +135,7 @@ class ProjectLoaderTest(unittest.TestCase):
             "camera-presets",
             "lighting-presets",
             "scene-presets",
+            "transform-templates",
             "variables",
         ):
             (library_path / directory).mkdir(parents=True)
@@ -248,6 +254,20 @@ class ProjectLoaderTest(unittest.TestCase):
                 color: "#000000FF"
               surface_offset_mm: 0
               width_mm: 0.15
+            """,
+        )
+        self._write(
+            library_path / "transform-templates" / "half-up.yaml",
+            """
+            id: half-up
+            transformation:
+              type: translation
+              vector:
+                dx: 0 mm
+                dy: 0 mm
+                dz: "[height]"
+            tags:
+              - placement
             """,
         )
         self._write(

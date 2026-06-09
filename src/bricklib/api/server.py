@@ -37,6 +37,13 @@ from bricklib.application.rendering import (
     RenderBrickSpec,
 )
 from bricklib.asset_library.editor import AssetEditReference
+from bricklib.asset_library.geometry.transformation import (
+    RawComplexTransformation,
+    RawNullTransformation,
+    RawRotation,
+    RawTransformation,
+    RawTranslation,
+)
 from bricklib.asset_library.model import AssetLibrary
 from bricklib.assets.references import AssetRef, LibraryRef, ProjectRef
 from bricklib.geometry.primitives.axis import Axis
@@ -82,6 +89,7 @@ _ASSET_TYPES = (
     "camera-preset",
     "lighting-preset",
     "scene-preset",
+    "transform-template",
     "variable",
 )
 
@@ -94,6 +102,7 @@ _ASSET_DIRECTORIES = {
     "camera-preset": "camera-presets",
     "lighting-preset": "lighting-presets",
     "scene-preset": "scene-presets",
+    "transform-template": "transform-templates",
     "variable": "variables",
 }
 
@@ -106,6 +115,7 @@ _ASSET_ATTRIBUTES = {
     "camera-preset": "camera_presets",
     "lighting-preset": "lighting_presets",
     "scene-preset": "scene_presets",
+    "transform-template": "transform_templates",
     "variable": "variable_definitions",
 }
 
@@ -1973,6 +1983,7 @@ def _project_counts(project: Project) -> dict[str, int]:
         "camera_presets": len(project.asset_library.camera_presets),
         "lighting_presets": len(project.asset_library.lighting_presets),
         "scene_presets": len(project.asset_library.scene_presets),
+        "transform_templates": len(project.asset_library.transform_templates),
         "variables": len(project.asset_library.variable_definitions),
         "manual_styles": len(project.manual_styles),
         "page_formats": len(project.page_formats),
@@ -2093,6 +2104,7 @@ def _library_tree_node(project_library) -> dict[str, object]:
             _asset_group(library_id, "camera-preset", library.camera_presets),
             _asset_group(library_id, "lighting-preset", library.lighting_presets),
             _asset_group(library_id, "scene-preset", library.scene_presets),
+            _asset_group(library_id, "transform-template", library.transform_templates),
             _asset_group(library_id, "variable", library.variable_definitions),
         ],
     }
@@ -2339,6 +2351,11 @@ def _asset_detail_data(
         return {
             "formula": asset.value.body,
             "preview": _variable_preview_response(app, asset),
+        }
+    if asset_type == "transform-template":
+        return {
+            "transformation": _plain_detail_value(asset.transformation),
+            "preview": _transform_template_preview_response(asset),
         }
     return {}
 
@@ -2661,6 +2678,14 @@ def _asset_item_response(app: BricklibApplication, item) -> dict[str, object]:
             project_library.library,
             materialized_brick,
         )
+    elif item.asset_type == "transform-template":
+        project_library = _project_library(app.registry, item.library_id)
+        transform_template = _find_asset(
+            project_library.library,
+            item.asset_type,
+            item.asset_id,
+        )
+        response["preview"] = _transform_template_preview_response(transform_template)
     return response
 
 
@@ -2689,6 +2714,94 @@ def _materialized_brick_preview_response(
         "brick_geometry_id": materialized_brick.geometry_id.value,
         "connections": _brick_geometry_preview_response(brick_geometry)["connections"],
     }
+
+
+def _transform_template_preview_response(transform_template) -> dict[str, object]:
+    steps = tuple(_flatten_raw_transformation(transform_template.transformation))
+    return {
+        "type": _raw_transformation_type(transform_template.transformation),
+        "steps": [_raw_transformation_step_preview(step) for step in steps],
+    }
+
+
+def _flatten_raw_transformation(
+    transformation: RawTransformation,
+) -> tuple[RawTransformation, ...]:
+    if isinstance(transformation, RawComplexTransformation):
+        return tuple(
+            step
+            for nested in transformation.steps
+            for step in _flatten_raw_transformation(nested)
+        )
+    return (transformation,)
+
+
+def _raw_transformation_step_preview(
+    transformation: RawTransformation,
+) -> dict[str, object]:
+    if isinstance(transformation, RawNullTransformation):
+        return {
+            "type": "null",
+            "label": "Identity",
+            "parameters": (),
+        }
+    if isinstance(transformation, RawTranslation):
+        return {
+            "type": "translation",
+            "label": "Translation",
+            "parameters": (
+                f"dx: {_formula_text(transformation.vector.dx)}",
+                f"dy: {_formula_text(transformation.vector.dy)}",
+                f"dz: {_formula_text(transformation.vector.dz)}",
+            ),
+        }
+    if isinstance(transformation, RawRotation):
+        return {
+            "type": "rotation",
+            "label": "Rotation",
+            "parameters": (
+                f"origin: {_point_formula_tuple(transformation.axis.origin)}",
+                f"axis: {_vector_formula_tuple(transformation.axis.direction)}",
+                f"angle: {_formula_text(transformation.angle)}",
+            ),
+        }
+    return {
+        "type": _raw_transformation_type(transformation),
+        "label": _object_type_label(transformation),
+        "parameters": (),
+    }
+
+
+def _raw_transformation_type(transformation: RawTransformation) -> str:
+    if isinstance(transformation, RawNullTransformation):
+        return "null"
+    if isinstance(transformation, RawTranslation):
+        return "translation"
+    if isinstance(transformation, RawRotation):
+        return "rotation"
+    if isinstance(transformation, RawComplexTransformation):
+        return "complex"
+    return _object_type_label(transformation)
+
+
+def _point_formula_tuple(point) -> str:
+    return (
+        f"({_formula_text(point.x)}, "
+        f"{_formula_text(point.y)}, "
+        f"{_formula_text(point.z)})"
+    )
+
+
+def _vector_formula_tuple(vector) -> str:
+    return (
+        f"({_formula_text(vector.dx)}, "
+        f"{_formula_text(vector.dy)}, "
+        f"{_formula_text(vector.dz)})"
+    )
+
+
+def _formula_text(value) -> str:
+    return value.body if hasattr(value, "body") else str(value)
 
 
 def _material_preview_response(material) -> dict[str, object]:

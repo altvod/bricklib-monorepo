@@ -64,6 +64,7 @@ DTOs. Asset libraries contain user-configured reusable definitions:
 - brick geometries
 - materials and materialized bricks
 - camera, lighting, and scene presets
+- transform templates
 
 The project loader reads `project.yaml`, loads linked asset libraries, and then
 adds project-local data such as manual styles, page formats, export profiles,

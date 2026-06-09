@@ -900,6 +900,7 @@ _ASSET_ATTRIBUTES = {
     "camera-preset": "camera_presets",
     "lighting-preset": "lighting_presets",
     "scene-preset": "scene_presets",
+    "transform-template": "transform_templates",
     "variable": "variable_definitions",
 }
 
@@ -912,5 +913,6 @@ _ASSET_DIRECTORIES = {
     "camera-preset": "camera-presets",
     "lighting-preset": "lighting-presets",
     "scene-preset": "scene-presets",
+    "transform-template": "transform-templates",
     "variable": "variables",
 }

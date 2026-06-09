@@ -12,6 +12,7 @@ from bricklib.asset_library.connection import (
     RotationSymmetry,
 )
 from bricklib.asset_library.materialized_brick import MaterializedBrick
+from bricklib.asset_library.transform_template import TransformTemplate
 from bricklib.asset_library.variable_definition import VariableDefinition
 from bricklib.ids.asset_library import BrickConnectionName
 from bricklib.models.connection import ConnectionParticipantRole
@@ -27,6 +28,7 @@ from bricklib.serialization.schemas.ids import (
     ConnectionPortIdSchema,
     ConnectionPrimitiveIdSchema,
     MaterializedBrickIdSchema,
+    TransformTemplateIdSchema,
     VariableDefinitionIdSchema,
 )
 from bricklib.serialization.schemas.materialization import MaterializationSchema
@@ -253,6 +255,18 @@ class MaterializedBrickSchema(DataclassSchema):
     id = MaterializedBrickIdSchema(required=True)
     geometry_id = BrickGeometryIdSchema(required=True)
     materialization = MaterializationSchema(required=True)
+    tags = TagsField(load_default=tuple, dump_default=tuple)
+
+
+class TransformTemplateSchema(DataclassSchema):
+    """
+    Marshmallow schema for reusable copy-by-value transform templates.
+    """
+
+    dataclass_type = TransformTemplate
+
+    id = TransformTemplateIdSchema(required=True)
+    transformation = TransformationSchema(required=True)
     tags = TagsField(load_default=tuple, dump_default=tuple)
 
 

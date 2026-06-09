@@ -27,6 +27,19 @@ class AssetDependencyIndexTest(unittest.TestCase):
         used_by = set(library.dependency_index.direct_used_by(variable))
 
         self.assertIn(AssetReference("brick-geometry", "brick-01"), used_by)
+        self.assertIn(AssetReference("transform-template", "block-half-up"), used_by)
+
+    def test_library_index_tracks_transform_template_formula_dependencies(
+        self,
+    ) -> None:
+        library = AssetLibraryLoader().load_library(Path("example/asset-library"))
+        transform_template = AssetReference("transform-template", "block-half-up")
+
+        dependencies = set(
+            library.dependency_index.direct_dependencies(transform_template)
+        )
+
+        self.assertIn(AssetReference("variable", "block_size"), dependencies)
 
     def test_project_index_preserves_library_ids_and_project_file_usages(self) -> None:
         project = ProjectLoader().load_project(Path("example/project"))

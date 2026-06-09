@@ -488,5 +488,6 @@ _ASSET_ATTRIBUTES = (
     ("camera-preset", "camera_presets"),
     ("lighting-preset", "lighting_presets"),
     ("scene-preset", "scene_presets"),
+    ("transform-template", "transform_templates"),
     ("variable", "variable_definitions"),
 )

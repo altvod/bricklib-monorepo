@@ -429,6 +429,11 @@ def _merge_asset_libraries(project_libraries) -> AssetLibrary:
             for project_library in project_libraries
             for item in project_library.library.lighting_presets
         ),
+        transform_templates=tuple(
+            item
+            for project_library in project_libraries
+            for item in project_library.library.transform_templates
+        ),
         variable_definitions=tuple(
             item
             for project_library in project_libraries

@@ -52,6 +52,7 @@ from bricklib.asset_library.rendering import (
     ScenePreset,
     ScenePresetId,
 )
+from bricklib.asset_library.transform_template import TransformTemplate
 from bricklib.asset_library.variable_definition import (
     VariableDefinition,
     VariableDefinitionId,
@@ -59,6 +60,7 @@ from bricklib.asset_library.variable_definition import (
 from bricklib.evaluation.quantity import EvaluatedNumber, Unit
 from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
+from bricklib.ids.asset_library import TransformTemplateId
 from bricklib.models.connection import ConnectionParticipantRole
 from bricklib.project.manual_style import (
     HorizontalManualBufferLayout,
@@ -111,6 +113,7 @@ from bricklib.serialization.schemas import (
     MaterializedBrickSchema,
     MaterialSchema,
     ScenePresetSchema,
+    TransformTemplateSchema,
     VariableDefinitionSchema,
 )
 from bricklib.serialization.schemas.rendering import (
@@ -353,6 +356,21 @@ class SerializationSchemaTest(unittest.TestCase):
             schema.load({**dumped, "tags": ["dimension", "dimension"]})
         with self.assertRaisesRegex(ValidationError, "cannot be empty"):
             schema.load({**dumped, "tags": [""]})
+
+    def test_transform_template_schema_round_trip(self) -> None:
+        transform_template = TransformTemplate(
+            id=TransformTemplateId("half-up"),
+            transformation=self.translation,
+            tags=("placement",),
+        )
+        schema = TransformTemplateSchema()
+
+        dumped = schema.dump(transform_template)
+
+        self.assertEqual(dumped["id"], "half-up")
+        self.assertEqual(dumped["transformation"]["type"], "translation")
+        self.assertEqual(dumped["tags"], ["placement"])
+        self.assertEqual(schema.load(dumped), transform_template)
 
     def test_camera_preset_schema_round_trip(self) -> None:
         directional = CameraPreset(

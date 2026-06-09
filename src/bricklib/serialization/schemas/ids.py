@@ -9,6 +9,7 @@ from bricklib.ids.asset_library import (
     MaterialId,
     MaterializedBrickId,
     ScenePresetId,
+    TransformTemplateId,
     VariableDefinitionId,
 )
 from bricklib.ids.base import ItemId
@@ -105,6 +106,14 @@ class MaterializedBrickIdSchema(ItemIdSchema):
     """
 
     dataclass_type = MaterializedBrickId
+
+
+class TransformTemplateIdSchema(ItemIdSchema):
+    """
+    Marshmallow field for transform template IDs.
+    """
+
+    dataclass_type = TransformTemplateId
 
 
 class CameraPresetIdSchema(ItemIdSchema):

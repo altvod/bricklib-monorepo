@@ -7,6 +7,7 @@ const libraryAssetTypes = [
   "camera-preset",
   "lighting-preset",
   "scene-preset",
+  "transform-template",
   "variable",
 ];
 
@@ -45,6 +46,7 @@ const assetTypeIconNames = {
   "camera-preset": "camera-preset",
   "lighting-preset": "lighting-preset",
   "scene-preset": "scene-preset",
+  "transform-template": "transform-template",
   variable: "variable",
   manual: "manual",
   document: "document",
@@ -1105,7 +1107,11 @@ function renderAssets() {
 }
 
 function assetCardPreviewSupported(asset) {
-  if (asset.asset_type === "material" || asset.asset_type === "variable") {
+  if (
+    asset.asset_type === "material" ||
+    asset.asset_type === "variable" ||
+    asset.asset_type === "transform-template"
+  ) {
     return true;
   }
   return genericPreviewAvailableForAsset(asset);
@@ -1133,6 +1139,10 @@ function renderAssetPreview(asset, container, options = previewOptionsForElement
   }
   if (asset.asset_type === "variable") {
     renderVariablePreview(asset, container);
+    return;
+  }
+  if (asset.asset_type === "transform-template") {
+    renderTransformTemplatePreview(asset, container);
     return;
   }
   const dimensions = previewDimensionsForPreview(asset, container);
@@ -1250,6 +1260,71 @@ function renderVariablePreview(asset, container) {
   container.appendChild(content);
 }
 
+function renderTransformTemplatePreview(asset, container) {
+  const preview = asset.preview || {};
+  delete container.dataset.previewStateKey;
+  container.replaceChildren();
+  container.dataset.previewStatus = "ready";
+
+  const steps = Array.isArray(preview.steps) ? preview.steps : [];
+  const content = makeElement("div", { className: "transform-template-preview" });
+  if (steps.length === 0) {
+    const empty = makeElement("div", {
+      className: "transform-template-preview-empty",
+      text: "No transformation steps",
+    });
+    content.appendChild(empty);
+  } else {
+    for (const step of steps) {
+      content.appendChild(renderTransformTemplateStep(step));
+    }
+  }
+  container.appendChild(content);
+}
+
+function renderTransformTemplateStep(step) {
+  const type = text(step?.type);
+  const label = text(step?.label || transformationStepLabel(type));
+  const parameters = Array.isArray(step?.parameters) ? step.parameters : [];
+  const item = makeElement("div", { className: "transform-template-step" });
+  item.appendChild(
+    createIcon(transformationStepIconName(type), "transform-template-step-icon"),
+  );
+  const body = makeElement("div", { className: "transform-template-step-body" });
+  body.appendChild(makeElement("strong", { text: label }));
+  if (parameters.length > 0) {
+    body.appendChild(
+      makeElement("span", {
+        className: "transform-template-step-parameters",
+        text: parameters.map((parameter) => text(parameter)).join(";\n"),
+      }),
+    );
+  }
+  item.appendChild(body);
+  return item;
+}
+
+function transformationStepIconName(type) {
+  return (
+    {
+      null: "transformation-null",
+      translation: "transformation-translation",
+      rotation: "transformation-rotation",
+    }[type] || "transform-template"
+  );
+}
+
+function transformationStepLabel(type) {
+  return (
+    {
+      null: "Identity",
+      translation: "Translation",
+      rotation: "Rotation",
+      complex: "Complex",
+    }[type] || type
+  );
+}
+
 function renderMaterialPreview(asset, container) {
   const preview = asset.preview || {};
   delete container.dataset.previewStateKey;
@@ -1334,7 +1409,11 @@ function enqueueAssetPreview(
   container = null,
   options = container ? previewOptionsForElement(container) : {},
 ) {
-  if (asset.asset_type === "material" || asset.asset_type === "variable") {
+  if (
+    asset.asset_type === "material" ||
+    asset.asset_type === "variable" ||
+    asset.asset_type === "transform-template"
+  ) {
     return;
   }
   if (!genericPreviewAvailableForAsset(asset)) {

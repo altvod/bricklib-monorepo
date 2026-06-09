@@ -152,6 +152,13 @@ class ExampleProjectTest(unittest.TestCase):
             [("block_size", Formula("20 mm"))],
         )
         self.assertEqual(
+            [
+                transform_template.id.value
+                for transform_template in asset_library.transform_templates
+            ],
+            ["block-half-up", "identity", "rotate-quarter-z"],
+        )
+        self.assertEqual(
             [material.id.value for material in asset_library.materials],
             ["example-accent-material", "example-material"],
         )
@@ -178,6 +185,7 @@ class ExampleProjectTest(unittest.TestCase):
             [
                 ("materialized-brick", "brick-01-default"),
                 ("materialized-brick", "brick-03-two-color"),
+                ("transform-template", "block-half-up"),
             ],
         )
         self.assertEqual(

@@ -50,6 +50,13 @@ class MaterializedBrickId(ItemId):
 
 
 @dataclasses.dataclass(frozen=True)
+class TransformTemplateId(ItemId):
+    """
+    Identifies a reusable transform template.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
 class CameraPresetId(ItemId):
     """
     Identifies a reusable user-defined camera preset.

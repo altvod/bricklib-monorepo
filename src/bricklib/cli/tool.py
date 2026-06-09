@@ -230,6 +230,7 @@ class BricklibCli:
             f"{result.brick_geometries} brick geometries, "
             f"{result.connection_ports} connection ports, "
             f"{result.scene_presets} scene presets, "
+            f"{result.transform_templates} transform templates, "
             f"{result.manual_styles} manual styles, "
             f"{result.page_formats} page formats, "
             f"{result.document_export_profiles} document export profiles, "
@@ -277,6 +278,7 @@ class BricklibCli:
                 f"{result.brick_geometries} brick geometries, "
                 f"{result.connection_ports} connection ports, "
                 f"{result.scene_presets} scene presets, "
+                f"{result.transform_templates} transform templates, "
                 f"{result.tags} tags.\n"
             )
             return 0
@@ -288,6 +290,7 @@ class BricklibCli:
             f"{result.brick_geometries} brick geometries, "
             f"{result.connection_ports} connection ports, "
             f"{result.scene_presets} scene presets, "
+            f"{result.transform_templates} transform templates, "
             f"{result.tags} tags.\n"
         )
         return 0

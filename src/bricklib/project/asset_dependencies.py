@@ -640,6 +640,7 @@ def _library_asset_attribute(asset_type: str) -> str:
             "camera-preset": "camera_presets",
             "lighting-preset": "lighting_presets",
             "scene-preset": "scene_presets",
+            "transform-template": "transform_templates",
             "variable": "variable_definitions",
         }[asset_type]
     except KeyError:
