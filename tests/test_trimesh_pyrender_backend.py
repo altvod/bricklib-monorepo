@@ -19,6 +19,7 @@ from bricklib.geometry.primitives.transformation import (
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.ids.asset_library import MaterialId
+from bricklib.model_inspection.trimesh import TrimeshModelInspector
 from bricklib.models.reference import ModelReference
 from bricklib.rendering.backends.trimesh_pyrender import TrimeshPyrenderRenderer
 from bricklib.rendering.backends.trimesh_pyrender.dependencies import (
@@ -100,6 +101,32 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
 
         self.assertEqual(loaded_scene.converted_units, ["millimeters"])
         self.assertIsInstance(result, _FakeScene)
+
+    def test_model_inspector_returns_distinct_scene_graph_mesh_part_ids(self) -> None:
+        loaded_scene = _FakePartScene()
+        dependencies = TrimeshPyrenderDependencies(
+            numpy=None,
+            pillow_image=None,
+            pyrender=None,
+            trimesh=types.SimpleNamespace(
+                Scene=_FakePartScene,
+                Trimesh=_FakePartMesh,
+                load=lambda *_args, **_kwargs: loaded_scene,
+            ),
+        )
+
+        inspection = TrimeshModelInspector(".", dependencies=dependencies).inspect(
+            ModelReference("brick.3mf")
+        )
+
+        self.assertEqual(
+            [part.id for part in inspection.parts],
+            ["front", "node-back"],
+        )
+        self.assertEqual(
+            [part.source for part in inspection.parts],
+            ["mesh[1]", "mesh[2]"],
+        )
 
     def test_transformation_matrix_applies_complex_transformations_in_order(
         self,
@@ -704,6 +731,47 @@ class _FakeScene:
 
 class _FakeMesh:
     pass
+
+
+class _FakePartGraph:
+    nodes_geometry = ("node-front", "node-back")
+
+    def __getitem__(self, node_name):
+        return None, {
+            "node-front": "front-geometry",
+            "node-back": "back-geometry",
+        }[node_name]
+
+
+class _FakePartScene:
+    def __init__(self) -> None:
+        self.converted_units: list[str] = []
+        self.graph = _FakePartGraph()
+        self.geometry = {
+            "front-geometry": _FakePartMesh("front"),
+            "back-geometry": _FakePartMesh(None),
+        }
+
+    def convert_units(self, desired: str) -> "_FakePartScene":
+        self.converted_units.append(desired)
+        return self
+
+    def copy(self) -> "_FakePartScene":
+        return self
+
+
+class _FakePartMesh:
+    bounds = ((0, 0, 0), (1, 1, 1))
+
+    def __init__(self, name: str | None) -> None:
+        self.metadata = {"name": name} if name is not None else {}
+
+    def copy(self) -> "_FakePartMesh":
+        clone = _FakePartMesh(self.metadata.get("name"))
+        return clone
+
+    def apply_transform(self, _transform) -> None:
+        return None
 
 
 class _FakeMaterial:

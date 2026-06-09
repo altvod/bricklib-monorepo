@@ -143,6 +143,17 @@ implementations.
 
 Renderer extension should happen through renderer base classes and inheritance.
 
+## Model Inspection
+
+Model inspection extracts structural information from model files without
+rendering images. The web editor uses it to list the actual named parts of a
+brick-geometry model before editing multi-material assignments.
+
+The generic `ModelInspector` interface lives outside the rendering runtime. The
+current concrete implementation uses the same trimesh model loading and mesh
+extraction behavior as the renderer, so inspected part IDs match the IDs used
+during material resolution.
+
 ## Manual Runtime
 
 Manual generation is layered so script processing, assembly mutation, rendering,

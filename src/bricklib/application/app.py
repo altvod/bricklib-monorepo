@@ -970,6 +970,40 @@ class BricklibApplication:
             )
         )
 
+    def inspect_brick_geometry_parts(
+        self,
+        library_id: str | AssetLibraryReferenceId,
+        brick_geometry_id: str | BrickGeometryId,
+    ):
+        """
+        Inspect the model parts exposed by one brick geometry asset.
+        """
+        library_id = _asset_library_reference_id(library_id)
+        brick_geometry_id = _brick_geometry_id(brick_geometry_id)
+        project_library = _get_project_library(self.registry, library_id)
+        brick_geometry = next(
+            (
+                item
+                for item in project_library.library.brick_geometries
+                if item.id == brick_geometry_id
+            ),
+            None,
+        )
+        if brick_geometry is None:
+            raise BricklibApplicationError(
+                f"Unknown brick geometry {brick_geometry_id.value!r} "
+                f"in asset library {library_id.value!r}"
+            )
+
+        from bricklib.model_inspection.trimesh import (  # noqa: PLC0415
+            TrimeshModelInspector,
+        )
+        from bricklib.models.reference import ModelReference  # noqa: PLC0415
+
+        return TrimeshModelInspector(self.project_dir).inspect(
+            ModelReference(brick_geometry.filename)
+        )
+
     def render_connection(self, spec: RenderConnectionSpec) -> RenderFileResult:
         """
         Render two materialized bricks in their connected placement.

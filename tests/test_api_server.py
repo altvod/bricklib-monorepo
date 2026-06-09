@@ -12,6 +12,8 @@ from bricklib.api.server import BricklibApiRouter, BricklibServerConfig
 from bricklib.application.app import BricklibApplication
 from bricklib.application.rendering import RenderFileResult
 from bricklib.ids.asset_library import ScenePresetId
+from bricklib.model_inspection.model import ModelInspection, ModelPart
+from bricklib.models.reference import ModelReference
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.output import ImageSize
 
@@ -242,6 +244,45 @@ class BricklibApiServerTest(unittest.TestCase):
             self.assertTrue(second["cache_hit"])
             self.assertEqual(app.rendered_geometries, ["example.brick-01:#E19F5A"])
 
+    def test_draft_asset_preview_renders_unsaved_content_and_reuses_cache(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            render_cache_dir = Path(temporary_dir) / "render-cache"
+            app = FakePreviewApplication(self.app)
+            router = _router(app, render_cache_dir=render_cache_dir)
+            content = router.handle_get(
+                "/api/assets/content?"
+                "owner_type=library&owner_id=example&kind=materialized-brick&"
+                "id=brick-01-default"
+            ).json()["content"]
+            updated = content.replace(
+                "material_id: example-material",
+                "material_id: example-accent-material",
+            )
+            payload = {
+                "asset_ref": {
+                    "owner": {"type": "library", "id": "example"},
+                    "kind": "materialized-brick",
+                    "id": "brick-01-default",
+                },
+                "updated_content": updated,
+                "preview_width": 448,
+                "preview_height": 112,
+                "preview_scale": 2,
+            }
+
+            first = _post_json(router, "/api/previews/asset/draft", payload)
+            second = _post_json(router, "/api/previews/asset/draft", payload)
+
+            self.assertEqual(first["status"], "ready")
+            self.assertFalse(first["cache_hit"])
+            self.assertEqual(second["status"], "ready")
+            self.assertTrue(second["cache_hit"])
+            self.assertEqual(app.rendered_specs, ["example.brick-01-default"])
+            self.assertEqual(first["render_width"], 896)
+            self.assertEqual(first["render_height"], 224)
+
     def test_preview_endpoint_reports_unavailable_for_unimplemented_asset_types(
         self,
     ) -> None:
@@ -354,6 +395,10 @@ class BricklibApiServerTest(unittest.TestCase):
                 "color": "#3094FF",
                 "hex": "#3094FF",
                 "opacity": 1.0,
+                "type": "generic",
+                "vendor_name": None,
+                "vendor_material_id": None,
+                "vendor_material_name": None,
             },
         )
 
@@ -417,6 +462,29 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual([item["part_id"] for item in materials], ["2", "3"])
         self.assertEqual(materials[0]["material"]["asset_id"], "example-material")
         self.assertEqual(materials[0]["color"], "#3094ff")
+
+    def test_model_parts_endpoint_returns_inspected_brick_geometry_parts(self) -> None:
+        app = FakePreviewApplication(self.app)
+        payload = (
+            _router(app)
+            .handle_get(
+                "/api/assets/model-parts?"
+                "owner_type=library&owner_id=example&kind=brick-geometry&"
+                "id=brick-03"
+            )
+            .json()
+        )
+
+        self.assertEqual(payload["status"], "ready")
+        self.assertEqual(payload["model"], "../asset-library/bricks/block-sliced.3mf")
+        self.assertEqual(
+            payload["parts"],
+            [
+                {"id": "2", "source": "mesh[1]"},
+                {"id": "3", "source": "mesh[2]"},
+            ],
+        )
+        self.assertEqual(app.inspected_geometries, [("example", "brick-03")])
 
     def test_asset_details_endpoint_returns_scene_companion_data(self) -> None:
         payload = (
@@ -843,6 +911,7 @@ class FakePreviewApplication:
         self.rendered_brick_options = []
         self.rendered_geometry_options = []
         self.rendered_manual_step_batches: list[tuple[int, ...]] = []
+        self.inspected_geometries: list[tuple[str, str]] = []
 
     def get_default_scene_preset_id(self) -> ScenePresetId:
         """
@@ -901,3 +970,16 @@ class FakePreviewApplication:
             output.output_file.write_bytes(
                 f"manual-step-preview-{output.step_index}".encode()
             )
+
+    def inspect_brick_geometry_parts(self, library_id, brick_geometry_id):
+        """
+        Return deterministic model parts for model-part endpoint tests.
+        """
+        self.inspected_geometries.append((str(library_id), str(brick_geometry_id)))
+        return ModelInspection(
+            model=ModelReference("../asset-library/bricks/block-sliced.3mf"),
+            parts=(
+                ModelPart("2", "mesh[1]"),
+                ModelPart("3", "mesh[2]"),
+            ),
+        )

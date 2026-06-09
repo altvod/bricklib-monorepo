@@ -37,6 +37,7 @@ from bricklib.application.rendering import (
     RenderBrickSpec,
 )
 from bricklib.asset_library.editor import AssetEditReference
+from bricklib.asset_library.model import AssetLibrary
 from bricklib.assets.references import AssetRef, LibraryRef, ProjectRef
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
@@ -94,6 +95,18 @@ _ASSET_DIRECTORIES = {
     "lighting-preset": "lighting-presets",
     "scene-preset": "scene-presets",
     "variable": "variables",
+}
+
+_ASSET_ATTRIBUTES = {
+    "connection-primitive": "connection_primitives",
+    "connection-port": "connection_ports",
+    "brick-geometry": "brick_geometries",
+    "material": "materials",
+    "materialized-brick": "materialized_bricks",
+    "camera-preset": "camera_presets",
+    "lighting-preset": "lighting_presets",
+    "scene-preset": "scene_presets",
+    "variable": "variable_definitions",
 }
 
 _PREVIEW_VIEW_DEFAULT_MODE = "camera"
@@ -246,6 +259,13 @@ class BricklibApiRouter:
                         parse_qs(parsed.query),
                     )
                 )
+            if parsed.path == "/api/assets/model-parts":
+                return _json_response(
+                    _asset_model_parts_response(
+                        self._app,
+                        parse_qs(parsed.query),
+                    )
+                )
             if parsed.path == "/api/config-files/content":
                 return _json_response(
                     _config_file_content_response(
@@ -274,6 +294,14 @@ class BricklibApiRouter:
             if parsed.path == "/api/previews/manual-steps":
                 return _json_response(
                     _manual_steps_preview_endpoint_response(
+                        self._app,
+                        self._config,
+                        body,
+                    )
+                )
+            if parsed.path == "/api/previews/asset/draft":
+                return _json_response(
+                    _asset_draft_preview_response(
                         self._app,
                         self._config,
                         body,
@@ -625,6 +653,148 @@ def _asset_preview_response(
     }
 
 
+def _asset_model_parts_response(
+    app: BricklibApplication,
+    query: dict[str, list[str]],
+) -> dict[str, object]:
+    asset_ref = _asset_ref_from_query(query)
+    if not isinstance(asset_ref.owner, LibraryRef):
+        raise ValueError("Model part inspection is only supported for library assets")
+    if asset_ref.kind != "brick-geometry":
+        raise ValueError("Model part inspection is only supported for brick geometries")
+
+    try:
+        inspection = app.inspect_brick_geometry_parts(
+            asset_ref.owner.library_id,
+            asset_ref.id,
+        )
+    except Exception as exc:
+        return {
+            "asset_ref": _asset_ref_response(asset_ref),
+            "status": "error",
+            "model": None,
+            "parts": [],
+            "diagnostics": [
+                {
+                    "severity": "error",
+                    "message": str(exc),
+                    "field_path": "filename",
+                    "line": None,
+                    "column": None,
+                }
+            ],
+        }
+
+    return {
+        "asset_ref": _asset_ref_response(asset_ref),
+        "status": "ready",
+        "model": inspection.model.filename,
+        "parts": [{"id": part.id, "source": part.source} for part in inspection.parts],
+        "diagnostics": [],
+    }
+
+
+def _asset_draft_preview_response(
+    app: BricklibApplication,
+    config: BricklibServerConfig,
+    body: bytes,
+) -> dict[str, object]:
+    payload = _json_request(body)
+    asset_ref_payload = payload.get("asset_ref")
+    if not isinstance(asset_ref_payload, dict):
+        raise ValueError("Expected object field 'asset_ref'")
+    updated_content = payload.get("updated_content")
+    if not isinstance(updated_content, str):
+        raise ValueError("Expected string field 'updated_content'")
+
+    asset_ref = _asset_ref_from_payload(asset_ref_payload)
+    if not isinstance(asset_ref.owner, LibraryRef):
+        raise ValueError("Draft previews are only supported for library assets")
+    if asset_ref.kind not in ("brick-geometry", "materialized-brick"):
+        return {
+            "asset_ref": _asset_ref_response(asset_ref),
+            "status": "unavailable",
+            "preview_url": None,
+            "cache_hit": False,
+            "message": f"Draft preview is not implemented for {asset_ref.kind}",
+        }
+    if config.render_cache_dir is None:
+        return {
+            "asset_ref": _asset_ref_response(asset_ref),
+            "status": "unavailable",
+            "preview_url": None,
+            "cache_hit": False,
+            "message": "Render cache directory is not configured",
+        }
+
+    edit_result = _prepare_draft_preview_update(app, asset_ref, updated_content)
+    if not edit_result.can_save or edit_result.asset_result.updated_asset is None:
+        return {
+            "asset_ref": _asset_ref_response(asset_ref),
+            "status": "blocked",
+            "preview_url": None,
+            "cache_hit": False,
+            "diagnostics": _diagnostic_responses(edit_result.diagnostics),
+            "message": "Draft content is not renderable",
+        }
+
+    preview_width, preview_height, preview_scale = (
+        _asset_preview_dimensions_from_payload(payload)
+    )
+    preview_view = _preview_view_from_payload(payload, asset_ref.kind)
+    preview_color = (
+        _preview_color_from_payload(payload)
+        if asset_ref.kind == "brick-geometry"
+        else None
+    )
+    updated_asset = edit_result.asset_result.updated_asset
+    updated_id = updated_asset.id.value
+    cache_key = _draft_preview_cache_key(
+        app,
+        asset_ref=asset_ref,
+        updated_asset_id=updated_id,
+        updated_content=updated_content,
+        preview_width=preview_width,
+        preview_height=preview_height,
+        preview_scale=preview_scale,
+        preview_color=preview_color,
+        preview_view=preview_view,
+    )
+    output_file = _preview_cache_dir(config) / f"{cache_key}.png"
+    cache_hit = output_file.exists()
+    if not cache_hit:
+        _render_asset_draft_preview(
+            app,
+            asset_ref=asset_ref,
+            updated_content=updated_content,
+            output_file=output_file,
+            preview_width=preview_width,
+            preview_height=preview_height,
+            preview_scale=preview_scale,
+            preview_color=preview_color,
+            preview_view=preview_view,
+        )
+    return {
+        "asset_ref": _asset_ref_response(asset_ref),
+        "status": "ready",
+        "preview_url": f"/api/previews/cache/{output_file.name}",
+        "cache_hit": cache_hit,
+        "mime_type": "image/png",
+        "preview_width": preview_width,
+        "preview_height": preview_height,
+        "preview_scale": preview_scale,
+        "render_width": preview_width * preview_scale,
+        "render_height": preview_height * preview_scale,
+        "preview_color": _color_to_hex(preview_color) if preview_color else None,
+        "preview_view": {
+            "mode": preview_view.mode,
+            "yaw_degrees": preview_view.yaw_degrees,
+            "pitch_degrees": preview_view.pitch_degrees,
+        },
+        "diagnostics": _diagnostic_responses(edit_result.diagnostics),
+    }
+
+
 def _manual_steps_preview_endpoint_response(
     app: BricklibApplication,
     config: BricklibServerConfig,
@@ -780,6 +950,19 @@ def _preview_dimensions_from_payload(
     )
 
 
+def _asset_preview_dimensions_from_payload(
+    payload: dict[str, object],
+) -> tuple[int, int, int]:
+    width = _optional_positive_int_payload(payload, "preview_width", default=360)
+    height = _optional_positive_int_payload(payload, "preview_height", default=112)
+    scale = _optional_positive_int_payload(payload, "preview_scale", default=1)
+    return (
+        min(max(width, 96), 1200),
+        min(max(height, 72), 600),
+        min(max(scale, 1), 2),
+    )
+
+
 def _optional_positive_int_payload(
     payload: dict[str, object],
     key: str,
@@ -830,6 +1013,13 @@ def _preview_color_from_query(query: dict[str, list[str]]) -> Color:
     return _hex_color(value)
 
 
+def _preview_color_from_payload(payload: dict[str, object]) -> Color:
+    value = payload.get("preview_color") or "#E19F5A"
+    if not isinstance(value, str):
+        raise ValueError("Expected string field 'preview_color'")
+    return _hex_color(value)
+
+
 def _preview_view_from_query(
     query: dict[str, list[str]],
     asset_type: str,
@@ -850,6 +1040,28 @@ def _preview_view_from_query(
     )
 
 
+def _preview_view_from_payload(
+    payload: dict[str, object],
+    asset_type: str,
+) -> _PreviewViewState:
+    raw_mode = payload.get("preview_view_mode", _PREVIEW_VIEW_DEFAULT_MODE)
+    if not isinstance(raw_mode, str):
+        raise ValueError("Expected string field 'preview_view_mode'")
+    if raw_mode not in _PREVIEW_VIEW_SUPPORTED_MODES:
+        raise ValueError("Expected preview_view_mode to be 'camera' or 'object'")
+    if raw_mode == "object" and asset_type not in _PREVIEW_VIEW_OBJECT_TYPES:
+        raise ValueError(f"Object preview rotation is not supported for {asset_type}")
+    return _PreviewViewState(
+        mode=raw_mode,
+        yaw_degrees=_normalize_yaw_degrees(
+            _optional_int_payload(payload, "preview_yaw", default=0)
+        ),
+        pitch_degrees=_normalize_pitch_degrees(
+            _optional_int_payload(payload, "preview_pitch", default=0)
+        ),
+    )
+
+
 def _optional_int(
     query: dict[str, list[str]],
     key: str,
@@ -863,6 +1075,20 @@ def _optional_int(
         return int(value)
     except ValueError as exc:
         raise ValueError(f"Expected integer {key!r} query parameter") from exc
+
+
+def _optional_int_payload(
+    payload: dict[str, object],
+    key: str,
+    *,
+    default: int,
+) -> int:
+    value = payload.get(key)
+    if value is None:
+        return default
+    if not isinstance(value, int):
+        raise ValueError(f"Expected integer field {key!r}")
+    return value
 
 
 def _normalize_yaw_degrees(value: int) -> int:
@@ -922,6 +1148,38 @@ def _preview_cache_key(
         "asset_id": asset_id,
         "source_filename": source_filename,
         "source_hash": source_hash,
+        "width_px": preview_width,
+        "height_px": preview_height,
+        "scale": preview_scale,
+        "preview_color": _color_to_hex(preview_color) if preview_color else None,
+    }
+    preview_view_payload = preview_view.cache_payload()
+    if preview_view_payload is not None:
+        payload["preview_view"] = preview_view_payload
+    encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _draft_preview_cache_key(
+    app: BricklibApplication,
+    *,
+    asset_ref: AssetRef,
+    updated_asset_id: str,
+    updated_content: str,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+    preview_color: Color | None,
+    preview_view: _PreviewViewState,
+) -> str:
+    payload = {
+        "version": 1,
+        "project_id": app.registry.id.value,
+        "asset_ref": _asset_ref_response(asset_ref),
+        "updated_asset_id": updated_asset_id,
+        "updated_content_hash": hashlib.sha256(
+            updated_content.encode("utf-8")
+        ).hexdigest(),
         "width_px": preview_width,
         "height_px": preview_height,
         "scale": preview_scale,
@@ -1142,6 +1400,253 @@ def _dot(
     second: tuple[float, float, float],
 ) -> float:
     return first[0] * second[0] + first[1] * second[1] + first[2] * second[2]
+
+
+def _prepare_draft_preview_update(
+    app: BricklibApplication,
+    asset_ref: AssetRef,
+    updated_content: str,
+) -> WorkspaceAssetEditResult:
+    result = ProjectWorkspaceEditor(app.project_dir, app.registry).check_update(
+        asset_ref,
+        updated_content,
+    )
+    if not isinstance(result, WorkspaceAssetEditResult):
+        raise ValueError("Draft previews are only supported for library assets")
+    return result
+
+
+def _draft_preview_registry(
+    app: BricklibApplication,
+    asset_ref: AssetRef,
+    updated_content: str,
+) -> tuple[Project, str]:
+    edit_result = _prepare_draft_preview_update(app, asset_ref, updated_content)
+    if not edit_result.can_save or edit_result.asset_result.updated_asset is None:
+        diagnostics = ", ".join(
+            diagnostic.message for diagnostic in edit_result.diagnostics
+        )
+        raise ValueError(f"Draft content is not renderable: {diagnostics}")
+    updated_asset = edit_result.asset_result.updated_asset
+    return (
+        _replace_library_asset_in_registry(
+            app.registry,
+            asset_ref,
+            updated_asset,
+        ),
+        updated_asset.id.value,
+    )
+
+
+def _replace_library_asset_in_registry(
+    registry: Project,
+    asset_ref: AssetRef,
+    updated_asset: object,
+) -> Project:
+    if not isinstance(asset_ref.owner, LibraryRef):
+        raise ValueError("Expected a library asset reference")
+    library_id = AssetLibraryReferenceId(asset_ref.owner.library_id)
+    project_libraries = tuple(
+        dataclasses.replace(
+            project_library,
+            library=_replace_asset_in_library(
+                project_library.library,
+                asset_ref.kind,
+                asset_ref.id,
+                updated_asset,
+            ),
+        )
+        if project_library.reference.id == library_id
+        else project_library
+        for project_library in registry.asset_libraries
+    )
+    return dataclasses.replace(
+        registry,
+        asset_library=_replace_asset_in_library(
+            registry.asset_library,
+            asset_ref.kind,
+            asset_ref.id,
+            updated_asset,
+        ),
+        asset_libraries=project_libraries,
+    )
+
+
+def _replace_asset_in_library(
+    asset_library: AssetLibrary,
+    asset_type: str,
+    original_id: str,
+    updated_asset: object,
+) -> AssetLibrary:
+    if asset_type not in _ASSET_ATTRIBUTES:
+        raise ValueError(f"Unsupported asset type {asset_type!r}")
+    attribute = _ASSET_ATTRIBUTES[asset_type]
+    updated_id = updated_asset.id.value
+    items = []
+    replaced = False
+    for item in getattr(asset_library, attribute):
+        item_id = item.id.value
+        if item_id in (original_id, updated_id):
+            if not replaced:
+                items.append(updated_asset)
+                replaced = True
+            continue
+        items.append(item)
+    if not replaced:
+        items.append(updated_asset)
+    return dataclasses.replace(asset_library, **{attribute: tuple(items)})
+
+
+def _render_asset_draft_preview(
+    app: BricklibApplication,
+    *,
+    asset_ref: AssetRef,
+    updated_content: str,
+    output_file: Path,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+    preview_color: Color | None,
+    preview_view: _PreviewViewState,
+) -> None:
+    if type(app) is not BricklibApplication:
+        _render_asset_draft_preview_inline(
+            app,
+            asset_ref=asset_ref,
+            updated_content=updated_content,
+            output_file=output_file,
+            preview_width=preview_width,
+            preview_height=preview_height,
+            preview_scale=preview_scale,
+            preview_color=preview_color,
+            preview_view=preview_view,
+        )
+        return
+
+    context = multiprocessing.get_context("spawn")
+    result_queue = context.Queue()
+    process = context.Process(
+        target=_render_asset_draft_preview_process,
+        args=(
+            str(app.project_dir),
+            _asset_ref_response(asset_ref),
+            updated_content,
+            str(output_file),
+            preview_width,
+            preview_height,
+            preview_scale,
+            _color_to_hex(preview_color) if preview_color else None,
+            preview_view.mode,
+            preview_view.yaw_degrees,
+            preview_view.pitch_degrees,
+            result_queue,
+        ),
+    )
+    process.start()
+    process.join()
+    error = result_queue.get() if not result_queue.empty() else None
+    if process.exitcode != 0:
+        detail = f": {error}" if error else ""
+        raise ValueError(f"Draft preview renderer process failed{detail}")
+    if error:
+        raise ValueError(f"Failed to render draft preview: {error}")
+
+
+def _render_asset_draft_preview_process(
+    project_dir_text: str,
+    asset_ref_payload: dict[str, object],
+    updated_content: str,
+    output_file_text: str,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+    preview_color_hex: str | None,
+    preview_view_mode: str,
+    preview_yaw_degrees: int,
+    preview_pitch_degrees: int,
+    result_queue,
+) -> None:
+    try:
+        project_dir = Path(project_dir_text)
+        registry = ProjectLoader().load_project(str(project_dir))
+        app = BricklibApplication(project_dir, registry)
+        _render_asset_draft_preview_inline(
+            app,
+            asset_ref=_asset_ref_from_payload(asset_ref_payload),
+            updated_content=updated_content,
+            output_file=Path(output_file_text),
+            preview_width=preview_width,
+            preview_height=preview_height,
+            preview_scale=preview_scale,
+            preview_color=(
+                _hex_color(preview_color_hex) if preview_color_hex is not None else None
+            ),
+            preview_view=_PreviewViewState(
+                preview_view_mode,
+                preview_yaw_degrees,
+                preview_pitch_degrees,
+            ),
+        )
+        result_queue.put(None)
+    except Exception as exc:
+        result_queue.put(str(exc))
+
+
+def _render_asset_draft_preview_inline(
+    app,
+    *,
+    asset_ref: AssetRef,
+    updated_content: str,
+    output_file: Path,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+    preview_color: Color | None,
+    preview_view: _PreviewViewState,
+) -> None:
+    registry, updated_id = _draft_preview_registry(app, asset_ref, updated_content)
+    original_registry = app.registry
+    app.registry = registry
+    try:
+        if asset_ref.kind == "brick-geometry":
+            if preview_color is None:
+                raise ValueError("Brick geometry preview color was not resolved")
+            app.render_brick_geometry(
+                RenderBrickGeometrySpec(
+                    library_id=asset_ref.owner.library_id,
+                    brick_geometry_id=updated_id,
+                    preview_color=preview_color,
+                    output_file=output_file,
+                    options=_preview_render_options(
+                        app,
+                        preview_width=preview_width,
+                        preview_height=preview_height,
+                        preview_scale=preview_scale,
+                        preview_view=preview_view,
+                    ),
+                )
+            )
+            return
+        if asset_ref.kind == "materialized-brick":
+            app.render_brick(
+                RenderBrickSpec(
+                    materialized_brick_id=(
+                        f"{asset_ref.owner.library_id}.{updated_id}"
+                    ),
+                    output_file=output_file,
+                    options=_preview_render_options(
+                        app,
+                        preview_width=preview_width,
+                        preview_height=preview_height,
+                        preview_scale=preview_scale,
+                        preview_view=preview_view,
+                    ),
+                )
+            )
+            return
+        raise ValueError(f"Draft preview is not implemented for {asset_ref.kind}")
+    finally:
+        app.registry = original_registry
 
 
 def _render_materialized_brick_preview(
@@ -2146,6 +2651,10 @@ def _material_preview_response(material) -> dict[str, object]:
         "color": color,
         "hex": color,
         "opacity": material.representation.opacity,
+        "type": material.type.value,
+        "vendor_name": material.vendor_info.vendor_name,
+        "vendor_material_id": material.vendor_info.vendor_material_id,
+        "vendor_material_name": material.vendor_info.vendor_material_name,
     }
 
 
@@ -2633,19 +3142,9 @@ def _library_root(app: BricklibApplication, project_library) -> Path:
 
 
 def _find_asset(asset_library, asset_type: str, asset_id: str):
-    if asset_type not in _ASSET_DIRECTORIES:
+    if asset_type not in _ASSET_ATTRIBUTES:
         raise ValueError(f"Unsupported asset type {asset_type!r}")
-    attribute = {
-        "connection-primitive": "connection_primitives",
-        "connection-port": "connection_ports",
-        "brick-geometry": "brick_geometries",
-        "material": "materials",
-        "materialized-brick": "materialized_bricks",
-        "camera-preset": "camera_presets",
-        "lighting-preset": "lighting_presets",
-        "scene-preset": "scene_presets",
-        "variable": "variable_definitions",
-    }[asset_type]
+    attribute = _ASSET_ATTRIBUTES[asset_type]
     for item in getattr(asset_library, attribute):
         if item.id.value == asset_id:
             return item

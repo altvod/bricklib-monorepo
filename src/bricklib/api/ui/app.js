@@ -76,6 +76,7 @@ const state = {
   bamsStepPreviewQueuedKeys: new Set(),
   bamsStepPreviewGeneration: 0,
   assets: [],
+  allLibraryAssets: [],
   openTabs: [],
   activeTabId: null,
   treeExpansion: {},
@@ -92,6 +93,7 @@ const state = {
   previewResizeObserver: null,
   previewResizeElements: new Set(),
   previewResizeTimer: null,
+  activeDragAsset: null,
 };
 
 const themeStorageKey = "bricklib-theme";
@@ -104,6 +106,7 @@ const previewRenderScaleStorageKey = "bricklib-preview-render-scale";
 const brickGeometryPreviewColorStorageKey = "bricklib-brick-geometry-preview-color";
 const bamsAutoRefreshStorageKey = "bricklib-bams-step-auto-refresh";
 const previewViewControlsStorageKey = "bricklib-preview-view-controls";
+const assetDragMimeType = "application/x-bricklib-asset-ref";
 const maxConcurrentPreviewRequests = 6;
 const maxConcurrentBamsStepPreviewRequests = 1;
 const defaultAssetPreviewHeight = 112;
@@ -111,6 +114,7 @@ const minAssetPreviewHeight = 72;
 const maxAssetPreviewHeight = 192;
 const defaultBrickGeometryPreviewColor = "#E19F5A";
 const bamsStepRefreshDelayMs = 700;
+const editorPreviewRefreshDelayMs = 650;
 const previewViewStepDegrees = 15;
 const previewViewPitchLimit = 90;
 const previewViewSupportedAssetTypes = new Set([
@@ -169,6 +173,60 @@ function assetOwnerLabel(asset) {
     return asset.project_id || asset.owner_id || "project";
   }
   return asset.library_id || asset.owner_id || "library";
+}
+
+function knownAssets() {
+  const assets = new Map();
+  for (const asset of [
+    ...state.allLibraryAssets,
+    ...state.assets,
+    ...state.openTabs
+      .filter((tab) => tab.scope === "asset")
+      .map((tab) => tab.asset),
+  ]) {
+    if (asset?.asset_ref || asset?.owner) {
+      assets.set(assetKey(asset), assetFromRef(asset.asset_ref || asset, asset));
+    }
+  }
+  return [...assets.values()];
+}
+
+function findKnownAsset(assetRef) {
+  const key = assetRefKey(assetRef);
+  return knownAssets().find((asset) => assetKey(asset) === key) || null;
+}
+
+function findKnownAssetByTypeAndId(assetType, assetId, ownerId = null) {
+  const candidates = knownAssets().filter(
+    (asset) => asset.asset_type === assetType && asset.asset_id === assetId,
+  );
+  if (ownerId) {
+    return (
+      candidates.find(
+        (asset) => asset.owner_id === ownerId || asset.library_id === ownerId,
+      ) ||
+      candidates[0] ||
+      null
+    );
+  }
+  return candidates[0] || null;
+}
+
+function knownAssetsOfType(assetType, preferredOwnerId = null) {
+  return knownAssets()
+    .filter((asset) => asset.asset_type === assetType)
+    .sort((left, right) => {
+      const leftPreferred =
+        preferredOwnerId &&
+        (left.owner_id === preferredOwnerId || left.library_id === preferredOwnerId);
+      const rightPreferred =
+        preferredOwnerId &&
+        (right.owner_id === preferredOwnerId || right.library_id === preferredOwnerId);
+      if (leftPreferred !== rightPreferred) {
+        return leftPreferred ? -1 : 1;
+      }
+      return left.asset_id.localeCompare(right.asset_id);
+    });
 }
 
 const elements = {
@@ -400,6 +458,10 @@ function renderTreeNode(node, parentKey = "", context = { libraryId: null }) {
     });
   } else {
     registerTreeLeaf(node, nodeKey, childContext);
+    const asset = assetFromTreeNode(node);
+    if (asset) {
+      setupAssetDragSource(button, asset);
+    }
     button.addEventListener("click", () => {
       openTreeNode(node, childContext).catch(showError);
       renderTree();
@@ -432,6 +494,124 @@ function treeNodeKey(node, parentKey) {
   return `${parentKey}/${node.kind}:${node.id}`;
 }
 
+function assetFromTreeNode(node) {
+  if (!node.asset_ref) {
+    return null;
+  }
+  return assetFromRef(node.asset_ref, {
+    source_filename: node.source_filename,
+    tags: node.tags || [],
+  });
+}
+
+function assetDragPayload(asset) {
+  const normalized = assetFromRef(asset.asset_ref || asset, asset);
+  return {
+    asset_ref: normalized.asset_ref,
+    owner_type: normalized.owner_type,
+    owner_id: normalized.owner_id,
+    library_id: normalized.library_id,
+    project_id: normalized.project_id,
+    asset_type: normalized.asset_type,
+    asset_id: normalized.asset_id,
+    source_filename: normalized.source_filename || null,
+    tags: normalized.tags || [],
+  };
+}
+
+function setupAssetDragSource(element, asset) {
+  if (!asset?.asset_ref) {
+    return;
+  }
+  element.draggable = true;
+  element.classList.add("asset-drag-source");
+  element.addEventListener("dragstart", (event) => {
+    const payload = assetDragPayload(asset);
+    state.activeDragAsset = payload;
+    event.dataTransfer.effectAllowed = "copy";
+    event.dataTransfer.setData(assetDragMimeType, JSON.stringify(payload));
+    event.dataTransfer.setData(
+      "text/plain",
+      `${payload.asset_type}:${payload.asset_id}`,
+    );
+    element.classList.add("dragging");
+  });
+  element.addEventListener("dragend", () => {
+    element.classList.remove("dragging");
+    state.activeDragAsset = null;
+  });
+}
+
+function assetDropPayload(event) {
+  const raw = event.dataTransfer?.getData(assetDragMimeType);
+  if (!raw) {
+    return state.activeDragAsset;
+  }
+  try {
+    const payload = JSON.parse(raw);
+    if (!payload.asset_ref || !payload.asset_type || !payload.asset_id) {
+      return null;
+    }
+    return assetDragPayload(assetFromRef(payload.asset_ref, payload));
+  } catch (_error) {
+    return state.activeDragAsset;
+  }
+}
+
+function eventHasAssetDrag(event) {
+  return (
+    Boolean(state.activeDragAsset) ||
+    Array.from(event.dataTransfer?.types || []).includes(assetDragMimeType)
+  );
+}
+
+function assetDropAccepted(event, acceptedTypes) {
+  const payload = assetDropPayload(event);
+  return Boolean(payload && acceptedTypes.includes(payload.asset_type));
+}
+
+function setupAssetDropTarget(element, acceptedTypes, onDrop) {
+  const leaveTarget = () => {
+    element.classList.remove("drag-over", "drag-rejected");
+  };
+  element.addEventListener("dragenter", (event) => {
+    if (!eventHasAssetDrag(event)) {
+      return;
+    }
+    const accepted = assetDropAccepted(event, acceptedTypes);
+    element.classList.toggle("drag-over", accepted);
+    element.classList.toggle("drag-rejected", !accepted);
+  });
+  element.addEventListener("dragover", (event) => {
+    if (!eventHasAssetDrag(event)) {
+      return;
+    }
+    const accepted = assetDropAccepted(event, acceptedTypes);
+    if (accepted) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+    } else {
+      event.dataTransfer.dropEffect = "none";
+    }
+    element.classList.toggle("drag-over", accepted);
+    element.classList.toggle("drag-rejected", !accepted);
+  });
+  element.addEventListener("dragleave", (event) => {
+    if (!element.contains(event.relatedTarget)) {
+      leaveTarget();
+    }
+  });
+  element.addEventListener("drop", (event) => {
+    const payload = assetDropPayload(event);
+    leaveTarget();
+    if (!payload || !acceptedTypes.includes(payload.asset_type)) {
+      return;
+    }
+    event.preventDefault();
+    onDrop(payload);
+  });
+}
+
 function expandAllTreeNodes() {
   setAllTreeExpansion(true);
 }
@@ -459,9 +639,8 @@ function collectExpandableTreeNodes(node, parentKey, expansion, expanded) {
 
 async function openTreeNode(node, context) {
   if (node.asset_ref) {
-    const key = assetRefKey(node.asset_ref);
     const asset =
-      state.assets.find((item) => assetKey(item) === key) ||
+      findKnownAsset(node.asset_ref) ||
       assetFromRef(node.asset_ref, {
         source_filename: node.source_filename,
         tags: node.tags || [],
@@ -517,6 +696,17 @@ async function loadAssets() {
   } finally {
     state.assetsLoading = false;
     renderAssets();
+  }
+}
+
+async function loadAllLibraryAssets() {
+  try {
+    const payload = await loadJson("/api/libraries/assets");
+    state.allLibraryAssets = payload.items.map((item) =>
+      assetFromRef(item.asset_ref || item, item),
+    );
+  } catch (_error) {
+    state.allLibraryAssets = [];
   }
 }
 
@@ -870,6 +1060,7 @@ function renderAssets() {
     const card = makeElement("button", { className: "asset-card" });
     card.type = "button";
     card.dataset.assetKey = assetKey(asset);
+    setupAssetDragSource(card, asset);
     card.setAttribute(
       "aria-label",
       `${asset.asset_id}, ${asset.library_id} ${asset.asset_type}`,
@@ -964,6 +1155,18 @@ function renderAssetPreview(asset, container, options = previewOptionsForElement
     appendPreviewViewControls(asset, container, options);
     return;
   }
+  if (previewState?.status === "error") {
+    const status = makeElement("div", { className: "asset-preview-status error" });
+    status.appendChild(createIcon("file", "asset-card-preview-icon"));
+    status.appendChild(
+      makeElement("span", {
+        text: previewState.message || "Preview error",
+      }),
+    );
+    container.appendChild(status);
+    appendPreviewViewControls(asset, container, options);
+    return;
+  }
   container.appendChild(
     createIcon(assetIconName(asset.asset_type), "asset-card-preview-icon"),
   );
@@ -1001,18 +1204,37 @@ function renderMaterialPreview(asset, container) {
     ? `${Math.round(opacity * 100)}%`
     : "-";
   const content = makeElement("div", { className: "material-preview-card" });
+  const visual = makeElement("div", { className: "material-preview-visual" });
   const swatch = makeElement("div", { className: "material-preview-swatch" });
   const fill = makeElement("div", { className: "material-preview-fill" });
   fill.style.backgroundColor = materialPreviewFillColor(hex, opacity);
   swatch.appendChild(fill);
-  content.appendChild(swatch);
-  content.appendChild(makeElement("strong", { text: hex }));
-  content.appendChild(
-    makeElement("span", {
-      text: `Opacity ${opacityLabel}`,
+  visual.appendChild(swatch);
+  visual.appendChild(makeElement("strong", { text: hex, title: hex }));
+  visual.appendChild(makeElement("span", { text: opacityLabel, title: opacityLabel }));
+  content.appendChild(visual);
+
+  const details = makeElement("dl", { className: "material-preview-details" });
+  appendMaterialPreviewField(details, "Type", preview.type);
+  appendMaterialPreviewField(details, "Vendor", preview.vendor_name);
+  appendMaterialPreviewField(details, "Vendor ID", preview.vendor_material_id);
+  appendMaterialPreviewField(details, "Name", preview.vendor_material_name, {
+    wrap: true,
+  });
+  content.appendChild(details);
+  container.appendChild(content);
+}
+
+function appendMaterialPreviewField(container, label, value, options = {}) {
+  const displayValue = text(value);
+  container.appendChild(makeElement("dt", { text: label }));
+  container.appendChild(
+    makeElement("dd", {
+      className: options.wrap ? "wrap" : "",
+      text: displayValue,
+      title: displayValue,
     }),
   );
-  container.appendChild(content);
 }
 
 function materialPreviewDisplayHex(hex) {
@@ -1119,6 +1341,25 @@ function runPreviewQueue() {
 }
 
 async function loadAssetPreview(asset, dimensions, options = {}) {
+  if (typeof options.draftContent === "string") {
+    const payload = {
+      asset_ref: asset.asset_ref,
+      updated_content: options.draftContent,
+      preview_width: dimensions.width,
+      preview_height: dimensions.height,
+      preview_scale: dimensions.scale,
+    };
+    if (asset.asset_type === "brick-geometry") {
+      payload.preview_color = brickGeometryPreviewColor();
+    }
+    const viewState = options.viewState || null;
+    if (viewState && !isDefaultPreviewViewState(viewState)) {
+      payload.preview_view_mode = viewState.mode;
+      payload.preview_yaw = viewState.yaw;
+      payload.preview_pitch = viewState.pitch;
+    }
+    return sendJson("/api/previews/asset/draft", payload);
+  }
   const params = new URLSearchParams({
     library_id: asset.library_id,
     asset_type: asset.asset_type,
@@ -1180,6 +1421,9 @@ function previewStateKey(asset, dimensions, options = {}) {
 
 function previewVariantForAsset(asset, options = {}) {
   const parts = [];
+  if (typeof options.draftContent === "string") {
+    parts.push(`draft=${stableStringHash(options.draftContent)}`);
+  }
   if (asset.asset_type === "brick-geometry") {
     parts.push(`color=${brickGeometryPreviewColor()}`);
   }
@@ -1217,6 +1461,19 @@ function resetPreviewQueue() {
   state.previewQueue = [];
   state.previewActiveCount = 0;
   state.previewQueuedKeys = new Set();
+}
+
+function resetPreviewStatesForAsset(asset) {
+  const keyPrefix = `${assetKey(asset)}:`;
+  for (const key of Object.keys(state.previewStates)) {
+    if (key.startsWith(keyPrefix)) {
+      delete state.previewStates[key];
+      state.previewQueuedKeys.delete(key);
+    }
+  }
+  state.previewQueue = state.previewQueue.filter(
+    (job) => !job.key.startsWith(keyPrefix),
+  );
 }
 
 function resetBamsStepPreviewQueue() {
@@ -1300,6 +1557,7 @@ function previewElementAsset(element) {
     return null;
   }
   return (
+    knownAssets().find((asset) => assetKey(asset) === key) ||
     state.assets.find((asset) => assetKey(asset) === key) ||
     state.openTabs.find((tab) => tab.scope === "asset" && assetKey(tab.asset) === key)
       ?.asset ||
@@ -1309,13 +1567,19 @@ function previewElementAsset(element) {
 
 function previewOptionsForElement(element) {
   const tab = previewElementTab(element);
-  if (!tab || !previewViewControlsEnabled() || !previewViewSupportedForTab(tab)) {
+  if (!tab) {
     return {};
   }
-  return {
-    tab,
-    viewState: previewViewStateForTab(tab),
-  };
+  const options = {};
+  const draftContent = editorPreviewDraftContent(tab);
+  if (element.classList.contains("editor-preview") && draftContent !== null) {
+    options.draftContent = draftContent;
+  }
+  if (previewViewControlsEnabled() && previewViewSupportedForTab(tab)) {
+    options.tab = tab;
+    options.viewState = previewViewStateForTab(tab);
+  }
+  return options;
 }
 
 function previewElementTab(element) {
@@ -1332,6 +1596,67 @@ function previewViewSupportedForTab(tab) {
     previewViewSupportedAssetTypes.has(tab.asset.asset_type) &&
     selectedPreviewMode(tab) === "brick"
   );
+}
+
+function editorDraftPreviewSupportedForTab(tab) {
+  return (
+    tab.scope === "asset" &&
+    genericPreviewAssetTypes.has(tab.asset.asset_type) &&
+    selectedPreviewMode(tab) === "brick"
+  );
+}
+
+function editorPreviewDraftContent(tab) {
+  if (!editorDraftPreviewSupportedForTab(tab)) {
+    return null;
+  }
+  const draft = tab.companionState?.editorPreviewDraft;
+  return typeof draft?.content === "string" ? draft.content : null;
+}
+
+function editorPreviewAutoRefreshEnabled(tab) {
+  return Boolean(tab.companionState?.editorPreviewAutoRefresh);
+}
+
+function setEditorPreviewAutoRefresh(tab, enabled) {
+  tab.companionState ||= {};
+  tab.companionState.editorPreviewAutoRefresh = Boolean(enabled);
+  if (enabled) {
+    refreshEditorDraftPreview(tab);
+  } else {
+    clearEditorPreviewAutoRefresh(tab);
+    renderEditor();
+    saveEditorWorkspace();
+  }
+}
+
+function refreshEditorDraftPreview(tab) {
+  if (!editorDraftPreviewSupportedForTab(tab)) {
+    return;
+  }
+  clearEditorPreviewAutoRefresh(tab);
+  tab.companionState ||= {};
+  tab.companionState.editorPreviewDraft = {
+    content: tab.content,
+    refreshedAt: Date.now(),
+  };
+  renderEditor();
+  saveEditorWorkspace();
+}
+
+function scheduleEditorPreviewAutoRefresh(tab) {
+  if (!editorPreviewAutoRefreshEnabled(tab) || !editorDraftPreviewSupportedForTab(tab)) {
+    return;
+  }
+  tab.companionState ||= {};
+  clearEditorPreviewAutoRefresh(tab);
+  tab.companionState.editorPreviewAutoRefreshTimer = setTimeout(() => {
+    refreshEditorDraftPreview(tab);
+  }, editorPreviewRefreshDelayMs);
+}
+
+function clearEditorPreviewAutoRefresh(tab) {
+  clearTimeout(tab.companionState?.editorPreviewAutoRefreshTimer);
 }
 
 function previewViewControlsEnabled() {
@@ -1594,7 +1919,7 @@ function syncAndRenderSelection() {
 async function restoreAssetTab(assetRef, primaryView = "source", fallback = {}) {
   const normalizedRef = normalizeAssetRef(assetRef);
   const asset =
-    state.assets.find((item) => assetKey(item) === assetRefKey(normalizedRef)) ||
+    findKnownAsset(normalizedRef) ||
     assetFromRef(normalizedRef, {
       source_filename: fallback.source_filename || assetRef.source_filename,
       tags: fallback.tags || assetRef.tags || [],
@@ -1750,6 +2075,11 @@ async function loadAssetMetadata(asset) {
 async function loadAssetDetails(asset) {
   const params = new URLSearchParams(assetRefQuery(asset.asset_ref || asset));
   return loadJson(`/api/assets/details?${params.toString()}`);
+}
+
+async function loadAssetModelParts(assetRef) {
+  const params = new URLSearchParams(assetRefQuery(assetRef));
+  return loadJson(`/api/assets/model-parts?${params.toString()}`);
 }
 
 async function loadAssetAnnotations(tab) {
@@ -1909,6 +2239,7 @@ async function saveActiveTab() {
       if (tab.scope === "asset") {
         state.selectedAssetKey = assetKey(tab.asset);
         await loadAssetAnnotations(tab);
+        resetPreviewStatesForAsset(tab.asset);
       }
       await reloadProjectData();
       syncAndRenderSelection();
@@ -2547,6 +2878,25 @@ function renderReferenceItem(item) {
     }),
   );
   button.addEventListener("click", () => openReferenceItem(item).catch(showError));
+  if (item.asset_ref || item.scope === "library-asset" || item.scope === "project-asset") {
+    const ref =
+      item.asset_ref ||
+      {
+        owner: {
+          type: item.scope === "project-asset" ? "project" : "library",
+          id: item.project_id || item.library_id,
+        },
+        kind: item.asset_type,
+        id: item.asset_id,
+      };
+    setupAssetDragSource(
+      button,
+      assetFromRef(ref, {
+        source_filename: item.source_filename || null,
+        tags: item.tags || [],
+      }),
+    );
+  }
   return button;
 }
 
@@ -2560,7 +2910,7 @@ async function openReferenceItem(item) {
         id: item.asset_id,
       };
     const asset =
-      state.assets.find((candidate) => assetKey(candidate) === assetRefKey(ref)) ||
+      findKnownAsset(ref) ||
       assetFromRef(ref, {
         source_filename: item.source_filename || null,
         tags: item.tags || [],
@@ -2622,6 +2972,11 @@ function renderPreviewPane(tab) {
     if (modes.length > 0) {
       panel.appendChild(renderPreviewModeTabs(tab, modes));
     }
+    const toolbar = renderPreviewToolbar(tab);
+    if (toolbar) {
+      panel.classList.add("has-preview-toolbar");
+      panel.appendChild(toolbar);
+    }
     const content = makeElement("div", { className: "preview-pane-content" });
     content.appendChild(renderPreviewModeContent(tab, selectedPreviewMode(tab)));
     panel.appendChild(content);
@@ -2630,6 +2985,36 @@ function renderPreviewPane(tab) {
     panel.hidden = true;
   }
   return panel;
+}
+
+function renderPreviewToolbar(tab) {
+  if (!editorDraftPreviewSupportedForTab(tab)) {
+    return null;
+  }
+  const toolbar = makeElement("div", { className: "preview-toolbar" });
+  const refresh = makeActionButton("reload compact", "Refresh", "refresh");
+  refresh.type = "button";
+  refresh.addEventListener("click", () => {
+    refreshEditorDraftPreview(tab);
+  });
+  const autoRefresh = makeElement("label", { className: "preview-auto-refresh" });
+  const checkbox = makeElement("input");
+  checkbox.type = "checkbox";
+  checkbox.checked = editorPreviewAutoRefreshEnabled(tab);
+  checkbox.addEventListener("change", () => {
+    setEditorPreviewAutoRefresh(tab, checkbox.checked);
+  });
+  autoRefresh.appendChild(checkbox);
+  autoRefresh.appendChild(makeElement("span", { text: "Auto-refresh" }));
+  toolbar.appendChild(refresh);
+  toolbar.appendChild(autoRefresh);
+  const draft = tab.companionState?.editorPreviewDraft || null;
+  if (draft && draft.content !== tab.content) {
+    toolbar.appendChild(
+      makeElement("span", { className: "preview-toolbar-status", text: "Stale" }),
+    );
+  }
+  return toolbar;
 }
 
 function renderPreviewModeTabs(tab, modes) {
@@ -2695,6 +3080,10 @@ function renderMaterialPreviewPane(tab) {
         color: data.color,
         hex: data.color,
         opacity: data.opacity,
+        type: data.type,
+        vendor_name: data.vendor_info?.vendor_name,
+        vendor_material_id: data.vendor_info?.vendor_material_id,
+        vendor_material_name: data.vendor_info?.vendor_material_name,
       },
     },
     preview,
@@ -2822,7 +3211,7 @@ function renderMaterialEditor(tab) {
   addDetail(fields, "Type", data.type || "-");
   const colorValue = makeElement("dd");
   const colorDetail = makeElement("div", { className: "companion-color-value" });
-  colorDetail.appendChild(renderMaterialSwatch(data.color));
+  colorDetail.appendChild(renderMaterialSwatch(data.color, data.opacity));
   colorDetail.appendChild(makeElement("span", { text: materialPreviewDisplayHex(data.color) }));
   colorValue.appendChild(colorDetail);
   fields.appendChild(makeElement("dt", { text: "Color" }));
@@ -2936,52 +3325,746 @@ function renderPortMatchPreview(tab, connections) {
 }
 
 function renderMaterializedBrickCompanion(tab) {
-  const data = assetDetailData(tab);
-  if (!data) {
-    const loading = makeCompanionSection("Materialization");
-    loading.appendChild(makeElement("p", { className: "status-line", text: tab.detailsStatus || "Loading details..." }));
-    return [loading];
-  }
-  const summary = makeCompanionSection("Materialization");
-  const fields = makeElement("dl", { className: "companion-info" });
-  addDetail(fields, "Type", data.materialization_type || "-");
-  const geometryDetail = makeElement("div", { className: "companion-detail-value" });
-  geometryDetail.appendChild(renderCompanionReferenceButton(data.geometry, "brick-geometry"));
-  fields.appendChild(makeElement("dt", { text: "Geometry" }));
-  const geometryValue = makeElement("dd");
-  geometryValue.appendChild(geometryDetail);
-  fields.appendChild(geometryValue);
-  summary.appendChild(fields);
+  const draft = materializedBrickDraft(tab);
+  return [
+    renderMaterializedBrickGeometryEditor(tab, draft),
+    renderMaterializedBrickMaterializationEditor(tab, draft),
+  ];
+}
 
-  const materials = makeCompanionSection("Materials");
-  const assignments = data.materials || [];
-  if (assignments.length === 0) {
-    materials.appendChild(makeElement("p", { className: "status-line", text: "No materials." }));
-    return [summary, materials];
+function renderMaterializedBrickGeometryEditor(tab, draft) {
+  const section = makeCompanionSection("Geometry");
+  section.appendChild(
+    renderEditableAssetReference(tab, {
+      assetType: "brick-geometry",
+      value: draft.geometryId,
+      required: true,
+      placeholder: "Select brick geometry",
+      onChange: (assetId) => {
+        const next = materializedBrickDraft(tab);
+        next.geometryId = assetId;
+        applyMaterializedBrickDraft(tab, next, "Geometry reference updated.");
+      },
+    }),
+  );
+  return section;
+}
+
+function renderMaterializedBrickMaterializationEditor(tab, draft) {
+  const section = makeCompanionSection("Materialization");
+  const controls = makeElement("div", { className: "structured-editor-controls" });
+  const typeField = makeElement("label", { className: "structured-field" });
+  typeField.appendChild(makeElement("span", { text: "Type" }));
+  const typeSelect = makeElement("select", {
+    className: "structured-select materialization-type-select",
+  });
+  typeSelect.appendChild(new Option("Single", "single"));
+  typeSelect.appendChild(new Option("Multi", "multi"));
+  typeSelect.value = draft.materializationType;
+  typeSelect.addEventListener("change", () => {
+    const next = materializedBrickDraft(tab);
+    next.materializationType = typeSelect.value;
+    if (next.materializationType === "single") {
+      next.materials = [
+        {
+          partId: null,
+          materialId: next.materials[0]?.materialId || "",
+        },
+      ];
+    } else if (next.materials.length === 0) {
+      next.materials = [{ partId: "", materialId: "" }];
+    } else {
+      next.materials = next.materials.map((assignment) => ({
+        partId: assignment.partId || "",
+        materialId: assignment.materialId || "",
+      }));
+    }
+    applyMaterializedBrickDraft(tab, next, "Materialization type updated.");
+  });
+  typeField.appendChild(typeSelect);
+  controls.appendChild(typeField);
+  section.appendChild(controls);
+
+  if (draft.materializationType === "multi") {
+    section.appendChild(renderMultiMaterialEditor(tab, draft));
+  } else {
+    section.appendChild(renderSingleMaterialEditor(tab, draft));
   }
-  const list = makeElement("div", { className: "companion-list" });
-  for (const assignment of assignments) {
-    const row = makeElement("div", { className: "companion-row companion-material-row" });
-    row.appendChild(renderMaterialSwatch(assignment.color));
-    row.appendChild(
-      makeElement("span", {
-        className: "companion-row-title",
-        text: assignment.part_id ? `Part ${assignment.part_id}` : "Whole brick",
+  return section;
+}
+
+function renderSingleMaterialEditor(tab, draft) {
+  const container = makeElement("div", { className: "material-assignment-list" });
+  const assignment = draft.materials[0] || { partId: null, materialId: "" };
+  container.appendChild(
+    renderMaterialAssignmentEditor(tab, draft, assignment, 0, {
+      showPart: false,
+      canRemove: false,
+    }),
+  );
+  return container;
+}
+
+function renderMultiMaterialEditor(tab, draft) {
+  const container = makeElement("div", { className: "material-assignment-list" });
+  const inspection = ensureMaterializedBrickModelParts(tab, draft);
+  if (inspection.status === "loading" || inspection.status === "initial") {
+    container.appendChild(
+      makeElement("p", { className: "status-line", text: "Loading model parts..." }),
+    );
+    return container;
+  }
+  if (inspection.status === "error") {
+    container.appendChild(
+      makeElement("p", {
+        className: "status-line error",
+        text: inspection.message || "Model part inspection failed.",
       }),
     );
-    row.appendChild(renderCompanionReferenceButton(assignment.material, "material"));
-    if (assignment.opacity !== undefined && assignment.opacity !== null) {
-      row.appendChild(
-        makeElement("span", {
-          className: "companion-muted",
-          text: `${Math.round(Number(assignment.opacity) * 100)}%`,
+  }
+  const assignmentsByPart = new Map(
+    (draft.materials || [])
+      .filter((assignment) => assignment.partId)
+      .map((assignment) => [assignment.partId, assignment]),
+  );
+  for (const [index, part] of (inspection.parts || []).entries()) {
+    const assignment = assignmentsByPart.get(part.id) || {
+      partId: part.id,
+      materialId: "",
+    };
+    container.appendChild(
+      renderMaterialAssignmentEditor(tab, draft, assignment, index, {
+        showPart: true,
+        readOnlyPart: true,
+        canRemove: false,
+      }),
+    );
+  }
+  const knownPartIds = new Set((inspection.parts || []).map((part) => part.id));
+  const unknownAssignments = (draft.materials || []).filter(
+    (assignment) => assignment.partId && !knownPartIds.has(assignment.partId),
+  );
+  if (unknownAssignments.length > 0) {
+    container.appendChild(
+      makeElement("p", {
+        className: "structured-editor-warning",
+        text: "Assignments for parts not found in the inspected model.",
+      }),
+    );
+    unknownAssignments.forEach((assignment, index) => {
+      container.appendChild(
+        renderMaterialAssignmentEditor(tab, draft, assignment, index, {
+          showPart: true,
+          readOnlyPart: true,
+          canRemove: true,
         }),
       );
-    }
-    list.appendChild(row);
+    });
   }
-  materials.appendChild(list);
-  return [summary, materials];
+  return container;
+}
+
+function renderMaterialAssignmentEditor(tab, draft, assignment, index, options) {
+  const row = makeElement("div", { className: "material-assignment-editor" });
+  if (options.canRemove) {
+    row.classList.add("can-remove");
+  }
+  if (options.showPart) {
+    const partValue = makeElement("div", { className: "material-assignment-part" });
+    partValue.appendChild(makeElement("span", { text: "Part" }));
+    partValue.appendChild(makeElement("strong", { text: assignment.partId || "-" }));
+    row.appendChild(partValue);
+  } else {
+    row.appendChild(
+      makeElement("span", {
+        className: "material-assignment-scope",
+        text: "Whole brick",
+      }),
+    );
+  }
+
+  row.appendChild(
+    renderEditableAssetReference(tab, {
+      assetType: "material",
+      value: assignment.materialId,
+      required: true,
+      placeholder: "Select material",
+      onChange: (assetId) => {
+        const next = materializedBrickDraft(tab);
+        next.materials = withMaterialAssignment(
+          next.materials,
+          assignment.partId,
+          assetId,
+          index,
+        );
+        applyMaterializedBrickDraft(tab, next, "Material reference updated.");
+      },
+      onClear: () => {
+        const next = materializedBrickDraft(tab);
+        next.materials = withMaterialAssignment(
+          next.materials,
+          assignment.partId,
+          "",
+          index,
+        );
+        applyMaterializedBrickDraft(tab, next, "Material reference cleared.");
+      },
+    }),
+  );
+
+  row.appendChild(renderMaterialAssignmentPreview(tab, assignment.materialId));
+
+  if (options.canRemove) {
+    const removeButton = makeIconButton("trash", "Remove material assignment");
+    removeButton.classList.add("danger");
+    removeButton.addEventListener("click", () => {
+      const next = materializedBrickDraft(tab);
+      next.materials = (next.materials || []).filter(
+        (item) => item.partId !== assignment.partId,
+      );
+      applyMaterializedBrickDraft(tab, next, "Material assignment removed.");
+    });
+    row.appendChild(removeButton);
+  }
+  return row;
+}
+
+function ensureMaterializedBrickModelParts(tab, draft) {
+  tab.companionState ||= {};
+  const geometry = assetReferenceDetail(tab, "brick-geometry", draft.geometryId);
+  const geometryRef = geometry?.asset_ref || null;
+  const geometryKey = geometryRef ? assetRefKey(geometryRef) : null;
+  const current = tab.companionState.modelPartsInspection;
+  if (!geometryKey) {
+    tab.companionState.modelPartsInspection = {
+      geometryKey: null,
+      status: "error",
+      parts: [],
+      message: draft.geometryId
+        ? `Brick geometry ${draft.geometryId} is unresolved.`
+        : "Select a brick geometry before assigning part materials.",
+    };
+    return tab.companionState.modelPartsInspection;
+  }
+  if (current?.geometryKey === geometryKey) {
+    return current;
+  }
+  const loading = {
+    geometryKey,
+    status: "loading",
+    parts: [],
+    message: null,
+  };
+  tab.companionState.modelPartsInspection = loading;
+  loadAssetModelParts(geometryRef)
+    .then((payload) => {
+      const active = tab.companionState?.modelPartsInspection;
+      if (active?.geometryKey !== geometryKey) {
+        return;
+      }
+      tab.companionState.modelPartsInspection = {
+        geometryKey,
+        status: payload.status || "ready",
+        parts: payload.parts || [],
+        diagnostics: payload.diagnostics || [],
+        message:
+          payload.message ||
+          payload.diagnostics?.[0]?.message ||
+          (payload.status === "error" ? "Model part inspection failed." : null),
+      };
+      renderEditor();
+    })
+    .catch((error) => {
+      const active = tab.companionState?.modelPartsInspection;
+      if (active?.geometryKey !== geometryKey) {
+        return;
+      }
+      tab.companionState.modelPartsInspection = {
+        geometryKey,
+        status: "error",
+        parts: [],
+        diagnostics: [{ severity: "error", message: error.message }],
+        message: error.message,
+      };
+      renderEditor();
+    });
+  return loading;
+}
+
+function withMaterialAssignment(materials, partId, materialId, fallbackIndex) {
+  const next = [...(materials || [])];
+  if (!partId) {
+    next[fallbackIndex] = {
+      ...(next[fallbackIndex] || { partId: null }),
+      materialId,
+    };
+    return next;
+  }
+  const index = next.findIndex((assignment) => assignment.partId === partId);
+  if (index >= 0) {
+    next[index] = {
+      ...next[index],
+      materialId,
+    };
+    return next;
+  }
+  next.push({ partId, materialId });
+  return next;
+}
+
+function renderMaterialAssignmentPreview(tab, materialId) {
+  const preview = makeElement("div", { className: "material-assignment-preview" });
+  const material = materialPreviewForId(tab, materialId);
+  preview.appendChild(renderMaterialSwatch(material.color, material.opacity));
+  const hex = materialPreviewDisplayHex(material.color);
+  if (Number.isFinite(Number(material.opacity))) {
+    preview.title = `${hex}, ${Math.round(Number(material.opacity) * 100)}% opacity`;
+  } else if (hex !== "-") {
+    preview.title = hex;
+  }
+  return preview;
+}
+
+function renderEditableAssetReference(tab, options) {
+  const wrapper = makeElement("div", {
+    className: `editable-asset-reference accepts-${options.assetType}`,
+  });
+  const value = (options.value || "").trim();
+  if (options.onClear && value) {
+    wrapper.classList.add("can-clear");
+  }
+  const reference = assetReferenceDetail(
+    tab,
+    options.assetType,
+    options.value,
+  );
+  wrapper.appendChild(
+    createIcon(assetIconName(options.assetType), "editable-asset-reference-icon"),
+  );
+  const label = makeElement("span", {
+    className: `editable-asset-reference-value${
+      value ? "" : " placeholder"
+    }${reference?.resolved === false ? " unresolved" : ""}`,
+    text: value || options.placeholder || `Select ${titleCase(options.assetType)}`,
+  });
+  wrapper.appendChild(label);
+
+  const picker = renderEditableAssetReferencePicker(tab, options);
+  const editButton = makeIconButton("pencil", "Replace asset reference");
+  editButton.addEventListener("click", (event) => {
+    event.stopPropagation();
+    const isHidden = picker.hidden;
+    closeAssetReferencePickers();
+    picker.hidden = !isHidden;
+    if (!picker.hidden) {
+      const selected = picker.querySelector(".asset-reference-picker-option.selected");
+      const first = picker.querySelector(".asset-reference-picker-option");
+      (selected || first || picker).focus();
+    }
+  });
+  wrapper.appendChild(editButton);
+
+  const openButton = makeIconButton("open-in-tab", "Open asset");
+  openButton.disabled = !reference || reference.resolved === false;
+  if (!openButton.disabled) {
+    openButton.addEventListener("click", () =>
+      openReferenceItem(reference).catch(showError),
+    );
+  }
+  wrapper.appendChild(openButton);
+
+  if (options.onClear && value) {
+    const clearButton = makeIconButton("close-tab", "Clear asset reference");
+    clearButton.addEventListener("click", options.onClear);
+    wrapper.appendChild(clearButton);
+  }
+  wrapper.appendChild(picker);
+  setupAssetDropTarget(wrapper, [options.assetType], (payload) => {
+    options.onChange(payload.asset_id, payload);
+  });
+  return wrapper;
+}
+
+function renderEditableAssetReferencePicker(tab, options) {
+  const picker = makeElement("div", {
+    className: "asset-reference-picker",
+  });
+  picker.hidden = true;
+  picker.tabIndex = -1;
+  picker.addEventListener("click", (event) => event.stopPropagation());
+  picker.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      picker.hidden = true;
+    }
+  });
+  const assets = knownAssetsOfType(options.assetType, tab.asset.owner_id);
+  if (assets.length === 0) {
+    picker.appendChild(
+      makeElement("p", {
+        className: "asset-reference-picker-empty",
+        text: `No ${titleCase(options.assetType)} assets found.`,
+      }),
+    );
+    return picker;
+  }
+  for (const asset of assets) {
+    const button = makeElement("button", {
+      className: `asset-reference-picker-option${
+        asset.asset_id === options.value ? " selected" : ""
+      }`,
+    });
+    button.type = "button";
+    button.appendChild(
+      createIcon(assetIconName(options.assetType), "asset-reference-picker-icon"),
+    );
+    button.appendChild(
+      makeElement("span", {
+        className: "asset-reference-picker-id",
+        text: asset.asset_id,
+      }),
+    );
+    button.appendChild(
+      makeElement("span", {
+        className: "asset-reference-picker-owner",
+        text: assetOwnerLabel(asset),
+      }),
+    );
+    button.addEventListener("click", () => {
+      picker.hidden = true;
+      if (asset.asset_id !== options.value) {
+        options.onChange(asset.asset_id, asset);
+      }
+    });
+    picker.appendChild(button);
+  }
+  return picker;
+}
+
+function closeAssetReferencePickers() {
+  document
+    .querySelectorAll(".asset-reference-picker:not([hidden])")
+    .forEach((picker) => {
+      picker.hidden = true;
+    });
+}
+
+function materializedBrickDraft(tab) {
+  const fallback = materializedBrickFallbackDraft(tab);
+  const parsed = parseMaterializedBrickSource(tab.content);
+  return {
+    geometryId: parsed.geometryId ?? fallback.geometryId,
+    materializationType:
+      parsed.materializationType ?? fallback.materializationType ?? "single",
+    materials:
+      parsed.materials !== null && parsed.materials !== undefined
+        ? parsed.materials
+        : fallback.materials,
+  };
+}
+
+function materializedBrickFallbackDraft(tab) {
+  const data = assetDetailData(tab) || {};
+  const materials = (data.materials || []).map((assignment) => ({
+    partId: assignment.part_id || null,
+    materialId: assignment.material?.asset_id || "",
+  }));
+  return {
+    geometryId: data.geometry?.asset_id || "",
+    materializationType: data.materialization_type || "single",
+    materials:
+      materials.length > 0
+        ? materials
+        : [{ partId: null, materialId: "" }],
+  };
+}
+
+function parseMaterializedBrickSource(content) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  const result = {
+    geometryId: null,
+    materializationType: null,
+    materials: null,
+  };
+  for (const line of lines) {
+    const geometryMatch = line.match(/^geometry_id:\s*(.*?)\s*$/);
+    if (geometryMatch) {
+      result.geometryId = parseYamlScalar(geometryMatch[1]);
+      break;
+    }
+  }
+  const block = rootYamlBlock(lines, "materialization");
+  if (!block) {
+    return result;
+  }
+  const blockLines = lines.slice(block.start + 1, block.end);
+  for (const line of blockLines) {
+    const typeMatch = line.match(/^\s{2}type:\s*(.*?)\s*$/);
+    if (typeMatch) {
+      result.materializationType = parseYamlScalar(typeMatch[1]);
+      break;
+    }
+  }
+  if (result.materializationType === "multi") {
+    result.materials = parseMultiMaterialLines(blockLines);
+  } else {
+    result.materializationType ||= "single";
+    const materialLine = blockLines.find((line) =>
+      /^\s{2}material_id:\s*/.test(line),
+    );
+    const materialId = materialLine
+      ? parseYamlScalar(materialLine.replace(/^\s{2}material_id:\s*/, ""))
+      : "";
+    result.materials = [{ partId: null, materialId }];
+  }
+  return result;
+}
+
+function parseMultiMaterialLines(lines) {
+  const materials = [];
+  let current = null;
+  for (const line of lines) {
+    const partMatch = line.match(/^\s{4}-\s+part_id:\s*(.*?)\s*$/);
+    if (partMatch) {
+      current = {
+        partId: parseYamlScalar(partMatch[1]),
+        materialId: "",
+      };
+      materials.push(current);
+      continue;
+    }
+    const materialMatch = line.match(/^\s{6}material_id:\s*(.*?)\s*$/);
+    if (materialMatch && current) {
+      current.materialId = parseYamlScalar(materialMatch[1]);
+    }
+  }
+  return materials;
+}
+
+function parseYamlScalar(value) {
+  const trimmed = stripYamlInlineComment(value).trim();
+  if (
+    (trimmed.startsWith("\"") && trimmed.endsWith("\"")) ||
+    (trimmed.startsWith("'") && trimmed.endsWith("'"))
+  ) {
+    return trimmed.slice(1, -1);
+  }
+  return trimmed;
+}
+
+function stripYamlInlineComment(value) {
+  const index = value.search(/\s#/);
+  return index >= 0 ? value.slice(0, index) : value;
+}
+
+function rootYamlBlock(lines, key) {
+  const start = lines.findIndex((line) => line.startsWith(`${key}:`));
+  if (start < 0) {
+    return null;
+  }
+  let end = lines.length;
+  for (let index = start + 1; index < lines.length; index += 1) {
+    if (/^[A-Za-z0-9_-]+:/.test(lines[index])) {
+      end = index;
+      break;
+    }
+  }
+  return { start, end };
+}
+
+function applyMaterializedBrickDraft(tab, draft, status) {
+  const normalized = normalizedMaterializedBrickDraft(draft);
+  normalized.materials = orderedMaterializedBrickAssignments(tab, normalized);
+  const nextContent = materializedBrickSourceWithDraft(tab.content, normalized);
+  tab.content = nextContent;
+  tab.dirty = tab.content !== tab.originalContent;
+  tab.status = status;
+  tab.lastResult = null;
+  tab.details = {
+    ...(tab.details || {}),
+    data: materializedBrickDetailDataFromDraft(tab, normalized),
+  };
+  handleSourceEditorInput(tab);
+  renderEditor();
+  renderEditorTabsOnly();
+  saveEditorWorkspace();
+}
+
+function orderedMaterializedBrickAssignments(tab, draft) {
+  if (draft.materializationType !== "multi") {
+    return draft.materials;
+  }
+  const inspection = tab.companionState?.modelPartsInspection;
+  if (inspection?.status !== "ready" || !Array.isArray(inspection.parts)) {
+    return draft.materials;
+  }
+  const assignmentsByPart = new Map(
+    (draft.materials || [])
+      .filter((assignment) => assignment.partId)
+      .map((assignment) => [assignment.partId, assignment]),
+  );
+  const ordered = [];
+  for (const part of inspection.parts) {
+    const assignment = assignmentsByPart.get(part.id);
+    if (assignment) {
+      ordered.push(assignment);
+      assignmentsByPart.delete(part.id);
+    }
+  }
+  for (const assignment of draft.materials || []) {
+    if (assignment.partId && assignmentsByPart.has(assignment.partId)) {
+      ordered.push(assignment);
+      assignmentsByPart.delete(assignment.partId);
+    }
+  }
+  return ordered;
+}
+
+function normalizedMaterializedBrickDraft(draft) {
+  const materializationType =
+    draft.materializationType === "multi" ? "multi" : "single";
+  const materials =
+    materializationType === "multi"
+      ? (draft.materials || []).map((assignment) => ({
+          partId: assignment.partId || "",
+          materialId: assignment.materialId || "",
+        }))
+      : [
+          {
+            partId: null,
+            materialId: draft.materials?.[0]?.materialId || "",
+          },
+        ];
+  return {
+    geometryId: draft.geometryId || "",
+    materializationType,
+    materials,
+  };
+}
+
+function materializedBrickSourceWithDraft(content, draft) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  if (lines.at(-1) === "") {
+    lines.pop();
+  }
+  replaceOrInsertRootScalar(lines, "geometry_id", draft.geometryId, "id");
+  const materialization = serializeMaterializationBlock(draft);
+  const existing = rootYamlBlock(lines, "materialization");
+  if (existing) {
+    lines.splice(existing.start, existing.end - existing.start, ...materialization);
+  } else {
+    const geometryIndex = lines.findIndex((line) => line.startsWith("geometry_id:"));
+    lines.splice(Math.max(geometryIndex + 1, 0), 0, ...materialization);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+function replaceOrInsertRootScalar(lines, key, value, afterKey) {
+  const index = lines.findIndex((line) => line.startsWith(`${key}:`));
+  const line = `${key}: ${formatYamlScalar(value)}`;
+  if (index >= 0) {
+    lines[index] = line;
+    return;
+  }
+  const afterIndex = lines.findIndex((candidate) => candidate.startsWith(`${afterKey}:`));
+  lines.splice(afterIndex >= 0 ? afterIndex + 1 : 0, 0, line);
+}
+
+function serializeMaterializationBlock(draft) {
+  if (draft.materializationType === "multi") {
+    const lines = ["materialization:", "  type: multi", "  materialized_parts:"];
+    for (const assignment of (draft.materials || []).filter(
+      (item) => item.partId && item.materialId,
+    )) {
+      lines.push(`    - part_id: ${formatYamlQuotedScalar(assignment.partId || "")}`);
+      lines.push(`      material_id: ${formatYamlScalar(assignment.materialId || "")}`);
+    }
+    return lines;
+  }
+  return [
+    "materialization:",
+    "  type: single",
+    `  material_id: ${formatYamlScalar(draft.materials?.[0]?.materialId || "")}`,
+  ];
+}
+
+function formatYamlScalar(value) {
+  const textValue = String(value || "");
+  if (/^[A-Za-z0-9_-]+$/.test(textValue)) {
+    return textValue;
+  }
+  return formatYamlQuotedScalar(textValue);
+}
+
+function formatYamlQuotedScalar(value) {
+  return `"${String(value || "").replaceAll("\\", "\\\\").replaceAll("\"", "\\\"")}"`;
+}
+
+function materializedBrickDetailDataFromDraft(tab, draft) {
+  return {
+    geometry: assetReferenceDetail(tab, "brick-geometry", draft.geometryId),
+    materialization_type: draft.materializationType,
+    materials: (draft.materials || []).map((assignment) => {
+      const material = materialPreviewForId(tab, assignment.materialId);
+      return {
+        part_id: assignment.partId || null,
+        material: assetReferenceDetail(tab, "material", assignment.materialId),
+        color: material.color,
+        opacity: material.opacity,
+      };
+    }),
+  };
+}
+
+function assetReferenceDetail(tab, assetType, assetId) {
+  const preferredOwner = tab.asset?.owner_id || tab.asset?.library_id || null;
+  const asset = assetId
+    ? findKnownAssetByTypeAndId(assetType, assetId, preferredOwner)
+    : null;
+  if (!assetId) {
+    return { resolved: false, asset_type: assetType, asset_id: "" };
+  }
+  if (!asset) {
+    return {
+      resolved: false,
+      asset_type: assetType,
+      asset_id: assetId,
+      title: assetId,
+    };
+  }
+  return {
+    resolved: true,
+    asset_ref: asset.asset_ref,
+    owner_type: asset.owner_type,
+    owner_id: asset.owner_id,
+    library_id: asset.library_id,
+    project_id: asset.project_id,
+    asset_type: asset.asset_type,
+    asset_id: asset.asset_id,
+    source_filename: asset.source_filename || null,
+    title: asset.asset_id,
+  };
+}
+
+function materialPreviewForId(tab, materialId) {
+  const data = assetDetailData(tab);
+  const existing = (data?.materials || []).find(
+    (assignment) => assignment.material?.asset_id === materialId,
+  );
+  if (existing) {
+    return {
+      color: existing.color || "-",
+      opacity: existing.opacity,
+    };
+  }
+  const material = findKnownAssetByTypeAndId(
+    "material",
+    materialId,
+    tab.asset.owner_id || tab.asset.library_id || null,
+  );
+  return {
+    color: material?.preview?.hex || material?.preview?.color || "-",
+    opacity: material?.preview?.opacity,
+  };
 }
 
 function renderCameraCompanion(tab) {
@@ -3351,13 +4434,13 @@ function renderBamsBrickReference(reference) {
 }
 
 function handleSourceEditorInput(tab) {
-  if (editorMode(tab) !== "bams-script") {
-    return;
-  }
-  markBamsStepsStale(tab);
-  refreshBamsStepSummary(tab);
-  if (bamsAutoRefreshEnabled()) {
-    scheduleBamsStepAutoRefresh(tab);
+  scheduleEditorPreviewAutoRefresh(tab);
+  if (editorMode(tab) === "bams-script") {
+    markBamsStepsStale(tab);
+    refreshBamsStepSummary(tab);
+    if (bamsAutoRefreshEnabled()) {
+      scheduleBamsStepAutoRefresh(tab);
+    }
   }
 }
 
@@ -3744,10 +4827,14 @@ function renderCompanionReferenceButton(reference, fallbackType) {
   return button;
 }
 
-function renderMaterialSwatch(color) {
+function renderMaterialSwatch(color, opacity = 1) {
   const swatch = makeElement("span", { className: "material-swatch" });
-  if (typeof color === "string" && color.startsWith("#")) {
-    swatch.style.background = color;
+  const normalizedHex = typeof color === "string" ? color.trim() : "";
+  const match = normalizedHex.match(/^#?([0-9a-fA-F]{6})$/);
+  if (match) {
+    const fill = makeElement("span", { className: "material-swatch-fill" });
+    fill.style.backgroundColor = materialPreviewFillColor(normalizedHex, opacity);
+    swatch.appendChild(fill);
   }
   return swatch;
 }
@@ -3870,6 +4957,7 @@ function closeTab(tabId) {
     return;
   }
   clearBamsStepAutoRefresh(tab);
+  clearEditorPreviewAutoRefresh(tab);
   const index = state.openTabs.indexOf(tab);
   state.openTabs.splice(index, 1);
   if (state.activeTabId === tabId) {
@@ -4103,6 +5191,15 @@ function makeActionButton(variant, label, iconName) {
   return button;
 }
 
+function makeIconButton(iconName, label) {
+  const button = makeElement("button", { className: "icon-button" });
+  button.type = "button";
+  button.title = label;
+  button.setAttribute("aria-label", label);
+  button.appendChild(createIcon(iconName, "icon-button-icon"));
+  return button;
+}
+
 function treeNodeIconName(node) {
   if (allAssetTypes.includes(node.kind)) {
     return assetIconName(node.kind);
@@ -4173,10 +5270,12 @@ async function reloadProjectData() {
   renderOverview();
   renderTree();
   fillFilters();
+  await loadAllLibraryAssets();
   await loadAssets();
 }
 
 function bindEvents() {
+  document.addEventListener("click", closeAssetReferencePickers);
   elements.overviewTab.addEventListener("click", () => setMainPanelMode("overview"));
   elements.structureTab.addEventListener("click", () => setMainPanelMode("structure"));
   elements.assetsTab.addEventListener("click", () => setMainPanelMode("assets"));
@@ -4295,6 +5394,7 @@ async function start() {
   fillFilters();
   restoreAssetFilters();
   restoreMainPanelMode();
+  await loadAllLibraryAssets();
   await loadAssets();
   await restoreEditorWorkspace();
 }

@@ -37,6 +37,10 @@ from bricklib.rendering.backends.trimesh_pyrender.matrix import (
     transform_bounds,
     transformation_to_matrix,
 )
+from bricklib.rendering.backends.trimesh_pyrender.mesh_extraction import (
+    TrimeshLoadedMesh,
+    extract_meshes,
+)
 from bricklib.rendering.backends.trimesh_pyrender.model_cache import TrimeshModelCache
 from bricklib.rendering.camera import (
     DirectionalCamera,
@@ -82,17 +86,6 @@ _PYRENDER_GL_GENERATORS = {
 
 
 @dataclasses.dataclass(frozen=True)
-class _LoadedMesh:
-    """
-    One trimesh mesh extracted from a model scene.
-    """
-
-    part_id: str | None
-    mesh: Any
-    bounds: Bounds
-
-
-@dataclasses.dataclass(frozen=True)
 class _LoadedObject:
     """
     Render object plus extracted mesh and bounds data.
@@ -100,7 +93,7 @@ class _LoadedObject:
 
     render_object: RenderObject
     transform: Matrix4
-    meshes: tuple[_LoadedMesh, ...]
+    meshes: tuple[TrimeshLoadedMesh, ...]
     bounds: Bounds
 
 
@@ -191,7 +184,7 @@ class TrimeshPyrenderRenderer(Renderer):
         for render_object in render_objects:
             model_scene = self._model_cache.load(render_object.model)
             transform = transformation_to_matrix(render_object.transform)
-            meshes = self._extract_meshes(model_scene)
+            meshes = extract_meshes(model_scene, self.dependencies)
             transformed_bounds = [
                 transform_bounds(mesh.bounds, transform) for mesh in meshes
             ]
@@ -205,82 +198,6 @@ class TrimeshPyrenderRenderer(Renderer):
             )
 
         return tuple(loaded_objects)
-
-    def _extract_meshes(self, model_scene: Any) -> tuple[_LoadedMesh, ...]:
-        dependencies = self.dependencies
-        if isinstance(model_scene, dependencies.trimesh.Trimesh):
-            return (
-                _LoadedMesh(
-                    part_id=_mesh_part_id(model_scene),
-                    mesh=model_scene,
-                    bounds=_mesh_bounds(model_scene),
-                ),
-            )
-
-        if not isinstance(model_scene, dependencies.trimesh.Scene):
-            raise UnsupportedRenderGeometryError(
-                f"Unsupported loaded model type {type(model_scene).__name__}"
-            )
-
-        meshes = self._extract_scene_graph_meshes(model_scene)
-        if meshes:
-            return tuple(meshes)
-
-        meshes = self._dump_scene_meshes(model_scene)
-        if meshes:
-            return tuple(meshes)
-
-        raise UnsupportedRenderGeometryError("Loaded model scene contains no meshes")
-
-    def _extract_scene_graph_meshes(self, model_scene: Any) -> list[_LoadedMesh]:
-        meshes: list[_LoadedMesh] = []
-        for node_name in getattr(model_scene.graph, "nodes_geometry", []):
-            try:
-                transform, geometry_name = model_scene.graph[node_name]
-            except Exception:
-                continue
-
-            try:
-                mesh = model_scene.geometry[geometry_name].copy()
-            except KeyError:
-                continue
-
-            if transform is not None:
-                mesh.apply_transform(transform)
-
-            part_id = _mesh_part_id(
-                mesh,
-                node_name=node_name,
-                geometry_name=geometry_name,
-            )
-            meshes.append(
-                _LoadedMesh(part_id=part_id, mesh=mesh, bounds=_mesh_bounds(mesh))
-            )
-
-        return meshes
-
-    def _dump_scene_meshes(self, model_scene: Any) -> list[_LoadedMesh]:
-        try:
-            dumped = model_scene.dump(concatenate=False)
-        except Exception:
-            return []
-
-        if dumped is None:
-            return []
-
-        if isinstance(dumped, list | tuple):
-            meshes = list(dumped)
-        else:
-            meshes = [dumped]
-
-        return [
-            _LoadedMesh(
-                part_id=_mesh_part_id(mesh),
-                mesh=mesh,
-                bounds=_mesh_bounds(mesh),
-            )
-            for mesh in meshes
-        ]
 
     def _create_pyrender_scene(
         self,
@@ -860,7 +777,7 @@ def _feature_edge_geometry(
 
 
 def _shared_mesh_edge_keys(
-    meshes: tuple[_LoadedMesh, ...],
+    meshes: tuple[TrimeshLoadedMesh, ...],
 ) -> set[tuple[Vector3, Vector3]]:
     counts: dict[tuple[Vector3, Vector3], int] = {}
     for loaded_mesh in meshes:
@@ -1114,30 +1031,6 @@ def _position_edge_key(
         for index in edge
     )
     return points[0], points[1]
-
-
-def _mesh_bounds(mesh: Any) -> Bounds:
-    bounds = getattr(mesh, "bounds", None)
-    if bounds is None:
-        raise UnsupportedRenderGeometryError("Mesh has no bounds")
-
-    return (
-        (float(bounds[0][0]), float(bounds[0][1]), float(bounds[0][2])),
-        (float(bounds[1][0]), float(bounds[1][1]), float(bounds[1][2])),
-    )
-
-
-def _mesh_part_id(
-    mesh: Any,
-    node_name: Any | None = None,
-    geometry_name: Any | None = None,
-) -> str | None:
-    metadata = getattr(mesh, "metadata", {}) or {}
-    name = metadata.get("name") or node_name or geometry_name
-    if name is None:
-        return None
-
-    return str(name)
 
 
 def _ambient_light(request: RenderRequest) -> tuple[float, float, float]:
