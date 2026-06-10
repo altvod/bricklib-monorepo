@@ -20,10 +20,10 @@ from bricklib.asset_library.connection import (
 from bricklib.asset_library.geometry.axis import RawAxis
 from bricklib.asset_library.geometry.point import RawPoint
 from bricklib.asset_library.geometry.transformation import (
-    RawComplexTransformation,
-    RawNullTransformation,
-    RawRotation,
-    RawTranslation,
+    RawIdentityStep,
+    RawRotationStep,
+    RawTransformation,
+    RawTranslationStep,
 )
 from bricklib.asset_library.geometry.vector import RawDirectionVector, RawDistanceVector
 from bricklib.asset_library.material import (
@@ -136,13 +136,13 @@ class SerializationSchemaTest(unittest.TestCase):
         point = RawPoint(one, two, three)
         self.axis = RawAxis(point, RawDirectionVector(one, two, three))
 
-        self.translation = RawTranslation(vector)
-        self.rotation = RawRotation(
+        self.translation = RawTranslationStep(vector)
+        self.rotation = RawRotationStep(
             self.axis,
             Formula("90 deg"),
         )
-        self.complex_transformation = RawComplexTransformation(
-            [RawNullTransformation(), self.translation, self.rotation]
+        self.complex_transformation = RawTransformation(
+            [RawIdentityStep(), self.translation, self.rotation]
         )
 
     def test_color_schema_serializes_renderer_colors_as_hex(self) -> None:
@@ -183,19 +183,21 @@ class SerializationSchemaTest(unittest.TestCase):
         dumped = schema.dump(material)
 
         self.assertEqual(dumped["id"], "mat-red")
+        self.assertEqual(dumped["type"], "pla")
+        self.assertEqual(dumped["representation"]["color"], "#ff0000")
         self.assertEqual(dumped["representation"]["opacity"], 0.75)
         self.assertEqual(schema.load(dumped), material)
 
     def test_material_schema_defaults_and_validates_opacity(self) -> None:
         serialized = {
             "id": "mat-red",
-            "type": {"value": "pla"},
+            "type": "pla",
             "vendor_info": {
                 "vendor_name": "Acme",
                 "vendor_material_id": None,
                 "vendor_material_name": "Red PLA",
             },
-            "representation": {"color": {"hex": "#ff0000"}},
+            "representation": {"color": "#ff0000"},
         }
 
         self.assertEqual(
@@ -283,7 +285,7 @@ class SerializationSchemaTest(unittest.TestCase):
             connections=[
                 BrickGeometry.OffsetConnection(
                     name=BrickConnectionName("top"),
-                    offset=self.translation,
+                    offset=RawTransformation([self.translation]),
                     connection_port_id=port.id,
                 )
             ],
@@ -292,8 +294,11 @@ class SerializationSchemaTest(unittest.TestCase):
 
         dumped = schema.dump(geometry)
 
-        self.assertEqual(dumped["offset"]["type"], "complex")
-        self.assertEqual(dumped["connections"][0]["offset"]["type"], "translation")
+        self.assertEqual(dumped["offset"]["steps"][0]["type"], "identity")
+        self.assertEqual(
+            dumped["connections"][0]["offset"]["steps"][0]["type"],
+            "translation",
+        )
         self.assertEqual(dumped["id"], "brick-2x4")
         self.assertEqual(dumped["connections"][0]["connection_port_id"], "stud-port")
         self.assertEqual(dumped["connections"][0]["name"], "top")
@@ -360,7 +365,7 @@ class SerializationSchemaTest(unittest.TestCase):
     def test_transform_template_schema_round_trip(self) -> None:
         transform_template = TransformTemplate(
             id=TransformTemplateId("half-up"),
-            transformation=self.translation,
+            transformation=RawTransformation([self.translation]),
             tags=("placement",),
         )
         schema = TransformTemplateSchema()
@@ -368,7 +373,7 @@ class SerializationSchemaTest(unittest.TestCase):
         dumped = schema.dump(transform_template)
 
         self.assertEqual(dumped["id"], "half-up")
-        self.assertEqual(dumped["transformation"]["type"], "translation")
+        self.assertEqual(dumped["transformation"]["steps"][0]["type"], "translation")
         self.assertEqual(dumped["tags"], ["placement"])
         self.assertEqual(schema.load(dumped), transform_template)
 

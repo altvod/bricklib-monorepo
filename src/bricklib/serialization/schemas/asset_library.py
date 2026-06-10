@@ -20,8 +20,8 @@ from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclass
 from bricklib.serialization.schemas.expression import FormulaField
 from bricklib.serialization.schemas.geometry import (
     AxisSchema,
-    BasicTransformationSchema,
     TransformationSchema,
+    TransformationStepSchema,
 )
 from bricklib.serialization.schemas.ids import (
     BrickGeometryIdSchema,
@@ -165,7 +165,7 @@ class ConnectionPortEnactmentSchema(DataclassSchema):
 
     counterpart_port_id = ConnectionPortIdSchema(required=True)
     subject_role = ConnectionParticipantRoleField(required=True)
-    steps = fields.List(BasicTransformationSchema(), required=True)
+    steps = fields.List(TransformationStepSchema(), required=True)
 
 
 class ConnectionPortSchema(DataclassSchema):
@@ -227,7 +227,7 @@ class OffsetConnectionSchema(DataclassSchema):
     dataclass_type = BrickGeometry.OffsetConnection
 
     name = BrickConnectionNameSchema(required=True)
-    offset = TransformationSchema(required=True)
+    offset = fields.Nested(TransformationSchema, required=True)
     connection_port_id = ConnectionPortIdSchema(required=True)
 
 
@@ -240,7 +240,7 @@ class BrickGeometrySchema(DataclassSchema):
 
     id = BrickGeometryIdSchema(required=True)
     filename = fields.String(required=True)
-    offset = TransformationSchema(required=True)
+    offset = fields.Nested(TransformationSchema, required=True)
     connections = fields.List(fields.Nested(OffsetConnectionSchema), required=True)
     tags = TagsField(load_default=tuple, dump_default=tuple)
 
@@ -266,7 +266,7 @@ class TransformTemplateSchema(DataclassSchema):
     dataclass_type = TransformTemplate
 
     id = TransformTemplateIdSchema(required=True)
-    transformation = TransformationSchema(required=True)
+    transformation = fields.Nested(TransformationSchema, required=True)
     tags = TagsField(load_default=tuple, dump_default=tuple)
 
 

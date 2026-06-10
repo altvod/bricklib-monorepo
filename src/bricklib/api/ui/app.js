@@ -32,6 +32,7 @@ const structuredEditorAssetTypes = new Set([
   "brick-geometry",
   "materialized-brick",
   "material",
+  "transform-template",
   "camera-preset",
   "lighting-preset",
   "scene-preset",
@@ -100,6 +101,7 @@ const state = {
   previewResizeElements: new Set(),
   previewResizeTimer: null,
   activeDragAsset: null,
+  activeTransformationStepDrag: null,
 };
 
 const themeStorageKey = "bricklib-theme";
@@ -113,6 +115,7 @@ const brickGeometryPreviewColorStorageKey = "bricklib-brick-geometry-preview-col
 const bamsAutoRefreshStorageKey = "bricklib-bams-step-auto-refresh";
 const previewViewControlsStorageKey = "bricklib-preview-view-controls";
 const assetDragMimeType = "application/x-bricklib-asset-ref";
+const transformationStepDragMimeType = "application/x-bricklib-transformation-step";
 const maxConcurrentPreviewRequests = 6;
 const maxConcurrentBamsStepPreviewRequests = 1;
 const defaultAssetPreviewHeight = 112;
@@ -1307,7 +1310,7 @@ function renderTransformTemplateStep(step) {
 function transformationStepIconName(type) {
   return (
     {
-      null: "transformation-null",
+      identity: "transformation-null",
       translation: "transformation-translation",
       rotation: "transformation-rotation",
     }[type] || "transform-template"
@@ -1317,10 +1320,9 @@ function transformationStepIconName(type) {
 function transformationStepLabel(type) {
   return (
     {
-      null: "Identity",
+      identity: "Identity",
       translation: "Translation",
       rotation: "Rotation",
-      complex: "Complex",
     }[type] || type
   );
 }
@@ -3310,6 +3312,9 @@ function renderStructuredEditorPanel(tab) {
     case "material":
       card.appendChild(renderMaterialEditor(tab));
       break;
+    case "transform-template":
+      card.appendChild(renderTransformTemplateEditor(tab));
+      break;
     case "camera-preset":
       card.appendChild(renderCameraCompanion(tab));
       break;
@@ -3388,6 +3393,409 @@ function renderMaterialEditor(tab) {
     return fragment;
   }
   return section;
+}
+
+function renderTransformTemplateEditor(tab) {
+  const section = makeCompanionSection("Transformation");
+  const draft = transformTemplateDraft(tab);
+  section.appendChild(
+    renderTransformationEditor(tab, {
+      steps: draft.steps,
+      onChange: (steps, status, options = {}) =>
+        applyTransformTemplateDraft(tab, { steps }, status, options),
+    }),
+  );
+  return section;
+}
+
+function renderTransformationEditor(tab, options) {
+  const steps = normalizedTransformationSteps(options.steps || []);
+  const editor = makeElement("div", { className: "transformation-editor" });
+  const toolbar = makeElement("div", { className: "transformation-editor-toolbar" });
+  for (const type of ["identity", "translation", "rotation"]) {
+    const button = makeElement("button", {
+      className: "action-button neutral transformation-add-button",
+    });
+    button.type = "button";
+    button.appendChild(createIcon(transformationStepIconName(type), "action-button-icon"));
+    button.appendChild(
+      makeElement("span", { text: `Add ${transformationStepLabel(type)}` }),
+    );
+    button.addEventListener("click", () => {
+      options.onChange(
+        [...steps, defaultTransformationStep(type)],
+        `${transformationStepLabel(type)} step added.`,
+      );
+    });
+    toolbar.appendChild(button);
+  }
+  editor.appendChild(toolbar);
+
+  const list = makeElement("div", { className: "transformation-step-list" });
+  for (const [index, step] of steps.entries()) {
+    list.appendChild(
+      renderTransformationStepInsertZone(tab, steps, index, options.onChange),
+    );
+    list.appendChild(renderTransformationStepEditor(tab, steps, step, index, options));
+  }
+  list.appendChild(
+    renderTransformationStepInsertZone(tab, steps, steps.length, options.onChange),
+  );
+  if (steps.length === 0) {
+    list.appendChild(
+      makeElement("p", {
+        className: "status-line transformation-empty-note",
+        text: "No transformation steps.",
+      }),
+    );
+  }
+  editor.appendChild(list);
+  return editor;
+}
+
+function renderTransformationStepEditor(tab, steps, step, index, options) {
+  const row = makeElement("section", {
+    className: `transformation-step-editor transformation-step-${step.type}`,
+  });
+  const handle = makeIconButton("drag-handle", "Drag to reorder");
+  handle.classList.add("transformation-step-drag-handle");
+  setupTransformationStepDragSource(handle, tab, index);
+  row.appendChild(handle);
+
+  const typeCell = makeElement("div", { className: "transformation-step-type-cell" });
+  typeCell.appendChild(
+    createIcon(transformationStepIconName(step.type), "transformation-step-editor-icon"),
+  );
+
+  const typeSelect = makeElement("select", {
+    className: "structured-select transformation-step-type-select",
+  });
+  for (const type of ["identity", "translation", "rotation"]) {
+    typeSelect.appendChild(new Option(transformationStepLabel(type), type));
+  }
+  typeSelect.value = step.type;
+  typeSelect.addEventListener("change", () => {
+    const next = cloneTransformationSteps(steps);
+    next[index] = defaultTransformationStep(typeSelect.value);
+    options.onChange(
+      next,
+      `${transformationStepLabel(typeSelect.value)} step selected.`,
+    );
+  });
+  typeCell.appendChild(typeSelect);
+  row.appendChild(typeCell);
+
+  const details = renderTransformationStepDetails(tab, steps, step, index, options);
+  if (details) {
+    row.appendChild(details);
+  }
+
+  const removeButton = makeIconButton("trash", "Remove transformation step");
+  removeButton.classList.add("danger");
+  removeButton.addEventListener("click", () => {
+    const next = cloneTransformationSteps(steps);
+    next.splice(index, 1);
+    options.onChange(next, "Transformation step removed.");
+  });
+  row.appendChild(removeButton);
+  setupTransformationStepReplacementDropTarget(row, steps, index, options.onChange);
+  return row;
+}
+
+function renderTransformationStepDetails(tab, steps, step, index, options) {
+  if (step.type === "identity") {
+    const fields = makeElement("div", {
+      className: "transformation-step-fields transformation-step-fields-identity",
+    });
+    fields.appendChild(
+      makeElement("span", {
+        className: "transformation-step-no-params",
+        text: "No parameters",
+      }),
+    );
+    return fields;
+  }
+  const fields = makeElement("div", {
+    className: `transformation-step-fields transformation-step-fields-${step.type}`,
+  });
+  const updateField = (path, value) => {
+    const next = cloneTransformationSteps(transformTemplateDraft(tab).steps);
+    const target = next[index];
+    if (!target) {
+      return;
+    }
+    setTransformationStepFormula(target, path, value);
+    options.onChange(next, "Transformation step updated.", { rerender: false });
+  };
+  if (step.type === "translation") {
+    fields.appendChild(
+      renderFormulaGroup("Offset", [
+        ["dx", step.vector.dx, (value) => updateField(["vector", "dx"], value)],
+        ["dy", step.vector.dy, (value) => updateField(["vector", "dy"], value)],
+        ["dz", step.vector.dz, (value) => updateField(["vector", "dz"], value)],
+      ]),
+    );
+    return fields;
+  }
+  if (step.type === "rotation") {
+    fields.appendChild(
+      renderFormulaGroup("Axis point", [
+        ["x", step.axis.origin.x, (value) => updateField(["axis", "origin", "x"], value)],
+        ["y", step.axis.origin.y, (value) => updateField(["axis", "origin", "y"], value)],
+        ["z", step.axis.origin.z, (value) => updateField(["axis", "origin", "z"], value)],
+      ]),
+    );
+    fields.appendChild(
+      renderFormulaGroup("Axis direction", [
+        ["dx", step.axis.direction.dx, (value) =>
+          updateField(["axis", "direction", "dx"], value)],
+        ["dy", step.axis.direction.dy, (value) =>
+          updateField(["axis", "direction", "dy"], value)],
+        ["dz", step.axis.direction.dz, (value) =>
+          updateField(["axis", "direction", "dz"], value)],
+      ]),
+    );
+    fields.appendChild(
+      renderFormulaGroup("Angle", [
+        ["angle", step.angle, (value) => updateField(["angle"], value)],
+      ]),
+    );
+    return fields;
+  }
+  return null;
+}
+
+function renderFormulaGroup(title, fields) {
+  const group = makeElement("div", { className: "formula-input-group" });
+  group.appendChild(
+    makeElement("span", { className: "formula-input-group-title", text: title }),
+  );
+  for (const [label, value, onInput] of fields) {
+    group.appendChild(renderFormulaInput(label, value, onInput));
+  }
+  return group;
+}
+
+function renderFormulaInput(label, value, onInput) {
+  const wrapper = makeElement("label", { className: "formula-input" });
+  wrapper.appendChild(makeElement("span", { text: label }));
+  const input = makeElement("input", { className: "formula-input-control" });
+  input.type = "text";
+  input.value = value || "";
+  input.addEventListener("input", () => onInput(input.value));
+  wrapper.appendChild(input);
+  return wrapper;
+}
+
+function renderTransformationStepInsertZone(tab, steps, index, onChange) {
+  const zone = makeElement("div", { className: "transformation-step-insert-zone" });
+  setupTransformationStepDropTarget(zone, tab, steps, index, onChange);
+  return zone;
+}
+
+function setupTransformationStepDragSource(element, tab, index) {
+  element.draggable = true;
+  element.addEventListener("dragstart", (event) => {
+    const row = element.closest(".transformation-step-editor");
+    if (row) {
+      const rect = row.getBoundingClientRect();
+      event.dataTransfer.setDragImage(
+        row,
+        event.clientX - rect.left,
+        event.clientY - rect.top,
+      );
+    }
+    const payload = { tabId: tab.tabId, index };
+    state.activeTransformationStepDrag = payload;
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData(
+      transformationStepDragMimeType,
+      JSON.stringify(payload),
+    );
+    row?.classList.add("dragging");
+  });
+  element.addEventListener("dragend", () => {
+    element.closest(".transformation-step-editor")?.classList.remove("dragging");
+    state.activeTransformationStepDrag = null;
+  });
+}
+
+function setupTransformationStepDropTarget(zone, tab, steps, index, onChange) {
+  const leaveTarget = () => {
+    zone.classList.remove("drag-over", "drag-rejected");
+  };
+  const dropMode = (event) => transformationStepDropMode(event, tab);
+  zone.addEventListener("dragenter", (event) => {
+    const mode = dropMode(event);
+    if (!mode) {
+      return;
+    }
+    zone.classList.toggle("drag-over", mode !== "rejected");
+    zone.classList.toggle("drag-rejected", mode === "rejected");
+  });
+  zone.addEventListener("dragover", (event) => {
+    const mode = dropMode(event);
+    if (!mode) {
+      return;
+    }
+    if (mode !== "rejected") {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = mode;
+    } else {
+      event.dataTransfer.dropEffect = "none";
+    }
+    zone.classList.toggle("drag-over", mode !== "rejected");
+    zone.classList.toggle("drag-rejected", mode === "rejected");
+  });
+  zone.addEventListener("dragleave", (event) => {
+    if (!zone.contains(event.relatedTarget)) {
+      leaveTarget();
+    }
+  });
+  zone.addEventListener("drop", (event) => {
+    const mode = dropMode(event);
+    leaveTarget();
+    if (!mode || mode === "rejected") {
+      return;
+    }
+    event.preventDefault();
+    if (mode === "move") {
+      const payload = transformationStepDropPayload(event);
+      if (!payload || payload.tabId !== tab.tabId) {
+        return;
+      }
+      const next = moveTransformationStep(steps, payload.index, index);
+      onChange(next, "Transformation step moved.");
+      return;
+    }
+    const payload = assetDropPayload(event);
+    if (!payload || payload.asset_type !== "transform-template") {
+      return;
+    }
+    loadTransformTemplateSteps(payload)
+      .then((insertedSteps) => {
+        if (insertedSteps.length === 0) {
+          return;
+        }
+        const next = cloneTransformationSteps(steps);
+        next.splice(index, 0, ...insertedSteps);
+        onChange(
+          next,
+          `${insertedSteps.length} transformation ${
+            insertedSteps.length === 1 ? "step" : "steps"
+          } inserted.`,
+        );
+      })
+      .catch(showError);
+  });
+}
+
+function setupTransformationStepReplacementDropTarget(row, steps, index, onChange) {
+  const leaveTarget = () => {
+    row.classList.remove("drag-over", "drag-rejected");
+  };
+  const acceptsTemplate = (event) =>
+    eventHasAssetDrag(event) && assetDropAccepted(event, ["transform-template"]);
+  row.addEventListener("dragenter", (event) => {
+    if (!eventHasAssetDrag(event)) {
+      return;
+    }
+    const accepted = acceptsTemplate(event);
+    row.classList.toggle("drag-over", accepted);
+    row.classList.toggle("drag-rejected", !accepted);
+  });
+  row.addEventListener("dragover", (event) => {
+    if (!eventHasAssetDrag(event)) {
+      return;
+    }
+    const accepted = acceptsTemplate(event);
+    if (accepted) {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = "copy";
+    } else {
+      event.dataTransfer.dropEffect = "none";
+    }
+    row.classList.toggle("drag-over", accepted);
+    row.classList.toggle("drag-rejected", !accepted);
+  });
+  row.addEventListener("dragleave", (event) => {
+    if (!row.contains(event.relatedTarget)) {
+      leaveTarget();
+    }
+  });
+  row.addEventListener("drop", (event) => {
+    const payload = assetDropPayload(event);
+    leaveTarget();
+    if (!payload || payload.asset_type !== "transform-template") {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    loadTransformTemplateSteps(payload)
+      .then((replacementSteps) => {
+        if (replacementSteps.length === 0) {
+          return;
+        }
+        const next = cloneTransformationSteps(steps);
+        next.splice(index, 1, ...replacementSteps);
+        onChange(
+          next,
+          `Transformation step replaced with ${replacementSteps.length} ${
+            replacementSteps.length === 1 ? "step" : "steps"
+          }.`,
+        );
+      })
+      .catch(showError);
+  });
+}
+
+function transformationStepDropMode(event, tab) {
+  if (eventHasTransformationStepDrag(event)) {
+    const payload = transformationStepDropPayload(event);
+    return payload?.tabId === tab.tabId ? "move" : "rejected";
+  }
+  if (eventHasAssetDrag(event)) {
+    return assetDropAccepted(event, ["transform-template"]) ? "copy" : "rejected";
+  }
+  return null;
+}
+
+function eventHasTransformationStepDrag(event) {
+  return (
+    Boolean(state.activeTransformationStepDrag) ||
+    Array.from(event.dataTransfer?.types || []).includes(transformationStepDragMimeType)
+  );
+}
+
+function transformationStepDropPayload(event) {
+  const raw = event.dataTransfer?.getData(transformationStepDragMimeType);
+  if (!raw) {
+    return state.activeTransformationStepDrag;
+  }
+  try {
+    const payload = JSON.parse(raw);
+    return Number.isInteger(payload.index) && payload.tabId
+      ? payload
+      : state.activeTransformationStepDrag;
+  } catch (_error) {
+    return state.activeTransformationStepDrag;
+  }
+}
+
+function moveTransformationStep(steps, fromIndex, targetIndex) {
+  const next = cloneTransformationSteps(steps);
+  if (fromIndex < 0 || fromIndex >= next.length) {
+    return next;
+  }
+  const [step] = next.splice(fromIndex, 1);
+  const adjustedIndex = fromIndex < targetIndex ? targetIndex - 1 : targetIndex;
+  next.splice(Math.max(0, Math.min(adjustedIndex, next.length)), 0, step);
+  return next;
+}
+
+async function loadTransformTemplateSteps(payload) {
+  const details = await loadAssetDetails(assetFromRef(payload.asset_ref, payload));
+  return cloneTransformationSteps(details.data?.transformation_steps || []);
 }
 
 function renderBrickGeometryCompanion(tab) {
@@ -3900,6 +4308,267 @@ function closeAssetReferencePickers() {
     .forEach((picker) => {
       picker.hidden = true;
     });
+}
+
+function transformTemplateDraft(tab) {
+  const parsed = parseTransformTemplateSource(tab.content);
+  if (parsed.steps !== null && parsed.steps !== undefined) {
+    return { steps: normalizedTransformationSteps(parsed.steps) };
+  }
+  return transformTemplateFallbackDraft(tab);
+}
+
+function transformTemplateFallbackDraft(tab) {
+  const data = assetDetailData(tab) || {};
+  return {
+    steps: normalizedTransformationSteps(data.transformation_steps || []),
+  };
+}
+
+function parseTransformTemplateSource(content) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  const result = { steps: null };
+  const block = rootYamlBlock(lines, "transformation");
+  if (!block) {
+    return result;
+  }
+  const blockLines = lines.slice(block.start + 1, block.end);
+  const steps = [];
+  let current = null;
+  let section = null;
+  const hasEmptySteps = blockLines.some((line) =>
+    /^\s{2}steps:\s*\[\]\s*$/.test(stripYamlInlineComment(line)),
+  );
+  for (const line of blockLines) {
+    const trimmed = stripYamlInlineComment(line).trim();
+    if (!trimmed || trimmed === "steps:" || trimmed === "steps: []") {
+      continue;
+    }
+    const stepMatch = trimmed.match(/^-\s+type:\s*(.*?)\s*$/);
+    if (stepMatch) {
+      current = defaultTransformationStep(parseYamlScalar(stepMatch[1]));
+      steps.push(current);
+      section = null;
+      continue;
+    }
+    if (!current) {
+      continue;
+    }
+    const fieldMatch = trimmed.match(/^([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$/);
+    if (!fieldMatch) {
+      continue;
+    }
+    const [, key, rawValue] = fieldMatch;
+    if (!rawValue) {
+      if (key === "vector" && current.type === "translation") {
+        section = "translation-vector";
+      } else if (key === "origin") {
+        section = "axis-origin";
+      } else if (key === "vector" && current.type === "rotation") {
+        section = "axis-direction";
+      } else if (key === "axis") {
+        section = "axis";
+      }
+      continue;
+    }
+    const value = parseYamlScalar(rawValue);
+    if (current.type === "translation" && ["dx", "dy", "dz"].includes(key)) {
+      current.vector[key] = value;
+      continue;
+    }
+    if (current.type === "rotation") {
+      if (key === "angle") {
+        current.angle = value;
+      } else if (section === "axis-origin" && ["x", "y", "z"].includes(key)) {
+        current.axis.origin[key] = value;
+      } else if (
+        section === "axis-direction" &&
+        ["dx", "dy", "dz"].includes(key)
+      ) {
+        current.axis.direction[key] = value;
+      }
+    }
+  }
+  result.steps = steps.length > 0 || hasEmptySteps ? steps : [];
+  return result;
+}
+
+function applyTransformTemplateDraft(tab, draft, status, options = {}) {
+  const normalized = normalizedTransformTemplateDraft(draft);
+  tab.content = transformTemplateSourceWithDraft(tab.content, normalized);
+  tab.dirty = tab.content !== tab.originalContent;
+  tab.status = status;
+  tab.lastResult = null;
+  tab.details = {
+    ...(tab.details || {}),
+    data: {
+      ...(tab.details?.data || {}),
+      ...transformTemplateDetailDataFromDraft(normalized),
+    },
+  };
+  handleSourceEditorInput(tab);
+  if (options.rerender !== false) {
+    renderEditor();
+  }
+  renderEditorTabsOnly();
+  saveEditorWorkspace();
+}
+
+function normalizedTransformTemplateDraft(draft) {
+  return {
+    steps: normalizedTransformationSteps(draft.steps || []),
+  };
+}
+
+function normalizedTransformationSteps(steps) {
+  return (steps || []).map((step) => normalizeTransformationStep(step));
+}
+
+function normalizeTransformationStep(step) {
+  if (step?.type === "translation") {
+    return {
+      type: "translation",
+      vector: {
+        dx: step.vector?.dx || "0 mm",
+        dy: step.vector?.dy || "0 mm",
+        dz: step.vector?.dz || "0 mm",
+      },
+    };
+  }
+  if (step?.type === "rotation") {
+    return {
+      type: "rotation",
+      axis: {
+        origin: {
+          x: step.axis?.origin?.x || "0",
+          y: step.axis?.origin?.y || "0",
+          z: step.axis?.origin?.z || "0",
+        },
+        direction: {
+          dx:
+            step.axis?.direction?.dx ||
+            step.axis?.vector?.dx ||
+            "0",
+          dy:
+            step.axis?.direction?.dy ||
+            step.axis?.vector?.dy ||
+            "0",
+          dz:
+            step.axis?.direction?.dz ||
+            step.axis?.vector?.dz ||
+            "1",
+        },
+      },
+      angle: step.angle || "0 deg",
+    };
+  }
+  return { type: "identity" };
+}
+
+function defaultTransformationStep(type) {
+  return normalizeTransformationStep({ type });
+}
+
+function cloneTransformationSteps(steps) {
+  return normalizedTransformationSteps(steps).map((step) =>
+    JSON.parse(JSON.stringify(step)),
+  );
+}
+
+function setTransformationStepFormula(step, path, value) {
+  let target = step;
+  for (const segment of path.slice(0, -1)) {
+    target = target?.[segment];
+  }
+  if (target) {
+    target[path.at(-1)] = value;
+  }
+}
+
+function transformTemplateSourceWithDraft(content, draft) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  if (lines.at(-1) === "") {
+    lines.pop();
+  }
+  const transformation = serializeTransformationBlock(draft);
+  const existing = rootYamlBlock(lines, "transformation");
+  if (existing) {
+    lines.splice(existing.start, existing.end - existing.start, ...transformation);
+  } else {
+    const idIndex = lines.findIndex((line) => line.startsWith("id:"));
+    lines.splice(idIndex >= 0 ? idIndex + 1 : 0, 0, ...transformation);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+function serializeTransformationBlock(draft) {
+  const steps = normalizedTransformationSteps(draft.steps || []);
+  if (steps.length === 0) {
+    return ["transformation:", "  steps: []"];
+  }
+  const lines = ["transformation:", "  steps:"];
+  for (const step of steps) {
+    lines.push(`  - type: ${formatYamlScalar(step.type)}`);
+    if (step.type === "translation") {
+      lines.push("    vector:");
+      lines.push(`      dx: ${formatYamlScalar(step.vector.dx)}`);
+      lines.push(`      dy: ${formatYamlScalar(step.vector.dy)}`);
+      lines.push(`      dz: ${formatYamlScalar(step.vector.dz)}`);
+    } else if (step.type === "rotation") {
+      lines.push("    axis:");
+      lines.push("      origin:");
+      lines.push(`        x: ${formatYamlScalar(step.axis.origin.x)}`);
+      lines.push(`        y: ${formatYamlScalar(step.axis.origin.y)}`);
+      lines.push(`        z: ${formatYamlScalar(step.axis.origin.z)}`);
+      lines.push("      vector:");
+      lines.push(`        dx: ${formatYamlScalar(step.axis.direction.dx)}`);
+      lines.push(`        dy: ${formatYamlScalar(step.axis.direction.dy)}`);
+      lines.push(`        dz: ${formatYamlScalar(step.axis.direction.dz)}`);
+      lines.push(`    angle: ${formatYamlScalar(step.angle)}`);
+    }
+  }
+  return lines;
+}
+
+function transformTemplateDetailDataFromDraft(draft) {
+  const steps = normalizedTransformationSteps(draft.steps || []);
+  return {
+    transformation_steps: cloneTransformationSteps(steps),
+    preview: {
+      type: "transformation",
+      steps: steps.map(transformTemplatePreviewStepFromDraft),
+    },
+  };
+}
+
+function transformTemplatePreviewStepFromDraft(step) {
+  if (step.type === "translation") {
+    return {
+      type: "translation",
+      label: "Translation",
+      parameters: [
+        `dx: ${step.vector.dx}`,
+        `dy: ${step.vector.dy}`,
+        `dz: ${step.vector.dz}`,
+      ],
+    };
+  }
+  if (step.type === "rotation") {
+    return {
+      type: "rotation",
+      label: "Rotation",
+      parameters: [
+        `origin: (${step.axis.origin.x}, ${step.axis.origin.y}, ${step.axis.origin.z})`,
+        `axis: (${step.axis.direction.dx}, ${step.axis.direction.dy}, ${step.axis.direction.dz})`,
+        `angle: ${step.angle}`,
+      ],
+    };
+  }
+  return {
+    type: "identity",
+    label: "Identity",
+    parameters: [],
+  };
 }
 
 function materializedBrickDraft(tab) {
@@ -5068,9 +5737,6 @@ function renderEditorTab(tab) {
   });
   tabButton.appendChild(closeButton);
   tabButton.addEventListener("click", () => {
-    if (state.activeTabId !== tab.tabId && !canLeaveActiveTab()) {
-      return;
-    }
     state.activeTabId = tab.tabId;
     syncAndRenderSelection();
     renderEditor();
@@ -5092,14 +5758,6 @@ function configFileIconName(kind) {
     "cli-config": "settings",
     "server-config": "settings",
   }[kind] || "file";
-}
-
-function canLeaveActiveTab() {
-  const tab = activeTab();
-  if (!tab || !tab.dirty) {
-    return true;
-  }
-  return window.confirm("Discard unsaved changes in the current tab?");
 }
 
 function closeTab(tabId) {

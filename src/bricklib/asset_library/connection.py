@@ -4,7 +4,7 @@ import abc
 import dataclasses
 
 from bricklib.asset_library.geometry.axis import RawAxis
-from bricklib.asset_library.geometry.transformation import RawBasicTransformation
+from bricklib.asset_library.geometry.transformation import RawTransformationStep
 from bricklib.asset_library.tags import normalize_tags
 from bricklib.formula.formula import Formula
 from bricklib.ids.asset_library import ConnectionPortId, ConnectionPrimitiveId
@@ -70,7 +70,7 @@ class ConnectionPortEnactment:
 
     counterpart_port_id: ConnectionPortId
     subject_role: ConnectionParticipantRole
-    steps: tuple[RawBasicTransformation, ...]
+    steps: tuple[RawTransformationStep, ...]
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "steps", tuple(self.steps))

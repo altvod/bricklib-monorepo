@@ -10,62 +10,49 @@ from bricklib.formula.formula import Formula
 @dataclasses.dataclass(frozen=True)
 class RawTransformation(RawGeometry):
     """
-    Base class for formula-based transformations.
+    Formula-based ordered transformation sequence.
+    """
+
+    steps: tuple["RawTransformationStep", ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "steps", tuple(self.steps))
+
+
+@dataclasses.dataclass(frozen=True)
+class RawTransformationStep(RawGeometry):
+    """
+    Base class for formula-based transformation steps.
     """
 
     @abc.abstractmethod
     def __init__(self) -> None:
         """
-        Initialize a raw transformation.
+        Initialize a raw transformation step.
         """
 
 
 @dataclasses.dataclass(frozen=True)
-class RawBasicTransformation(RawTransformation):
+class RawIdentityStep(RawTransformationStep):
     """
-    Base class for formula-based basic transformations.
-    """
-
-    @abc.abstractmethod
-    def __init__(self) -> None:
-        """
-        Initialize a raw basic transformation.
-        """
-
-
-@dataclasses.dataclass(frozen=True)
-class RawNullTransformation(RawBasicTransformation):
-    """
-    Formula-based null transformation.
+    Formula-based identity transformation step.
     """
 
 
 @dataclasses.dataclass(frozen=True)
-class RawTranslation(RawBasicTransformation):
+class RawTranslationStep(RawTransformationStep):
     """
-    Formula-based translation.
+    Formula-based translation step.
     """
 
     vector: RawDistanceVector
 
 
 @dataclasses.dataclass(frozen=True)
-class RawRotation(RawBasicTransformation):
+class RawRotationStep(RawTransformationStep):
     """
-    Formula-based rotation.
+    Formula-based rotation step.
     """
 
     axis: RawAxis
     angle: Formula
-
-
-@dataclasses.dataclass(frozen=True)
-class RawComplexTransformation(RawTransformation):
-    """
-    Formula-based ordered transformation sequence.
-    """
-
-    steps: tuple[RawBasicTransformation, ...]
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "steps", tuple(self.steps))

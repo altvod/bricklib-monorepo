@@ -5,12 +5,11 @@ from marshmallow import Schema, ValidationError, fields
 from bricklib.asset_library.geometry.axis import RawAxis
 from bricklib.asset_library.geometry.point import RawPoint
 from bricklib.asset_library.geometry.transformation import (
-    RawBasicTransformation,
-    RawComplexTransformation,
-    RawNullTransformation,
-    RawRotation,
+    RawIdentityStep,
+    RawRotationStep,
     RawTransformation,
-    RawTranslation,
+    RawTransformationStep,
+    RawTranslationStep,
 )
 from bricklib.asset_library.geometry.vector import RawDirectionVector, RawDistanceVector
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
@@ -64,58 +63,57 @@ class AxisSchema(DataclassSchema):
     direction = fields.Nested(DirectionVectorSchema, required=True, data_key="vector")
 
 
-class NullTransformationSchema(TaggedDataclassSchema):
+class IdentityStepSchema(TaggedDataclassSchema):
     """
-    Marshmallow schema for null transformations.
-    """
-
-    dataclass_type = RawNullTransformation
-
-    type = fields.Constant("null", dump_only=True)
-
-
-class TranslationSchema(TaggedDataclassSchema):
-    """
-    Marshmallow schema for translation transformations.
+    Marshmallow schema for identity transformation steps.
     """
 
-    dataclass_type = RawTranslation
+    dataclass_type = RawIdentityStep
+
+    type = fields.Constant("identity", dump_only=True)
+
+
+class TranslationStepSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for translation transformation steps.
+    """
+
+    dataclass_type = RawTranslationStep
 
     type = fields.Constant("translation", dump_only=True)
     vector = fields.Nested(DistanceVectorSchema, required=True)
 
 
-class RotationSchema(TaggedDataclassSchema):
+class RotationStepSchema(TaggedDataclassSchema):
     """
-    Marshmallow schema for rotation transformations.
+    Marshmallow schema for rotation transformation steps.
     """
 
-    dataclass_type = RawRotation
+    dataclass_type = RawRotationStep
 
     type = fields.Constant("rotation", dump_only=True)
     axis = fields.Nested(AxisSchema, required=True)
     angle = FormulaField(required=True)
 
 
-class BasicTransformationSchema(fields.Field):
+class TransformationStepSchema(fields.Field):
     """
-    Polymorphic field for basic transformation types.
+    Polymorphic field for transformation step types.
     """
 
-    _dump_schemas: dict[type[RawBasicTransformation], type[Schema]] = {
-        RawNullTransformation: NullTransformationSchema,
-        RawTranslation: TranslationSchema,
-        RawRotation: RotationSchema,
+    _dump_schemas: dict[type[RawTransformationStep], type[Schema]] = {
+        RawIdentityStep: IdentityStepSchema,
+        RawTranslationStep: TranslationStepSchema,
+        RawRotationStep: RotationStepSchema,
     }
     _load_schemas = {
-        "null": NullTransformationSchema,
-        None: NullTransformationSchema,
-        "translation": TranslationSchema,
-        "rotation": RotationSchema,
+        "identity": IdentityStepSchema,
+        "translation": TranslationStepSchema,
+        "rotation": RotationStepSchema,
     }
 
     def _serialize(
-        self, value: RawBasicTransformation, attr: str, obj: Any, **kwargs: Any
+        self, value: RawTransformationStep, attr: str, obj: Any, **kwargs: Any
     ) -> Any:
         for transformation_type, schema_type in self._dump_schemas.items():
             if isinstance(value, transformation_type):
@@ -129,7 +127,7 @@ class BasicTransformationSchema(fields.Field):
         attr: str | None,
         data: Any,
         **kwargs: Any,
-    ) -> RawBasicTransformation:
+    ) -> RawTransformationStep:
         if not isinstance(value, dict):
             raise ValidationError("Expected transformation object")
 
@@ -144,61 +142,11 @@ class BasicTransformationSchema(fields.Field):
         return schema_type().load(value)
 
 
-class ComplexTransformationSchema(TaggedDataclassSchema):
+class TransformationSchema(DataclassSchema):
     """
     Marshmallow schema for ordered transformation sequences.
     """
 
-    dataclass_type = RawComplexTransformation
+    dataclass_type = RawTransformation
 
-    type = fields.Constant("complex", dump_only=True)
-    steps = fields.List(BasicTransformationSchema(), required=True)
-
-
-class TransformationSchema(fields.Field):
-    """
-    Polymorphic field for all transformation types.
-    """
-
-    _dump_schemas: dict[type[RawTransformation], type[Schema]] = {
-        RawNullTransformation: NullTransformationSchema,
-        RawTranslation: TranslationSchema,
-        RawRotation: RotationSchema,
-        RawComplexTransformation: ComplexTransformationSchema,
-    }
-    _load_schemas = {
-        "null": NullTransformationSchema,
-        None: NullTransformationSchema,
-        "translation": TranslationSchema,
-        "rotation": RotationSchema,
-        "complex": ComplexTransformationSchema,
-    }
-
-    def _serialize(
-        self, value: RawTransformation, attr: str, obj: Any, **kwargs: Any
-    ) -> Any:
-        for transformation_type, schema_type in self._dump_schemas.items():
-            if isinstance(value, transformation_type):
-                return schema_type().dump(value)
-
-        raise ValidationError(f"Unsupported transformation type {type(value).__name__}")
-
-    def _deserialize(
-        self,
-        value: Any,
-        attr: str | None,
-        data: Any,
-        **kwargs: Any,
-    ) -> RawTransformation:
-        if not isinstance(value, dict):
-            raise ValidationError("Expected transformation object")
-
-        transformation_type = value.get("type")
-        try:
-            schema_type = self._load_schemas[transformation_type]
-        except KeyError:
-            raise ValidationError(
-                f"Unsupported transformation type {transformation_type!r}"
-            ) from None
-
-        return schema_type().load(value)
+    steps = fields.List(TransformationStepSchema(), required=True)

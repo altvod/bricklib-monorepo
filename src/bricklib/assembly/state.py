@@ -9,8 +9,8 @@ from bricklib.assembly.errors import (
     UnknownSubassemblyError,
 )
 from bricklib.geometry.primitives.transformation import (
-    BasicTransformation,
     Transformation,
+    TransformationStep,
 )
 from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import BrickConnectionName
@@ -71,7 +71,7 @@ class ActiveConnectionEnactment:
     subassembly_id: SubassemblyId
     moving_brick_instance_ids: tuple[BrickInstanceId, ...]
     final_transforms: tuple[ActiveConnectionEnactmentTransform, ...]
-    remaining_steps: tuple[BasicTransformation, ...]
+    remaining_steps: tuple[TransformationStep, ...]
 
     def __post_init__(self) -> None:
         object.__setattr__(
@@ -90,7 +90,7 @@ class ConnectionEnactmentProgress:
     """
 
     id: AssemblyEnactmentId
-    played_step: BasicTransformation
+    played_step: TransformationStep
     completed: bool
 
 

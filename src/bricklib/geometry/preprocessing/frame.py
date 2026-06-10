@@ -15,12 +15,11 @@ from bricklib.geometry.primitives.quantity import (
     Number,
 )
 from bricklib.geometry.primitives.transformation import (
-    BasicTransformation,
-    ComplexTransformation,
-    NullTransformation,
-    Rotation,
+    IdentityStep,
+    RotationStep,
     Transformation,
-    Translation,
+    TransformationStep,
+    TranslationStep,
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 
@@ -42,23 +41,23 @@ class UnsupportedFrameTransformationError(Exception):
 @dataclasses.dataclass(frozen=True)
 class FrameTransformationPreprocessor:
     """
-    Converts local-frame basic transformations into scene-space transformations.
+    Converts local-frame transformation steps into scene-space steps.
     """
 
-    def transform_basic_to_frame(
+    def transform_step_to_frame(
         self,
-        transformation: BasicTransformation,
+        transformation: TransformationStep,
         frame: Transformation,
-    ) -> BasicTransformation:
+    ) -> TransformationStep:
         """
-        Return a scene-space basic transformation equivalent to a frame-local one.
+        Return a scene-space transformation step equivalent to a frame-local one.
         """
-        if isinstance(transformation, NullTransformation):
+        if isinstance(transformation, IdentityStep):
             return transformation
 
         frame_matrix = _transformation_to_matrix(frame)
-        if isinstance(transformation, Translation):
-            return Translation(
+        if isinstance(transformation, TranslationStep):
+            return TranslationStep(
                 _distance_vector_from_tuple(
                     _transform_direction(
                         frame_matrix,
@@ -67,8 +66,8 @@ class FrameTransformationPreprocessor:
                 )
             )
 
-        if isinstance(transformation, Rotation):
-            return Rotation(
+        if isinstance(transformation, RotationStep):
+            return RotationStep(
                 Axis(
                     _point_from_tuple(
                         _transform_point(
@@ -92,35 +91,29 @@ class FrameTransformationPreprocessor:
 
 
 def _transformation_to_matrix(transformation: Transformation) -> Matrix4:
-    if isinstance(transformation, NullTransformation):
-        return _identity_matrix()
-
-    if isinstance(transformation, ComplexTransformation):
+    if isinstance(transformation, Transformation):
         matrix = _identity_matrix()
         for step in transformation.steps:
-            matrix = _multiply_matrices(_basic_transformation_to_matrix(step), matrix)
+            matrix = _multiply_matrices(_transformation_step_to_matrix(step), matrix)
         return matrix
-
-    if isinstance(transformation, BasicTransformation):
-        return _basic_transformation_to_matrix(transformation)
 
     raise UnsupportedFrameTransformationError(
         f"Unsupported transformation type {type(transformation).__name__}"
     )
 
 
-def _basic_transformation_to_matrix(transformation: BasicTransformation) -> Matrix4:
-    if isinstance(transformation, NullTransformation):
+def _transformation_step_to_matrix(transformation: TransformationStep) -> Matrix4:
+    if isinstance(transformation, IdentityStep):
         return _identity_matrix()
 
-    if isinstance(transformation, Translation):
+    if isinstance(transformation, TranslationStep):
         return _translation_matrix(_distance_vector_to_tuple(transformation.vector))
 
-    if isinstance(transformation, Rotation):
+    if isinstance(transformation, RotationStep):
         return _rotation_around_axis_matrix(transformation.axis, transformation.angle)
 
     raise UnsupportedFrameTransformationError(
-        f"Unsupported basic transformation type {type(transformation).__name__}"
+        f"Unsupported transformation step type {type(transformation).__name__}"
     )
 
 

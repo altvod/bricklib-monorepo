@@ -1,10 +1,11 @@
 id: block-half-up
 transformation:
-  type: translation
-  vector:
-    dx: 0 mm
-    dy: 0 mm
-    dz: "[block_size] / 2"
+  steps:
+  - type: translation
+    vector:
+      dx: 0 mm
+      dy: 0 mm
+      dz: "[block_size] / 2"
 tags:
-  - placement
-  - block
+- placement
+- block

@@ -269,53 +269,63 @@ See [Formula syntax](formula.md) for operators, units, and supported functions.
 ## Transformations
 
 Transformations are used for brick model offsets, connection offsets, and
-connection enactment steps.
-
-Null transformation:
+transform templates. A transformation is always a flat sequence of atomic steps:
 
 ```yaml
-type: null
-```
-
-Translation:
-
-```yaml
-type: translation
-vector:
-  dx: "0 mm"
-  dy: "0 mm"
-  dz: "[block_size] / 2"
-```
-
-Rotation:
-
-```yaml
-type: rotation
-axis:
-  origin:
-    x: "0"
-    y: "0"
-    z: "0"
-  vector:
-    dx: "1"
-    dy: "0"
-    dz: "0"
-angle: 180 deg
-```
-
-Complex transformation:
-
-```yaml
-type: complex
 steps:
+  - type: translation
+    vector:
+      dx: "0 mm"
+      dy: "0 mm"
+      dz: "[block_size] / 2"
   - type: rotation
     axis:
-      origin: {x: "0", y: "0", z: "0"}
-      vector: {dx: "1", dy: "0", dz: "0"}
+      origin:
+        x: "0"
+        y: "0"
+        z: "0"
+      vector:
+        dx: "1"
+        dy: "0"
+        dz: "0"
     angle: 180 deg
-  - type: translation
-    vector: {dx: "0 mm", dy: "0 mm", dz: "-[block_size] / 2"}
 ```
+
+An identity step is available when an explicit no-op step is useful:
+
+```yaml
+steps:
+  - type: identity
+```
+
+Translation step:
+
+```yaml
+- type: translation
+  vector:
+    dx: "0 mm"
+    dy: "0 mm"
+    dz: "[block_size] / 2"
+```
+
+Rotation step:
+
+```yaml
+- type: rotation
+  axis:
+    origin:
+      x: "0"
+      y: "0"
+      z: "0"
+    vector:
+      dx: "1"
+      dy: "0"
+      dz: "0"
+  angle: 180 deg
+```
+
+Connection enactments store the same atomic step objects directly in their
+`steps` list.
 
 ## Transform Templates
 
@@ -326,11 +336,12 @@ be copied into other editable fields rather than referenced by ID.
 ```yaml
 id: block-half-up
 transformation:
-  type: translation
-  vector:
-    dx: 0 mm
-    dy: 0 mm
-    dz: "[block_size] / 2"
+  steps:
+    - type: translation
+      vector:
+        dx: 0 mm
+        dy: 0 mm
+        dz: "[block_size] / 2"
 tags:
   - placement
   - block
@@ -420,15 +431,16 @@ that model.
 id: brick-02
 filename: bricks/connector.3mf
 offset:
-  type: null
+  steps:
+    - type: identity
 connections:
   - name: top
     offset:
-      type: null
+      steps:
+        - type: identity
     connection_port_id: connector-half
   - name: bottom
     offset:
-      type: complex
       steps:
         - type: rotation
           axis:
@@ -451,15 +463,13 @@ Materials describe renderable appearance.
 
 ```yaml
 id: example-material
-type:
-  value: pla
+type: pla
 vendor_info:
   vendor_name: null
   vendor_material_id: null
   vendor_material_name: null
 representation:
-  color:
-    hex: "#3094ff"
+  color: "#3094ff"
   opacity: 1
 ```
 

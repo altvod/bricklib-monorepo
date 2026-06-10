@@ -16,10 +16,10 @@ from bricklib.geometry.preprocessing.transformation import TransformationPreproc
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.transformation import (
-    NullTransformation,
-    Rotation,
+    RotationStep,
     Transformation,
-    Translation,
+    TransformationStep,
+    TranslationStep,
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.ids.asset_library import BrickConnectionName
@@ -435,9 +435,9 @@ class ManualDslInterpreter:
         if call.name in {"compose", "transform"}:
             return self._evaluate_compose(call.name, positional, keywords)
 
-        if call.name in {"null_transform", "null_transformation"}:
+        if call.name in {"identity_transform", "identity_transformation"}:
             self._require_argument_count(call.name, positional, keywords, 0)
-            return TransformationValue(NullTransformation())
+            return TransformationValue(_identity_transform())
 
         if call.name == "discrete_rotation":
             return self._evaluate_discrete_rotation(call.name, positional, keywords)
@@ -517,7 +517,7 @@ class ManualDslInterpreter:
 
         brick = self._as_brick_value(positional[0], function_name)
         transform = (
-            NullTransformation()
+            _identity_transform()
             if len(positional) == 1
             else self._as_transformation(positional[1], function_name)
         )
@@ -774,7 +774,7 @@ class ManualDslInterpreter:
         )
         axis = self._as_geometry(axis_value, Axis, function_name)
         angle = self._as_angle(angle_value, state)
-        return TransformationValue(Rotation(axis, angle))
+        return TransformationValue(_transformation_from_step(RotationStep(axis, angle)))
 
     def _evaluate_translate(
         self,
@@ -798,7 +798,7 @@ class ManualDslInterpreter:
                 *(self._as_distance(value, state) for value in values)
             )
 
-        return TransformationValue(Translation(vector))
+        return TransformationValue(_transformation_from_step(TranslationStep(vector)))
 
     def _evaluate_compose(
         self,
@@ -1336,6 +1336,14 @@ class _InterpretationState:
         EnactmentHandle,
         SubassemblyHandle,
     ] = dataclasses.field(default_factory=dict)
+
+
+def _identity_transform() -> Transformation:
+    return Transformation(())
+
+
+def _transformation_from_step(step: TransformationStep) -> Transformation:
+    return Transformation((step,))
 
 
 def _index_tuple(values: tuple, index: int, context: str):

@@ -408,7 +408,7 @@ class BricklibApiServerTest(unittest.TestCase):
         )
 
         previews = {item["asset_id"]: item["preview"] for item in payload["items"]}
-        self.assertEqual(previews["identity"]["steps"][0]["type"], "null")
+        self.assertEqual(previews["identity"]["steps"][0]["type"], "identity")
         self.assertEqual(
             previews["block-half-up"]["steps"],
             [
@@ -574,7 +574,18 @@ class BricklibApiServerTest(unittest.TestCase):
         )
 
         self.assertEqual(payload["asset_type"], "transform-template")
-        self.assertEqual(payload["data"]["preview"]["type"], "translation")
+        self.assertEqual(payload["data"]["preview"]["type"], "transformation")
+        self.assertEqual(
+            payload["data"]["transformation_steps"][0],
+            {
+                "type": "translation",
+                "vector": {
+                    "dx": "0 mm",
+                    "dy": "0 mm",
+                    "dz": "[block_size] / 2",
+                },
+            },
+        )
         self.assertEqual(
             payload["data"]["preview"]["steps"][0]["parameters"],
             ["dx: 0 mm", "dy: 0 mm", "dz: [block_size] / 2"],

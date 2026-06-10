@@ -8,94 +8,124 @@ spec:
     missing_physical_size: use-document-resolution
   background:
     type: color
-    color: "#FFFFFF"
+    color: '#FFFFFF'
   sections:
-    - name: cover
-      source:
-        type: empty
-      layout:
-        type: layered-page
-        text-layers:
-          - text: Basic Brick Set
-            placement:
-              anchor: top-center
-              offset:
-                x: {value: "0", unit: millimeters}
-                y: {value: "92", unit: millimeters}
-              box:
-                width: {value: "170", unit: millimeters}
-                height: {value: "30", unit: millimeters}
-            style:
-              color: "#202020"
-              font_size_pt: "36"
-              font:
-                type: system
-                family: system-sans
-                weight: bold
-          - text: Assembly instructions
-            placement:
-              anchor: top-center
-              offset:
-                x: {value: "0", unit: millimeters}
-                y: {value: "128", unit: millimeters}
-              box:
-                width: {value: "170", unit: millimeters}
-                height: {value: "18", unit: millimeters}
-            style:
-              color: "#606060"
-              font_size_pt: "20"
-      page_numbering:
-        enabled: true
-        visibility:
-          mode: none
-        continuity: continuous
-    - name: build
-      source:
-        type: manual
-        manual:
-          id: set-001-three-block-line
-      layout:
-        type: grid
-        columns: 2
-        rows: 2
-        column_gap: { value: "8", unit: millimeters }
-        row_gap: { value: "8", unit: millimeters }
-        fill_mode: sticky
-        alignment:
-          horizontal: center
-          vertical: center
-        image_scaling:
-          mode: fit
-        require_aspect_match: false
-        tile_border:
-          width: {value: "0.5", unit: millimeters}
-          color: "#A0A0A0"
-          style: dashed
-      page_numbering:
-        enabled: true
-        visibility:
-          mode: all
-          range:
-            start: 1
-        style: arabic
-        template: "{page}"
-        first_value: 1
-        continuity: continuous
-        text_style:
-          color: "#202020"
-          font_size_pt: "9"
+  - name: cover
+    source:
+      type: empty
+    layout:
+      type: layered-page
+      text-layers:
+      - text: Basic Brick Set
+        placement:
+          anchor: top-center
+          offset:
+            x:
+              value: "0"
+              unit: millimeters
+            y:
+              value: '92'
+              unit: millimeters
+          box:
+            width:
+              value: '170'
+              unit: millimeters
+            height:
+              value: '30'
+              unit: millimeters
+        style:
+          color: '#202020'
+          font_size_pt: '36'
           font:
             type: system
             family: system-sans
+            weight: bold
+      - text: Assembly instructions
         placement:
-          anchor: bottom-center
+          anchor: top-center
           offset:
-            x: {value: "0", unit: millimeters}
-            y: {value: "-8", unit: millimeters}
+            x:
+              value: "0"
+              unit: millimeters
+            y:
+              value: '128'
+              unit: millimeters
           box:
-            width: {value: "24", unit: millimeters}
-            height: {value: "6", unit: millimeters}
-      pagination:
-        stretch:
-          enabled: true
-          weight: 1
+            width:
+              value: '170'
+              unit: millimeters
+            height:
+              value: '18'
+              unit: millimeters
+        style:
+          color: '#606060'
+          font_size_pt: '20'
+    page_numbering:
+      enabled: true
+      visibility:
+        mode: none
+      continuity: continuous
+  - name: build
+    source:
+      type: manual
+      manual:
+        id: set-001-three-block-line
+    layout:
+      type: grid
+      columns: 2
+      rows: 2
+      column_gap:
+        value: '8'
+        unit: millimeters
+      row_gap:
+        value: '8'
+        unit: millimeters
+      fill_mode: sticky
+      alignment:
+        horizontal: center
+        vertical: center
+      image_scaling:
+        mode: fit
+      require_aspect_match: false
+      tile_border:
+        width:
+          value: '0.5'
+          unit: millimeters
+        color: '#A0A0A0'
+        style: dashed
+    page_numbering:
+      enabled: true
+      visibility:
+        mode: all
+        range:
+          start: 1
+      style: arabic
+      template: '{page}'
+      first_value: 1
+      continuity: continuous
+      text_style:
+        color: '#202020'
+        font_size_pt: '9'
+        font:
+          type: system
+          family: system-sans
+      placement:
+        anchor: bottom-center
+        offset:
+          x:
+            value: "0"
+            unit: millimeters
+          y:
+            value: '-8'
+            unit: millimeters
+        box:
+          width:
+            value: '24'
+            unit: millimeters
+          height:
+            value: '6'
+            unit: millimeters
+    pagination:
+      stretch:
+        enabled: true
+        weight: 1

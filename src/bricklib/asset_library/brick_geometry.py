@@ -41,7 +41,7 @@ class BrickGeometry(IdentifiedItem[BrickGeometryId]):
     class OffsetConnection:
         """
         Defines a brick's connection that is offset
-        (via basic transformations from the brick)
+        (via a transformation from the brick)
         relative to the brick's position.
         """
 

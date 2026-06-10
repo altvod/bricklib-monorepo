@@ -3,10 +3,8 @@ from __future__ import annotations
 import dataclasses
 
 from bricklib.geometry.primitives.transformation import (
-    BasicTransformation,
-    ComplexTransformation,
-    NullTransformation,
     Transformation,
+    TransformationStep,
 )
 
 
@@ -19,28 +17,18 @@ class UnsupportedTransformationError(Exception):
 @dataclasses.dataclass(frozen=True)
 class TransformationPreprocessor:
     """
-    Normalizes transformation sequences into simple, renderable forms.
+    Combines flat transformation sequences.
     """
 
     def flatten(
         self,
         transformation: Transformation,
-    ) -> tuple[BasicTransformation, ...]:
+    ) -> tuple[TransformationStep, ...]:
         """
-        Return the basic transformation steps contained in a transformation.
+        Return the transformation's flat step list.
         """
-        if isinstance(transformation, NullTransformation):
-            return ()
-
-        if isinstance(transformation, ComplexTransformation):
-            return tuple(
-                step
-                for transformation_step in transformation.steps
-                for step in self.flatten(transformation_step)
-            )
-
-        if isinstance(transformation, BasicTransformation):
-            return (transformation,)
+        if isinstance(transformation, Transformation):
+            return transformation.steps
 
         raise UnsupportedTransformationError(
             f"Unsupported transformation type {type(transformation).__name__}"
@@ -48,33 +36,27 @@ class TransformationPreprocessor:
 
     def compose(self, *transformations: Transformation) -> Transformation:
         """
-        Compose transformations and normalize the resulting sequence.
+        Compose transformations by concatenating their step lists.
         """
-        steps = tuple(
-            step
-            for transformation in transformations
-            for step in self.flatten(transformation)
+        return Transformation(
+            tuple(
+                step
+                for transformation in transformations
+                for step in self.flatten(transformation)
+            )
         )
-
-        return self.normalize_steps(steps)
 
     def normalize(self, transformation: Transformation) -> Transformation:
         """
-        Normalize a transformation by removing redundant sequence structure.
+        Return the flat transformation sequence.
         """
-        return self.normalize_steps(self.flatten(transformation))
+        return Transformation(self.flatten(transformation))
 
     def normalize_steps(
         self,
-        steps: tuple[BasicTransformation, ...],
+        steps: tuple[TransformationStep, ...],
     ) -> Transformation:
         """
-        Normalize an already flattened sequence of basic transformation steps.
+        Wrap an already flat sequence of transformation steps.
         """
-        if not steps:
-            return NullTransformation()
-
-        if len(steps) == 1:
-            return steps[0]
-
-        return ComplexTransformation(steps)
+        return Transformation(steps)

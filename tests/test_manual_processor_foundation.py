@@ -8,7 +8,7 @@ from bricklib.assembly.state import (
     BrickConnectionReference,
     ConnectionInstance,
 )
-from bricklib.geometry.primitives.transformation import NullTransformation
+from bricklib.geometry.primitives.transformation import IdentityStep
 from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import BrickConnectionName, MaterializedBrickId
 from bricklib.manual.errors import (
@@ -278,10 +278,10 @@ class ManualPlanProcessorFoundationTest(unittest.TestCase):
             final_transforms=(
                 ActiveConnectionEnactmentTransform(
                     BrickInstanceId("moving"),
-                    NullTransformation(),
+                    IdentityStep(),
                 ),
             ),
-            remaining_steps=(NullTransformation(),),
+            remaining_steps=(IdentityStep(),),
         )
 
         with self.assertRaises(InvalidManualStepError):

@@ -1,25 +1,26 @@
 id: brick-02
 filename: bricks/connector.3mf
 offset:
-  type: null
+  steps:
+  - type: identity
 connections:
-  - name: top
-    offset:
-      type: null
-    connection_port_id: connector-half
-  - name: bottom
-    offset:
-      type: complex
-      steps:
-        - type: rotation
-          axis:
-            origin:
-              x: "0"
-              y: "0"
-              z: "0"
-            vector:
-              dx: "1"
-              dy: "0"
-              dz: "0"
-          angle: 180 deg
-    connection_port_id: connector-half
+- name: top
+  offset:
+    steps:
+    - type: identity
+  connection_port_id: connector-half
+- name: bottom
+  offset:
+    steps:
+    - type: rotation
+      axis:
+        origin:
+          x: "0"
+          y: "0"
+          z: "0"
+        vector:
+          dx: '1'
+          dy: "0"
+          dz: "0"
+      angle: 180 deg
+  connection_port_id: connector-half

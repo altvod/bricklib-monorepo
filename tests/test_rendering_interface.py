@@ -8,7 +8,7 @@ from bricklib.geometry.primitives.quantity import (
     DistanceUnit,
     Number,
 )
-from bricklib.geometry.primitives.transformation import NullTransformation
+from bricklib.geometry.primitives.transformation import IdentityStep
 from bricklib.geometry.primitives.vector import DirectionVector
 from bricklib.ids.asset_library import MaterialId
 from bricklib.models.reference import ModelReference
@@ -296,7 +296,7 @@ class RenderingInterfaceTest(unittest.TestCase):
             id=value,
             model=ModelReference(f"{value}.3mf"),
             materialization=SingleRenderMaterial(MaterialId("red")),
-            transform=NullTransformation(),
+            transform=IdentityStep(),
             style=style or RenderStyle(),
         )
 

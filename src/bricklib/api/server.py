@@ -38,11 +38,11 @@ from bricklib.application.rendering import (
 )
 from bricklib.asset_library.editor import AssetEditReference
 from bricklib.asset_library.geometry.transformation import (
-    RawComplexTransformation,
-    RawNullTransformation,
-    RawRotation,
+    RawIdentityStep,
+    RawRotationStep,
     RawTransformation,
-    RawTranslation,
+    RawTransformationStep,
+    RawTranslationStep,
 )
 from bricklib.asset_library.model import AssetLibrary
 from bricklib.assets.references import AssetRef, LibraryRef, ProjectRef
@@ -56,7 +56,7 @@ from bricklib.geometry.primitives.quantity import (
     Number,
 )
 from bricklib.geometry.primitives.transformation import (
-    Rotation,
+    RotationStep,
     Transformation,
 )
 from bricklib.geometry.primitives.vector import DirectionVector
@@ -1326,15 +1326,11 @@ def _preview_object_transform(view: _PreviewViewState) -> Transformation | None:
         steps.append(_rotation_transform((1.0, 0.0, 0.0), view.pitch_degrees))
     if not steps:
         return None
-    from bricklib.geometry.preprocessing.transformation import (  # noqa: PLC0415
-        TransformationPreprocessor,
-    )
-
-    return TransformationPreprocessor().compose(*steps)
+    return Transformation(tuple(steps))
 
 
-def _rotation_transform(axis: tuple[float, float, float], degrees: int) -> Rotation:
-    return Rotation(
+def _rotation_transform(axis: tuple[float, float, float], degrees: int) -> RotationStep:
+    return RotationStep(
         Axis(
             Point(
                 Distance(decimal.Decimal("0"), DistanceUnit.MILLIMETERS),
@@ -2355,6 +2351,10 @@ def _asset_detail_data(
     if asset_type == "transform-template":
         return {
             "transformation": _plain_detail_value(asset.transformation),
+            "transformation_steps": [
+                _raw_transformation_step_detail(step)
+                for step in asset.transformation.steps
+            ],
             "preview": _transform_template_preview_response(asset),
         }
     return {}
@@ -2717,35 +2717,23 @@ def _materialized_brick_preview_response(
 
 
 def _transform_template_preview_response(transform_template) -> dict[str, object]:
-    steps = tuple(_flatten_raw_transformation(transform_template.transformation))
+    steps = transform_template.transformation.steps
     return {
-        "type": _raw_transformation_type(transform_template.transformation),
+        "type": "transformation",
         "steps": [_raw_transformation_step_preview(step) for step in steps],
     }
 
 
-def _flatten_raw_transformation(
-    transformation: RawTransformation,
-) -> tuple[RawTransformation, ...]:
-    if isinstance(transformation, RawComplexTransformation):
-        return tuple(
-            step
-            for nested in transformation.steps
-            for step in _flatten_raw_transformation(nested)
-        )
-    return (transformation,)
-
-
 def _raw_transformation_step_preview(
-    transformation: RawTransformation,
+    transformation: RawTransformationStep,
 ) -> dict[str, object]:
-    if isinstance(transformation, RawNullTransformation):
+    if isinstance(transformation, RawIdentityStep):
         return {
-            "type": "null",
+            "type": "identity",
             "label": "Identity",
             "parameters": (),
         }
-    if isinstance(transformation, RawTranslation):
+    if isinstance(transformation, RawTranslationStep):
         return {
             "type": "translation",
             "label": "Translation",
@@ -2755,7 +2743,7 @@ def _raw_transformation_step_preview(
                 f"dz: {_formula_text(transformation.vector.dz)}",
             ),
         }
-    if isinstance(transformation, RawRotation):
+    if isinstance(transformation, RawRotationStep):
         return {
             "type": "rotation",
             "label": "Rotation",
@@ -2772,15 +2760,43 @@ def _raw_transformation_step_preview(
     }
 
 
+def _raw_transformation_step_detail(
+    transformation: RawTransformationStep,
+) -> dict[str, object]:
+    if isinstance(transformation, RawIdentityStep):
+        return {"type": "identity"}
+    if isinstance(transformation, RawTranslationStep):
+        return {
+            "type": "translation",
+            "vector": {
+                "dx": _formula_text(transformation.vector.dx),
+                "dy": _formula_text(transformation.vector.dy),
+                "dz": _formula_text(transformation.vector.dz),
+            },
+        }
+    if isinstance(transformation, RawRotationStep):
+        return {
+            "type": "rotation",
+            "axis": {
+                "origin": {
+                    "x": _formula_text(transformation.axis.origin.x),
+                    "y": _formula_text(transformation.axis.origin.y),
+                    "z": _formula_text(transformation.axis.origin.z),
+                },
+                "direction": {
+                    "dx": _formula_text(transformation.axis.direction.dx),
+                    "dy": _formula_text(transformation.axis.direction.dy),
+                    "dz": _formula_text(transformation.axis.direction.dz),
+                },
+            },
+            "angle": _formula_text(transformation.angle),
+        }
+    return {"type": _object_type_label(transformation)}
+
+
 def _raw_transformation_type(transformation: RawTransformation) -> str:
-    if isinstance(transformation, RawNullTransformation):
-        return "null"
-    if isinstance(transformation, RawTranslation):
-        return "translation"
-    if isinstance(transformation, RawRotation):
-        return "rotation"
-    if isinstance(transformation, RawComplexTransformation):
-        return "complex"
+    if isinstance(transformation, RawTransformation):
+        return "transformation"
     return _object_type_label(transformation)
 
 

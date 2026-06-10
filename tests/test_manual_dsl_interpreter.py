@@ -10,7 +10,7 @@ from bricklib.geometry.primitives.quantity import (
     DistanceUnit,
     Number,
 )
-from bricklib.geometry.primitives.transformation import NullTransformation, Rotation
+from bricklib.geometry.primitives.transformation import RotationStep, Transformation
 from bricklib.geometry.primitives.vector import DirectionVector
 from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import BrickConnectionName, MaterializedBrickId
@@ -100,7 +100,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
                 StartSubassemblyAction(
                     subassembly=subassembly,
                     brick=block,
-                    transform=NullTransformation(),
+                    transform=Transformation(()),
                 ),
                 EnactConnectionAction(
                     enactment=enactment,
@@ -162,7 +162,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
         self.assertEqual(
             plan.steps[1].actions,
             (
-                StartSubassemblyAction(subassembly, block_1, NullTransformation()),
+                StartSubassemblyAction(subassembly, block_1, Transformation(())),
                 ConnectBricksAction(
                     base=PortReference(block_1, BrickConnectionName("right")),
                     moving=PortReference(block_2, BrickConnectionName("left")),
@@ -194,16 +194,20 @@ class ManualDslInterpreterTest(unittest.TestCase):
             """
         )
 
-        expected_transform = Rotation(
-            Axis(
-                Point(self._mm("0"), self._mm("0"), self._mm("0")),
-                DirectionVector(
-                    Number(decimal.Decimal("0")),
-                    Number(decimal.Decimal("0")),
-                    Number(decimal.Decimal("1")),
+        expected_transform = Transformation(
+            (
+                RotationStep(
+                    Axis(
+                        Point(self._mm("0"), self._mm("0"), self._mm("0")),
+                        DirectionVector(
+                            Number(decimal.Decimal("0")),
+                            Number(decimal.Decimal("0")),
+                            Number(decimal.Decimal("1")),
+                        ),
+                    ),
+                    Angle(decimal.Decimal("15"), AngleUnit.DEGREES),
                 ),
             ),
-            Angle(decimal.Decimal("15"), AngleUnit.DEGREES),
         )
 
         self.assertEqual(

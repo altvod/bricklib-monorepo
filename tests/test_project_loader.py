@@ -9,7 +9,10 @@ from bricklib.asset_library.connection import (
     ConnectionPrimitiveId,
     ContinuousRotationSymmetry,
 )
-from bricklib.asset_library.geometry.transformation import RawNullTransformation
+from bricklib.asset_library.geometry.transformation import (
+    RawIdentityStep,
+    RawTransformation,
+)
 from bricklib.asset_library.material import MaterialId
 from bricklib.asset_library.materialization import SingleMaterial
 from bricklib.asset_library.rendering import (
@@ -59,7 +62,7 @@ class ProjectLoaderTest(unittest.TestCase):
         self.assertEqual(asset_library.variable_definitions[0].value, Formula("9.6 mm"))
         self.assertEqual(
             asset_library.brick_geometries[0].offset,
-            RawNullTransformation(),
+            RawTransformation((RawIdentityStep(),)),
         )
         self.assertEqual(
             asset_library.camera_presets[0].id,
@@ -179,7 +182,8 @@ class ProjectLoaderTest(unittest.TestCase):
             id: brick-2x4
             filename: models/brick-2x4.3mf
             offset:
-              type: null
+              steps:
+                - type: identity
             connections: []
             """,
         )
@@ -187,15 +191,13 @@ class ProjectLoaderTest(unittest.TestCase):
             library_path / "materials" / "red-pla.yaml",
             """
             id: red-pla
-            type:
-              value: pla
+            type: pla
             vendor_info:
               vendor_name: Generic
               vendor_material_id: null
               vendor_material_name: Red PLA
             representation:
-              color:
-                hex: "#cc2222"
+              color: "#cc2222"
               opacity: 0.8
             """,
         )
@@ -261,11 +263,12 @@ class ProjectLoaderTest(unittest.TestCase):
             """
             id: half-up
             transformation:
-              type: translation
-              vector:
-                dx: 0 mm
-                dy: 0 mm
-                dz: "[height]"
+              steps:
+                - type: translation
+                  vector:
+                    dx: 0 mm
+                    dy: 0 mm
+                    dz: "[height]"
             tags:
               - placement
             """,

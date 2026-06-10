@@ -2,7 +2,7 @@ import decimal
 import unittest
 
 from bricklib.geometry.primitives.quantity import Number
-from bricklib.geometry.primitives.transformation import NullTransformation
+from bricklib.geometry.primitives.transformation import IdentityStep
 from bricklib.geometry.primitives.vector import DirectionVector
 from bricklib.ids.assembly import BrickInstanceId
 from bricklib.ids.asset_library import MaterialId, MaterializedBrickId
@@ -272,7 +272,7 @@ class StepOutputRendererTest(unittest.TestCase):
             render_object.materialization,
             self.assets[self.block_id].materialization,
         )
-        self.assertEqual(render_object.transform, NullTransformation())
+        self.assertEqual(render_object.transform, IdentityStep())
         self.assertEqual(render_object.style, style)
 
     def test_renders_counted_buffer_as_labeled_collage(self) -> None:
@@ -745,7 +745,7 @@ class StepOutputRendererTest(unittest.TestCase):
             brick_instance_id=brick_instance_id,
             materialized_brick_id=materialized_brick_id,
             model=model,
-            transform=NullTransformation(),
+            transform=IdentityStep(),
         )
 
     def _scene_preset(self, name: str) -> ScenePreset:

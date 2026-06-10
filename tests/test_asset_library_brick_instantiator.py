@@ -17,7 +17,10 @@ from bricklib.asset_library.connection import (
     ConnectionPrimitiveId,
     ContinuousRotationSymmetry,
 )
-from bricklib.asset_library.geometry.transformation import RawNullTransformation
+from bricklib.asset_library.geometry.transformation import (
+    RawIdentityStep,
+    RawTransformation,
+)
 from bricklib.asset_library.material import (
     Material,
     MaterialColor,
@@ -37,7 +40,7 @@ from bricklib.converters.asset_library_to_assembly import (
     UnknownBrickGeometryError,
     UnknownMaterializedBrickError,
 )
-from bricklib.geometry.primitives.transformation import NullTransformation
+from bricklib.geometry.primitives.transformation import IdentityStep, Transformation
 from bricklib.ids.assembly import BrickInstanceId
 from bricklib.models.reference import ModelReference
 from bricklib.rendering.materialization import SingleRenderMaterial
@@ -50,7 +53,7 @@ class AssetLibraryBrickInstantiatorTest(unittest.TestCase):
         self.materialization = SingleMaterial(MaterialId("red"))
         self.connection = BrickGeometry.OffsetConnection(
             name=BrickConnectionName("top"),
-            offset=RawNullTransformation(),
+            offset=RawTransformation((RawIdentityStep(),)),
             connection_port_id=ConnectionPortId("socket"),
         )
         self.registry = AssetLibrary(
@@ -71,7 +74,7 @@ class AssetLibraryBrickInstantiatorTest(unittest.TestCase):
                 BrickGeometry(
                     id=self.geometry_id,
                     filename="bricks/block.3mf",
-                    offset=RawNullTransformation(),
+                    offset=RawTransformation(()),
                     connections=[self.connection],
                 )
             ],
@@ -122,7 +125,7 @@ class AssetLibraryBrickInstantiatorTest(unittest.TestCase):
             (
                 AssemblyOffsetConnection(
                     name=self.connection.name,
-                    offset=NullTransformation(),
+                    offset=Transformation((IdentityStep(),)),
                     connection_port_id=self.connection.connection_port_id,
                 ),
             ),

@@ -1,4 +1,6 @@
-from marshmallow import fields, validate
+from typing import Any
+
+from marshmallow import ValidationError, fields, validate
 
 from bricklib.asset_library.material import (
     Material,
@@ -12,14 +14,32 @@ from bricklib.serialization.schemas.ids import MaterialIdSchema
 from bricklib.serialization.schemas.tags import TagsField
 
 
-class MaterialColorSchema(DataclassSchema):
+class MaterialColorSchema(fields.Field):
     """
-    Marshmallow schema for material colors.
+    Marshmallow field for material colors serialized as hex strings.
     """
 
-    dataclass_type = MaterialColor
+    def _serialize(
+        self,
+        value: MaterialColor,
+        attr: str,
+        obj: Any,
+        **kwargs: Any,
+    ) -> str:
+        if not isinstance(value, MaterialColor):
+            raise ValidationError(f"Expected MaterialColor, got {type(value).__name__}")
+        return value.hex
 
-    hex = fields.String(required=True)
+    def _deserialize(
+        self,
+        value: Any,
+        attr: str | None,
+        data: Any,
+        **kwargs: Any,
+    ) -> MaterialColor:
+        if not isinstance(value, str):
+            raise ValidationError("Expected material color hex string")
+        return MaterialColor(value)
 
 
 class MaterialRepresentationSchema(DataclassSchema):
@@ -29,7 +49,7 @@ class MaterialRepresentationSchema(DataclassSchema):
 
     dataclass_type = MaterialRepresentation
 
-    color = fields.Nested(MaterialColorSchema, required=True)
+    color = MaterialColorSchema(required=True)
     opacity = fields.Float(
         load_default=1.0,
         validate=validate.Range(min=0.0, max=1.0),
@@ -48,14 +68,32 @@ class MaterialVendorInfoSchema(DataclassSchema):
     vendor_material_name = fields.String(allow_none=True, required=True)
 
 
-class MaterialTypeSchema(DataclassSchema):
+class MaterialTypeSchema(fields.Field):
     """
-    Marshmallow schema for material type values.
+    Marshmallow field for material type values serialized as strings.
     """
 
-    dataclass_type = MaterialType
+    def _serialize(
+        self,
+        value: MaterialType,
+        attr: str,
+        obj: Any,
+        **kwargs: Any,
+    ) -> str:
+        if not isinstance(value, MaterialType):
+            raise ValidationError(f"Expected MaterialType, got {type(value).__name__}")
+        return value.value
 
-    value = fields.String(required=True)
+    def _deserialize(
+        self,
+        value: Any,
+        attr: str | None,
+        data: Any,
+        **kwargs: Any,
+    ) -> MaterialType:
+        if not isinstance(value, str):
+            raise ValidationError("Expected material type string")
+        return MaterialType(value)
 
 
 class MaterialSchema(DataclassSchema):
@@ -66,7 +104,7 @@ class MaterialSchema(DataclassSchema):
     dataclass_type = Material
 
     id = MaterialIdSchema(required=True)
-    type = fields.Nested(MaterialTypeSchema, required=True)
+    type = MaterialTypeSchema(required=True)
     vendor_info = fields.Nested(MaterialVendorInfoSchema, required=True)
     representation = fields.Nested(MaterialRepresentationSchema, required=True)
     tags = TagsField(load_default=tuple, dump_default=tuple)

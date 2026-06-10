@@ -6,8 +6,8 @@ import dataclasses
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.quantity import Angle
 from bricklib.geometry.primitives.transformation import (
-    BasicTransformation,
     Transformation,
+    TransformationStep,
 )
 from bricklib.ids.asset_library import (
     BrickConnectionName,
@@ -75,7 +75,7 @@ class AssemblyConnectionEnactment:
 
     counterpart_port_id: ConnectionPortId
     subject_role: ConnectionParticipantRole
-    steps: tuple[BasicTransformation, ...]
+    steps: tuple[TransformationStep, ...]
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "steps", tuple(self.steps))

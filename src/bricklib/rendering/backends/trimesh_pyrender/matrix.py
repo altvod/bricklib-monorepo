@@ -13,12 +13,11 @@ from bricklib.geometry.primitives.quantity import (
     Number,
 )
 from bricklib.geometry.primitives.transformation import (
-    BasicTransformation,
-    ComplexTransformation,
-    NullTransformation,
-    Rotation,
+    IdentityStep,
+    RotationStep,
     Transformation,
-    Translation,
+    TransformationStep,
+    TranslationStep,
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.rendering.errors import (
@@ -39,20 +38,14 @@ def transformation_to_matrix(transformation: Transformation) -> Matrix4:
     """
     Convert an evaluated bricklib transformation to a 4x4 column-vector matrix.
     """
-    if isinstance(transformation, NullTransformation):
-        return identity_matrix()
-
-    if isinstance(transformation, ComplexTransformation):
+    if isinstance(transformation, Transformation):
         matrix = identity_matrix()
         for step in transformation.steps:
             matrix = multiply_matrices(
-                _basic_transformation_to_matrix(step),
+                _transformation_step_to_matrix(step),
                 matrix,
             )
         return matrix
-
-    if isinstance(transformation, BasicTransformation):
-        return _basic_transformation_to_matrix(transformation)
 
     raise UnsupportedRenderGeometryError(
         f"Unsupported transformation type {type(transformation).__name__}"
@@ -313,21 +306,21 @@ def normalize(vector: Vector3) -> Vector3:
     return (vector[0] / length, vector[1] / length, vector[2] / length)
 
 
-def _basic_transformation_to_matrix(transformation: BasicTransformation) -> Matrix4:
-    if isinstance(transformation, NullTransformation):
+def _transformation_step_to_matrix(transformation: TransformationStep) -> Matrix4:
+    if isinstance(transformation, IdentityStep):
         return identity_matrix()
 
-    if isinstance(transformation, Translation):
+    if isinstance(transformation, TranslationStep):
         return _translation_matrix(vector_to_tuple(transformation.vector))
 
-    if isinstance(transformation, Rotation):
+    if isinstance(transformation, RotationStep):
         return _rotation_around_axis_matrix(
             transformation.axis,
             transformation.angle,
         )
 
     raise UnsupportedRenderGeometryError(
-        f"Unsupported basic transformation type {type(transformation).__name__}"
+        f"Unsupported transformation step type {type(transformation).__name__}"
     )
 
 

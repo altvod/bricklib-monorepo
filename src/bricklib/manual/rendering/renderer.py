@@ -3,7 +3,7 @@ from __future__ import annotations
 import abc
 from collections.abc import Mapping
 
-from bricklib.geometry.primitives.transformation import NullTransformation
+from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.ids.assembly import BrickInstanceId
 from bricklib.manual.buffer import BufferedBrickItem
 from bricklib.manual.output import (
@@ -396,7 +396,7 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
                             ),
                             model=asset.model,
                             materialization=asset.materialization,
-                            transform=NullTransformation(),
+                            transform=_identity_transform(),
                             style=self._config.default_style,
                         ),
                     ),
@@ -447,7 +447,7 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
             id=_buffer_scale_object_id(materialized_brick_id),
             model=asset.model,
             materialization=asset.materialization,
-            transform=NullTransformation(),
+            transform=_identity_transform(),
             style=self._config.default_style
             if materialized_brick_id == visible_materialized_brick_id
             else RenderStyle(emphasis=Invisible()),
@@ -468,6 +468,10 @@ def _map_buffer_layout(layout: BufferLayout) -> CollageLayout:
         )
 
     raise StepOutputRenderError(f"Unsupported buffer layout {type(layout).__name__}")
+
+
+def _identity_transform() -> Transformation:
+    return Transformation(())
 
 
 def _buffer_tile_output(

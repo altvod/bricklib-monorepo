@@ -4,12 +4,11 @@ from bricklib.asset_library.geometry.axis import RawAxis
 from bricklib.asset_library.geometry.geometry import RawGeometry
 from bricklib.asset_library.geometry.point import RawPoint
 from bricklib.asset_library.geometry.transformation import (
-    RawBasicTransformation,
-    RawComplexTransformation,
-    RawNullTransformation,
-    RawRotation,
+    RawIdentityStep,
+    RawRotationStep,
     RawTransformation,
-    RawTranslation,
+    RawTransformationStep,
+    RawTranslationStep,
 )
 from bricklib.asset_library.geometry.vector import RawDirectionVector, RawDistanceVector
 from bricklib.evaluation.formula_evaluator import FormulaEvaluator
@@ -18,12 +17,11 @@ from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.geometry import Geometry
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.transformation import (
-    BasicTransformation,
-    ComplexTransformation,
-    NullTransformation,
-    Rotation,
+    IdentityStep,
+    RotationStep,
     Transformation,
-    Translation,
+    TransformationStep,
+    TranslationStep,
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 
@@ -106,45 +104,34 @@ class GeometryEvaluator:
         """
         Evaluate a raw transformation.
         """
-        if isinstance(transformation, RawNullTransformation):
-            return NullTransformation()
+        return Transformation(
+            tuple(
+                self.evaluate_transformation_step(step) for step in transformation.steps
+            )
+        )
 
-        if isinstance(transformation, RawTranslation):
-            return Translation(self.evaluate_distance_vector(transformation.vector))
+    def evaluate_transformation_step(
+        self,
+        transformation: RawTransformationStep,
+    ) -> TransformationStep:
+        """
+        Evaluate a raw transformation step.
+        """
+        if isinstance(transformation, RawIdentityStep):
+            return IdentityStep()
 
-        if isinstance(transformation, RawRotation):
-            return Rotation(
+        if isinstance(transformation, RawTranslationStep):
+            return TranslationStep(self.evaluate_distance_vector(transformation.vector))
+
+        if isinstance(transformation, RawRotationStep):
+            return RotationStep(
                 self.evaluate_axis(transformation.axis),
                 self._evaluate_angle(transformation.angle),
             )
 
-        if isinstance(transformation, RawComplexTransformation):
-            return ComplexTransformation(
-                tuple(
-                    self.evaluate_basic_transformation(step)
-                    for step in transformation.steps
-                )
-            )
-
         raise TypeError(
-            f"Unsupported raw transformation type {type(transformation).__name__}"
+            f"Unsupported raw transformation step type {type(transformation).__name__}"
         )
-
-    def evaluate_basic_transformation(
-        self,
-        transformation: RawBasicTransformation,
-    ) -> BasicTransformation:
-        """
-        Evaluate a raw basic transformation.
-        """
-        evaluated = self.evaluate_transformation(transformation)
-        if not isinstance(evaluated, BasicTransformation):
-            raise TypeError(
-                "Expected raw basic transformation, got "
-                f"{type(transformation).__name__}"
-            )
-
-        return evaluated
 
     def _evaluate_number(self, formula):
         return self.quantity_resolver.resolve_number(

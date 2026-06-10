@@ -5,10 +5,7 @@ import dataclasses
 from typing import TYPE_CHECKING
 
 from bricklib.assembly.connection_rotation import ConnectionRotation
-from bricklib.geometry.primitives.transformation import (
-    NullTransformation,
-    Transformation,
-)
+from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.manual.handles import (
     BrickHandle,
     EnactmentHandle,
@@ -80,6 +77,10 @@ class AllocateBricksAction(ManualStepAction):
         context.processor.allocate_bricks(AllocateBricksRequest(self.bricks))
 
 
+def _identity_transform() -> Transformation:
+    return Transformation(())
+
+
 @dataclasses.dataclass(frozen=True)
 class StartSubassemblyAction(ManualStepAction):
     """
@@ -88,7 +89,7 @@ class StartSubassemblyAction(ManualStepAction):
 
     subassembly: SubassemblyHandle
     brick: BrickHandle
-    transform: Transformation = dataclasses.field(default_factory=NullTransformation)
+    transform: Transformation = dataclasses.field(default_factory=_identity_transform)
 
     def apply(self, context: ManualPlanExecutionContext) -> None:
         """

@@ -4,10 +4,10 @@ import unittest
 from bricklib.asset_library.geometry.axis import RawAxis
 from bricklib.asset_library.geometry.point import RawPoint
 from bricklib.asset_library.geometry.transformation import (
-    RawComplexTransformation,
-    RawNullTransformation,
-    RawRotation,
-    RawTranslation,
+    RawIdentityStep,
+    RawRotationStep,
+    RawTransformation,
+    RawTranslationStep,
 )
 from bricklib.asset_library.geometry.vector import RawDirectionVector, RawDistanceVector
 from bricklib.formula.formula import Formula
@@ -23,10 +23,10 @@ from bricklib.geometry.primitives.quantity import (
     Number,
 )
 from bricklib.geometry.primitives.transformation import (
-    ComplexTransformation,
-    NullTransformation,
-    Rotation,
-    Translation,
+    IdentityStep,
+    RotationStep,
+    Transformation,
+    TranslationStep,
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 
@@ -44,7 +44,7 @@ class GeometryTest(unittest.TestCase):
 
     def test_get_nested_geometries_finds_nested_dataclass_fields(self) -> None:
         axis = Axis(self.point, self.direction_vector)
-        rotation = Rotation(axis, self.angle)
+        rotation = RotationStep(axis, self.angle)
 
         self.assertEqual(
             rotation.get_nested_geometries(),
@@ -52,30 +52,30 @@ class GeometryTest(unittest.TestCase):
         )
 
     def test_get_nested_geometries_finds_sequence_items(self) -> None:
-        translation = Translation(self.distance_vector)
-        rotation = Rotation(
+        translation = TranslationStep(self.distance_vector)
+        rotation = RotationStep(
             Axis(self.point, self.direction_vector),
             self.angle,
         )
 
         self.assertEqual(
-            ComplexTransformation([translation, rotation]).get_nested_geometries(),
+            Transformation([translation, rotation]).get_nested_geometries(),
             [translation, rotation],
         )
 
     def test_apply_to_nested_geometries(self) -> None:
-        replacement = NullTransformation()
-        translation = Translation(self.distance_vector)
-        rotation = Rotation(
+        replacement = IdentityStep()
+        translation = TranslationStep(self.distance_vector)
+        rotation = RotationStep(
             Axis(self.point, self.direction_vector),
             self.angle,
         )
 
         self.assertEqual(
-            ComplexTransformation([translation, rotation]).apply_to_nested_geometries(
+            Transformation([translation, rotation]).apply_to_nested_geometries(
                 lambda _geometry: replacement
             ),
-            ComplexTransformation([replacement, replacement]),
+            Transformation([replacement, replacement]),
         )
 
     def test_copy_replaces_requested_fields(self) -> None:
@@ -94,50 +94,50 @@ class GeometryTest(unittest.TestCase):
         point = RawPoint(Formula("0 mm"), Formula("0 mm"), Formula("0 mm"))
         direction = RawDirectionVector(Formula("0"), Formula("0"), Formula("1"))
         axis = RawAxis(point, direction)
-        rotation = RawRotation(axis, Formula("90 deg"))
+        rotation = RawRotationStep(axis, Formula("90 deg"))
 
         self.assertEqual(rotation.get_nested_geometries(), [axis])
 
     def test_raw_geometry_apply_to_nested_geometries(self) -> None:
-        translation = RawTranslation(
+        translation = RawTranslationStep(
             RawDistanceVector(
                 Formula("1 mm"),
                 Formula("2 mm"),
                 Formula("3 mm"),
             )
         )
-        rotation = RawRotation(
+        rotation = RawRotationStep(
             RawAxis(
                 RawPoint(Formula("0 mm"), Formula("0 mm"), Formula("0 mm")),
                 RawDirectionVector(Formula("0"), Formula("0"), Formula("1")),
             ),
             Formula("90 deg"),
         )
-        replacement = RawNullTransformation()
+        replacement = RawIdentityStep()
 
-        transformation = RawComplexTransformation([translation, rotation])
+        transformation = RawTransformation([translation, rotation])
 
         self.assertEqual(
             transformation.apply_to_nested_geometries(lambda _geometry: replacement),
-            RawComplexTransformation([replacement, replacement]),
+            RawTransformation([replacement, replacement]),
         )
 
     def test_invert_transformation_negates_quantities(self) -> None:
-        translation = Translation(
+        translation = TranslationStep(
             DistanceVector(
                 Distance(decimal.Decimal("2"), DistanceUnit.MILLIMETERS),
                 Distance(decimal.Decimal("3"), DistanceUnit.MILLIMETERS),
                 Distance(decimal.Decimal("4"), DistanceUnit.MILLIMETERS),
             )
         )
-        rotation = Rotation(
+        rotation = RotationStep(
             Axis(self.point, self.direction_vector),
             Angle(decimal.Decimal("90"), AngleUnit.DEGREES),
         )
 
         self.assertEqual(
             translation.invert(),
-            Translation(
+            TranslationStep(
                 DistanceVector(
                     Distance(decimal.Decimal("-2"), DistanceUnit.MILLIMETERS),
                     Distance(decimal.Decimal("-3"), DistanceUnit.MILLIMETERS),
@@ -147,53 +147,61 @@ class GeometryTest(unittest.TestCase):
         )
         self.assertEqual(
             rotation.invert(),
-            Rotation(
+            RotationStep(
                 Axis(self.point, self.direction_vector),
                 Angle(decimal.Decimal("-90"), AngleUnit.DEGREES),
             ),
         )
 
     def test_invert_complex_transformation_reverses_steps(self) -> None:
-        translation = Translation(self.distance_vector)
-        rotation = Rotation(Axis(self.point, self.direction_vector), self.angle)
+        translation = TranslationStep(self.distance_vector)
+        rotation = RotationStep(Axis(self.point, self.direction_vector), self.angle)
 
         self.assertEqual(
-            ComplexTransformation([translation, rotation]).invert(),
-            ComplexTransformation([rotation.invert(), translation.invert()]),
+            Transformation([translation, rotation]).invert(),
+            Transformation([rotation.invert(), translation.invert()]),
         )
 
-    def test_transformation_preprocessor_composes_and_flattens_steps(self) -> None:
-        translation = Translation(self.distance_vector)
-        rotation = Rotation(Axis(self.point, self.direction_vector), self.angle)
+    def test_transformation_preprocessor_composes_transformations(self) -> None:
+        translation = TranslationStep(self.distance_vector)
+        rotation = RotationStep(Axis(self.point, self.direction_vector), self.angle)
         preprocessor = TransformationPreprocessor()
 
-        self.assertEqual(preprocessor.flatten(NullTransformation()), ())
+        self.assertEqual(preprocessor.flatten(Transformation(())), ())
         self.assertEqual(
-            preprocessor.compose(NullTransformation(), translation),
-            translation,
+            preprocessor.compose(Transformation(()), Transformation((translation,))),
+            Transformation((translation,)),
         )
         self.assertEqual(
             preprocessor.compose(
-                translation,
-                ComplexTransformation([NullTransformation(), rotation]),
+                Transformation((translation,)),
+                Transformation((rotation,)),
             ),
-            ComplexTransformation([translation, rotation]),
+            Transformation([translation, rotation]),
         )
 
     def test_frame_transformation_preprocessor_lifts_local_steps(self) -> None:
         zero_distance = Distance(decimal.Decimal("0"), DistanceUnit.MILLIMETERS)
         zero_number = Number(decimal.Decimal("0"))
-        frame = Rotation(
-            Axis(
-                Point(zero_distance, zero_distance, zero_distance),
-                DirectionVector(zero_number, Number(decimal.Decimal("1")), zero_number),
+        frame = Transformation(
+            (
+                RotationStep(
+                    Axis(
+                        Point(zero_distance, zero_distance, zero_distance),
+                        DirectionVector(
+                            zero_number,
+                            Number(decimal.Decimal("1")),
+                            zero_number,
+                        ),
+                    ),
+                    self.angle,
+                ),
             ),
-            self.angle,
         )
-        local_translation = Translation(
+        local_translation = TranslationStep(
             DistanceVector(zero_distance, zero_distance, self.distance)
         )
-        local_rotation = Rotation(
+        local_rotation = RotationStep(
             Axis(
                 Point(zero_distance, zero_distance, self.distance),
                 DirectionVector(zero_number, zero_number, self.number),
@@ -203,12 +211,14 @@ class GeometryTest(unittest.TestCase):
         preprocessor = FrameTransformationPreprocessor()
 
         self.assertEqual(
-            preprocessor.transform_basic_to_frame(local_translation, frame),
-            Translation(DistanceVector(self.distance, zero_distance, zero_distance)),
+            preprocessor.transform_step_to_frame(local_translation, frame),
+            TranslationStep(
+                DistanceVector(self.distance, zero_distance, zero_distance)
+            ),
         )
         self.assertEqual(
-            preprocessor.transform_basic_to_frame(local_rotation, frame),
-            Rotation(
+            preprocessor.transform_step_to_frame(local_rotation, frame),
+            RotationStep(
                 Axis(
                     Point(self.distance, zero_distance, zero_distance),
                     DirectionVector(self.number, zero_number, zero_number),

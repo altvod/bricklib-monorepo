@@ -6,16 +6,16 @@ from bricklib.assembly.placement import BrickPlacement
 from bricklib.asset_library.connection import RotationSymmetry
 from bricklib.asset_library.geometry.geometry import RawGeometry
 from bricklib.asset_library.geometry.transformation import (
-    RawBasicTransformation,
     RawTransformation,
+    RawTransformationStep,
 )
 from bricklib.asset_library.materialization import Materialization
 from bricklib.asset_library.rendering import CameraDefinition, LightDefinition
 from bricklib.evaluation.nodes import FormulaNode
 from bricklib.geometry.primitives.geometry import Geometry
 from bricklib.geometry.primitives.transformation import (
-    BasicTransformation,
     Transformation,
+    TransformationStep,
 )
 from bricklib.manual.compilation.store import (
     CompiledManualStore,
@@ -61,13 +61,13 @@ class PolymorphicBasesTest(unittest.TestCase):
             Geometry,
             RawGeometry,
             RawTransformation,
-            RawBasicTransformation,
+            RawTransformationStep,
             Materialization,
             RotationSymmetry,
             CameraDefinition,
             LightDefinition,
             Transformation,
-            BasicTransformation,
+            TransformationStep,
             AssemblyRotationSymmetry,
             RenderMaterialization,
             Emphasis,

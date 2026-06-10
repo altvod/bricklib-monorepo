@@ -429,7 +429,7 @@ Supported helpers:
 - `translate(vector)` or `translate(dx=..., dy=..., dz=...)`
 - `rotate(axis, angle)` or `rotate(axis=..., angle=...)`
 - `compose(...)` / `transform(...)`
-- `null_transform()` / `null_transformation()`
+- `identity_transform()` / `identity_transformation()`
 
 ## Repeating Subassemblies
 

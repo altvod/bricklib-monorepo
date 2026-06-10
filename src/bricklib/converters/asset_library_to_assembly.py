@@ -255,7 +255,7 @@ class AssetLibraryBrickInstantiator:
                 counterpart_port_id=enactment.counterpart_port_id,
                 subject_role=enactment.subject_role,
                 steps=tuple(
-                    self._geometry_evaluator.evaluate_basic_transformation(step)
+                    self._geometry_evaluator.evaluate_transformation_step(step)
                     for step in enactment.steps
                 ),
             )

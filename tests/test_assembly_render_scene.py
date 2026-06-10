@@ -13,7 +13,7 @@ from bricklib.converters.assembly_to_rendering import (
 )
 from bricklib.converters.render_reference import BrickRenderReference
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
-from bricklib.geometry.primitives.transformation import NullTransformation, Translation
+from bricklib.geometry.primitives.transformation import IdentityStep, TranslationStep
 from bricklib.geometry.primitives.vector import DistanceVector
 from bricklib.ids.assembly import BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import MaterialId
@@ -36,8 +36,8 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
         self.other_part_id = SubassemblyId("other")
         self.first_instance = self._make_instance("first")
         self.second_instance = self._make_instance("second")
-        self.first_transform = NullTransformation()
-        self.second_transform = Translation(
+        self.first_transform = IdentityStep()
+        self.second_transform = TranslationStep(
             DistanceVector(self._mm("20"), self._mm("0"), self._mm("0"))
         )
         self.background = Color(0.95, 0.95, 0.95)

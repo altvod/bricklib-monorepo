@@ -13,9 +13,9 @@ from bricklib.geometry.primitives.quantity import (
     Number,
 )
 from bricklib.geometry.primitives.transformation import (
-    ComplexTransformation,
-    Rotation,
-    Translation,
+    RotationStep,
+    Transformation,
+    TranslationStep,
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.ids.asset_library import MaterialId
@@ -131,12 +131,12 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
     def test_transformation_matrix_applies_complex_transformations_in_order(
         self,
     ) -> None:
-        transformation = ComplexTransformation(
+        transformation = Transformation(
             [
-                Translation(
+                TranslationStep(
                     DistanceVector(self._mm("1"), self._mm("0"), self._mm("0"))
                 ),
-                Rotation(
+                RotationStep(
                     Axis(
                         Point(self._mm("0"), self._mm("0"), self._mm("0")),
                         DirectionVector(

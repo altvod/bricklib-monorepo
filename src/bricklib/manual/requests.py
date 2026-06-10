@@ -4,10 +4,7 @@ import abc
 import dataclasses
 
 from bricklib.assembly.connection_rotation import ConnectionRotation
-from bricklib.geometry.primitives.transformation import (
-    NullTransformation,
-    Transformation,
-)
+from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.manual.buffer import BufferedBrickItem
 from bricklib.manual.handles import (
     BrickHandle,
@@ -71,6 +68,10 @@ class AllocateBricksRequest(ManualProcessorRequest):
             raise ValueError("Brick allocation request cannot contain duplicates")
 
 
+def _identity_transform() -> Transformation:
+    return Transformation(())
+
+
 @dataclasses.dataclass(frozen=True)
 class StartSubassemblyRequest(ManualProcessorRequest):
     """
@@ -79,7 +80,7 @@ class StartSubassemblyRequest(ManualProcessorRequest):
 
     subassembly: SubassemblyHandle
     brick: BrickHandle
-    transform: Transformation = dataclasses.field(default_factory=NullTransformation)
+    transform: Transformation = dataclasses.field(default_factory=_identity_transform)
 
 
 @dataclasses.dataclass(frozen=True)

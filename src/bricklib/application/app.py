@@ -91,7 +91,7 @@ from bricklib.documents.sources import (
 from bricklib.evaluation.quantity import Unit
 from bricklib.formula.formula import Formula
 from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
-from bricklib.geometry.primitives.transformation import NullTransformation
+from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import (
     BrickGeometryId,
@@ -1070,7 +1070,7 @@ class BricklibApplication:
         processor.register_brick(instance)
         processor.place_brick(
             brick_instance_id,
-            AbsolutePlacement(_MAIN_SUBASSEMBLY_ID, NullTransformation()),
+            AbsolutePlacement(_MAIN_SUBASSEMBLY_ID, _identity_transform()),
         )
         return state, instantiator
 
@@ -1139,7 +1139,7 @@ class BricklibApplication:
         processor.register_brick(moving)
         processor.place_brick(
             _BASE_INSTANCE_ID,
-            AbsolutePlacement(_MAIN_SUBASSEMBLY_ID, NullTransformation()),
+            AbsolutePlacement(_MAIN_SUBASSEMBLY_ID, _identity_transform()),
         )
         return state, processor, instantiator
 
@@ -1714,3 +1714,7 @@ def _hash_file(path: Path) -> str:
 
 def _compiled_manual_output_dir(base_dir: Path, reference: ManualReference) -> Path:
     return base_dir / reference.id.value
+
+
+def _identity_transform() -> Transformation:
+    return Transformation(())

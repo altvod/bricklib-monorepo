@@ -4,9 +4,9 @@ import unittest
 from bricklib.asset_library.geometry.axis import RawAxis
 from bricklib.asset_library.geometry.point import RawPoint
 from bricklib.asset_library.geometry.transformation import (
-    RawComplexTransformation,
-    RawRotation,
-    RawTranslation,
+    RawRotationStep,
+    RawTransformation,
+    RawTranslationStep,
 )
 from bricklib.asset_library.geometry.vector import RawDirectionVector, RawDistanceVector
 from bricklib.evaluation.formula_evaluator import FormulaEvaluator
@@ -22,9 +22,9 @@ from bricklib.geometry.primitives.quantity import (
     Number,
 )
 from bricklib.geometry.primitives.transformation import (
-    ComplexTransformation,
-    Rotation,
-    Translation,
+    RotationStep,
+    Transformation,
+    TranslationStep,
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 
@@ -77,8 +77,8 @@ class GeometryEvaluatorTest(unittest.TestCase):
             Formula("2 mm"),
             Formula("3 mm"),
         )
-        translation = RawTranslation(vector)
-        rotation = RawRotation(
+        translation = RawTranslationStep(vector)
+        rotation = RawRotationStep(
             RawAxis(
                 RawPoint(Formula("1 mm"), Formula("2 mm"), Formula("3 mm")),
                 RawDirectionVector(Formula("1"), Formula("0"), Formula("0")),
@@ -87,13 +87,13 @@ class GeometryEvaluatorTest(unittest.TestCase):
         )
 
         self.assertEqual(
-            self.evaluator.evaluate(RawComplexTransformation([translation, rotation])),
-            ComplexTransformation(
+            self.evaluator.evaluate(RawTransformation([translation, rotation])),
+            Transformation(
                 [
-                    Translation(
+                    TranslationStep(
                         DistanceVector(self._mm("3"), self._mm("2"), self._mm("3"))
                     ),
-                    Rotation(
+                    RotationStep(
                         Axis(
                             Point(self._mm("1"), self._mm("2"), self._mm("3")),
                             DirectionVector(

@@ -2,7 +2,7 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from bricklib.geometry.primitives.transformation import NullTransformation
+from bricklib.geometry.primitives.transformation import IdentityStep
 from bricklib.ids.assembly import BrickInstanceId
 from bricklib.ids.asset_library import MaterializedBrickId
 from bricklib.manual.buffer import BufferedBrickItem
@@ -144,7 +144,7 @@ class ManualCompilerTest(unittest.TestCase):
             brick_instance_id=BrickInstanceId("block-1"),
             materialized_brick_id=MaterializedBrickId("block"),
             model=ModelReference("block.3mf"),
-            transform=NullTransformation(),
+            transform=IdentityStep(),
         )
 
         self.assertEqual(step_output_kind(NoStepOutput()), StepOutputKind.NO_OUTPUT)

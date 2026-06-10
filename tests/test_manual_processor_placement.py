@@ -23,7 +23,7 @@ from bricklib.geometry.primitives.quantity import (
     DistanceUnit,
     Number,
 )
-from bricklib.geometry.primitives.transformation import NullTransformation, Translation
+from bricklib.geometry.primitives.transformation import Transformation, TranslationStep
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import (
@@ -129,12 +129,12 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
         self.plug_port_id = ConnectionPortId("plug")
         self.socket_connection = AssemblyOffsetConnection(
             name=BrickConnectionName("socket"),
-            offset=NullTransformation(),
+            offset=Transformation(()),
             connection_port_id=self.socket_port_id,
         )
         self.plug_connection = AssemblyOffsetConnection(
             name=BrickConnectionName("plug"),
-            offset=NullTransformation(),
+            offset=Transformation(()),
             connection_port_id=self.plug_port_id,
         )
         self.primitive = AssemblyConnectionPrimitive(
@@ -683,8 +683,8 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
             rotation_offset=self.zero_degrees,
         )
 
-    def _translation(self, dx: Distance, dy: Distance, dz: Distance) -> Translation:
-        return Translation(DistanceVector(dx, dy, dz))
+    def _translation(self, dx: Distance, dy: Distance, dz: Distance) -> TranslationStep:
+        return TranslationStep(DistanceVector(dx, dy, dz))
 
     def _mm(self, value: str) -> Distance:
         return Distance(decimal.Decimal(value), DistanceUnit.MILLIMETERS)

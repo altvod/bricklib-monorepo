@@ -53,10 +53,9 @@ from bricklib.geometry.primitives.quantity import (
     Number,
 )
 from bricklib.geometry.primitives.transformation import (
-    ComplexTransformation,
-    NullTransformation,
-    Rotation,
-    Translation,
+    RotationStep,
+    Transformation,
+    TranslationStep,
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
@@ -89,7 +88,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             provided_primitives=[self._primitive_placement()],
             accepted_primitives=[],
         )
-        self.enactment_step = self._translation(
+        self.enactment_step = self._translation_step(
             self.zero_distance,
             self.zero_distance,
             self._mm("10"),
@@ -129,12 +128,12 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         self.socket_connection = AssemblyOffsetConnection(
             name=BrickConnectionName("socket"),
-            offset=NullTransformation(),
+            offset=self._identity_transform(),
             connection_port_id=self.socket_port_id,
         )
         self.plug_connection = AssemblyOffsetConnection(
             name=BrickConnectionName("plug"),
-            offset=NullTransformation(),
+            offset=self._identity_transform(),
             connection_port_id=self.plug_port_id,
         )
         self.first_instance = self._make_instance("first")
@@ -222,7 +221,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         with self.assertRaises(UnknownBrickInstanceError):
             processor.place_brick(
                 BrickInstanceId("missing"),
-                AbsolutePlacement(self.part_id, NullTransformation()),
+                AbsolutePlacement(self.part_id, self._identity_transform()),
             )
 
     def test_place_brick_absolute_requires_existing_subassembly(self) -> None:
@@ -232,20 +231,20 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         with self.assertRaises(UnknownSubassemblyError):
             processor.place_brick(
                 self.first_instance.id,
-                AbsolutePlacement(self.part_id, NullTransformation()),
+                AbsolutePlacement(self.part_id, self._identity_transform()),
             )
 
     def test_place_brick_rejects_already_placed_brick(self) -> None:
         processor = self._processor_with_registered_instances(self.first_instance)
         processor.place_brick(
             self.first_instance.id,
-            AbsolutePlacement(self.part_id, NullTransformation()),
+            AbsolutePlacement(self.part_id, self._identity_transform()),
         )
 
         with self.assertRaises(AlreadyPlacedBrickError):
             processor.place_brick(
                 self.first_instance.id,
-                AbsolutePlacement(self.part_id, NullTransformation()),
+                AbsolutePlacement(self.part_id, self._identity_transform()),
             )
 
     def test_place_brick_relative_composes_with_reference_transform(self) -> None:
@@ -271,7 +270,9 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
 
         self.assertEqual(
             processor.state.brick_instance_transforms[self.second_instance.id],
-            ComplexTransformation([reference_transform, relative_transform]),
+            TransformationPreprocessor().compose(
+                reference_transform, relative_transform
+            ),
         )
         self.assertEqual(
             processor.state.brick_instance_subassemblies[self.second_instance.id],
@@ -292,7 +293,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         processor.place_brick(
             self.first_instance.id,
-            AbsolutePlacement(self.part_id, NullTransformation()),
+            AbsolutePlacement(self.part_id, self._identity_transform()),
         )
 
         processor.place_brick(
@@ -311,7 +312,9 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         with self.assertRaises(UnknownBrickInstanceError):
             processor.place_brick(
                 self.first_instance.id,
-                RelativePlacement(BrickInstanceId("missing"), NullTransformation()),
+                RelativePlacement(
+                    BrickInstanceId("missing"), self._identity_transform()
+                ),
             )
 
     def test_place_brick_relative_requires_placed_reference(self) -> None:
@@ -323,7 +326,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         with self.assertRaises(UnplacedBrickError):
             processor.place_brick(
                 self.second_instance.id,
-                RelativePlacement(self.first_instance.id, NullTransformation()),
+                RelativePlacement(self.first_instance.id, self._identity_transform()),
             )
 
     def test_place_brick_connected_places_brick_and_records_connection(self) -> None:
@@ -333,7 +336,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         processor.place_brick(
             self.reference_socket_instance.id,
-            AbsolutePlacement(self.part_id, NullTransformation()),
+            AbsolutePlacement(self.part_id, self._identity_transform()),
         )
         placement = ConnectedPlacement(
             moving_connection_name=BrickConnectionName("plug"),
@@ -399,12 +402,10 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
 
         self.assertEqual(
             processor.state.brick_instance_transforms[self.moving_plug_instance.id],
-            ComplexTransformation(
-                [
-                    self._rotation(self._degrees("180"), self._x_axis_vector()),
-                    self._rotation(self._degrees("90")),
-                    reference_transform,
-                ]
+            TransformationPreprocessor().compose(
+                self._rotation(self._degrees("180"), self._x_axis_vector()),
+                self._rotation(self._degrees("90")),
+                reference_transform,
             ),
         )
 
@@ -441,7 +442,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         processor.place_brick(
             reference_instance.id,
-            AbsolutePlacement(self.part_id, NullTransformation()),
+            AbsolutePlacement(self.part_id, self._identity_transform()),
         )
 
         processor.place_brick(
@@ -457,12 +458,10 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
 
         self.assertEqual(
             processor.state.brick_instance_transforms[moving_instance.id],
-            ComplexTransformation(
-                [
-                    self._rotation(self._degrees("-180"), self._x_axis_vector()),
-                    self._rotation(self._degrees("180"), self._x_axis_vector()),
-                    reference_connection.offset,
-                ]
+            TransformationPreprocessor().compose(
+                self._rotation(self._degrees("-180"), self._x_axis_vector()),
+                self._rotation(self._degrees("180"), self._x_axis_vector()),
+                reference_connection.offset,
             ),
         )
 
@@ -473,7 +472,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         processor.place_brick(
             self.reference_socket_instance.id,
-            AbsolutePlacement(self.part_id, NullTransformation()),
+            AbsolutePlacement(self.part_id, self._identity_transform()),
         )
 
         with self.assertRaises(InvalidConnectionRotationError):
@@ -496,7 +495,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         processor.place_brick(
             self.reference_socket_instance.id,
-            AbsolutePlacement(self.part_id, NullTransformation()),
+            AbsolutePlacement(self.part_id, self._identity_transform()),
         )
         reference = BrickConnectionReference(
             self.reference_socket_instance.id,
@@ -543,7 +542,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         processor.place_brick(
             self.reference_socket_instance.id,
-            AbsolutePlacement(self.part_id, NullTransformation()),
+            AbsolutePlacement(self.part_id, self._identity_transform()),
         )
         processor.place_brick(
             self.moving_plug_instance.id,
@@ -618,7 +617,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         processor.place_brick(
             self.reference_socket_instance.id,
-            AbsolutePlacement(self.part_id, NullTransformation()),
+            AbsolutePlacement(self.part_id, self._identity_transform()),
         )
         processor.place_brick(
             self.moving_plug_instance.id,
@@ -657,7 +656,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         processor.place_brick(
             self.reference_socket_instance.id,
-            AbsolutePlacement(self.part_id, NullTransformation()),
+            AbsolutePlacement(self.part_id, self._identity_transform()),
         )
         enactment_id = AssemblyEnactmentId("join-1")
 
@@ -682,7 +681,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         self.assertEqual(
             processor.state.brick_instance_transforms[moving_instance.id],
-            ComplexTransformation([final_transform, initial_offset]),
+            TransformationPreprocessor().compose(final_transform, initial_offset),
         )
         self.assertEqual(processor.state.connections, [])
         self.assertIn(enactment_id, processor.state.active_connection_enactments)
@@ -691,7 +690,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
 
         self.assertEqual(
             progress.played_step,
-            self._translation(
+            self._translation_step(
                 self.zero_distance,
                 self.zero_distance,
                 self._mm("-10"),
@@ -731,7 +730,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         processor.place_brick(
             self.reference_socket_instance.id,
-            AbsolutePlacement(self.part_id, NullTransformation()),
+            AbsolutePlacement(self.part_id, self._identity_transform()),
         )
         processor.place_brick(
             moving_instance.id,
@@ -776,7 +775,9 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         self.assertEqual(
             processor.state.brick_instance_transforms[moving_instance.id],
-            ComplexTransformation([final_moving_transform, initial_offset]),
+            TransformationPreprocessor().compose(
+                final_moving_transform, initial_offset
+            ),
         )
         self.assertEqual(
             processor.state.brick_instance_transforms[companion_instance.id],
@@ -820,7 +821,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         processor.place_brick(
             reference_instance.id,
-            AbsolutePlacement(self.part_id, NullTransformation()),
+            AbsolutePlacement(self.part_id, self._identity_transform()),
         )
 
         processor.place_brick(
@@ -837,16 +838,14 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
 
         self.assertEqual(
             processor.state.brick_instance_transforms[self.moving_plug_instance.id],
-            ComplexTransformation(
-                [
-                    self._rotation(self._degrees("180"), self._x_axis_vector()),
-                    reference_connection.offset,
-                    self._translation(
-                        self._mm("-10.0"),
-                        self.zero_distance,
-                        self.zero_distance,
-                    ),
-                ]
+            TransformationPreprocessor().compose(
+                self._rotation(self._degrees("180"), self._x_axis_vector()),
+                reference_connection.offset,
+                self._translation(
+                    self._mm("-10.0"),
+                    self.zero_distance,
+                    self.zero_distance,
+                ),
             ),
         )
 
@@ -863,7 +862,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         processor.place_brick(
             reference_instance.id,
-            AbsolutePlacement(self.part_id, NullTransformation()),
+            AbsolutePlacement(self.part_id, self._identity_transform()),
         )
 
         processor.place_brick(
@@ -880,15 +879,13 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
 
         self.assertEqual(
             processor.state.brick_instance_transforms[self.moving_plug_instance.id],
-            ComplexTransformation(
-                [
-                    self._rotation(self._degrees("180"), self._x_axis_vector()),
-                    self._translation(
-                        self.zero_distance,
-                        self.zero_distance,
-                        self._mm("10"),
-                    ),
-                ]
+            TransformationPreprocessor().compose(
+                self._rotation(self._degrees("180"), self._x_axis_vector()),
+                self._translation(
+                    self.zero_distance,
+                    self.zero_distance,
+                    self._mm("10"),
+                ),
             ),
         )
 
@@ -899,7 +896,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         processor.place_brick(
             self.reference_socket_instance.id,
-            AbsolutePlacement(self.part_id, NullTransformation()),
+            AbsolutePlacement(self.part_id, self._identity_transform()),
         )
 
         with self.assertRaises(MissingConnectionEnactmentError):
@@ -934,7 +931,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         processor.place_brick(
             reference_instance.id,
-            AbsolutePlacement(self.part_id, NullTransformation()),
+            AbsolutePlacement(self.part_id, self._identity_transform()),
         )
 
         with self.assertRaises(AmbiguousConnectionEnactmentError):
@@ -974,7 +971,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         processor.place_brick(
             self.reference_socket_instance.id,
-            AbsolutePlacement(self.part_id, NullTransformation()),
+            AbsolutePlacement(self.part_id, self._identity_transform()),
         )
         processor.place_brick(
             moving_instance.id,
@@ -1016,7 +1013,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         processor.place_brick(
             self.reference_socket_instance.id,
-            AbsolutePlacement(self.part_id, NullTransformation()),
+            AbsolutePlacement(self.part_id, self._identity_transform()),
         )
         enactment_id = AssemblyEnactmentId("join-duplicate")
         processor.place_brick(
@@ -1132,15 +1129,27 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             rotation_offset=self.zero_degrees,
         )
 
-    def _translation(self, dx: Distance, dy: Distance, dz: Distance) -> Translation:
-        return Translation(DistanceVector(dx, dy, dz))
+    def _translation(self, dx: Distance, dy: Distance, dz: Distance) -> Transformation:
+        return Transformation((self._translation_step(dx, dy, dz),))
+
+    def _translation_step(
+        self, dx: Distance, dy: Distance, dz: Distance
+    ) -> TranslationStep:
+        return TranslationStep(DistanceVector(dx, dy, dz))
 
     def _rotation(
         self,
         angle: Angle,
         vector: DirectionVector | None = None,
-    ) -> Rotation:
-        return Rotation(
+    ) -> Transformation:
+        return Transformation((self._rotation_step(angle, vector),))
+
+    def _rotation_step(
+        self,
+        angle: Angle,
+        vector: DirectionVector | None = None,
+    ) -> RotationStep:
+        return RotationStep(
             Axis(
                 Point(
                     self.zero_distance,
@@ -1156,6 +1165,9 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             ),
             angle,
         )
+
+    def _identity_transform(self) -> Transformation:
+        return Transformation(())
 
     def _x_axis_vector(self) -> DirectionVector:
         return DirectionVector(

@@ -3,7 +3,7 @@ import unittest
 from pathlib import Path
 
 from bricklib.asset_library.connection import DiscreteRotationSymmetry
-from bricklib.asset_library.geometry.transformation import RawTranslation
+from bricklib.asset_library.geometry.transformation import RawTranslationStep
 from bricklib.asset_library.material import MaterialId
 from bricklib.asset_library.materialization import MultiMaterial
 from bricklib.asset_library.materialized_brick import MaterializedBrickId
@@ -14,7 +14,7 @@ from bricklib.asset_library.rendering import (
 from bricklib.converters.asset_library_to_assembly import AssetLibraryBrickInstantiator
 from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
-from bricklib.geometry.primitives.transformation import Translation
+from bricklib.geometry.primitives.transformation import TranslationStep
 from bricklib.geometry.primitives.vector import DistanceVector
 from bricklib.ids.assembly import BrickInstanceId
 from bricklib.ids.asset_library import ConnectionPortId
@@ -97,7 +97,7 @@ class ExampleProjectTest(unittest.TestCase):
             connector_enactment.subject_role,
             ConnectionParticipantRole.PROVIDER,
         )
-        self.assertIsInstance(connector_enactment.steps[0], RawTranslation)
+        self.assertIsInstance(connector_enactment.steps[0], RawTranslationStep)
         self.assertEqual(
             connector_enactment.steps[0].vector.dz,
             Formula("[block_size]"),
@@ -274,7 +274,7 @@ class ExampleProjectTest(unittest.TestCase):
         ].enactments[0]
         self.assertEqual(
             connector_enactment.steps[0],
-            Translation(
+            TranslationStep(
                 DistanceVector(
                     Distance(decimal.Decimal("0"), DistanceUnit.MILLIMETERS),
                     Distance(decimal.Decimal("0"), DistanceUnit.MILLIMETERS),

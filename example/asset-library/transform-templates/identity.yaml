@@ -1,6 +1,7 @@
 id: identity
 transformation:
-  type: null
+  steps:
+  - type: identity
 tags:
-  - identity
-  - template
+- identity
+- template

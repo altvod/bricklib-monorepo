@@ -7,7 +7,7 @@ from bricklib.converters.asset_library_to_manual_rendering import (
     AssetLibraryStepRenderAssetResolver,
 )
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
-from bricklib.geometry.primitives.transformation import Translation
+from bricklib.geometry.primitives.transformation import Transformation, TranslationStep
 from bricklib.geometry.primitives.vector import DistanceVector
 from bricklib.ids.assembly import BrickInstanceId
 from bricklib.ids.asset_library import MaterialId, MaterializedBrickId
@@ -273,11 +273,15 @@ class ProjectManualRuntimeTest(unittest.TestCase):
 
         self.assertEqual(
             compilation.plan.steps[0].actions[1].transform,
-            Translation(
-                DistanceVector(
-                    Distance(decimal.Decimal("20"), DistanceUnit.MILLIMETERS),
-                    Distance(decimal.Decimal("0"), DistanceUnit.MILLIMETERS),
-                    Distance(decimal.Decimal("0"), DistanceUnit.MILLIMETERS),
+            Transformation(
+                (
+                    TranslationStep(
+                        DistanceVector(
+                            Distance(decimal.Decimal("20"), DistanceUnit.MILLIMETERS),
+                            Distance(decimal.Decimal("0"), DistanceUnit.MILLIMETERS),
+                            Distance(decimal.Decimal("0"), DistanceUnit.MILLIMETERS),
+                        )
+                    ),
                 )
             ),
         )

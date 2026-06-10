@@ -66,11 +66,10 @@ from bricklib.geometry.primitives.quantity import (
     Number,
 )
 from bricklib.geometry.primitives.transformation import (
-    BasicTransformation,
-    NullTransformation,
-    Rotation,
+    RotationStep,
     Transformation,
-    Translation,
+    TransformationStep,
+    TranslationStep,
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
@@ -372,7 +371,7 @@ class AssemblyGeometryProcessor:
         self,
         resolved: _ResolvedConnectedPlacement,
         resolved_enactment: _ResolvedConnectionEnactment,
-    ) -> tuple[BasicTransformation, ...]:
+    ) -> tuple[TransformationStep, ...]:
         local_steps = _adapt_enactment_steps(
             resolved_enactment.enactment,
             resolved.compatible.moving_role,
@@ -621,11 +620,13 @@ def _compose_transformations(
 
 def _enactment_transform(
     final_transform: Transformation,
-    remaining_play_steps: tuple[BasicTransformation, ...],
+    remaining_play_steps: tuple[TransformationStep, ...],
 ) -> Transformation:
     return _compose_transformations(
         final_transform,
-        *(step.invert() for step in reversed(remaining_play_steps)),
+        _transformation_from_steps(
+            tuple(step.invert() for step in reversed(remaining_play_steps))
+        ),
     )
 
 
@@ -675,7 +676,7 @@ def _resolve_connection_enactment(
 def _adapt_enactment_steps(
     enactment: AssemblyConnectionEnactment,
     moving_role: ConnectionParticipantRole,
-) -> tuple[BasicTransformation, ...]:
+) -> tuple[TransformationStep, ...]:
     if enactment.subject_role == moving_role:
         return enactment.steps
 
@@ -683,11 +684,11 @@ def _adapt_enactment_steps(
 
 
 def _transform_enactment_steps_to_scene(
-    steps: tuple[BasicTransformation, ...],
+    steps: tuple[TransformationStep, ...],
     port_frame: Transformation,
-) -> tuple[BasicTransformation, ...]:
+) -> tuple[TransformationStep, ...]:
     return tuple(
-        _FRAME_TRANSFORMATION_PREPROCESSOR.transform_basic_to_frame(step, port_frame)
+        _FRAME_TRANSFORMATION_PREPROCESSOR.transform_step_to_frame(step, port_frame)
         for step in steps
     )
 
@@ -904,7 +905,7 @@ def _connection_rotation_transform(
     symmetry: AssemblyRotationSymmetry,
 ) -> Transformation:
     if rotation is None:
-        return NullTransformation()
+        return _identity_transform()
 
     if isinstance(rotation, ContinuousConnectionRotation):
         return _rotation_around_axis(_z_axis_vector(), rotation.angle)
@@ -942,7 +943,7 @@ def _rotation_between_vectors(
     dot = _clamp(_dot(source_tuple, target_tuple), -1.0, 1.0)
 
     if math.isclose(dot, 1.0, abs_tol=1e-12):
-        return NullTransformation()
+        return _identity_transform()
 
     if math.isclose(dot, -1.0, abs_tol=1e-12):
         axis = _perpendicular_axis(source_tuple)
@@ -961,11 +962,10 @@ def _rotation_between_vectors(
 
 def _rotation_around_axis(axis_vector: DirectionVector, angle: Angle) -> Transformation:
     if _is_zero_angle(angle):
-        return NullTransformation()
+        return _identity_transform()
 
-    return Rotation(
-        Axis(_zero_point(), axis_vector),
-        angle,
+    return _transformation_from_step(
+        RotationStep(Axis(_zero_point(), axis_vector), angle)
     )
 
 
@@ -975,9 +975,23 @@ def _translation_from_point(point: Point) -> Transformation:
         and _is_zero_distance(point.y)
         and _is_zero_distance(point.z)
     ):
-        return NullTransformation()
+        return _identity_transform()
 
-    return Translation(DistanceVector(point.x, point.y, point.z))
+    return _transformation_from_step(
+        TranslationStep(DistanceVector(point.x, point.y, point.z))
+    )
+
+
+def _identity_transform() -> Transformation:
+    return Transformation(())
+
+
+def _transformation_from_step(step: TransformationStep) -> Transformation:
+    return Transformation((step,))
+
+
+def _transformation_from_steps(steps: tuple[TransformationStep, ...]) -> Transformation:
+    return Transformation(steps)
 
 
 def _is_zero_angle(angle: Angle) -> bool:

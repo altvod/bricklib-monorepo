@@ -1,6 +1,6 @@
 import unittest
 
-from bricklib.geometry.primitives.transformation import NullTransformation
+from bricklib.geometry.primitives.transformation import IdentityStep
 from bricklib.ids.assembly import BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import MaterializedBrickId
 from bricklib.manual.buffer import BrickBuffer, BufferedBrickItem
@@ -166,7 +166,7 @@ class ManualOutputTest(unittest.TestCase):
             brick_instance_id=brick_instance_id,
             materialized_brick_id=source_id,
             model=ModelReference("bricks/block.3mf"),
-            transform=NullTransformation(),
+            transform=IdentityStep(),
         )
         styles = {brick_instance_id: RenderStyle()}
 
@@ -190,7 +190,7 @@ class ManualOutputTest(unittest.TestCase):
             brick_instance_id=brick_instance_id,
             materialized_brick_id=MaterializedBrickId("block"),
             model=ModelReference("bricks/block.3mf"),
-            transform=NullTransformation(),
+            transform=IdentityStep(),
         )
         output = SubassemblyRepetitionStepOutput(
             subassembly_name="main",
