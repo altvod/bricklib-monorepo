@@ -8,7 +8,7 @@ from bricklib.model_inspection.model import (
     ModelInspector,
     ModelPart,
 )
-from bricklib.models.reference import ModelReference
+from bricklib.models.reference import FileModelReference, ModelReference
 from bricklib.rendering.backends.trimesh_pyrender.dependencies import (
     TrimeshPyrenderDependencies,
 )
@@ -44,7 +44,7 @@ class TrimeshModelInspector(ModelInspector):
             meshes = extract_meshes(loaded, self._model_cache.dependencies)
         except Exception as exc:
             raise ModelInspectionError(
-                f"Could not inspect model {model.filename}"
+                f"Could not inspect model {_model_reference_label(model)}"
             ) from exc
 
         parts_by_id: dict[str, ModelPart] = {}
@@ -63,3 +63,9 @@ class TrimeshModelInspector(ModelInspector):
             model=model,
             parts=tuple(parts_by_id.values()),
         )
+
+
+def _model_reference_label(model: ModelReference) -> str:
+    if isinstance(model, FileModelReference):
+        return model.filename
+    return type(model).__name__

@@ -13,7 +13,7 @@ from bricklib.application.app import BricklibApplication
 from bricklib.application.rendering import RenderFileResult
 from bricklib.ids.asset_library import ScenePresetId
 from bricklib.model_inspection.model import ModelInspection, ModelPart
-from bricklib.models.reference import ModelReference
+from bricklib.models.reference import FileModelReference
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.output import ImageSize
 
@@ -69,10 +69,20 @@ class BricklibApiServerTest(unittest.TestCase):
         modes = [item["editor_mode"] for item in payload["capabilities"]]
         self.assertIn("brick-geometry", modes)
         self.assertIn("materialized-brick", modes)
+        self.assertIn("material", modes)
+        self.assertIn("transform-template", modes)
+        self.assertIn("camera", modes)
+        self.assertIn("lighting", modes)
+        self.assertIn("scene", modes)
         materialized = next(
             item
             for item in payload["capabilities"]
             if item["editor_mode"] == "materialized-brick"
+        )
+        material = next(
+            item
+            for item in payload["capabilities"]
+            if item["editor_mode"] == "material"
         )
         brick_geometry = next(
             item
@@ -96,6 +106,8 @@ class BricklibApiServerTest(unittest.TestCase):
             materialized["view_controls"],
             {"enabled": True, "modes": ["camera", "object"]},
         )
+        self.assertTrue(material["preview_available"])
+        self.assertEqual(material["status"], "available")
         self.assertTrue(bams["preview_available"])
         self.assertEqual(bams["status"], "available")
 
@@ -134,6 +146,38 @@ class BricklibApiServerTest(unittest.TestCase):
             self.assertEqual(image.status, HTTPStatus.OK)
             self.assertEqual(image.content_type, "image/png")
             self.assertEqual(image.body, b"preview-png")
+
+    def test_generated_object_preview_renders_and_reuses_cache(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            render_cache_dir = Path(temporary_dir) / "render-cache"
+            app = FakePreviewApplication(self.app)
+            router = _router(app, render_cache_dir=render_cache_dir)
+
+            first = router.handle_get(
+                "/api/previews/asset?"
+                "library_id=example&asset_type=material&asset_id=example-material&"
+                "preview_width=320&preview_height=180&preview_scale=2&"
+                "generated_object_shape=dodecahedron&generated_object_size=35"
+            ).json()
+            second = router.handle_get(
+                "/api/previews/asset?"
+                "library_id=example&asset_type=material&asset_id=example-material&"
+                "preview_width=320&preview_height=180&preview_scale=2&"
+                "generated_object_shape=dodecahedron&generated_object_size=35"
+            ).json()
+
+            self.assertEqual(first["status"], "ready")
+            self.assertFalse(first["cache_hit"])
+            self.assertEqual(first["generated_object_shape"], "dodecahedron")
+            self.assertEqual(first["generated_object_size"], 35.0)
+            self.assertEqual(first["render_width"], 640)
+            self.assertEqual(first["render_height"], 360)
+            self.assertEqual(second["status"], "ready")
+            self.assertTrue(second["cache_hit"])
+            self.assertEqual(
+                app.rendered_generated_previews,
+                [("material", "example-material", "dodecahedron", 35.0)],
+            )
 
     def test_default_preview_view_reuses_default_cache_key(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
@@ -283,6 +327,51 @@ class BricklibApiServerTest(unittest.TestCase):
             self.assertEqual(first["render_width"], 896)
             self.assertEqual(first["render_height"], 224)
 
+    def test_generated_object_draft_preview_renders_unsaved_content(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            render_cache_dir = Path(temporary_dir) / "render-cache"
+            app = FakePreviewApplication(self.app)
+            router = _router(app, render_cache_dir=render_cache_dir)
+            content = router.handle_get(
+                "/api/assets/content?"
+                "owner_type=library&owner_id=example&kind=material&"
+                "id=example-material"
+            ).json()["content"]
+            updated = content.replace("#3094ff", "#ff6633")
+            payload = {
+                "asset_ref": {
+                    "owner": {"type": "library", "id": "example"},
+                    "kind": "material",
+                    "id": "example-material",
+                },
+                "updated_content": updated,
+                "preview_width": 320,
+                "preview_height": 180,
+                "preview_scale": 2,
+                "preview_color": "#E19F5A",
+                "generated_object_shape": "sphere",
+                "generated_object_size": 42,
+            }
+
+            first = _post_json(router, "/api/previews/asset/draft", payload)
+            second = _post_json(router, "/api/previews/asset/draft", payload)
+
+            self.assertEqual(first["status"], "ready")
+            self.assertFalse(first["cache_hit"])
+            self.assertEqual(first["generated_object_shape"], "sphere")
+            self.assertEqual(first["generated_object_size"], 42.0)
+            self.assertEqual(first["preview_color"], "#E19F5A")
+            self.assertEqual(first["render_width"], 640)
+            self.assertEqual(first["render_height"], 360)
+            self.assertEqual(second["status"], "ready")
+            self.assertTrue(second["cache_hit"])
+            self.assertEqual(
+                app.rendered_generated_previews,
+                [("material", "example-material", "sphere", 42.0)],
+            )
+
     def test_preview_endpoint_reports_unavailable_for_unimplemented_asset_types(
         self,
     ) -> None:
@@ -290,7 +379,7 @@ class BricklibApiServerTest(unittest.TestCase):
             _router(self.app, render_cache_dir=Path("cache/previews"))
             .handle_get(
                 "/api/previews/asset?"
-                "library_id=example&asset_type=material&asset_id=example-material&"
+                "library_id=example&asset_type=connection-port&asset_id=example-port&"
                 "preview_view_mode=object&preview_yaw=15"
             )
             .json()
@@ -1036,6 +1125,7 @@ class FakePreviewApplication:
         self.registry = wrapped.registry
         self.rendered_specs: list[str] = []
         self.rendered_geometries: list[str] = []
+        self.rendered_generated_previews: list[tuple[str, str, str, float]] = []
         self.rendered_brick_options = []
         self.rendered_geometry_options = []
         self.rendered_manual_step_batches: list[tuple[int, ...]] = []
@@ -1086,6 +1176,29 @@ class FakePreviewApplication:
             ),
         )
 
+    def render_generated_object_asset_preview(self, spec) -> RenderFileResult:
+        """
+        Write deterministic generated-object preview bytes.
+        """
+        self.rendered_generated_previews.append(
+            (
+                spec.asset_type,
+                spec.asset_id,
+                spec.generated_object_shape.value,
+                spec.generated_object_size,
+            )
+        )
+        spec.output_file.parent.mkdir(parents=True, exist_ok=True)
+        spec.output_file.write_bytes(b"preview-png")
+        return RenderFileResult(
+            output_file=spec.output_file,
+            mime_type="image/png",
+            pixel_size=ImageSize(
+                spec.options.output.size.width_px,
+                spec.options.output.size.height_px,
+            ),
+        )
+
     def render_manual_step_previews(self, spec):
         """
         Write deterministic manual step preview bytes.
@@ -1105,7 +1218,7 @@ class FakePreviewApplication:
         """
         self.inspected_geometries.append((str(library_id), str(brick_geometry_id)))
         return ModelInspection(
-            model=ModelReference("../asset-library/bricks/block-sliced.3mf"),
+            model=FileModelReference("../asset-library/bricks/block-sliced.3mf"),
             parts=(
                 ModelPart("2", "mesh[1]"),
                 ModelPart("3", "mesh[2]"),

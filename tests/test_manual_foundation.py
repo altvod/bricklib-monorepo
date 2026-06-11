@@ -39,7 +39,7 @@ from bricklib.manual.references import (
     NamedBrickReference,
     RecentBrickReference,
 )
-from bricklib.models.reference import ModelReference
+from bricklib.models.reference import FileModelReference
 from bricklib.rendering.scene import Invisible, RenderStyle
 
 
@@ -165,7 +165,7 @@ class ManualOutputTest(unittest.TestCase):
         snapshot = AssemblyObjectSnapshot(
             brick_instance_id=brick_instance_id,
             materialized_brick_id=source_id,
-            model=ModelReference("bricks/block.3mf"),
+            model=FileModelReference("bricks/block.3mf"),
             transform=IdentityStep(),
         )
         styles = {brick_instance_id: RenderStyle()}
@@ -189,7 +189,7 @@ class ManualOutputTest(unittest.TestCase):
         snapshot = AssemblyObjectSnapshot(
             brick_instance_id=brick_instance_id,
             materialized_brick_id=MaterializedBrickId("block"),
-            model=ModelReference("bricks/block.3mf"),
+            model=FileModelReference("bricks/block.3mf"),
             transform=IdentityStep(),
         )
         output = SubassemblyRepetitionStepOutput(

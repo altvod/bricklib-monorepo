@@ -20,7 +20,7 @@ from bricklib.geometry.primitives.transformation import (
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.ids.asset_library import MaterialId
 from bricklib.model_inspection.trimesh import TrimeshModelInspector
-from bricklib.models.reference import ModelReference
+from bricklib.models.reference import FileModelReference
 from bricklib.rendering.backends.trimesh_pyrender import TrimeshPyrenderRenderer
 from bricklib.rendering.backends.trimesh_pyrender.dependencies import (
     TrimeshPyrenderDependencies,
@@ -96,7 +96,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         )
 
         result = TrimeshModelCache(".", dependencies=dependencies).load(
-            ModelReference("brick.3mf")
+            FileModelReference("brick.3mf")
         )
 
         self.assertEqual(loaded_scene.converted_units, ["millimeters"])
@@ -116,7 +116,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         )
 
         inspection = TrimeshModelInspector(".", dependencies=dependencies).inspect(
-            ModelReference("brick.3mf")
+            FileModelReference("brick.3mf")
         )
 
         self.assertEqual(

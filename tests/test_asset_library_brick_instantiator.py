@@ -42,7 +42,7 @@ from bricklib.converters.asset_library_to_assembly import (
 )
 from bricklib.geometry.primitives.transformation import IdentityStep, Transformation
 from bricklib.ids.assembly import BrickInstanceId
-from bricklib.models.reference import ModelReference
+from bricklib.models.reference import FileModelReference
 from bricklib.rendering.materialization import SingleRenderMaterial
 
 
@@ -115,7 +115,7 @@ class AssetLibraryBrickInstantiatorTest(unittest.TestCase):
         )
 
         self.assertEqual(instance.id, brick_instance_id)
-        self.assertEqual(instance.spec.model, ModelReference("bricks/block.3mf"))
+        self.assertEqual(instance.spec.model, FileModelReference("bricks/block.3mf"))
         self.assertEqual(
             instantiator.get_render_reference(brick_instance_id).materialization,
             SingleRenderMaterial(MaterialId("red")),

@@ -53,7 +53,7 @@ from bricklib.manual.requests import (
     SubassemblyStepOutputRequest,
 )
 from bricklib.manual.subassemblies import SubassemblyName, SubassemblyNameResolver
-from bricklib.models.reference import ModelReference
+from bricklib.models.reference import FileModelReference
 from bricklib.rendering.scene import Faded, RenderStyle, Transparent
 
 
@@ -74,7 +74,7 @@ class FakeInstantiator:
         return BrickInstance(
             id=brick_instance_id,
             spec=BrickInstanceSpec(
-                model=ModelReference(f"bricks/{materialized_brick_id.value}.3mf"),
+                model=FileModelReference(f"bricks/{materialized_brick_id.value}.3mf"),
                 connections=(),
             ),
         )

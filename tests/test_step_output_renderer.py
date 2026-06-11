@@ -36,7 +36,7 @@ from bricklib.manual.rendering.request import (
     StepOutputRenderOverrides,
     StepOutputRenderRequest,
 )
-from bricklib.models.reference import ModelReference
+from bricklib.models.reference import FileModelReference, ModelReference
 from bricklib.rendering.camera import DirectionalCamera
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
@@ -165,11 +165,11 @@ class StepOutputRendererTest(unittest.TestCase):
         self.alt_scene_preset = self._scene_preset("alt")
         self.assets = {
             self.block_id: StepRenderAsset(
-                model=ModelReference("assets/block.3mf"),
+                model=FileModelReference("assets/block.3mf"),
                 materialization=SingleRenderMaterial(MaterialId("blue")),
             ),
             self.connector_id: StepRenderAsset(
-                model=ModelReference("assets/connector.3mf"),
+                model=FileModelReference("assets/connector.3mf"),
                 materialization=SingleRenderMaterial(MaterialId("orange")),
             ),
         }
@@ -230,7 +230,7 @@ class StepOutputRendererTest(unittest.TestCase):
         snapshot = self._snapshot(
             brick_instance_id=BrickInstanceId("brick-1"),
             materialized_brick_id=self.block_id,
-            model=ModelReference("snapshots/block.3mf"),
+            model=FileModelReference("snapshots/block.3mf"),
         )
         framing = FitCameraFraming(FrameVisibleObjects(), margin_ratio=0.2)
         output_override = PixelRenderOutput(ImageSize(160, 120))
@@ -267,7 +267,7 @@ class StepOutputRendererTest(unittest.TestCase):
 
         render_object = request.scene.objects[0]
         self.assertEqual(render_object.id, "brick-1")
-        self.assertEqual(render_object.model, ModelReference("snapshots/block.3mf"))
+        self.assertEqual(render_object.model, FileModelReference("snapshots/block.3mf"))
         self.assertEqual(
             render_object.materialization,
             self.assets[self.block_id].materialization,
@@ -609,7 +609,7 @@ class StepOutputRendererTest(unittest.TestCase):
         snapshot = self._snapshot(
             brick_instance_id=BrickInstanceId("brick-1"),
             materialized_brick_id=self.block_id,
-            model=ModelReference("snapshots/block.3mf"),
+            model=FileModelReference("snapshots/block.3mf"),
         )
 
         result = self.step_renderer.render(
@@ -654,7 +654,7 @@ class StepOutputRendererTest(unittest.TestCase):
         snapshot = self._snapshot(
             brick_instance_id=BrickInstanceId("brick-1"),
             materialized_brick_id=self.block_id,
-            model=ModelReference("snapshots/block.3mf"),
+            model=FileModelReference("snapshots/block.3mf"),
         )
         output = SubassemblyRepetitionStepOutput(
             subassembly_name="main",
@@ -703,7 +703,7 @@ class StepOutputRendererTest(unittest.TestCase):
         snapshot = self._snapshot(
             brick_instance_id=BrickInstanceId("brick-1"),
             materialized_brick_id=self.block_id,
-            model=ModelReference("snapshots/block.3mf"),
+            model=FileModelReference("snapshots/block.3mf"),
         )
         config = SubassemblyRepetitionOutputRenderConfig(
             scene_preset=self.default_scene_preset,

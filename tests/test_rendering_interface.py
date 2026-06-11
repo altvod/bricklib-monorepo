@@ -11,7 +11,7 @@ from bricklib.geometry.primitives.quantity import (
 from bricklib.geometry.primitives.transformation import IdentityStep
 from bricklib.geometry.primitives.vector import DirectionVector
 from bricklib.ids.asset_library import MaterialId
-from bricklib.models.reference import ModelReference
+from bricklib.models.reference import FileModelReference
 from bricklib.rendering import (
     AmbientLight,
     Color,
@@ -294,7 +294,7 @@ class RenderingInterfaceTest(unittest.TestCase):
     ) -> RenderObject:
         return RenderObject(
             id=value,
-            model=ModelReference(f"{value}.3mf"),
+            model=FileModelReference(f"{value}.3mf"),
             materialization=SingleRenderMaterial(MaterialId("red")),
             transform=IdentityStep(),
             style=style or RenderStyle(),

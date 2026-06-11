@@ -31,7 +31,7 @@ from bricklib.manual.output import (
     SubassemblyStepOutput,
 )
 from bricklib.manual.plan.results import ManualPlanStepResult
-from bricklib.models.reference import ModelReference
+from bricklib.models.reference import FileModelReference
 from bricklib.rendering.composition.model import RasterImage
 from bricklib.rendering.output import ImageSize
 
@@ -143,7 +143,7 @@ class ManualCompilerTest(unittest.TestCase):
         snapshot = AssemblyObjectSnapshot(
             brick_instance_id=BrickInstanceId("block-1"),
             materialized_brick_id=MaterializedBrickId("block"),
-            model=ModelReference("block.3mf"),
+            model=FileModelReference("block.3mf"),
             transform=IdentityStep(),
         )
 

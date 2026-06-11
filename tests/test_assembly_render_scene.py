@@ -17,7 +17,7 @@ from bricklib.geometry.primitives.transformation import IdentityStep, Translatio
 from bricklib.geometry.primitives.vector import DistanceVector
 from bricklib.ids.assembly import BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import MaterialId
-from bricklib.models.reference import ModelReference
+from bricklib.models.reference import FileModelReference
 from bricklib.rendering import (
     Color,
     EdgeStyle,
@@ -160,7 +160,7 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
         return BrickInstance(
             BrickInstanceId(value),
             BrickInstanceSpec(
-                model=ModelReference(f"bricks/{value}.3mf"),
+                model=FileModelReference(f"bricks/{value}.3mf"),
                 connections=(),
             ),
         )

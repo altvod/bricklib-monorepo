@@ -31,6 +31,7 @@ from bricklib.application.rendering import (
     RenderConnectionSpec,
     RenderEnactmentSpec,
     RenderFileResult,
+    RenderGeneratedObjectAssetPreviewSpec,
 )
 from bricklib.assembly.geometry_processor import AssemblyGeometryProcessor
 from bricklib.assembly.placement import (
@@ -39,6 +40,7 @@ from bricklib.assembly.placement import (
     EnactedConnectedPlacement,
 )
 from bricklib.assembly.state import AssemblyState, BrickConnectionReference
+from bricklib.asset_library.geometry.transformation import RawTransformation
 from bricklib.asset_library.material import (
     Material,
     MaterialColor,
@@ -48,6 +50,7 @@ from bricklib.asset_library.material import (
 )
 from bricklib.asset_library.materialization import SingleMaterial
 from bricklib.asset_library.materialized_brick import MaterializedBrick
+from bricklib.asset_library.model import AssetLibrary
 from bricklib.converters.assembly_to_rendering import (
     AssemblyRenderSceneBuilder,
     AssemblyRenderSceneSpec,
@@ -88,13 +91,17 @@ from bricklib.documents.sources import (
     ManualFreshnessChecker,
     ManualReference,
 )
+from bricklib.evaluation.geometry_evaluator import GeometryEvaluator
 from bricklib.evaluation.quantity import Unit
 from bricklib.formula.formula import Formula
 from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
+from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import (
     BrickGeometryId,
+    CameraPresetId,
+    LightingPresetId,
     MaterialId,
     MaterializedBrickId,
     ScenePresetId,
@@ -135,6 +142,9 @@ from bricklib.models.asset_reference import (
     ResolvedMaterializedBrickReference,
     materialized_brick_reference_name,
 )
+from bricklib.models.reference import (
+    GeneratedRegularObjectModelReference,
+)
 from bricklib.project.asset_resolver import ProjectAssetResolver
 from bricklib.project.formula_evaluator import ProjectFormulaEvaluator
 from bricklib.project.model.project import (
@@ -153,9 +163,16 @@ from bricklib.project.render_request_builder import (
 )
 from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
 from bricklib.rendering.material import Color
+from bricklib.rendering.materialization import SingleRenderMaterial
 from bricklib.rendering.output import PixelRenderOutput
 from bricklib.rendering.renderer import Renderer
-from bricklib.rendering.scene import RenderRequest, RenderScene
+from bricklib.rendering.scene import (
+    RenderObject,
+    RenderRequest,
+    RenderScene,
+    RenderStyle,
+    Transparent,
+)
 
 _MAIN_SUBASSEMBLY_ID = SubassemblyId("main")
 _BRICK_INSTANCE_ID = BrickInstanceId("brick")
@@ -972,6 +989,128 @@ class BricklibApplication:
             )
         )
 
+    def render_generated_object_asset_preview(
+        self,
+        spec: RenderGeneratedObjectAssetPreviewSpec,
+    ) -> RenderFileResult:
+        """
+        Render a library asset preview using a generated regular object.
+        """
+        library_id = _asset_library_reference_id(spec.library_id)
+        project_library = _get_project_library(self.registry, library_id)
+        model_reference = GeneratedRegularObjectModelReference(
+            shape=spec.generated_object_shape,
+            dimension=Distance(
+                decimal.Decimal(str(spec.generated_object_size)),
+                DistanceUnit.MILLIMETERS,
+            ),
+        )
+        options = spec.options
+        render_app = self
+        material_id = _PREVIEW_GEOMETRY_MATERIAL_ID
+
+        if spec.asset_type == "material":
+            material = _find_library_asset(
+                project_library.library.materials,
+                spec.asset_id,
+                spec.asset_type,
+                library_id,
+            )
+            material_id = material.id
+        else:
+            preview_registry = dataclasses.replace(
+                self.registry,
+                asset_library=_with_preview_material(
+                    self.registry.asset_library,
+                    _preview_geometry_material(spec.preview_color),
+                ),
+            )
+            render_app = BricklibApplication(
+                self.project_dir,
+                preview_registry,
+                renderer_factory=self._renderer_factory,
+            )
+
+        if spec.asset_type == "transform-template":
+            transform_template = _find_library_asset(
+                project_library.library.transform_templates,
+                spec.asset_id,
+                spec.asset_type,
+                library_id,
+            )
+            scene = _generated_transform_template_scene(
+                model_reference,
+                material_id,
+                _evaluate_raw_transformation(
+                    self.registry.asset_library,
+                    transform_template.transformation,
+                ),
+                options,
+            )
+        elif spec.asset_type == "material":
+            scene = _generated_single_object_scene(
+                model_reference,
+                material_id,
+                options,
+            )
+        elif spec.asset_type == "camera-preset":
+            _find_library_asset(
+                project_library.library.camera_presets,
+                spec.asset_id,
+                spec.asset_type,
+                library_id,
+            )
+            options = dataclasses.replace(
+                options,
+                camera_preset_id=CameraPresetId(spec.asset_id),
+            )
+            scene = _generated_single_object_scene(
+                model_reference,
+                material_id,
+                options,
+            )
+        elif spec.asset_type == "lighting-preset":
+            _find_library_asset(
+                project_library.library.lighting_presets,
+                spec.asset_id,
+                spec.asset_type,
+                library_id,
+            )
+            options = dataclasses.replace(
+                options,
+                lighting_preset_id=LightingPresetId(spec.asset_id),
+            )
+            scene = _generated_single_object_scene(
+                model_reference,
+                material_id,
+                options,
+            )
+        elif spec.asset_type == "scene-preset":
+            _find_library_asset(
+                project_library.library.scene_presets,
+                spec.asset_id,
+                spec.asset_type,
+                library_id,
+            )
+            options = dataclasses.replace(
+                options,
+                scene_preset_id=ScenePresetId(spec.asset_id),
+                camera_preset_id=None,
+                lighting_preset_id=None,
+                camera_override=None,
+            )
+            scene = _generated_single_object_scene(
+                model_reference,
+                material_id,
+                options,
+            )
+        else:
+            raise BricklibApplicationError(
+                f"Generated-object preview is not supported for {spec.asset_type!r}"
+            )
+
+        return render_app._render_scene_to_file(scene, options, spec.output_file)
+
     def inspect_brick_geometry_parts(
         self,
         library_id: str | AssetLibraryReferenceId,
@@ -1000,10 +1139,10 @@ class BricklibApplication:
         from bricklib.model_inspection.trimesh import (  # noqa: PLC0415
             TrimeshModelInspector,
         )
-        from bricklib.models.reference import ModelReference  # noqa: PLC0415
+        from bricklib.models.reference import FileModelReference  # noqa: PLC0415
 
         return TrimeshModelInspector(self.project_dir).inspect(
-            ModelReference(brick_geometry.filename)
+            FileModelReference(brick_geometry.filename)
         )
 
     def render_connection(self, spec: RenderConnectionSpec) -> RenderFileResult:
@@ -1493,6 +1632,77 @@ def _get_project_library(
         if project_library.reference.id == library_id:
             return project_library
     raise BricklibApplicationError(f"Unknown asset library {library_id.value!r}")
+
+
+def _find_library_asset(items, asset_id: str, asset_type: str, library_id):
+    for item in items:
+        if item.id.value == asset_id:
+            return item
+    raise BricklibApplicationError(
+        f"Unknown {asset_type} {asset_id!r} in asset library {library_id.value!r}"
+    )
+
+
+def _evaluate_raw_transformation(
+    asset_library: AssetLibrary,
+    transformation: RawTransformation,
+) -> Transformation:
+    return GeometryEvaluator(
+        ProjectFormulaEvaluator(list(asset_library.variable_definitions))
+    ).evaluate_transformation(transformation)
+
+
+def _generated_single_object_scene(
+    model_reference: GeneratedRegularObjectModelReference,
+    material_id: MaterialId,
+    options: ApplicationRenderOptions,
+) -> RenderScene:
+    return RenderScene(
+        objects=(
+            RenderObject(
+                id="preview-object",
+                model=model_reference,
+                materialization=SingleRenderMaterial(material_id),
+                transform=_generated_preview_transform(_identity_transform(), options),
+            ),
+        ),
+        background=options.background,
+    )
+
+
+def _generated_transform_template_scene(
+    model_reference: GeneratedRegularObjectModelReference,
+    material_id: MaterialId,
+    transformation: Transformation,
+    options: ApplicationRenderOptions,
+) -> RenderScene:
+    return RenderScene(
+        objects=(
+            RenderObject(
+                id="original-object",
+                model=model_reference,
+                materialization=SingleRenderMaterial(material_id),
+                transform=_generated_preview_transform(_identity_transform(), options),
+                style=RenderStyle(emphasis=Transparent(0.5)),
+            ),
+            RenderObject(
+                id="transformed-object",
+                model=model_reference,
+                materialization=SingleRenderMaterial(material_id),
+                transform=_generated_preview_transform(transformation, options),
+            ),
+        ),
+        background=options.background,
+    )
+
+
+def _generated_preview_transform(
+    transform: Transformation,
+    options: ApplicationRenderOptions,
+) -> Transformation:
+    if options.object_transform is None:
+        return transform
+    return TransformationPreprocessor().compose(transform, options.object_transform)
 
 
 def _preview_geometry_material(color: Color) -> Material:

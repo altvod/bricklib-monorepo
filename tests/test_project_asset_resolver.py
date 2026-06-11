@@ -31,7 +31,7 @@ from bricklib.manual.interpreter.brick_references import (
     ManualSetBrickReferences,
 )
 from bricklib.models.asset_reference import ResolvedMaterializedBrickReference
-from bricklib.models.reference import ModelReference
+from bricklib.models.reference import FileModelReference
 from bricklib.project.asset_resolver import (
     AmbiguousMaterializedBrickReferenceError,
     ProjectAssetResolver,
@@ -116,8 +116,8 @@ class ProjectAssetResolverTest(unittest.TestCase):
             BrickInstanceId("second-instance"),
         )
 
-        self.assertEqual(first.spec.model, ModelReference("first-shared.3mf"))
-        self.assertEqual(second.spec.model, ModelReference("second-shared.3mf"))
+        self.assertEqual(first.spec.model, FileModelReference("first-shared.3mf"))
+        self.assertEqual(second.spec.model, FileModelReference("second-shared.3mf"))
         self.assertEqual(
             instantiator.get_source(BrickInstanceId("first-instance")),
             ResolvedMaterializedBrickReference(

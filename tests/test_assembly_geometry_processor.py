@@ -65,7 +65,7 @@ from bricklib.ids.asset_library import (
     ConnectionPrimitiveId,
 )
 from bricklib.models.connection import ConnectionParticipantRole
-from bricklib.models.reference import ModelReference
+from bricklib.models.reference import FileModelReference
 
 
 class AssemblyGeometryProcessorTest(unittest.TestCase):
@@ -1104,7 +1104,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         return BrickInstance(
             BrickInstanceId(value),
             BrickInstanceSpec(
-                model=ModelReference(f"bricks/{value}.3mf"),
+                model=FileModelReference(f"bricks/{value}.3mf"),
                 connections=connections,
                 connection_ports=ports or {},
                 connection_primitives=primitives or {},

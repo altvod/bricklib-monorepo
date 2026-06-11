@@ -69,7 +69,7 @@ from bricklib.manual.requests import (
     SubassemblyStepOutputRequest,
 )
 from bricklib.models.connection import ConnectionParticipantRole
-from bricklib.models.reference import ModelReference
+from bricklib.models.reference import FileModelReference
 from bricklib.rendering.material import Color
 from bricklib.rendering.scene import (
     EdgeStyle,
@@ -659,7 +659,7 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
         ports: Mapping[ConnectionPortId, AssemblyConnectionPort],
     ) -> BrickInstanceSpec:
         return BrickInstanceSpec(
-            model=ModelReference(f"bricks/{value}.3mf"),
+            model=FileModelReference(f"bricks/{value}.3mf"),
             connections=connections,
             connection_ports=ports,
             connection_primitives={self.primitive_id: self.primitive},

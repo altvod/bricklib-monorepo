@@ -1057,6 +1057,32 @@ input {
   height: 16px;
 }
 
+.preview-shape-button {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+  color: color-mix(in srgb, var(--muted) 42%, var(--panel));
+}
+
+.preview-shape-button:hover {
+  border-color: transparent;
+  background: transparent;
+  color: var(--accent-strong);
+}
+
+.preview-shape-icon {
+  width: 20px;
+  height: 20px;
+}
+
 .structured-editor-panel {
   display: grid;
   align-content: start;

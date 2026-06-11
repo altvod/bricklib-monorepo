@@ -14,6 +14,7 @@ from bricklib.ids.asset_library import (
     ScenePresetId,
 )
 from bricklib.ids.project import AssetLibraryReferenceId
+from bricklib.models.reference import GeneratedRegularObjectType
 from bricklib.rendering.camera import Camera
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.material import Color
@@ -73,6 +74,26 @@ class RenderBrickGeometrySpec:
     preview_color: Color
     output_file: Path
     options: ApplicationRenderOptions
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderGeneratedObjectAssetPreviewSpec:
+    """
+    Application request for rendering a library asset with a generated preview object.
+    """
+
+    library_id: str | AssetLibraryReferenceId
+    asset_type: str
+    asset_id: str
+    generated_object_shape: GeneratedRegularObjectType
+    generated_object_size: float
+    preview_color: Color
+    output_file: Path
+    options: ApplicationRenderOptions
+
+    def __post_init__(self) -> None:
+        if self.generated_object_size <= 0:
+            raise ValueError("Generated preview object size must be positive")
 
 
 @dataclasses.dataclass(frozen=True)

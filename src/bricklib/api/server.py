@@ -35,6 +35,7 @@ from bricklib.application.rendering import (
     ApplicationRenderOptions,
     RenderBrickGeometrySpec,
     RenderBrickSpec,
+    RenderGeneratedObjectAssetPreviewSpec,
 )
 from bricklib.asset_library.editor import AssetEditReference
 from bricklib.asset_library.geometry.transformation import (
@@ -62,6 +63,7 @@ from bricklib.geometry.primitives.transformation import (
 from bricklib.geometry.primitives.vector import DirectionVector
 from bricklib.ids.project import AssetLibraryReferenceId, BrickSetId
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
+from bricklib.models.reference import GeneratedRegularObjectType
 from bricklib.project.asset_dependencies import (
     DependencyNodeRef,
 )
@@ -123,6 +125,17 @@ _PREVIEW_VIEW_DEFAULT_MODE = "camera"
 _PREVIEW_VIEW_SUPPORTED_MODES = frozenset({"camera", "object"})
 _PREVIEW_VIEW_OBJECT_TYPES = frozenset({"brick-geometry", "materialized-brick"})
 _PREVIEW_VIEW_PITCH_LIMIT = 90
+_GENERATED_OBJECT_PREVIEW_ASSET_TYPES = frozenset(
+    {
+        "transform-template",
+        "material",
+        "camera-preset",
+        "lighting-preset",
+        "scene-preset",
+    }
+)
+_DEFAULT_GENERATED_OBJECT_SHAPE = GeneratedRegularObjectType.CUBE
+_DEFAULT_GENERATED_OBJECT_SIZE_MM = 20.0
 
 
 @dataclasses.dataclass(frozen=True)
@@ -532,14 +545,41 @@ def _preview_capabilities_response(config: BricklibServerConfig) -> dict[str, ob
                 view_control_modes=("camera", "object"),
             ),
             _preview_capability(
+                "material",
+                cache_required=True,
+                preview_available=has_cache,
+                status="available" if has_cache else "cache-unconfigured",
+            ),
+            _preview_capability(
+                "transform-template",
+                cache_required=True,
+                preview_available=has_cache,
+                status="available" if has_cache else "cache-unconfigured",
+            ),
+            _preview_capability(
                 "bams-script",
                 cache_required=True,
                 preview_available=has_cache,
                 status="available" if has_cache else "cache-unconfigured",
             ),
-            _preview_capability("camera", cache_required=False),
-            _preview_capability("lighting", cache_required=False),
-            _preview_capability("scene", cache_required=True),
+            _preview_capability(
+                "camera",
+                cache_required=True,
+                preview_available=has_cache,
+                status="available" if has_cache else "cache-unconfigured",
+            ),
+            _preview_capability(
+                "lighting",
+                cache_required=True,
+                preview_available=has_cache,
+                status="available" if has_cache else "cache-unconfigured",
+            ),
+            _preview_capability(
+                "scene",
+                cache_required=True,
+                preview_available=has_cache,
+                status="available" if has_cache else "cache-unconfigured",
+            ),
             _preview_capability("layout", cache_required=True),
         ],
     }
@@ -574,7 +614,11 @@ def _asset_preview_response(
 ) -> dict[str, object]:
     library_id, asset_type, asset_id = _library_asset_ref_from_query(query)
     asset_ref = AssetRef(LibraryRef(library_id.value), asset_type, asset_id)
-    if asset_type not in ("brick-geometry", "materialized-brick"):
+    if asset_type not in (
+        "brick-geometry",
+        "materialized-brick",
+        *_GENERATED_OBJECT_PREVIEW_ASSET_TYPES,
+    ):
         return {
             "asset_ref": _asset_ref_response(asset_ref),
             "status": "unavailable",
@@ -594,8 +638,13 @@ def _asset_preview_response(
     preview_width, preview_height, preview_scale = _preview_dimensions_from_query(query)
     preview_view = _preview_view_from_query(query, asset_type)
     preview_color = (
-        _preview_color_from_query(query) if asset_type == "brick-geometry" else None
+        _preview_color_from_query(query)
+        if asset_type == "brick-geometry"
+        or asset_type in _GENERATED_OBJECT_PREVIEW_ASSET_TYPES
+        else None
     )
+    generated_shape = _generated_object_shape_from_query(query)
+    generated_size = _generated_object_size_from_query(query)
     project_library = _project_library(app.registry, library_id)
     asset = _find_asset(project_library.library, asset_type, asset_id)
     source_file = _asset_source_file(
@@ -615,6 +664,16 @@ def _asset_preview_response(
         preview_scale=preview_scale,
         preview_color=preview_color,
         preview_view=preview_view,
+        generated_object_shape=(
+            generated_shape
+            if asset_type in _GENERATED_OBJECT_PREVIEW_ASSET_TYPES
+            else None
+        ),
+        generated_object_size=(
+            generated_size
+            if asset_type in _GENERATED_OBJECT_PREVIEW_ASSET_TYPES
+            else None
+        ),
     )
     output_file = _preview_cache_dir(config) / f"{cache_key}.png"
     cache_hit = output_file.exists()
@@ -633,10 +692,27 @@ def _asset_preview_response(
                 preview_scale=preview_scale,
                 preview_view=preview_view,
             )
-        else:
+        elif asset_type == "materialized-brick":
             _render_materialized_brick_preview(
                 app,
                 materialized_brick_reference=f"{library_id.value}.{asset_id}",
+                output_file=output_file,
+                preview_width=preview_width,
+                preview_height=preview_height,
+                preview_scale=preview_scale,
+                preview_view=preview_view,
+            )
+        else:
+            if preview_color is None:
+                raise ValueError("Generated-object preview color was not resolved")
+            _render_generated_object_asset_preview(
+                app,
+                library_id=library_id,
+                asset_type=asset_type,
+                asset_id=asset_id,
+                generated_shape=generated_shape,
+                generated_size=generated_size,
+                preview_color=preview_color,
                 output_file=output_file,
                 preview_width=preview_width,
                 preview_height=preview_height,
@@ -655,6 +731,16 @@ def _asset_preview_response(
         "render_width": preview_width * preview_scale,
         "render_height": preview_height * preview_scale,
         "preview_color": _color_to_hex(preview_color) if preview_color else None,
+        "generated_object_shape": (
+            generated_shape.value
+            if asset_type in _GENERATED_OBJECT_PREVIEW_ASSET_TYPES
+            else None
+        ),
+        "generated_object_size": (
+            generated_size
+            if asset_type in _GENERATED_OBJECT_PREVIEW_ASSET_TYPES
+            else None
+        ),
         "preview_view": {
             "mode": preview_view.mode,
             "yaw_degrees": preview_view.yaw_degrees,
@@ -720,7 +806,11 @@ def _asset_draft_preview_response(
     asset_ref = _asset_ref_from_payload(asset_ref_payload)
     if not isinstance(asset_ref.owner, LibraryRef):
         raise ValueError("Draft previews are only supported for library assets")
-    if asset_ref.kind not in ("brick-geometry", "materialized-brick"):
+    if asset_ref.kind not in (
+        "brick-geometry",
+        "materialized-brick",
+        *_GENERATED_OBJECT_PREVIEW_ASSET_TYPES,
+    ):
         return {
             "asset_ref": _asset_ref_response(asset_ref),
             "status": "unavailable",
@@ -755,6 +845,17 @@ def _asset_draft_preview_response(
     preview_color = (
         _preview_color_from_payload(payload)
         if asset_ref.kind == "brick-geometry"
+        or asset_ref.kind in _GENERATED_OBJECT_PREVIEW_ASSET_TYPES
+        else None
+    )
+    generated_shape = (
+        _generated_object_shape_from_payload(payload)
+        if asset_ref.kind in _GENERATED_OBJECT_PREVIEW_ASSET_TYPES
+        else None
+    )
+    generated_size = (
+        _generated_object_size_from_payload(payload)
+        if asset_ref.kind in _GENERATED_OBJECT_PREVIEW_ASSET_TYPES
         else None
     )
     updated_asset = edit_result.asset_result.updated_asset
@@ -769,6 +870,8 @@ def _asset_draft_preview_response(
         preview_scale=preview_scale,
         preview_color=preview_color,
         preview_view=preview_view,
+        generated_object_shape=generated_shape,
+        generated_object_size=generated_size,
     )
     output_file = _preview_cache_dir(config) / f"{cache_key}.png"
     cache_hit = output_file.exists()
@@ -783,6 +886,8 @@ def _asset_draft_preview_response(
             preview_scale=preview_scale,
             preview_color=preview_color,
             preview_view=preview_view,
+            generated_object_shape=generated_shape,
+            generated_object_size=generated_size,
         )
     return {
         "asset_ref": _asset_ref_response(asset_ref),
@@ -796,6 +901,10 @@ def _asset_draft_preview_response(
         "render_width": preview_width * preview_scale,
         "render_height": preview_height * preview_scale,
         "preview_color": _color_to_hex(preview_color) if preview_color else None,
+        "generated_object_shape": (
+            generated_shape.value if generated_shape is not None else None
+        ),
+        "generated_object_size": generated_size,
         "preview_view": {
             "mode": preview_view.mode,
             "yaw_degrees": preview_view.yaw_degrees,
@@ -1030,6 +1139,66 @@ def _preview_color_from_payload(payload: dict[str, object]) -> Color:
     return _hex_color(value)
 
 
+def _generated_object_shape_from_query(
+    query: dict[str, list[str]],
+) -> GeneratedRegularObjectType:
+    value = _optional_single(query, "generated_object_shape")
+    if value is None:
+        return _DEFAULT_GENERATED_OBJECT_SHAPE
+    try:
+        return GeneratedRegularObjectType(value)
+    except ValueError as exc:
+        expected = ", ".join(item.value for item in GeneratedRegularObjectType)
+        raise ValueError(
+            f"Expected generated_object_shape to be one of: {expected}"
+        ) from exc
+
+
+def _generated_object_size_from_query(query: dict[str, list[str]]) -> float:
+    value = _optional_single(query, "generated_object_size")
+    if value is None:
+        return _DEFAULT_GENERATED_OBJECT_SIZE_MM
+    try:
+        parsed = float(value)
+    except ValueError as exc:
+        raise ValueError(
+            "Expected generated_object_size query parameter to be numeric"
+        ) from exc
+    if parsed <= 0:
+        raise ValueError(
+            "Expected generated_object_size query parameter to be positive"
+        )
+    return min(max(parsed, 1.0), 200.0)
+
+
+def _generated_object_shape_from_payload(
+    payload: dict[str, object],
+) -> GeneratedRegularObjectType:
+    value = payload.get("generated_object_shape")
+    if value is None:
+        return _DEFAULT_GENERATED_OBJECT_SHAPE
+    if not isinstance(value, str):
+        raise ValueError("Expected string field 'generated_object_shape'")
+    try:
+        return GeneratedRegularObjectType(value)
+    except ValueError as exc:
+        expected = ", ".join(item.value for item in GeneratedRegularObjectType)
+        raise ValueError(
+            f"Expected generated_object_shape to be one of: {expected}"
+        ) from exc
+
+
+def _generated_object_size_from_payload(payload: dict[str, object]) -> float:
+    value = payload.get("generated_object_size")
+    if value is None:
+        return _DEFAULT_GENERATED_OBJECT_SIZE_MM
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ValueError("Expected numeric field 'generated_object_size'")
+    if value <= 0:
+        raise ValueError("Expected generated_object_size field to be positive")
+    return min(max(float(value), 1.0), 200.0)
+
+
 def _preview_view_from_query(
     query: dict[str, list[str]],
     asset_type: str,
@@ -1149,9 +1318,11 @@ def _preview_cache_key(
     preview_scale: int,
     preview_color: Color | None,
     preview_view: _PreviewViewState,
+    generated_object_shape: GeneratedRegularObjectType | None = None,
+    generated_object_size: float | None = None,
 ) -> str:
     payload = {
-        "version": 7,
+        "version": 8,
         "project_id": app.registry.id.value,
         "library_id": library_id.value,
         "asset_type": asset_type,
@@ -1163,6 +1334,10 @@ def _preview_cache_key(
         "scale": preview_scale,
         "preview_color": _color_to_hex(preview_color) if preview_color else None,
     }
+    if generated_object_shape is not None:
+        payload["generated_object_shape"] = generated_object_shape.value
+    if generated_object_size is not None:
+        payload["generated_object_size"] = generated_object_size
     preview_view_payload = preview_view.cache_payload()
     if preview_view_payload is not None:
         payload["preview_view"] = preview_view_payload
@@ -1181,9 +1356,11 @@ def _draft_preview_cache_key(
     preview_scale: int,
     preview_color: Color | None,
     preview_view: _PreviewViewState,
+    generated_object_shape: GeneratedRegularObjectType | None = None,
+    generated_object_size: float | None = None,
 ) -> str:
     payload = {
-        "version": 1,
+        "version": 2,
         "project_id": app.registry.id.value,
         "asset_ref": _asset_ref_response(asset_ref),
         "updated_asset_id": updated_asset_id,
@@ -1195,6 +1372,10 @@ def _draft_preview_cache_key(
         "scale": preview_scale,
         "preview_color": _color_to_hex(preview_color) if preview_color else None,
     }
+    if generated_object_shape is not None:
+        payload["generated_object_shape"] = generated_object_shape.value
+    if generated_object_size is not None:
+        payload["generated_object_size"] = generated_object_size
     preview_view_payload = preview_view.cache_payload()
     if preview_view_payload is not None:
         payload["preview_view"] = preview_view_payload
@@ -1514,6 +1695,8 @@ def _render_asset_draft_preview(
     preview_scale: int,
     preview_color: Color | None,
     preview_view: _PreviewViewState,
+    generated_object_shape: GeneratedRegularObjectType | None = None,
+    generated_object_size: float | None = None,
 ) -> None:
     if type(app) is not BricklibApplication:
         _render_asset_draft_preview_inline(
@@ -1526,6 +1709,8 @@ def _render_asset_draft_preview(
             preview_scale=preview_scale,
             preview_color=preview_color,
             preview_view=preview_view,
+            generated_object_shape=generated_object_shape,
+            generated_object_size=generated_object_size,
         )
         return
 
@@ -1545,6 +1730,8 @@ def _render_asset_draft_preview(
             preview_view.mode,
             preview_view.yaw_degrees,
             preview_view.pitch_degrees,
+            generated_object_shape.value if generated_object_shape else None,
+            generated_object_size,
             result_queue,
         ),
     )
@@ -1570,6 +1757,8 @@ def _render_asset_draft_preview_process(
     preview_view_mode: str,
     preview_yaw_degrees: int,
     preview_pitch_degrees: int,
+    generated_object_shape_text: str | None,
+    generated_object_size: float | None,
     result_queue,
 ) -> None:
     try:
@@ -1592,6 +1781,12 @@ def _render_asset_draft_preview_process(
                 preview_yaw_degrees,
                 preview_pitch_degrees,
             ),
+            generated_object_shape=(
+                GeneratedRegularObjectType(generated_object_shape_text)
+                if generated_object_shape_text is not None
+                else None
+            ),
+            generated_object_size=generated_object_size,
         )
         result_queue.put(None)
     except Exception as exc:
@@ -1609,6 +1804,8 @@ def _render_asset_draft_preview_inline(
     preview_scale: int,
     preview_color: Color | None,
     preview_view: _PreviewViewState,
+    generated_object_shape: GeneratedRegularObjectType | None = None,
+    generated_object_size: float | None = None,
 ) -> None:
     registry, updated_id = _draft_preview_registry(app, asset_ref, updated_content)
     original_registry = app.registry
@@ -1639,6 +1836,32 @@ def _render_asset_draft_preview_inline(
                     materialized_brick_id=(
                         f"{asset_ref.owner.library_id}.{updated_id}"
                     ),
+                    output_file=output_file,
+                    options=_preview_render_options(
+                        app,
+                        preview_width=preview_width,
+                        preview_height=preview_height,
+                        preview_scale=preview_scale,
+                        preview_view=preview_view,
+                    ),
+                )
+            )
+            return
+        if asset_ref.kind in _GENERATED_OBJECT_PREVIEW_ASSET_TYPES:
+            if preview_color is None:
+                raise ValueError("Generated-object preview color was not resolved")
+            app.render_generated_object_asset_preview(
+                RenderGeneratedObjectAssetPreviewSpec(
+                    library_id=asset_ref.owner.library_id,
+                    asset_type=asset_ref.kind,
+                    asset_id=updated_id,
+                    generated_object_shape=(
+                        generated_object_shape or _DEFAULT_GENERATED_OBJECT_SHAPE
+                    ),
+                    generated_object_size=(
+                        generated_object_size or _DEFAULT_GENERATED_OBJECT_SIZE_MM
+                    ),
+                    preview_color=preview_color,
                     output_file=output_file,
                     options=_preview_render_options(
                         app,
@@ -1727,6 +1950,122 @@ def _render_materialized_brick_preview_process(
         app.render_brick(
             RenderBrickSpec(
                 materialized_brick_id=materialized_brick_reference,
+                output_file=Path(output_file_text),
+                options=_preview_render_options(
+                    app,
+                    preview_width=preview_width,
+                    preview_height=preview_height,
+                    preview_scale=preview_scale,
+                    preview_view=_PreviewViewState(
+                        preview_view_mode,
+                        preview_yaw_degrees,
+                        preview_pitch_degrees,
+                    ),
+                ),
+            )
+        )
+        result_queue.put(None)
+    except Exception as exc:
+        result_queue.put(str(exc))
+
+
+def _render_generated_object_asset_preview(
+    app: BricklibApplication,
+    *,
+    library_id: AssetLibraryReferenceId,
+    asset_type: str,
+    asset_id: str,
+    generated_shape: GeneratedRegularObjectType,
+    generated_size: float,
+    preview_color: Color,
+    output_file: Path,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+    preview_view: _PreviewViewState,
+) -> None:
+    if type(app) is not BricklibApplication:
+        app.render_generated_object_asset_preview(
+            RenderGeneratedObjectAssetPreviewSpec(
+                library_id=library_id,
+                asset_type=asset_type,
+                asset_id=asset_id,
+                generated_object_shape=generated_shape,
+                generated_object_size=generated_size,
+                preview_color=preview_color,
+                output_file=output_file,
+                options=_preview_render_options(
+                    app,
+                    preview_width=preview_width,
+                    preview_height=preview_height,
+                    preview_scale=preview_scale,
+                    preview_view=preview_view,
+                ),
+            )
+        )
+        return
+
+    context = multiprocessing.get_context("spawn")
+    result_queue = context.Queue()
+    process = context.Process(
+        target=_render_generated_object_asset_preview_process,
+        args=(
+            str(app.project_dir),
+            library_id.value,
+            asset_type,
+            asset_id,
+            generated_shape.value,
+            generated_size,
+            _color_to_hex(preview_color),
+            str(output_file),
+            preview_width,
+            preview_height,
+            preview_scale,
+            preview_view.mode,
+            preview_view.yaw_degrees,
+            preview_view.pitch_degrees,
+            result_queue,
+        ),
+    )
+    process.start()
+    process.join()
+    error = result_queue.get() if not result_queue.empty() else None
+    if process.exitcode != 0:
+        detail = f": {error}" if error else ""
+        raise ValueError(f"Generated object preview process failed{detail}")
+    if error:
+        raise ValueError(f"Failed to render generated object preview: {error}")
+
+
+def _render_generated_object_asset_preview_process(
+    project_dir_text: str,
+    library_id_text: str,
+    asset_type: str,
+    asset_id: str,
+    generated_shape_text: str,
+    generated_size: float,
+    preview_color_hex: str,
+    output_file_text: str,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+    preview_view_mode: str,
+    preview_yaw_degrees: int,
+    preview_pitch_degrees: int,
+    result_queue,
+) -> None:
+    try:
+        project_dir = Path(project_dir_text)
+        registry = ProjectLoader().load_project(str(project_dir))
+        app = BricklibApplication(project_dir, registry)
+        app.render_generated_object_asset_preview(
+            RenderGeneratedObjectAssetPreviewSpec(
+                library_id=AssetLibraryReferenceId(library_id_text),
+                asset_type=asset_type,
+                asset_id=asset_id,
+                generated_object_shape=GeneratedRegularObjectType(generated_shape_text),
+                generated_object_size=generated_size,
+                preview_color=_hex_color(preview_color_hex),
                 output_file=Path(output_file_text),
                 options=_preview_render_options(
                     app,
