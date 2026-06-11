@@ -29,6 +29,7 @@ const connectionPreviewAssetTypes = new Set([
   "materialized-brick",
 ]);
 const structuredEditorAssetTypes = new Set([
+  "connection-primitive",
   "brick-geometry",
   "materialized-brick",
   "material",
@@ -3458,6 +3459,9 @@ function renderStructuredEditorPanel(tab) {
     return card;
   }
   switch (tab.asset.asset_type) {
+    case "connection-primitive":
+      card.appendChild(renderConnectionPrimitiveEditor(tab));
+      break;
     case "brick-geometry":
       card.appendChild(renderBrickGeometryEditor(tab));
       break;
@@ -3487,6 +3491,66 @@ function renderStructuredEditorPanel(tab) {
       );
   }
   return card;
+}
+
+function renderConnectionPrimitiveEditor(tab) {
+  const section = makeCompanionSection("Rotation symmetry");
+  const draft = connectionPrimitiveDraft(tab);
+  const controls = makeElement("div", {
+    className: "structured-editor-controls connection-primitive-editor",
+  });
+
+  const typeField = makeElement("label", { className: "structured-field" });
+  typeField.appendChild(makeElement("span", { text: "Type" }));
+  const typeSelect = makeElement("select", {
+    className: "structured-select rotation-symmetry-type-select",
+  });
+  for (const type of ["continuous", "discrete"]) {
+    const option = makeElement("option", { text: titleCase(type) });
+    option.value = type;
+    option.selected = draft.rotationSymmetryType === type;
+    typeSelect.appendChild(option);
+  }
+  typeSelect.addEventListener("change", () => {
+    applyConnectionPrimitiveDraft(
+      tab,
+      {
+        ...connectionPrimitiveDraft(tab),
+        rotationSymmetryType: typeSelect.value,
+      },
+      "Rotation symmetry updated.",
+    );
+  });
+  typeField.appendChild(typeSelect);
+  controls.appendChild(typeField);
+
+  if (draft.rotationSymmetryType === "discrete") {
+    const countField = makeElement("label", { className: "structured-field" });
+    countField.appendChild(makeElement("span", { text: "Rotation count" }));
+    const countInput = makeElement("input", {
+      className: "structured-input rotation-count-input",
+    });
+    countInput.type = "number";
+    countInput.min = "1";
+    countInput.step = "1";
+    countInput.value = String(draft.rotationCount);
+    countInput.addEventListener("change", () => {
+      applyConnectionPrimitiveDraft(
+        tab,
+        {
+          ...connectionPrimitiveDraft(tab),
+          rotationSymmetryType: "discrete",
+          rotationCount: countInput.value,
+        },
+        "Rotation count updated.",
+      );
+    });
+    countField.appendChild(countInput);
+    controls.appendChild(countField);
+  }
+
+  section.appendChild(controls);
+  return section;
 }
 
 function renderBrickGeometryEditor(tab) {
@@ -4797,6 +4861,122 @@ function parseMaterializedBrickSource(content) {
     result.materials = [{ partId: null, materialId }];
   }
   return result;
+}
+
+function connectionPrimitiveDraft(tab) {
+  const fallback = connectionPrimitiveFallbackDraft(tab);
+  const parsed = parseConnectionPrimitiveSource(tab.content);
+  return normalizedConnectionPrimitiveDraft({
+    rotationSymmetryType: parsed.rotationSymmetryType || fallback.rotationSymmetryType,
+    rotationCount: parsed.rotationCount ?? fallback.rotationCount,
+  });
+}
+
+function connectionPrimitiveFallbackDraft(tab) {
+  const symmetry = assetDetailData(tab)?.rotation_symmetry || {};
+  return normalizedConnectionPrimitiveDraft({
+    rotationSymmetryType: symmetry.type || "continuous",
+    rotationCount: symmetry.rotation_count,
+  });
+}
+
+function parseConnectionPrimitiveSource(content) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  const result = {
+    rotationSymmetryType: null,
+    rotationCount: null,
+  };
+  const block = rootYamlBlock(lines, "rotation_symmetry");
+  if (!block) {
+    return result;
+  }
+  const blockLines = lines.slice(block.start + 1, block.end);
+  for (const line of blockLines) {
+    const typeMatch = line.match(/^\s{2}type:\s*(.*?)\s*$/);
+    if (typeMatch) {
+      result.rotationSymmetryType = parseYamlScalar(typeMatch[1]);
+      continue;
+    }
+    const countMatch = line.match(/^\s{2}rotation_count:\s*(.*?)\s*$/);
+    if (countMatch) {
+      result.rotationCount = parseYamlScalar(countMatch[1]);
+    }
+  }
+  return result;
+}
+
+function applyConnectionPrimitiveDraft(tab, draft, status) {
+  const normalized = normalizedConnectionPrimitiveDraft(draft);
+  tab.content = connectionPrimitiveSourceWithDraft(tab.content, normalized);
+  tab.dirty = tab.content !== tab.originalContent;
+  tab.status = status;
+  tab.lastResult = null;
+  tab.details = {
+    ...(tab.details || {}),
+    data: {
+      ...(tab.details?.data || {}),
+      rotation_symmetry: connectionPrimitiveDetailDataFromDraft(normalized),
+    },
+  };
+  handleSourceEditorInput(tab);
+  renderEditor();
+  renderEditorTabsOnly();
+  saveEditorWorkspace();
+}
+
+function normalizedConnectionPrimitiveDraft(draft) {
+  const rotationSymmetryType =
+    draft.rotationSymmetryType === "discrete" ? "discrete" : "continuous";
+  return {
+    rotationSymmetryType,
+    rotationCount: normalizedPositiveInteger(
+      draft.rotationCount,
+      defaultConnectionPrimitiveRotationCount(),
+    ),
+  };
+}
+
+function defaultConnectionPrimitiveRotationCount() {
+  return 2;
+}
+
+function normalizedPositiveInteger(value, fallback) {
+  const parsed = Number.parseInt(String(value ?? ""), 10);
+  return Number.isFinite(parsed) && parsed >= 1 ? parsed : fallback;
+}
+
+function connectionPrimitiveSourceWithDraft(content, draft) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  if (lines.at(-1) === "") {
+    lines.pop();
+  }
+  const symmetry = serializeRotationSymmetryBlock(draft);
+  const existing = rootYamlBlock(lines, "rotation_symmetry");
+  if (existing) {
+    lines.splice(existing.start, existing.end - existing.start, ...symmetry);
+  } else {
+    const idIndex = lines.findIndex((line) => line.startsWith("id:"));
+    lines.splice(idIndex >= 0 ? idIndex + 1 : 0, 0, ...symmetry);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+function serializeRotationSymmetryBlock(draft) {
+  const lines = ["rotation_symmetry:", `  type: ${draft.rotationSymmetryType}`];
+  if (draft.rotationSymmetryType === "discrete") {
+    lines.push(`  rotation_count: ${draft.rotationCount}`);
+  }
+  return lines;
+}
+
+function connectionPrimitiveDetailDataFromDraft(draft) {
+  if (draft.rotationSymmetryType === "discrete") {
+    return {
+      type: "discrete",
+      rotation_count: draft.rotationCount,
+    };
+  }
+  return { type: "continuous" };
 }
 
 function parseMultiMaterialLines(lines) {

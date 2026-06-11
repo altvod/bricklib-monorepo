@@ -1113,6 +1113,15 @@ input {
   min-width: 0;
 }
 
+.connection-primitive-editor {
+  grid-template-columns: minmax(150px, 1fr) minmax(96px, 0.45fr);
+  align-items: end;
+}
+
+.rotation-count-input {
+  max-width: 120px;
+}
+
 .editable-asset-reference {
   position: relative;
   display: grid;
