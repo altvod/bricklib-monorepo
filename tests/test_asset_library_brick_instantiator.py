@@ -23,7 +23,6 @@ from bricklib.asset_library.geometry.transformation import (
 )
 from bricklib.asset_library.material import (
     Material,
-    MaterialColor,
     MaterialId,
     MaterialRepresentation,
     MaterialType,
@@ -35,6 +34,7 @@ from bricklib.asset_library.materialized_brick import (
     MaterializedBrickId,
 )
 from bricklib.asset_library.model import AssetLibrary
+from bricklib.colors.model import RgbColor
 from bricklib.converters.asset_library_to_assembly import (
     AssetLibraryBrickInstantiator,
     UnknownBrickGeometryError,
@@ -88,7 +88,7 @@ class AssetLibraryBrickInstantiatorTest(unittest.TestCase):
                         vendor_material_name="Red PLA",
                     ),
                     representation=MaterialRepresentation(
-                        MaterialColor("#cc2222"),
+                        RgbColor(0xCC / 255, 0x22 / 255, 0x22 / 255),
                         opacity=1.0,
                     ),
                 )

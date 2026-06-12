@@ -66,6 +66,7 @@ from bricklib.documents.sources import (
 from bricklib.ids.project import DocumentId
 from bricklib.rendering.composition.model import DefaultFont
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
+from bricklib.serialization.schemas.color import RgbaColorSchema
 from bricklib.serialization.schemas.composition import FontSelectorSchema
 from bricklib.serialization.schemas.ids import (
     DocumentIdSchema,
@@ -74,7 +75,6 @@ from bricklib.serialization.schemas.ids import (
 )
 from bricklib.serialization.schemas.quantity import DistanceSchema
 from bricklib.serialization.schemas.rendering import (
-    ColorSchema,
     OutputResolutionSchema,
     PhysicalSizeSchema,
 )
@@ -282,7 +282,7 @@ class DocumentTextStyleSchema(Schema):
     Marshmallow schema for document text styles.
     """
 
-    color = ColorSchema(required=True)
+    color = RgbaColorSchema(required=True)
     font_size_pt = fields.Decimal(
         required=False,
         as_string=True,
@@ -398,7 +398,7 @@ class ImageBorderStyleSchema(DataclassSchema):
     dataclass_type = ImageBorderStyle
 
     width = fields.Nested(DistanceSchema, required=True)
-    color = ColorSchema(required=True)
+    color = RgbaColorSchema(required=True)
     style = fields.Enum(
         BorderLineStyle,
         by_value=True,
@@ -430,7 +430,7 @@ class ColorPageBackgroundSchema(TaggedDataclassSchema):
     dataclass_type = ColorPageBackground
 
     type = fields.Constant("color", dump_only=True)
-    color = ColorSchema(required=True)
+    color = RgbaColorSchema(required=True)
 
 
 class PageBackgroundSchema(fields.Field):

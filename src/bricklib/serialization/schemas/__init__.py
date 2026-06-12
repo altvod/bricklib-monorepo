@@ -14,6 +14,7 @@ from bricklib.serialization.schemas.asset_library import (
     TransformTemplateSchema,
     VariableDefinitionSchema,
 )
+from bricklib.serialization.schemas.color import RgbaColorSchema, RgbColorSchema
 from bricklib.serialization.schemas.composition import (
     DefaultFontSchema,
     FontFileSchema,
@@ -69,7 +70,6 @@ from bricklib.serialization.schemas.manual import (
     VerticalManualBufferLayoutSchema,
 )
 from bricklib.serialization.schemas.material import (
-    MaterialColorSchema,
     MaterialRepresentationSchema,
     MaterialSchema,
     MaterialTypeSchema,
@@ -94,7 +94,6 @@ from bricklib.serialization.schemas.rendering import (
     CameraFramingSchema,
     CameraPresetSchema,
     CameraSchema,
-    ColorSchema,
     DirectionalCameraSchema,
     DirectionalLightSchema,
     EdgeShadingSchema,
@@ -147,7 +146,6 @@ __all__ = [
     "CameraPresetIdSchema",
     "CameraPresetSchema",
     "CameraSchema",
-    "ColorSchema",
     "TransformationSchema",
     "TransformationStepSchema",
     "ConnectionParticipantRoleField",
@@ -198,7 +196,6 @@ __all__ = [
     "ManualRenderStyleSetSchema",
     "ManualStyleIdSchema",
     "ManualStyleSchema",
-    "MaterialColorSchema",
     "MaterialIdSchema",
     "MaterialRepresentationSchema",
     "MaterialSchema",
@@ -230,6 +227,8 @@ __all__ = [
     "RenderOutputSchema",
     "RenderEnvironmentSchema",
     "RenderStyleSchema",
+    "RgbColorSchema",
+    "RgbaColorSchema",
     "ScenePresetIdSchema",
     "ScenePresetSchema",
     "ShadowSettingsSchema",

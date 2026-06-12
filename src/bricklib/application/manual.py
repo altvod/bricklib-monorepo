@@ -4,6 +4,7 @@ import dataclasses
 from collections.abc import Callable
 from pathlib import Path
 
+from bricklib.colors.model import RgbaColor
 from bricklib.converters.asset_library_to_assembly import ProjectBrickInstantiator
 from bricklib.converters.asset_library_to_manual_rendering import (
     ProjectManualStyleResolver,
@@ -38,7 +39,6 @@ from bricklib.project.render_material_library_builder import (
 from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
-from bricklib.rendering.material import Color
 from bricklib.rendering.output import ImageSize, PixelRenderOutput, RenderOutput
 from bricklib.rendering.renderer import Renderer
 from bricklib.rendering.scene import ScenePreset
@@ -162,7 +162,7 @@ class ProjectManualRuntimeFactory:
         scene_preset = self._default_scene_preset()
         framing = FitCameraFraming(FrameVisibleObjects(), margin_ratio=0.12)
         subassembly_output = PixelRenderOutput(ImageSize(width_px=1200, height_px=900))
-        white = Color(1.0, 1.0, 1.0)
+        white = RgbaColor(1.0, 1.0, 1.0, 1.0)
         return StepOutputRendererConfig(
             subassembly=SubassemblyOutputRenderConfig(
                 scene_preset=scene_preset,

@@ -26,6 +26,7 @@ from bricklib.application.rendering import (
     RenderConnectionSpec,
     RenderEnactmentSpec,
 )
+from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.documents.sources import ManualReference
 from bricklib.evaluation.quantity import Unit
 from bricklib.formula.formula import Formula
@@ -42,7 +43,6 @@ from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMod
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.backends.trimesh_pyrender.matrix import transformation_to_matrix
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
-from bricklib.rendering.material import Color
 from bricklib.rendering.output import ImageSize, PixelRenderOutput
 from bricklib.rendering.renderer import Renderer
 from bricklib.rendering.result import RenderResult
@@ -63,7 +63,7 @@ class BricklibApplicationTest(unittest.TestCase):
             scene_preset_id=ScenePresetId("default-trimetric"),
             output=PixelRenderOutput(ImageSize(64, 48)),
             framing=FitCameraFraming(FrameVisibleObjects(), margin_ratio=0.1),
-            background=Color(1.0, 1.0, 1.0),
+            background=RgbaColor(1.0, 1.0, 1.0),
         )
 
     def test_validate_project_resolves_registered_data(self) -> None:
@@ -272,7 +272,7 @@ class BricklibApplicationTest(unittest.TestCase):
                 RenderBrickGeometrySpec(
                     library_id="example",
                     brick_geometry_id="brick-01",
-                    preview_color=Color(225 / 255, 159 / 255, 90 / 255),
+                    preview_color=RgbColor(225 / 255, 159 / 255, 90 / 255),
                     output_file=Path(temp_dir) / "brick-geometry.png",
                     options=self.options,
                 )

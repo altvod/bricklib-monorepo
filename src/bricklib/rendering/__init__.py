@@ -18,7 +18,6 @@ from bricklib.rendering.lighting import (
     PointLight,
 )
 from bricklib.rendering.material import (
-    Color,
     RenderMaterial,
     RenderMaterialLibrary,
     TextureReference,
@@ -62,7 +61,6 @@ __all__ = [
     "AmbientLight",
     "Camera",
     "CameraFraming",
-    "Color",
     "DirectionalCamera",
     "DirectionalLight",
     "EdgeShading",

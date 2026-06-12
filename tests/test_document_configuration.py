@@ -113,7 +113,7 @@ class DocumentConfigLoaderTest(unittest.TestCase):
                               height: {value: "60", unit: millimeters}
                             tile_border:
                               width: {value: "0.5", unit: millimeters}
-                              color: "#A0A0A0"
+                              color: "#A0A0A0FF"
                               style: dashed
                     """
                 ).strip()
@@ -245,7 +245,7 @@ class DocumentConfigLoaderTest(unittest.TestCase):
                                     horizontal: right
                                     vertical: bottom
                                 style:
-                                  color: "#202020"
+                                  color: "#202020FF"
                                   font_size_pt: "24"
                                   font:
                                     type: system
@@ -254,7 +254,7 @@ class DocumentConfigLoaderTest(unittest.TestCase):
                           page_numbering:
                             enabled: true
                             text_style:
-                              color: "#202020"
+                              color: "#202020FF"
                               font_size_pt: "9"
                             placement:
                               anchor: bottom-center

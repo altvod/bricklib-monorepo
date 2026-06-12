@@ -4,6 +4,7 @@ import abc
 import dataclasses
 import enum
 
+from bricklib.colors.model import RgbaColor
 from bricklib.ids.asset_library import ScenePresetId
 from bricklib.ids.project import ManualStyleId
 from bricklib.models.identified import IdentifiedItem
@@ -13,7 +14,6 @@ from bricklib.rendering.composition.model import (
     TextStyle,
 )
 from bricklib.rendering.framing import CameraFraming
-from bricklib.rendering.material import Color
 from bricklib.rendering.output import PixelPadding, RenderOutput
 from bricklib.rendering.scene import RenderEnvironment, RenderStyle
 
@@ -124,7 +124,9 @@ class ManualCountLabel:
 
     mode: ManualCountLabelMode = ManualCountLabelMode.ONLY_MULTIPLE
     style: TextStyle = dataclasses.field(
-        default_factory=lambda: TextStyle(Color(0.0, 0.0, 0.0), font_size_px=24)
+        default_factory=lambda: TextStyle(
+            RgbaColor(0.0, 0.0, 0.0, 1.0), font_size_px=24
+        )
     )
     placement: TextPlacement = dataclasses.field(
         default_factory=lambda: TextPlacement(
@@ -143,7 +145,7 @@ class ManualSubassemblyStyle:
 
     scene_preset_id: ScenePresetId
     output: RenderOutput
-    background: Color
+    background: RgbaColor
     framing: CameraFraming | None = None
     environment: RenderEnvironment = dataclasses.field(
         default_factory=RenderEnvironment
@@ -161,7 +163,7 @@ class ManualBufferStyle:
     scene_preset_id: ScenePresetId | None = None
     environment: RenderEnvironment | None = None
     tile_output: RenderOutput | None = None
-    tile_background: Color | None = None
+    tile_background: RgbaColor | None = None
     tile_framing: CameraFraming | None = None
     tile_scale_mode: ManualBufferTileScaleMode = (
         ManualBufferTileScaleMode.SAME_SCALE_STEP
@@ -170,7 +172,7 @@ class ManualBufferStyle:
     collage_content_fit: ManualCollageContentFitMode = (
         ManualCollageContentFitMode.SHRINK_TO_FIT
     )
-    collage_background: Color | None = None
+    collage_background: RgbaColor | None = None
     collage_padding: PixelPadding = dataclasses.field(default_factory=PixelPadding.zero)
 
 
@@ -192,7 +194,9 @@ class ManualAdditionSymbol:
 
     text: str = "+"
     style: TextStyle = dataclasses.field(
-        default_factory=lambda: TextStyle(Color(0.0, 0.0, 0.0), font_size_px=42)
+        default_factory=lambda: TextStyle(
+            RgbaColor(0.0, 0.0, 0.0, 1.0), font_size_px=42
+        )
     )
 
 
@@ -212,13 +216,13 @@ class ManualSubassemblyRepetitionStyle:
     scene_preset_id: ScenePresetId | None = None
     environment: RenderEnvironment | None = None
     tile_output: RenderOutput | None = None
-    tile_background: Color | None = None
+    tile_background: RgbaColor | None = None
     tile_framing: CameraFraming | None = None
     collage_output: RenderOutput | None = None
     collage_content_fit: ManualCollageContentFitMode = (
         ManualCollageContentFitMode.SHRINK_TO_FIT
     )
-    collage_background: Color | None = None
+    collage_background: RgbaColor | None = None
     collage_padding: PixelPadding = dataclasses.field(default_factory=PixelPadding.zero)
 
 

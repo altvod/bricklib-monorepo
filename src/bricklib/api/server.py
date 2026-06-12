@@ -47,6 +47,7 @@ from bricklib.asset_library.geometry.transformation import (
 )
 from bricklib.asset_library.model import AssetLibrary
 from bricklib.assets.references import AssetRef, LibraryRef, ProjectRef
+from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.quantity import (
@@ -79,7 +80,6 @@ from bricklib.project.project_loader import ProjectLoader
 from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
 from bricklib.rendering.camera import Camera, DirectionalCamera, PositionalCamera
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
-from bricklib.rendering.material import Color
 from bricklib.rendering.output import ImageSize, PixelPadding, PixelRenderOutput
 
 _ASSET_TYPES = (
@@ -123,7 +123,14 @@ _ASSET_ATTRIBUTES = {
 
 _PREVIEW_VIEW_DEFAULT_MODE = "camera"
 _PREVIEW_VIEW_SUPPORTED_MODES = frozenset({"camera", "object"})
-_PREVIEW_VIEW_OBJECT_TYPES = frozenset({"brick-geometry", "materialized-brick"})
+_PREVIEW_VIEW_OBJECT_TYPES = frozenset(
+    {
+        "brick-geometry",
+        "materialized-brick",
+        "camera-preset",
+        "lighting-preset",
+    }
+)
 _PREVIEW_VIEW_PITCH_LIMIT = 90
 _GENERATED_OBJECT_PREVIEW_ASSET_TYPES = frozenset(
     {
@@ -730,7 +737,7 @@ def _asset_preview_response(
         "preview_scale": preview_scale,
         "render_width": preview_width * preview_scale,
         "render_height": preview_height * preview_scale,
-        "preview_color": _color_to_hex(preview_color) if preview_color else None,
+        "preview_color": _rgb_color_to_hex(preview_color) if preview_color else None,
         "generated_object_shape": (
             generated_shape.value
             if asset_type in _GENERATED_OBJECT_PREVIEW_ASSET_TYPES
@@ -900,7 +907,7 @@ def _asset_draft_preview_response(
         "preview_scale": preview_scale,
         "render_width": preview_width * preview_scale,
         "render_height": preview_height * preview_scale,
-        "preview_color": _color_to_hex(preview_color) if preview_color else None,
+        "preview_color": _rgb_color_to_hex(preview_color) if preview_color else None,
         "generated_object_shape": (
             generated_shape.value if generated_shape is not None else None
         ),
@@ -1127,12 +1134,12 @@ def _optional_positive_int(
     return parsed
 
 
-def _preview_color_from_query(query: dict[str, list[str]]) -> Color:
+def _preview_color_from_query(query: dict[str, list[str]]) -> RgbColor:
     value = _optional_single(query, "preview_color") or "#E19F5A"
     return _hex_color(value)
 
 
-def _preview_color_from_payload(payload: dict[str, object]) -> Color:
+def _preview_color_from_payload(payload: dict[str, object]) -> RgbColor:
     value = payload.get("preview_color") or "#E19F5A"
     if not isinstance(value, str):
         raise ValueError("Expected string field 'preview_color'")
@@ -1279,7 +1286,7 @@ def _normalize_pitch_degrees(value: int) -> int:
     return max(-_PREVIEW_VIEW_PITCH_LIMIT, min(_PREVIEW_VIEW_PITCH_LIMIT, value))
 
 
-def _hex_color(value: str) -> Color:
+def _hex_color(value: str) -> RgbColor:
     normalized = value.strip()
     if not normalized.startswith("#") or len(normalized) != 7:
         raise ValueError("Expected preview_color in #RRGGBB format")
@@ -1289,14 +1296,23 @@ def _hex_color(value: str) -> Color:
         blue = int(normalized[5:7], 16)
     except ValueError as exc:
         raise ValueError("Expected preview_color in #RRGGBB format") from exc
-    return Color(red / 255, green / 255, blue / 255)
+    return RgbColor(red / 255, green / 255, blue / 255)
 
 
-def _color_to_hex(color: Color) -> str:
+def _rgb_color_to_hex(color: RgbColor) -> str:
     return (
         f"#{_color_channel_to_hex(color.red)}"
         f"{_color_channel_to_hex(color.green)}"
         f"{_color_channel_to_hex(color.blue)}"
+    )
+
+
+def _rgba_color_to_hex(color: RgbaColor) -> str:
+    return (
+        f"#{_color_channel_to_hex(color.red)}"
+        f"{_color_channel_to_hex(color.green)}"
+        f"{_color_channel_to_hex(color.blue)}"
+        f"{_color_channel_to_hex(color.alpha)}"
     )
 
 
@@ -1316,7 +1332,7 @@ def _preview_cache_key(
     preview_width: int,
     preview_height: int,
     preview_scale: int,
-    preview_color: Color | None,
+    preview_color: RgbColor | None,
     preview_view: _PreviewViewState,
     generated_object_shape: GeneratedRegularObjectType | None = None,
     generated_object_size: float | None = None,
@@ -1332,7 +1348,7 @@ def _preview_cache_key(
         "width_px": preview_width,
         "height_px": preview_height,
         "scale": preview_scale,
-        "preview_color": _color_to_hex(preview_color) if preview_color else None,
+        "preview_color": _rgb_color_to_hex(preview_color) if preview_color else None,
     }
     if generated_object_shape is not None:
         payload["generated_object_shape"] = generated_object_shape.value
@@ -1354,7 +1370,7 @@ def _draft_preview_cache_key(
     preview_width: int,
     preview_height: int,
     preview_scale: int,
-    preview_color: Color | None,
+    preview_color: RgbColor | None,
     preview_view: _PreviewViewState,
     generated_object_shape: GeneratedRegularObjectType | None = None,
     generated_object_size: float | None = None,
@@ -1370,7 +1386,7 @@ def _draft_preview_cache_key(
         "width_px": preview_width,
         "height_px": preview_height,
         "scale": preview_scale,
-        "preview_color": _color_to_hex(preview_color) if preview_color else None,
+        "preview_color": _rgb_color_to_hex(preview_color) if preview_color else None,
     }
     if generated_object_shape is not None:
         payload["generated_object_shape"] = generated_object_shape.value
@@ -1455,7 +1471,7 @@ def _preview_render_options(
                 left_px=padding,
             ),
         ),
-        background=Color(1.0, 1.0, 1.0),
+        background=RgbaColor(1.0, 1.0, 1.0, 1.0),
         framing=FitCameraFraming(target=FrameVisibleObjects(), margin_ratio=0.08),
         camera_override=_preview_camera_override(app, view),
         object_transform=_preview_object_transform(view),
@@ -1693,7 +1709,7 @@ def _render_asset_draft_preview(
     preview_width: int,
     preview_height: int,
     preview_scale: int,
-    preview_color: Color | None,
+    preview_color: RgbColor | None,
     preview_view: _PreviewViewState,
     generated_object_shape: GeneratedRegularObjectType | None = None,
     generated_object_size: float | None = None,
@@ -1726,7 +1742,7 @@ def _render_asset_draft_preview(
             preview_width,
             preview_height,
             preview_scale,
-            _color_to_hex(preview_color) if preview_color else None,
+            _rgb_color_to_hex(preview_color) if preview_color else None,
             preview_view.mode,
             preview_view.yaw_degrees,
             preview_view.pitch_degrees,
@@ -1802,7 +1818,7 @@ def _render_asset_draft_preview_inline(
     preview_width: int,
     preview_height: int,
     preview_scale: int,
-    preview_color: Color | None,
+    preview_color: RgbColor | None,
     preview_view: _PreviewViewState,
     generated_object_shape: GeneratedRegularObjectType | None = None,
     generated_object_size: float | None = None,
@@ -1977,7 +1993,7 @@ def _render_generated_object_asset_preview(
     asset_id: str,
     generated_shape: GeneratedRegularObjectType,
     generated_size: float,
-    preview_color: Color,
+    preview_color: RgbColor,
     output_file: Path,
     preview_width: int,
     preview_height: int,
@@ -2016,7 +2032,7 @@ def _render_generated_object_asset_preview(
             asset_id,
             generated_shape.value,
             generated_size,
-            _color_to_hex(preview_color),
+            _rgb_color_to_hex(preview_color),
             str(output_file),
             preview_width,
             preview_height,
@@ -2189,7 +2205,7 @@ def _render_brick_geometry_preview(
     *,
     library_id: AssetLibraryReferenceId,
     brick_geometry_id: str,
-    preview_color: Color,
+    preview_color: RgbColor,
     output_file: Path,
     preview_width: int,
     preview_height: int,
@@ -2222,7 +2238,7 @@ def _render_brick_geometry_preview(
             str(app.project_dir),
             library_id.value,
             brick_geometry_id,
-            _color_to_hex(preview_color),
+            _rgb_color_to_hex(preview_color),
             str(output_file),
             preview_width,
             preview_height,
@@ -2647,25 +2663,16 @@ def _asset_detail_data(
 ) -> dict[str, object]:
     if asset_type == "brick-geometry":
         return _brick_geometry_detail_data(app, library_id, asset)
+    if asset_type == "connection-port":
+        return _connection_port_detail_data(app, library_id, asset)
     if asset_type == "materialized-brick":
         return _materialized_brick_detail_data(app, library_id, asset)
     if asset_type == "material":
         return _material_detail_data(asset)
     if asset_type == "camera-preset":
-        return {
-            "camera_type": _object_type_label(asset.camera),
-            "camera": _plain_detail_value(asset.camera),
-        }
+        return _camera_preset_detail_data(asset)
     if asset_type == "lighting-preset":
-        return {
-            "lights": [
-                {
-                    "type": _object_type_label(light),
-                    "definition": _plain_detail_value(light),
-                }
-                for light in asset.lights
-            ],
-        }
+        return _lighting_preset_detail_data(asset)
     if asset_type == "scene-preset":
         return {
             "camera": _maybe_library_asset_ref_response(
@@ -2706,9 +2713,15 @@ def _brick_geometry_detail_data(
 ) -> dict[str, object]:
     return {
         "model_file": asset.filename,
+        "filename": asset.filename,
+        "offset": _plain_detail_value(asset.offset),
+        "offset_steps": [
+            _raw_transformation_step_detail(step) for step in asset.offset.steps
+        ],
         "connections": [
             {
                 "name": connection.name.name,
+                "connection_port_id": connection.connection_port_id.value,
                 "port": _maybe_library_asset_ref_response(
                     app.registry,
                     library_id,
@@ -2716,9 +2729,49 @@ def _brick_geometry_detail_data(
                     connection.connection_port_id.value,
                 ),
                 "offset": _plain_detail_value(connection.offset),
+                "offset_steps": [
+                    _raw_transformation_step_detail(step)
+                    for step in connection.offset.steps
+                ],
             }
             for connection in asset.connections
         ],
+    }
+
+
+def _connection_port_detail_data(
+    app: BricklibApplication,
+    library_id: AssetLibraryReferenceId,
+    asset,
+) -> dict[str, object]:
+    return {
+        "provided_primitives": [
+            _connection_primitive_placement_detail(app, library_id, placement)
+            for placement in asset.provided_primitives
+        ],
+        "accepted_primitives": [
+            _connection_primitive_placement_detail(app, library_id, placement)
+            for placement in asset.accepted_primitives
+        ],
+    }
+
+
+def _connection_primitive_placement_detail(
+    app: BricklibApplication,
+    library_id: AssetLibraryReferenceId,
+    placement,
+) -> dict[str, object]:
+    primitive_id = placement.primitive_id.value
+    return {
+        "primitive_id": primitive_id,
+        "primitive": _maybe_library_asset_ref_response(
+            app.registry,
+            library_id,
+            "connection-primitive",
+            primitive_id,
+        ),
+        "axis": _plain_detail_value(placement.axis),
+        "rotation_offset": placement.rotation_offset.body,
     }
 
 
@@ -2791,10 +2844,44 @@ def _material_assignment_detail(
 def _material_detail_data(asset) -> dict[str, object]:
     return {
         "type": _plain_detail_value(asset.type),
-        "color": asset.representation.color.hex,
+        "color": _rgb_color_to_hex(asset.representation.color),
         "opacity": asset.representation.opacity,
         "vendor_info": _plain_detail_value(asset.vendor_info),
     }
+
+
+def _camera_preset_detail_data(asset) -> dict[str, object]:
+    camera = _editor_definition_detail(asset.camera, "-camera")
+    camera_type = _object_type_label(asset.camera).removesuffix("-camera")
+    return {
+        "camera_type": camera_type,
+        "camera": camera,
+        "camera_definition": camera,
+    }
+
+
+def _lighting_preset_detail_data(asset) -> dict[str, object]:
+    return {
+        "lights": [
+            {
+                "index": index,
+                "type": _object_type_label(light).removesuffix("-light"),
+                "light_type": _object_type_label(light).removesuffix("-light"),
+                "definition": _editor_definition_detail(light, "-light"),
+            }
+            for index, light in enumerate(asset.lights)
+        ],
+    }
+
+
+def _editor_definition_detail(value, type_suffix: str) -> dict[str, object]:
+    detail = _plain_detail_value(value)
+    if isinstance(detail, dict):
+        return {
+            **detail,
+            "type": str(detail.get("type", "")).removesuffix(type_suffix),
+        }
+    return {"type": _object_type_label(value).removesuffix(type_suffix)}
 
 
 def _maybe_library_asset_ref_response(
@@ -2876,10 +2963,10 @@ def _plain_detail_value(value) -> object:
         return value.value
     if hasattr(value, "body") and isinstance(value.body, str):
         return value.body
-    if hasattr(value, "hex") and isinstance(value.hex, str):
-        return value.hex
-    if isinstance(value, Color):
-        return _color_to_hex(value)
+    if isinstance(value, RgbColor):
+        return _rgb_color_to_hex(value)
+    if isinstance(value, RgbaColor):
+        return _rgba_color_to_hex(value)
     if dataclasses.is_dataclass(value):
         return {
             "type": _object_type_label(value),
@@ -3160,7 +3247,7 @@ def _formula_text(value) -> str:
 
 
 def _material_preview_response(material) -> dict[str, object]:
-    color = _normalize_material_hex(material.representation.color.hex)
+    color = _rgb_color_to_hex(material.representation.color)
     return {
         "color": color,
         "hex": color,
@@ -3170,17 +3257,6 @@ def _material_preview_response(material) -> dict[str, object]:
         "vendor_material_id": material.vendor_info.vendor_material_id,
         "vendor_material_name": material.vendor_info.vendor_material_name,
     }
-
-
-def _normalize_material_hex(value: str) -> str:
-    stripped = value.strip()
-    if len(stripped) == 7 and stripped.startswith("#"):
-        try:
-            int(stripped[1:], 16)
-        except ValueError:
-            return stripped
-        return f"#{stripped[1:].upper()}"
-    return stripped
 
 
 def _variable_preview_response(

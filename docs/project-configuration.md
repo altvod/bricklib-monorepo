@@ -541,10 +541,10 @@ camera:
 id: default-studio
 lights:
   - type: ambient
-    color: "#FFFFFFFF"
+    color: "#FFFFFF"
     intensity: 0.25
   - type: directional
-    color: "#FFFFFFFF"
+    color: "#FFFFFF"
     intensity: 2
     direction: {dx: "-1", dy: "0.5", dz: "-1"}
 ```
@@ -631,9 +631,9 @@ CLI document defaults may contain:
 
 Command-line arguments override values from `cli.yaml`.
 
-Renderer colors, such as light colors and backgrounds, use `#RRGGBB` or
-`#RRGGBBAA` strings. Material colors use the separate material color shape shown
-in the materials section.
+Color formats depend on the field. Light colors, material colors, floor colors,
+and preview colors use `#RRGGBB`; render backgrounds and fixed edge colors use
+`#RRGGBBAA`.
 
 ## Manual Scripts
 

@@ -1,17 +1,9 @@
 import dataclasses
 
 from bricklib.asset_library.tags import normalize_tags
+from bricklib.colors.model import RgbColor
 from bricklib.ids.asset_library import MaterialId
 from bricklib.models.identified import IdentifiedItem
-
-
-@dataclasses.dataclass(frozen=True)
-class MaterialColor:
-    """
-    Hexadecimal material color representation.
-    """
-
-    hex: str
 
 
 @dataclasses.dataclass(frozen=True)
@@ -20,7 +12,7 @@ class MaterialRepresentation:
     Renderable appearance information for a material.
     """
 
-    color: MaterialColor
+    color: RgbColor
     opacity: float = 1.0
 
 

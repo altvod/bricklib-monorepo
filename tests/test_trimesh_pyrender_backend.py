@@ -3,6 +3,7 @@ import decimal
 import types
 import unittest
 
+from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.quantity import (
@@ -53,7 +54,7 @@ from bricklib.rendering.errors import (
     UnsupportedRenderMaterialError,
 )
 from bricklib.rendering.lighting import AmbientLight, DirectionalLight, PointLight
-from bricklib.rendering.material import Color, RenderMaterial, RenderMaterialLibrary
+from bricklib.rendering.material import RenderMaterial, RenderMaterialLibrary
 from bricklib.rendering.materialization import MultiRenderMaterial, SingleRenderMaterial
 from bricklib.rendering.renderer import Renderer
 from bricklib.rendering.scene import (
@@ -165,7 +166,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
             RenderMaterialLibrary(
                 {
                     material_id: RenderMaterial(
-                        color=Color(1.0, 0.0, 0.0, alpha=0.8),
+                        color=RgbColor(1.0, 0.0, 0.0),
                         opacity=0.5,
                     )
                 }
@@ -177,7 +178,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
             RenderStyle(Transparent(0.5)),
         )
 
-        self.assertEqual(material.rgba, (1.0, 0.0, 0.0, 0.2))
+        self.assertEqual(material.rgba, (1.0, 0.0, 0.0, 0.25))
 
     def test_material_resolver_applies_faded_emphasis(self) -> None:
         material_id = MaterialId("red")
@@ -185,7 +186,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
             RenderMaterialLibrary(
                 {
                     material_id: RenderMaterial(
-                        color=Color(1.0, 0.0, 0.0, alpha=0.8),
+                        color=RgbColor(1.0, 0.0, 0.0),
                         opacity=0.5,
                     )
                 }
@@ -194,10 +195,10 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
 
         material = resolver.resolve(
             SingleRenderMaterial(material_id),
-            RenderStyle(Faded(Color(0.0, 1.0, 0.0, alpha=0.6), 1.0)),
+            RenderStyle(Faded(RgbColor(0.0, 1.0, 0.0), 1.0)),
         )
 
-        self.assertEqual(material.rgba, (0.0, 1.0, 0.0, 0.3))
+        self.assertEqual(material.rgba, (0.0, 1.0, 0.0, 0.5))
 
     def test_material_resolver_supports_named_model_parts(self) -> None:
         first_id = MaterialId("first")
@@ -205,8 +206,8 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         resolver = RenderMaterialResolver(
             RenderMaterialLibrary(
                 {
-                    first_id: RenderMaterial(Color(1.0, 0.0, 0.0)),
-                    second_id: RenderMaterial(Color(0.0, 0.0, 1.0)),
+                    first_id: RenderMaterial(RgbColor(1.0, 0.0, 0.0)),
+                    second_id: RenderMaterial(RgbColor(0.0, 0.0, 1.0)),
                 }
             )
         )
@@ -243,7 +244,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
             _feature_edges(
                 mesh,
                 EdgeStyle(
-                    FixedEdgeShading(Color(0.0, 0.0, 0.0)),
+                    FixedEdgeShading(RgbaColor(0.0, 0.0, 0.0)),
                     crease_angle_degrees=30,
                 ),
             ),
@@ -253,7 +254,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
             _feature_edges(
                 mesh,
                 EdgeStyle(
-                    FixedEdgeShading(Color(0.0, 0.0, 0.0)),
+                    FixedEdgeShading(RgbaColor(0.0, 0.0, 0.0)),
                     crease_angle_degrees=30,
                     include_boundary_edges=False,
                 ),
@@ -337,7 +338,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         positions, _normals, indices = _feature_edge_geometry(
             first.mesh,
             EdgeStyle(
-                FixedEdgeShading(Color(0.0, 0.0, 0.0)),
+                FixedEdgeShading(RgbaColor(0.0, 0.0, 0.0)),
                 surface_offset_mm=0.0,
                 width_mm=0.2,
             ),
@@ -377,7 +378,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         edge_mesh = _make_edge_mesh(
             mesh,
             EdgeStyle(
-                FixedEdgeShading(Color(0.0, 0.0, 0.0)),
+                FixedEdgeShading(RgbaColor(0.0, 0.0, 0.0)),
                 surface_offset_mm=0.0,
                 width_mm=0.2,
             ),
@@ -422,9 +423,9 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
                     environment=RenderEnvironment(shadows=ShadowSettings(enabled=True)),
                     scene_preset=types.SimpleNamespace(
                         lights=(
-                            AmbientLight(Color(1.0, 1.0, 1.0), intensity=0.2),
+                            AmbientLight(RgbColor(1.0, 1.0, 1.0), intensity=0.2),
                             DirectionalLight(
-                                Color(1.0, 1.0, 1.0),
+                                RgbColor(1.0, 1.0, 1.0),
                                 intensity=1.0,
                                 direction=DirectionVector(
                                     self._none("0"),
@@ -465,7 +466,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
                     scene_preset=types.SimpleNamespace(
                         lights=(
                             PointLight(
-                                Color(1.0, 1.0, 1.0),
+                                RgbColor(1.0, 1.0, 1.0),
                                 intensity=1.0,
                                 position=Point(
                                     self._mm("0"),
@@ -587,7 +588,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         floor_mesh = _make_floor_mesh(
             FloorSettings(
                 enabled=True,
-                color=Color(0.8, 0.9, 1.0, alpha=0.5),
+                color=RgbColor(0.8, 0.9, 1.0),
                 opacity=0.6,
                 offset_z=self._mm("2"),
                 padding=self._mm("10"),
@@ -610,7 +611,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         self.assertEqual(primitive.mode, 4)
         self.assertEqual(
             primitive.material.baseColorFactor,
-            (0.8, 0.9, 1.0, 0.3),
+            (0.8, 0.9, 1.0, 0.6),
         )
 
     def test_no_edge_shading_suppresses_edge_geometry(self) -> None:
@@ -646,7 +647,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         )
 
     def test_object_edge_style_overrides_scene_preset_edge_style(self) -> None:
-        preset_style = EdgeStyle(FixedEdgeShading(Color(0.0, 0.0, 0.0)))
+        preset_style = EdgeStyle(FixedEdgeShading(RgbaColor(0.0, 0.0, 0.0)))
         object_style = EdgeStyle(NoEdgeShading())
 
         self.assertEqual(

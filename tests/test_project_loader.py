@@ -236,7 +236,7 @@ class ProjectLoaderTest(unittest.TestCase):
                 color: "#FFFFFF"
                 intensity: 0.4
               - type: directional
-                color: "#FFFFFFFF"
+                color: "#FFFFFF"
                 intensity: 1.5
                 direction:
                   dx: "-1"
@@ -284,7 +284,7 @@ class ProjectLoaderTest(unittest.TestCase):
                 size:
                   width_px: 1200
                   height_px: 900
-              background: "#FFFFFF"
+              background: "#FFFFFFFF"
             buffer:
               view:
                 kind: counted

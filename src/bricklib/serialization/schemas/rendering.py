@@ -1,6 +1,5 @@
 from __future__ import annotations
 
-import re
 from typing import Any
 
 from marshmallow import Schema, ValidationError, fields, post_load, validate
@@ -25,7 +24,6 @@ from bricklib.rendering.framing import (
     FrameWholeScene,
     FramingTarget,
 )
-from bricklib.rendering.material import Color
 from bricklib.rendering.output import (
     ImageSize,
     OutputResolution,
@@ -54,6 +52,7 @@ from bricklib.rendering.scene import (
     Transparent,
 )
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
+from bricklib.serialization.schemas.color import RgbaColorSchema, RgbColorSchema
 from bricklib.serialization.schemas.expression import FormulaField
 from bricklib.serialization.schemas.geometry import DirectionVectorSchema, PointSchema
 from bricklib.serialization.schemas.ids import (
@@ -63,68 +62,6 @@ from bricklib.serialization.schemas.ids import (
 )
 from bricklib.serialization.schemas.quantity import DistanceSchema
 from bricklib.serialization.schemas.tags import TagsField
-
-_HEX_COLOR_PATTERN = re.compile(r"^#([0-9a-fA-F]{6})([0-9a-fA-F]{2})?$")
-
-
-class ColorSchema(fields.Field):
-    """
-    Marshmallow field for renderer RGBA colors serialized as hex strings.
-    """
-
-    def _serialize(
-        self,
-        value: Color,
-        attr: str,
-        obj: Any,
-        **kwargs: Any,
-    ) -> str | None:
-        if value is None:
-            return None
-
-        if not isinstance(value, Color):
-            raise ValidationError(f"Expected Color, got {type(value).__name__}")
-
-        return (
-            "#"
-            f"{_channel_to_hex(value.red)}"
-            f"{_channel_to_hex(value.green)}"
-            f"{_channel_to_hex(value.blue)}"
-            f"{_channel_to_hex(value.alpha)}"
-        )
-
-    def _deserialize(
-        self,
-        value: Any,
-        attr: str | None,
-        data: Any,
-        **kwargs: Any,
-    ) -> Color | None:
-        if value is None:
-            return None
-
-        if not isinstance(value, str):
-            raise ValidationError("Expected color hex string")
-
-        match = _HEX_COLOR_PATTERN.fullmatch(value)
-        if match is None:
-            raise ValidationError("Expected #RRGGBB or #RRGGBBAA color")
-
-        rgb_hex = match.group(1)
-        alpha_hex = match.group(2) or "FF"
-        return Color(
-            int(rgb_hex[0:2], 16) / 255,
-            int(rgb_hex[2:4], 16) / 255,
-            int(rgb_hex[4:6], 16) / 255,
-            int(alpha_hex, 16) / 255,
-        )
-
-
-def _channel_to_hex(channel: float) -> str:
-    if not 0.0 <= channel <= 1.0:
-        raise ValidationError("Color channels must be between 0 and 1")
-
-    return f"{round(channel * 255):02X}"
 
 
 class ImageSizeSchema(DataclassSchema):
@@ -348,7 +285,7 @@ class AmbientLightSchema(TaggedDataclassSchema):
     dataclass_type = AmbientLightDefinition
 
     type = fields.Constant("ambient", dump_only=True)
-    color = ColorSchema(required=True)
+    color = RgbColorSchema(required=True)
     intensity = fields.Float(required=True, validate=validate.Range(min=0))
 
 
@@ -360,7 +297,7 @@ class DirectionalLightSchema(TaggedDataclassSchema):
     dataclass_type = DirectionalLightDefinition
 
     type = fields.Constant("directional", dump_only=True)
-    color = ColorSchema(required=True)
+    color = RgbColorSchema(required=True)
     intensity = fields.Float(required=True, validate=validate.Range(min=0))
     direction = fields.Nested(DirectionVectorSchema, required=True)
 
@@ -373,7 +310,7 @@ class PointLightSchema(TaggedDataclassSchema):
     dataclass_type = PointLightDefinition
 
     type = fields.Constant("point", dump_only=True)
-    color = ColorSchema(required=True)
+    color = RgbColorSchema(required=True)
     intensity = fields.Float(required=True, validate=validate.Range(min=0))
     position = fields.Nested(PointSchema, required=True)
 
@@ -579,7 +516,7 @@ class FixedEdgeShadingSchema(TaggedDataclassSchema):
     dataclass_type = FixedEdgeShading
 
     type = fields.Constant("fixed", dump_only=True)
-    color = ColorSchema(required=True)
+    color = RgbaColorSchema(required=True)
 
 
 class RelativeEdgeShadingSchema(TaggedDataclassSchema):
@@ -718,7 +655,7 @@ class FadedSchema(TaggedDataclassSchema):
     dataclass_type = Faded
 
     type = fields.Constant("faded", dump_only=True)
-    target_color = ColorSchema(required=True)
+    target_color = RgbColorSchema(required=True)
     coefficient = fields.Float(required=True, validate=validate.Range(min=0, max=1))
 
 
@@ -808,7 +745,7 @@ class FloorSettingsSchema(DataclassSchema):
     dataclass_type = FloorSettings
 
     enabled = fields.Boolean(required=False, load_default=False)
-    color = ColorSchema(
+    color = RgbColorSchema(
         required=False,
         load_default=lambda: FloorSettings().color,
     )

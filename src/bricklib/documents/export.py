@@ -10,6 +10,7 @@ import zlib
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
+from bricklib.colors.model import RgbaColor
 from bricklib.documents.errors import DocumentExportError
 from bricklib.documents.export_profiles import (
     PdfConformance,
@@ -34,7 +35,6 @@ from bricklib.rendering.composition.pillow import (
     _matching_system_font_paths,
     import_pillow_image_composer_dependencies,
 )
-from bricklib.rendering.material import Color
 from bricklib.rendering.output import ImageSize
 
 _PNG_MIME_TYPE = "image/png"
@@ -391,10 +391,10 @@ def _border_dash_pattern_pixels(
     raise DocumentExportError(f"Unsupported border line style {style}")
 
 
-def _background_color(background) -> Color:
+def _background_color(background) -> RgbaColor:
     if isinstance(background, ColorPageBackground):
         return background.color
-    return Color(1.0, 1.0, 1.0)
+    return RgbaColor(1.0, 1.0, 1.0, 1.0)
 
 
 def _box_to_pixels(box: PhysicalBox, dpi: int) -> tuple[int, int, int, int]:
@@ -439,12 +439,12 @@ def _distance_to_mm(value: Distance) -> decimal.Decimal:
     raise DocumentExportError(f"Unsupported document distance unit {value.unit.name}")
 
 
-def _color_to_rgba(color: Color) -> tuple[int, int, int, int]:
+def _color_to_rgba(color: RgbaColor) -> tuple[int, int, int, int]:
     return (
         _channel_to_byte(color.red),
         _channel_to_byte(color.green),
         _channel_to_byte(color.blue),
-        255,
+        _channel_to_byte(color.alpha),
     )
 
 
@@ -1029,7 +1029,7 @@ def _vertical_text_alignment_factor(
     raise DocumentExportError(f"Unsupported text vertical alignment {alignment}")
 
 
-def _pdf_color(color: Color) -> str:
+def _pdf_color(color: RgbaColor) -> str:
     return (
         f"{_pdf_number(decimal.Decimal(str(color.red)))} "
         f"{_pdf_number(decimal.Decimal(str(color.green)))} "
@@ -1475,7 +1475,10 @@ def _docx_text_box_run(placed_text) -> str:
     )
 
 
-def _docx_background_shape_run(color: Color, request: DocxExportRequest) -> str:
+def _docx_background_shape_run(
+    color: RgbaColor,
+    request: DocxExportRequest,
+) -> str:
     page_size = request.document.page_setup.trim_size
     width = _decimal_css(_distance_to_points(page_size.width))
     height = _decimal_css(_distance_to_points(page_size.height))
@@ -1629,7 +1632,7 @@ def _points_to_emu(value: decimal.Decimal) -> int:
     return int((value * decimal.Decimal("12700")).to_integral_value())
 
 
-def _docx_color(color: Color) -> str:
+def _docx_color(color: RgbaColor) -> str:
     return (
         f"{_channel_to_byte(color.red):02X}"
         f"{_channel_to_byte(color.green):02X}"

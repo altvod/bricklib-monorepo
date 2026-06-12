@@ -2,6 +2,7 @@ import io
 import unittest
 from zipfile import ZipFile
 
+from bricklib.colors.model import RgbaColor
 from bricklib.documents.errors import DocumentExportError, DocumentLayoutError
 from bricklib.documents.export import (
     DocxDocumentExporter,
@@ -64,7 +65,6 @@ from bricklib.rendering.composition.model import RasterImage
 from bricklib.rendering.composition.pillow import (
     import_pillow_image_composer_dependencies,
 )
-from bricklib.rendering.material import Color
 from bricklib.rendering.output import ImageSize, OutputResolution, PhysicalSize
 
 
@@ -87,7 +87,7 @@ class DocumentPaginationTest(unittest.TestCase):
     def test_grid_pagination_attaches_tile_borders(self) -> None:
         border = ImageBorderStyle(
             width=millimeters("0.5"),
-            color=Color(0.5, 0.5, 0.5),
+            color=RgbaColor(0.5, 0.5, 0.5),
             style=BorderLineStyle.DASHED,
         )
         spec = _document_spec(
@@ -194,7 +194,7 @@ class DocumentPaginationTest(unittest.TestCase):
                                         vertical=DocumentTextVerticalAlignment.BOTTOM,
                                     ),
                                 ),
-                                style=DocumentTextStyle(Color(0.0, 0.0, 0.0)),
+                                style=DocumentTextStyle(RgbaColor(0.0, 0.0, 0.0)),
                             ),
                         ),
                     ),
@@ -323,7 +323,7 @@ class DocumentExportTest(unittest.TestCase):
                         rows=1,
                         tile_border=ImageBorderStyle(
                             width=millimeters("1"),
-                            color=Color(0.0, 0.0, 0.0),
+                            color=RgbaColor(0.0, 0.0, 0.0),
                         ),
                     ),
                 ),
@@ -372,7 +372,7 @@ class DocumentExportTest(unittest.TestCase):
                         rows=1,
                         tile_border=ImageBorderStyle(
                             width=millimeters("0.5"),
-                            color=Color(0.5, 0.5, 0.5),
+                            color=RgbaColor(0.5, 0.5, 0.5),
                             style=BorderLineStyle.DASHED,
                         ),
                     ),
@@ -426,7 +426,7 @@ class DocumentExportTest(unittest.TestCase):
                         rows=1,
                         tile_border=ImageBorderStyle(
                             width=millimeters("0.5"),
-                            color=Color(0.5, 0.5, 0.5),
+                            color=RgbaColor(0.5, 0.5, 0.5),
                             style=BorderLineStyle.DASHED,
                         ),
                     ),

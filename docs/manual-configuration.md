@@ -51,7 +51,7 @@ subassembly:
       enabled: true
     floor:
       enabled: true
-      color: "#F2F2F2FF"
+      color: "#F2F2F2"
       opacity: 1
       offset_z: {value: "0", unit: millimeters}
       padding: {value: "40", unit: millimeters}
@@ -117,12 +117,12 @@ render_style:
   old:
     emphasis:
       type: faded
-      target_color: "#DBDBDBFF"
+      target_color: "#DBDBDB"
       coefficient: 0.4
   enactment-base:
     emphasis:
       type: faded
-      target_color: "#DBDBDBFF"
+      target_color: "#DBDBDB"
       coefficient: 0.25
   enactment-moving:
     emphasis:
@@ -142,8 +142,9 @@ render_style:
 `output` may include padding using the same structure documented in
 [Rendering concepts](rendering.md).
 
-Renderer colors in manual styles use `#RRGGBB` or `#RRGGBBAA` strings. Examples
-use `#RRGGBBAA` so alpha is explicit.
+Color formats depend on the field. Background and text colors use
+`#RRGGBBAA`; floor colors and faded render-style target colors use `#RRGGBB`
+because opacity is configured separately.
 
 ## Environment Settings
 
@@ -156,7 +157,7 @@ environment:
     enabled: true
   floor:
     enabled: true
-    color: "#F2F2F2FF"
+    color: "#F2F2F2"
     opacity: 1
     offset_z: {value: "0", unit: millimeters}
     padding: {value: "40", unit: millimeters}
@@ -238,7 +239,7 @@ anchors.
 
 Text styles support:
 
-- `color`: `#RRGGBB` or `#RRGGBBAA`.
+- `color`: `#RRGGBBAA`.
 - `font_size_px`: font size in pixels.
 - `font`: a font selector.
 

@@ -1,6 +1,7 @@
 import io
 import unittest
 
+from bricklib.colors.model import RgbaColor
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
     BottomRightTextAnchor,
@@ -30,7 +31,6 @@ from bricklib.rendering.composition.pillow import (
     PillowImageComposer,
     import_pillow_image_composer_dependencies,
 )
-from bricklib.rendering.material import Color
 from bricklib.rendering.output import ImageSize, PixelPadding
 
 
@@ -58,7 +58,7 @@ class ImageComposerTest(unittest.TestCase):
             ImageCompositionRequest(
                 canvas=CanvasSpec(
                     size=ImageSize(100, 80),
-                    background=Color(1.0, 1.0, 1.0),
+                    background=RgbaColor(1.0, 1.0, 1.0),
                 ),
                 layers=(
                     ImageLayer(
@@ -86,7 +86,7 @@ class ImageComposerTest(unittest.TestCase):
             ImageCompositionRequest(
                 canvas=CanvasSpec(
                     size=ImageSize(80, 50),
-                    background=Color(1.0, 1.0, 1.0),
+                    background=RgbaColor(1.0, 1.0, 1.0),
                 ),
                 annotations=(
                     TextAnnotation(
@@ -97,7 +97,7 @@ class ImageComposerTest(unittest.TestCase):
                             offset_y_px=9,
                         ),
                         style=TextStyle(
-                            color=Color(0.0, 0.0, 0.0),
+                            color=RgbaColor(0.0, 0.0, 0.0),
                             font_size_px=16,
                         ),
                     ),
@@ -116,14 +116,14 @@ class ImageComposerTest(unittest.TestCase):
                 ImageCompositionRequest(
                     canvas=CanvasSpec(
                         size=ImageSize(80, 50),
-                        background=Color(1.0, 1.0, 1.0),
+                        background=RgbaColor(1.0, 1.0, 1.0),
                     ),
                     annotations=(
                         TextAnnotation(
                             text="x",
                             placement=TextPlacement(anchor=TopLeftTextAnchor()),
                             style=TextStyle(
-                                color=Color(0.0, 0.0, 0.0),
+                                color=RgbaColor(0.0, 0.0, 0.0),
                                 font=FontFile("missing-font-file.ttf"),
                             ),
                         ),
@@ -139,7 +139,7 @@ class ImageComposerTest(unittest.TestCase):
             ImageCollageRequest(
                 tiles=(ImageTile(red), ImageTile(blue)),
                 layout=HorizontalCollageLayout(spacing_px=7),
-                background=Color(1.0, 1.0, 1.0),
+                background=RgbaColor(1.0, 1.0, 1.0),
                 padding=PixelPadding(top_px=2, right_px=4, bottom_px=5, left_px=3),
             )
         )
@@ -158,10 +158,10 @@ class ImageComposerTest(unittest.TestCase):
             ImageCollageRequest(
                 tiles=(ImageTile(red),),
                 layout=HorizontalCollageLayout(spacing_px=0),
-                background=Color(1.0, 1.0, 1.0),
+                background=RgbaColor(1.0, 1.0, 1.0),
                 canvas=CanvasSpec(
                     size=ImageSize(50, 40),
-                    background=Color(0.0, 0.0, 1.0),
+                    background=RgbaColor(0.0, 0.0, 1.0),
                 ),
             )
         )
@@ -179,10 +179,10 @@ class ImageComposerTest(unittest.TestCase):
             ImageCollageRequest(
                 tiles=(ImageTile(red),),
                 layout=HorizontalCollageLayout(spacing_px=0),
-                background=Color(1.0, 1.0, 1.0),
+                background=RgbaColor(1.0, 1.0, 1.0),
                 canvas=CanvasSpec(
                     size=ImageSize(50, 50),
-                    background=Color(0.0, 0.0, 1.0),
+                    background=RgbaColor(0.0, 0.0, 1.0),
                 ),
             )
         )
@@ -201,10 +201,10 @@ class ImageComposerTest(unittest.TestCase):
                 ImageCollageRequest(
                     tiles=(ImageTile(red),),
                     layout=HorizontalCollageLayout(spacing_px=0),
-                    background=Color(1.0, 1.0, 1.0),
+                    background=RgbaColor(1.0, 1.0, 1.0),
                     canvas=CanvasSpec(
                         size=ImageSize(50, 50),
-                        background=Color(0.0, 0.0, 1.0),
+                        background=RgbaColor(0.0, 0.0, 1.0),
                     ),
                     content_fit=CollageContentFitMode.NONE,
                 )
@@ -227,9 +227,9 @@ class ImageComposerTest(unittest.TestCase):
                     ),
                 ),
                 layout=GridCollageLayout(columns=1),
-                background=Color(1.0, 1.0, 1.0),
+                background=RgbaColor(1.0, 1.0, 1.0),
                 tile_label_style=TextStyle(
-                    color=Color(0.0, 0.0, 0.0),
+                    color=RgbaColor(0.0, 0.0, 0.0),
                     font_size_px=16,
                 ),
             )
@@ -254,12 +254,14 @@ class ImageComposerTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             ImageTile(raster, label="")
         with self.assertRaises(ValueError):
-            ImageCollageRequest((), GridCollageLayout(columns=1), Color(1.0, 1.0, 1.0))
+            ImageCollageRequest(
+                (), GridCollageLayout(columns=1), RgbaColor(1.0, 1.0, 1.0)
+            )
 
         with self.assertRaises(ImageCompositionError):
             self.composer.compose(
                 ImageCompositionRequest(
-                    canvas=CanvasSpec(ImageSize(20, 20), Color(1.0, 1.0, 1.0)),
+                    canvas=CanvasSpec(ImageSize(20, 20), RgbaColor(1.0, 1.0, 1.0)),
                     layers=(
                         ImageLayer(
                             RasterImage(

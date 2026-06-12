@@ -5,9 +5,9 @@ from collections.abc import Mapping
 from types import MappingProxyType
 
 from bricklib.assembly.state import AssemblyState, PlacedBrick
+from bricklib.colors.model import RgbaColor
 from bricklib.converters.render_reference import BrickRenderReference
 from bricklib.ids.assembly import BrickInstanceId, SubassemblyId
-from bricklib.rendering.material import Color
 from bricklib.rendering.scene import RenderObject, RenderScene, RenderStyle
 
 
@@ -23,7 +23,7 @@ class AssemblyRenderSceneSpec:
     Describes how placed assembly objects should be projected into a render scene.
     """
 
-    background: Color
+    background: RgbaColor
     render_references: Mapping[BrickInstanceId, BrickRenderReference]
     subassembly_id: SubassemblyId | None = None
     styles: Mapping[BrickInstanceId, RenderStyle] = dataclasses.field(

@@ -262,8 +262,8 @@ These arguments are available on all render subcommands:
 - `--scene-preset ID`: choose an asset-library scene preset.
 - `--camera ID`: override the camera preset used by the scene preset.
 - `--lighting ID`: override the lighting preset used by the scene preset.
-- `--background COLOR`: set scene background color. Use `#RRGGBB` or
-  `#RRGGBBAA`.
+- `--background COLOR`: set scene background color. Use `#RRGGBBAA`, or
+  comma-separated RGB/RGBA float components.
 - `--margin-ratio VALUE`: frame visible objects with a proportional margin.
 - `--width-px N` and `--height-px N`: render to pixel dimensions.
 - `--padding-px N`: add equal pixel padding on all sides.

@@ -4,6 +4,7 @@ import abc
 import dataclasses
 
 from bricklib.assembly.connection_rotation import ConnectionRotation
+from bricklib.colors.model import RgbColor
 from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.manual.buffer import BufferedBrickItem
 from bricklib.manual.handles import (
@@ -14,7 +15,6 @@ from bricklib.manual.handles import (
     SubassemblyRepetitionHandle,
 )
 from bricklib.manual.output import BufferView
-from bricklib.rendering.material import Color
 from bricklib.rendering.scene import Faded, RenderStyle, Transparent
 
 
@@ -231,4 +231,4 @@ class FinalizeStepRequest(ManualProcessorRequest):
     output: StepOutputRequest
 
 
-_DEFAULT_FADED_TARGET = Color(0.85, 0.85, 0.85)
+_DEFAULT_FADED_TARGET = RgbColor(0.85, 0.85, 0.85)

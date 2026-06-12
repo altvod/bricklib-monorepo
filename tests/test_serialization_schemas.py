@@ -28,7 +28,6 @@ from bricklib.asset_library.geometry.transformation import (
 from bricklib.asset_library.geometry.vector import RawDirectionVector, RawDistanceVector
 from bricklib.asset_library.material import (
     Material,
-    MaterialColor,
     MaterialId,
     MaterialRepresentation,
     MaterialType,
@@ -57,6 +56,7 @@ from bricklib.asset_library.variable_definition import (
     VariableDefinition,
     VariableDefinitionId,
 )
+from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.evaluation.quantity import EvaluatedNumber, Unit
 from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
@@ -84,7 +84,6 @@ from bricklib.rendering.composition.model import (
     TextPlacement,
     TextStyle,
 )
-from bricklib.rendering.material import Color
 from bricklib.rendering.output import (
     ImageSize,
     PhysicalPadding,
@@ -116,8 +115,8 @@ from bricklib.serialization.schemas import (
     TransformTemplateSchema,
     VariableDefinitionSchema,
 )
+from bricklib.serialization.schemas.color import RgbaColorSchema, RgbColorSchema
 from bricklib.serialization.schemas.rendering import (
-    ColorSchema,
     PhysicalPaddingSchema,
     PhysicalSizeSchema,
 )
@@ -145,26 +144,41 @@ class SerializationSchemaTest(unittest.TestCase):
             [RawIdentityStep(), self.translation, self.rotation]
         )
 
-    def test_color_schema_serializes_renderer_colors_as_hex(self) -> None:
-        schema = ColorSchema()
+    def test_rgb_color_schema_serializes_colors_as_hex(self) -> None:
+        schema = RgbColorSchema()
 
         self.assertEqual(
             schema.serialize(
                 "color",
-                {"color": Color(1.0, 0.8, 0.0, 128 / 255)},
+                {"color": RgbColor(1.0, 0.8, 0.0)},
+            ),
+            "#FFCC00",
+        )
+        self.assertEqual(
+            schema.deserialize("#336699"),
+            RgbColor(0x33 / 255, 0x66 / 255, 0x99 / 255),
+        )
+        with self.assertRaises(ValidationError):
+            schema.deserialize("#33669980")
+        with self.assertRaises(ValidationError):
+            schema.deserialize({"red": 1, "green": 1, "blue": 1})
+
+    def test_rgba_color_schema_serializes_colors_as_hex(self) -> None:
+        schema = RgbaColorSchema()
+
+        self.assertEqual(
+            schema.serialize(
+                "color",
+                {"color": RgbaColor(1.0, 0.8, 0.0, 128 / 255)},
             ),
             "#FFCC0080",
         )
         self.assertEqual(
-            schema.deserialize("#336699"),
-            Color(0x33 / 255, 0x66 / 255, 0x99 / 255, 1.0),
-        )
-        self.assertEqual(
             schema.deserialize("#33669980"),
-            Color(0x33 / 255, 0x66 / 255, 0x99 / 255, 0x80 / 255),
+            RgbaColor(0x33 / 255, 0x66 / 255, 0x99 / 255, 0x80 / 255),
         )
         with self.assertRaises(ValidationError):
-            schema.deserialize({"red": 1, "green": 1, "blue": 1})
+            schema.deserialize("#336699")
 
     def test_material_schema_round_trip(self) -> None:
         material = Material(
@@ -176,7 +190,7 @@ class SerializationSchemaTest(unittest.TestCase):
                 vendor_material_name="Red PLA",
             ),
             representation=MaterialRepresentation(
-                MaterialColor("#ff0000"), opacity=0.75
+                RgbColor(1.0, 0.0, 0.0), opacity=0.75
             ),
         )
         schema = MaterialSchema()
@@ -184,7 +198,7 @@ class SerializationSchemaTest(unittest.TestCase):
 
         self.assertEqual(dumped["id"], "mat-red")
         self.assertEqual(dumped["type"], "pla")
-        self.assertEqual(dumped["representation"]["color"], "#ff0000")
+        self.assertEqual(dumped["representation"]["color"], "#FF0000")
         self.assertEqual(dumped["representation"]["opacity"], 0.75)
         self.assertEqual(schema.load(dumped), material)
 
@@ -417,9 +431,9 @@ class SerializationSchemaTest(unittest.TestCase):
         lighting_preset = LightingPreset(
             id=LightingPresetId("studio"),
             lights=[
-                AmbientLightDefinition(Color(1.0, 1.0, 1.0), intensity=0.4),
+                AmbientLightDefinition(RgbColor(1.0, 1.0, 1.0), intensity=0.4),
                 DirectionalLightDefinition(
-                    Color(1.0, 0xF2 / 255, 0xE6 / 255),
+                    RgbColor(1.0, 0xF2 / 255, 0xE6 / 255),
                     intensity=1.5,
                     direction=RawDirectionVector(
                         Formula("-1"),
@@ -428,7 +442,7 @@ class SerializationSchemaTest(unittest.TestCase):
                     ),
                 ),
                 PointLightDefinition(
-                    Color(0.8, 0xE6 / 255, 1.0, alpha=0xBF / 255),
+                    RgbColor(0.8, 0xE6 / 255, 1.0),
                     intensity=0.8,
                     position=RawPoint(
                         Formula("20 mm"),
@@ -449,7 +463,7 @@ class SerializationSchemaTest(unittest.TestCase):
         )
         self.assertEqual(
             [light["color"] for light in dumped["lights"]],
-            ["#FFFFFFFF", "#FFF2E6FF", "#CCE6FFBF"],
+            ["#FFFFFF", "#FFF2E6", "#CCE6FF"],
         )
         self.assertEqual(schema.load(dumped), lighting_preset)
 
@@ -480,12 +494,12 @@ class SerializationSchemaTest(unittest.TestCase):
             subassembly=ManualSubassemblyStyle(
                 scene_preset_id=ScenePresetId("default"),
                 output=PixelRenderOutput(ImageSize(1200, 900)),
-                background=Color(1.0, 1.0, 1.0),
+                background=RgbaColor(1.0, 1.0, 1.0),
                 environment=RenderEnvironment(
                     shadows=ShadowSettings(enabled=True),
                     floor=FloorSettings(
                         enabled=True,
-                        color=Color(242 / 255, 242 / 255, 242 / 255),
+                        color=RgbColor(242 / 255, 242 / 255, 242 / 255),
                         opacity=0.9,
                         offset_z=self._mm("1"),
                         padding=self._mm("30"),
@@ -500,7 +514,7 @@ class SerializationSchemaTest(unittest.TestCase):
                 count_label=ManualCountLabel(
                     mode=ManualCountLabelMode.ONLY_MULTIPLE,
                     style=TextStyle(
-                        color=Color(26 / 255, 51 / 255, 76 / 255),
+                        color=RgbaColor(26 / 255, 51 / 255, 76 / 255),
                         font_size_px=30,
                         font=SystemFont(
                             family="system-sans",
@@ -525,7 +539,7 @@ class SerializationSchemaTest(unittest.TestCase):
             render_style=ManualRenderStyleSet(
                 default=RenderStyle(edge_style=EdgeStyle(NoEdgeShading())),
                 new=RenderStyle(Normal()),
-                old=RenderStyle(Faded(Color(0.8, 0.8, 0.8), coefficient=0.4)),
+                old=RenderStyle(Faded(RgbColor(0.8, 0.8, 0.8), coefficient=0.4)),
             ),
         )
         schema = ManualStyleSchema()
@@ -539,7 +553,7 @@ class SerializationSchemaTest(unittest.TestCase):
         self.assertTrue(dumped["subassembly"]["environment"]["floor"]["enabled"])
         self.assertEqual(
             dumped["subassembly"]["environment"]["floor"]["color"],
-            "#F2F2F2FF",
+            "#F2F2F2",
         )
         self.assertEqual(
             dumped["subassembly"]["environment"]["floor"]["offset_z"]["value"],
@@ -579,7 +593,7 @@ class SerializationSchemaTest(unittest.TestCase):
         )
         self.assertEqual(
             dumped["render_style"]["old"]["emphasis"]["target_color"],
-            "#CCCCCCFF",
+            "#CCCCCC",
         )
         self.assertEqual(schema.load(dumped), manual_style)
         invalid = schema.dump(manual_style)

@@ -4,19 +4,8 @@ import dataclasses
 from collections.abc import Mapping
 from types import MappingProxyType
 
+from bricklib.colors.model import RgbColor
 from bricklib.ids.asset_library import MaterialId
-
-
-@dataclasses.dataclass(frozen=True)
-class Color:
-    """
-    RGBA color with float channels in the 0..1 range.
-    """
-
-    red: float
-    green: float
-    blue: float
-    alpha: float = 1.0
 
 
 @dataclasses.dataclass(frozen=True)
@@ -34,7 +23,7 @@ class RenderMaterial:
     Renderer-facing material definition.
     """
 
-    color: Color
+    color: RgbColor
     opacity: float = 1.0
     texture: TextureReference | None = None
 

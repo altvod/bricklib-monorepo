@@ -23,6 +23,7 @@ from bricklib.asset_library.variable_definition import (
     VariableDefinition,
     VariableDefinitionId,
 )
+from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.quantity import (
@@ -44,7 +45,6 @@ from bricklib.project.scene_preset_resolver import (
 )
 from bricklib.rendering.camera import DirectionalCamera, PositionalCamera
 from bricklib.rendering.lighting import AmbientLight, DirectionalLight, PointLight
-from bricklib.rendering.material import Color
 from bricklib.rendering.scene import EdgeStyle, FixedEdgeShading, ScenePreset
 
 
@@ -94,11 +94,11 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
                     LightingPresetId("studio"),
                     [
                         AmbientLightDefinition(
-                            Color(1.0, 1.0, 1.0),
+                            RgbColor(1.0, 1.0, 1.0),
                             intensity=0.4,
                         ),
                         DirectionalLightDefinition(
-                            Color(1.0, 0.95, 0.9),
+                            RgbColor(1.0, 0.95, 0.9),
                             intensity=1.5,
                             direction=RawDirectionVector(
                                 Formula("-1"),
@@ -107,7 +107,7 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
                             ),
                         ),
                         PointLightDefinition(
-                            Color(0.8, 0.9, 1.0),
+                            RgbColor(0.8, 0.9, 1.0),
                             intensity=0.8,
                             position=RawPoint(
                                 Formula("[half_distance]"),
@@ -123,7 +123,7 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
                     id=ScenePresetId("default"),
                     camera_preset_id=CameraPresetId("isometric"),
                     lighting_preset_id=LightingPresetId("studio"),
-                    edge_style=EdgeStyle(FixedEdgeShading(Color(0.0, 0.0, 0.0))),
+                    edge_style=EdgeStyle(FixedEdgeShading(RgbaColor(0.0, 0.0, 0.0))),
                 )
             ],
             variable_definitions=[
@@ -191,9 +191,9 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
         self.assertEqual(
             lights,
             (
-                AmbientLight(Color(1.0, 1.0, 1.0), intensity=0.4),
+                AmbientLight(RgbColor(1.0, 1.0, 1.0), intensity=0.4),
                 DirectionalLight(
-                    Color(1.0, 0.95, 0.9),
+                    RgbColor(1.0, 0.95, 0.9),
                     intensity=1.5,
                     direction=DirectionVector(
                         self._number("-1"),
@@ -202,7 +202,7 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
                     ),
                 ),
                 PointLight(
-                    Color(0.8, 0.9, 1.0),
+                    RgbColor(0.8, 0.9, 1.0),
                     intensity=0.8,
                     position=Point(
                         self._mm("20"),
@@ -231,7 +231,7 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
         self.assertEqual(preset.name, "default")
         self.assertEqual(
             preset.edge_style,
-            EdgeStyle(FixedEdgeShading(Color(0.0, 0.0, 0.0))),
+            EdgeStyle(FixedEdgeShading(RgbaColor(0.0, 0.0, 0.0))),
         )
         self.assertIsInstance(preset.camera, DirectionalCamera)
         self.assertEqual(len(preset.lights), 3)

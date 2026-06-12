@@ -4,6 +4,7 @@ import dataclasses
 from pathlib import Path
 
 from bricklib.assembly.connection_rotation import ConnectionRotation
+from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.ids.asset_library import (
     BrickConnectionName,
@@ -17,7 +18,6 @@ from bricklib.ids.project import AssetLibraryReferenceId
 from bricklib.models.reference import GeneratedRegularObjectType
 from bricklib.rendering.camera import Camera
 from bricklib.rendering.framing import CameraFraming
-from bricklib.rendering.material import Color
 from bricklib.rendering.output import (
     ImageSize,
     OutputResolution,
@@ -34,7 +34,7 @@ class ApplicationRenderOptions:
 
     scene_preset_id: ScenePresetId
     output: RenderOutput
-    background: Color
+    background: RgbaColor
     framing: CameraFraming | None = None
     camera_preset_id: CameraPresetId | None = None
     lighting_preset_id: LightingPresetId | None = None
@@ -71,7 +71,7 @@ class RenderBrickGeometrySpec:
 
     library_id: str | AssetLibraryReferenceId
     brick_geometry_id: str | BrickGeometryId
-    preview_color: Color
+    preview_color: RgbColor
     output_file: Path
     options: ApplicationRenderOptions
 
@@ -87,7 +87,7 @@ class RenderGeneratedObjectAssetPreviewSpec:
     asset_id: str
     generated_object_shape: GeneratedRegularObjectType
     generated_object_size: float
-    preview_color: Color
+    preview_color: RgbColor
     output_file: Path
     options: ApplicationRenderOptions
 

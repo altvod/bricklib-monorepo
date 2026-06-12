@@ -8,6 +8,7 @@ import os
 from pathlib import Path
 from typing import Any
 
+from bricklib.colors.model import RgbaColor
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
     BottomLeftImageAnchor,
@@ -44,7 +45,6 @@ from bricklib.rendering.composition.model import (
     VerticalCollageLayout,
 )
 from bricklib.rendering.errors import MissingRenderDependencyError, RenderingError
-from bricklib.rendering.material import Color
 from bricklib.rendering.output import ImageSize
 
 _PNG_MIME_TYPE = "image/png"
@@ -722,7 +722,7 @@ def _layout_grid_tiles(
     )
 
 
-def _color_to_rgba(color: Color) -> tuple[int, int, int, int]:
+def _color_to_rgba(color: RgbaColor) -> tuple[int, int, int, int]:
     return (
         _channel_to_int(color.red),
         _channel_to_int(color.green),

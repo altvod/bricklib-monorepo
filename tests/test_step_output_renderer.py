@@ -1,6 +1,7 @@
 import decimal
 import unittest
 
+from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.geometry.primitives.quantity import Number
 from bricklib.geometry.primitives.transformation import IdentityStep
 from bricklib.geometry.primitives.vector import DirectionVector
@@ -58,7 +59,6 @@ from bricklib.rendering.framing import (
     FrameVisibleObjects,
 )
 from bricklib.rendering.lighting import AmbientLight
-from bricklib.rendering.material import Color
 from bricklib.rendering.materialization import SingleRenderMaterial
 from bricklib.rendering.output import ImageSize, PixelPadding, PixelRenderOutput
 from bricklib.rendering.renderer import Renderer
@@ -184,20 +184,20 @@ class StepOutputRendererTest(unittest.TestCase):
         )
         self.repetition_environment = RenderEnvironment(
             shadows=ShadowSettings(enabled=True),
-            floor=FloorSettings(enabled=True, color=Color(0.8, 0.9, 1.0)),
+            floor=FloorSettings(enabled=True, color=RgbColor(0.8, 0.9, 1.0)),
         )
         self.default_style = RenderStyle(emphasis=Transparent(0.6))
         self.config = StepOutputRendererConfig(
             subassembly=SubassemblyOutputRenderConfig(
                 scene_preset=self.default_scene_preset,
                 output=PixelRenderOutput(ImageSize(100, 80)),
-                background=Color(0.9, 0.9, 0.9),
+                background=RgbaColor(0.9, 0.9, 0.9),
                 environment=self.assembly_environment,
             ),
             buffer=BufferOutputRenderConfig(
                 scene_preset=self.default_scene_preset,
                 tile_output=PixelRenderOutput(ImageSize(48, 48)),
-                tile_background=Color(1.0, 1.0, 1.0),
+                tile_background=RgbaColor(1.0, 1.0, 1.0),
                 tile_scale_mode=BufferTileScaleMode.FIT_EACH,
                 environment=self.buffer_environment,
             ),
@@ -205,7 +205,7 @@ class StepOutputRendererTest(unittest.TestCase):
                 SubassemblyRepetitionOutputRenderConfig(
                     scene_preset=self.default_scene_preset,
                     tile_output=PixelRenderOutput(ImageSize(120, 90)),
-                    tile_background=Color(0.95, 0.95, 0.95),
+                    tile_background=RgbaColor(0.95, 0.95, 0.95),
                     environment=self.repetition_environment,
                 )
             ),
@@ -246,7 +246,7 @@ class StepOutputRendererTest(unittest.TestCase):
                     subassembly=SubassemblyOutputRenderOverrides(
                         scene_preset=self.alt_scene_preset,
                         output=output_override,
-                        background=Color(0.2, 0.3, 0.4),
+                        background=RgbaColor(0.2, 0.3, 0.4),
                         framing=framing,
                     )
                 ),
@@ -258,7 +258,7 @@ class StepOutputRendererTest(unittest.TestCase):
         self.assertEqual(len(self.renderer.requests), 1)
 
         request = self.renderer.requests[0]
-        self.assertEqual(request.scene.background, Color(0.2, 0.3, 0.4))
+        self.assertEqual(request.scene.background, RgbaColor(0.2, 0.3, 0.4))
         self.assertEqual(request.scene_preset, self.alt_scene_preset)
         self.assertEqual(request.output, output_override)
         self.assertEqual(request.framing, framing)
@@ -294,8 +294,8 @@ class StepOutputRendererTest(unittest.TestCase):
                     buffer=BufferOutputRenderOverrides(
                         scene_preset=self.alt_scene_preset,
                         tile_output=tile_output,
-                        tile_background=Color(0.8, 0.85, 0.9),
-                        collage_background=Color(0.1, 0.1, 0.1),
+                        tile_background=RgbaColor(0.8, 0.85, 0.9),
+                        collage_background=RgbaColor(0.1, 0.1, 0.1),
                         collage_padding=padding,
                     )
                 ),
@@ -315,7 +315,7 @@ class StepOutputRendererTest(unittest.TestCase):
         self.assertEqual(self.renderer.requests[1].environment, self.buffer_environment)
         self.assertEqual(
             self.renderer.requests[0].scene.background,
-            Color(0.8, 0.85, 0.9),
+            RgbaColor(0.8, 0.85, 0.9),
         )
         self.assertEqual(
             self.renderer.requests[0].scene.objects[0].model,
@@ -330,7 +330,7 @@ class StepOutputRendererTest(unittest.TestCase):
         self.assertIsInstance(collage_request.layout, GridCollageLayout)
         self.assertEqual(collage_request.layout.columns, 2)
         self.assertEqual(collage_request.layout.spacing_px, 9)
-        self.assertEqual(collage_request.background, Color(0.1, 0.1, 0.1))
+        self.assertEqual(collage_request.background, RgbaColor(0.1, 0.1, 0.1))
         self.assertEqual(collage_request.padding, padding)
         self.assertEqual([tile.label for tile in collage_request.tiles], ["x 3", None])
         self.assertEqual(
@@ -382,7 +382,7 @@ class StepOutputRendererTest(unittest.TestCase):
                 )
 
     def test_counted_buffer_uses_configured_label_style_and_placement(self) -> None:
-        label_style = TextStyle(Color(0.2, 0.3, 0.4), font_size_px=31)
+        label_style = TextStyle(RgbaColor(0.2, 0.3, 0.4), font_size_px=31)
         label_placement = TextPlacement(
             anchor=BottomLeftTextAnchor(),
             offset_x_px=7,
@@ -397,7 +397,7 @@ class StepOutputRendererTest(unittest.TestCase):
                 buffer=BufferOutputRenderConfig(
                     scene_preset=self.default_scene_preset,
                     tile_output=PixelRenderOutput(ImageSize(48, 48)),
-                    tile_background=Color(1.0, 1.0, 1.0),
+                    tile_background=RgbaColor(1.0, 1.0, 1.0),
                     tile_scale_mode=BufferTileScaleMode.FIT_EACH,
                     count_label=CountLabelConfig(
                         mode=CountLabelMode.ALWAYS,
@@ -440,7 +440,7 @@ class StepOutputRendererTest(unittest.TestCase):
                 overrides=StepOutputRenderOverrides(
                     buffer=BufferOutputRenderOverrides(
                         collage_output=collage_output,
-                        collage_background=Color(0.2, 0.3, 0.4),
+                        collage_background=RgbaColor(0.2, 0.3, 0.4),
                         collage_padding=padding,
                         collage_content_fit=CollageContentFitMode.FIT_TO_CANVAS,
                     )
@@ -454,7 +454,7 @@ class StepOutputRendererTest(unittest.TestCase):
             collage_request.canvas,
             CanvasSpec(
                 size=ImageSize(300, 200),
-                background=Color(0.2, 0.3, 0.4),
+                background=RgbaColor(0.2, 0.3, 0.4),
             ),
         )
         self.assertEqual(
@@ -518,7 +518,7 @@ class StepOutputRendererTest(unittest.TestCase):
                 subassembly=self.config.subassembly,
                 buffer=BufferOutputRenderConfig(
                     scene_preset=self.default_scene_preset,
-                    tile_background=Color(1.0, 1.0, 1.0),
+                    tile_background=RgbaColor(1.0, 1.0, 1.0),
                     tile_scale_mode=BufferTileScaleMode.FIT_EACH,
                     collage_output=PixelRenderOutput(ImageSize(1200, 900)),
                 ),
@@ -544,7 +544,7 @@ class StepOutputRendererTest(unittest.TestCase):
         )
         self.assertEqual(
             self.image_composer.collage_requests[0].canvas,
-            CanvasSpec(ImageSize(1200, 900), Color(1.0, 1.0, 1.0)),
+            CanvasSpec(ImageSize(1200, 900), RgbaColor(1.0, 1.0, 1.0)),
         )
 
     def test_derives_buffer_tile_output_cells_for_horizontal_layout(self) -> None:
@@ -556,7 +556,7 @@ class StepOutputRendererTest(unittest.TestCase):
                 subassembly=self.config.subassembly,
                 buffer=BufferOutputRenderConfig(
                     scene_preset=self.default_scene_preset,
-                    tile_background=Color(1.0, 1.0, 1.0),
+                    tile_background=RgbaColor(1.0, 1.0, 1.0),
                     tile_scale_mode=BufferTileScaleMode.FIT_EACH,
                     collage_output=PixelRenderOutput(ImageSize(1200, 900)),
                 ),
@@ -686,7 +686,7 @@ class StepOutputRendererTest(unittest.TestCase):
                         subassembly_repetition=SubassemblyRepetitionOutputRenderConfig(
                             scene_preset=self.default_scene_preset,
                             tile_output=PixelRenderOutput(ImageSize(120, 90)),
-                            tile_background=Color(1.0, 1.0, 1.0),
+                            tile_background=RgbaColor(1.0, 1.0, 1.0),
                             presentation=presentation,
                         ),
                     ),
@@ -708,7 +708,7 @@ class StepOutputRendererTest(unittest.TestCase):
         config = SubassemblyRepetitionOutputRenderConfig(
             scene_preset=self.default_scene_preset,
             tile_output=PixelRenderOutput(ImageSize(120, 90)),
-            tile_background=Color(1.0, 1.0, 1.0),
+            tile_background=RgbaColor(1.0, 1.0, 1.0),
             count_label=CountLabelConfig(mode=CountLabelMode.ALWAYS),
         )
         renderer = DefaultStepOutputRenderer(
@@ -763,5 +763,5 @@ class StepOutputRendererTest(unittest.TestCase):
                     Number(decimal.Decimal("1")),
                 ),
             ),
-            lights=(AmbientLight(color=Color(1.0, 1.0, 1.0), intensity=0.5),),
+            lights=(AmbientLight(color=RgbColor(1.0, 1.0, 1.0), intensity=0.5),),
         )

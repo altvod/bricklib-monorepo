@@ -8,7 +8,7 @@ spec:
     missing_physical_size: use-document-resolution
   background:
     type: color
-    color: '#FFFFFF'
+    color: '#FFFFFFFF'
   sections:
   - name: cover
     source:
@@ -34,7 +34,7 @@ spec:
               value: '30'
               unit: millimeters
         style:
-          color: '#202020'
+          color: '#202020FF'
           font_size_pt: '36'
           font:
             type: system
@@ -58,7 +58,7 @@ spec:
               value: '18'
               unit: millimeters
         style:
-          color: '#606060'
+          color: '#606060FF'
           font_size_pt: '20'
     page_numbering:
       enabled: true
@@ -91,7 +91,7 @@ spec:
         width:
           value: '0.5'
           unit: millimeters
-        color: '#A0A0A0'
+        color: '#A0A0A0FF'
         style: dashed
     page_numbering:
       enabled: true
@@ -104,7 +104,7 @@ spec:
       first_value: 1
       continuity: continuous
       text_style:
-        color: '#202020'
+        color: '#202020FF'
         font_size_pt: '9'
         font:
           type: system

@@ -15,6 +15,7 @@ from bricklib.asset_library.rendering import (
 from bricklib.asset_library.rendering import (
     ScenePreset as ProjectScenePreset,
 )
+from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.quantity import Number
 from bricklib.geometry.primitives.vector import DirectionVector
@@ -28,7 +29,6 @@ from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
 from bricklib.rendering.camera import DirectionalCamera
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
 from bricklib.rendering.lighting import AmbientLight
-from bricklib.rendering.material import Color
 from bricklib.rendering.output import ImageSize, PixelRenderOutput
 from bricklib.rendering.scene import (
     EdgeStyle,
@@ -46,7 +46,7 @@ class ProjectRenderRequestBuilderTest(unittest.TestCase):
         self.scene_preset_id = ScenePresetId("default-render")
         self.output = PixelRenderOutput(ImageSize(800, 600))
         self.framing = FitCameraFraming(FrameVisibleObjects(), margin_ratio=0.2)
-        self.edge_style = EdgeStyle(FixedEdgeShading(Color(0.0, 0.0, 0.0)))
+        self.edge_style = EdgeStyle(FixedEdgeShading(RgbaColor(0.0, 0.0, 0.0)))
         self.asset_library = AssetLibrary(
             connection_primitives=[],
             connection_ports=[],
@@ -73,7 +73,7 @@ class ProjectRenderRequestBuilderTest(unittest.TestCase):
             lighting_presets=[
                 LightingPreset(
                     self.lighting_preset_id,
-                    [AmbientLightDefinition(Color(1.0, 1.0, 1.0), intensity=0.4)],
+                    [AmbientLightDefinition(RgbColor(1.0, 1.0, 1.0), intensity=0.4)],
                 )
             ],
             variable_definitions=[],
@@ -110,13 +110,13 @@ class ProjectRenderRequestBuilderTest(unittest.TestCase):
                         self._number("1"),
                     ),
                 ),
-                lights=(AmbientLight(Color(1.0, 1.0, 1.0), intensity=0.4),),
+                lights=(AmbientLight(RgbColor(1.0, 1.0, 1.0), intensity=0.4),),
                 edge_style=self.edge_style,
             ),
         )
 
     def test_request_builder_builds_render_request(self) -> None:
-        scene = RenderScene(objects=(), background=Color(0.95, 0.95, 0.95))
+        scene = RenderScene(objects=(), background=RgbaColor(0.95, 0.95, 0.95))
         preset_spec = ProjectScenePresetSpec(
             scene_preset_id=self.scene_preset_id,
             name="step-001",
@@ -139,11 +139,11 @@ class ProjectRenderRequestBuilderTest(unittest.TestCase):
         self.assertEqual(request.scene_preset.edge_style, self.edge_style)
         self.assertEqual(
             request.scene_preset.lights,
-            (AmbientLight(Color(1.0, 1.0, 1.0), intensity=0.4),),
+            (AmbientLight(RgbColor(1.0, 1.0, 1.0), intensity=0.4),),
         )
 
     def test_preset_factory_applies_request_overrides(self) -> None:
-        override_edge_style = EdgeStyle(FixedEdgeShading(Color(0.2, 0.2, 0.2)))
+        override_edge_style = EdgeStyle(FixedEdgeShading(RgbaColor(0.2, 0.2, 0.2)))
         spec = ProjectScenePresetSpec(
             scene_preset_id=self.scene_preset_id,
             name="override",

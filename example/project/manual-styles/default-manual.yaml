@@ -17,7 +17,7 @@ subassembly:
       enabled: true
     floor:
       enabled: true
-      color: "#F2F2F2FF"
+      color: "#F2F2F2"
       opacity: 1
       offset_z: {value: "0", unit: millimeters}
       padding: {value: "200", unit: millimeters}
@@ -80,12 +80,12 @@ render_style:
   old:
     emphasis:
       type: faded
-      target_color: "#DBDBDBFF"
+      target_color: "#DBDBDB"
       coefficient: 0.7
   enactment-base:
     emphasis:
       type: faded
-      target_color: "#DBDBDBFF"
+      target_color: "#DBDBDB"
       coefficient: 0.25
   enactment-moving:
     emphasis:

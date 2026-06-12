@@ -134,6 +134,72 @@ class AssetLibraryEditorTest(unittest.TestCase):
             )
         )
 
+    def test_check_update_reports_duplicate_geometry_connection_names(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            library_path = self._copy_example_library(Path(temporary_directory))
+            editor = AssetLibraryEditor(library_path)
+
+            result = editor.check_update(
+                AssetEditReference("brick-geometry", "brick-02"),
+                _dedent(
+                    """
+                id: brick-02
+                filename: bricks/block-connector.3mf
+                offset:
+                  steps: []
+                connections:
+                - name: same
+                  offset:
+                    steps: []
+                  connection_port_id: connector-half
+                - name: same
+                  offset:
+                    steps: []
+                  connection_port_id: connector-half
+                """
+                ),
+            )
+
+        self.assertFalse(result.can_save)
+        self.assertTrue(
+            any(
+                "duplicate connection name 'same'" in item.message
+                and item.field_path == "brick-geometries.brick-02.connections[1].name"
+                for item in result.diagnostics
+            )
+        )
+
+    def test_check_update_reports_empty_brick_geometry_connection_name(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            library_path = self._copy_example_library(Path(temporary_directory))
+            editor = AssetLibraryEditor(library_path)
+
+            result = editor.check_update(
+                AssetEditReference("brick-geometry", "brick-02"),
+                _dedent(
+                    """
+                id: brick-02
+                filename: bricks/block-connector.3mf
+                offset:
+                  steps: []
+                connections:
+                - name: " "
+                  offset:
+                    steps: []
+                  connection_port_id: connector-half
+                """
+                ),
+            )
+
+        self.assertFalse(result.can_save)
+        self.assertTrue(
+            any(
+                "empty connection name at connections[0]" in item.message
+                and item.field_path == "brick-geometries.brick-02.connections[0].name"
+                for item in result.diagnostics
+            )
+        )
+
     def _copy_example_library(self, temporary_directory: Path) -> Path:
         target = temporary_directory / "asset-library"
         shutil.copytree(Path("example/asset-library"), target)

@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from bricklib.application.manual import ProjectManualRuntimeFactory
+from bricklib.colors.model import RgbaColor
 from bricklib.converters.asset_library_to_manual_rendering import (
     AssetLibraryStepRenderAssetResolver,
 )
@@ -51,7 +52,6 @@ from bricklib.rendering.composition.model import (
     ImageCompositionResult,
     RasterImage,
 )
-from bricklib.rendering.material import Color
 from bricklib.rendering.materialization import MultiRenderMaterial, SingleRenderMaterial
 from bricklib.rendering.output import ImageSize, PixelRenderOutput
 from bricklib.rendering.renderer import Renderer
@@ -90,7 +90,7 @@ class ManualPlanRunnerTest(unittest.TestCase):
         brick = BrickHandle(block_id, BrickInstanceId("block-1"))
         processor = FakeManualPlanProcessor()
         output_renderer = FakeStepOutputRenderer()
-        script_background = Color(0.1, 0.2, 0.3)
+        script_background = RgbaColor(0.1, 0.2, 0.3)
         step_output = PixelRenderOutput(ImageSize(40, 30))
         plan = ManualPlan(
             settings=ManualPlanSettings(

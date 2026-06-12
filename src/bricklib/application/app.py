@@ -43,7 +43,6 @@ from bricklib.assembly.state import AssemblyState, BrickConnectionReference
 from bricklib.asset_library.geometry.transformation import RawTransformation
 from bricklib.asset_library.material import (
     Material,
-    MaterialColor,
     MaterialRepresentation,
     MaterialType,
     MaterialVendorInfo,
@@ -51,6 +50,7 @@ from bricklib.asset_library.material import (
 from bricklib.asset_library.materialization import SingleMaterial
 from bricklib.asset_library.materialized_brick import MaterializedBrick
 from bricklib.asset_library.model import AssetLibrary
+from bricklib.colors.model import RgbColor
 from bricklib.converters.assembly_to_rendering import (
     AssemblyRenderSceneBuilder,
     AssemblyRenderSceneSpec,
@@ -162,7 +162,6 @@ from bricklib.project.render_request_builder import (
     ProjectScenePresetSpec,
 )
 from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
-from bricklib.rendering.material import Color
 from bricklib.rendering.materialization import SingleRenderMaterial
 from bricklib.rendering.output import PixelRenderOutput
 from bricklib.rendering.renderer import Renderer
@@ -1705,7 +1704,7 @@ def _generated_preview_transform(
     return TransformationPreprocessor().compose(transform, options.object_transform)
 
 
-def _preview_geometry_material(color: Color) -> Material:
+def _preview_geometry_material(color: RgbColor) -> Material:
     return Material(
         id=_PREVIEW_GEOMETRY_MATERIAL_ID,
         type=MaterialType("preview"),
@@ -1715,8 +1714,8 @@ def _preview_geometry_material(color: Color) -> Material:
             vendor_material_name=None,
         ),
         representation=MaterialRepresentation(
-            color=MaterialColor(hex=_color_to_hex(color)),
-            opacity=color.alpha,
+            color=color,
+            opacity=1.0,
         ),
     )
 
@@ -1771,7 +1770,7 @@ def _with_preview_brick(asset_library, preview_brick: MaterializedBrick):
     )
 
 
-def _color_to_hex(color: Color) -> str:
+def _color_to_hex(color: RgbColor) -> str:
     red = _color_channel_to_hex(color.red)
     green = _color_channel_to_hex(color.green)
     blue = _color_channel_to_hex(color.blue)

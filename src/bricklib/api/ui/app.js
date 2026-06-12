@@ -30,6 +30,7 @@ const connectionPreviewAssetTypes = new Set([
 ]);
 const structuredEditorAssetTypes = new Set([
   "connection-primitive",
+  "connection-port",
   "brick-geometry",
   "materialized-brick",
   "material",
@@ -105,6 +106,9 @@ const state = {
   previewResizeTimer: null,
   activeDragAsset: null,
   activeTransformationStepDrag: null,
+  activeConnectionPortPlacementDrag: null,
+  activeBrickGeometryConnectionDrag: null,
+  activeLightingPresetLightDrag: null,
 };
 
 const themeStorageKey = "bricklib-theme";
@@ -120,6 +124,12 @@ const previewViewControlsStorageKey = "bricklib-preview-view-controls";
 const generatedObjectSizeStorageKey = "bricklib-generated-object-size";
 const assetDragMimeType = "application/x-bricklib-asset-ref";
 const transformationStepDragMimeType = "application/x-bricklib-transformation-step";
+const connectionPortPlacementDragMimeType =
+  "application/x-bricklib-connection-port-placement";
+const brickGeometryConnectionDragMimeType =
+  "application/x-bricklib-brick-geometry-connection";
+const lightingPresetLightDragMimeType =
+  "application/x-bricklib-lighting-preset-light";
 const maxConcurrentPreviewRequests = 6;
 const maxConcurrentBamsStepPreviewRequests = 1;
 const defaultAssetPreviewHeight = 112;
@@ -144,6 +154,8 @@ const previewViewPitchLimit = 90;
 const previewViewSupportedAssetTypes = new Set([
   "brick-geometry",
   "materialized-brick",
+  "camera-preset",
+  "lighting-preset",
 ]);
 
 function normalizeAssetRef(ref) {
@@ -595,7 +607,7 @@ function assetDropAccepted(event, acceptedTypes) {
   return Boolean(payload && acceptedTypes.includes(payload.asset_type));
 }
 
-function setupAssetDropTarget(element, acceptedTypes, onDrop) {
+function setupAssetDropTarget(element, acceptedTypes, onDrop, options = {}) {
   const leaveTarget = () => {
     element.classList.remove("drag-over", "drag-rejected");
   };
@@ -633,6 +645,9 @@ function setupAssetDropTarget(element, acceptedTypes, onDrop) {
       return;
     }
     event.preventDefault();
+    if (options.stopPropagation) {
+      event.stopPropagation();
+    }
     onDrop(payload);
   });
 }
@@ -958,6 +973,14 @@ function normalizeHexColor(value) {
     return null;
   }
   const match = /^#([0-9a-fA-F]{6})$/.exec(value.trim());
+  return match ? `#${match[1].toUpperCase()}` : null;
+}
+
+function normalizeRgbHexColor(value) {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const match = /^#([0-9a-fA-F]{6})(?:[0-9a-fA-F]{2})?$/.exec(value.trim());
   return match ? `#${match[1].toUpperCase()}` : null;
 }
 
@@ -1824,11 +1847,29 @@ function previewElementTab(element) {
 }
 
 function previewViewSupportedForTab(tab) {
-  return (
-    tab.scope === "asset" &&
-    previewViewSupportedAssetTypes.has(tab.asset.asset_type) &&
+  return previewViewModesForTab(tab).length > 0;
+}
+
+function previewViewModesForTab(tab) {
+  if (
+    tab.scope !== "asset" ||
+    !previewViewSupportedAssetTypes.has(tab.asset.asset_type)
+  ) {
+    return [];
+  }
+  if (
+    ["brick-geometry", "materialized-brick"].includes(tab.asset.asset_type) &&
     selectedPreviewMode(tab) === "brick"
-  );
+  ) {
+    return ["camera", "object"];
+  }
+  if (tab.asset.asset_type === "lighting-preset" && selectedPreviewMode(tab) === "preview") {
+    return ["camera", "object"];
+  }
+  if (tab.asset.asset_type === "camera-preset" && selectedPreviewMode(tab) === "preview") {
+    return ["object"];
+  }
+  return [];
 }
 
 function generatedPreviewSupportedForTab(tab) {
@@ -1936,14 +1977,24 @@ function previewViewControlsEnabled() {
 
 function previewViewStateForTab(tab) {
   tab.companionState ||= {};
+  const modes = previewViewModesForTab(tab);
+  const defaultMode = modes.includes("camera") ? "camera" : modes[0] || "camera";
   tab.companionState.previewView = normalizePreviewViewState(
     tab.companionState.previewView,
+    defaultMode,
   );
+  if (modes.length > 0 && !modes.includes(tab.companionState.previewView.mode)) {
+    tab.companionState.previewView = {
+      ...tab.companionState.previewView,
+      mode: defaultMode,
+    };
+  }
   return tab.companionState.previewView;
 }
 
-function normalizePreviewViewState(value = {}) {
-  const mode = value?.mode === "object" ? "object" : "camera";
+function normalizePreviewViewState(value = {}, defaultMode = "camera") {
+  const mode =
+    value?.mode === "object" || value?.mode === "camera" ? value.mode : defaultMode;
   return {
     mode,
     yaw: normalizePreviewYaw(value?.yaw ?? value?.yaw_degrees ?? 0),
@@ -2017,6 +2068,7 @@ function renderGeneratedObjectShapeControl(tab) {
 
 function renderPreviewViewControls(tab) {
   const viewState = previewViewStateForTab(tab);
+  const modes = previewViewModesForTab(tab);
   const controls = makeElement("div", { className: "preview-view-controls" });
   const pad = makeElement("div", { className: "preview-view-pad" });
   pad.appendChild(makePreviewViewButton("up", "Tilt up", "view-up", () =>
@@ -2035,7 +2087,9 @@ function renderPreviewViewControls(tab) {
     updatePreviewView(tab, { pitch: viewState.pitch - previewViewStepDegrees }),
   ));
   controls.appendChild(pad);
-  controls.appendChild(makePreviewViewModeButton(tab));
+  if (modes.length > 1) {
+    controls.appendChild(makePreviewViewModeButton(tab));
+  }
   return controls;
 }
 
@@ -3462,6 +3516,11 @@ function renderStructuredEditorPanel(tab) {
     case "connection-primitive":
       card.appendChild(renderConnectionPrimitiveEditor(tab));
       break;
+    case "connection-port":
+      for (const section of renderConnectionPortEditor(tab)) {
+        card.appendChild(section);
+      }
+      break;
     case "brick-geometry":
       card.appendChild(renderBrickGeometryEditor(tab));
       break;
@@ -3477,10 +3536,10 @@ function renderStructuredEditorPanel(tab) {
       card.appendChild(renderTransformTemplateEditor(tab));
       break;
     case "camera-preset":
-      card.appendChild(renderCameraCompanion(tab));
+      card.appendChild(renderCameraPresetEditor(tab));
       break;
     case "lighting-preset":
-      card.appendChild(renderLightingCompanion(tab));
+      card.appendChild(renderLightingPresetEditor(tab));
       break;
     case "scene-preset":
       card.appendChild(renderSceneCompanion(tab));
@@ -3553,35 +3612,614 @@ function renderConnectionPrimitiveEditor(tab) {
   return section;
 }
 
-function renderBrickGeometryEditor(tab) {
-  const section = makeCompanionSection("Geometry");
-  const data = assetDetailData(tab);
-  const fields = makeElement("dl", { className: "companion-info" });
-  addDetail(fields, "Model file", data.model_file || "-");
-  addDetail(fields, "Ports", (data.connections || []).length);
-  section.appendChild(fields);
-  const connections = data.connections || [];
-  if (connections.length === 0) {
-    section.appendChild(makeElement("p", { className: "status-line", text: "No ports." }));
-    return section;
+function renderConnectionPortEditor(tab) {
+  const draft = connectionPortDraft(tab);
+  return [
+    renderConnectionPortPlacementSection(
+      tab,
+      draft,
+      "provided",
+      "Provided primitives",
+    ),
+    renderConnectionPortPlacementSection(
+      tab,
+      draft,
+      "accepted",
+      "Accepted primitives",
+    ),
+  ];
+}
+
+function renderConnectionPortPlacementSection(tab, draft, listKey, title) {
+  const section = makeCompanionSection(title);
+  const placements = draft[connectionPortListProperty(listKey)] || [];
+  const list = makeElement("div", {
+    className: `connection-port-placement-list connection-port-placement-list-${listKey}`,
+  });
+  for (const [index, placement] of placements.entries()) {
+    list.appendChild(
+      renderConnectionPortPlacementInsertZone(tab, draft, listKey, index),
+    );
+    list.appendChild(
+      renderConnectionPortPlacementEditor(tab, draft, listKey, placement, index),
+    );
   }
-  const list = makeElement("div", { className: "companion-list" });
-  for (const connection of connections) {
-    const item = makeElement("details", { className: "companion-disclosure" });
-    item.appendChild(makeElement("summary", { text: connection.name || "-" }));
-    const details = makeElement("dl", { className: "companion-info" });
-    details.appendChild(makeElement("dt", { text: "Port" }));
-    const portValue = makeElement("dd");
-    portValue.appendChild(renderCompanionReferenceButton(connection.port, "connection-port"));
-    details.appendChild(portValue);
-    for (const field of flattenDetailFields(connection.offset, "Offset")) {
-      addDetail(details, field.label, field.value);
-    }
-    item.appendChild(details);
-    list.appendChild(item);
-  }
+  list.appendChild(
+    renderConnectionPortPlacementInsertZone(
+      tab,
+      draft,
+      listKey,
+      placements.length,
+      placements.length === 0,
+    ),
+  );
   section.appendChild(list);
   return section;
+}
+
+function renderConnectionPortPlacementEditor(tab, draft, listKey, placement, index) {
+  const row = makeElement("section", { className: "connection-port-placement" });
+  const handle = makeIconButton("drag-handle", "Drag to reorder");
+  handle.classList.add("connection-port-placement-drag-handle");
+  setupConnectionPortPlacementDragSource(handle, tab, listKey, index);
+  row.appendChild(handle);
+
+  row.appendChild(
+    renderEditableAssetReference(tab, {
+      assetType: "connection-primitive",
+      value: placement.primitiveId,
+      required: true,
+      placeholder: "Select connection primitive",
+      onChange: (assetId) => {
+        updateConnectionPortPlacement(
+          tab,
+          draft,
+          listKey,
+          index,
+          (nextPlacement) => {
+            nextPlacement.primitiveId = assetId;
+          },
+          "Connection primitive reference updated.",
+        );
+      },
+    }),
+  );
+  row.appendChild(makeElement("div", { className: "connection-port-placement-separator" }));
+  row.appendChild(
+    renderFormulaGroup("Axis origin", [
+      ["x", placement.axis.origin.x, (value) =>
+        updateConnectionPortPlacementFormula(
+          tab,
+          draft,
+          listKey,
+          index,
+          ["axis", "origin", "x"],
+          value,
+        )],
+      ["y", placement.axis.origin.y, (value) =>
+        updateConnectionPortPlacementFormula(
+          tab,
+          draft,
+          listKey,
+          index,
+          ["axis", "origin", "y"],
+          value,
+        )],
+      ["z", placement.axis.origin.z, (value) =>
+        updateConnectionPortPlacementFormula(
+          tab,
+          draft,
+          listKey,
+          index,
+          ["axis", "origin", "z"],
+          value,
+        )],
+    ]),
+  );
+  row.appendChild(makeElement("div", { className: "connection-port-placement-separator" }));
+  row.appendChild(
+    renderFormulaGroup("Axis direction", [
+      ["dx", placement.axis.direction.dx, (value) =>
+        updateConnectionPortPlacementFormula(
+          tab,
+          draft,
+          listKey,
+          index,
+          ["axis", "direction", "dx"],
+          value,
+        )],
+      ["dy", placement.axis.direction.dy, (value) =>
+        updateConnectionPortPlacementFormula(
+          tab,
+          draft,
+          listKey,
+          index,
+          ["axis", "direction", "dy"],
+          value,
+        )],
+      ["dz", placement.axis.direction.dz, (value) =>
+        updateConnectionPortPlacementFormula(
+          tab,
+          draft,
+          listKey,
+          index,
+          ["axis", "direction", "dz"],
+          value,
+        )],
+    ]),
+  );
+  row.appendChild(makeElement("div", { className: "connection-port-placement-separator" }));
+  row.appendChild(
+    renderFormulaGroup("Rotation", [
+      ["angle", placement.rotationOffset, (value) =>
+        updateConnectionPortPlacementFormula(
+          tab,
+          draft,
+          listKey,
+          index,
+          ["rotationOffset"],
+          value,
+        )],
+    ]),
+  );
+
+  const removeButton = makeIconButton("trash", "Remove primitive placement");
+  removeButton.classList.add("danger");
+  removeButton.addEventListener("click", () => {
+    const next = cloneConnectionPortDraft(draft);
+    next[connectionPortListProperty(listKey)].splice(index, 1);
+    applyConnectionPortDraft(tab, next, "Connection primitive placement removed.");
+  });
+  row.appendChild(removeButton);
+  return row;
+}
+
+function updateConnectionPortPlacementFormula(
+  tab,
+  draft,
+  listKey,
+  index,
+  path,
+  value,
+) {
+  updateConnectionPortPlacement(
+    tab,
+    draft,
+    listKey,
+    index,
+    (placement) => setConnectionPortPlacementValue(placement, path, value),
+    "Connection primitive placement updated.",
+    { rerender: false },
+  );
+}
+
+function updateConnectionPortPlacement(
+  tab,
+  draft,
+  listKey,
+  index,
+  updater,
+  status,
+  options = {},
+) {
+  const next = cloneConnectionPortDraft(draft);
+  const placement = next[connectionPortListProperty(listKey)]?.[index];
+  if (!placement) {
+    return;
+  }
+  updater(placement);
+  applyConnectionPortDraft(tab, next, status, options);
+}
+
+function setConnectionPortPlacementValue(placement, path, value) {
+  let target = placement;
+  for (const segment of path.slice(0, -1)) {
+    target = target?.[segment];
+  }
+  if (target) {
+    target[path.at(-1)] = value;
+  }
+}
+
+function renderConnectionPortPlacementInsertZone(
+  tab,
+  draft,
+  listKey,
+  index,
+  empty = false,
+) {
+  const zone = makeElement("div", {
+    className: `connection-port-placement-insert-zone${empty ? " empty" : ""}`,
+  });
+  if (empty) {
+    zone.appendChild(
+      makeElement("span", { text: "Drop connection primitives here." }),
+    );
+  }
+  setupConnectionPortPlacementDropTarget(zone, tab, draft, listKey, index);
+  return zone;
+}
+
+function setupConnectionPortPlacementDragSource(element, tab, listKey, index) {
+  element.draggable = true;
+  element.addEventListener("dragstart", (event) => {
+    const row = element.closest(".connection-port-placement");
+    if (row) {
+      const rect = row.getBoundingClientRect();
+      event.dataTransfer.setDragImage(
+        row,
+        event.clientX - rect.left,
+        event.clientY - rect.top,
+      );
+    }
+    const payload = { tabId: tab.tabId, listKey, index };
+    state.activeConnectionPortPlacementDrag = payload;
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData(
+      connectionPortPlacementDragMimeType,
+      JSON.stringify(payload),
+    );
+    row?.classList.add("dragging");
+  });
+  element.addEventListener("dragend", () => {
+    element.closest(".connection-port-placement")?.classList.remove("dragging");
+    state.activeConnectionPortPlacementDrag = null;
+  });
+}
+
+function setupConnectionPortPlacementDropTarget(zone, tab, draft, listKey, index) {
+  const leaveTarget = () => {
+    zone.classList.remove("drag-over", "drag-rejected");
+  };
+  const dropMode = (event) => connectionPortPlacementDropMode(event, tab);
+  zone.addEventListener("dragenter", (event) => {
+    const mode = dropMode(event);
+    if (!mode) {
+      return;
+    }
+    zone.classList.toggle("drag-over", mode !== "rejected");
+    zone.classList.toggle("drag-rejected", mode === "rejected");
+  });
+  zone.addEventListener("dragover", (event) => {
+    const mode = dropMode(event);
+    if (!mode) {
+      return;
+    }
+    if (mode !== "rejected") {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = mode;
+    } else {
+      event.dataTransfer.dropEffect = "none";
+    }
+    zone.classList.toggle("drag-over", mode !== "rejected");
+    zone.classList.toggle("drag-rejected", mode === "rejected");
+  });
+  zone.addEventListener("dragleave", (event) => {
+    if (!zone.contains(event.relatedTarget)) {
+      leaveTarget();
+    }
+  });
+  zone.addEventListener("drop", (event) => {
+    const mode = dropMode(event);
+    leaveTarget();
+    if (!mode || mode === "rejected") {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (mode === "move") {
+      const payload = connectionPortPlacementDropPayload(event);
+      if (!payload || payload.tabId !== tab.tabId) {
+        return;
+      }
+      applyConnectionPortDraft(
+        tab,
+        moveConnectionPortPlacement(
+          draft,
+          payload.listKey,
+          payload.index,
+          listKey,
+          index,
+        ),
+        "Connection primitive placement moved.",
+      );
+      return;
+    }
+    const payload = assetDropPayload(event);
+    if (!payload || payload.asset_type !== "connection-primitive") {
+      return;
+    }
+    applyConnectionPortDraft(
+      tab,
+      insertConnectionPortPrimitivePlacement(
+        draft,
+        listKey,
+        index,
+        payload.asset_id,
+      ),
+      "Connection primitive placement added.",
+    );
+  });
+}
+
+function connectionPortPlacementDropMode(event, tab) {
+  if (eventHasConnectionPortPlacementDrag(event)) {
+    const payload = connectionPortPlacementDropPayload(event);
+    return payload?.tabId === tab.tabId ? "move" : "rejected";
+  }
+  if (eventHasAssetDrag(event)) {
+    return assetDropAccepted(event, ["connection-primitive"]) ? "copy" : "rejected";
+  }
+  return null;
+}
+
+function eventHasConnectionPortPlacementDrag(event) {
+  return (
+    Boolean(state.activeConnectionPortPlacementDrag) ||
+    Array.from(event.dataTransfer?.types || []).includes(
+      connectionPortPlacementDragMimeType,
+    )
+  );
+}
+
+function connectionPortPlacementDropPayload(event) {
+  const raw = event.dataTransfer?.getData(connectionPortPlacementDragMimeType);
+  if (!raw) {
+    return state.activeConnectionPortPlacementDrag;
+  }
+  try {
+    const payload = JSON.parse(raw);
+    return payload.tabId &&
+      ["provided", "accepted"].includes(payload.listKey) &&
+      Number.isInteger(payload.index)
+      ? payload
+      : state.activeConnectionPortPlacementDrag;
+  } catch (_error) {
+    return state.activeConnectionPortPlacementDrag;
+  }
+}
+
+function moveConnectionPortPlacement(
+  draft,
+  sourceListKey,
+  sourceIndex,
+  targetListKey,
+  targetIndex,
+) {
+  const next = cloneConnectionPortDraft(draft);
+  const source = next[connectionPortListProperty(sourceListKey)];
+  const target = next[connectionPortListProperty(targetListKey)];
+  if (!source || !target || sourceIndex < 0 || sourceIndex >= source.length) {
+    return next;
+  }
+  const [placement] = source.splice(sourceIndex, 1);
+  const adjustedIndex =
+    sourceListKey === targetListKey && sourceIndex < targetIndex
+      ? targetIndex - 1
+      : targetIndex;
+  target.splice(Math.max(0, Math.min(adjustedIndex, target.length)), 0, placement);
+  return next;
+}
+
+function insertConnectionPortPrimitivePlacement(draft, listKey, index, primitiveId) {
+  const next = cloneConnectionPortDraft(draft);
+  const placements = next[connectionPortListProperty(listKey)];
+  placements.splice(
+    Math.max(0, Math.min(index, placements.length)),
+    0,
+    defaultConnectionPortPlacement(primitiveId),
+  );
+  return next;
+}
+
+function renderBrickGeometryEditor(tab) {
+  const draft = brickGeometryDraft(tab);
+  const fragment = document.createDocumentFragment();
+
+  const modelSection = makeCompanionSection("Model");
+  const filenameField = makeElement("label", { className: "structured-field" });
+  filenameField.appendChild(makeElement("span", { text: "Filename" }));
+  const filenameInput = makeElement("input", {
+    className: "structured-input brick-geometry-filename-input",
+  });
+  filenameInput.type = "text";
+  filenameInput.value = draft.filename;
+  filenameInput.addEventListener("input", () => {
+    updateBrickGeometryDraft(tab, draft, (next) => {
+      next.filename = filenameInput.value;
+    }, "Model filename updated.", { rerender: false });
+  });
+  filenameField.appendChild(filenameInput);
+  modelSection.appendChild(filenameField);
+  fragment.appendChild(modelSection);
+
+  const offsetSection = makeCompanionSection("Offset");
+  offsetSection.appendChild(
+    renderTransformationEditor(tab, {
+      scopeKey: `${tab.tabId}:brick-geometry-offset`,
+      steps: draft.offsetSteps,
+      onChange: (steps, status, options = {}) =>
+        updateBrickGeometryDraft(
+          tab,
+          draft,
+          (next) => {
+            next.offsetSteps = steps;
+          },
+          status,
+          options,
+        ),
+    }),
+  );
+  fragment.appendChild(offsetSection);
+
+  const portsSection = makeCompanionSection("Connection ports");
+  portsSection.appendChild(renderBrickGeometryConnectionList(tab, draft));
+  fragment.appendChild(portsSection);
+  return fragment;
+}
+
+function renderBrickGeometryConnectionList(tab, draft) {
+  const list = makeElement("div", { className: "brick-geometry-connection-list" });
+  for (const [index, connection] of draft.connections.entries()) {
+    list.appendChild(renderBrickGeometryConnectionInsertZone(tab, draft, index));
+    list.appendChild(renderBrickGeometryConnectionEditor(tab, draft, connection, index));
+  }
+  list.appendChild(
+    renderBrickGeometryConnectionInsertZone(
+      tab,
+      draft,
+      draft.connections.length,
+      draft.connections.length === 0,
+    ),
+  );
+  return list;
+}
+
+function renderBrickGeometryConnectionEditor(tab, draft, connection, index) {
+  const expanded = brickGeometryConnectionExpanded(tab, connection);
+  const row = makeElement("section", {
+    className: `brick-geometry-connection-editor${expanded ? " expanded" : ""}`,
+  });
+
+  const handle = makeIconButton("drag-handle", "Drag to reorder");
+  handle.classList.add("brick-geometry-connection-drag-handle");
+  setupBrickGeometryConnectionDragSource(handle, tab, index);
+  row.appendChild(handle);
+
+  const nameField = makeElement("label", {
+    className: "structured-field brick-geometry-connection-name-field",
+  });
+  nameField.appendChild(makeElement("span", { text: "Name" }));
+  const nameInput = makeElement("input", {
+    className: "structured-input brick-geometry-connection-name-input",
+  });
+  nameInput.type = "text";
+  nameInput.value = connection.name;
+  nameInput.addEventListener("input", () => {
+    updateBrickGeometryConnection(
+      tab,
+      draft,
+      index,
+      (nextConnection) => {
+        nextConnection.name = nameInput.value;
+      },
+      "Connection name updated.",
+      { rerender: false },
+    );
+  });
+  nameField.appendChild(nameInput);
+  row.appendChild(nameField);
+
+  row.appendChild(
+    renderEditableAssetReference(tab, {
+      assetType: "connection-port",
+      value: connection.connectionPortId,
+      required: true,
+      placeholder: "Select connection port",
+      onChange: (assetId) => {
+        updateBrickGeometryConnection(
+          tab,
+          draft,
+          index,
+          (nextConnection) => {
+            nextConnection.connectionPortId = assetId;
+          },
+          "Connection port reference updated.",
+        );
+      },
+    }),
+  );
+
+  const expandButton = makeIconButton(
+    expanded ? "minus" : "plus",
+    expanded ? "Collapse transformation" : "Expand transformation",
+  );
+  expandButton.addEventListener("click", () => {
+    setBrickGeometryConnectionExpanded(tab, connection.uiKey, !expanded);
+    renderEditor();
+    saveEditorWorkspace();
+  });
+  row.appendChild(expandButton);
+
+  const removeButton = makeIconButton("trash", "Remove connection port");
+  removeButton.classList.add("danger");
+  removeButton.addEventListener("click", () => {
+    const next = cloneBrickGeometryDraft(draft);
+    next.connections.splice(index, 1);
+    applyBrickGeometryDraft(tab, next, "Connection port removed.");
+  });
+  row.appendChild(removeButton);
+
+  if (expanded) {
+    const transform = makeElement("div", {
+      className: "brick-geometry-connection-transformation",
+    });
+    transform.appendChild(
+      renderTransformationEditor(tab, {
+        scopeKey: `${tab.tabId}:brick-geometry-connection:${connection.uiKey}`,
+        steps: connection.offsetSteps,
+        onChange: (steps, status, options = {}) =>
+          updateBrickGeometryConnection(
+            tab,
+            draft,
+            index,
+            (nextConnection) => {
+              nextConnection.offsetSteps = steps;
+            },
+            status,
+            options,
+          ),
+      }),
+    );
+    row.appendChild(transform);
+  }
+
+  setupBrickGeometryConnectionRowDropTarget(row, tab, draft, index);
+  return row;
+}
+
+function renderBrickGeometryConnectionInsertZone(tab, draft, index, empty = false) {
+  const zone = makeElement("div", {
+    className: `brick-geometry-connection-insert-zone${empty ? " empty" : ""}`,
+  });
+  if (empty) {
+    zone.appendChild(makeElement("span", { text: "Drop connection ports here." }));
+  }
+  setupBrickGeometryConnectionDropTarget(zone, tab, draft, index);
+  return zone;
+}
+
+function updateBrickGeometryConnection(tab, draft, index, updater, status, options = {}) {
+  updateBrickGeometryDraft(
+    tab,
+    draft,
+    (next) => {
+      const connection = next.connections[index];
+      if (connection) {
+        updater(connection);
+      }
+    },
+    status,
+    options,
+  );
+}
+
+function updateBrickGeometryDraft(tab, draft, updater, status, options = {}) {
+  const next = cloneBrickGeometryDraft(brickGeometryDraft(tab));
+  updater(next);
+  applyBrickGeometryDraft(tab, next, status, options);
+}
+
+function brickGeometryConnectionExpanded(tab, connection) {
+  tab.companionState ||= {};
+  tab.companionState.brickGeometryConnectionExpansion ||= {};
+  return Boolean(tab.companionState.brickGeometryConnectionExpansion[connection.uiKey]);
+}
+
+function setBrickGeometryConnectionExpanded(tab, uiKey, expanded) {
+  tab.companionState ||= {};
+  tab.companionState.brickGeometryConnectionExpansion ||= {};
+  tab.companionState.brickGeometryConnectionExpansion[uiKey] = Boolean(expanded);
 }
 
 function renderMaterialEditor(tab) {
@@ -3616,11 +4254,416 @@ function renderMaterialEditor(tab) {
   return section;
 }
 
+function renderCameraPresetEditor(tab) {
+  const section = makeCompanionSection("Camera");
+  const draft = cameraPresetDraft(tab);
+  const editor = makeElement("div", { className: "camera-preset-editor" });
+
+  const typeCell = makeElement("div", { className: "preset-type-cell" });
+  typeCell.appendChild(
+    createIcon(cameraTypeIconName(draft.type), "preset-type-icon"),
+  );
+  const typeField = makeElement("label", { className: "structured-field" });
+  typeField.appendChild(makeElement("span", { text: "Type" }));
+  const typeSelect = makeElement("select", {
+    className: "structured-select preset-type-select",
+  });
+  for (const type of ["directional", "positional"]) {
+    typeSelect.appendChild(new Option(cameraTypeLabel(type), type));
+  }
+  typeSelect.value = draft.type;
+  typeSelect.addEventListener("change", () => {
+    applyCameraPresetDraft(
+      tab,
+      defaultCameraPresetDraft(typeSelect.value, cameraPresetDraft(tab)),
+      `${cameraTypeLabel(typeSelect.value)} camera selected.`,
+    );
+  });
+  typeField.appendChild(typeSelect);
+  typeCell.appendChild(typeField);
+  editor.appendChild(typeCell);
+
+  const fields = makeElement("div", {
+    className: `camera-preset-fields camera-preset-fields-${draft.type}`,
+  });
+  if (draft.type === "positional") {
+    fields.appendChild(
+      renderFormulaGroup("Position", [
+        ["x", draft.position.x, (value) =>
+          updateCameraPresetFormula(tab, ["position", "x"], value)],
+        ["y", draft.position.y, (value) =>
+          updateCameraPresetFormula(tab, ["position", "y"], value)],
+        ["z", draft.position.z, (value) =>
+          updateCameraPresetFormula(tab, ["position", "z"], value)],
+      ]),
+    );
+    fields.appendChild(
+      renderFormulaGroup("Target", [
+        ["x", draft.target.x, (value) =>
+          updateCameraPresetFormula(tab, ["target", "x"], value)],
+        ["y", draft.target.y, (value) =>
+          updateCameraPresetFormula(tab, ["target", "y"], value)],
+        ["z", draft.target.z, (value) =>
+          updateCameraPresetFormula(tab, ["target", "z"], value)],
+      ]),
+    );
+  } else {
+    fields.appendChild(
+      renderFormulaGroup("Direction", [
+        ["dx", draft.direction.dx, (value) =>
+          updateCameraPresetFormula(tab, ["direction", "dx"], value)],
+        ["dy", draft.direction.dy, (value) =>
+          updateCameraPresetFormula(tab, ["direction", "dy"], value)],
+        ["dz", draft.direction.dz, (value) =>
+          updateCameraPresetFormula(tab, ["direction", "dz"], value)],
+      ]),
+    );
+  }
+  fields.appendChild(
+    renderFormulaGroup("Up", [
+      ["dx", draft.up.dx, (value) => updateCameraPresetFormula(tab, ["up", "dx"], value)],
+      ["dy", draft.up.dy, (value) => updateCameraPresetFormula(tab, ["up", "dy"], value)],
+      ["dz", draft.up.dz, (value) => updateCameraPresetFormula(tab, ["up", "dz"], value)],
+    ]),
+  );
+  if (draft.type === "positional") {
+    fields.appendChild(
+      renderFormulaGroup("Field of view", [
+        ["fov", draft.fieldOfView || "", (value) =>
+          updateCameraPresetFormula(tab, ["fieldOfView"], value)],
+      ]),
+    );
+  }
+  editor.appendChild(fields);
+  section.appendChild(editor);
+  return section;
+}
+
+function updateCameraPresetFormula(tab, path, value) {
+  const next = cloneCameraPresetDraft(cameraPresetDraft(tab));
+  setNestedValue(next, path, value);
+  applyCameraPresetDraft(tab, next, "Camera field updated.", { rerender: false });
+}
+
+function renderLightingPresetEditor(tab) {
+  const section = makeCompanionSection("Lights");
+  const draft = lightingPresetDraft(tab);
+  section.appendChild(renderLightingPresetLightList(tab, draft));
+  return section;
+}
+
+function renderLightingPresetLightList(tab, draft) {
+  const lights = normalizedLightingPresetLights(draft.lights || []);
+  const list = makeElement("div", { className: "lighting-preset-light-list" });
+  for (const [index, light] of lights.entries()) {
+    list.appendChild(renderLightingPresetLightInsertZone(tab, lights, index));
+    list.appendChild(renderLightingPresetLightEditor(tab, lights, light, index));
+  }
+  list.appendChild(renderLightingPresetLightInsertZone(tab, lights, lights.length));
+  list.appendChild(renderLightingPresetLightAddBox(tab, lights));
+  return list;
+}
+
+function renderLightingPresetLightAddBox(tab, lights) {
+  const box = makeElement("section", {
+    className: "lighting-preset-light-editor lighting-preset-light-add-box",
+  });
+  const actions = makeElement("div", { className: "transformation-step-add-actions" });
+  for (const type of ["ambient", "directional", "point"]) {
+    const button = makeElement("button", { className: "transformation-add-button" });
+    button.type = "button";
+    button.appendChild(
+      createIcon(lightTypeIconName(type), "transformation-add-button-icon"),
+    );
+    button.appendChild(makeElement("span", { text: `Add ${lightTypeLabel(type)}` }));
+    button.addEventListener("click", () => {
+      applyLightingPresetDraft(
+        tab,
+        { lights: [...lights, defaultLightingPresetLight(type)] },
+        `${lightTypeLabel(type)} light added.`,
+      );
+    });
+    actions.appendChild(button);
+  }
+  box.appendChild(actions);
+  setupLightingPresetLightDropTarget(box, tab, lights, lights.length);
+  return box;
+}
+
+function renderLightingPresetLightEditor(tab, lights, light, index) {
+  const row = makeElement("section", {
+    className: `lighting-preset-light-editor lighting-preset-light-${light.type}`,
+  });
+  const handle = makeIconButton("drag-handle", "Drag to reorder");
+  handle.classList.add("lighting-preset-light-drag-handle");
+  setupLightingPresetLightDragSource(handle, tab, index);
+  row.appendChild(handle);
+
+  const typeCell = makeElement("div", { className: "preset-type-cell" });
+  typeCell.appendChild(createIcon(lightTypeIconName(light.type), "preset-type-icon"));
+  const typeField = makeElement("label", { className: "structured-field" });
+  typeField.appendChild(makeElement("span", { text: "Type" }));
+  const typeSelect = makeElement("select", {
+    className: "structured-select preset-type-select",
+  });
+  for (const type of ["ambient", "directional", "point"]) {
+    typeSelect.appendChild(new Option(lightTypeLabel(type), type));
+  }
+  typeSelect.value = light.type;
+  typeSelect.addEventListener("change", () => {
+    const next = cloneLightingPresetLights(lights);
+    next[index] = defaultLightingPresetLight(typeSelect.value, light);
+    applyLightingPresetDraft(
+      tab,
+      { lights: next },
+      `${lightTypeLabel(typeSelect.value)} light selected.`,
+    );
+  });
+  typeField.appendChild(typeSelect);
+  typeCell.appendChild(typeField);
+  row.appendChild(typeCell);
+
+  row.appendChild(renderLightCommonFields(tab, lights, light, index));
+
+  const details = renderLightTypeFields(tab, lights, light, index);
+  if (details) {
+    row.appendChild(details);
+  }
+
+  const removeButton = makeIconButton("trash", "Remove light");
+  removeButton.classList.add("danger");
+  removeButton.addEventListener("click", () => {
+    const next = cloneLightingPresetLights(lights);
+    next.splice(index, 1);
+    applyLightingPresetDraft(tab, { lights: next }, "Light removed.");
+  });
+  row.appendChild(removeButton);
+  return row;
+}
+
+function renderLightCommonFields(tab, lights, light, index) {
+  const fields = makeElement("div", { className: "light-common-fields" });
+  const colorField = makeElement("label", {
+    className: "structured-field light-color-field",
+  });
+  colorField.appendChild(makeElement("span", { text: "Color" }));
+  const colorControls = makeElement("div", { className: "light-color-controls" });
+  const colorInput = makeElement("input", { className: "light-color-picker" });
+  colorInput.type = "color";
+  colorInput.value = normalizeRgbHexColor(light.color) || "#FFFFFF";
+  colorInput.addEventListener("input", () => {
+    updateLightingPresetLight(tab, lights, index, (nextLight) => {
+      nextLight.color = normalizeRgbHexColor(colorInput.value) || "#FFFFFF";
+    }, "Light color updated.", { rerender: false });
+  });
+  colorControls.appendChild(colorInput);
+  colorField.appendChild(colorControls);
+  fields.appendChild(colorField);
+
+  const intensityField = makeElement("label", { className: "structured-field" });
+  intensityField.appendChild(makeElement("span", { text: "Intensity" }));
+  const intensityInput = makeElement("input", { className: "structured-input" });
+  intensityInput.type = "number";
+  intensityInput.min = "0";
+  intensityInput.step = "0.05";
+  intensityInput.value = light.intensity;
+  intensityInput.addEventListener("input", () => {
+    updateLightingPresetLight(tab, lights, index, (nextLight) => {
+      nextLight.intensity = intensityInput.value;
+    }, "Light intensity updated.", { rerender: false });
+  });
+  intensityField.appendChild(intensityInput);
+  fields.appendChild(intensityField);
+  return fields;
+}
+
+function renderLightTypeFields(tab, lights, light, index) {
+  if (light.type === "ambient") {
+    const fields = makeElement("div", {
+      className: "light-type-fields light-type-fields-ambient",
+    });
+    fields.appendChild(
+      makeElement("span", {
+        className: "transformation-step-no-params",
+        text: "No parameters",
+      }),
+    );
+    return fields;
+  }
+  const fields = makeElement("div", {
+    className: `light-type-fields light-type-fields-${light.type}`,
+  });
+  if (light.type === "directional") {
+    fields.appendChild(
+      renderFormulaGroup("Direction", [
+        ["dx", light.direction.dx, (value) =>
+          updateLightingPresetLightFormula(tab, lights, index, ["direction", "dx"], value)],
+        ["dy", light.direction.dy, (value) =>
+          updateLightingPresetLightFormula(tab, lights, index, ["direction", "dy"], value)],
+        ["dz", light.direction.dz, (value) =>
+          updateLightingPresetLightFormula(tab, lights, index, ["direction", "dz"], value)],
+      ]),
+    );
+    return fields;
+  }
+  if (light.type === "point") {
+    fields.appendChild(
+      renderFormulaGroup("Position", [
+        ["x", light.position.x, (value) =>
+          updateLightingPresetLightFormula(tab, lights, index, ["position", "x"], value)],
+        ["y", light.position.y, (value) =>
+          updateLightingPresetLightFormula(tab, lights, index, ["position", "y"], value)],
+        ["z", light.position.z, (value) =>
+          updateLightingPresetLightFormula(tab, lights, index, ["position", "z"], value)],
+      ]),
+    );
+    return fields;
+  }
+  return null;
+}
+
+function updateLightingPresetLightFormula(tab, lights, index, path, value) {
+  updateLightingPresetLight(tab, lights, index, (light) => {
+    setNestedValue(light, path, value);
+  }, "Light field updated.", { rerender: false });
+}
+
+function updateLightingPresetLight(tab, lights, index, updater, status, options = {}) {
+  const next = cloneLightingPresetLights(lightingPresetDraft(tab).lights);
+  const light = next[index];
+  if (!light) {
+    return;
+  }
+  updater(light);
+  applyLightingPresetDraft(tab, { lights: next }, status, options);
+}
+
+function renderLightingPresetLightInsertZone(tab, lights, index) {
+  const zone = makeElement("div", { className: "lighting-preset-light-insert-zone" });
+  setupLightingPresetLightDropTarget(zone, tab, lights, index);
+  return zone;
+}
+
+function setupLightingPresetLightDragSource(element, tab, index) {
+  element.draggable = true;
+  element.addEventListener("dragstart", (event) => {
+    const row = element.closest(".lighting-preset-light-editor");
+    if (row) {
+      const rect = row.getBoundingClientRect();
+      event.dataTransfer.setDragImage(
+        row,
+        event.clientX - rect.left,
+        event.clientY - rect.top,
+      );
+    }
+    const payload = { tabId: tab.tabId, index };
+    state.activeLightingPresetLightDrag = payload;
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData(
+      lightingPresetLightDragMimeType,
+      JSON.stringify(payload),
+    );
+    row?.classList.add("dragging");
+  });
+  element.addEventListener("dragend", () => {
+    element.closest(".lighting-preset-light-editor")?.classList.remove("dragging");
+    state.activeLightingPresetLightDrag = null;
+  });
+}
+
+function setupLightingPresetLightDropTarget(zone, tab, lights, index) {
+  const leaveTarget = () => zone.classList.remove("drag-over", "drag-rejected");
+  const dropMode = (event) => lightingPresetLightDropMode(event, tab);
+  zone.addEventListener("dragenter", (event) => {
+    const mode = dropMode(event);
+    if (!mode) {
+      return;
+    }
+    zone.classList.toggle("drag-over", mode !== "rejected");
+    zone.classList.toggle("drag-rejected", mode === "rejected");
+  });
+  zone.addEventListener("dragover", (event) => {
+    const mode = dropMode(event);
+    if (!mode) {
+      return;
+    }
+    if (mode !== "rejected") {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = mode;
+    } else {
+      event.dataTransfer.dropEffect = "none";
+    }
+    zone.classList.toggle("drag-over", mode !== "rejected");
+    zone.classList.toggle("drag-rejected", mode === "rejected");
+  });
+  zone.addEventListener("dragleave", (event) => {
+    if (!zone.contains(event.relatedTarget)) {
+      leaveTarget();
+    }
+  });
+  zone.addEventListener("drop", (event) => {
+    const mode = dropMode(event);
+    leaveTarget();
+    if (mode !== "move") {
+      return;
+    }
+    event.preventDefault();
+    const payload = lightingPresetLightDropPayload(event);
+    if (!payload || payload.tabId !== tab.tabId) {
+      return;
+    }
+    applyLightingPresetDraft(
+      tab,
+      { lights: moveLightingPresetLight(lights, payload.index, index) },
+      "Light moved.",
+    );
+  });
+}
+
+function lightingPresetLightDropMode(event, tab) {
+  if (!eventHasLightingPresetLightDrag(event)) {
+    return null;
+  }
+  const payload = lightingPresetLightDropPayload(event);
+  return payload?.tabId === tab.tabId ? "move" : "rejected";
+}
+
+function eventHasLightingPresetLightDrag(event) {
+  return (
+    Boolean(state.activeLightingPresetLightDrag) ||
+    Array.from(event.dataTransfer?.types || []).includes(lightingPresetLightDragMimeType)
+  );
+}
+
+function lightingPresetLightDropPayload(event) {
+  const raw = event.dataTransfer?.getData(lightingPresetLightDragMimeType);
+  if (!raw) {
+    return state.activeLightingPresetLightDrag;
+  }
+  try {
+    return JSON.parse(raw);
+  } catch (_error) {
+    return null;
+  }
+}
+
+function moveLightingPresetLight(lights, fromIndex, toIndex) {
+  const next = cloneLightingPresetLights(lights);
+  if (fromIndex < 0 || fromIndex >= next.length) {
+    return next;
+  }
+  const [item] = next.splice(fromIndex, 1);
+  const target = fromIndex < toIndex ? toIndex - 1 : toIndex;
+  next.splice(Math.max(0, Math.min(target, next.length)), 0, item);
+  return next;
+}
+
 function renderTransformTemplateEditor(tab) {
   const section = makeCompanionSection("Transformation");
   const draft = transformTemplateDraft(tab);
   section.appendChild(
     renderTransformationEditor(tab, {
+      scopeKey: `${tab.tabId}:transform-template`,
       steps: draft.steps,
       onChange: (steps, status, options = {}) =>
         applyTransformTemplateDraft(tab, { steps }, status, options),
@@ -3631,56 +4674,73 @@ function renderTransformTemplateEditor(tab) {
 
 function renderTransformationEditor(tab, options) {
   const steps = normalizedTransformationSteps(options.steps || []);
+  const scopeKey = options.scopeKey || `${tab.tabId}:transformation`;
   const editor = makeElement("div", { className: "transformation-editor" });
-  const toolbar = makeElement("div", { className: "transformation-editor-toolbar" });
-  for (const type of ["identity", "translation", "rotation"]) {
-    const button = makeElement("button", {
-      className: "action-button neutral transformation-add-button",
-    });
-    button.type = "button";
-    button.appendChild(createIcon(transformationStepIconName(type), "action-button-icon"));
-    button.appendChild(
-      makeElement("span", { text: `Add ${transformationStepLabel(type)}` }),
-    );
-    button.addEventListener("click", () => {
-      options.onChange(
-        [...steps, defaultTransformationStep(type)],
-        `${transformationStepLabel(type)} step added.`,
-      );
-    });
-    toolbar.appendChild(button);
-  }
-  editor.appendChild(toolbar);
-
   const list = makeElement("div", { className: "transformation-step-list" });
   for (const [index, step] of steps.entries()) {
     list.appendChild(
-      renderTransformationStepInsertZone(tab, steps, index, options.onChange),
+      renderTransformationStepInsertZone(
+        tab,
+        scopeKey,
+        steps,
+        index,
+        options.onChange,
+      ),
     );
-    list.appendChild(renderTransformationStepEditor(tab, steps, step, index, options));
+    list.appendChild(
+      renderTransformationStepEditor(tab, scopeKey, steps, step, index, options),
+    );
   }
   list.appendChild(
-    renderTransformationStepInsertZone(tab, steps, steps.length, options.onChange),
+    renderTransformationStepInsertZone(
+      tab,
+      scopeKey,
+      steps,
+      steps.length,
+      options.onChange,
+    ),
   );
-  if (steps.length === 0) {
-    list.appendChild(
-      makeElement("p", {
-        className: "status-line transformation-empty-note",
-        text: "No transformation steps.",
-      }),
-    );
-  }
+  list.appendChild(
+    renderTransformationStepAddBox(tab, scopeKey, steps, options.onChange),
+  );
   editor.appendChild(list);
   return editor;
 }
 
-function renderTransformationStepEditor(tab, steps, step, index, options) {
+function renderTransformationStepAddBox(tab, scopeKey, steps, onChange) {
+  const box = makeElement("section", {
+    className: "transformation-step-editor transformation-step-add-box",
+  });
+  const actions = makeElement("div", { className: "transformation-step-add-actions" });
+  for (const type of ["identity", "translation", "rotation"]) {
+    const button = makeElement("button", { className: "transformation-add-button" });
+    button.type = "button";
+    button.appendChild(
+      createIcon(transformationStepIconName(type), "transformation-add-button-icon"),
+    );
+    button.appendChild(
+      makeElement("span", { text: `Add ${transformationStepLabel(type)}` }),
+    );
+    button.addEventListener("click", () => {
+      onChange(
+        [...steps, defaultTransformationStep(type)],
+        `${transformationStepLabel(type)} step added.`,
+      );
+    });
+    actions.appendChild(button);
+  }
+  box.appendChild(actions);
+  setupTransformationStepDropTarget(box, tab, scopeKey, steps, steps.length, onChange);
+  return box;
+}
+
+function renderTransformationStepEditor(tab, scopeKey, steps, step, index, options) {
   const row = makeElement("section", {
     className: `transformation-step-editor transformation-step-${step.type}`,
   });
   const handle = makeIconButton("drag-handle", "Drag to reorder");
   handle.classList.add("transformation-step-drag-handle");
-  setupTransformationStepDragSource(handle, tab, index);
+  setupTransformationStepDragSource(handle, tab, scopeKey, index);
   row.appendChild(handle);
 
   const typeCell = makeElement("div", { className: "transformation-step-type-cell" });
@@ -3740,7 +4800,7 @@ function renderTransformationStepDetails(tab, steps, step, index, options) {
     className: `transformation-step-fields transformation-step-fields-${step.type}`,
   });
   const updateField = (path, value) => {
-    const next = cloneTransformationSteps(transformTemplateDraft(tab).steps);
+    const next = cloneTransformationSteps(steps);
     const target = next[index];
     if (!target) {
       return;
@@ -3808,13 +4868,13 @@ function renderFormulaInput(label, value, onInput) {
   return wrapper;
 }
 
-function renderTransformationStepInsertZone(tab, steps, index, onChange) {
+function renderTransformationStepInsertZone(tab, scopeKey, steps, index, onChange) {
   const zone = makeElement("div", { className: "transformation-step-insert-zone" });
-  setupTransformationStepDropTarget(zone, tab, steps, index, onChange);
+  setupTransformationStepDropTarget(zone, tab, scopeKey, steps, index, onChange);
   return zone;
 }
 
-function setupTransformationStepDragSource(element, tab, index) {
+function setupTransformationStepDragSource(element, tab, scopeKey, index) {
   element.draggable = true;
   element.addEventListener("dragstart", (event) => {
     const row = element.closest(".transformation-step-editor");
@@ -3826,7 +4886,7 @@ function setupTransformationStepDragSource(element, tab, index) {
         event.clientY - rect.top,
       );
     }
-    const payload = { tabId: tab.tabId, index };
+    const payload = { tabId: tab.tabId, scopeKey, index };
     state.activeTransformationStepDrag = payload;
     event.dataTransfer.effectAllowed = "move";
     event.dataTransfer.setData(
@@ -3841,11 +4901,18 @@ function setupTransformationStepDragSource(element, tab, index) {
   });
 }
 
-function setupTransformationStepDropTarget(zone, tab, steps, index, onChange) {
+function setupTransformationStepDropTarget(
+  zone,
+  tab,
+  scopeKey,
+  steps,
+  index,
+  onChange,
+) {
   const leaveTarget = () => {
     zone.classList.remove("drag-over", "drag-rejected");
   };
-  const dropMode = (event) => transformationStepDropMode(event, tab);
+  const dropMode = (event) => transformationStepDropMode(event, tab, scopeKey);
   zone.addEventListener("dragenter", (event) => {
     const mode = dropMode(event);
     if (!mode) {
@@ -3882,7 +4949,7 @@ function setupTransformationStepDropTarget(zone, tab, steps, index, onChange) {
     event.preventDefault();
     if (mode === "move") {
       const payload = transformationStepDropPayload(event);
-      if (!payload || payload.tabId !== tab.tabId) {
+      if (!payload || payload.tabId !== tab.tabId || payload.scopeKey !== scopeKey) {
         return;
       }
       const next = moveTransformationStep(steps, payload.index, index);
@@ -3970,10 +5037,12 @@ function setupTransformationStepReplacementDropTarget(row, steps, index, onChang
   });
 }
 
-function transformationStepDropMode(event, tab) {
+function transformationStepDropMode(event, tab, scopeKey) {
   if (eventHasTransformationStepDrag(event)) {
     const payload = transformationStepDropPayload(event);
-    return payload?.tabId === tab.tabId ? "move" : "rejected";
+    return payload?.tabId === tab.tabId && payload.scopeKey === scopeKey
+      ? "move"
+      : "rejected";
   }
   if (eventHasAssetDrag(event)) {
     return assetDropAccepted(event, ["transform-template"]) ? "copy" : "rejected";
@@ -3995,7 +5064,7 @@ function transformationStepDropPayload(event) {
   }
   try {
     const payload = JSON.parse(raw);
-    return Number.isInteger(payload.index) && payload.tabId
+    return Number.isInteger(payload.index) && payload.tabId && payload.scopeKey
       ? payload
       : state.activeTransformationStepDrag;
   } catch (_error) {
@@ -4462,9 +5531,14 @@ function renderEditableAssetReference(tab, options) {
     wrapper.appendChild(clearButton);
   }
   wrapper.appendChild(picker);
-  setupAssetDropTarget(wrapper, [options.assetType], (payload) => {
-    options.onChange(payload.asset_id, payload);
-  });
+  setupAssetDropTarget(
+    wrapper,
+    [options.assetType],
+    (payload) => {
+      options.onChange(payload.asset_id, payload);
+    },
+    { stopPropagation: true },
+  );
   return wrapper;
 }
 
@@ -4553,12 +5627,16 @@ function parseTransformTemplateSource(content) {
   if (!block) {
     return result;
   }
-  const blockLines = lines.slice(block.start + 1, block.end);
+  result.steps = parseTransformationSteps(lines.slice(block.start + 1, block.end));
+  return result;
+}
+
+function parseTransformationSteps(blockLines) {
   const steps = [];
   let current = null;
   let section = null;
   const hasEmptySteps = blockLines.some((line) =>
-    /^\s{2}steps:\s*\[\]\s*$/.test(stripYamlInlineComment(line)),
+    /^\s*steps:\s*\[\]\s*$/.test(stripYamlInlineComment(line)),
   );
   for (const line of blockLines) {
     const trimmed = stripYamlInlineComment(line).trim();
@@ -4610,8 +5688,7 @@ function parseTransformTemplateSource(content) {
       }
     }
   }
-  result.steps = steps.length > 0 || hasEmptySteps ? steps : [];
-  return result;
+  return steps.length > 0 || hasEmptySteps ? steps : [];
 }
 
 function applyTransformTemplateDraft(tab, draft, status, options = {}) {
@@ -4722,30 +5799,35 @@ function transformTemplateSourceWithDraft(content, draft) {
   return `${lines.join("\n")}\n`;
 }
 
-function serializeTransformationBlock(draft) {
+function serializeTransformationBlock(draft, key = "transformation", indent = 0) {
   const steps = normalizedTransformationSteps(draft.steps || []);
+  const baseIndent = " ".repeat(indent);
+  const stepIndent = " ".repeat(indent + 2);
+  const fieldIndent = " ".repeat(indent + 4);
+  const valueIndent = " ".repeat(indent + 6);
+  const nestedValueIndent = " ".repeat(indent + 8);
   if (steps.length === 0) {
-    return ["transformation:", "  steps: []"];
+    return [`${baseIndent}${key}:`, `${stepIndent}steps: []`];
   }
-  const lines = ["transformation:", "  steps:"];
+  const lines = [`${baseIndent}${key}:`, `${stepIndent}steps:`];
   for (const step of steps) {
-    lines.push(`  - type: ${formatYamlScalar(step.type)}`);
+    lines.push(`${stepIndent}- type: ${formatYamlScalar(step.type)}`);
     if (step.type === "translation") {
-      lines.push("    vector:");
-      lines.push(`      dx: ${formatYamlScalar(step.vector.dx)}`);
-      lines.push(`      dy: ${formatYamlScalar(step.vector.dy)}`);
-      lines.push(`      dz: ${formatYamlScalar(step.vector.dz)}`);
+      lines.push(`${fieldIndent}vector:`);
+      lines.push(`${valueIndent}dx: ${formatYamlFormulaScalar(step.vector.dx)}`);
+      lines.push(`${valueIndent}dy: ${formatYamlFormulaScalar(step.vector.dy)}`);
+      lines.push(`${valueIndent}dz: ${formatYamlFormulaScalar(step.vector.dz)}`);
     } else if (step.type === "rotation") {
-      lines.push("    axis:");
-      lines.push("      origin:");
-      lines.push(`        x: ${formatYamlScalar(step.axis.origin.x)}`);
-      lines.push(`        y: ${formatYamlScalar(step.axis.origin.y)}`);
-      lines.push(`        z: ${formatYamlScalar(step.axis.origin.z)}`);
-      lines.push("      vector:");
-      lines.push(`        dx: ${formatYamlScalar(step.axis.direction.dx)}`);
-      lines.push(`        dy: ${formatYamlScalar(step.axis.direction.dy)}`);
-      lines.push(`        dz: ${formatYamlScalar(step.axis.direction.dz)}`);
-      lines.push(`    angle: ${formatYamlScalar(step.angle)}`);
+      lines.push(`${fieldIndent}axis:`);
+      lines.push(`${valueIndent}origin:`);
+      lines.push(`${nestedValueIndent}x: ${formatYamlFormulaScalar(step.axis.origin.x)}`);
+      lines.push(`${nestedValueIndent}y: ${formatYamlFormulaScalar(step.axis.origin.y)}`);
+      lines.push(`${nestedValueIndent}z: ${formatYamlFormulaScalar(step.axis.origin.z)}`);
+      lines.push(`${valueIndent}vector:`);
+      lines.push(`${nestedValueIndent}dx: ${formatYamlFormulaScalar(step.axis.direction.dx)}`);
+      lines.push(`${nestedValueIndent}dy: ${formatYamlFormulaScalar(step.axis.direction.dy)}`);
+      lines.push(`${nestedValueIndent}dz: ${formatYamlFormulaScalar(step.axis.direction.dz)}`);
+      lines.push(`${fieldIndent}angle: ${formatYamlFormulaScalar(step.angle)}`);
     }
   }
   return lines;
@@ -4790,6 +5872,498 @@ function transformTemplatePreviewStepFromDraft(step) {
     label: "Identity",
     parameters: [],
   };
+}
+
+function brickGeometryDraft(tab) {
+  const cached = tab.companionState?.brickGeometryDraft;
+  if (cached?.content === tab.content) {
+    return cloneBrickGeometryDraft(cached.draft);
+  }
+  const fallback = brickGeometryFallbackDraft(tab);
+  const parsed = parseBrickGeometrySource(tab.content);
+  const draft = normalizedBrickGeometryDraft({
+    filename: parsed.filename ?? fallback.filename,
+    offsetSteps:
+      parsed.offsetSteps !== null && parsed.offsetSteps !== undefined
+        ? parsed.offsetSteps
+        : fallback.offsetSteps,
+    connections:
+      parsed.connections !== null && parsed.connections !== undefined
+        ? parsed.connections
+        : fallback.connections,
+  });
+  cacheBrickGeometryDraft(tab, draft);
+  return cloneBrickGeometryDraft(draft);
+}
+
+function brickGeometryFallbackDraft(tab) {
+  const data = assetDetailData(tab) || {};
+  return normalizedBrickGeometryDraft({
+    filename: data.filename || data.model_file || "",
+    offsetSteps: data.offset_steps || [],
+    connections: (data.connections || []).map((connection) => ({
+      name: connection.name || "",
+      connectionPortId:
+        connection.connection_port_id || connection.port?.asset_id || "",
+      offsetSteps: connection.offset_steps || [],
+    })),
+  });
+}
+
+function parseBrickGeometrySource(content) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  const result = {
+    filename: null,
+    offsetSteps: null,
+    connections: null,
+  };
+  for (const line of lines) {
+    const match = line.match(/^filename:\s*(.*?)\s*$/);
+    if (match) {
+      result.filename = parseYamlScalar(match[1]);
+      break;
+    }
+  }
+  const offsetBlock = rootYamlBlock(lines, "offset");
+  if (offsetBlock) {
+    result.offsetSteps = parseTransformationSteps(
+      lines.slice(offsetBlock.start + 1, offsetBlock.end),
+    );
+  }
+  const connectionsBlock = rootYamlBlock(lines, "connections");
+  if (connectionsBlock) {
+    result.connections = parseBrickGeometryConnections(
+      lines.slice(connectionsBlock.start + 1, connectionsBlock.end),
+    );
+  }
+  return result;
+}
+
+function parseBrickGeometryConnections(lines) {
+  if (lines.some((line) => /^\s*\[\]\s*$/.test(stripYamlInlineComment(line)))) {
+    return [];
+  }
+  const connections = [];
+  let current = null;
+  let offsetLines = [];
+  const finishCurrent = () => {
+    if (!current) {
+      return;
+    }
+    current.offsetSteps = parseTransformationSteps(offsetLines);
+    connections.push(current);
+  };
+  for (const line of lines) {
+    const trimmed = stripYamlInlineComment(line).trim();
+    if (!trimmed) {
+      continue;
+    }
+    const itemMatch = trimmed.match(/^-\s+name:\s*(.*?)\s*$/);
+    if (itemMatch) {
+      finishCurrent();
+      current = defaultBrickGeometryConnection(
+        "",
+        parseYamlScalar(itemMatch[1]),
+      );
+      offsetLines = [];
+      continue;
+    }
+    if (!current) {
+      continue;
+    }
+    const portMatch = trimmed.match(/^connection_port_id:\s*(.*?)\s*$/);
+    if (portMatch) {
+      current.connectionPortId = parseYamlScalar(portMatch[1]);
+      continue;
+    }
+    if (trimmed === "offset:" || trimmed === "offset: []") {
+      continue;
+    }
+    if (countLeadingSpaces(line) >= 2) {
+      offsetLines.push(line);
+    }
+  }
+  finishCurrent();
+  return connections;
+}
+
+function applyBrickGeometryDraft(tab, draft, status, options = {}) {
+  const normalized = normalizedBrickGeometryDraft(draft);
+  tab.content = brickGeometrySourceWithDraft(tab.content, normalized);
+  tab.dirty = tab.content !== tab.originalContent;
+  tab.status = status;
+  tab.lastResult = null;
+  tab.details = {
+    ...(tab.details || {}),
+    data: {
+      ...(tab.details?.data || {}),
+      ...brickGeometryDetailDataFromDraft(tab, normalized),
+    },
+  };
+  cacheBrickGeometryDraft(tab, normalized);
+  handleSourceEditorInput(tab);
+  if (options.rerender !== false) {
+    renderEditor();
+  }
+  renderEditorTabsOnly();
+  saveEditorWorkspace();
+}
+
+function cacheBrickGeometryDraft(tab, draft) {
+  tab.companionState ||= {};
+  tab.companionState.brickGeometryDraft = {
+    content: tab.content,
+    draft: cloneBrickGeometryDraft(draft),
+  };
+}
+
+function normalizedBrickGeometryDraft(draft) {
+  return {
+    filename: draft.filename || "",
+    offsetSteps: normalizedTransformationSteps(draft.offsetSteps || []),
+    connections: (draft.connections || []).map((connection) =>
+      normalizeBrickGeometryConnection(connection),
+    ),
+  };
+}
+
+function normalizeBrickGeometryConnection(connection) {
+  return {
+    uiKey: connection.uiKey || nextBrickGeometryConnectionKey(),
+    name: connection.name || "",
+    connectionPortId:
+      connection.connectionPortId ||
+      connection.connection_port_id ||
+      connection.port?.asset_id ||
+      "",
+    offsetSteps: normalizedTransformationSteps(
+      connection.offsetSteps || connection.offset_steps || [],
+    ),
+  };
+}
+
+function defaultBrickGeometryConnection(connectionPortId = "", name = "") {
+  return normalizeBrickGeometryConnection({
+    name: name || connectionPortId || "",
+    connectionPortId,
+    offsetSteps: [],
+  });
+}
+
+function nextBrickGeometryConnectionKey() {
+  return `connection-${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function cloneBrickGeometryDraft(draft) {
+  return JSON.parse(JSON.stringify(normalizedBrickGeometryDraft(draft)));
+}
+
+function brickGeometrySourceWithDraft(content, draft) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  if (lines.at(-1) === "") {
+    lines.pop();
+  }
+  const normalized = normalizedBrickGeometryDraft(draft);
+  replaceOrInsertRootScalar(lines, "filename", normalized.filename, "id");
+  replaceOrInsertRootBlock(
+    lines,
+    "offset",
+    serializeTransformationBlock({ steps: normalized.offsetSteps }, "offset"),
+    "filename",
+  );
+  replaceOrInsertRootBlock(
+    lines,
+    "connections",
+    serializeBrickGeometryConnections(normalized.connections),
+    "offset",
+  );
+  return `${lines.join("\n")}\n`;
+}
+
+function serializeBrickGeometryConnections(connections) {
+  if (!connections || connections.length === 0) {
+    return ["connections: []"];
+  }
+  const lines = ["connections:"];
+  for (const connection of connections) {
+    lines.push(`- name: ${formatYamlScalar(connection.name)}`);
+    lines.push(
+      ...serializeTransformationBlock(
+        { steps: connection.offsetSteps || [] },
+        "offset",
+        2,
+      ),
+    );
+    lines.push(
+      `  connection_port_id: ${formatYamlScalar(connection.connectionPortId)}`,
+    );
+  }
+  return lines;
+}
+
+function brickGeometryDetailDataFromDraft(tab, draft) {
+  const normalized = normalizedBrickGeometryDraft(draft);
+  return {
+    filename: normalized.filename,
+    model_file: normalized.filename,
+    offset_steps: cloneTransformationSteps(normalized.offsetSteps),
+    connections: normalized.connections.map((connection) => ({
+      name: connection.name,
+      connection_port_id: connection.connectionPortId,
+      port: assetReferenceDetail(tab, "connection-port", connection.connectionPortId),
+      offset_steps: cloneTransformationSteps(connection.offsetSteps),
+    })),
+  };
+}
+
+function countLeadingSpaces(value) {
+  return value.length - value.trimStart().length;
+}
+
+function setupBrickGeometryConnectionDragSource(element, tab, index) {
+  element.draggable = true;
+  element.addEventListener("dragstart", (event) => {
+    const row = element.closest(".brick-geometry-connection-editor");
+    if (row) {
+      const rect = row.getBoundingClientRect();
+      event.dataTransfer.setDragImage(
+        row,
+        event.clientX - rect.left,
+        event.clientY - rect.top,
+      );
+    }
+    const payload = { tabId: tab.tabId, index };
+    state.activeBrickGeometryConnectionDrag = payload;
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData(
+      brickGeometryConnectionDragMimeType,
+      JSON.stringify(payload),
+    );
+    row?.classList.add("dragging");
+  });
+  element.addEventListener("dragend", () => {
+    element.closest(".brick-geometry-connection-editor")?.classList.remove("dragging");
+    state.activeBrickGeometryConnectionDrag = null;
+  });
+}
+
+function setupBrickGeometryConnectionDropTarget(zone, tab, draft, index) {
+  const leaveTarget = () => {
+    zone.classList.remove("drag-over", "drag-rejected");
+  };
+  const dropMode = (event) => brickGeometryConnectionDropMode(event, tab);
+  zone.addEventListener("dragenter", (event) => {
+    const mode = dropMode(event);
+    if (!mode) {
+      return;
+    }
+    zone.classList.toggle("drag-over", mode !== "rejected");
+    zone.classList.toggle("drag-rejected", mode === "rejected");
+  });
+  zone.addEventListener("dragover", (event) => {
+    const mode = dropMode(event);
+    if (!mode) {
+      return;
+    }
+    if (mode !== "rejected") {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = mode;
+    } else {
+      event.dataTransfer.dropEffect = "none";
+    }
+    zone.classList.toggle("drag-over", mode !== "rejected");
+    zone.classList.toggle("drag-rejected", mode === "rejected");
+  });
+  zone.addEventListener("dragleave", (event) => {
+    if (!zone.contains(event.relatedTarget)) {
+      leaveTarget();
+    }
+  });
+  zone.addEventListener("drop", (event) => {
+    const mode = dropMode(event);
+    leaveTarget();
+    if (!mode || mode === "rejected") {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (mode === "move") {
+      const payload = brickGeometryConnectionDropPayload(event);
+      if (!payload || payload.tabId !== tab.tabId) {
+        return;
+      }
+      applyBrickGeometryDraft(
+        tab,
+        moveBrickGeometryConnection(draft, payload.index, index),
+        "Connection port moved.",
+      );
+      return;
+    }
+    const payload = assetDropPayload(event);
+    if (!payload || payload.asset_type !== "connection-port") {
+      return;
+    }
+    applyBrickGeometryDraft(
+      tab,
+      insertBrickGeometryConnection(draft, index, payload.asset_id),
+      "Connection port added.",
+    );
+  });
+}
+
+function setupBrickGeometryConnectionRowDropTarget(row, tab, draft, index) {
+  const leaveTarget = () => {
+    row.classList.remove("drag-over", "drag-rejected");
+  };
+  const dropMode = (event) => brickGeometryConnectionRowDropMode(event, tab);
+  row.addEventListener("dragenter", (event) => {
+    const mode = dropMode(event);
+    if (!mode) {
+      return;
+    }
+    row.classList.toggle("drag-over", mode !== "rejected");
+    row.classList.toggle("drag-rejected", mode === "rejected");
+  });
+  row.addEventListener("dragover", (event) => {
+    const mode = dropMode(event);
+    if (!mode) {
+      return;
+    }
+    if (mode !== "rejected") {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = mode;
+    } else {
+      event.dataTransfer.dropEffect = "none";
+    }
+    row.classList.toggle("drag-over", mode !== "rejected");
+    row.classList.toggle("drag-rejected", mode === "rejected");
+  });
+  row.addEventListener("dragleave", (event) => {
+    if (!row.contains(event.relatedTarget)) {
+      leaveTarget();
+    }
+  });
+  row.addEventListener("drop", (event) => {
+    const mode = dropMode(event);
+    leaveTarget();
+    if (!mode || mode === "rejected") {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    const targetIndex = brickGeometryConnectionRowDropIndex(row, event, index);
+    if (mode === "move") {
+      const payload = brickGeometryConnectionDropPayload(event);
+      if (!payload || payload.tabId !== tab.tabId) {
+        return;
+      }
+      applyBrickGeometryDraft(
+        tab,
+        moveBrickGeometryConnection(draft, payload.index, targetIndex),
+        "Connection port moved.",
+      );
+      return;
+    }
+    const payload = assetDropPayload(event);
+    if (!payload || payload.asset_type !== "connection-port") {
+      return;
+    }
+    applyBrickGeometryDraft(
+      tab,
+      insertBrickGeometryConnection(draft, targetIndex, payload.asset_id),
+      "Connection port added.",
+    );
+  });
+}
+
+function brickGeometryConnectionDropMode(event, tab) {
+  if (eventHasBrickGeometryConnectionDrag(event)) {
+    const payload = brickGeometryConnectionDropPayload(event);
+    return payload?.tabId === tab.tabId ? "move" : "rejected";
+  }
+  if (eventHasAssetDrag(event)) {
+    return assetDropAccepted(event, ["connection-port"]) ? "copy" : "rejected";
+  }
+  return null;
+}
+
+function brickGeometryConnectionRowDropMode(event, tab) {
+  if (eventHasBrickGeometryConnectionDrag(event)) {
+    const payload = brickGeometryConnectionDropPayload(event);
+    return payload?.tabId === tab.tabId ? "move" : "rejected";
+  }
+  if (eventHasAssetDrag(event) && assetDropAccepted(event, ["connection-port"])) {
+    return "copy";
+  }
+  return null;
+}
+
+function brickGeometryConnectionRowDropIndex(row, event, index) {
+  const rect = row.getBoundingClientRect();
+  return event.clientY < rect.top + rect.height / 2 ? index : index + 1;
+}
+
+function eventHasBrickGeometryConnectionDrag(event) {
+  return (
+    Boolean(state.activeBrickGeometryConnectionDrag) ||
+    Array.from(event.dataTransfer?.types || []).includes(
+      brickGeometryConnectionDragMimeType,
+    )
+  );
+}
+
+function brickGeometryConnectionDropPayload(event) {
+  const raw = event.dataTransfer?.getData(brickGeometryConnectionDragMimeType);
+  if (!raw) {
+    return state.activeBrickGeometryConnectionDrag;
+  }
+  try {
+    const payload = JSON.parse(raw);
+    return payload.tabId && Number.isInteger(payload.index)
+      ? payload
+      : state.activeBrickGeometryConnectionDrag;
+  } catch (_error) {
+    return state.activeBrickGeometryConnectionDrag;
+  }
+}
+
+function moveBrickGeometryConnection(draft, fromIndex, targetIndex) {
+  const next = cloneBrickGeometryDraft(draft);
+  if (fromIndex < 0 || fromIndex >= next.connections.length) {
+    return next;
+  }
+  const [connection] = next.connections.splice(fromIndex, 1);
+  const adjustedIndex = fromIndex < targetIndex ? targetIndex - 1 : targetIndex;
+  next.connections.splice(
+    Math.max(0, Math.min(adjustedIndex, next.connections.length)),
+    0,
+    connection,
+  );
+  return next;
+}
+
+function insertBrickGeometryConnection(draft, index, connectionPortId) {
+  const next = cloneBrickGeometryDraft(draft);
+  const name = uniqueBrickGeometryConnectionName(connectionPortId, next.connections);
+  next.connections.splice(
+    Math.max(0, Math.min(index, next.connections.length)),
+    0,
+    defaultBrickGeometryConnection(connectionPortId, name),
+  );
+  return next;
+}
+
+function uniqueBrickGeometryConnectionName(baseName, connections) {
+  const base = baseName || "connection";
+  const existing = new Set((connections || []).map((connection) => connection.name));
+  if (!existing.has(base)) {
+    return base;
+  }
+  let suffix = 2;
+  while (existing.has(`${base}-${suffix}`)) {
+    suffix += 1;
+  }
+  return `${base}-${suffix}`;
 }
 
 function materializedBrickDraft(tab) {
@@ -4979,6 +6553,272 @@ function connectionPrimitiveDetailDataFromDraft(draft) {
   return { type: "continuous" };
 }
 
+function connectionPortDraft(tab) {
+  const fallback = connectionPortFallbackDraft(tab);
+  const parsed = parseConnectionPortSource(tab.content);
+  return normalizedConnectionPortDraft({
+    providedPrimitives:
+      parsed.providedPrimitives !== null
+        ? parsed.providedPrimitives
+        : fallback.providedPrimitives,
+    acceptedPrimitives:
+      parsed.acceptedPrimitives !== null
+        ? parsed.acceptedPrimitives
+        : fallback.acceptedPrimitives,
+  });
+}
+
+function connectionPortFallbackDraft(tab) {
+  const data = assetDetailData(tab) || {};
+  return normalizedConnectionPortDraft({
+    providedPrimitives: data.provided_primitives || [],
+    acceptedPrimitives: data.accepted_primitives || [],
+  });
+}
+
+function parseConnectionPortSource(content) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  return {
+    providedPrimitives: parseConnectionPortPlacementList(
+      lines,
+      "provided_primitives",
+    ),
+    acceptedPrimitives: parseConnectionPortPlacementList(
+      lines,
+      "accepted_primitives",
+    ),
+  };
+}
+
+function parseConnectionPortPlacementList(lines, key) {
+  const block = rootYamlBlock(lines, key);
+  if (!block) {
+    return null;
+  }
+  if (/\[\]\s*(?:#.*)?$/.test(stripYamlInlineComment(lines[block.start]))) {
+    return [];
+  }
+  const placements = [];
+  let current = null;
+  let axisSection = null;
+  for (const line of lines.slice(block.start + 1, block.end)) {
+    const trimmed = stripYamlInlineComment(line).trim();
+    if (!trimmed) {
+      continue;
+    }
+    const primitiveMatch = trimmed.match(/^-\s+primitive_id:\s*(.*?)\s*$/);
+    if (primitiveMatch) {
+      current = defaultConnectionPortPlacement(parseYamlScalar(primitiveMatch[1]));
+      placements.push(current);
+      axisSection = null;
+      continue;
+    }
+    if (!current) {
+      continue;
+    }
+    const fieldMatch = trimmed.match(/^([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$/);
+    if (!fieldMatch) {
+      continue;
+    }
+    const [, field, rawValue] = fieldMatch;
+    if (!rawValue) {
+      if (field === "origin") {
+        axisSection = "origin";
+      } else if (field === "vector" || field === "direction") {
+        axisSection = "direction";
+      }
+      continue;
+    }
+    const value = parseYamlScalar(rawValue);
+    if (field === "rotation_offset") {
+      current.rotationOffset = value;
+    } else if (axisSection === "origin" && ["x", "y", "z"].includes(field)) {
+      current.axis.origin[field] = value;
+    } else if (
+      axisSection === "direction" &&
+      ["dx", "dy", "dz"].includes(field)
+    ) {
+      current.axis.direction[field] = value;
+    }
+  }
+  return placements;
+}
+
+function applyConnectionPortDraft(tab, draft, status, options = {}) {
+  const normalized = normalizedConnectionPortDraft(draft);
+  tab.content = connectionPortSourceWithDraft(tab.content, normalized);
+  tab.dirty = tab.content !== tab.originalContent;
+  tab.status = status;
+  tab.lastResult = null;
+  tab.details = {
+    ...(tab.details || {}),
+    data: {
+      ...(tab.details?.data || {}),
+      ...connectionPortDetailDataFromDraft(tab, normalized),
+    },
+  };
+  handleSourceEditorInput(tab);
+  if (options.rerender !== false) {
+    renderEditor();
+  }
+  renderEditorTabsOnly();
+  saveEditorWorkspace();
+}
+
+function normalizedConnectionPortDraft(draft) {
+  return {
+    providedPrimitives: normalizedConnectionPortPlacements(
+      draft.providedPrimitives || [],
+    ),
+    acceptedPrimitives: normalizedConnectionPortPlacements(
+      draft.acceptedPrimitives || [],
+    ),
+  };
+}
+
+function normalizedConnectionPortPlacements(placements) {
+  return (placements || []).map((placement) =>
+    normalizeConnectionPortPlacement(placement),
+  );
+}
+
+function normalizeConnectionPortPlacement(placement) {
+  return {
+    primitiveId:
+      placement.primitiveId ||
+      placement.primitive_id ||
+      placement.primitive?.asset_id ||
+      "",
+    axis: {
+      origin: {
+        x: placement.axis?.origin?.x || "0",
+        y: placement.axis?.origin?.y || "0",
+        z: placement.axis?.origin?.z || "0",
+      },
+      direction: {
+        dx:
+          placement.axis?.direction?.dx ||
+          placement.axis?.vector?.dx ||
+          "0",
+        dy:
+          placement.axis?.direction?.dy ||
+          placement.axis?.vector?.dy ||
+          "0",
+        dz:
+          placement.axis?.direction?.dz ||
+          placement.axis?.vector?.dz ||
+          "1",
+      },
+    },
+    rotationOffset:
+      placement.rotationOffset || placement.rotation_offset || "0 deg",
+  };
+}
+
+function defaultConnectionPortPlacement(primitiveId = "") {
+  return normalizeConnectionPortPlacement({ primitiveId });
+}
+
+function cloneConnectionPortDraft(draft) {
+  return JSON.parse(JSON.stringify(normalizedConnectionPortDraft(draft)));
+}
+
+function connectionPortListProperty(listKey) {
+  return listKey === "accepted" ? "acceptedPrimitives" : "providedPrimitives";
+}
+
+function connectionPortSourceWithDraft(content, draft) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  if (lines.at(-1) === "") {
+    lines.pop();
+  }
+  const normalized = normalizedConnectionPortDraft(draft);
+  replaceOrInsertRootBlock(
+    lines,
+    "provided_primitives",
+    serializeConnectionPortPlacementList(
+      "provided_primitives",
+      normalized.providedPrimitives,
+    ),
+    "id",
+  );
+  replaceOrInsertRootBlock(
+    lines,
+    "accepted_primitives",
+    serializeConnectionPortPlacementList(
+      "accepted_primitives",
+      normalized.acceptedPrimitives,
+    ),
+    "provided_primitives",
+  );
+  return `${lines.join("\n")}\n`;
+}
+
+function replaceOrInsertRootBlock(lines, key, blockLines, afterKey) {
+  const existing = rootYamlBlock(lines, key);
+  if (existing) {
+    lines.splice(existing.start, existing.end - existing.start, ...blockLines);
+    return;
+  }
+  const afterBlock = rootYamlBlock(lines, afterKey);
+  if (afterBlock) {
+    lines.splice(afterBlock.end, 0, ...blockLines);
+    return;
+  }
+  const afterIndex = lines.findIndex((line) => line.startsWith(`${afterKey}:`));
+  lines.splice(afterIndex >= 0 ? afterIndex + 1 : 0, 0, ...blockLines);
+}
+
+function serializeConnectionPortPlacementList(key, placements) {
+  const normalized = normalizedConnectionPortPlacements(placements || []);
+  if (normalized.length === 0) {
+    return [`${key}: []`];
+  }
+  const lines = [`${key}:`];
+  for (const placement of normalized) {
+    lines.push(`  - primitive_id: ${formatYamlScalar(placement.primitiveId)}`);
+    lines.push("    axis:");
+    lines.push("      origin:");
+    lines.push(`        x: ${formatYamlScalar(placement.axis.origin.x)}`);
+    lines.push(`        y: ${formatYamlScalar(placement.axis.origin.y)}`);
+    lines.push(`        z: ${formatYamlScalar(placement.axis.origin.z)}`);
+    lines.push("      vector:");
+    lines.push(`        dx: ${formatYamlScalar(placement.axis.direction.dx)}`);
+    lines.push(`        dy: ${formatYamlScalar(placement.axis.direction.dy)}`);
+    lines.push(`        dz: ${formatYamlScalar(placement.axis.direction.dz)}`);
+    lines.push(`    rotation_offset: ${formatYamlScalar(placement.rotationOffset)}`);
+  }
+  return lines;
+}
+
+function connectionPortDetailDataFromDraft(tab, draft) {
+  const normalized = normalizedConnectionPortDraft(draft);
+  return {
+    provided_primitives: normalized.providedPrimitives.map((placement) =>
+      connectionPortPlacementDetailFromDraft(tab, placement),
+    ),
+    accepted_primitives: normalized.acceptedPrimitives.map((placement) =>
+      connectionPortPlacementDetailFromDraft(tab, placement),
+    ),
+  };
+}
+
+function connectionPortPlacementDetailFromDraft(tab, placement) {
+  return {
+    primitive_id: placement.primitiveId,
+    primitive: assetReferenceDetail(
+      tab,
+      "connection-primitive",
+      placement.primitiveId,
+    ),
+    axis: {
+      origin: { ...placement.axis.origin },
+      direction: { ...placement.axis.direction },
+    },
+    rotation_offset: placement.rotationOffset,
+  };
+}
+
 function parseMultiMaterialLines(lines) {
   const materials = [];
   let current = null;
@@ -5155,8 +6995,478 @@ function formatYamlScalar(value) {
   return formatYamlQuotedScalar(textValue);
 }
 
+function formatYamlFormulaScalar(value) {
+  return formatYamlQuotedScalar(value);
+}
+
 function formatYamlQuotedScalar(value) {
   return `"${String(value || "").replaceAll("\\", "\\\\").replaceAll("\"", "\\\"")}"`;
+}
+
+function parseYamlFormulaScalar(value) {
+  const parsed = parseYamlScalar(value);
+  return parsed === "null" ? "" : parsed;
+}
+
+function setNestedValue(target, path, value) {
+  let current = target;
+  for (const segment of path.slice(0, -1)) {
+    current = current?.[segment];
+  }
+  if (current) {
+    current[path.at(-1)] = value;
+  }
+}
+
+function cameraPresetDraft(tab) {
+  const parsed = parseCameraPresetSource(tab.content);
+  if (parsed.camera) {
+    return normalizedCameraPresetDraft(parsed.camera);
+  }
+  return cameraPresetFallbackDraft(tab);
+}
+
+function cameraPresetFallbackDraft(tab) {
+  const data = assetDetailData(tab) || {};
+  return normalizedCameraPresetDraft(data.camera_definition || data.camera || {});
+}
+
+function parseCameraPresetSource(content) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  const result = { camera: null };
+  const block = rootYamlBlock(lines, "camera");
+  if (block) {
+    result.camera = parseCameraBlock(lines.slice(block.start + 1, block.end));
+  }
+  return result;
+}
+
+function parseCameraBlock(blockLines) {
+  let draft = null;
+  let section = null;
+  for (const line of blockLines) {
+    const trimmed = stripYamlInlineComment(line).trim();
+    if (!trimmed) {
+      continue;
+    }
+    const fieldMatch = trimmed.match(/^([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$/);
+    if (!fieldMatch) {
+      continue;
+    }
+    const [, key, rawValue] = fieldMatch;
+    if (!rawValue) {
+      if (["direction", "position", "target", "up"].includes(key)) {
+        section = key;
+      }
+      continue;
+    }
+    if (key === "type") {
+      draft = defaultCameraPresetDraft(parseYamlScalar(rawValue));
+      section = null;
+      continue;
+    }
+    if (!draft) {
+      continue;
+    }
+    const value = parseYamlFormulaScalar(rawValue);
+    if (key === "field_of_view") {
+      draft.fieldOfView = value;
+      continue;
+    }
+    if (section && ["x", "y", "z", "dx", "dy", "dz"].includes(key)) {
+      draft[section][key] = value;
+    }
+  }
+  return draft;
+}
+
+function applyCameraPresetDraft(tab, draft, status, options = {}) {
+  const normalized = normalizedCameraPresetDraft(draft);
+  tab.content = cameraPresetSourceWithDraft(tab.content, normalized);
+  tab.dirty = tab.content !== tab.originalContent;
+  tab.status = status;
+  tab.lastResult = null;
+  tab.details = {
+    ...(tab.details || {}),
+    data: {
+      ...(tab.details?.data || {}),
+      ...cameraPresetDetailDataFromDraft(normalized),
+    },
+  };
+  handleSourceEditorInput(tab);
+  if (options.rerender !== false) {
+    renderEditor();
+  }
+  renderEditorTabsOnly();
+  saveEditorWorkspace();
+}
+
+function normalizedCameraPresetDraft(draft) {
+  const type = draft?.type === "positional" ? "positional" : "directional";
+  if (type === "positional") {
+    return {
+      type,
+      position: normalizeFormulaPoint(draft.position),
+      target: normalizeFormulaPoint(draft.target),
+      up: normalizeFormulaVector(draft.up, { dx: "0", dy: "0", dz: "1" }),
+      fieldOfView: draft.fieldOfView || draft.field_of_view || "",
+    };
+  }
+  return {
+    type,
+    direction: normalizeFormulaVector(draft.direction, {
+      dx: "1",
+      dy: "-1",
+      dz: "0.8",
+    }),
+    up: normalizeFormulaVector(draft.up, { dx: "0", dy: "0", dz: "1" }),
+  };
+}
+
+function normalizeFormulaPoint(value = {}, fallback = { x: "0", y: "0", z: "0" }) {
+  value ||= {};
+  return {
+    x: value.x || fallback.x,
+    y: value.y || fallback.y,
+    z: value.z || fallback.z,
+  };
+}
+
+function normalizeFormulaVector(
+  value = {},
+  fallback = { dx: "0", dy: "0", dz: "1" },
+) {
+  value ||= {};
+  return {
+    dx: value.dx || fallback.dx,
+    dy: value.dy || fallback.dy,
+    dz: value.dz || fallback.dz,
+  };
+}
+
+function defaultCameraPresetDraft(type, previous = {}) {
+  const normalized = normalizedCameraPresetDraft(previous);
+  if (type === "positional") {
+    return normalizedCameraPresetDraft({
+      type: "positional",
+      position: previous.position || { x: "40 mm", y: "-40 mm", z: "30 mm" },
+      target: previous.target || { x: "0", y: "0", z: "0" },
+      up: normalized.up,
+      fieldOfView: previous.fieldOfView || previous.field_of_view || "35 deg",
+    });
+  }
+  return normalizedCameraPresetDraft({
+    type: "directional",
+    direction: previous.direction || { dx: "1", dy: "-1", dz: "0.8" },
+    up: normalized.up,
+  });
+}
+
+function cloneCameraPresetDraft(draft) {
+  return JSON.parse(JSON.stringify(normalizedCameraPresetDraft(draft)));
+}
+
+function cameraPresetSourceWithDraft(content, draft) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  if (lines.at(-1) === "") {
+    lines.pop();
+  }
+  replaceOrInsertRootBlock(lines, "camera", serializeCameraPresetBlock(draft), "id");
+  return `${lines.join("\n")}\n`;
+}
+
+function serializeCameraPresetBlock(draft) {
+  const normalized = normalizedCameraPresetDraft(draft);
+  const lines = ["camera:", `  type: ${formatYamlScalar(normalized.type)}`];
+  if (normalized.type === "positional") {
+    lines.push("  position:");
+    lines.push(`    x: ${formatYamlFormulaScalar(normalized.position.x)}`);
+    lines.push(`    y: ${formatYamlFormulaScalar(normalized.position.y)}`);
+    lines.push(`    z: ${formatYamlFormulaScalar(normalized.position.z)}`);
+    lines.push("  target:");
+    lines.push(`    x: ${formatYamlFormulaScalar(normalized.target.x)}`);
+    lines.push(`    y: ${formatYamlFormulaScalar(normalized.target.y)}`);
+    lines.push(`    z: ${formatYamlFormulaScalar(normalized.target.z)}`);
+  } else {
+    lines.push("  direction:");
+    lines.push(`    dx: ${formatYamlFormulaScalar(normalized.direction.dx)}`);
+    lines.push(`    dy: ${formatYamlFormulaScalar(normalized.direction.dy)}`);
+    lines.push(`    dz: ${formatYamlFormulaScalar(normalized.direction.dz)}`);
+  }
+  lines.push("  up:");
+  lines.push(`    dx: ${formatYamlFormulaScalar(normalized.up.dx)}`);
+  lines.push(`    dy: ${formatYamlFormulaScalar(normalized.up.dy)}`);
+  lines.push(`    dz: ${formatYamlFormulaScalar(normalized.up.dz)}`);
+  if (normalized.type === "positional" && normalized.fieldOfView) {
+    lines.push(`  field_of_view: ${formatYamlFormulaScalar(normalized.fieldOfView)}`);
+  }
+  return lines;
+}
+
+function cameraPresetDetailDataFromDraft(draft) {
+  const normalized = normalizedCameraPresetDraft(draft);
+  const camera =
+    normalized.type === "positional"
+      ? {
+          type: "positional",
+          position: { ...normalized.position },
+          target: { ...normalized.target },
+          up: { ...normalized.up },
+          field_of_view: normalized.fieldOfView || null,
+        }
+      : {
+          type: "directional",
+          direction: { ...normalized.direction },
+          up: { ...normalized.up },
+        };
+  return {
+    camera_type: normalized.type,
+    camera,
+    camera_definition: camera,
+  };
+}
+
+function lightingPresetDraft(tab) {
+  const parsed = parseLightingPresetSource(tab.content);
+  if (parsed.lights !== null && parsed.lights !== undefined) {
+    return normalizedLightingPresetDraft({ lights: parsed.lights });
+  }
+  return lightingPresetFallbackDraft(tab);
+}
+
+function lightingPresetFallbackDraft(tab) {
+  const data = assetDetailData(tab) || {};
+  return normalizedLightingPresetDraft({
+    lights: (data.lights || []).map((light) => light.definition || light),
+  });
+}
+
+function parseLightingPresetSource(content) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  const result = { lights: null };
+  const block = rootYamlBlock(lines, "lights");
+  if (!block) {
+    return result;
+  }
+  if (/^lights:\s*\[\]\s*$/.test(stripYamlInlineComment(lines[block.start]).trim())) {
+    result.lights = [];
+  } else {
+    result.lights = parseLightingPresetLights(lines.slice(block.start + 1, block.end));
+  }
+  return result;
+}
+
+function parseLightingPresetLights(lines) {
+  const lights = [];
+  let current = null;
+  let section = null;
+  for (const line of lines) {
+    const trimmed = stripYamlInlineComment(line).trim();
+    if (!trimmed) {
+      continue;
+    }
+    const itemMatch = trimmed.match(/^-\s+type:\s*(.*?)\s*$/);
+    if (itemMatch) {
+      current = defaultLightingPresetLight(parseYamlScalar(itemMatch[1]));
+      lights.push(current);
+      section = null;
+      continue;
+    }
+    if (!current) {
+      continue;
+    }
+    const fieldMatch = trimmed.match(/^([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$/);
+    if (!fieldMatch) {
+      continue;
+    }
+    const [, key, rawValue] = fieldMatch;
+    if (!rawValue) {
+      if (["direction", "position"].includes(key)) {
+        section = key;
+      }
+      continue;
+    }
+    if (key === "color") {
+      current.color = parseYamlScalar(rawValue);
+    } else if (key === "intensity") {
+      current.intensity = parseYamlScalar(rawValue);
+    } else if (section && ["x", "y", "z", "dx", "dy", "dz"].includes(key)) {
+      current[section][key] = parseYamlFormulaScalar(rawValue);
+    }
+  }
+  return lights;
+}
+
+function applyLightingPresetDraft(tab, draft, status, options = {}) {
+  const normalized = normalizedLightingPresetDraft(draft);
+  tab.content = lightingPresetSourceWithDraft(tab.content, normalized);
+  tab.dirty = tab.content !== tab.originalContent;
+  tab.status = status;
+  tab.lastResult = null;
+  tab.details = {
+    ...(tab.details || {}),
+    data: {
+      ...(tab.details?.data || {}),
+      ...lightingPresetDetailDataFromDraft(normalized),
+    },
+  };
+  handleSourceEditorInput(tab);
+  if (options.rerender !== false) {
+    renderEditor();
+  }
+  renderEditorTabsOnly();
+  saveEditorWorkspace();
+}
+
+function normalizedLightingPresetDraft(draft) {
+  return {
+    lights: normalizedLightingPresetLights(draft.lights || []),
+  };
+}
+
+function normalizedLightingPresetLights(lights) {
+  return (lights || []).map((light) => normalizeLightingPresetLight(light));
+}
+
+function normalizeLightingPresetLight(light) {
+  const type = ["ambient", "directional", "point"].includes(light?.type)
+    ? light.type
+    : "ambient";
+  const base = {
+    type,
+    color: normalizeRgbHexColor(light?.color) || "#FFFFFF",
+    intensity: String(light?.intensity ?? "1"),
+  };
+  if (type === "directional") {
+    return {
+      ...base,
+      direction: normalizeFormulaVector(light.direction, {
+        dx: "-1",
+        dy: "-1",
+        dz: "-1",
+      }),
+    };
+  }
+  if (type === "point") {
+    return {
+      ...base,
+      position: normalizeFormulaPoint(light.position, {
+        x: "30 mm",
+        y: "-30 mm",
+        z: "40 mm",
+      }),
+    };
+  }
+  return base;
+}
+
+function defaultLightingPresetLight(type, previous = {}) {
+  return normalizeLightingPresetLight({
+    type,
+    color: normalizeRgbHexColor(previous.color) || "#FFFFFF",
+    intensity: previous.intensity ?? "1",
+    direction: previous.direction,
+    position: previous.position,
+  });
+}
+
+function cloneLightingPresetLights(lights) {
+  return normalizedLightingPresetLights(lights).map((light) =>
+    JSON.parse(JSON.stringify(light)),
+  );
+}
+
+function lightingPresetSourceWithDraft(content, draft) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  if (lines.at(-1) === "") {
+    lines.pop();
+  }
+  replaceOrInsertRootBlock(lines, "lights", serializeLightingPresetBlock(draft), "id");
+  return `${lines.join("\n")}\n`;
+}
+
+function serializeLightingPresetBlock(draft) {
+  const lights = normalizedLightingPresetLights(draft.lights || []);
+  if (lights.length === 0) {
+    return ["lights: []"];
+  }
+  const lines = ["lights:"];
+  for (const light of lights) {
+    lines.push(`  - type: ${formatYamlScalar(light.type)}`);
+    lines.push(
+      `    color: ${formatYamlQuotedScalar(normalizeRgbHexColor(light.color) || "#FFFFFF")}`,
+    );
+    lines.push(`    intensity: ${formatYamlNumberScalar(light.intensity)}`);
+    if (light.type === "directional") {
+      lines.push("    direction:");
+      lines.push(`      dx: ${formatYamlFormulaScalar(light.direction.dx)}`);
+      lines.push(`      dy: ${formatYamlFormulaScalar(light.direction.dy)}`);
+      lines.push(`      dz: ${formatYamlFormulaScalar(light.direction.dz)}`);
+    } else if (light.type === "point") {
+      lines.push("    position:");
+      lines.push(`      x: ${formatYamlFormulaScalar(light.position.x)}`);
+      lines.push(`      y: ${formatYamlFormulaScalar(light.position.y)}`);
+      lines.push(`      z: ${formatYamlFormulaScalar(light.position.z)}`);
+    }
+  }
+  return lines;
+}
+
+function formatYamlNumberScalar(value) {
+  const text = String(value ?? "").trim();
+  return text || "0";
+}
+
+function lightingPresetDetailDataFromDraft(draft) {
+  const lights = normalizedLightingPresetLights(draft.lights || []);
+  return {
+    lights: lights.map((light, index) => ({
+      index,
+      type: light.type,
+      light_type: light.type,
+      definition: lightDefinitionDetailFromDraft(light),
+    })),
+  };
+}
+
+function lightDefinitionDetailFromDraft(light) {
+  if (light.type === "directional") {
+    return {
+      type: "directional",
+      color: light.color,
+      intensity: Number(light.intensity),
+      direction: { ...light.direction },
+    };
+  }
+  if (light.type === "point") {
+    return {
+      type: "point",
+      color: light.color,
+      intensity: Number(light.intensity),
+      position: { ...light.position },
+    };
+  }
+  return {
+    type: "ambient",
+    color: light.color,
+    intensity: Number(light.intensity),
+  };
+}
+
+function lightTypeIconName(type) {
+  return `light-${["ambient", "directional", "point"].includes(type) ? type : "ambient"}`;
+}
+
+function lightTypeLabel(type) {
+  return titleCase((type || "ambient").replaceAll("-", " "));
+}
+
+function cameraTypeIconName(type) {
+  return type === "positional" ? "camera-positional" : "camera-directional";
+}
+
+function cameraTypeLabel(type) {
+  return titleCase((type || "directional").replaceAll("-", " "));
 }
 
 function materializedBrickDetailDataFromDraft(tab, draft) {

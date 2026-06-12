@@ -5,6 +5,7 @@ import dataclasses
 from typing import TYPE_CHECKING
 
 from bricklib.assembly.connection_rotation import ConnectionRotation
+from bricklib.colors.model import RgbColor
 from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.manual.handles import (
     BrickHandle,
@@ -25,7 +26,6 @@ from bricklib.manual.requests import (
     RepeatSubassemblyRequest,
     StartSubassemblyRequest,
 )
-from bricklib.rendering.material import Color
 from bricklib.rendering.scene import Faded, RenderStyle, Transparent
 
 if TYPE_CHECKING:
@@ -208,7 +208,7 @@ class EmphasizeEnactmentAction(ManualStepAction):
     other_brick_style: RenderStyle | None = dataclasses.field(
         default_factory=lambda: RenderStyle(
             Faded(
-                target_color=Color(0.85, 0.85, 0.85),
+                target_color=RgbColor(0.85, 0.85, 0.85),
                 coefficient=0.45,
             )
         )

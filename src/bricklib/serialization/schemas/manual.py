@@ -26,6 +26,7 @@ from bricklib.project.manual_style import (
 from bricklib.rendering.output import PixelPadding
 from bricklib.rendering.scene import RenderEnvironment, RenderStyle
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
+from bricklib.serialization.schemas.color import RgbaColorSchema
 from bricklib.serialization.schemas.composition import (
     TextPlacementSchema,
     TextStyleSchema,
@@ -33,7 +34,6 @@ from bricklib.serialization.schemas.composition import (
 from bricklib.serialization.schemas.ids import ManualStyleIdSchema, ScenePresetIdSchema
 from bricklib.serialization.schemas.rendering import (
     CameraFramingSchema,
-    ColorSchema,
     PixelPaddingSchema,
     RenderEnvironmentSchema,
     RenderOutputSchema,
@@ -172,7 +172,7 @@ class ManualSubassemblyStyleSchema(DataclassSchema):
 
     scene_preset_id = ScenePresetIdSchema(required=True)
     output = RenderOutputSchema(required=True)
-    background = ColorSchema(required=True)
+    background = RgbaColorSchema(required=True)
     framing = CameraFramingSchema(required=False, allow_none=True, load_default=None)
     environment = fields.Nested(
         RenderEnvironmentSchema,
@@ -206,7 +206,7 @@ class ManualBufferStyleSchema(DataclassSchema):
         load_default=None,
     )
     tile_output = RenderOutputSchema(required=False, allow_none=True, load_default=None)
-    tile_background = ColorSchema(
+    tile_background = RgbaColorSchema(
         required=False,
         allow_none=True,
         load_default=None,
@@ -233,7 +233,7 @@ class ManualBufferStyleSchema(DataclassSchema):
         required=False,
         load_default=ManualCollageContentFitMode.SHRINK_TO_FIT,
     )
-    collage_background = ColorSchema(
+    collage_background = RgbaColorSchema(
         required=False,
         allow_none=True,
         load_default=None,
@@ -295,7 +295,9 @@ class ManualSubassemblyRepetitionStyleSchema(DataclassSchema):
         load_default=None,
     )
     tile_output = RenderOutputSchema(required=False, allow_none=True, load_default=None)
-    tile_background = ColorSchema(required=False, allow_none=True, load_default=None)
+    tile_background = RgbaColorSchema(
+        required=False, allow_none=True, load_default=None
+    )
     tile_framing = CameraFramingSchema(
         required=False,
         allow_none=True,
@@ -312,7 +314,7 @@ class ManualSubassemblyRepetitionStyleSchema(DataclassSchema):
         required=False,
         load_default=ManualCollageContentFitMode.SHRINK_TO_FIT,
     )
-    collage_background = ColorSchema(
+    collage_background = RgbaColorSchema(
         required=False,
         allow_none=True,
         load_default=None,

@@ -4,6 +4,7 @@ import dataclasses
 import decimal
 import math
 
+from bricklib.colors.model import RgbaColor
 from bricklib.documents.errors import DocumentLayoutError
 from bricklib.documents.layout import (
     GridFillMode,
@@ -35,7 +36,6 @@ from bricklib.documents.model import (
 )
 from bricklib.documents.sources import ResolvedSectionContent
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
-from bricklib.rendering.material import Color
 
 
 @dataclasses.dataclass(frozen=True)
@@ -333,7 +333,7 @@ def _make_page_number_text(
 ) -> PlacedText:
     placement = page_numbering.placement or _default_page_number_placement(spec)
     style = page_numbering.text_style or DocumentTextStyle(
-        Color(0.0, 0.0, 0.0),
+        RgbaColor(0.0, 0.0, 0.0, 1.0),
         font_size_pt=decimal.Decimal("10"),
     )
     text = page_numbering.template.format(

@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 import enum
 
+from bricklib.colors.model import RgbaColor
 from bricklib.rendering.composition.model import (
     BottomRightTextAnchor,
     CollageContentFitMode,
@@ -10,13 +11,12 @@ from bricklib.rendering.composition.model import (
     TextStyle,
 )
 from bricklib.rendering.framing import CameraFraming
-from bricklib.rendering.material import Color
 from bricklib.rendering.output import PixelPadding, RenderOutput
 from bricklib.rendering.scene import RenderEnvironment, RenderStyle, ScenePreset
 
 
 def _default_label_style() -> TextStyle:
-    return TextStyle(Color(0.0, 0.0, 0.0), font_size_px=24)
+    return TextStyle(RgbaColor(0.0, 0.0, 0.0, 1.0), font_size_px=24)
 
 
 def _default_label_placement() -> TextPlacement:
@@ -35,7 +35,7 @@ class SubassemblyOutputRenderConfig:
 
     scene_preset: ScenePreset
     output: RenderOutput
-    background: Color
+    background: RgbaColor
     framing: CameraFraming | None = None
     environment: RenderEnvironment = dataclasses.field(
         default_factory=RenderEnvironment
@@ -50,7 +50,7 @@ class SubassemblyOutputRenderOverrides:
 
     scene_preset: ScenePreset | None = None
     output: RenderOutput | None = None
-    background: Color | None = None
+    background: RgbaColor | None = None
     framing: CameraFraming | None = None
     environment: RenderEnvironment | None = None
 
@@ -93,7 +93,7 @@ class BufferOutputRenderConfig:
     """
 
     scene_preset: ScenePreset
-    tile_background: Color
+    tile_background: RgbaColor
     tile_output: RenderOutput | None = None
     tile_framing: CameraFraming | None = None
     environment: RenderEnvironment = dataclasses.field(
@@ -102,8 +102,8 @@ class BufferOutputRenderConfig:
     tile_scale_mode: BufferTileScaleMode = BufferTileScaleMode.SAME_SCALE_STEP
     collage_output: RenderOutput | None = None
     collage_content_fit: CollageContentFitMode = CollageContentFitMode.SHRINK_TO_FIT
-    collage_background: Color = dataclasses.field(
-        default_factory=lambda: Color(1.0, 1.0, 1.0)
+    collage_background: RgbaColor = dataclasses.field(
+        default_factory=lambda: RgbaColor(1.0, 1.0, 1.0, 1.0)
     )
     collage_padding: PixelPadding = dataclasses.field(default_factory=PixelPadding.zero)
     count_label: CountLabelConfig = dataclasses.field(default_factory=CountLabelConfig)
@@ -117,13 +117,13 @@ class BufferOutputRenderOverrides:
 
     scene_preset: ScenePreset | None = None
     tile_output: RenderOutput | None = None
-    tile_background: Color | None = None
+    tile_background: RgbaColor | None = None
     tile_framing: CameraFraming | None = None
     environment: RenderEnvironment | None = None
     tile_scale_mode: BufferTileScaleMode | None = None
     collage_output: RenderOutput | None = None
     collage_content_fit: CollageContentFitMode | None = None
-    collage_background: Color | None = None
+    collage_background: RgbaColor | None = None
     collage_padding: PixelPadding | None = None
     count_label: CountLabelConfig | None = None
 
@@ -156,7 +156,7 @@ class SubassemblyRepetitionOutputRenderConfig:
 
     scene_preset: ScenePreset
     tile_output: RenderOutput
-    tile_background: Color
+    tile_background: RgbaColor
     presentation: SubassemblyRepetitionPresentation = (
         SubassemblyRepetitionPresentation.COUNTED_ADDITION
     )
@@ -164,8 +164,8 @@ class SubassemblyRepetitionOutputRenderConfig:
     environment: RenderEnvironment = dataclasses.field(
         default_factory=RenderEnvironment
     )
-    collage_background: Color = dataclasses.field(
-        default_factory=lambda: Color(1.0, 1.0, 1.0)
+    collage_background: RgbaColor = dataclasses.field(
+        default_factory=lambda: RgbaColor(1.0, 1.0, 1.0, 1.0)
     )
     collage_output: RenderOutput | None = None
     collage_content_fit: CollageContentFitMode = CollageContentFitMode.SHRINK_TO_FIT
@@ -184,11 +184,11 @@ class SubassemblyRepetitionOutputRenderOverrides:
 
     scene_preset: ScenePreset | None = None
     tile_output: RenderOutput | None = None
-    tile_background: Color | None = None
+    tile_background: RgbaColor | None = None
     presentation: SubassemblyRepetitionPresentation | None = None
     tile_framing: CameraFraming | None = None
     environment: RenderEnvironment | None = None
-    collage_background: Color | None = None
+    collage_background: RgbaColor | None = None
     collage_output: RenderOutput | None = None
     collage_content_fit: CollageContentFitMode | None = None
     collage_padding: PixelPadding | None = None

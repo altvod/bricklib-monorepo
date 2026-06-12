@@ -69,8 +69,9 @@ render-presets:
     background: "#FFFFFFFF"
 ```
 
-Renderer colors are serialized as `#RRGGBB` or `#RRGGBBAA` strings. Examples use
-the explicit-alpha `#RRGGBBAA` form.
+Color formats depend on the render field. Light colors, floor colors, material
+colors, and preview colors use `#RRGGBB`; scene backgrounds and fixed edge
+colors use `#RRGGBBAA`.
 
 ## Cameras
 

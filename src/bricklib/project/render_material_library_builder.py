@@ -1,11 +1,10 @@
 from __future__ import annotations
 
-import re
-
-from bricklib.asset_library.material import Material, MaterialColor
+from bricklib.asset_library.material import Material
 from bricklib.asset_library.model import AssetLibrary
+from bricklib.colors.model import RgbColor
 from bricklib.ids.asset_library import MaterialId
-from bricklib.rendering.material import Color, RenderMaterial, RenderMaterialLibrary
+from bricklib.rendering.material import RenderMaterial, RenderMaterialLibrary
 
 __all__ = [
     "DuplicateMaterialDefinitionError",
@@ -14,8 +13,6 @@ __all__ = [
     "MaterialLibraryBuildError",
     "ProjectRenderMaterialLibraryBuilder",
 ]
-
-_HEX_COLOR_PATTERN = re.compile(r"^#([0-9a-fA-F]{6})$")
 
 
 class MaterialLibraryBuildError(Exception):
@@ -72,20 +69,17 @@ class ProjectRenderMaterialLibraryBuilder:
         )
 
 
-def _convert_color(material_id: MaterialId, color: MaterialColor) -> Color:
-    match = _HEX_COLOR_PATTERN.fullmatch(color.hex)
-    if match is None:
+def _convert_color(material_id: MaterialId, color: RgbColor) -> RgbColor:
+    if any(
+        channel < 0.0 or channel > 1.0
+        for channel in (color.red, color.green, color.blue)
+    ):
         raise InvalidMaterialColorError(
-            f"Material {material_id.value!r} has invalid color {color.hex!r}; "
-            "expected #RRGGBB"
+            f"Material {material_id.value!r} has invalid RGB color channels; "
+            "expected values between 0 and 1"
         )
 
-    hexadecimal = match.group(1)
-    return Color(
-        red=int(hexadecimal[0:2], 16) / 255,
-        green=int(hexadecimal[2:4], 16) / 255,
-        blue=int(hexadecimal[4:6], 16) / 255,
-    )
+    return color
 
 
 def _validate_opacity(material_id: MaterialId, opacity: float) -> float:

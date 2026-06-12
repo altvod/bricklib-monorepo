@@ -9,12 +9,13 @@ from typing import Any
 import yaml
 from marshmallow import EXCLUDE, Schema, ValidationError, fields, post_load, validate
 
+from bricklib.colors.model import RgbaColor
 from bricklib.documents.sources import ManualCompilationMode
 from bricklib.ids.asset_library import CameraPresetId, LightingPresetId, ScenePresetId
 from bricklib.ids.project import DocumentExportProfileId
 from bricklib.rendering.framing import CameraFraming
-from bricklib.rendering.material import Color
 from bricklib.rendering.output import RenderOutput
+from bricklib.serialization.schemas.color import RgbaColorSchema
 from bricklib.serialization.schemas.ids import (
     CameraPresetIdSchema,
     DocumentExportProfileIdSchema,
@@ -23,7 +24,6 @@ from bricklib.serialization.schemas.ids import (
 )
 from bricklib.serialization.schemas.rendering import (
     CameraFramingSchema,
-    ColorSchema,
     RenderOutputSchema,
 )
 
@@ -47,7 +47,7 @@ class CliRenderPreset:
     lighting_preset_id: LightingPresetId | None = None
     output: RenderOutput | None = None
     framing: CameraFraming | None = None
-    background: Color | None = None
+    background: RgbaColor | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -136,7 +136,7 @@ class CliRenderPresetSchema(Schema):
     )
     output = RenderOutputSchema(required=False, allow_none=True, load_default=None)
     framing = CameraFramingSchema(required=False, allow_none=True, load_default=None)
-    background = ColorSchema(
+    background = RgbaColorSchema(
         required=False,
         allow_none=True,
         load_default=None,

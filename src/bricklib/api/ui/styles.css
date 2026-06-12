@@ -1244,18 +1244,6 @@ input {
   min-width: 0;
 }
 
-.transformation-editor-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 7px;
-}
-
-.transformation-add-button {
-  min-height: 30px;
-  padding: 0 9px;
-  font-size: 13px;
-}
-
 .transformation-step-list {
   display: grid;
   gap: 0;
@@ -1307,6 +1295,240 @@ input {
 .transformation-step-editor.drag-rejected {
   border-color: var(--danger-border);
   background: color-mix(in srgb, var(--danger-border) 8%, var(--panel));
+}
+
+.transformation-step-add-box {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 42px;
+}
+
+.transformation-step-add-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 5px;
+  min-width: 0;
+}
+
+.transformation-add-button {
+  display: inline-grid;
+  grid-template-columns: auto minmax(0, auto);
+  align-items: center;
+  gap: 5px;
+  min-height: 28px;
+  padding: 0 8px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1;
+}
+
+.transformation-add-button:hover,
+.transformation-add-button:focus-visible {
+  border-color: var(--border-strong);
+  color: var(--text);
+  outline: none;
+}
+
+.transformation-add-button-icon {
+  width: 15px;
+  height: 15px;
+  color: var(--accent-strong);
+}
+
+.connection-port-placement-list {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+
+.connection-port-placement-insert-zone {
+  min-height: 6px;
+  border-radius: 4px;
+  transition:
+    min-height 120ms ease,
+    background-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.connection-port-placement-insert-zone.empty {
+  display: grid;
+  place-items: center;
+  min-height: 42px;
+  border: 1px dashed color-mix(in srgb, var(--border) 70%, transparent);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.connection-port-placement-insert-zone.drag-over {
+  min-height: 18px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 72%, transparent);
+}
+
+.connection-port-placement-insert-zone.empty.drag-over {
+  min-height: 48px;
+}
+
+.connection-port-placement-insert-zone.drag-rejected {
+  min-height: 18px;
+  background: color-mix(in srgb, var(--danger-border) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger-border) 72%, transparent);
+}
+
+.connection-port-placement {
+  display: grid;
+  grid-template-columns:
+    auto minmax(190px, 0.9fr) auto minmax(120px, 1fr) auto minmax(120px, 1fr)
+    auto minmax(92px, 0.55fr) auto;
+  align-items: start;
+  gap: 8px;
+  min-width: 760px;
+  padding: 6px;
+  border: 1px dashed color-mix(in srgb, var(--border) 72%, transparent);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--header) 22%, transparent);
+}
+
+.connection-port-placement.dragging {
+  opacity: 0.55;
+}
+
+.connection-port-placement-drag-handle {
+  align-self: start;
+  cursor: grab;
+}
+
+.connection-port-placement-drag-handle:active {
+  cursor: grabbing;
+}
+
+.connection-port-placement-drag-handle .icon-button-icon {
+  stroke-width: 3;
+}
+
+.connection-port-placement-separator {
+  align-self: stretch;
+  width: 1px;
+  min-height: 28px;
+  background: color-mix(in srgb, var(--border) 62%, transparent);
+}
+
+.connection-port-placement .editable-asset-reference {
+  align-self: start;
+}
+
+.connection-port-placement .formula-input-group {
+  padding: 0;
+}
+
+.brick-geometry-connection-list {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+
+.brick-geometry-connection-insert-zone {
+  min-height: 6px;
+  border-radius: 4px;
+  transition:
+    min-height 120ms ease,
+    background-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.brick-geometry-connection-insert-zone.empty {
+  display: grid;
+  place-items: center;
+  min-height: 42px;
+  border: 1px dashed color-mix(in srgb, var(--border) 70%, transparent);
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.brick-geometry-connection-insert-zone.drag-over {
+  min-height: 18px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 72%, transparent);
+}
+
+.brick-geometry-connection-insert-zone.empty.drag-over {
+  min-height: 48px;
+}
+
+.brick-geometry-connection-insert-zone.drag-rejected {
+  min-height: 18px;
+  background: color-mix(in srgb, var(--danger-border) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger-border) 72%, transparent);
+}
+
+.brick-geometry-connection-editor {
+  display: grid;
+  grid-template-columns: auto minmax(96px, 0.5fr) minmax(190px, 1fr) auto auto;
+  align-items: end;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px;
+  border: 1px dashed color-mix(in srgb, var(--border) 72%, transparent);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--header) 22%, transparent);
+}
+
+.brick-geometry-connection-editor.expanded {
+  align-items: start;
+}
+
+.brick-geometry-connection-editor.dragging {
+  opacity: 0.55;
+}
+
+.brick-geometry-connection-editor.drag-over {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+}
+
+.brick-geometry-connection-editor.drag-rejected {
+  border-color: var(--danger-border);
+  background: color-mix(in srgb, var(--danger-border) 8%, var(--panel));
+}
+
+.brick-geometry-connection-drag-handle {
+  align-self: end;
+  margin-bottom: 1px;
+  cursor: grab;
+}
+
+.brick-geometry-connection-drag-handle:active {
+  cursor: grabbing;
+}
+
+.brick-geometry-connection-drag-handle .icon-button-icon {
+  stroke-width: 3;
+}
+
+.brick-geometry-connection-name-field {
+  gap: 2px;
+}
+
+.brick-geometry-connection-name-input {
+  min-height: 26px;
+  padding: 2px 6px;
+  font-size: 12px;
+}
+
+.brick-geometry-connection-editor .editable-asset-reference {
+  align-self: end;
+}
+
+.brick-geometry-connection-transformation {
+  grid-column: 2 / -1;
+  min-width: 0;
+  padding-top: 2px;
 }
 
 .transformation-step-type-cell {
@@ -1428,9 +1650,173 @@ input {
   line-height: 26px;
 }
 
-.transformation-step-note,
-.transformation-empty-note {
+.transformation-step-note {
   margin: 0;
+}
+
+.camera-preset-editor {
+  display: grid;
+  grid-template-columns: minmax(138px, 0.36fr) minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  min-width: 0;
+  padding: 6px;
+  border: 1px dashed color-mix(in srgb, var(--border) 72%, transparent);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--header) 22%, transparent);
+}
+
+.preset-type-cell {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: end;
+  gap: 6px;
+  min-width: 0;
+}
+
+.preset-type-icon {
+  align-self: end;
+  width: 17px;
+  height: 17px;
+  margin-bottom: 5px;
+  color: var(--accent-strong);
+}
+
+.preset-type-select {
+  min-height: 26px;
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+.camera-preset-fields {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+  padding-left: 8px;
+  border-left: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
+}
+
+.camera-preset-fields-directional {
+  grid-template-columns: repeat(auto-fit, minmax(128px, 1fr));
+}
+
+.camera-preset-fields-positional {
+  grid-template-columns: repeat(auto-fit, minmax(118px, 1fr));
+}
+
+.lighting-preset-light-list {
+  display: grid;
+  gap: 0;
+  min-width: 0;
+}
+
+.lighting-preset-light-insert-zone {
+  min-height: 6px;
+  border-radius: 4px;
+  transition:
+    min-height 120ms ease,
+    background-color 120ms ease,
+    box-shadow 120ms ease;
+}
+
+.lighting-preset-light-insert-zone.drag-over {
+  min-height: 14px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 72%, transparent);
+}
+
+.lighting-preset-light-insert-zone.drag-rejected {
+  min-height: 14px;
+  background: color-mix(in srgb, var(--danger-border) 10%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--danger-border) 72%, transparent);
+}
+
+.lighting-preset-light-editor {
+  display: grid;
+  grid-template-columns:
+    auto minmax(104px, 0.36fr) minmax(130px, 0.45fr) minmax(0, 1fr) auto;
+  align-items: start;
+  gap: 6px;
+  min-width: 0;
+  padding: 6px;
+  border: 1px dashed color-mix(in srgb, var(--border) 72%, transparent);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--header) 22%, transparent);
+}
+
+.lighting-preset-light-editor.dragging {
+  opacity: 0.55;
+}
+
+.lighting-preset-light-editor.drag-over {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+}
+
+.lighting-preset-light-editor.drag-rejected {
+  border-color: var(--danger-border);
+  background: color-mix(in srgb, var(--danger-border) 8%, var(--panel));
+}
+
+.lighting-preset-light-add-box {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 42px;
+}
+
+.lighting-preset-light-drag-handle {
+  align-self: end;
+  margin-bottom: 1px;
+  cursor: grab;
+}
+
+.lighting-preset-light-drag-handle:active {
+  cursor: grabbing;
+}
+
+.lighting-preset-light-drag-handle .icon-button-icon {
+  stroke-width: 3;
+}
+
+.light-common-fields {
+  display: grid;
+  grid-template-columns: minmax(48px, 0.42fr) minmax(66px, 0.58fr);
+  gap: 6px;
+  min-width: 0;
+}
+
+.light-color-controls {
+  display: flex;
+  align-items: center;
+}
+
+.light-color-picker {
+  width: 34px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.light-type-fields {
+  display: grid;
+  align-items: start;
+  gap: 0;
+  min-width: 0;
+  padding-left: 8px;
+  border-left: 1px solid color-mix(in srgb, var(--border) 62%, transparent);
+}
+
+.light-type-fields-ambient {
+  align-self: center;
+}
+
+.light-type-fields-directional,
+.light-type-fields-point {
+  grid-template-columns: minmax(0, 1fr);
 }
 
 .material-assignment-editor {

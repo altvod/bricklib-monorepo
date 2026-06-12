@@ -4,6 +4,7 @@ import dataclasses
 import decimal
 import enum
 
+from bricklib.colors.model import RgbaColor
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.ids.project import PageFormatId
 from bricklib.rendering.composition.model import (
@@ -12,7 +13,6 @@ from bricklib.rendering.composition.model import (
     RasterImage,
     TextStyle,
 )
-from bricklib.rendering.material import Color
 from bricklib.rendering.output import OutputResolution, PhysicalSize
 
 
@@ -178,7 +178,7 @@ class ImageBorderStyle:
     """
 
     width: Distance
-    color: Color
+    color: RgbaColor
     style: BorderLineStyle = BorderLineStyle.SOLID
 
     def __post_init__(self) -> None:
@@ -211,7 +211,7 @@ class ColorPageBackground(PageBackground):
     Solid color page background.
     """
 
-    color: Color
+    color: RgbaColor
 
 
 @dataclasses.dataclass(frozen=True)
@@ -375,7 +375,7 @@ class DocumentTextStyle:
     Text styling for document-native text such as layers and page numbers.
     """
 
-    color: Color
+    color: RgbaColor
     font_size_pt: decimal.Decimal = decimal.Decimal("12")
     font: FontSelector = dataclasses.field(default_factory=DefaultFont)
 

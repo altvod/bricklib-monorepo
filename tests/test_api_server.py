@@ -649,7 +649,69 @@ class BricklibApiServerTest(unittest.TestCase):
         materials = payload["data"]["materials"]
         self.assertEqual([item["part_id"] for item in materials], ["2", "3"])
         self.assertEqual(materials[0]["material"]["asset_id"], "example-material")
-        self.assertEqual(materials[0]["color"], "#3094ff")
+        self.assertEqual(materials[0]["color"], "#3094FF")
+
+    def test_asset_details_endpoint_returns_connection_port_data(self) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/assets/details?"
+                "owner_type=library&owner_id=example&kind=connection-port&"
+                "id=connector-half"
+            )
+            .json()
+        )
+
+        self.assertEqual(payload["asset_type"], "connection-port")
+        self.assertEqual(payload["data"]["accepted_primitives"], [])
+        provided = payload["data"]["provided_primitives"]
+        self.assertEqual(len(provided), 1)
+        self.assertEqual(provided[0]["primitive_id"], "keyed-star-8")
+        self.assertEqual(provided[0]["primitive"]["asset_id"], "keyed-star-8")
+        self.assertTrue(provided[0]["primitive"]["resolved"])
+        self.assertEqual(provided[0]["axis"]["origin"]["x"], "0")
+        self.assertEqual(provided[0]["axis"]["direction"]["dz"], "1")
+        self.assertEqual(provided[0]["rotation_offset"], "0 deg")
+
+    def test_asset_details_endpoint_returns_brick_geometry_editor_data(self) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/assets/details?"
+                "owner_type=library&owner_id=example&kind=brick-geometry&"
+                "id=brick-01"
+            )
+            .json()
+        )
+
+        self.assertEqual(payload["asset_type"], "brick-geometry")
+        self.assertEqual(
+            payload["data"]["filename"],
+            "../asset-library/bricks/block.3mf",
+        )
+        self.assertEqual(
+            payload["data"]["model_file"],
+            "../asset-library/bricks/block.3mf",
+        )
+        self.assertEqual(payload["data"]["offset_steps"], [{"type": "identity"}])
+        first_connection = payload["data"]["connections"][0]
+        self.assertEqual(first_connection["name"], "top")
+        self.assertEqual(first_connection["connection_port_id"], "block-socket")
+        self.assertEqual(first_connection["port"]["asset_id"], "block-socket")
+        self.assertTrue(first_connection["port"]["resolved"])
+        self.assertEqual(
+            first_connection["offset_steps"],
+            [
+                {
+                    "type": "translation",
+                    "vector": {
+                        "dx": "0",
+                        "dy": "0",
+                        "dz": "[block_size] / 2",
+                    },
+                }
+            ],
+        )
 
     def test_asset_details_endpoint_returns_transform_template_data(self) -> None:
         payload = (
@@ -679,6 +741,42 @@ class BricklibApiServerTest(unittest.TestCase):
             payload["data"]["preview"]["steps"][0]["parameters"],
             ["dx: 0 mm", "dy: 0 mm", "dz: [block_size] / 2"],
         )
+
+    def test_asset_details_endpoint_returns_camera_preset_editor_data(self) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/assets/details?"
+                "owner_type=library&owner_id=example&kind=camera-preset&"
+                "id=default-isometric"
+            )
+            .json()
+        )
+
+        self.assertEqual(payload["asset_type"], "camera-preset")
+        self.assertEqual(payload["data"]["camera_type"], "directional")
+        self.assertEqual(payload["data"]["camera"]["type"], "directional")
+        self.assertEqual(payload["data"]["camera_definition"]["direction"]["dx"], "1")
+        self.assertEqual(payload["data"]["camera_definition"]["up"]["dz"], "1")
+
+    def test_asset_details_endpoint_returns_lighting_preset_editor_data(self) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/assets/details?"
+                "owner_type=library&owner_id=example&kind=lighting-preset&"
+                "id=default-studio"
+            )
+            .json()
+        )
+
+        self.assertEqual(payload["asset_type"], "lighting-preset")
+        lights = payload["data"]["lights"]
+        self.assertEqual([item["index"] for item in lights], [0, 1, 2])
+        self.assertEqual(lights[0]["light_type"], "ambient")
+        self.assertEqual(lights[0]["definition"]["color"], "#FFFFFF")
+        self.assertEqual(lights[1]["light_type"], "directional")
+        self.assertEqual(lights[1]["definition"]["direction"]["dz"], "-2")
 
     def test_model_parts_endpoint_returns_inspected_brick_geometry_parts(self) -> None:
         app = FakePreviewApplication(self.app)

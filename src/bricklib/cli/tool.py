@@ -66,6 +66,7 @@ from bricklib.cli.config import (
     BricklibCliConfigLoader,
 )
 from bricklib.cli.viewer import FileOpener, FileOpenError, SystemFileOpener
+from bricklib.colors.model import RgbaColor
 from bricklib.documents.sources import ManualCompilationMode
 from bricklib.evaluation.quantity import Unit
 from bricklib.formula.formula import Formula
@@ -94,7 +95,6 @@ from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMod
 from bricklib.project.library import ProjectLibraryCatalog, ProjectLibraryError
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
-from bricklib.rendering.material import Color
 from bricklib.rendering.output import (
     ImageSize,
     OutputResolution,
@@ -577,7 +577,7 @@ class BricklibCli:
             ),
             background=overrides.background
             or config_preset.background
-            or Color(1.0, 1.0, 1.0),
+            or RgbaColor(1.0, 1.0, 1.0, 1.0),
         )
 
     def _compiled_manuals_dir(self, override: Path | None) -> Path | None:
@@ -1203,14 +1203,14 @@ def _parse_connection_reference(value: str) -> MaterializedBrickConnectionRefere
     )
 
 
-def _parse_color(value: str) -> Color:
+def _parse_color(value: str) -> RgbaColor:
     if value.startswith("#"):
         return _parse_hex_color(value)
 
     components = value.split(",")
     if len(components) not in (3, 4):
         raise argparse.ArgumentTypeError(
-            "Expected #RRGGBB or comma-separated RGB/RGBA components"
+            "Expected #RRGGBBAA or comma-separated RGB/RGBA components"
         )
 
     try:
@@ -1224,21 +1224,22 @@ def _parse_color(value: str) -> Color:
     if len(numbers) == 3:
         numbers.append(1.0)
 
-    return Color(numbers[0], numbers[1], numbers[2], numbers[3])
+    return RgbaColor(numbers[0], numbers[1], numbers[2], numbers[3])
 
 
-def _parse_hex_color(value: str) -> Color:
-    if len(value) != 7:
-        raise argparse.ArgumentTypeError("Hex colors must use #RRGGBB")
+def _parse_hex_color(value: str) -> RgbaColor:
+    if len(value) != 9:
+        raise argparse.ArgumentTypeError("Hex colors must use #RRGGBBAA")
 
     try:
         red = int(value[1:3], 16) / 255
         green = int(value[3:5], 16) / 255
         blue = int(value[5:7], 16) / 255
+        alpha = int(value[7:9], 16) / 255
     except ValueError:
-        raise argparse.ArgumentTypeError("Hex colors must use #RRGGBB") from None
+        raise argparse.ArgumentTypeError("Hex colors must use #RRGGBBAA") from None
 
-    return Color(red, green, blue)
+    return RgbaColor(red, green, blue, alpha)
 
 
 def _resolve_project_dir(

@@ -8,6 +8,7 @@ import math
 from pathlib import Path
 from typing import Any
 
+from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.rendering.backends.trimesh_pyrender.dependencies import (
     TrimeshPyrenderDependencies,
     import_trimesh_pyrender_dependencies,
@@ -54,7 +55,7 @@ from bricklib.rendering.errors import (
 )
 from bricklib.rendering.framing import CameraFraming, FitCameraFraming
 from bricklib.rendering.lighting import AmbientLight, DirectionalLight, PointLight
-from bricklib.rendering.material import Color, RenderMaterialLibrary
+from bricklib.rendering.material import RenderMaterialLibrary
 from bricklib.rendering.output import ResolvedRenderOutput
 from bricklib.rendering.renderer import Renderer
 from bricklib.rendering.result import RenderResult
@@ -685,7 +686,7 @@ def _make_floor_mesh(
                 _clamp(floor.color.red),
                 _clamp(floor.color.green),
                 _clamp(floor.color.blue),
-                _clamp(floor.color.alpha * floor.opacity),
+                _clamp(floor.opacity),
             )
         ),
     )
@@ -1044,7 +1045,7 @@ def _ambient_light(request: RenderRequest) -> tuple[float, float, float]:
     return (_clamp(red), _clamp(green), _clamp(blue))
 
 
-def _color_to_rgba(color: Color) -> tuple[float, float, float, float]:
+def _color_to_rgba(color: RgbaColor) -> tuple[float, float, float, float]:
     return (
         _clamp(color.red),
         _clamp(color.green),
@@ -1053,7 +1054,7 @@ def _color_to_rgba(color: Color) -> tuple[float, float, float, float]:
     )
 
 
-def _color_to_rgb(color: Color) -> tuple[float, float, float]:
+def _color_to_rgb(color: RgbColor) -> tuple[float, float, float]:
     return (_clamp(color.red), _clamp(color.green), _clamp(color.blue))
 
 

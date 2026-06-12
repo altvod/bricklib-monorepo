@@ -48,14 +48,13 @@ class RenderMaterialResolver:
 
         color = style.emphasis.apply_to_color(material.color)
         opacity = style.emphasis.apply_to_opacity(material.opacity)
-        alpha = color.alpha * opacity
 
         return ResolvedPbrMaterial(
             rgba=(
                 _clamp_channel(color.red),
                 _clamp_channel(color.green),
                 _clamp_channel(color.blue),
-                _clamp_channel(alpha),
+                _clamp_channel(opacity),
             )
         )
 

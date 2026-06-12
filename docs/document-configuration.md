@@ -162,7 +162,7 @@ sections:
       require_aspect_match: false
       tile_border:
         width: {value: "0.5", unit: millimeters}
-        color: "#A0A0A0"
+        color: "#A0A0A0FF"
         style: dashed
     pagination:
       stretch:
@@ -231,7 +231,7 @@ sections:
               horizontal: center
               vertical: middle
           style:
-            color: "#202020"
+            color: "#202020FF"
             font_size_pt: "28"
             font:
               type: system
@@ -255,7 +255,7 @@ omitted, text is centered horizontally and vertically inside the box.
 
 Text styles support:
 
-- `color`: `#RRGGBB` or `#RRGGBBAA`.
+- `color`: `#RRGGBBAA`.
 - `font_size_pt`: font size in points.
 - `font`: the same `default`, `file`, and `system` font selectors used by
   manual labels.
@@ -281,7 +281,7 @@ page_numbering:
   template: "{page}"
   continuity: continuous
   text_style:
-    color: "#202020"
+    color: "#202020FF"
     font_size_pt: "9"
     font:
       type: system

@@ -361,10 +361,11 @@ def validate_asset_library(
     asset_library: AssetLibrary,
 ) -> tuple[AssetEditDiagnostic, ...]:
     """
-    Validate asset-library IDs, references, and formulas.
+    Validate asset-library IDs, structural invariants, references, and formulas.
     """
     diagnostics: list[AssetEditDiagnostic] = []
     diagnostics.extend(_validate_unique_ids(asset_library))
+    diagnostics.extend(_validate_brick_geometry_connection_names(asset_library))
     diagnostics.extend(_validate_dependency_references(asset_library))
     diagnostics.extend(_validate_formulas(asset_library))
     return tuple(diagnostics)
@@ -387,6 +388,44 @@ def _validate_unique_ids(
                     )
                 )
             seen.add(item_id)
+    return tuple(diagnostics)
+
+
+def _validate_brick_geometry_connection_names(
+    asset_library: AssetLibrary,
+) -> tuple[AssetEditDiagnostic, ...]:
+    diagnostics: list[AssetEditDiagnostic] = []
+    for geometry in asset_library.brick_geometries:
+        seen: set[str] = set()
+        for index, connection in enumerate(geometry.connections):
+            name = connection.name.name.strip()
+            field_path = (
+                f"brick-geometries.{geometry.id.value}.connections[{index}].name"
+            )
+            if not name:
+                diagnostics.append(
+                    AssetEditDiagnostic(
+                        severity="error",
+                        message=(
+                            f"Brick geometry {geometry.id.value!r} has empty "
+                            f"connection name at connections[{index}]"
+                        ),
+                        field_path=field_path,
+                    )
+                )
+                continue
+            if name in seen:
+                diagnostics.append(
+                    AssetEditDiagnostic(
+                        severity="error",
+                        message=(
+                            f"Brick geometry {geometry.id.value!r} has duplicate "
+                            f"connection name {name!r}"
+                        ),
+                        field_path=field_path,
+                    )
+                )
+            seen.add(name)
     return tuple(diagnostics)
 
 

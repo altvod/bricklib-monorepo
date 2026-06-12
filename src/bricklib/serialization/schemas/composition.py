@@ -21,7 +21,7 @@ from bricklib.rendering.composition.model import (
     TopRightTextAnchor,
 )
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
-from bricklib.serialization.schemas.rendering import ColorSchema
+from bricklib.serialization.schemas.color import RgbaColorSchema
 
 
 class TextAnchorSchema(fields.Field):
@@ -191,7 +191,7 @@ class TextStyleSchema(DataclassSchema):
 
     dataclass_type = TextStyle
 
-    color = ColorSchema(required=True)
+    color = RgbaColorSchema(required=True)
     font_size_px = fields.Integer(
         required=False,
         load_default=24,

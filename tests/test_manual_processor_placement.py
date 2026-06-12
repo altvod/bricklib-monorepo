@@ -14,6 +14,7 @@ from bricklib.assembly.connection import (
 )
 from bricklib.assembly.connection_rotation import DiscreteConnectionRotation
 from bricklib.assembly.state import BrickConnectionReference, ConnectionInstance
+from bricklib.colors.model import RgbaColor
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.quantity import (
@@ -70,7 +71,6 @@ from bricklib.manual.requests import (
 )
 from bricklib.models.connection import ConnectionParticipantRole
 from bricklib.models.reference import FileModelReference
-from bricklib.rendering.material import Color
 from bricklib.rendering.scene import (
     EdgeStyle,
     FixedEdgeShading,
@@ -359,7 +359,7 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
             )
         )
         new_style = RenderStyle(
-            edge_style=EdgeStyle(FixedEdgeShading(Color(0.0, 0.0, 0.0)))
+            edge_style=EdgeStyle(FixedEdgeShading(RgbaColor(0.0, 0.0, 0.0)))
         )
         old_style = RenderStyle(
             emphasis=Transparent(0.35),
@@ -395,10 +395,10 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
             )
         )
         base_style = RenderStyle(
-            edge_style=EdgeStyle(FixedEdgeShading(Color(1.0, 0.0, 0.0)))
+            edge_style=EdgeStyle(FixedEdgeShading(RgbaColor(1.0, 0.0, 0.0)))
         )
         moving_style = RenderStyle(
-            edge_style=EdgeStyle(FixedEdgeShading(Color(0.0, 1.0, 0.0)))
+            edge_style=EdgeStyle(FixedEdgeShading(RgbaColor(0.0, 1.0, 0.0)))
         )
         other_style = RenderStyle(edge_style=EdgeStyle(NoEdgeShading()))
 

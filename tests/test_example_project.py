@@ -11,6 +11,7 @@ from bricklib.asset_library.rendering import (
     AmbientLightDefinition,
     DirectionalLightDefinition,
 )
+from bricklib.colors.model import RgbColor
 from bricklib.converters.asset_library_to_assembly import AssetLibraryBrickInstantiator
 from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
@@ -167,8 +168,11 @@ class ExampleProjectTest(unittest.TestCase):
             [1.0, 1.0],
         )
         self.assertEqual(
-            [material.representation.color.hex for material in asset_library.materials],
-            ["#ff8b32", "#3094ff"],
+            [material.representation.color for material in asset_library.materials],
+            [
+                RgbColor(0xFF / 255, 0x8B / 255, 0x32 / 255),
+                RgbColor(0x30 / 255, 0x94 / 255, 0xFF / 255),
+            ],
         )
         self.assertEqual(
             [

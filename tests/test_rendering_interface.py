@@ -1,6 +1,7 @@
 import decimal
 import unittest
 
+from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.geometry.primitives.quantity import (
     Angle,
     AngleUnit,
@@ -14,7 +15,6 @@ from bricklib.ids.asset_library import MaterialId
 from bricklib.models.reference import FileModelReference
 from bricklib.rendering import (
     AmbientLight,
-    Color,
     DirectionalCamera,
     EdgeShading,
     EdgeStyle,
@@ -80,7 +80,7 @@ class RenderingInterfaceTest(unittest.TestCase):
             EdgeShading()
 
         self.assertIsInstance(
-            FixedEdgeShading(Color(0.1, 0.2, 0.3)),
+            FixedEdgeShading(RgbaColor(0.1, 0.2, 0.3)),
             EdgeShading,
         )
         self.assertIsInstance(RelativeEdgeShading(), EdgeShading)
@@ -91,7 +91,7 @@ class RenderingInterfaceTest(unittest.TestCase):
             Emphasis()
 
     def test_emphasis_applies_visibility_color_and_opacity(self) -> None:
-        color = Color(0.0, 0.5, 1.0, alpha=0.5)
+        color = RgbColor(0.0, 0.5, 1.0)
 
         self.assertTrue(Normal().is_visible())
         self.assertEqual(Normal().apply_to_color(color), color)
@@ -105,17 +105,17 @@ class RenderingInterfaceTest(unittest.TestCase):
         self.assertEqual(Transparent(0.4).apply_to_opacity(0.5), 0.2)
 
         self.assertEqual(
-            Faded(Color(1.0, 0.5, 0.0, alpha=1.0), 0.5).apply_to_color(color),
-            Color(0.5, 0.5, 0.5, alpha=0.75),
+            Faded(RgbColor(1.0, 0.5, 0.0), 0.5).apply_to_color(color),
+            RgbColor(0.5, 0.5, 0.5),
         )
         self.assertEqual(
-            Faded(Color(1.0, 0.5, 0.0, alpha=1.0), 0.5).apply_to_opacity(0.5),
+            Faded(RgbColor(1.0, 0.5, 0.0), 0.5).apply_to_opacity(0.5),
             0.5,
         )
         with self.assertRaises(ValueError):
             Transparent(-0.1)
         with self.assertRaises(ValueError):
-            Faded(Color(1.0, 1.0, 1.0), 1.1)
+            Faded(RgbColor(1.0, 1.0, 1.0), 1.1)
 
     def test_fake_renderer_returns_pixel_output_metadata(self) -> None:
         request = self._render_request(
@@ -183,7 +183,7 @@ class RenderingInterfaceTest(unittest.TestCase):
 
     def test_edge_style_validates_settings(self) -> None:
         edge_style = EdgeStyle(
-            FixedEdgeShading(Color(0.1, 0.2, 0.3)),
+            FixedEdgeShading(RgbaColor(0.1, 0.2, 0.3)),
             crease_angle_degrees=25,
             surface_offset_mm=0.02,
             width_mm=0.1,
@@ -195,16 +195,16 @@ class RenderingInterfaceTest(unittest.TestCase):
         self.assertIsInstance(EdgeStyle(NoEdgeShading()).shading, NoEdgeShading)
         with self.assertRaises(ValueError):
             EdgeStyle(
-                FixedEdgeShading(Color(0.1, 0.2, 0.3)),
+                FixedEdgeShading(RgbaColor(0.1, 0.2, 0.3)),
                 crease_angle_degrees=181,
             )
         with self.assertRaises(ValueError):
             EdgeStyle(
-                FixedEdgeShading(Color(0.1, 0.2, 0.3)),
+                FixedEdgeShading(RgbaColor(0.1, 0.2, 0.3)),
                 surface_offset_mm=-0.01,
             )
         with self.assertRaises(ValueError):
-            EdgeStyle(FixedEdgeShading(Color(0.1, 0.2, 0.3)), width_mm=0.0)
+            EdgeStyle(FixedEdgeShading(RgbaColor(0.1, 0.2, 0.3)), width_mm=0.0)
         with self.assertRaises(ValueError):
             RelativeEdgeShading(lightness_delta=1.01)
 
@@ -218,7 +218,7 @@ class RenderingInterfaceTest(unittest.TestCase):
             shadows=ShadowSettings(enabled=True),
             floor=FloorSettings(
                 enabled=True,
-                color=Color(0.9, 0.9, 0.9),
+                color=RgbColor(0.9, 0.9, 0.9),
                 opacity=0.8,
                 offset_z=self._mm("1"),
                 padding=self._mm("20"),
@@ -242,7 +242,7 @@ class RenderingInterfaceTest(unittest.TestCase):
         second = self._render_object("second")
         scene = RenderScene(
             objects=(first, hidden, transparent, second),
-            background=Color(1.0, 1.0, 1.0),
+            background=RgbaColor(1.0, 1.0, 1.0),
         )
 
         self.assertEqual(
@@ -265,7 +265,7 @@ class RenderingInterfaceTest(unittest.TestCase):
         return RenderRequest(
             scene=RenderScene(
                 objects=(self._render_object("brick-1"),),
-                background=Color(0.95, 0.95, 0.95),
+                background=RgbaColor(0.95, 0.95, 0.95),
             ),
             scene_preset=ScenePreset(
                 name="test",
@@ -281,7 +281,7 @@ class RenderingInterfaceTest(unittest.TestCase):
                         self._none("1"),
                     ),
                 ),
-                lights=(AmbientLight(Color(1.0, 1.0, 1.0), intensity=0.5),),
+                lights=(AmbientLight(RgbColor(1.0, 1.0, 1.0), intensity=0.5),),
             ),
             output=output,
             framing=FitCameraFraming(FrameWholeScene()),

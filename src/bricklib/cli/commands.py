@@ -9,6 +9,7 @@ from bricklib.application.app import DocumentOutputFormat
 from bricklib.application.manuals import CompileManualSpec, ValidateManualSpec
 from bricklib.application.rendering import MaterializedBrickConnectionReference
 from bricklib.assembly.connection_rotation import ConnectionRotation
+from bricklib.colors.model import RgbaColor
 from bricklib.documents.sources import ManualCompilationMode
 from bricklib.formula.formula import Formula
 from bricklib.ids.asset_library import (
@@ -27,7 +28,6 @@ from bricklib.ids.project import (
 )
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.rendering.framing import CameraFraming
-from bricklib.rendering.material import Color
 from bricklib.rendering.output import RenderOutput
 
 if TYPE_CHECKING:
@@ -46,7 +46,7 @@ class CliRenderOverrides:
     lighting_preset_id: LightingPresetId | None = None
     output: RenderOutput | None = None
     framing: CameraFraming | None = None
-    background: Color | None = None
+    background: RgbaColor | None = None
 
 
 class CliCommand(abc.ABC):

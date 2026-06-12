@@ -4,6 +4,7 @@ import abc
 import dataclasses
 import decimal
 
+from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.models.reference import ModelReference
@@ -17,7 +18,6 @@ from bricklib.rendering.framing import (
     FramingTarget,
 )
 from bricklib.rendering.lighting import Light
-from bricklib.rendering.material import Color
 from bricklib.rendering.materialization import RenderMaterialization
 from bricklib.rendering.output import RenderOutput
 
@@ -47,7 +47,7 @@ class FixedEdgeShading(EdgeShading):
     Draw feature edges with one explicit color.
     """
 
-    color: Color
+    color: RgbaColor
 
 
 @dataclasses.dataclass(frozen=True)
@@ -114,7 +114,7 @@ class Emphasis(abc.ABC):
         """
 
     @abc.abstractmethod
-    def apply_to_color(self, color: Color) -> Color:
+    def apply_to_color(self, color: RgbColor) -> RgbColor:
         """
         Return the color adjusted by this emphasis.
         """
@@ -138,7 +138,7 @@ class Invisible(Emphasis):
         """
         return False
 
-    def apply_to_color(self, color: Color) -> Color:
+    def apply_to_color(self, color: RgbColor) -> RgbColor:
         """
         Leave color unchanged for invisible objects.
         """
@@ -163,7 +163,7 @@ class Normal(Emphasis):
         """
         return True
 
-    def apply_to_color(self, color: Color) -> Color:
+    def apply_to_color(self, color: RgbColor) -> RgbColor:
         """
         Leave color unchanged.
         """
@@ -194,7 +194,7 @@ class Transparent(Emphasis):
         """
         return self.opacity > 0.0
 
-    def apply_to_color(self, color: Color) -> Color:
+    def apply_to_color(self, color: RgbColor) -> RgbColor:
         """
         Leave color unchanged.
         """
@@ -213,7 +213,7 @@ class Faded(Emphasis):
     Blend an object's material color toward a target color.
     """
 
-    target_color: Color
+    target_color: RgbColor
     coefficient: float
 
     def __post_init__(self) -> None:
@@ -226,15 +226,14 @@ class Faded(Emphasis):
         """
         return True
 
-    def apply_to_color(self, color: Color) -> Color:
+    def apply_to_color(self, color: RgbColor) -> RgbColor:
         """
         Linearly blend color channels toward the target color.
         """
-        return Color(
+        return RgbColor(
             _blend(color.red, self.target_color.red, self.coefficient),
             _blend(color.green, self.target_color.green, self.coefficient),
             _blend(color.blue, self.target_color.blue, self.coefficient),
-            _blend(color.alpha, self.target_color.alpha, self.coefficient),
         )
 
     def apply_to_opacity(self, opacity: float) -> float:
@@ -270,8 +269,8 @@ class FloorSettings:
     """
 
     enabled: bool = False
-    color: Color = dataclasses.field(
-        default_factory=lambda: Color(242 / 255, 242 / 255, 242 / 255)
+    color: RgbColor = dataclasses.field(
+        default_factory=lambda: RgbColor(242 / 255, 242 / 255, 242 / 255)
     )
     opacity: float = 1.0
     offset_z: Distance = dataclasses.field(default_factory=lambda: millimeters("0"))
@@ -316,7 +315,7 @@ class RenderScene:
     """
 
     objects: tuple[RenderObject, ...]
-    background: Color
+    background: RgbaColor
 
     def get_framing_objects(self, target: FramingTarget) -> tuple[RenderObject, ...]:
         """

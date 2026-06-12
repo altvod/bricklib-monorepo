@@ -6,6 +6,7 @@ from bricklib.assembly.state import (
     AssemblyState,
     Subassembly,
 )
+from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.converters.assembly_to_rendering import (
     AssemblyRenderSceneBuilder,
     AssemblyRenderSceneSpec,
@@ -19,7 +20,6 @@ from bricklib.ids.assembly import BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import MaterialId
 from bricklib.models.reference import FileModelReference
 from bricklib.rendering import (
-    Color,
     EdgeStyle,
     Faded,
     FixedEdgeShading,
@@ -40,7 +40,7 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
         self.second_transform = TranslationStep(
             DistanceVector(self._mm("20"), self._mm("0"), self._mm("0"))
         )
-        self.background = Color(0.95, 0.95, 0.95)
+        self.background = RgbaColor(0.95, 0.95, 0.95)
 
     def test_build_scene_converts_placed_bricks_to_render_objects(self) -> None:
         state = self._make_state()
@@ -102,8 +102,8 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
     def test_build_scene_applies_style_overrides_by_brick_instance_id(self) -> None:
         state = self._make_state()
         style = RenderStyle(
-            emphasis=Faded(Color(1.0, 0.0, 0.0), 1.0),
-            edge_style=EdgeStyle(FixedEdgeShading(Color(0.0, 0.0, 0.0))),
+            emphasis=Faded(RgbColor(1.0, 0.0, 0.0), 1.0),
+            edge_style=EdgeStyle(FixedEdgeShading(RgbaColor(0.0, 0.0, 0.0))),
         )
 
         scene = AssemblyRenderSceneBuilder().build_scene(

@@ -4,7 +4,7 @@ import abc
 import dataclasses
 import enum
 
-from bricklib.rendering.material import Color
+from bricklib.colors.model import RgbaColor
 from bricklib.rendering.output import (
     ImageSize,
     OutputResolution,
@@ -39,7 +39,7 @@ class CanvasSpec:
     """
 
     size: ImageSize
-    background: Color
+    background: RgbaColor
     physical_size: PhysicalSize | None = None
     resolution: OutputResolution | None = None
 
@@ -267,7 +267,7 @@ class TextStyle:
     Text drawing style for image annotations.
     """
 
-    color: Color
+    color: RgbaColor
     font_size_px: int = 24
     font: FontSelector = dataclasses.field(default_factory=DefaultFont)
 
@@ -409,13 +409,15 @@ class ImageCollageRequest:
 
     tiles: tuple[ImageTile, ...]
     layout: CollageLayout
-    background: Color
+    background: RgbaColor
     padding: PixelPadding = dataclasses.field(default_factory=PixelPadding.zero)
     canvas: CanvasSpec | None = None
     content_anchor: ImageAnchor = dataclasses.field(default_factory=CenterImageAnchor)
     content_fit: CollageContentFitMode = CollageContentFitMode.SHRINK_TO_FIT
     tile_label_style: TextStyle = dataclasses.field(
-        default_factory=lambda: TextStyle(Color(0.0, 0.0, 0.0), font_size_px=24)
+        default_factory=lambda: TextStyle(
+            RgbaColor(0.0, 0.0, 0.0, 1.0), font_size_px=24
+        )
     )
     physical_size: PhysicalSize | None = None
     resolution: OutputResolution | None = None

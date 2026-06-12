@@ -6,10 +6,10 @@ import dataclasses
 from bricklib.asset_library.geometry.point import RawPoint
 from bricklib.asset_library.geometry.vector import RawDirectionVector
 from bricklib.asset_library.tags import normalize_tags
+from bricklib.colors.model import RgbColor
 from bricklib.formula.formula import Formula
 from bricklib.ids.asset_library import CameraPresetId, LightingPresetId, ScenePresetId
 from bricklib.models.identified import IdentifiedItem
-from bricklib.rendering.material import Color
 from bricklib.rendering.scene import EdgeStyle
 
 
@@ -67,7 +67,7 @@ class AmbientLightDefinition(LightDefinition):
     User-defined ambient light configuration.
     """
 
-    color: Color
+    color: RgbColor
     intensity: float
 
 
@@ -77,7 +77,7 @@ class DirectionalLightDefinition(LightDefinition):
     Formula-based directional light configuration.
     """
 
-    color: Color
+    color: RgbColor
     intensity: float
     direction: RawDirectionVector
 
@@ -88,7 +88,7 @@ class PointLightDefinition(LightDefinition):
     Formula-based point light configuration.
     """
 
-    color: Color
+    color: RgbColor
     intensity: float
     position: RawPoint
 

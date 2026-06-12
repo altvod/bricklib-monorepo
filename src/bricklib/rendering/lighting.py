@@ -3,9 +3,9 @@ from __future__ import annotations
 import abc
 import dataclasses
 
+from bricklib.colors.model import RgbColor
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.vector import DirectionVector
-from bricklib.rendering.material import Color
 
 
 class Light(abc.ABC):
@@ -26,7 +26,7 @@ class AmbientLight(Light):
     Scene-wide ambient light.
     """
 
-    color: Color
+    color: RgbColor
     intensity: float
 
 
@@ -36,7 +36,7 @@ class DirectionalLight(Light):
     Directional light source.
     """
 
-    color: Color
+    color: RgbColor
     intensity: float
     direction: DirectionVector
 
@@ -47,6 +47,6 @@ class PointLight(Light):
     Point light source.
     """
 
-    color: Color
+    color: RgbColor
     intensity: float
     position: Point
