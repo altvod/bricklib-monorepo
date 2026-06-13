@@ -1,0 +1,3 @@
+"""
+Shared asset editing support.
+"""

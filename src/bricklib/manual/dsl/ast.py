@@ -3,6 +3,8 @@ from __future__ import annotations
 import abc
 import dataclasses
 
+from bricklib.evaluation.nodes import FormulaSourceSpan
+
 
 class ManualDslNode(abc.ABC):
     """
@@ -161,6 +163,10 @@ class IdReferenceExpression(ReferenceExpression):
     """
 
     value: str
+    source_span: FormulaSourceSpan | None = dataclasses.field(
+        default=None,
+        compare=False,
+    )
 
     def __post_init__(self) -> None:
         if not self.value:
@@ -174,6 +180,10 @@ class LocalAliasReferenceExpression(ReferenceExpression):
     """
 
     alias: str
+    source_span: FormulaSourceSpan | None = dataclasses.field(
+        default=None,
+        compare=False,
+    )
 
     def __post_init__(self) -> None:
         if not self.alias:
@@ -188,6 +198,10 @@ class SetAliasReferenceExpression(ReferenceExpression):
 
     set_id: str
     alias: str
+    source_span: FormulaSourceSpan | None = dataclasses.field(
+        default=None,
+        compare=False,
+    )
 
     def __post_init__(self) -> None:
         if not self.set_id:

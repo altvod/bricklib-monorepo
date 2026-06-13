@@ -344,12 +344,14 @@ def _manual_reference_occurrence(
                 field_path,
                 raw_value,
                 str(exc),
+                source_span=reference.source_span,
             )
         return _resolved_materialized_occurrence(
             source,
             resolved,
             field_path,
             raw_value,
+            source_span=reference.source_span,
         )
 
     if isinstance(reference, LocalAliasReferenceExpression):
@@ -361,6 +363,7 @@ def _manual_reference_occurrence(
                 field_path=field_path,
                 raw_value=raw_value,
                 resolved=False,
+                source_span=reference.source_span,
                 message="Set-local alias has no owning set",
             )
         return _manual_alias_occurrence(
@@ -370,6 +373,7 @@ def _manual_reference_occurrence(
             reference.alias,
             field_path,
             raw_value,
+            source_span=reference.source_span,
         )
 
     if isinstance(reference, SetAliasReferenceExpression):
@@ -380,6 +384,7 @@ def _manual_reference_occurrence(
             reference.alias,
             field_path,
             f"${reference.set_id}.{reference.alias}",
+            source_span=reference.source_span,
         )
 
     return ProjectReferenceOccurrence(
@@ -399,6 +404,7 @@ def _manual_alias_occurrence(
     alias: str,
     field_path: str,
     raw_value: str,
+    source_span: FormulaSourceSpan | None,
 ) -> ProjectReferenceOccurrence:
     for brick_set in project.sets:
         if brick_set.id.value != set_id:
@@ -412,6 +418,7 @@ def _manual_alias_occurrence(
                 field_path=field_path,
                 raw_value=raw_value,
                 resolved=True,
+                source_span=source_span,
             )
     return ProjectReferenceOccurrence(
         source=source,
@@ -419,6 +426,7 @@ def _manual_alias_occurrence(
         field_path=field_path,
         raw_value=raw_value,
         resolved=False,
+        source_span=source_span,
         message=f"Unknown brick alias {set_id}.{alias}",
     )
 
@@ -458,7 +466,7 @@ def _document_occurrences(
             ProjectReferenceOccurrence(
                 source=source,
                 target=_project_node(project, "manual", manual_id),
-                field_path=f"sections[{index}].source.manual.id",
+                field_path=f"spec.sections[{index}].source.manual.id",
                 raw_value=manual_id,
                 resolved=_project_asset_exists(project, "manual", manual_id),
                 message=None
@@ -573,6 +581,7 @@ def _resolved_materialized_occurrence(
     resolved: ResolvedMaterializedBrickReference,
     field_path: str,
     raw_value: str,
+    source_span: FormulaSourceSpan | None = None,
 ) -> ProjectReferenceOccurrence:
     return ProjectReferenceOccurrence(
         source=source,
@@ -584,6 +593,7 @@ def _resolved_materialized_occurrence(
         field_path=field_path,
         raw_value=raw_value,
         resolved=True,
+        source_span=source_span,
     )
 
 
@@ -593,6 +603,7 @@ def _unresolved_materialized_occurrence(
     field_path: str,
     raw_value: str,
     message: str,
+    source_span: FormulaSourceSpan | None = None,
 ) -> ProjectReferenceOccurrence:
     return ProjectReferenceOccurrence(
         source=source,
@@ -604,6 +615,7 @@ def _unresolved_materialized_occurrence(
         field_path=field_path,
         raw_value=raw_value,
         resolved=False,
+        source_span=source_span,
         message=message,
     )
 

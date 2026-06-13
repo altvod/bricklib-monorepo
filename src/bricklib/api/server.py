@@ -337,16 +337,35 @@ class BricklibApiRouter:
                         body,
                     )
                 )
-            if parsed.path == "/api/assets/check-update":
+            if parsed.path == "/api/assets/check-source-update":
                 return _json_response(
-                    _asset_update_response(
+                    _asset_source_update_response(
                         self._app,
                         body,
                         save=False,
                     )
                 )
-            if parsed.path == "/api/assets/save-update":
-                response = _asset_update_response(
+            if parsed.path == "/api/assets/save-source-update":
+                response = _asset_source_update_response(
+                    self._app,
+                    body,
+                    save=True,
+                )
+                if response["can_save"]:
+                    self._app.registry = ProjectLoader().load_project(
+                        str(self._app.project_dir)
+                    )
+                return _json_response(response)
+            if parsed.path == "/api/assets/check-id-change":
+                return _json_response(
+                    _asset_id_change_response(
+                        self._app,
+                        body,
+                        save=False,
+                    )
+                )
+            if parsed.path == "/api/assets/change-id":
+                response = _asset_id_change_response(
                     self._app,
                     body,
                     save=True,
@@ -3001,7 +3020,7 @@ def _pascal_to_kebab(value: str) -> str:
     return "".join(characters)
 
 
-def _asset_update_response(
+def _asset_source_update_response(
     app: BricklibApplication,
     body: bytes,
     *,
@@ -3018,15 +3037,39 @@ def _asset_update_response(
     parsed_ref = _asset_ref_from_payload(asset_ref)
     workspace_editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
     result = (
-        workspace_editor.save_update(parsed_ref, content)
+        workspace_editor.save_source_update(parsed_ref, content)
         if save
-        else workspace_editor.check_update(parsed_ref, content)
+        else workspace_editor.check_source_update(parsed_ref, content)
     )
     if save and result.can_save:
         app.registry = workspace_editor.registry
-    if isinstance(parsed_ref.owner, LibraryRef):
-        return _workspace_asset_edit_result_response(result)
-    return _project_asset_edit_result_response(parsed_ref, result)
+    return _workspace_asset_edit_result_response(result)
+
+
+def _asset_id_change_response(
+    app: BricklibApplication,
+    body: bytes,
+    *,
+    save: bool,
+) -> dict[str, object]:
+    payload = _json_request(body)
+    asset_ref = payload.get("asset_ref")
+    if not isinstance(asset_ref, dict):
+        raise ValueError("Expected object field 'asset_ref'")
+    new_id = payload.get("new_id")
+    if not isinstance(new_id, str) or not new_id:
+        raise ValueError("Expected non-empty string field 'new_id'")
+
+    parsed_ref = _asset_ref_from_payload(asset_ref)
+    workspace_editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
+    result = (
+        workspace_editor.change_id(parsed_ref, new_id)
+        if save
+        else workspace_editor.check_id_change(parsed_ref, new_id)
+    )
+    if save and result.can_save:
+        app.registry = workspace_editor.registry
+    return _workspace_asset_edit_result_response(result)
 
 
 def _asset_file_rename_response(
@@ -3369,14 +3412,15 @@ def _workspace_asset_edit_result_response(
 ) -> dict[str, object]:
     asset_result = result.asset_result
     updated_asset = asset_result.updated_asset
+    updated_id = asset_result.updated_id or asset_result.original_id
+    updated_ref = (
+        AssetRef(result.asset_ref.owner, result.asset_ref.kind, updated_id)
+        if updated_id is not None
+        else result.asset_ref
+    )
     return {
-        "asset_ref": _asset_ref_response(
-            AssetRef(
-                LibraryRef(result.library_id.value),
-                asset_result.reference.kind,
-                asset_result.reference.id,
-            )
-        ),
+        "asset_ref": _asset_ref_response(result.asset_ref),
+        "updated_asset_ref": _asset_ref_response(updated_ref),
         "source_file": (
             str(asset_result.source_file)
             if asset_result.source_file is not None
@@ -3417,6 +3461,14 @@ def _workspace_asset_edit_result_response(
         "updated_references": [
             _dependency_node_response(node) for node in result.updated_references
         ],
+        "affected_assets": [
+            {
+                **_dependency_node_response(item.ref),
+                "reason": item.reason,
+                "direct": item.direct,
+            }
+            for item in result.affected_assets
+        ],
         "diagnostics": _diagnostic_responses(result.diagnostics),
     }
 
@@ -3455,20 +3507,6 @@ def _project_file_edit_result_response(result) -> dict[str, object]:
             result.reference.kind,
             result.reference.id,
         ),
-        "source_file": str(result.source_file),
-        "source_filename": result.source_filename,
-        "can_save": result.can_save,
-        "updated_content": result.updated_content,
-        "diagnostics": _diagnostic_responses(result.diagnostics),
-    }
-
-
-def _project_asset_edit_result_response(
-    asset_ref: AssetRef,
-    result,
-) -> dict[str, object]:
-    return {
-        "asset_ref": _asset_ref_response(asset_ref),
         "source_file": str(result.source_file),
         "source_filename": result.source_filename,
         "can_save": result.can_save,

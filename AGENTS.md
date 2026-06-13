@@ -43,6 +43,22 @@ Guidelines for automated contributors working in this repository.
   use loaded source filenames to write back to disk, but must not infer IDs from
   file names. Matching filenames to IDs may be a validation convention, not a
   loading or identity rule.
+- Project-level and library-level assets are same-class editable assets. Use
+  `AssetRef(owner, kind, id)` as the shared identity model for both; the owner
+  is the namespace (`ProjectRef` or `LibraryRef`), while `structural_parent`
+  describes placement inside project/library structure.
+- Ordinary asset source updates must parse through the schema or parser for the
+  specific asset type and must not change the asset ID. Use explicit asset ID
+  change machinery for renames, and return affected assets/files from that
+  operation for UI refresh and review.
+- BAMS manual source updates must parse successfully, preserve the declared
+  manual ID, and use explicit ID-change machinery for manual ID changes.
+- Reference rewrites should use parser source spans where available. Formula
+  and BAMS references should not be updated with broad string replacement.
+- Project assets such as manuals, sets, documents, manual styles, page formats,
+  and export profiles must use the asset editing API, not config-file editing.
+  Config-file editing is only for true config files such as `project.yaml`,
+  `cli.yaml`, and `server.yaml`.
 - Reusable asset definitions belong in asset libraries where appropriate:
   cameras, lighting, scene presets, materials, brick geometries, and connection
   ports.

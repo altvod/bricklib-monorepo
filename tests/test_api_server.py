@@ -851,10 +851,10 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(payload["data"]["lighting"]["asset_id"], "default-studio")
         self.assertEqual(payload["data"]["edge_style"]["type"], "edge-style")
 
-    def test_asset_check_update_reports_diagnostics(self) -> None:
+    def test_asset_check_source_update_reports_diagnostics(self) -> None:
         payload = _post_json(
             _router(self.app),
-            "/api/assets/check-update",
+            "/api/assets/check-source-update",
             {
                 "asset_ref": {
                     "owner": {"type": "library", "id": "example"},
@@ -868,7 +868,7 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertFalse(payload["can_save"])
         self.assertEqual(payload["diagnostics"][0]["severity"], "error")
 
-    def test_asset_save_update_writes_source_and_reloads_project(self) -> None:
+    def test_asset_save_source_update_writes_source_and_reloads_project(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             root = Path(temporary_dir)
             shutil.copytree(
@@ -890,7 +890,7 @@ class BricklibApiServerTest(unittest.TestCase):
 
             payload = _post_json(
                 router,
-                "/api/assets/save-update",
+                "/api/assets/save-source-update",
                 {
                     "asset_ref": {
                         "owner": {"type": "library", "id": "example"},
@@ -915,6 +915,53 @@ class BricklibApiServerTest(unittest.TestCase):
                 "asset_type=materialized-brick&library_id=example&tag=edited"
             ).json()
             self.assertEqual(assets["items"][0]["asset_id"], "brick-01-default")
+
+    def test_asset_change_id_returns_affected_assets(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            root = Path(temporary_dir)
+            shutil.copytree(self.project_path, root / "project")
+            shutil.copytree(
+                self.project_path.parent / "asset-library",
+                root / "asset-library",
+            )
+            registry = ProjectLoader().load_project(str(root / "project"))
+            app = BricklibApplication(root / "project", registry)
+            router = _router(app)
+
+            payload = _post_json(
+                router,
+                "/api/assets/change-id",
+                {
+                    "asset_ref": {
+                        "owner": {"type": "library", "id": "example"},
+                        "kind": "variable",
+                        "id": "block_size",
+                    },
+                    "new_id": "block_depth",
+                },
+            )
+
+            self.assertTrue(payload["can_save"])
+            self.assertEqual(
+                payload["updated_asset_ref"],
+                {
+                    "owner": {"type": "library", "id": "example"},
+                    "kind": "variable",
+                    "id": "block_depth",
+                },
+            )
+            self.assertTrue(
+                any(
+                    item["asset_ref"]
+                    == {
+                        "owner": {"type": "library", "id": "example"},
+                        "kind": "brick-geometry",
+                        "id": "brick-01",
+                    }
+                    and item["reason"] == "reference-update"
+                    for item in payload["affected_assets"]
+                )
+            )
 
     def test_config_file_content_endpoint_returns_project_yaml(self) -> None:
         payload = (

@@ -10,7 +10,7 @@ from bricklib.formula.formula import Formula
 
 
 class AssetLibraryEditorTest(unittest.TestCase):
-    def test_check_update_uses_source_filename_not_id(self) -> None:
+    def test_check_update_rejects_id_change_but_uses_source_filename(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             library_path = self._copy_example_library(Path(temporary_directory))
             editor = AssetLibraryEditor(library_path)
@@ -28,11 +28,17 @@ class AssetLibraryEditorTest(unittest.TestCase):
                 ),
             )
 
-        self.assertTrue(result.can_save)
+        self.assertFalse(result.can_save)
         self.assertTrue(result.id_changed)
         self.assertEqual(result.original_id, "brick-01-default")
         self.assertEqual(result.updated_id, "brick-01-renamed")
         self.assertEqual(result.source_file.name, "brick-01-block.yaml")
+        self.assertTrue(
+            any(
+                diagnostic.message == "Asset source updates cannot change asset IDs"
+                for diagnostic in result.diagnostics
+            )
+        )
 
     def test_check_update_reports_unknown_references(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -129,7 +135,7 @@ class AssetLibraryEditorTest(unittest.TestCase):
         self.assertTrue(result.id_changed)
         self.assertTrue(
             any(
-                "Unknown project variable 'block_size'" in item.message
+                "Asset source updates cannot change asset IDs" in item.message
                 for item in result.diagnostics
             )
         )

@@ -10,20 +10,20 @@ from typing import Any
 import yaml
 
 from bricklib.asset_library.editor import (
+    validate_asset_library,
+)
+from bricklib.assets.catalog import ProjectAssetCatalog
+from bricklib.assets.editing.adapters import editable_asset_adapter_for
+from bricklib.assets.editing.model import (
+    AffectedAsset,
     AssetEditDiagnostic,
     AssetEditReference,
     AssetEditResult,
-    AssetLibraryEditor,
-    validate_asset_library,
 )
-from bricklib.asset_library.loader import AssetLibraryLoader
-from bricklib.assets.catalog import ProjectAssetCatalog
 from bricklib.assets.references import AssetRef, LibraryRef, ProjectRef
 from bricklib.ids.project import AssetLibraryReferenceId
 from bricklib.project.asset_dependencies import (
     DependencyNodeRef,
-    ProjectReferenceOccurrence,
-    library_asset_node,
 )
 from bricklib.project.model.project import Project
 from bricklib.project.project_loader import ProjectLoader
@@ -47,11 +47,21 @@ class WorkspaceAssetEditResult:
     Result of checking or saving a project-scoped asset edit.
     """
 
-    library_id: AssetLibraryReferenceId
+    asset_ref: AssetRef
     asset_result: AssetEditResult
     file_updates: tuple[WorkspaceFileUpdate, ...]
     updated_references: tuple[DependencyNodeRef, ...]
+    affected_assets: tuple[AffectedAsset, ...]
     diagnostics: tuple[AssetEditDiagnostic, ...]
+
+    @property
+    def library_id(self) -> AssetLibraryReferenceId:
+        """
+        Return the library owner for compatibility with older call sites.
+        """
+        if not isinstance(self.asset_ref.owner, LibraryRef):
+            raise ValueError("Workspace edit result is not library-owned")
+        return AssetLibraryReferenceId(self.asset_ref.owner.library_id)
 
     @property
     def can_save(self) -> bool:
@@ -142,11 +152,9 @@ class ProjectWorkspaceEditor:
         """
         Validate a project-scoped asset update without writing it.
         """
-        return self._asset_update(
-            library_id,
-            reference,
+        return self.check_source_update(
+            AssetRef(LibraryRef(library_id.value), reference.kind, reference.id),
             updated_content,
-            save=False,
         )
 
     def save_asset_update(
@@ -158,11 +166,9 @@ class ProjectWorkspaceEditor:
         """
         Validate and save a project-scoped asset update.
         """
-        return self._asset_update(
-            library_id,
-            reference,
+        return self.save_source_update(
+            AssetRef(LibraryRef(library_id.value), reference.kind, reference.id),
             updated_content,
-            save=True,
         )
 
     def check_asset_file_rename(
@@ -207,43 +213,61 @@ class ProjectWorkspaceEditor:
         self,
         asset_ref: AssetRef,
         updated_content: str,
-    ):
+    ) -> WorkspaceAssetEditResult:
         """
         Validate a project-scoped or library-scoped asset update.
         """
-        if isinstance(asset_ref.owner, LibraryRef):
-            return self.check_asset_update(
-                AssetLibraryReferenceId(asset_ref.owner.library_id),
-                AssetEditReference(asset_ref.kind, asset_ref.id),
-                updated_content,
-            )
-        if isinstance(asset_ref.owner, ProjectRef):
-            return self.project_file_editor().check_update(
-                ProjectFileEditReference(asset_ref.kind, asset_ref.id),
-                updated_content,
-            )
-        raise ValueError(f"Unsupported asset owner {type(asset_ref.owner).__name__}")
+        return self.check_source_update(asset_ref, updated_content)
 
     def save_update(
         self,
         asset_ref: AssetRef,
         updated_content: str,
-    ):
+    ) -> WorkspaceAssetEditResult:
         """
         Save a project-scoped or library-scoped asset update.
         """
-        if isinstance(asset_ref.owner, LibraryRef):
-            return self.save_asset_update(
-                AssetLibraryReferenceId(asset_ref.owner.library_id),
-                AssetEditReference(asset_ref.kind, asset_ref.id),
-                updated_content,
-            )
-        if isinstance(asset_ref.owner, ProjectRef):
-            return self.project_file_editor().save_update(
-                ProjectFileEditReference(asset_ref.kind, asset_ref.id),
-                updated_content,
-            )
-        raise ValueError(f"Unsupported asset owner {type(asset_ref.owner).__name__}")
+        return self.save_source_update(asset_ref, updated_content)
+
+    def check_source_update(
+        self,
+        asset_ref: AssetRef,
+        updated_content: str,
+    ) -> WorkspaceAssetEditResult:
+        """
+        Validate an asset source update without writing it.
+        """
+        return self._source_update(asset_ref, updated_content, save=False)
+
+    def save_source_update(
+        self,
+        asset_ref: AssetRef,
+        updated_content: str,
+    ) -> WorkspaceAssetEditResult:
+        """
+        Save an asset source update after validation.
+        """
+        return self._source_update(asset_ref, updated_content, save=True)
+
+    def check_id_change(
+        self,
+        asset_ref: AssetRef,
+        new_asset_id: str,
+    ) -> WorkspaceAssetEditResult:
+        """
+        Validate an explicit asset ID change without writing it.
+        """
+        return self._id_change(asset_ref, new_asset_id, save=False)
+
+    def change_id(
+        self,
+        asset_ref: AssetRef,
+        new_asset_id: str,
+    ) -> WorkspaceAssetEditResult:
+        """
+        Change an asset ID and rewrite dependent references.
+        """
+        return self._id_change(asset_ref, new_asset_id, save=True)
 
     def source_file(self, asset_ref: AssetRef) -> Path:
         """
@@ -257,71 +281,163 @@ class ProjectWorkspaceEditor:
         """
         return self.source_file(asset_ref).read_text(encoding="utf-8")
 
-    def _asset_update(
+    def _source_update(
         self,
-        library_id: AssetLibraryReferenceId,
-        reference: AssetEditReference,
+        asset_ref: AssetRef,
         updated_content: str,
         *,
         save: bool,
     ) -> WorkspaceAssetEditResult:
-        project_library = _project_library(self.registry, library_id)
-        library_root = _library_root(self.project_dir, project_library)
-        editor = AssetLibraryEditor(library_root, project_library.library)
-        asset_result = editor.prepare_update(
-            reference,
-            updated_content,
-            validate_library=False,
+        source_file = self._source_path_for_node(asset_ref)
+        adapter = editable_asset_adapter_for(asset_ref)
+        diagnostics: list[AssetEditDiagnostic] = []
+        parsed = None
+        try:
+            parsed = adapter.parse_source(asset_ref, updated_content)
+        except (TypeError, ValueError, yaml.YAMLError) as exc:
+            diagnostics.append(AssetEditDiagnostic(severity="error", message=str(exc)))
+
+        if parsed is not None and parsed.asset_id != asset_ref.id:
+            diagnostics.append(
+                AssetEditDiagnostic(
+                    severity="error",
+                    message="Asset source updates cannot change asset IDs",
+                    field_path="id",
+                )
+            )
+
+        file_updates: list[WorkspaceFileUpdate] = []
+        if parsed is not None:
+            file_updates.append(
+                WorkspaceFileUpdate(
+                    path=source_file,
+                    content=updated_content,
+                    reason="edited-asset",
+                    node=asset_ref,
+                )
+            )
+            diagnostics.extend(self._validate_planned_workspace_updates(file_updates))
+
+        asset_result = AssetEditResult(
+            reference=AssetEditReference(asset_ref.kind, asset_ref.id),
+            source_file=source_file,
+            original_id=asset_ref.id,
+            updated_id=parsed.asset_id if parsed is not None else None,
+            id_changed=parsed is not None and parsed.asset_id != asset_ref.id,
+            updated_content=updated_content,
+            updated_asset=parsed.value if parsed is not None else None,
+            diagnostics=tuple(diagnostics),
         )
-        if asset_result.updated_asset is None or asset_result.source_file is None:
-            return WorkspaceAssetEditResult(
-                library_id=library_id,
-                asset_result=asset_result,
-                file_updates=(),
-                updated_references=(),
-                diagnostics=asset_result.diagnostics,
+        result = WorkspaceAssetEditResult(
+            asset_ref=asset_ref,
+            asset_result=asset_result,
+            file_updates=tuple(_merge_file_updates(file_updates)),
+            updated_references=(),
+            affected_assets=(),
+            diagnostics=tuple(diagnostics),
+        )
+        if save and result.can_save:
+            for update in result.file_updates:
+                _atomic_write_text(update.path, update.content)
+            self.registry = ProjectLoader().load_project(str(self.project_dir))
+        return result
+
+    def _id_change(
+        self,
+        asset_ref: AssetRef,
+        new_asset_id: str,
+        *,
+        save: bool,
+    ) -> WorkspaceAssetEditResult:
+        source_file = self._source_path_for_node(asset_ref)
+        adapter = editable_asset_adapter_for(asset_ref)
+        current_content = source_file.read_text(encoding="utf-8")
+        new_ref = AssetRef(asset_ref.owner, asset_ref.kind, new_asset_id)
+        diagnostics: list[AssetEditDiagnostic] = []
+        parsed = None
+        updated_content = current_content
+        try:
+            updated_content = adapter.replace_own_id(current_content, new_asset_id)
+            parsed = adapter.parse_source(new_ref, updated_content)
+        except (TypeError, ValueError, yaml.YAMLError) as exc:
+            diagnostics.append(
+                AssetEditDiagnostic(
+                    severity="error",
+                    message=str(exc),
+                    field_path="id",
+                )
             )
 
-        file_updates = [
-            WorkspaceFileUpdate(
-                path=asset_result.source_file,
-                content=asset_result.updated_content,
-                reason="edited-asset",
-                node=library_asset_node(
-                    library_id.value,
-                    reference.kind,
-                    asset_result.updated_id or reference.id,
-                ),
+        if parsed is not None and parsed.asset_id != new_asset_id:
+            diagnostics.append(
+                AssetEditDiagnostic(
+                    severity="error",
+                    message=(
+                        f"Updated asset content declared {parsed.asset_id!r}, "
+                        f"not requested ID {new_asset_id!r}"
+                    ),
+                    field_path="id",
+                )
             )
-        ]
-        updated_references: list[DependencyNodeRef] = []
-        diagnostics = list(asset_result.diagnostics)
 
-        if asset_result.id_changed:
-            planned_updates, planned_references, planned_diagnostics = (
+        file_updates: list[WorkspaceFileUpdate] = []
+        updated_references: tuple[DependencyNodeRef, ...] = ()
+        if parsed is not None:
+            file_updates.append(
+                WorkspaceFileUpdate(
+                    path=source_file,
+                    content=updated_content,
+                    reason="asset-id-change",
+                    node=new_ref,
+                )
+            )
+            planned_updates, updated_references, planned_diagnostics = (
                 self._reference_rewrite_updates(
-                    library_asset_node(library_id.value, reference.kind, reference.id),
-                    asset_result.updated_id or reference.id,
-                    exclude_path=asset_result.source_file,
+                    asset_ref,
+                    new_ref,
+                    exclude_path=source_file,
                 )
             )
             file_updates.extend(planned_updates)
-            updated_references.extend(planned_references)
             diagnostics.extend(planned_diagnostics)
+            diagnostics.extend(self._validate_planned_workspace_updates(file_updates))
 
-        diagnostics.extend(
-            self._validate_planned_library_updates(
-                library_id,
-                file_updates,
-            )
+        direct_affected = set(updated_references)
+        transitive_affected = set(
+            self.registry.dependency_index.transitive_used_by(asset_ref)
+        )
+        affected_assets = (
+            AffectedAsset(new_ref, "renamed-asset", direct=True),
+            *(
+                AffectedAsset(node, "reference-update", direct=True)
+                for node in sorted(direct_affected, key=lambda item: item.sort_key())
+            ),
+            *(
+                AffectedAsset(node, "transitive-dependent", direct=False)
+                for node in sorted(
+                    transitive_affected - direct_affected,
+                    key=lambda item: item.sort_key(),
+                )
+            ),
+        )
+        asset_result = AssetEditResult(
+            reference=AssetEditReference(asset_ref.kind, asset_ref.id),
+            source_file=source_file,
+            original_id=asset_ref.id,
+            updated_id=parsed.asset_id if parsed is not None else new_asset_id,
+            id_changed=True,
+            updated_content=updated_content,
+            updated_asset=parsed.value if parsed is not None else None,
+            diagnostics=tuple(diagnostics),
         )
         result = WorkspaceAssetEditResult(
-            library_id=library_id,
+            asset_ref=asset_ref,
             asset_result=asset_result,
             file_updates=tuple(_merge_file_updates(file_updates)),
             updated_references=tuple(
                 sorted(set(updated_references), key=lambda item: item.sort_key())
             ),
+            affected_assets=affected_assets,
             diagnostics=tuple(diagnostics),
         )
         if save and result.can_save:
@@ -333,7 +449,7 @@ class ProjectWorkspaceEditor:
     def _reference_rewrite_updates(
         self,
         old_node: AssetRef,
-        new_asset_id: str,
+        new_node: AssetRef,
         *,
         exclude_path: Path,
     ) -> tuple[
@@ -347,7 +463,7 @@ class ProjectWorkspaceEditor:
         updates: list[WorkspaceFileUpdate] = []
         updated_references: list[DependencyNodeRef] = []
         diagnostics: list[AssetEditDiagnostic] = []
-        occurrences_by_path: dict[Path, list[ProjectReferenceOccurrence]] = {}
+        occurrences_by_path: dict[Path, list[Any]] = {}
         nodes_by_path: dict[Path, DependencyNodeRef] = {}
         for occurrence in occurrences:
             if occurrence.source == old_node:
@@ -373,21 +489,11 @@ class ProjectWorkspaceEditor:
             try:
                 source_node = nodes_by_path[path]
                 current_content = path.read_text(encoding="utf-8")
-                if (
-                    isinstance(source_node.owner, ProjectRef)
-                    and source_node.kind == "manual"
-                ):
-                    content = _rewrite_bams_references(
-                        current_content,
-                        path_occurrences,
-                        new_asset_id,
-                    )
-                else:
-                    content = _rewrite_yaml_references(
-                        current_content,
-                        path_occurrences,
-                        new_asset_id,
-                    )
+                content = editable_asset_adapter_for(source_node).replace_references(
+                    current_content,
+                    tuple(path_occurrences),
+                    new_node,
+                )
             except (TypeError, ValueError, yaml.YAMLError) as exc:
                 diagnostics.append(
                     AssetEditDiagnostic(
@@ -406,38 +512,44 @@ class ProjectWorkspaceEditor:
             )
         return tuple(updates), tuple(updated_references), tuple(diagnostics)
 
-    def _validate_planned_library_updates(
+    def _validate_planned_workspace_updates(
         self,
-        library_id: AssetLibraryReferenceId,
         file_updates: list[WorkspaceFileUpdate],
     ) -> tuple[AssetEditDiagnostic, ...]:
-        project_library = _project_library(self.registry, library_id)
-        library_root = _library_root(self.project_dir, project_library)
-        library_updates = [
-            update
-            for update in file_updates
-            if _is_relative_to(update.path.resolve(), library_root.resolve())
-        ]
-        if not library_updates:
+        if not file_updates:
             return ()
+        diagnostics: list[AssetEditDiagnostic] = []
         with tempfile.TemporaryDirectory() as temporary_directory:
-            temporary_library = Path(temporary_directory) / "library"
-            shutil.copytree(library_root, temporary_library)
-            for update in library_updates:
-                relative_path = update.path.resolve().relative_to(
-                    library_root.resolve()
+            temporary_root = Path(temporary_directory)
+            temporary_project = temporary_root / "project"
+            shutil.copytree(self.project_dir, temporary_project)
+            library_roots = _copy_workspace_libraries(
+                self.project_dir,
+                self.registry,
+                temporary_root,
+                temporary_project,
+            )
+            for update in file_updates:
+                temporary_path = _temporary_update_path(
+                    update.path,
+                    self.project_dir,
+                    temporary_project,
+                    library_roots,
                 )
-                _atomic_write_text(temporary_library / relative_path, update.content)
+                _atomic_write_text(temporary_path, update.content)
             try:
-                loaded = AssetLibraryLoader().load_library(temporary_library)
+                loaded = ProjectLoader().load_project(str(temporary_project))
             except Exception as exc:
                 return (
                     AssetEditDiagnostic(
                         severity="error",
-                        message=f"Updated library does not load: {exc}",
+                        message=f"Updated workspace does not load: {exc}",
                     ),
                 )
-            return validate_asset_library(loaded)
+            for project_library in loaded.asset_libraries:
+                diagnostics.extend(validate_asset_library(project_library.library))
+            diagnostics.extend(_unresolved_project_reference_diagnostics(loaded))
+        return tuple(diagnostics)
 
     def _asset_file_rename(
         self,
@@ -593,123 +705,65 @@ class ProjectFileEditor:
         return result
 
 
-def _rewrite_bams_references(
-    content: str,
-    occurrences: list[ProjectReferenceOccurrence],
-    new_asset_id: str,
-) -> str:
-    result = content
-    for occurrence in occurrences:
-        if not occurrence.raw_value.startswith("$$"):
-            continue
-        replacement = "$$" + _replacement_raw_value(
-            occurrence.raw_value[2:],
-            new_asset_id,
+def _copy_workspace_libraries(
+    project_dir: Path,
+    project: Project,
+    temporary_root: Path,
+    temporary_project: Path,
+) -> dict[Path, Path]:
+    library_roots: dict[Path, Path] = {}
+    libraries_config: list[dict[str, Any]] = []
+    for project_library in project.asset_libraries:
+        library_id = project_library.reference.id.value
+        source_root = _library_root(project_dir, project_library).resolve()
+        target_root = temporary_root / "libraries" / library_id
+        shutil.copytree(source_root, target_root)
+        library_roots[source_root] = target_root
+        libraries_config.append(
+            {
+                "id": library_id,
+                "path": f"../libraries/{library_id}",
+                "description": project_library.reference.description,
+            }
         )
-        result = result.replace(occurrence.raw_value, replacement)
-    return result
-
-
-def _rewrite_yaml_references(
-    content: str,
-    occurrences: list[ProjectReferenceOccurrence],
-    new_asset_id: str,
-) -> str:
-    data = yaml.safe_load(content)
-    if data is None:
-        data = {}
+    project_yaml = temporary_project / "project.yaml"
+    data = yaml.safe_load(project_yaml.read_text(encoding="utf-8"))
     if not isinstance(data, dict):
-        raise ValueError("Expected YAML object")
+        raise ValueError("Temporary project.yaml is not a mapping")
+    data["libraries"] = libraries_config
+    _atomic_write_text(project_yaml, yaml.safe_dump(data, sort_keys=False))
+    return library_roots
 
-    formula_occurrences: dict[str, list[ProjectReferenceOccurrence]] = {}
-    scalar_occurrences: list[ProjectReferenceOccurrence] = []
-    for occurrence in occurrences:
-        if occurrence.source_span is None:
-            scalar_occurrences.append(occurrence)
-        else:
-            formula_occurrences.setdefault(occurrence.field_path, []).append(occurrence)
 
-    for occurrence in scalar_occurrences:
-        _set_path_value(
-            data,
-            occurrence.field_path,
-            _replacement_raw_value(occurrence.raw_value, new_asset_id),
+def _temporary_update_path(
+    path: Path,
+    project_dir: Path,
+    temporary_project: Path,
+    library_roots: dict[Path, Path],
+) -> Path:
+    resolved_path = path.resolve()
+    resolved_project = project_dir.resolve()
+    if _is_relative_to(resolved_path, resolved_project):
+        return temporary_project / resolved_path.relative_to(resolved_project)
+    for source_root, target_root in library_roots.items():
+        if _is_relative_to(resolved_path, source_root):
+            return target_root / resolved_path.relative_to(source_root)
+    raise ValueError(f"Updated file {path} is outside the editable workspace")
+
+
+def _unresolved_project_reference_diagnostics(
+    project: Project,
+) -> tuple[AssetEditDiagnostic, ...]:
+    return tuple(
+        AssetEditDiagnostic(
+            severity="error",
+            message=occurrence.message
+            or f"{occurrence.source.kind} {occurrence.source.id!r} references "
+            f"unknown {occurrence.target.kind} {occurrence.target.id!r}",
+            field_path=occurrence.field_path,
         )
-    for field_path, field_occurrences in formula_occurrences.items():
-        formula = _get_path_value(data, field_path)
-        if not isinstance(formula, str):
-            raise ValueError(f"Expected formula string at {field_path}")
-        replacement = _replace_formula_references(
-            formula,
-            field_occurrences,
-            new_asset_id,
-        )
-        _set_path_value(data, field_path, replacement)
-    return yaml.safe_dump(data, sort_keys=False)
-
-
-def _replace_formula_references(
-    formula: str,
-    occurrences: list[ProjectReferenceOccurrence],
-    new_asset_id: str,
-) -> str:
-    result = formula
-    for occurrence in sorted(
-        occurrences,
-        key=lambda item: item.source_span.start if item.source_span is not None else -1,
-        reverse=True,
-    ):
-        if occurrence.source_span is None:
-            continue
-        result = (
-            result[: occurrence.source_span.start]
-            + f"[{new_asset_id}]"
-            + result[occurrence.source_span.end :]
-        )
-    return result
-
-
-def _replacement_raw_value(raw_value: str, new_asset_id: str) -> str:
-    if "." in raw_value:
-        prefix, _ = raw_value.split(".", 1)
-        if prefix:
-            return f"{prefix}.{new_asset_id}"
-    return new_asset_id
-
-
-def _get_path_value(data: Any, field_path: str) -> Any:
-    current = data
-    for token in _parse_field_path(field_path):
-        current = current[token]
-    return current
-
-
-def _set_path_value(data: Any, field_path: str, value: Any) -> None:
-    tokens = _parse_field_path(field_path)
-    if not tokens:
-        raise ValueError("Cannot replace the YAML document root")
-    current = data
-    for token in tokens[:-1]:
-        current = current[token]
-    current[tokens[-1]] = value
-
-
-def _parse_field_path(field_path: str) -> tuple[str | int, ...]:
-    tokens: list[str | int] = []
-    for part in field_path.split("."):
-        remaining = part
-        while remaining:
-            if "[" not in remaining:
-                tokens.append(remaining)
-                remaining = ""
-                continue
-            name, rest = remaining.split("[", 1)
-            if name:
-                tokens.append(name)
-            index, rest = rest.split("]", 1)
-            tokens.append(int(index))
-            remaining = rest
-    return tuple(tokens)
+        for occurrence in project.dependency_index.unresolved_references
+    )
 
 
 def _merge_file_updates(

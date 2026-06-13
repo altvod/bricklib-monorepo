@@ -11,6 +11,11 @@ from marshmallow import Schema, ValidationError
 
 from bricklib.asset_library.loader import AssetLibraryLoader
 from bricklib.asset_library.model import AssetLibrary
+from bricklib.assets.editing.model import (
+    AssetEditDiagnostic,
+    AssetEditReference,
+    AssetEditResult,
+)
 from bricklib.exc import EvaluationError
 from bricklib.formula.formula import Formula
 from bricklib.ids.asset_library import (
@@ -38,52 +43,6 @@ from bricklib.serialization.schemas import (
     TransformTemplateSchema,
     VariableDefinitionSchema,
 )
-
-
-@dataclasses.dataclass(frozen=True)
-class AssetEditReference:
-    """
-    Identifies one asset-library item to edit by kind and content ID.
-    """
-
-    kind: str
-    id: str
-
-
-@dataclasses.dataclass(frozen=True)
-class AssetEditDiagnostic:
-    """
-    One editor validation diagnostic.
-    """
-
-    severity: str
-    message: str
-    field_path: str | None = None
-
-
-@dataclasses.dataclass(frozen=True)
-class AssetEditResult:
-    """
-    Result returned by both check and save operations.
-    """
-
-    reference: AssetEditReference
-    source_file: Path | None
-    original_id: str | None
-    updated_id: str | None
-    id_changed: bool
-    updated_content: str
-    updated_asset: object | None
-    diagnostics: tuple[AssetEditDiagnostic, ...]
-
-    @property
-    def can_save(self) -> bool:
-        """
-        Return whether no error diagnostics were produced.
-        """
-        return not any(
-            diagnostic.severity == "error" for diagnostic in self.diagnostics
-        )
 
 
 class AssetLibraryEditor:
@@ -117,6 +76,7 @@ class AssetLibraryEditor:
         updated_content: str,
         *,
         validate_library: bool = True,
+        allow_id_change: bool = False,
     ) -> AssetEditResult:
         """
         Load and optionally validate one asset update without writing it.
@@ -125,6 +85,7 @@ class AssetLibraryEditor:
             reference,
             updated_content,
             validate_library=validate_library,
+            allow_id_change=allow_id_change,
         )
 
     def save_update(
@@ -147,6 +108,7 @@ class AssetLibraryEditor:
         updated_content: str,
         *,
         validate_library: bool,
+        allow_id_change: bool,
     ) -> AssetEditResult:
         diagnostics: list[AssetEditDiagnostic] = []
         try:
@@ -208,9 +170,11 @@ class AssetLibraryEditor:
         if original_id != updated_id:
             diagnostics.append(
                 AssetEditDiagnostic(
-                    severity="warning",
+                    severity="warning" if allow_id_change else "error",
                     message=(
                         f"{kind.name} ID changes from {original_id!r} to {updated_id!r}"
+                        if allow_id_change
+                        else "Asset source updates cannot change asset IDs"
                     ),
                     field_path="id",
                 )

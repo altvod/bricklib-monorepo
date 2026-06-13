@@ -8,6 +8,7 @@ import typing
 from lark import Lark, Token, Transformer
 from lark.exceptions import LarkError
 
+from bricklib.evaluation.nodes import FormulaSourceSpan
 from bricklib.manual.dsl.ast import (
     AssignmentStatement,
     AttributeExpression,
@@ -40,6 +41,10 @@ class _ManualDslTransformer(Transformer):
     """
     Converts Lark parse trees into manual DSL syntax nodes.
     """
+
+    def __init__(self, position_map: tuple[int | None, ...] = ()) -> None:
+        super().__init__()
+        self._position_map = position_map
 
     def start(self, children: list[StepBlock | GlobalAssignment]) -> ManualDslDocument:
         """
@@ -182,8 +187,9 @@ class _ManualDslTransformer(Transformer):
         """
         Transform an ID reference literal.
         """
-        value = str(children[0])
-        return IdReferenceExpression(value[2:])
+        token = children[0]
+        value = str(token)
+        return IdReferenceExpression(value[2:], source_span=self._token_span(token))
 
     def local_alias_reference(
         self, children: list[Token]
@@ -191,16 +197,25 @@ class _ManualDslTransformer(Transformer):
         """
         Transform a local alias reference literal.
         """
-        value = str(children[0])
-        return LocalAliasReferenceExpression(value[1:])
+        token = children[0]
+        value = str(token)
+        return LocalAliasReferenceExpression(
+            value[1:],
+            source_span=self._token_span(token),
+        )
 
     def set_alias_reference(self, children: list[Token]) -> SetAliasReferenceExpression:
         """
         Transform a set-qualified alias reference literal.
         """
-        value = str(children[0])[1:]
+        token = children[0]
+        value = str(token)[1:]
         set_id, alias = value.split(".", 1)
-        return SetAliasReferenceExpression(set_id=set_id, alias=alias)
+        return SetAliasReferenceExpression(
+            set_id=set_id,
+            alias=alias,
+            source_span=self._token_span(token),
+        )
 
     def formula_literal(self, children: list[Token]) -> FormulaLiteralExpression:
         """
@@ -245,6 +260,23 @@ class _ManualDslTransformer(Transformer):
             port_name=str(children[1]),
         )
 
+    def _token_span(self, token: Token) -> FormulaSourceSpan | None:
+        if token.start_pos is None or token.end_pos is None:
+            return None
+        if not self._position_map:
+            return FormulaSourceSpan(token.start_pos, token.end_pos)
+        original_positions = [
+            position
+            for position in self._position_map[token.start_pos : token.end_pos]
+            if position is not None
+        ]
+        if not original_positions:
+            return None
+        return FormulaSourceSpan(
+            min(original_positions),
+            max(original_positions) + 1,
+        )
+
 
 @dataclasses.dataclass(frozen=True)
 class LarkManualDslParser(ManualDslParser):
@@ -253,11 +285,6 @@ class LarkManualDslParser(ManualDslParser):
     """
 
     _parser: Lark = dataclasses.field(init=False, repr=False)
-    _transformer: _ManualDslTransformer = dataclasses.field(
-        default_factory=_ManualDslTransformer,
-        init=False,
-        repr=False,
-    )
 
     def __post_init__(self) -> None:
         grammar = importlib.resources.files(__package__).joinpath("grammar.lark")
@@ -269,6 +296,7 @@ class LarkManualDslParser(ManualDslParser):
                 parser="lalr",
                 start="start",
                 maybe_placeholders=False,
+                propagate_positions=True,
             ),
         )
 
@@ -277,8 +305,9 @@ class LarkManualDslParser(ManualDslParser):
         Parse manual DSL source into syntax tree nodes.
         """
         try:
-            tree = self._parser.parse(_normalize_statement_separators(source))
-            return self._transformer.transform(tree)
+            normalized, position_map = _normalize_statement_separators(source)
+            tree = self._parser.parse(normalized)
+            return _ManualDslTransformer(position_map).transform(tree)
         except (LarkError, ValueError) as exc:
             raise ManualDslParseError("Could not parse manual DSL source") from exc
 
@@ -287,8 +316,9 @@ def _unquote_escaped_string(source: str) -> str:
     return typing.cast(str, ast.literal_eval(source))
 
 
-def _normalize_statement_separators(source: str) -> str:
+def _normalize_statement_separators(source: str) -> tuple[str, tuple[int | None, ...]]:
     result: list[str] = []
+    position_map: list[int | None] = []
     parenthesis_depth = 0
     bracket_depth = 0
     in_string = False
@@ -302,6 +332,7 @@ def _normalize_statement_separators(source: str) -> str:
 
         if in_string:
             result.append(character)
+            position_map.append(index)
             if escaped:
                 escaped = False
             elif character == "\\":
@@ -329,12 +360,15 @@ def _normalize_statement_separators(source: str) -> str:
                 last_significant=last_significant,
             ):
                 result.append(";")
+                position_map.append(index)
             result.append(" ")
+            position_map.append(index)
             line_has_code = False
             index += 1
             continue
 
         result.append(character)
+        position_map.append(index)
 
         if character == '"':
             in_string = True
@@ -354,7 +388,7 @@ def _normalize_statement_separators(source: str) -> str:
 
         index += 1
 
-    return "".join(result)
+    return "".join(result), tuple(position_map)
 
 
 def _should_insert_statement_separator(

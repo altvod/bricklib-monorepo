@@ -2537,7 +2537,7 @@ async function checkActiveTab() {
     const endpoint =
       tab.scope === "config-file"
         ? "/api/config-files/check-update"
-        : "/api/assets/check-update";
+        : "/api/assets/check-source-update";
     const result = await sendJson(endpoint, tabRequestPayload(tab));
     applyEditResult(tab, result, "Check complete.", "check");
     showDiagnosticsIfMeaningful(tab);
@@ -2560,22 +2560,20 @@ async function saveActiveTab() {
   renderEditor();
   try {
     if (tab.scope === "asset") {
-      const precheck = await sendJson("/api/assets/check-update", tabRequestPayload(tab));
+      const precheck = await sendJson(
+        "/api/assets/check-source-update",
+        tabRequestPayload(tab),
+      );
       if (!precheck.can_save) {
         applyEditResult(tab, precheck, "Save blocked.", "check");
         showDiagnosticsIfMeaningful(tab);
-        return;
-      }
-      if (precheck.id_changed && !confirmAssetIdChange(precheck)) {
-        applyEditResult(tab, precheck, "Save cancelled.", "check");
-        tab.primaryView = "diagnostics";
         return;
       }
     }
     const endpoint =
       tab.scope === "config-file"
         ? "/api/config-files/save-update"
-        : "/api/assets/save-update";
+        : "/api/assets/save-source-update";
     const result = await sendJson(endpoint, tabRequestPayload(tab));
     applyEditResult(tab, result, result.can_save ? "Saved." : "Save blocked.", "save");
     showDiagnosticsIfMeaningful(tab);
@@ -2619,12 +2617,6 @@ async function saveActiveTab() {
     tab.busy = false;
     renderEditor();
   }
-}
-
-function confirmAssetIdChange(result) {
-  return window.confirm(
-    `Change asset ID from ${result.original_id || "-"} to ${result.updated_id || "-"}?`,
-  );
 }
 
 async function checkAssetFileRename(tab, filename) {
