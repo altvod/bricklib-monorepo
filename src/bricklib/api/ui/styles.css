@@ -965,6 +965,49 @@ input {
   background: color-mix(in srgb, var(--header) 35%, var(--panel));
 }
 
+.material-editor-preview-pane {
+  display: grid;
+  grid-template-rows: minmax(220px, 1fr) auto;
+  gap: 8px;
+  min-width: 0;
+  min-height: 0;
+}
+
+.material-preview-summary {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--header) 20%, transparent);
+}
+
+.material-preview-summary .material-swatch {
+  width: 24px;
+  height: 24px;
+}
+
+.material-preview-summary strong,
+.material-preview-summary span {
+  min-width: 0;
+  overflow: hidden;
+  font-size: 12px;
+  line-height: 1.15;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.material-preview-summary strong {
+  color: var(--text);
+  font-weight: 500;
+}
+
+.material-preview-summary span {
+  color: var(--muted);
+}
+
 .preview-view-controls {
   position: absolute;
   top: 8px;
@@ -1498,8 +1541,7 @@ input {
 }
 
 .brick-geometry-connection-drag-handle {
-  align-self: end;
-  margin-bottom: 1px;
+  align-self: start;
   cursor: grab;
 }
 
@@ -1739,7 +1781,7 @@ input {
   gap: 6px;
   min-width: 0;
   padding: 6px;
-  border: 1px dashed color-mix(in srgb, var(--border) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
   border-radius: 5px;
   background: color-mix(in srgb, var(--header) 22%, transparent);
 }
@@ -1766,8 +1808,7 @@ input {
 }
 
 .lighting-preset-light-drag-handle {
-  align-self: end;
-  margin-bottom: 1px;
+  align-self: start;
   cursor: grab;
 }
 
@@ -1817,6 +1858,60 @@ input {
 .light-type-fields-directional,
 .light-type-fields-point {
   grid-template-columns: minmax(0, 1fr);
+}
+
+.material-editor {
+  grid-template-columns: minmax(142px, 0.55fr) minmax(142px, 0.45fr);
+  align-items: end;
+}
+
+.material-vendor-editor {
+  grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+}
+
+.material-color-controls {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+}
+
+.material-color-picker {
+  width: 34px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--border) 72%, transparent);
+  border-radius: 4px;
+  background: transparent;
+  cursor: pointer;
+}
+
+.material-opacity-controls {
+  display: grid;
+  grid-template-columns: minmax(72px, 1fr) 64px auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+}
+
+.material-opacity-slider {
+  width: 100%;
+  min-width: 0;
+}
+
+.material-opacity-number {
+  min-height: 26px;
+  padding: 2px 6px;
+  text-align: right;
+}
+
+.material-opacity-percent {
+  color: var(--muted);
+  font-size: 12px;
+}
+
+.variable-editor .formula-input {
+  grid-template-columns: 54px minmax(0, 1fr);
 }
 
 .material-assignment-editor {

@@ -651,6 +651,41 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(materials[0]["material"]["asset_id"], "example-material")
         self.assertEqual(materials[0]["color"], "#3094FF")
 
+    def test_asset_details_endpoint_returns_material_editor_data(self) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/assets/details?"
+                "owner_type=library&owner_id=example&kind=material&"
+                "id=example-material"
+            )
+            .json()
+        )
+
+        self.assertEqual(payload["asset_type"], "material")
+        self.assertEqual(payload["data"]["type"], "generic")
+        self.assertEqual(payload["data"]["color"], "#3094FF")
+        self.assertEqual(payload["data"]["opacity"], 1.0)
+        self.assertEqual(payload["data"]["vendor_info"]["vendor_name"], None)
+        self.assertEqual(payload["data"]["vendor_info"]["vendor_material_id"], None)
+        self.assertEqual(payload["data"]["vendor_info"]["vendor_material_name"], None)
+
+    def test_asset_details_endpoint_returns_variable_editor_data(self) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/assets/details?"
+                "owner_type=library&owner_id=example&kind=variable&"
+                "id=block_size"
+            )
+            .json()
+        )
+
+        self.assertEqual(payload["asset_type"], "variable")
+        self.assertEqual(payload["data"]["formula"], "20 mm")
+        self.assertEqual(payload["data"]["preview"]["formula"], "20 mm")
+        self.assertEqual(payload["data"]["preview"]["formatted_value"], "20 mm")
+
     def test_asset_details_endpoint_returns_connection_port_data(self) -> None:
         payload = (
             _router(self.app)
