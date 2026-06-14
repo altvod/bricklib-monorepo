@@ -224,7 +224,7 @@ class ExampleProjectTest(unittest.TestCase):
         )
         self.assertEqual(
             [scene_preset.id.value for scene_preset in asset_library.scene_presets],
-            ["default-trimetric"],
+            ["default-trimetric", "default-trimetric-flat"],
         )
         self.assertEqual(
             [manual_style.id.value for manual_style in registry.manual_styles],
@@ -242,6 +242,8 @@ class ExampleProjectTest(unittest.TestCase):
             asset_library.scene_presets[0].camera_preset_id.value,
             "default-trimetric",
         )
+        self.assertTrue(asset_library.scene_presets[0].environment.floor.enabled)
+        self.assertFalse(asset_library.scene_presets[1].environment.floor.enabled)
         self.assertIsInstance(
             asset_library.scene_presets[0].edge_style.shading,
             RelativeEdgeShading,

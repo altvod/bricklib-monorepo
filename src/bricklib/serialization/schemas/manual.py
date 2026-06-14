@@ -16,6 +16,8 @@ from bricklib.project.manual_style import (
     ManualCollageContentFitMode,
     ManualCountLabel,
     ManualCountLabelMode,
+    ManualEnvironmentOverride,
+    ManualFloorEnvironmentOverride,
     ManualRenderStyleSet,
     ManualStyle,
     ManualSubassemblyRepetitionPresentation,
@@ -24,9 +26,9 @@ from bricklib.project.manual_style import (
     VerticalManualBufferLayout,
 )
 from bricklib.rendering.output import PixelPadding
-from bricklib.rendering.scene import RenderEnvironment, RenderStyle
+from bricklib.rendering.scene import RenderStyle
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
-from bricklib.serialization.schemas.color import RgbaColorSchema
+from bricklib.serialization.schemas.color import RgbaColorSchema, RgbColorSchema
 from bricklib.serialization.schemas.composition import (
     TextPlacementSchema,
     TextStyleSchema,
@@ -35,10 +37,10 @@ from bricklib.serialization.schemas.ids import ManualStyleIdSchema, ScenePresetI
 from bricklib.serialization.schemas.rendering import (
     CameraFramingSchema,
     PixelPaddingSchema,
-    RenderEnvironmentSchema,
     RenderOutputSchema,
     RenderStyleSchema,
 )
+from bricklib.serialization.schemas.tags import TagsField
 
 
 class HorizontalManualBufferLayoutSchema(TaggedDataclassSchema):
@@ -163,6 +165,31 @@ class ManualCountLabelSchema(DataclassSchema):
     )
 
 
+class ManualFloorEnvironmentOverrideSchema(DataclassSchema):
+    """
+    Marshmallow schema for manual-style floor color overrides.
+    """
+
+    dataclass_type = ManualFloorEnvironmentOverride
+
+    color = RgbColorSchema(required=False, allow_none=True, load_default=None)
+
+
+class ManualEnvironmentOverrideSchema(DataclassSchema):
+    """
+    Marshmallow schema for manual-style environment overrides.
+    """
+
+    dataclass_type = ManualEnvironmentOverride
+
+    floor = fields.Nested(
+        ManualFloorEnvironmentOverrideSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+
+
 class ManualSubassemblyStyleSchema(DataclassSchema):
     """
     Marshmallow schema for manual subassembly rendering settings.
@@ -175,9 +202,10 @@ class ManualSubassemblyStyleSchema(DataclassSchema):
     background = RgbaColorSchema(required=True)
     framing = CameraFramingSchema(required=False, allow_none=True, load_default=None)
     environment = fields.Nested(
-        RenderEnvironmentSchema,
+        ManualEnvironmentOverrideSchema,
         required=False,
-        load_default=RenderEnvironment,
+        allow_none=True,
+        load_default=None,
     )
 
 
@@ -200,7 +228,7 @@ class ManualBufferStyleSchema(DataclassSchema):
         load_default=None,
     )
     environment = fields.Nested(
-        RenderEnvironmentSchema,
+        ManualEnvironmentOverrideSchema,
         required=False,
         allow_none=True,
         load_default=None,
@@ -289,7 +317,7 @@ class ManualSubassemblyRepetitionStyleSchema(DataclassSchema):
         load_default=None,
     )
     environment = fields.Nested(
-        RenderEnvironmentSchema,
+        ManualEnvironmentOverrideSchema,
         required=False,
         allow_none=True,
         load_default=None,
@@ -362,6 +390,7 @@ class ManualStyleSchema(DataclassSchema):
     dataclass_type = ManualStyle
 
     id = ManualStyleIdSchema(required=True)
+    tags = TagsField(load_default=tuple, dump_default=tuple)
     subassembly = fields.Nested(ManualSubassemblyStyleSchema, required=True)
     buffer = fields.Nested(ManualBufferStyleSchema, required=True)
     repetition = fields.Nested(

@@ -16,6 +16,7 @@ from bricklib.asset_library.rendering import (
 from bricklib.asset_library.rendering import (
     ScenePreset as ProjectScenePreset,
 )
+from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.evaluation.geometry_evaluator import GeometryEvaluator
 from bricklib.evaluation.parser.base import FormulaParser
 from bricklib.evaluation.parser.lark.parser import LarkFormulaParser
@@ -33,7 +34,12 @@ from bricklib.rendering.lighting import (
     Light,
     PointLight,
 )
-from bricklib.rendering.scene import ScenePreset
+from bricklib.rendering.scene import (
+    FloorSettings,
+    RenderEnvironment,
+    ScenePreset,
+    ShadowSettings,
+)
 
 __all__ = [
     "CircularVariableReferenceError",
@@ -149,6 +155,28 @@ class ProjectScenePresetResolver:
             edge_style=preset.edge_style,
         )
 
+    def resolve_environment(
+        self,
+        scene_preset_id: ScenePresetId,
+        background: RgbaColor,
+        floor_color_override: RgbColor | None = None,
+    ) -> RenderEnvironment:
+        """
+        Resolve a scene preset environment against a render background color.
+        """
+        preset = self._get_scene_preset(scene_preset_id)
+        definition = preset.environment
+        floor_color = floor_color_override or _rgb_from_rgba(background)
+        return RenderEnvironment(
+            shadows=ShadowSettings(enabled=definition.shadows.enabled),
+            floor=FloorSettings(
+                enabled=definition.floor.enabled,
+                color=floor_color,
+                offset_z=definition.floor.offset_z,
+                padding=definition.floor.padding,
+            ),
+        )
+
     def _get_camera_preset(self, camera_preset_id: CameraPresetId) -> CameraPreset:
         try:
             return self._camera_presets[camera_preset_id]
@@ -235,3 +263,7 @@ class ProjectScenePresetResolver:
 
 def _map_items_by_id(items):
     return {item.id: item for item in items}
+
+
+def _rgb_from_rgba(color: RgbaColor) -> RgbColor:
+    return RgbColor(color.red, color.green, color.blue)

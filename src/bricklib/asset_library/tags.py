@@ -1,10 +1,13 @@
 from __future__ import annotations
 
 import dataclasses
+import re
 from types import MappingProxyType
 from typing import Any
 
 from bricklib.ids.base import ItemId
+
+_TAG_RE = re.compile(r"^[a-z0-9_]+$")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -28,6 +31,11 @@ def normalize_tags(tags: Any) -> tuple[str, ...]:
             raise ValueError("Asset tags must be strings")
         if not tag:
             raise ValueError("Asset tags cannot be empty")
+        if _TAG_RE.fullmatch(tag) is None:
+            raise ValueError(
+                "Asset tags may contain only lowercase letters, numbers, and "
+                "underscores"
+            )
         if tag in seen:
             raise ValueError(f"Duplicate asset tag {tag!r}")
         seen.add(tag)

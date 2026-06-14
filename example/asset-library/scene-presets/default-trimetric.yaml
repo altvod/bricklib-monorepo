@@ -1,6 +1,13 @@
 id: default-trimetric
 camera_preset_id: default-trimetric
 lighting_preset_id: default-studio
+environment:
+  shadows:
+    enabled: true
+  floor:
+    enabled: true
+    offset_z: {value: "0", unit: millimeters}
+    padding: {value: "200", unit: millimeters}
 edge_style:
   shading:
     type: relative

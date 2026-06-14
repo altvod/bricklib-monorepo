@@ -4,9 +4,8 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from bricklib.asset_library.editor import AssetEditReference
 from bricklib.assets.references import AssetRef, LibraryRef, ProjectRef
-from bricklib.ids.project import AssetLibraryReferenceId
+from bricklib.project.asset_dependencies import ConfigFileRef
 from bricklib.project.editor import ProjectWorkspaceEditor
 from bricklib.project.project_loader import ProjectLoader
 
@@ -98,6 +97,82 @@ class ProjectWorkspaceEditorTest(unittest.TestCase):
             )
         )
 
+    def test_source_update_rejects_asset_id_changes_even_with_id_action(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            project_dir = self._copy_example_workspace(Path(temporary_dir))
+            registry = ProjectLoader().load_project(project_dir)
+            editor = ProjectWorkspaceEditor(project_dir, registry)
+
+            result = editor.check_asset_updates(
+                AssetRef(LibraryRef("example"), "variable", "block_size"),
+                {
+                    "source": {
+                        "content": _dedent(
+                            """
+                            id: block_depth
+                            value: 20 mm
+                            """
+                        ),
+                    },
+                    "id": {"id": "block_depth"},
+                },
+            )
+
+        self.assertFalse(result.can_save)
+        self.assertTrue(
+            any(
+                diagnostic.message == "Asset source updates cannot change asset IDs"
+                for diagnostic in result.diagnostics
+            )
+        )
+
+    def test_combined_source_path_and_id_update_uses_canonical_order(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            project_dir = self._copy_example_workspace(Path(temporary_dir))
+            registry = ProjectLoader().load_project(project_dir)
+            editor = ProjectWorkspaceEditor(project_dir, registry)
+
+            result = editor.save_asset_updates(
+                AssetRef(LibraryRef("example"), "variable", "block_size"),
+                {
+                    "source": {
+                        "content": _dedent(
+                            """
+                            id: block_size
+                            value: 25 mm
+                            """
+                        ),
+                    },
+                    "path": {"name": "shared-size.yaml"},
+                    "id": {"id": "block_depth"},
+                },
+            )
+
+            renamed_source = (
+                project_dir.parent / "asset-library" / "variables" / "shared-size.yaml"
+            )
+            old_source = (
+                project_dir.parent / "asset-library" / "variables" / "block_size.yaml"
+            )
+            geometry_source = (
+                project_dir.parent
+                / "asset-library"
+                / "brick-geometries"
+                / "brick-01-block.yaml"
+            ).read_text(encoding="utf-8")
+            source = renamed_source.read_text(encoding="utf-8")
+
+        self.assertTrue(result.can_save)
+        self.assertTrue(result.source_update_requested)
+        self.assertTrue(result.path_update_requested)
+        self.assertTrue(result.path_changed)
+        self.assertTrue(result.id_update_requested)
+        self.assertFalse(old_source.exists())
+        self.assertIn("id: block_depth", source)
+        self.assertIn("value: 25 mm", source)
+        self.assertIn("[block_depth]", geometry_source)
+        self.assertNotIn("[block_size]", geometry_source)
+
     def test_manual_id_change_rewrites_document_references(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             project_dir = self._copy_example_workspace(Path(temporary_dir))
@@ -166,15 +241,16 @@ class ProjectWorkspaceEditorTest(unittest.TestCase):
         self.assertIn("allocate($$brick-02-renamed)", manual_source)
         self.assertNotIn("allocate($$brick-02-default)", manual_source)
 
-    def test_asset_file_rename_renames_source_file_without_changing_id(self) -> None:
+    def test_asset_source_path_rename_renames_source_file_without_changing_id(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             project_dir = self._copy_example_workspace(Path(temporary_dir))
             registry = ProjectLoader().load_project(project_dir)
             editor = ProjectWorkspaceEditor(project_dir, registry)
 
-            result = editor.rename_asset_file(
-                AssetLibraryReferenceId("example"),
-                AssetEditReference("variable", "block_size"),
+            result = editor.rename_source_path(
+                AssetRef(LibraryRef("example"), "variable", "block_size"),
                 "shared-block-size.yaml",
             )
 
@@ -188,10 +264,11 @@ class ProjectWorkspaceEditorTest(unittest.TestCase):
             renamed_content = renamed.read_text(encoding="utf-8")
 
         self.assertTrue(result.can_save)
+        self.assertEqual(result.path_kind, "file")
         self.assertTrue(renamed_exists)
         self.assertIn("id: block_size", renamed_content)
 
-    def test_asset_file_rename_to_same_file_is_noop(self) -> None:
+    def test_asset_source_path_rename_to_same_file_is_noop(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             project_dir = self._copy_example_workspace(Path(temporary_dir))
             source = (
@@ -200,26 +277,141 @@ class ProjectWorkspaceEditorTest(unittest.TestCase):
             original_content = source.read_text(encoding="utf-8")
             registry = ProjectLoader().load_project(project_dir)
             editor = ProjectWorkspaceEditor(project_dir, registry)
+            asset_ref = AssetRef(LibraryRef("example"), "variable", "block_size")
 
-            check_result = editor.check_asset_file_rename(
-                AssetLibraryReferenceId("example"),
-                AssetEditReference("variable", "block_size"),
-                "block_size.yaml",
-            )
-            rename_result = editor.rename_asset_file(
-                AssetLibraryReferenceId("example"),
-                AssetEditReference("variable", "block_size"),
-                "block_size.yaml",
-            )
+            check_result = editor.check_source_path_rename(asset_ref, "block_size.yaml")
+            rename_result = editor.rename_source_path(asset_ref, "block_size.yaml")
             final_content = source.read_text(encoding="utf-8")
 
         self.assertTrue(check_result.can_save)
         self.assertEqual((), check_result.diagnostics)
-        self.assertEqual(check_result.source_file, check_result.target_file)
+        self.assertEqual(check_result.source_path, check_result.target_path)
         self.assertTrue(rename_result.can_save)
         self.assertEqual((), rename_result.diagnostics)
-        self.assertEqual(rename_result.source_file, rename_result.target_file)
+        self.assertEqual(rename_result.source_path, rename_result.target_path)
         self.assertEqual(original_content, final_content)
+
+    def test_project_set_source_path_rename_renames_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            project_dir = self._copy_example_workspace(Path(temporary_dir))
+            registry = ProjectLoader().load_project(project_dir)
+            editor = ProjectWorkspaceEditor(project_dir, registry)
+
+            result = editor.rename_source_path(
+                AssetRef(ProjectRef("example-project"), "set", "set-001"),
+                "starter-set",
+            )
+
+            renamed_source = result.target_path / "set.yaml"
+            old_source = result.source_path / "set.yaml"
+            renamed_exists = renamed_source.exists()
+            old_exists = old_source.exists()
+            renamed_content = renamed_source.read_text(encoding="utf-8")
+            reloaded = ProjectLoader().load_project(project_dir)
+
+        self.assertTrue(result.can_save)
+        self.assertEqual(result.path_kind, "directory")
+        self.assertTrue(renamed_exists)
+        self.assertFalse(old_exists)
+        self.assertIn("id: set-001", renamed_content)
+        self.assertEqual(["set-001"], [item.id.value for item in reloaded.sets])
+        self.assertTrue(
+            any(
+                item.reason == "structural-parent-path-rename"
+                for item in result.affected_assets
+            )
+        )
+
+    def test_project_asset_source_update_writes_yaml_tags(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            project_dir = self._copy_example_workspace(Path(temporary_dir))
+            registry = ProjectLoader().load_project(project_dir)
+            editor = ProjectWorkspaceEditor(project_dir, registry)
+            asset_ref = AssetRef(
+                ProjectRef("example-project"),
+                "document-export-profile",
+                "screen-pdf",
+            )
+
+            result = editor.save_source_update(
+                asset_ref,
+                _dedent(
+                    """
+                    id: screen-pdf
+                    tags:
+                      - export_pdf
+                      - default2
+                    format: pdf
+                    description: Color-managed PDF for screens and ordinary sharing.
+                    """
+                ),
+            )
+
+            source = (
+                project_dir / "document-export-profiles" / "screen-pdf.yaml"
+            ).read_text(encoding="utf-8")
+            reloaded = ProjectLoader().load_project(project_dir)
+            reloaded_profile = next(
+                item
+                for item in reloaded.document_export_profiles
+                if item.id.value == "screen-pdf"
+            )
+
+        self.assertTrue(result.can_save)
+        self.assertIn("tags:", source)
+        self.assertIn("- export_pdf", source)
+        self.assertIn("- default2", source)
+        self.assertEqual(
+            ("export_pdf", "default2"),
+            reloaded_profile.tags,
+        )
+
+    def test_invalid_tag_source_update_is_rejected(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            project_dir = self._copy_example_workspace(Path(temporary_dir))
+            registry = ProjectLoader().load_project(project_dir)
+            editor = ProjectWorkspaceEditor(project_dir, registry)
+
+            result = editor.check_source_update(
+                AssetRef(
+                    ProjectRef("example-project"),
+                    "document-export-profile",
+                    "screen-pdf",
+                ),
+                _dedent(
+                    """
+                    id: screen-pdf
+                    tags:
+                      - Bad
+                    format: pdf
+                    description: Color-managed PDF for screens and ordinary sharing.
+                    """
+                ),
+            )
+
+        self.assertFalse(result.can_save)
+        self.assertTrue(any("lowercase" in item.message for item in result.diagnostics))
+
+    def test_project_config_references_are_rewritten_on_id_change(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            project_dir = self._copy_example_workspace(Path(temporary_dir))
+            registry = ProjectLoader().load_project(project_dir)
+            editor = ProjectWorkspaceEditor(project_dir, registry)
+
+            result = editor.change_id(
+                AssetRef(
+                    ProjectRef("example-project"),
+                    "document-export-profile",
+                    "screen-pdf",
+                ),
+                "screen-pdf-renamed",
+            )
+
+            cli_source = (project_dir / "cli.yaml").read_text(encoding="utf-8")
+
+        self.assertTrue(result.can_save)
+        self.assertIn("pdf: screen-pdf-renamed", cli_source)
+        self.assertIn(ConfigFileRef("cli-config", "cli"), result.updated_references)
 
     def _copy_example_workspace(self, temporary_dir: Path) -> Path:
         shutil.copytree(Path("example/project"), temporary_dir / "project")

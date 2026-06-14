@@ -37,7 +37,6 @@ from bricklib.application.rendering import (
     RenderBrickSpec,
     RenderGeneratedObjectAssetPreviewSpec,
 )
-from bricklib.asset_library.editor import AssetEditReference
 from bricklib.asset_library.geometry.transformation import (
     RawIdentityStep,
     RawRotationStep,
@@ -46,6 +45,8 @@ from bricklib.asset_library.geometry.transformation import (
     RawTranslationStep,
 )
 from bricklib.asset_library.model import AssetLibrary
+from bricklib.assets.catalog import ProjectAssetCatalog
+from bricklib.assets.editing.capabilities import asset_edit_capabilities
 from bricklib.assets.references import AssetRef, LibraryRef, ProjectRef
 from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.geometry.primitives.axis import Axis
@@ -66,10 +67,11 @@ from bricklib.ids.project import AssetLibraryReferenceId, BrickSetId
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.models.reference import GeneratedRegularObjectType
 from bricklib.project.asset_dependencies import (
+    ConfigFileRef,
     DependencyNodeRef,
 )
 from bricklib.project.editor import (
-    AssetFileRenameResult,
+    AssetSourcePathRenameResult,
     ProjectFileEditReference,
     ProjectWorkspaceEditor,
     WorkspaceAssetEditResult,
@@ -123,14 +125,13 @@ _ASSET_ATTRIBUTES = {
 
 _PREVIEW_VIEW_DEFAULT_MODE = "camera"
 _PREVIEW_VIEW_SUPPORTED_MODES = frozenset({"camera", "object"})
-_PREVIEW_VIEW_OBJECT_TYPES = frozenset(
-    {
-        "brick-geometry",
-        "materialized-brick",
-        "camera-preset",
-        "lighting-preset",
-    }
-)
+_PREVIEW_VIEW_ALLOWED_MODES = {
+    "brick-geometry": ("camera", "object"),
+    "materialized-brick": ("camera", "object"),
+    "lighting-preset": ("camera", "object"),
+    "camera-preset": ("object",),
+    "scene-preset": ("object",),
+}
 _PREVIEW_VIEW_PITCH_LIMIT = 90
 _GENERATED_OBJECT_PREVIEW_ASSET_TYPES = frozenset(
     {
@@ -375,17 +376,36 @@ class BricklibApiRouter:
                         str(self._app.project_dir)
                     )
                 return _json_response(response)
-            if parsed.path == "/api/assets/check-file-rename":
+            if parsed.path == "/api/assets/check-updates":
                 return _json_response(
-                    _asset_file_rename_response(
+                    _asset_updates_response(
                         self._app,
                         body,
                         save=False,
                     )
                 )
-            if parsed.path == "/api/assets/rename-file":
+            if parsed.path == "/api/assets/save-updates":
+                response = _asset_updates_response(
+                    self._app,
+                    body,
+                    save=True,
+                )
+                if response["can_save"]:
+                    self._app.registry = ProjectLoader().load_project(
+                        str(self._app.project_dir)
+                    )
+                return _json_response(response)
+            if parsed.path == "/api/assets/check-source-path-rename":
                 return _json_response(
-                    _asset_file_rename_response(
+                    _asset_source_path_rename_response(
+                        self._app,
+                        body,
+                        save=False,
+                    )
+                )
+            if parsed.path == "/api/assets/rename-source-path":
+                return _json_response(
+                    _asset_source_path_rename_response(
                         self._app,
                         body,
                         save=True,
@@ -593,18 +613,21 @@ def _preview_capabilities_response(config: BricklibServerConfig) -> dict[str, ob
                 cache_required=True,
                 preview_available=has_cache,
                 status="available" if has_cache else "cache-unconfigured",
+                view_control_modes=_PREVIEW_VIEW_ALLOWED_MODES["camera-preset"],
             ),
             _preview_capability(
                 "lighting",
                 cache_required=True,
                 preview_available=has_cache,
                 status="available" if has_cache else "cache-unconfigured",
+                view_control_modes=_PREVIEW_VIEW_ALLOWED_MODES["lighting-preset"],
             ),
             _preview_capability(
                 "scene",
                 cache_required=True,
                 preview_available=has_cache,
                 status="available" if has_cache else "cache-unconfigured",
+                view_control_modes=_PREVIEW_VIEW_ALLOWED_MODES["scene-preset"],
             ),
             _preview_capability("layout", cache_required=True),
         ],
@@ -1229,41 +1252,58 @@ def _preview_view_from_query(
     query: dict[str, list[str]],
     asset_type: str,
 ) -> _PreviewViewState:
-    mode = _optional_single(query, "preview_view_mode") or _PREVIEW_VIEW_DEFAULT_MODE
-    if mode not in _PREVIEW_VIEW_SUPPORTED_MODES:
-        raise ValueError("Expected preview_view_mode to be 'camera' or 'object'")
-    if mode == "object" and asset_type not in _PREVIEW_VIEW_OBJECT_TYPES:
-        raise ValueError(f"Object preview rotation is not supported for {asset_type}")
+    raw_mode = _optional_single(query, "preview_view_mode")
+    yaw = _normalize_yaw_degrees(_optional_int(query, "preview_yaw", default=0))
+    pitch = _normalize_pitch_degrees(_optional_int(query, "preview_pitch", default=0))
+    mode = _normalize_preview_view_mode(raw_mode, asset_type, yaw, pitch)
     return _PreviewViewState(
         mode=mode,
-        yaw_degrees=_normalize_yaw_degrees(
-            _optional_int(query, "preview_yaw", default=0)
-        ),
-        pitch_degrees=_normalize_pitch_degrees(
-            _optional_int(query, "preview_pitch", default=0)
-        ),
+        yaw_degrees=yaw,
+        pitch_degrees=pitch,
     )
+
+
+def _normalize_preview_view_mode(
+    mode: str | None,
+    asset_type: str,
+    yaw_degrees: int,
+    pitch_degrees: int,
+) -> str:
+    if mode is not None and mode not in _PREVIEW_VIEW_SUPPORTED_MODES:
+        raise ValueError("Expected preview_view_mode to be 'camera' or 'object'")
+    allowed_modes = _PREVIEW_VIEW_ALLOWED_MODES.get(asset_type, ())
+    if not allowed_modes:
+        if mode is not None or yaw_degrees or pitch_degrees:
+            raise ValueError(f"Preview rotation is not supported for {asset_type}")
+        return _PREVIEW_VIEW_DEFAULT_MODE
+
+    selected_mode = mode or allowed_modes[0]
+    if selected_mode not in allowed_modes:
+        expected = " or ".join(f"'{item}'" for item in allowed_modes)
+        raise ValueError(
+            f"Expected preview_view_mode for {asset_type} to be {expected}"
+        )
+    return selected_mode
 
 
 def _preview_view_from_payload(
     payload: dict[str, object],
     asset_type: str,
 ) -> _PreviewViewState:
-    raw_mode = payload.get("preview_view_mode", _PREVIEW_VIEW_DEFAULT_MODE)
-    if not isinstance(raw_mode, str):
+    raw_mode = payload.get("preview_view_mode")
+    if raw_mode is not None and not isinstance(raw_mode, str):
         raise ValueError("Expected string field 'preview_view_mode'")
-    if raw_mode not in _PREVIEW_VIEW_SUPPORTED_MODES:
-        raise ValueError("Expected preview_view_mode to be 'camera' or 'object'")
-    if raw_mode == "object" and asset_type not in _PREVIEW_VIEW_OBJECT_TYPES:
-        raise ValueError(f"Object preview rotation is not supported for {asset_type}")
+    yaw = _normalize_yaw_degrees(
+        _optional_int_payload(payload, "preview_yaw", default=0)
+    )
+    pitch = _normalize_pitch_degrees(
+        _optional_int_payload(payload, "preview_pitch", default=0)
+    )
+    mode = _normalize_preview_view_mode(raw_mode, asset_type, yaw, pitch)
     return _PreviewViewState(
-        mode=raw_mode,
-        yaw_degrees=_normalize_yaw_degrees(
-            _optional_int_payload(payload, "preview_yaw", default=0)
-        ),
-        pitch_degrees=_normalize_pitch_degrees(
-            _optional_int_payload(payload, "preview_pitch", default=0)
-        ),
+        mode=mode,
+        yaw_degrees=yaw,
+        pitch_degrees=pitch,
     )
 
 
@@ -2487,12 +2527,16 @@ def _asset_group(library_id: str, kind: str, items) -> dict[str, object]:
         "title": kind,
         "children": [
             {
+                "scope": "library-asset",
                 "id": item.id.value,
                 "kind": kind,
                 "title": item.id.value,
                 "source_filename": item.source_filename,
                 "tags": list(item.tags),
                 "asset_ref": _asset_ref_response(
+                    AssetRef(LibraryRef(library_id), kind, item.id.value)
+                ),
+                "capabilities": _asset_edit_capabilities_response(
                     AssetRef(LibraryRef(library_id), kind, item.id.value)
                 ),
             }
@@ -2515,17 +2559,19 @@ def _definition_node(project_id: str, kind: str, item) -> dict[str, object]:
     path = getattr(item, "path", None) or getattr(item, "root_path", None)
     if item_id is None:
         item_id = Path(path).name
+    asset_ref = AssetRef(ProjectRef(project_id), kind, item_id)
     response = {
+        "scope": "project-asset",
         "id": item_id,
         "kind": kind,
         "title": item_id,
         "path": str(path) if path is not None else None,
+        "tags": list(getattr(item, "tags", ())),
     }
     if path is not None:
         response["editable"] = True
-        response["asset_ref"] = _asset_ref_response(
-            AssetRef(ProjectRef(project_id), kind, item_id)
-        )
+        response["asset_ref"] = _asset_ref_response(asset_ref)
+        response["capabilities"] = _asset_edit_capabilities_response(asset_ref)
     return response
 
 
@@ -2581,10 +2627,14 @@ def _asset_content_response(
     asset_ref = _asset_ref_from_query(query)
     editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
     source_file = editor.source_file(asset_ref)
+    source_location = editor.source_location(asset_ref)
     return {
         "asset_ref": _asset_ref_response(asset_ref),
         "source_filename": source_file.name,
         "source_file": str(source_file),
+        "source_location": _source_location_response(source_location),
+        "capabilities": _asset_edit_capabilities_response(asset_ref),
+        "tags": _asset_tags(app, asset_ref),
         "content": editor.content(asset_ref),
     }
 
@@ -2596,19 +2646,45 @@ def _asset_metadata_response(
     asset_ref = _asset_ref_from_query(query)
     editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
     source_file = editor.source_file(asset_ref)
+    source_location = editor.source_location(asset_ref)
     metadata = {
         "asset_ref": _asset_ref_response(asset_ref),
         "source_filename": source_file.name,
+        "source_location": _source_location_response(source_location),
+        "capabilities": _asset_edit_capabilities_response(asset_ref),
+        "tags": _asset_tags(app, asset_ref),
         **_node_metadata_response(app, asset_ref),
     }
+    return metadata
+
+
+def _source_location_response(location) -> dict[str, object]:
+    return {
+        "path_kind": location.path_kind,
+        "source_path": str(location.path),
+        "source_name": location.source_name,
+    }
+
+
+def _asset_edit_capabilities_response(asset_ref: AssetRef) -> dict[str, object]:
+    capabilities = asset_edit_capabilities(asset_ref)
+    return {
+        "source_path_rename": capabilities.source_path_rename,
+        "asset_id_rename": capabilities.asset_id_rename,
+        "tags": capabilities.tags,
+    }
+
+
+def _asset_tags(app: BricklibApplication, asset_ref: AssetRef) -> list[str]:
     if isinstance(asset_ref.owner, LibraryRef):
         project_library = _project_library(
             app.registry,
             AssetLibraryReferenceId(asset_ref.owner.library_id),
         )
         asset = _find_asset(project_library.library, asset_ref.kind, asset_ref.id)
-        metadata["tags"] = list(getattr(asset, "tags", ()))
-    return metadata
+    else:
+        asset = ProjectAssetCatalog(app.registry).resolve(asset_ref).value
+    return list(getattr(asset, "tags", ()))
 
 
 def _node_metadata_response(
@@ -2707,6 +2783,7 @@ def _asset_detail_data(
                 asset.lighting_preset_id.value,
             ),
             "edge_style": _plain_detail_value(asset.edge_style),
+            "environment": _plain_detail_value(asset.environment),
         }
     if asset_type == "variable":
         return {
@@ -3037,9 +3114,15 @@ def _asset_source_update_response(
     parsed_ref = _asset_ref_from_payload(asset_ref)
     workspace_editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
     result = (
-        workspace_editor.save_source_update(parsed_ref, content)
+        workspace_editor.save_asset_updates(
+            parsed_ref,
+            {"source": {"content": content}},
+        )
         if save
-        else workspace_editor.check_source_update(parsed_ref, content)
+        else workspace_editor.check_asset_updates(
+            parsed_ref,
+            {"source": {"content": content}},
+        )
     )
     if save and result.can_save:
         app.registry = workspace_editor.registry
@@ -3063,16 +3146,16 @@ def _asset_id_change_response(
     parsed_ref = _asset_ref_from_payload(asset_ref)
     workspace_editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
     result = (
-        workspace_editor.change_id(parsed_ref, new_id)
+        workspace_editor.save_asset_updates(parsed_ref, {"id": {"id": new_id}})
         if save
-        else workspace_editor.check_id_change(parsed_ref, new_id)
+        else workspace_editor.check_asset_updates(parsed_ref, {"id": {"id": new_id}})
     )
     if save and result.can_save:
         app.registry = workspace_editor.registry
     return _workspace_asset_edit_result_response(result)
 
 
-def _asset_file_rename_response(
+def _asset_source_path_rename_response(
     app: BricklibApplication,
     body: bytes,
     *,
@@ -3082,28 +3165,49 @@ def _asset_file_rename_response(
     asset_ref = payload.get("asset_ref")
     if not isinstance(asset_ref, dict):
         raise ValueError("Expected object field 'asset_ref'")
-    new_filename = payload.get("new_filename")
-    if not isinstance(new_filename, str):
-        raise ValueError("Expected string field 'new_filename'")
+    new_name = payload.get("new_name")
+    if not isinstance(new_name, str):
+        raise ValueError("Expected string field 'new_name'")
 
     parsed_ref = _asset_ref_from_payload(asset_ref)
-    if not isinstance(parsed_ref.owner, LibraryRef):
-        raise ValueError("Asset file rename is only supported for library assets")
-    library_id = AssetLibraryReferenceId(parsed_ref.owner.library_id)
     workspace_editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
-    reference = AssetEditReference(kind=parsed_ref.kind, id=parsed_ref.id)
     result = (
-        workspace_editor.rename_asset_file(library_id, reference, new_filename)
+        workspace_editor.save_asset_updates(parsed_ref, {"path": {"name": new_name}})
         if save
-        else workspace_editor.check_asset_file_rename(
-            library_id,
-            reference,
-            new_filename,
+        else workspace_editor.check_asset_updates(
+            parsed_ref,
+            {"path": {"name": new_name}},
         )
     )
     if save and result.can_save:
         app.registry = workspace_editor.registry
-    return _asset_file_rename_result_response(result)
+    return _workspace_asset_edit_result_response(result)
+
+
+def _asset_updates_response(
+    app: BricklibApplication,
+    body: bytes,
+    *,
+    save: bool,
+) -> dict[str, object]:
+    payload = _json_request(body)
+    asset_ref = payload.get("asset_ref")
+    if not isinstance(asset_ref, dict):
+        raise ValueError("Expected object field 'asset_ref'")
+    updates = payload.get("updates")
+    if not isinstance(updates, dict):
+        raise ValueError("Expected object field 'updates'")
+
+    parsed_ref = _asset_ref_from_payload(asset_ref)
+    workspace_editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
+    result = (
+        workspace_editor.save_asset_updates(parsed_ref, updates)
+        if save
+        else workspace_editor.check_asset_updates(parsed_ref, updates)
+    )
+    if save and result.can_save:
+        app.registry = workspace_editor.registry
+    return _workspace_asset_edit_result_response(result)
 
 
 def _asset_item_response(app: BricklibApplication, item) -> dict[str, object]:
@@ -3119,6 +3223,7 @@ def _asset_item_response(app: BricklibApplication, item) -> dict[str, object]:
         "asset_id": item.asset_id,
         "source_filename": item.source_filename,
         "tags": list(item.tags),
+        "capabilities": _asset_edit_capabilities_response(asset_ref),
     }
     if item.asset_type == "variable":
         project_library = _project_library(app.registry, item.library_id)
@@ -3385,6 +3490,18 @@ def _reference_occurrence_response(occurrence) -> dict[str, object]:
 
 
 def _dependency_node_response(node: DependencyNodeRef) -> dict[str, object]:
+    if isinstance(node, ConfigFileRef):
+        return {
+            "scope": "config-file",
+            "config_ref": {
+                "scope": "config-file",
+                "kind": node.kind,
+                "id": node.id,
+            },
+            "kind": node.kind,
+            "id": node.id,
+            "title": node.id,
+        }
     if isinstance(node.owner, LibraryRef):
         return {
             "scope": "library-asset",
@@ -3435,16 +3552,47 @@ def _workspace_asset_edit_result_response(
         "updated_id": asset_result.updated_id,
         "id_changed": asset_result.id_changed,
         "can_save": result.can_save,
-        "updated_content": result.updated_content,
-        "updated_asset": (
-            {
-                "asset_id": updated_asset.id.value,
-                "tags": list(getattr(updated_asset, "tags", ())),
-                "source_filename": getattr(updated_asset, "source_filename", None),
-            }
-            if updated_asset is not None
-            else None
+        "path_kind": result.path_kind,
+        "source_path": (
+            str(result.source_path) if result.source_path is not None else None
         ),
+        "source_name": (
+            result.source_path.name if result.source_path is not None else None
+        ),
+        "target_path": (
+            str(result.target_path) if result.target_path is not None else None
+        ),
+        "target_name": (
+            result.target_path.name if result.target_path is not None else None
+        ),
+        "changes": {
+            "source": {
+                "requested": result.source_update_requested,
+                "changed": result.source_changed,
+            },
+            "path": {
+                "requested": result.path_update_requested,
+                "changed": result.path_changed,
+                "path_kind": result.path_kind,
+                "source_name": (
+                    result.source_path.name if result.source_path is not None else None
+                ),
+                "target_name": (
+                    result.target_path.name if result.target_path is not None else None
+                ),
+            },
+            "id": {
+                "requested": result.id_update_requested,
+                "changed": asset_result.id_changed,
+                "old_id": asset_result.original_id,
+                "new_id": asset_result.updated_id,
+                "affected_assets": [
+                    _affected_asset_response(item) for item in result.affected_assets
+                ],
+            },
+        },
+        "updated_content": result.updated_content,
+        "updated_asset": _updated_asset_edit_response(updated_asset),
         "updated_files": [
             {
                 "source_file": str(update.path),
@@ -3462,6 +3610,59 @@ def _workspace_asset_edit_result_response(
             _dependency_node_response(node) for node in result.updated_references
         ],
         "affected_assets": [
+            _affected_asset_response(item) for item in result.affected_assets
+        ],
+        "diagnostics": _diagnostic_responses(result.diagnostics),
+    }
+
+
+def _affected_asset_response(item) -> dict[str, object]:
+    return {
+        **_dependency_node_response(item.ref),
+        "reason": item.reason,
+        "direct": item.direct,
+    }
+
+
+def _updated_asset_edit_response(updated_asset) -> dict[str, object] | None:
+    if updated_asset is None:
+        return None
+    if isinstance(updated_asset, dict):
+        asset_id = updated_asset.get("id")
+        tags = updated_asset.get("tags", ())
+        source_filename = updated_asset.get("source_filename")
+    else:
+        item_id = getattr(updated_asset, "id", None)
+        asset_id = getattr(item_id, "value", item_id)
+        tags = getattr(updated_asset, "tags", ())
+        source_filename = getattr(updated_asset, "source_filename", None)
+    return {
+        "asset_id": asset_id,
+        "tags": list(tags or ()),
+        "source_filename": source_filename,
+    }
+
+
+def _asset_source_path_rename_result_response(
+    result: AssetSourcePathRenameResult,
+) -> dict[str, object]:
+    return {
+        "asset_ref": _asset_ref_response(result.asset_ref),
+        "path_kind": result.path_kind,
+        "source_path": (
+            str(result.source_path) if result.source_path is not None else None
+        ),
+        "source_name": (
+            result.source_path.name if result.source_path is not None else None
+        ),
+        "target_path": (
+            str(result.target_path) if result.target_path is not None else None
+        ),
+        "target_name": (
+            result.target_path.name if result.target_path is not None else None
+        ),
+        "can_save": result.can_save,
+        "affected_assets": [
             {
                 **_dependency_node_response(item.ref),
                 "reason": item.reason,
@@ -3469,34 +3670,6 @@ def _workspace_asset_edit_result_response(
             }
             for item in result.affected_assets
         ],
-        "diagnostics": _diagnostic_responses(result.diagnostics),
-    }
-
-
-def _asset_file_rename_result_response(
-    result: AssetFileRenameResult,
-) -> dict[str, object]:
-    return {
-        "asset_ref": _asset_ref_response(
-            AssetRef(
-                LibraryRef(result.library_id.value),
-                result.reference.kind,
-                result.reference.id,
-            )
-        ),
-        "source_file": (
-            str(result.source_file) if result.source_file is not None else None
-        ),
-        "source_filename": (
-            result.source_file.name if result.source_file is not None else None
-        ),
-        "target_file": (
-            str(result.target_file) if result.target_file is not None else None
-        ),
-        "target_filename": (
-            result.target_file.name if result.target_file is not None else None
-        ),
-        "can_save": result.can_save,
         "diagnostics": _diagnostic_responses(result.diagnostics),
     }
 

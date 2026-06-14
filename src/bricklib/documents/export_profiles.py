@@ -9,8 +9,10 @@ from typing import Any
 import yaml
 from marshmallow import Schema, ValidationError, fields, post_load, validates_schema
 
+from bricklib.asset_library.tags import normalize_tags
 from bricklib.ids.project import DocumentExportProfileId
 from bricklib.serialization.schemas.ids import DocumentExportProfileIdSchema
+from bricklib.serialization.schemas.tags import TagsField
 
 
 class DocumentExportFormat(enum.Enum):
@@ -78,6 +80,7 @@ class PdfDocumentExportProfile(DocumentExportProfile):
     conformance: PdfConformance = PdfConformance.STANDARD
     output_intent: PdfOutputIntent | None = None
     description: str | None = None
+    tags: tuple[str, ...] = ()
 
     @property
     def id(self) -> DocumentExportProfileId:
@@ -88,6 +91,7 @@ class PdfDocumentExportProfile(DocumentExportProfile):
         return DocumentExportFormat.PDF
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "tags", normalize_tags(self.tags))
         if (
             self.conformance == PdfConformance.PDF_X_1A_2003
             and self.output_intent is None
@@ -179,6 +183,7 @@ class DocumentExportProfileSchema(Schema):
     profile_id = DocumentExportProfileIdSchema(data_key="id", required=True)
     format = fields.Enum(DocumentExportFormat, by_value=True, required=True)
     description = fields.String(required=False, allow_none=True, load_default=None)
+    tags = TagsField(load_default=tuple, dump_default=tuple)
     conformance = fields.Enum(
         PdfConformance,
         by_value=True,
@@ -218,6 +223,7 @@ class DocumentExportProfileSchema(Schema):
         return PdfDocumentExportProfile(
             profile_id=data["profile_id"],
             description=data["description"],
+            tags=data["tags"],
             conformance=data["conformance"],
             output_intent=data["output_intent"],
         )

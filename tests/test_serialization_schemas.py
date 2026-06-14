@@ -48,8 +48,11 @@ from bricklib.asset_library.rendering import (
     LightingPresetId,
     PointLightDefinition,
     PositionalCameraDefinition,
+    SceneEnvironmentDefinition,
+    SceneFloorDefinition,
     ScenePreset,
     ScenePresetId,
+    SceneShadowDefinition,
 )
 from bricklib.asset_library.transform_template import TransformTemplate
 from bricklib.asset_library.variable_definition import (
@@ -70,6 +73,8 @@ from bricklib.project.manual_style import (
     ManualCollageContentFitMode,
     ManualCountLabel,
     ManualCountLabelMode,
+    ManualEnvironmentOverride,
+    ManualFloorEnvironmentOverride,
     ManualRenderStyleSet,
     ManualStyle,
     ManualStyleId,
@@ -93,13 +98,10 @@ from bricklib.rendering.output import (
 from bricklib.rendering.scene import (
     EdgeStyle,
     Faded,
-    FloorSettings,
     NoEdgeShading,
     Normal,
     RelativeEdgeShading,
-    RenderEnvironment,
     RenderStyle,
-    ShadowSettings,
 )
 from bricklib.serialization.schemas import (
     BrickGeometrySchema,
@@ -371,10 +373,19 @@ class SerializationSchemaTest(unittest.TestCase):
         self.assertEqual(dumped["value"], "2 * 3 mm")
         self.assertEqual(dumped["tags"], ["dimension"])
         self.assertEqual(schema.load(dumped), variable_definition)
+        self.assertEqual(
+            schema.load({**dumped, "tags": ["dimension_2"]}).tags,
+            ("dimension_2",),
+        )
         with self.assertRaisesRegex(ValidationError, "Duplicate asset tag"):
             schema.load({**dumped, "tags": ["dimension", "dimension"]})
         with self.assertRaisesRegex(ValidationError, "cannot be empty"):
             schema.load({**dumped, "tags": [""]})
+        with self.assertRaisesRegex(
+            ValidationError,
+            "lowercase letters, numbers, and underscores",
+        ):
+            schema.load({**dumped, "tags": ["bad-tag"]})
 
     def test_transform_template_schema_round_trip(self) -> None:
         transform_template = TransformTemplate(
@@ -478,6 +489,14 @@ class SerializationSchemaTest(unittest.TestCase):
                 surface_offset_mm=0,
                 width_mm=0.15,
             ),
+            environment=SceneEnvironmentDefinition(
+                shadows=SceneShadowDefinition(enabled=True),
+                floor=SceneFloorDefinition(
+                    enabled=True,
+                    offset_z=self._mm("1"),
+                    padding=self._mm("30"),
+                ),
+            ),
         )
         schema = ScenePresetSchema()
 
@@ -486,6 +505,11 @@ class SerializationSchemaTest(unittest.TestCase):
         self.assertEqual(dumped["id"], "default")
         self.assertEqual(dumped["camera_preset_id"], "isometric")
         self.assertEqual(dumped["edge_style"]["shading"]["type"], "relative")
+        self.assertTrue(dumped["environment"]["shadows"]["enabled"])
+        self.assertTrue(dumped["environment"]["floor"]["enabled"])
+        self.assertEqual(dumped["environment"]["floor"]["offset_z"]["value"], "1")
+        self.assertNotIn("color", dumped["environment"]["floor"])
+        self.assertNotIn("opacity", dumped["environment"]["floor"])
         self.assertEqual(schema.load(dumped), scene_preset)
 
     def test_manual_style_schema_round_trip(self) -> None:
@@ -495,15 +519,10 @@ class SerializationSchemaTest(unittest.TestCase):
                 scene_preset_id=ScenePresetId("default"),
                 output=PixelRenderOutput(ImageSize(1200, 900)),
                 background=RgbaColor(1.0, 1.0, 1.0),
-                environment=RenderEnvironment(
-                    shadows=ShadowSettings(enabled=True),
-                    floor=FloorSettings(
-                        enabled=True,
+                environment=ManualEnvironmentOverride(
+                    floor=ManualFloorEnvironmentOverride(
                         color=RgbColor(242 / 255, 242 / 255, 242 / 255),
-                        opacity=0.9,
-                        offset_z=self._mm("1"),
-                        padding=self._mm("30"),
-                    ),
+                    )
                 ),
             ),
             buffer=ManualBufferStyle(
@@ -530,10 +549,6 @@ class SerializationSchemaTest(unittest.TestCase):
                     ),
                 ),
                 collage_content_fit=ManualCollageContentFitMode.FIT_TO_CANVAS,
-                environment=RenderEnvironment(
-                    shadows=ShadowSettings(enabled=False),
-                    floor=FloorSettings(enabled=False),
-                ),
             ),
             repetition=ManualSubassemblyRepetitionStyle(),
             render_style=ManualRenderStyleSet(
@@ -548,19 +563,14 @@ class SerializationSchemaTest(unittest.TestCase):
 
         self.assertEqual(dumped["id"], "manual")
         self.assertEqual(dumped["subassembly"]["background"], "#FFFFFFFF")
-        self.assertTrue(dumped["subassembly"]["environment"]["shadows"]["enabled"])
-        self.assertNotIn("mode", dumped["subassembly"]["environment"]["shadows"])
-        self.assertTrue(dumped["subassembly"]["environment"]["floor"]["enabled"])
         self.assertEqual(
             dumped["subassembly"]["environment"]["floor"]["color"],
             "#F2F2F2",
         )
-        self.assertEqual(
-            dumped["subassembly"]["environment"]["floor"]["offset_z"]["value"],
-            "1",
-        )
+        self.assertNotIn("shadows", dumped["subassembly"]["environment"])
+        self.assertNotIn("enabled", dumped["subassembly"]["environment"]["floor"])
+        self.assertNotIn("opacity", dumped["subassembly"]["environment"]["floor"])
         self.assertEqual(dumped["buffer"]["view"]["kind"], "counted")
-        self.assertFalse(dumped["buffer"]["environment"]["floor"]["enabled"])
         self.assertEqual(
             dumped["buffer"]["count_label"]["mode"],
             "only-multiple",
@@ -606,6 +616,11 @@ class SerializationSchemaTest(unittest.TestCase):
             invalid["buffer"]["count_label"]["mode"] = removed_mode
             with self.assertRaises(ValidationError):
                 schema.load(invalid)
+
+        invalid = schema.dump(manual_style)
+        invalid["subassembly"]["environment"]["floor"]["opacity"] = 0.5
+        with self.assertRaises(ValidationError):
+            schema.load(invalid)
 
     def test_physical_size_and_padding_schema_use_evaluated_distances(self) -> None:
         size = PhysicalSize(self._mm("50.8"), self._mm("25.4"))

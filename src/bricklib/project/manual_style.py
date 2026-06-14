@@ -4,7 +4,8 @@ import abc
 import dataclasses
 import enum
 
-from bricklib.colors.model import RgbaColor
+from bricklib.asset_library.tags import normalize_tags
+from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.ids.asset_library import ScenePresetId
 from bricklib.ids.project import ManualStyleId
 from bricklib.models.identified import IdentifiedItem
@@ -15,7 +16,7 @@ from bricklib.rendering.composition.model import (
 )
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.output import PixelPadding, RenderOutput
-from bricklib.rendering.scene import RenderEnvironment, RenderStyle
+from bricklib.rendering.scene import RenderStyle
 
 
 class ManualBufferTileScaleMode(enum.Enum):
@@ -138,6 +139,24 @@ class ManualCountLabel:
 
 
 @dataclasses.dataclass(frozen=True)
+class ManualFloorEnvironmentOverride:
+    """
+    Manual-style color override for a scene-preset floor.
+    """
+
+    color: RgbColor | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class ManualEnvironmentOverride:
+    """
+    Manual-style environment overrides layered over a scene preset.
+    """
+
+    floor: ManualFloorEnvironmentOverride | None = None
+
+
+@dataclasses.dataclass(frozen=True)
 class ManualSubassemblyStyle:
     """
     User-defined rendering settings for subassembly manual steps.
@@ -147,9 +166,7 @@ class ManualSubassemblyStyle:
     output: RenderOutput
     background: RgbaColor
     framing: CameraFraming | None = None
-    environment: RenderEnvironment = dataclasses.field(
-        default_factory=RenderEnvironment
-    )
+    environment: ManualEnvironmentOverride | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -161,7 +178,7 @@ class ManualBufferStyle:
     view: ManualBufferViewDefinition
     count_label: ManualCountLabel = dataclasses.field(default_factory=ManualCountLabel)
     scene_preset_id: ScenePresetId | None = None
-    environment: RenderEnvironment | None = None
+    environment: ManualEnvironmentOverride | None = None
     tile_output: RenderOutput | None = None
     tile_background: RgbaColor | None = None
     tile_framing: CameraFraming | None = None
@@ -214,7 +231,7 @@ class ManualSubassemblyRepetitionStyle:
         default_factory=ManualAdditionSymbol
     )
     scene_preset_id: ScenePresetId | None = None
-    environment: RenderEnvironment | None = None
+    environment: ManualEnvironmentOverride | None = None
     tile_output: RenderOutput | None = None
     tile_background: RgbaColor | None = None
     tile_framing: CameraFraming | None = None
@@ -251,6 +268,10 @@ class ManualStyle(IdentifiedItem[ManualStyleId]):
     render_style: ManualRenderStyleSet = dataclasses.field(
         default_factory=ManualRenderStyleSet
     )
+    tags: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "tags", normalize_tags(self.tags))
 
 
 def _validate_spacing(spacing_px: int) -> None:

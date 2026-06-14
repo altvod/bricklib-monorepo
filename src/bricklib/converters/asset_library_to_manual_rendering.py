@@ -47,6 +47,7 @@ from bricklib.project.manual_style import (
     ManualCollageContentFitMode,
     ManualCountLabel,
     ManualCountLabelMode,
+    ManualEnvironmentOverride,
     ManualStyle,
     ManualSubassemblyRepetitionPresentation,
     VerticalManualBufferLayout,
@@ -197,12 +198,39 @@ class ProjectManualStyleResolver:
         buffer_scene_preset = self._scene_resolver.resolve_scene_preset(
             style.buffer.scene_preset_id or style.subassembly.scene_preset_id
         )
-        buffer_environment = style.buffer.environment or style.subassembly.environment
         repetition_scene_preset = self._scene_resolver.resolve_scene_preset(
             style.repetition.scene_preset_id or style.subassembly.scene_preset_id
         )
-        repetition_environment = (
+        buffer_background = style.buffer.tile_background or style.subassembly.background
+        buffer_collage_background = (
+            style.buffer.collage_background or style.subassembly.background
+        )
+        repetition_background = (
+            style.repetition.tile_background or style.subassembly.background
+        )
+        repetition_collage_background = (
+            style.repetition.collage_background or style.subassembly.background
+        )
+        subassembly_environment = self._scene_resolver.resolve_environment(
+            style.subassembly.scene_preset_id,
+            style.subassembly.background,
+            _floor_color_override(style.subassembly.environment),
+        )
+        buffer_environment_override = (
+            style.buffer.environment or style.subassembly.environment
+        )
+        buffer_environment = self._scene_resolver.resolve_environment(
+            style.buffer.scene_preset_id or style.subassembly.scene_preset_id,
+            buffer_background,
+            _floor_color_override(buffer_environment_override),
+        )
+        repetition_environment_override = (
             style.repetition.environment or style.subassembly.environment
+        )
+        repetition_environment = self._scene_resolver.resolve_environment(
+            style.repetition.scene_preset_id or style.subassembly.scene_preset_id,
+            repetition_background,
+            _floor_color_override(repetition_environment_override),
         )
 
         return ProjectManualStyleRuntimeConfig(
@@ -212,14 +240,12 @@ class ProjectManualStyleResolver:
                     output=style.subassembly.output,
                     background=style.subassembly.background,
                     framing=style.subassembly.framing,
-                    environment=style.subassembly.environment,
+                    environment=subassembly_environment,
                 ),
                 buffer=BufferOutputRenderConfig(
                     scene_preset=buffer_scene_preset,
                     tile_output=style.buffer.tile_output,
-                    tile_background=(
-                        style.buffer.tile_background or style.subassembly.background
-                    ),
+                    tile_background=buffer_background,
                     tile_framing=(
                         style.buffer.tile_framing
                         if style.buffer.tile_framing is not None
@@ -235,9 +261,7 @@ class ProjectManualStyleResolver:
                     collage_content_fit=_convert_collage_content_fit(
                         style.buffer.collage_content_fit
                     ),
-                    collage_background=(
-                        style.buffer.collage_background or style.subassembly.background
-                    ),
+                    collage_background=buffer_collage_background,
                     collage_padding=style.buffer.collage_padding,
                     count_label=_convert_count_label(
                         style.buffer.count_label,
@@ -250,10 +274,7 @@ class ProjectManualStyleResolver:
                         tile_output=(
                             style.repetition.tile_output or style.subassembly.output
                         ),
-                        tile_background=(
-                            style.repetition.tile_background
-                            or style.subassembly.background
-                        ),
+                        tile_background=(repetition_background),
                         presentation=_convert_repetition_presentation(
                             style.repetition.presentation
                         ),
@@ -269,10 +290,7 @@ class ProjectManualStyleResolver:
                         collage_content_fit=_convert_collage_content_fit(
                             style.repetition.collage_content_fit
                         ),
-                        collage_background=(
-                            style.repetition.collage_background
-                            or style.subassembly.background
-                        ),
+                        collage_background=repetition_collage_background,
                         collage_padding=style.repetition.collage_padding,
                         count_label=_convert_count_label(
                             style.repetition.count_label,
@@ -321,6 +339,15 @@ def _convert_buffer_view(view: ManualBufferViewDefinition):
         return CountedBrickTypeBufferView(layout=layout)
 
     raise ManualStyleResolutionError(f"Unsupported buffer view kind {view.kind!r}")
+
+
+def _floor_color_override(
+    environment: ManualEnvironmentOverride | None,
+):
+    if environment is None or environment.floor is None:
+        return None
+
+    return environment.floor.color
 
 
 def _convert_buffer_layout(view: ManualBufferViewDefinition):

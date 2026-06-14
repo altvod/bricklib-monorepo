@@ -589,7 +589,6 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
             FloorSettings(
                 enabled=True,
                 color=RgbColor(0.8, 0.9, 1.0),
-                opacity=0.6,
                 offset_z=self._mm("2"),
                 padding=self._mm("10"),
             ),
@@ -611,7 +610,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         self.assertEqual(primitive.mode, 4)
         self.assertEqual(
             primitive.material.baseColorFactor,
-            (0.8, 0.9, 1.0, 0.6),
+            (0.8, 0.9, 1.0, 1.0),
         )
 
     def test_no_edge_shading_suppresses_edge_geometry(self) -> None:

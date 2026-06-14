@@ -70,7 +70,7 @@ class BricklibApplicationTest(unittest.TestCase):
         result = self.app.validate_project()
 
         self.assertEqual(result.materialized_bricks, 3)
-        self.assertEqual(result.scene_presets, 1)
+        self.assertEqual(result.scene_presets, 2)
         self.assertEqual(result.transform_templates, 3)
         self.assertEqual(result.manual_styles, 1)
         self.assertEqual(result.page_formats, 1)
@@ -197,6 +197,7 @@ class BricklibApplicationTest(unittest.TestCase):
             ("connection-port", "example.connector-half"),
             ("connection-primitive", "example.keyed-star-8"),
             ("scene-preset", "example.default-trimetric"),
+            ("scene-preset", "example.default-trimetric-flat"),
             ("camera-preset", "example.default-trimetric"),
             ("lighting-preset", "example.default-studio"),
             ("variable-definition", "example.block_size"),

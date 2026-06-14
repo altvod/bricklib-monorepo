@@ -14,7 +14,10 @@ from bricklib.asset_library.rendering import (
     LightingPresetId,
     PointLightDefinition,
     PositionalCameraDefinition,
+    SceneEnvironmentDefinition,
+    SceneFloorDefinition,
     ScenePresetId,
+    SceneShadowDefinition,
 )
 from bricklib.asset_library.rendering import (
     ScenePreset as ProjectScenePreset,
@@ -124,6 +127,14 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
                     camera_preset_id=CameraPresetId("isometric"),
                     lighting_preset_id=LightingPresetId("studio"),
                     edge_style=EdgeStyle(FixedEdgeShading(RgbaColor(0.0, 0.0, 0.0))),
+                    environment=SceneEnvironmentDefinition(
+                        shadows=SceneShadowDefinition(enabled=True),
+                        floor=SceneFloorDefinition(
+                            enabled=True,
+                            offset_z=self._mm("2"),
+                            padding=self._mm("25"),
+                        ),
+                    ),
                 )
             ],
             variable_definitions=[
@@ -235,6 +246,26 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
         )
         self.assertIsInstance(preset.camera, DirectionalCamera)
         self.assertEqual(len(preset.lights), 3)
+
+    def test_resolve_environment_uses_scene_settings_and_floor_color(self) -> None:
+        environment = ProjectScenePresetResolver(self.registry).resolve_environment(
+            ScenePresetId("default"),
+            background=RgbaColor(0.2, 0.3, 0.4, 1.0),
+        )
+
+        self.assertTrue(environment.shadows.enabled)
+        self.assertTrue(environment.floor.enabled)
+        self.assertEqual(environment.floor.color, RgbColor(0.2, 0.3, 0.4))
+        self.assertEqual(environment.floor.offset_z, self._mm("2"))
+        self.assertEqual(environment.floor.padding, self._mm("25"))
+
+        overridden = ProjectScenePresetResolver(self.registry).resolve_environment(
+            ScenePresetId("default"),
+            background=RgbaColor(0.2, 0.3, 0.4, 1.0),
+            floor_color_override=RgbColor(0.8, 0.9, 1.0),
+        )
+
+        self.assertEqual(overridden.floor.color, RgbColor(0.8, 0.9, 1.0))
 
     def test_rejects_unknown_presets(self) -> None:
         resolver = ProjectScenePresetResolver(self.registry)

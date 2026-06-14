@@ -14,7 +14,10 @@ from bricklib.asset_library.rendering import (
     LightingPreset,
     PointLightDefinition,
     PositionalCameraDefinition,
+    SceneEnvironmentDefinition,
+    SceneFloorDefinition,
     ScenePreset,
+    SceneShadowDefinition,
 )
 from bricklib.rendering.framing import (
     CameraFraming,
@@ -749,11 +752,6 @@ class FloorSettingsSchema(DataclassSchema):
         required=False,
         load_default=lambda: FloorSettings().color,
     )
-    opacity = fields.Float(
-        required=False,
-        load_default=1.0,
-        validate=validate.Range(min=0, max=1),
-    )
     offset_z = fields.Nested(
         DistanceSchema,
         required=False,
@@ -782,6 +780,55 @@ class RenderEnvironmentSchema(DataclassSchema):
         FloorSettingsSchema,
         required=False,
         load_default=FloorSettings,
+    )
+
+
+class SceneShadowDefinitionSchema(DataclassSchema):
+    """
+    Marshmallow schema for scene-preset shadow settings.
+    """
+
+    dataclass_type = SceneShadowDefinition
+
+    enabled = fields.Boolean(required=False, load_default=False)
+
+
+class SceneFloorDefinitionSchema(DataclassSchema):
+    """
+    Marshmallow schema for scene-preset floor settings.
+    """
+
+    dataclass_type = SceneFloorDefinition
+
+    enabled = fields.Boolean(required=False, load_default=False)
+    offset_z = fields.Nested(
+        DistanceSchema,
+        required=False,
+        load_default=lambda: SceneFloorDefinition().offset_z,
+    )
+    padding = fields.Nested(
+        DistanceSchema,
+        required=False,
+        load_default=lambda: SceneFloorDefinition().padding,
+    )
+
+
+class SceneEnvironmentDefinitionSchema(DataclassSchema):
+    """
+    Marshmallow schema for scene-preset environment settings.
+    """
+
+    dataclass_type = SceneEnvironmentDefinition
+
+    shadows = fields.Nested(
+        SceneShadowDefinitionSchema,
+        required=False,
+        load_default=SceneShadowDefinition,
+    )
+    floor = fields.Nested(
+        SceneFloorDefinitionSchema,
+        required=False,
+        load_default=SceneFloorDefinition,
     )
 
 
@@ -824,5 +871,10 @@ class ScenePresetSchema(DataclassSchema):
         required=False,
         allow_none=True,
         load_default=None,
+    )
+    environment = fields.Nested(
+        SceneEnvironmentDefinitionSchema,
+        required=False,
+        load_default=SceneEnvironmentDefinition,
     )
     tags = TagsField(load_default=tuple, dump_default=tuple)

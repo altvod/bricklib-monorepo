@@ -686,7 +686,7 @@ def _make_floor_mesh(
                 _clamp(floor.color.red),
                 _clamp(floor.color.green),
                 _clamp(floor.color.blue),
-                _clamp(floor.opacity),
+                1.0,
             )
         ),
     )

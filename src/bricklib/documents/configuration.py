@@ -7,6 +7,7 @@ from typing import Any
 import yaml
 from marshmallow import Schema, ValidationError, fields, post_load, validate
 
+from bricklib.asset_library.tags import normalize_tags
 from bricklib.documents.layout import (
     GridAlignment,
     GridFillMode,
@@ -78,6 +79,7 @@ from bricklib.serialization.schemas.rendering import (
     OutputResolutionSchema,
     PhysicalSizeSchema,
 )
+from bricklib.serialization.schemas.tags import TagsField
 
 
 @dataclasses.dataclass(frozen=True)
@@ -89,6 +91,10 @@ class DocumentConfig:
     id: DocumentId
     spec: PagedDocumentSpec
     description: str | None = None
+    tags: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "tags", normalize_tags(self.tags))
 
 
 class DocumentConfigLoader:
@@ -342,6 +348,7 @@ class PageFormatSchema(Schema):
 
     id = PageFormatIdSchema(required=True)
     description = fields.String(required=False, allow_none=True, load_default=None)
+    tags = TagsField(load_default=tuple, dump_default=tuple)
     page_size = fields.Nested(PhysicalSizeSchema, required=True)
     resolution = fields.Nested(OutputResolutionSchema, required=True)
     margins = PageMarginPolicyField(
@@ -372,6 +379,7 @@ class PageFormatSchema(Schema):
             margins=data["margins"],
             bleed=data["bleed"],
             safe_area=data["safe_area"],
+            tags=data["tags"],
         )
 
 
@@ -995,6 +1003,7 @@ class DocumentConfigSchema(Schema):
 
     id = DocumentIdSchema(required=True)
     description = fields.String(required=False, allow_none=True, load_default=None)
+    tags = TagsField(load_default=tuple, dump_default=tuple)
     spec = fields.Nested(PagedDocumentSpecSchema, required=True)
 
     @post_load
@@ -1005,5 +1014,6 @@ class DocumentConfigSchema(Schema):
         return DocumentConfig(
             id=data["id"],
             description=data["description"],
+            tags=data["tags"],
             spec=data["spec"],
         )

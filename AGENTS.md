@@ -33,6 +33,11 @@ Guidelines for automated contributors working in this repository.
 - Keep reusable definitions separate from context-specific request DTOs. For example, project presets should contain reusable style/configuration, while per-call choices such as target objects, framing, output size, or generated instance IDs should live in request/state objects.
 - Prefer explicit transformation or adapter layers when data crosses package boundaries. For example, use an instantiator, resolver, evaluator, or converter rather than making one domain object know how another domain works.
 - Keep DTOs focused on carrying data for one layer or boundary. Avoid mixing loaded external resources, user config, runtime state, and renderer-specific objects in the same model unless the design explicitly calls for that bridge.
+- Use separate unresolved/config DTOs and resolved/runtime DTOs when user-facing
+  configuration needs context to become renderer input. For example, scene
+  presets own reusable floor/shadow structure, manual styles may override
+  environment colors, and render requests receive fully resolved
+  `RenderEnvironment` values.
 - Keep the architecture docs updated with an overview of internal component boundaries and data flow when adding or reshaping major subsystems.
 
 ## Asset Library And Project Data
@@ -43,22 +48,37 @@ Guidelines for automated contributors working in this repository.
   use loaded source filenames to write back to disk, but must not infer IDs from
   file names. Matching filenames to IDs may be a validation convention, not a
   loading or identity rule.
+- Directory names for directory-backed assets are also storage locations, not
+  asset identities. Source path editors may rename either a file or a directory,
+  depending on the asset storage model, without implying an ID change.
 - Project-level and library-level assets are same-class editable assets. Use
   `AssetRef(owner, kind, id)` as the shared identity model for both; the owner
   is the namespace (`ProjectRef` or `LibraryRef`), while `structural_parent`
   describes placement inside project/library structure.
+- Asset metadata editing should be capability-driven. Backends should expose
+  capabilities such as source path rename, asset ID rename, and tags; frontends
+  should prefer those capabilities over asset-type special cases.
 - Ordinary asset source updates must parse through the schema or parser for the
   specific asset type and must not change the asset ID. Use explicit asset ID
   change machinery for renames, and return affected assets/files from that
   operation for UI refresh and review.
+- Asset update APIs should accept staged update maps rather than ordered action
+  lists. Process requested actions in canonical order: source, path, then ID.
+  Source updates include structured visual-editor edits and tag edits; tags are
+  not a separate update action. Explicit ID updates are the only legal way to
+  change asset identity.
 - BAMS manual source updates must parse successfully, preserve the declared
-  manual ID, and use explicit ID-change machinery for manual ID changes.
+  manual ID, and use explicit ID-change machinery for manual ID changes. BAMS
+  manuals do not support editable asset tags unless an explicit metadata syntax
+  is added for them.
 - Reference rewrites should use parser source spans where available. Formula
   and BAMS references should not be updated with broad string replacement.
 - Project assets such as manuals, sets, documents, manual styles, page formats,
   and export profiles must use the asset editing API, not config-file editing.
   Config-file editing is only for true config files such as `project.yaml`,
   `cli.yaml`, and `server.yaml`.
+- Config files are not assets, but references inside config files should still
+  be extracted at load time and participate in asset ID rewrites.
 - Reusable asset definitions belong in asset libraries where appropriate:
   cameras, lighting, scene presets, materials, brick geometries, and connection
   ports.

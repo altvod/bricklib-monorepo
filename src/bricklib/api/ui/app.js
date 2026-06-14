@@ -105,11 +105,14 @@ const state = {
   previewResizeObserver: null,
   previewResizeElements: new Set(),
   previewResizeTimer: null,
+  editorTabContextMenu: null,
+  editorTabContextMenuElement: null,
   activeDragAsset: null,
   activeTransformationStepDrag: null,
   activeConnectionPortPlacementDrag: null,
   activeBrickGeometryConnectionDrag: null,
   activeLightingPresetLightDrag: null,
+  activeModal: null,
 };
 
 const themeStorageKey = "bricklib-theme";
@@ -157,6 +160,7 @@ const previewViewSupportedAssetTypes = new Set([
   "materialized-brick",
   "camera-preset",
   "lighting-preset",
+  "scene-preset",
 ]);
 
 function normalizeAssetRef(ref) {
@@ -186,6 +190,8 @@ function assetFromRef(assetRef, fallback = {}) {
     asset_type: normalizedRef.kind,
     asset_id: normalizedRef.id,
     source_filename: fallback.source_filename || fallback.sourceFilename || null,
+    source_location: fallback.source_location || fallback.sourceLocation || null,
+    capabilities: fallback.capabilities || null,
     tags: fallback.tags || [],
   };
 }
@@ -538,6 +544,8 @@ function assetFromTreeNode(node) {
   }
   return assetFromRef(node.asset_ref, {
     source_filename: node.source_filename,
+    source_location: node.source_location,
+    capabilities: node.capabilities,
     tags: node.tags || [],
   });
 }
@@ -553,6 +561,8 @@ function assetDragPayload(asset) {
     asset_type: normalized.asset_type,
     asset_id: normalized.asset_id,
     source_filename: normalized.source_filename || null,
+    source_location: normalized.source_location || null,
+    capabilities: normalized.capabilities || null,
     tags: normalized.tags || [],
   };
 }
@@ -684,6 +694,8 @@ async function openTreeNode(node, context) {
       findKnownAsset(node.asset_ref) ||
       assetFromRef(node.asset_ref, {
         source_filename: node.source_filename,
+        source_location: node.source_location,
+        capabilities: node.capabilities,
         tags: node.tags || [],
       });
     await openAsset(asset);
@@ -1051,6 +1063,7 @@ function editorWorkspaceTab(tab) {
       title: tab.title,
       primary_view: tab.primaryView || "source",
       config_ref: tab.fileRef,
+      content: tab.dirty ? tab.content : null,
     };
   }
   return {
@@ -1061,7 +1074,12 @@ function editorWorkspaceTab(tab) {
     generated_object_shape: tab.companionState?.generatedObjectShape || null,
     asset_ref: tab.asset.asset_ref,
     source_filename: tab.asset.source_filename || tab.sourceFilename,
+    source_location: tab.asset.source_location || tab.sourceLocation || null,
+    capabilities: tab.asset.capabilities || tab.capabilities || null,
     tags: tab.asset.tags || [],
+    content: tab.dirty ? tab.content : null,
+    source_path_draft: isSourcePathDirty(tab) ? sourcePathDraftName(tab) : null,
+    asset_id_draft: isAssetIdDirty(tab) ? assetIdDraft(tab) : null,
   };
 }
 
@@ -1093,7 +1111,12 @@ async function restoreEditorWorkspace() {
             preview_view: tab.preview_view,
             generated_object_shape: tab.generated_object_shape,
             source_filename: tab.source_filename,
+            source_location: tab.source_location,
+            capabilities: tab.capabilities,
             tags: tab.tags || [],
+            content: tab.content,
+            source_path_draft: tab.source_path_draft,
+            asset_id_draft: tab.asset_id_draft,
           },
         );
       } else if (
@@ -1104,6 +1127,7 @@ async function restoreEditorWorkspace() {
           tab.config_ref || tab.file_ref,
           tab.title,
           tab.primary_view,
+          { content: tab.content },
         );
       }
     }
@@ -1870,6 +1894,9 @@ function previewViewModesForTab(tab) {
   if (tab.asset.asset_type === "camera-preset" && selectedPreviewMode(tab) === "preview") {
     return ["object"];
   }
+  if (tab.asset.asset_type === "scene-preset" && selectedPreviewMode(tab) === "preview") {
+    return ["object"];
+  }
   return [];
 }
 
@@ -2198,6 +2225,8 @@ async function openAsset(asset) {
       dirty: false,
       sourceFile: null,
       sourceFilename: asset.source_filename,
+      sourceLocation: asset.source_location || null,
+      capabilities: asset.capabilities || null,
       metadata: null,
       metadataStatus: "Loading metadata...",
       details: null,
@@ -2212,6 +2241,7 @@ async function openAsset(asset) {
     tab.originalContent = source.content;
     tab.sourceFile = source.source_file;
     tab.sourceFilename = source.source_filename;
+    applyAssetSourceMetadata(tab, source);
     await loadAssetAnnotations(tab);
     tab.status = "Source loaded.";
     tab.diagnostics = [];
@@ -2283,6 +2313,8 @@ async function restoreAssetTab(assetRef, primaryView = "source", fallback = {}) 
     findKnownAsset(normalizedRef) ||
     assetFromRef(normalizedRef, {
       source_filename: fallback.source_filename || assetRef.source_filename,
+      source_location: fallback.source_location || assetRef.source_location,
+      capabilities: fallback.capabilities || assetRef.capabilities,
       tags: fallback.tags || assetRef.tags || [],
     });
   const tabId = assetKey(asset);
@@ -2294,6 +2326,8 @@ async function restoreAssetTab(assetRef, primaryView = "source", fallback = {}) 
     scope: "asset",
     asset,
     sourceFilename: asset.source_filename,
+    sourceLocation: asset.source_location,
+    capabilities: asset.capabilities,
     primaryView,
     previewMode: fallback.preview_mode,
     previewView: fallback.preview_view,
@@ -2301,6 +2335,16 @@ async function restoreAssetTab(assetRef, primaryView = "source", fallback = {}) 
   });
   state.openTabs.push(tab);
   await reloadTabSource(tab);
+  if (typeof fallback.content === "string") {
+    tab.content = fallback.content;
+  }
+  if (typeof fallback.source_path_draft === "string") {
+    tab.sourcePathRenameName = fallback.source_path_draft;
+  }
+  if (typeof fallback.asset_id_draft === "string") {
+    tab.assetIdRenameName = fallback.asset_id_draft;
+  }
+  syncTabDirty(tab);
 }
 
 async function openProjectFile(fileRef, title) {
@@ -2345,7 +2389,12 @@ async function openProjectFile(fileRef, title) {
   saveEditorWorkspace();
 }
 
-async function restoreProjectFileTab(fileRef, title, primaryView = "source") {
+async function restoreProjectFileTab(
+  fileRef,
+  title,
+  primaryView = "source",
+  fallback = {},
+) {
   const tabId = `config-file:${fileRef.kind}:${fileRef.id}`;
   if (state.openTabs.some((candidate) => candidate.tabId === tabId)) {
     return;
@@ -2360,6 +2409,10 @@ async function restoreProjectFileTab(fileRef, title, primaryView = "source") {
   });
   state.openTabs.push(tab);
   await reloadTabSource(tab);
+  if (typeof fallback.content === "string") {
+    tab.content = fallback.content;
+  }
+  syncTabDirty(tab);
 }
 
 function makeSourceTab(options) {
@@ -2379,6 +2432,8 @@ function makeSourceTab(options) {
     dirty: false,
     sourceFile: null,
     sourceFilename: options.sourceFilename,
+    sourceLocation: options.sourceLocation || null,
+    capabilities: options.capabilities || null,
     metadata: null,
     metadataStatus: null,
     details: null,
@@ -2407,6 +2462,9 @@ async function reloadTabSource(tab) {
     tab.originalContent = source.content;
     tab.sourceFile = source.source_file;
     tab.sourceFilename = source.source_filename;
+    if (tab.scope === "asset") {
+      applyAssetSourceMetadata(tab, source);
+    }
     resetBamsStepInspection(tab);
     if (tab.scope === "asset") {
       await loadAssetAnnotations(tab);
@@ -2424,6 +2482,19 @@ async function reloadTabSource(tab) {
       },
     ];
     tab.primaryView = "diagnostics";
+  }
+}
+
+function applyAssetSourceMetadata(tab, source) {
+  if (tab.scope !== "asset") {
+    return;
+  }
+  tab.sourceLocation = source.source_location || tab.sourceLocation || null;
+  tab.capabilities = source.capabilities || tab.capabilities || null;
+  tab.asset.source_location = tab.sourceLocation;
+  tab.asset.capabilities = tab.capabilities;
+  if (Array.isArray(source.tags)) {
+    tab.asset.tags = source.tags;
   }
 }
 
@@ -2454,6 +2525,7 @@ async function loadAssetAnnotations(tab) {
   ]);
   tab.metadata = metadata;
   tab.metadataStatus = "Metadata loaded.";
+  applyAssetSourceMetadata(tab, metadata);
   tab.details = details;
   tab.detailsStatus = "Details loaded.";
 }
@@ -2471,6 +2543,118 @@ function tabRequestPayload(tab) {
   };
 }
 
+function stagedAssetUpdatesPayload(tab) {
+  const updates = {};
+  if (isSourceDirty(tab)) {
+    updates.source = { content: tab.content };
+  }
+  if (isSourcePathDirty(tab)) {
+    updates.path = { name: sourcePathDraftName(tab) };
+  }
+  if (isAssetIdDirty(tab)) {
+    updates.id = { id: assetIdDraft(tab) };
+  }
+  return {
+    asset_ref: tab.asset.asset_ref,
+    updates,
+  };
+}
+
+function stagedUpdatePayload(tab) {
+  if (tab.scope === "asset") {
+    return stagedAssetUpdatesPayload(tab);
+  }
+  return tabRequestPayload(tab);
+}
+
+function isSourceDirty(tab) {
+  return tab.content !== tab.originalContent;
+}
+
+function sourcePathDraftName(tab) {
+  if (typeof tab.sourcePathRenameName !== "string") {
+    tab.sourcePathRenameName =
+      assetSourceLocation(tab)?.source_name || tab.sourceFilename || "";
+  }
+  return normalizedSourcePathName(tab.sourcePathRenameName);
+}
+
+function assetIdDraft(tab) {
+  if (typeof tab.assetIdRenameName !== "string") {
+    tab.assetIdRenameName = tab.asset?.asset_id || "";
+  }
+  return normalizedAssetId(tab.assetIdRenameName);
+}
+
+function isSourcePathDirty(tab) {
+  if (tab.scope !== "asset") {
+    return false;
+  }
+  const sourceName = assetSourceLocation(tab)?.source_name || tab.sourceFilename || "";
+  return sourcePathDraftName(tab) !== normalizedSourcePathName(sourceName);
+}
+
+function isAssetIdDirty(tab) {
+  return tab.scope === "asset" && assetIdDraft(tab) !== tab.asset.asset_id;
+}
+
+function dirtyCategories(tab) {
+  const categories = [];
+  if (isSourceDirty(tab)) {
+    categories.push({
+      key: "source",
+      label: tab.scope === "config-file" ? "Configuration" : "Source/configuration",
+    });
+  }
+  if (isSourcePathDirty(tab)) {
+    const location = assetSourceLocation(tab);
+    categories.push({
+      key: "path",
+      label:
+        location?.path_kind === "directory"
+          ? "Source directory name"
+          : "Source filename",
+    });
+  }
+  if (isAssetIdDirty(tab)) {
+    categories.push({ key: "id", label: "Asset ID" });
+  }
+  return categories;
+}
+
+function syncTabDirty(tab) {
+  tab.dirty = dirtyCategories(tab).length > 0;
+  return tab.dirty;
+}
+
+function resetMetadataDrafts(tab) {
+  if (tab.scope !== "asset") {
+    return;
+  }
+  tab.assetIdRenameName = tab.asset.asset_id;
+  tab.sourcePathRenameName = assetSourceLocation(tab)?.source_name || tab.sourceFilename || "";
+}
+
+async function refreshAffectedOpenTabs(result, savedTab) {
+  const affectedKeys = new Set(
+    (result.affected_assets || [])
+      .map((item) => item.asset_ref || item)
+      .map((ref) => assetRefKey(ref)),
+  );
+  affectedKeys.delete(assetKey(savedTab.asset));
+  for (const tab of state.openTabs) {
+    if (tab === savedTab || tab.scope !== "asset" || tab.dirty) {
+      continue;
+    }
+    if (!affectedKeys.has(assetKey(tab.asset))) {
+      continue;
+    }
+    await reloadTabSource(tab);
+    resetMetadataDrafts(tab);
+    syncTabDirty(tab);
+  }
+}
+
 async function loadProjectFileContent(fileRef) {
   const params = new URLSearchParams({
     kind: fileRef.kind,
@@ -2484,9 +2668,14 @@ async function reloadActiveTab() {
   if (!tab || tab.busy) {
     return;
   }
-  if (tab.dirty && !window.confirm("Reload from disk and discard unsaved changes?")) {
+  if (tab.dirty) {
+    openStagedActionModal(tab, "reload");
     return;
   }
+  await performReloadActiveTab(tab);
+}
+
+async function performReloadActiveTab(tab) {
   tab.busy = true;
   tab.status = "Reloading...";
   renderEditor();
@@ -2495,8 +2684,10 @@ async function reloadActiveTab() {
     handleSourceEditorInput(tab);
   } finally {
     tab.busy = false;
-    tab.dirty = false;
+    resetMetadataDrafts(tab);
+    syncTabDirty(tab);
     renderEditor();
+    saveEditorWorkspace();
   }
 }
 
@@ -2505,12 +2696,14 @@ function revertActiveTab() {
   if (!tab || tab.busy || !tab.dirty) {
     return;
   }
-  if (!window.confirm("Revert unsaved changes?")) {
-    return;
-  }
+  openStagedActionModal(tab, "revert");
+}
+
+function performRevertActiveTab(tab) {
   tab.content = tab.originalContent;
+  resetMetadataDrafts(tab);
   resetBamsStepInspection(tab);
-  tab.dirty = false;
+  syncTabDirty(tab);
   tab.status = "Reverted.";
   handleSourceEditorInput(tab);
   renderEditor();
@@ -2530,6 +2723,14 @@ async function checkActiveTab() {
   if (!tab || tab.busy) {
     return;
   }
+  if (tab.dirty) {
+    openStagedActionModal(tab, "check");
+    return;
+  }
+  await performCheckActiveTab(tab);
+}
+
+async function performCheckActiveTab(tab) {
   tab.busy = true;
   tab.status = "Checking...";
   renderEditor();
@@ -2537,8 +2738,8 @@ async function checkActiveTab() {
     const endpoint =
       tab.scope === "config-file"
         ? "/api/config-files/check-update"
-        : "/api/assets/check-source-update";
-    const result = await sendJson(endpoint, tabRequestPayload(tab));
+        : "/api/assets/check-updates";
+    const result = await sendJson(endpoint, stagedUpdatePayload(tab));
     applyEditResult(tab, result, "Check complete.", "check");
     showDiagnosticsIfMeaningful(tab);
   } catch (error) {
@@ -2547,6 +2748,7 @@ async function checkActiveTab() {
   } finally {
     tab.busy = false;
     renderEditor();
+    saveEditorWorkspace();
   }
 }
 
@@ -2555,54 +2757,35 @@ async function saveActiveTab() {
   if (!tab || tab.busy) {
     return;
   }
+  if (tab.dirty) {
+    openStagedActionModal(tab, "save");
+    return;
+  }
+  await performSaveActiveTab(tab);
+}
+
+async function performSaveActiveTab(tab) {
   tab.busy = true;
   tab.status = "Saving...";
   renderEditor();
   try {
-    if (tab.scope === "asset") {
-      const precheck = await sendJson(
-        "/api/assets/check-source-update",
-        tabRequestPayload(tab),
-      );
-      if (!precheck.can_save) {
-        applyEditResult(tab, precheck, "Save blocked.", "check");
-        showDiagnosticsIfMeaningful(tab);
-        return;
-      }
-    }
     const endpoint =
       tab.scope === "config-file"
         ? "/api/config-files/save-update"
-        : "/api/assets/save-source-update";
-    const result = await sendJson(endpoint, tabRequestPayload(tab));
+        : "/api/assets/save-updates";
+    const result = await sendJson(endpoint, stagedUpdatePayload(tab));
     applyEditResult(tab, result, result.can_save ? "Saved." : "Save blocked.", "save");
     showDiagnosticsIfMeaningful(tab);
     if (result.can_save) {
-      tab.content = result.updated_content;
-      tab.originalContent = result.updated_content;
-      tab.dirty = false;
       if (tab.scope === "config-file") {
+        tab.content = result.updated_content;
         tab.originalContent = result.updated_content;
-        tab.dirty = false;
-      } else if (result.updated_asset) {
-        tab.asset.tags = result.updated_asset.tags || [];
-        tab.asset.source_filename = result.updated_asset.source_filename;
-      }
-      if (
-        tab.scope === "asset" &&
-        result.updated_id &&
-        result.updated_id !== tab.asset.asset_id
-      ) {
-        tab.asset.asset_id = result.updated_id;
-        tab.asset.asset_ref = {
-          ...tab.asset.asset_ref,
-          id: result.updated_id,
-        };
-        tab.tabId = assetKey(tab.asset);
-        state.activeTabId = tab.tabId;
+        syncTabDirty(tab);
+      } else {
+        updateTabAfterAssetMutation(tab, result);
       }
       if (tab.scope === "asset") {
-        state.selectedAssetKey = assetKey(tab.asset);
+        await refreshAffectedOpenTabs(result, tab);
         await loadAssetAnnotations(tab);
         resetPreviewStatesForAsset(tab.asset);
       }
@@ -2616,91 +2799,56 @@ async function saveActiveTab() {
   } finally {
     tab.busy = false;
     renderEditor();
+    saveEditorWorkspace();
   }
 }
 
-async function checkAssetFileRename(tab, filename) {
-  if (tab.scope !== "asset" || tab.busy) {
-    return;
-  }
-  const normalizedFilename = normalizedAssetRenameFilename(filename);
-  tab.fileRenameName = normalizedFilename;
-  if (isAssetFileRenameNoop(tab, normalizedFilename)) {
-    return;
-  }
-  tab.busy = true;
-  tab.status = "Checking file rename...";
-  renderEditor();
-  try {
-    const result = await sendJson(
-      "/api/assets/check-file-rename",
-      assetFileRenamePayload(tab, filename),
-    );
-    applyFileRenameResult(tab, result, "File rename check complete.", "file-rename-check");
-    showDiagnosticsIfMeaningful(tab);
-  } catch (error) {
-    applyRequestError(tab, error, "File rename check failed.");
-    tab.primaryView = "diagnostics";
-  } finally {
-    tab.busy = false;
-    renderEditor();
-  }
+function normalizedSourcePathName(sourceName) {
+  return String(sourceName || "").trim();
 }
 
-async function renameAssetFile(tab, filename) {
-  if (tab.scope !== "asset" || tab.busy) {
-    return;
+function updateTabAfterAssetMutation(tab, result) {
+  if (typeof result.updated_content === "string") {
+    tab.content = result.updated_content;
+    tab.originalContent = result.updated_content;
+    resetBamsStepInspection(tab);
   }
-  const normalizedFilename = normalizedAssetRenameFilename(filename);
-  tab.fileRenameName = normalizedFilename;
-  if (isAssetFileRenameNoop(tab, normalizedFilename)) {
-    return;
+  if (result.updated_asset_ref) {
+    tab.asset = assetFromRef(result.updated_asset_ref, {
+      ...tab.asset,
+      asset_ref: result.updated_asset_ref,
+      source_filename: result.source_filename || tab.asset.source_filename,
+      tags: result.updated_asset?.tags || tab.asset.tags || [],
+    });
+    tab.tabId = assetKey(tab.asset);
+    state.activeTabId = tab.tabId;
   }
-  tab.busy = true;
-  tab.status = "Checking file rename...";
-  renderEditor();
-  try {
-    const payload = assetFileRenamePayload(tab, normalizedFilename);
-    const precheck = await sendJson("/api/assets/check-file-rename", payload);
-    if (!precheck.can_save) {
-      applyFileRenameResult(tab, precheck, "File rename blocked.", "file-rename-check");
-      showDiagnosticsIfMeaningful(tab);
-      return;
+  if (result.updated_asset) {
+    tab.asset.tags = result.updated_asset.tags || tab.asset.tags || [];
+    tab.asset.source_filename =
+      result.updated_asset.source_filename || tab.asset.source_filename;
+  }
+  if (result.source_filename) {
+    tab.sourceFilename = result.source_filename;
+    tab.asset.source_filename = result.source_filename;
+  }
+  if (result.changes?.path?.target_name) {
+    tab.sourceLocation = {
+      ...(tab.sourceLocation || tab.asset.source_location || {}),
+      path_kind: result.changes.path.path_kind || result.path_kind || "file",
+      source_name: result.changes.path.target_name,
+      source_path: result.target_path || result.source_path || null,
+    };
+    tab.asset.source_location = tab.sourceLocation;
+    if (tab.sourceLocation.path_kind === "file") {
+      tab.sourceFilename = result.changes.path.target_name;
+      tab.asset.source_filename = result.changes.path.target_name;
     }
-    const result = await sendJson("/api/assets/rename-file", payload);
-    applyFileRenameResult(tab, result, result.can_save ? "File renamed." : "File rename blocked.", "file-rename");
-    showDiagnosticsIfMeaningful(tab);
-    if (result.can_save) {
-      tab.sourceFilename = result.target_filename || tab.sourceFilename;
-      tab.fileRenameName = tab.sourceFilename;
-      tab.asset.source_filename = tab.sourceFilename;
-      await reloadProjectData();
-      await loadAssetAnnotations(tab);
-      syncAndRenderSelection();
-      saveEditorWorkspace();
-    }
-  } catch (error) {
-    applyRequestError(tab, error, "File rename failed.");
-    tab.primaryView = "diagnostics";
-  } finally {
-    tab.busy = false;
-    renderEditor();
   }
-}
-
-function assetFileRenamePayload(tab, filename) {
-  return {
-    asset_ref: tab.asset.asset_ref,
-    new_filename: normalizedAssetRenameFilename(filename),
-  };
-}
-
-function normalizedAssetRenameFilename(filename) {
-  return String(filename || "").trim();
-}
-
-function isAssetFileRenameNoop(tab, filename) {
-  return normalizedAssetRenameFilename(filename) === (tab.sourceFilename || "");
+  tab.assetIdRenameName = tab.asset.asset_id;
+  tab.sourcePathRenameName = assetSourceLocation(tab)?.source_name || tab.sourceFilename;
+  syncTabDirty(tab);
+  state.selectedAssetKey = assetKey(tab.asset);
 }
 
 function showDiagnosticsIfMeaningful(tab) {
@@ -2713,7 +2861,6 @@ function hasMeaningfulDiagnostics(tab) {
   return (
     (tab.diagnostics || []).length > 0 ||
     tab.lastResult?.operation === "check" ||
-    tab.lastResult?.operation === "file-rename-check" ||
     hasResultDetails(tab.lastResult) ||
     tab.status === "Save blocked." ||
     Boolean(tab.status?.endsWith("failed."))
@@ -2730,34 +2877,23 @@ function applyEditResult(tab, result, status, operation) {
     idChanged: Boolean(result.id_changed),
     updatedId: result.updated_id || null,
     sourceFilename: result.source_filename || null,
-    targetFilename: result.target_filename || null,
+    targetFilename: result.target_filename || result.target_name || null,
+    sourcePathKind: result.path_kind || result.changes?.path?.path_kind || null,
+    sourcePathName: result.source_name || result.changes?.path?.source_name || null,
+    targetPathName: result.target_name || result.changes?.path?.target_name || null,
+    changes: result.changes || null,
     updatedFiles: result.updated_files || [],
     updatedReferences: result.updated_references || [],
+    affectedAssets: result.affected_assets || [],
   };
-  if (typeof result.updated_content === "string") {
+  const contentCanBeApplied =
+    typeof result.updated_content === "string" &&
+    (!result.changes?.id?.requested || (operation === "save" && result.can_save));
+  if (contentCanBeApplied) {
     tab.content = result.updated_content;
-    tab.dirty = tab.content !== tab.originalContent;
+    syncTabDirty(tab);
     resetBamsStepInspection(tab);
   }
-  if (result.source_filename) {
-    tab.sourceFilename = result.source_filename;
-  }
-}
-
-function applyFileRenameResult(tab, result, status, operation) {
-  tab.diagnostics = result.diagnostics || [];
-  tab.status = status;
-  tab.lastResult = {
-    operation,
-    canSave: result.can_save,
-    originalId: null,
-    idChanged: false,
-    updatedId: null,
-    sourceFilename: result.source_filename || null,
-    targetFilename: result.target_filename || null,
-    updatedFiles: [],
-    updatedReferences: [],
-  };
 }
 
 function applyRequestError(tab, error, status) {
@@ -2770,8 +2906,12 @@ function applyRequestError(tab, error, status) {
     updatedId: null,
     sourceFilename: null,
     targetFilename: null,
+    sourcePathKind: null,
+    sourcePathName: null,
+    targetPathName: null,
     updatedFiles: [],
     updatedReferences: [],
+    affectedAssets: [],
   };
   tab.diagnostics = [
     {
@@ -2911,6 +3051,7 @@ function renderEditor() {
     const empty = makeElement("div", { className: "empty-editor" });
     empty.appendChild(makeElement("h2", { text: "No asset selected" }));
     elements.editorContent.appendChild(empty);
+    renderActiveModal();
     return;
   }
 
@@ -2976,6 +3117,7 @@ function renderEditor() {
   elements.editorContent.replaceChildren(view);
   initializeAssetPreviewsIn(view);
   initializeBamsStepPreviewsIn(view);
+  renderActiveModal();
 }
 
 function renderPrimaryEditorView(tab, viewName) {
@@ -3071,15 +3213,19 @@ function renderMetadataPanel(tab) {
       assetOwnerLabel(tab.asset),
     );
     addDetail(details, "Asset type", tab.asset.asset_type);
-    addDetail(details, "Asset ID", tab.asset.asset_id);
-    addDetail(details, "Source file", tab.sourceFilename);
-    if (tab.asset.owner_type === "library") {
-      addDetail(details, "Tags", tab.asset.tags.join(", ") || "-");
-    }
   }
   card.appendChild(details);
-  if (tab.scope === "asset" && tab.asset.owner_type === "library") {
-    card.appendChild(renderAssetFileActions(tab));
+  if (tab.scope === "asset") {
+    const capabilities = assetMetadataCapabilities(tab);
+    if (capabilities.source_path_rename) {
+      card.appendChild(renderAssetSourcePathActions(tab));
+    }
+    if (capabilities.asset_id_rename) {
+      card.appendChild(renderAssetIdActions(tab));
+    }
+    if (capabilities.tags) {
+      card.appendChild(renderAssetTagsEditor(tab));
+    }
   }
   if (tab.scope === "asset") {
     const referenceMetadata = renderAssetReferenceMetadata(tab);
@@ -3090,39 +3236,569 @@ function renderMetadataPanel(tab) {
   return card;
 }
 
-function renderAssetFileActions(tab) {
-  const section = makeElement("div", { className: "asset-file-actions" });
-  section.appendChild(makeElement("h3", { text: "Source File" }));
-  const form = makeElement("div", { className: "asset-file-rename" });
-  const input = makeElement("input", { className: "asset-file-rename-input" });
+function renderAssetSourcePathActions(tab) {
+  const sourceLocation = assetSourceLocation(tab);
+  const section = makeElement("div", { className: "asset-metadata-edit-section" });
+  section.appendChild(
+    makeElement("h3", {
+      text:
+        sourceLocation?.path_kind === "directory"
+          ? "Source directory name"
+          : "Source filename",
+    }),
+  );
+  const form = makeElement("div", { className: "asset-metadata-edit-row" });
+  const input = makeElement("input", { className: "asset-metadata-text-input" });
   input.type = "text";
-  input.value = tab.fileRenameName || tab.sourceFilename || "";
+  input.value = sourcePathDraftName(tab);
   input.spellcheck = false;
-  const checkButton = makeActionButton("check", "Check", "check");
-  checkButton.type = "button";
-  checkButton.addEventListener("click", () =>
-    checkAssetFileRename(tab, input.value).catch(showError),
-  );
-  const renameButton = makeActionButton("save", "Rename", "file");
-  renameButton.type = "button";
-  renameButton.addEventListener("click", () =>
-    renameAssetFile(tab, input.value).catch(showError),
-  );
-  const updateButtonState = () => {
-    const disabled = tab.busy || isAssetFileRenameNoop(tab, input.value);
-    checkButton.disabled = disabled;
-    renameButton.disabled = disabled;
-  };
   input.addEventListener("input", () => {
-    tab.fileRenameName = input.value;
-    updateButtonState();
+    tab.sourcePathRenameName = input.value;
+    syncTabDirty(tab);
+    renderEditorTabsOnly();
+    saveEditorWorkspace();
   });
-  updateButtonState();
   form.appendChild(input);
-  form.appendChild(checkButton);
-  form.appendChild(renameButton);
   section.appendChild(form);
   return section;
+}
+
+function renderAssetIdActions(tab) {
+  const section = makeElement("div", { className: "asset-metadata-edit-section" });
+  section.appendChild(makeElement("h3", { text: "Asset ID" }));
+  const form = makeElement("div", { className: "asset-metadata-edit-row" });
+  const input = makeElement("input", { className: "asset-metadata-text-input" });
+  input.type = "text";
+  input.value = assetIdDraft(tab);
+  input.spellcheck = false;
+  input.addEventListener("input", () => {
+    tab.assetIdRenameName = input.value;
+    syncTabDirty(tab);
+    renderEditorTabsOnly();
+    saveEditorWorkspace();
+  });
+  form.appendChild(input);
+  section.appendChild(form);
+  return section;
+}
+
+function renderAssetTagsEditor(tab) {
+  const section = makeElement("div", { className: "asset-metadata-edit-section" });
+  section.appendChild(makeElement("h3", { text: "Tags" }));
+  const body = makeElement("div", { className: "asset-tags-editor" });
+  const left = makeElement("div", { className: "asset-tags-editor-left" });
+  const form = makeElement("div", { className: "asset-metadata-edit-row" });
+  const input = makeElement("input", { className: "asset-metadata-text-input" });
+  input.type = "text";
+  input.placeholder = "new_tag";
+  input.spellcheck = false;
+  const addButton = makeActionButton("check", "Add", "plus");
+  addButton.type = "button";
+  const status = makeElement("div", { className: "asset-tag-validation" });
+  const addTag = () => {
+    const tag = input.value.trim();
+    const message = validateAssetTagText(tag, assetTagDraft(tab));
+    if (message) {
+      status.textContent = message;
+      return;
+    }
+    setAssetTagDraft(tab, [...assetTagDraft(tab), tag]);
+    input.value = "";
+    status.textContent = "";
+    renderEditor();
+  };
+  addButton.addEventListener("click", addTag);
+  input.addEventListener("keydown", (event) => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      addTag();
+    }
+  });
+  form.appendChild(input);
+  form.appendChild(addButton);
+  left.appendChild(form);
+  left.appendChild(status);
+  left.appendChild(renderTagChips(assetTagDraft(tab), (tag) => {
+    setAssetTagDraft(tab, assetTagDraft(tab).filter((item) => item !== tag));
+    renderEditor();
+  }));
+
+  const right = renderTagCopyTarget(tab);
+  body.appendChild(left);
+  body.appendChild(right);
+  section.appendChild(body);
+  return section;
+}
+
+function renderTagCopyTarget(tab) {
+  const target = makeElement("div", {
+    className: "asset-tag-copy-target",
+    text: "Drop or select asset to copy tags",
+  });
+  target.tabIndex = 0;
+  target.addEventListener("dragover", (event) => {
+    const asset = dragAssetFromEvent(event);
+    if (!asset || !assetSupportsTags(asset)) {
+      return;
+    }
+    event.preventDefault();
+    target.classList.add("drag-over");
+  });
+  target.addEventListener("dragleave", () => target.classList.remove("drag-over"));
+  target.addEventListener("drop", async (event) => {
+    target.classList.remove("drag-over");
+    const asset = dragAssetFromEvent(event);
+    if (!asset || !assetSupportsTags(asset)) {
+      return;
+    }
+    event.preventDefault();
+    await openCopyTagsModal(tab, asset);
+  });
+  target.addEventListener("click", (event) => {
+    event.stopPropagation();
+    showTagCopySelector(tab, target);
+  });
+  return target;
+}
+
+function assetMetadataCapabilities(tab) {
+  return (
+    tab.metadata?.capabilities ||
+    tab.capabilities ||
+    tab.asset?.capabilities || {
+      source_path_rename: false,
+      asset_id_rename: false,
+      tags: false,
+    }
+  );
+}
+
+function assetSourceLocation(tab) {
+  return (
+    tab.metadata?.source_location ||
+    tab.sourceLocation ||
+    tab.asset?.source_location || {
+      path_kind: "file",
+      source_name: tab.sourceFilename,
+      source_path: tab.sourceFile,
+    }
+  );
+}
+
+function normalizedAssetId(value) {
+  return String(value || "").trim();
+}
+
+function assetTagDraft(tab) {
+  return tagsFromSourceContent(tab.content, tab.asset.tags || []);
+}
+
+function setAssetTagDraft(tab, tags) {
+  tab.content = sourceContentWithTags(tab.content, tags);
+  tab.status = "Tags updated.";
+  tab.lastResult = null;
+  handleSourceEditorInput(tab);
+  syncTabDirty(tab);
+  renderEditorTabsOnly();
+  saveEditorWorkspace();
+}
+
+function tagsFromSourceContent(content, fallback = []) {
+  const lines = String(content || "").split(/\r?\n/);
+  const start = lines.findIndex((line) => /^tags\s*:/.test(line));
+  if (start < 0) {
+    return [...fallback];
+  }
+  const first = lines[start].replace(/^tags\s*:\s*/, "").trim();
+  if (first && first !== "[]" && first !== "null") {
+    if (first.startsWith("[") && first.endsWith("]")) {
+      return first
+        .slice(1, -1)
+        .split(",")
+        .map((item) => item.trim().replace(/^['"]|['"]$/g, ""))
+        .filter(Boolean);
+    }
+    return [first.replace(/^['"]|['"]$/g, "")];
+  }
+  const tags = [];
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const line = lines[index];
+    if (/^\S/.test(line) && line.trim()) {
+      break;
+    }
+    const match = line.match(/^\s*-\s*(.+?)\s*$/);
+    if (match) {
+      tags.push(match[1].replace(/^['"]|['"]$/g, ""));
+    }
+  }
+  return tags;
+}
+
+function sourceContentWithTags(content, tags) {
+  const normalizedTags = [...tags];
+  const newBlock =
+    normalizedTags.length === 0
+      ? ["tags: []"]
+      : ["tags:", ...normalizedTags.map((tag) => `  - ${tag}`)];
+  const lines = String(content || "").split(/\r?\n/);
+  const hadTrailingNewline = String(content || "").endsWith("\n");
+  const start = lines.findIndex((line) => /^tags\s*:/.test(line));
+  if (start >= 0) {
+    let end = start + 1;
+    while (end < lines.length) {
+      const line = lines[end];
+      if (/^\S/.test(line) && line.trim()) {
+        break;
+      }
+      if (/^\s*-\s*/.test(line) || !line.trim()) {
+        end += 1;
+        continue;
+      }
+      break;
+    }
+    lines.splice(start, end - start, ...newBlock);
+  } else {
+    const idLine = lines.findIndex((line) => /^id\s*:/.test(line));
+    const insertAt = idLine >= 0 ? idLine + 1 : 0;
+    lines.splice(insertAt, 0, ...newBlock);
+  }
+  const result = lines.join("\n");
+  return hadTrailingNewline ? `${result.replace(/\n*$/, "")}\n` : result;
+}
+
+function validateAssetTagText(tag, existingTags = []) {
+  if (!tag) {
+    return "Tag cannot be empty.";
+  }
+  if (!/^[a-z0-9_]+$/.test(tag)) {
+    return "Use only lowercase letters, numbers, and underscores.";
+  }
+  if (existingTags.includes(tag)) {
+    return "Tag already exists.";
+  }
+  return null;
+}
+
+function renderTagChips(tags, removeTag = null) {
+  const list = makeElement("div", { className: "tag-chip-list" });
+  for (const tag of tags) {
+    const chip = makeElement("span", { className: "tag-chip" });
+    const colors = tagChipColors(tag);
+    chip.style.setProperty("--tag-chip-bg", colors.background);
+    chip.style.setProperty("--tag-chip-fg", colors.foreground);
+    chip.textContent = tag;
+    if (removeTag) {
+      const button = makeElement("button", { className: "tag-chip-remove", text: "x" });
+      button.type = "button";
+      button.addEventListener("click", () => removeTag(tag));
+      chip.appendChild(button);
+    }
+    list.appendChild(chip);
+  }
+  if (tags.length === 0) {
+    list.appendChild(makeElement("span", { className: "tag-chip-empty", text: "-" }));
+  }
+  return list;
+}
+
+function tagChipColors(tag) {
+  const hash = fnv1aHash(tag);
+  const hue = hash % 360;
+  const saturation = 48 + ((hash >> 8) % 18);
+  const lightness = 50 + ((hash >> 16) % 12);
+  return {
+    background: `hsl(${hue} ${saturation}% ${lightness}%)`,
+    foreground: lightness > 56 ? "#171717" : "#ffffff",
+  };
+}
+
+function fnv1aHash(value) {
+  let hash = 0x811c9dc5;
+  for (let index = 0; index < value.length; index += 1) {
+    hash ^= value.charCodeAt(index);
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return hash >>> 0;
+}
+
+function dragAssetFromEvent(event) {
+  return assetDropPayload(event);
+}
+
+function assetSupportsTags(asset) {
+  const normalized = assetFromRef(asset.asset_ref || asset, asset);
+  if (normalized.capabilities) {
+    return normalized.capabilities.tags === true;
+  }
+  return normalized.asset_type !== "manual";
+}
+
+function showTagCopySelector(tab, target) {
+  closeAssetReferencePickers();
+  const picker = makeElement("div", {
+    className: "asset-reference-picker asset-tag-copy-picker",
+  });
+  picker.tabIndex = -1;
+  picker.addEventListener("click", (event) => event.stopPropagation());
+  const assets = knownAssets()
+    .filter(assetSupportsTags)
+    .sort((left, right) => {
+      const typeCompare = left.asset_type.localeCompare(right.asset_type);
+      if (typeCompare !== 0) {
+        return typeCompare;
+      }
+      return left.asset_id.localeCompare(right.asset_id);
+    });
+  if (assets.length === 0) {
+    picker.appendChild(
+      makeElement("p", {
+        className: "asset-reference-picker-empty",
+        text: "No tag-capable assets found.",
+      }),
+    );
+  } else {
+    for (const asset of assets) {
+      const button = makeElement("button", {
+        className: "asset-reference-picker-option",
+      });
+      button.type = "button";
+      button.appendChild(
+        createIcon(assetIconName(asset.asset_type), "asset-reference-picker-icon"),
+      );
+      button.appendChild(
+        makeElement("span", {
+          className: "asset-reference-picker-id",
+          text: asset.asset_id,
+        }),
+      );
+      button.appendChild(
+        makeElement("span", {
+          className: "asset-reference-picker-owner",
+          text: assetOwnerLabel(asset),
+        }),
+      );
+      button.addEventListener("click", async () => {
+        picker.remove();
+        await openCopyTagsModal(tab, asset);
+      });
+      picker.appendChild(button);
+    }
+  }
+  target.appendChild(picker);
+  picker.focus();
+}
+
+async function openCopyTagsModal(targetTab, sourceAsset) {
+  const source = assetFromRef(sourceAsset.asset_ref || sourceAsset, sourceAsset);
+  let sourceTags = source.tags || [];
+  try {
+    const metadata = await loadAssetMetadata(source);
+    sourceTags = metadata.tags || sourceTags;
+  } catch (_error) {
+    // The picker already has cached tags; keep the modal usable if metadata reload fails.
+  }
+  state.activeModal = {
+    type: "copy-tags",
+    targetTabId: targetTab.tabId,
+    sourceAsset: source,
+    selectedTags: [...sourceTags],
+  };
+  renderActiveModal();
+}
+
+function openStagedActionModal(tab, action) {
+  state.activeModal = {
+    type: "staged-action",
+    tabId: tab.tabId,
+    action,
+    categories: dirtyCategories(tab),
+  };
+  renderActiveModal();
+}
+
+function renderActiveModal() {
+  document.querySelectorAll(".modal-overlay").forEach((element) => element.remove());
+  if (!state.activeModal) {
+    return;
+  }
+  let modal = null;
+  if (state.activeModal.type === "staged-action") {
+    modal = renderStagedActionModal(state.activeModal);
+  } else if (state.activeModal.type === "copy-tags") {
+    modal = renderCopyTagsModal(state.activeModal);
+  }
+  if (modal) {
+    document.body.appendChild(modal);
+  }
+}
+
+function renderStagedActionModal(modalState) {
+  const tab = state.openTabs.find((candidate) => candidate.tabId === modalState.tabId);
+  if (!tab) {
+    state.activeModal = null;
+    return null;
+  }
+  const overlay = makeElement("div", { className: "modal-overlay" });
+  const dialog = makeElement("section", {
+    className: "modal-dialog staged-action-modal",
+  });
+  dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
+  overlay.addEventListener("click", () => {
+    state.activeModal = null;
+    renderActiveModal();
+  });
+  dialog.addEventListener("click", (event) => event.stopPropagation());
+
+  const header = makeElement("header", { className: "modal-header" });
+  header.appendChild(
+    makeElement("h2", { text: `${stagedActionLabel(modalState.action)} changes?` }),
+  );
+  header.appendChild(
+    makeElement("p", { text: `${tabTitle(tab)} has staged changes in:` }),
+  );
+  dialog.appendChild(header);
+
+  const body = makeElement("div", { className: "modal-body" });
+  const list = makeElement("ul", { className: "staged-change-list" });
+  for (const category of modalState.categories) {
+    list.appendChild(makeElement("li", { text: category.label }));
+  }
+  body.appendChild(list);
+  dialog.appendChild(body);
+
+  const footer = makeElement("footer", { className: "modal-actions" });
+  const cancel = makeActionButton("secondary", "Cancel", "close-tab");
+  cancel.type = "button";
+  cancel.addEventListener("click", () => {
+    state.activeModal = null;
+    renderActiveModal();
+  });
+  const actionButton = makeActionButton(
+    stagedActionButtonStyle(modalState.action),
+    stagedActionLabel(modalState.action),
+    stagedActionIcon(modalState.action),
+  );
+  actionButton.type = "button";
+  actionButton.addEventListener("click", () => {
+    state.activeModal = null;
+    renderActiveModal();
+    runConfirmedStagedAction(tab, modalState.action).catch(showError);
+  });
+  footer.appendChild(cancel);
+  footer.appendChild(actionButton);
+  dialog.appendChild(footer);
+  overlay.appendChild(dialog);
+  return overlay;
+}
+
+function stagedActionLabel(action) {
+  return {
+    reload: "Reload",
+    revert: "Revert",
+    check: "Check",
+    save: "Save",
+  }[action];
+}
+
+function stagedActionButtonStyle(action) {
+  return {
+    reload: "reload",
+    revert: "danger",
+    check: "check",
+    save: "save",
+  }[action];
+}
+
+function stagedActionIcon(action) {
+  return {
+    reload: "reload",
+    revert: "revert",
+    check: "check",
+    save: "save",
+  }[action];
+}
+
+async function runConfirmedStagedAction(tab, action) {
+  if (action === "reload") {
+    await performReloadActiveTab(tab);
+  } else if (action === "revert") {
+    performRevertActiveTab(tab);
+  } else if (action === "check") {
+    await performCheckActiveTab(tab);
+  } else if (action === "save") {
+    await performSaveActiveTab(tab);
+  }
+}
+
+function renderCopyTagsModal(modalState) {
+  const targetTab = state.openTabs.find((tab) => tab.tabId === modalState.targetTabId);
+  if (!targetTab) {
+    state.activeModal = null;
+    return null;
+  }
+  const overlay = makeElement("div", { className: "modal-overlay" });
+  const dialog = makeElement("section", {
+    className: "modal-dialog tag-copy-modal",
+  });
+  dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
+  overlay.addEventListener("click", () => {
+    state.activeModal = null;
+    renderActiveModal();
+  });
+  dialog.addEventListener("click", (event) => event.stopPropagation());
+
+  const header = makeElement("header", { className: "modal-header" });
+  header.appendChild(makeElement("h2", { text: "Copy Tags" }));
+  header.appendChild(
+    makeElement("p", {
+      text: `${modalState.sourceAsset.asset_id} -> ${targetTab.asset.asset_id}`,
+    }),
+  );
+  dialog.appendChild(header);
+
+  const body = makeElement("div", { className: "modal-body" });
+  body.appendChild(
+    renderTagChips(modalState.selectedTags, (tag) => {
+      modalState.selectedTags = modalState.selectedTags.filter((item) => item !== tag);
+      renderActiveModal();
+    }),
+  );
+  if (modalState.selectedTags.length === 0) {
+    body.appendChild(
+      makeElement("p", {
+        className: "status-line",
+        text: "No tags selected.",
+      }),
+    );
+  }
+  dialog.appendChild(body);
+
+  const footer = makeElement("footer", { className: "modal-actions" });
+  const cancel = makeActionButton("secondary", "Cancel", "close-tab");
+  cancel.type = "button";
+  cancel.addEventListener("click", () => {
+    state.activeModal = null;
+    renderActiveModal();
+  });
+  const copy = makeActionButton("save", "Copy", "plus");
+  copy.type = "button";
+  copy.disabled = modalState.selectedTags.length === 0;
+  copy.addEventListener("click", () => {
+    const existing = assetTagDraft(targetTab);
+    setAssetTagDraft(targetTab, [
+      ...existing,
+      ...modalState.selectedTags.filter((tag) => !existing.includes(tag)),
+    ]);
+    state.activeModal = null;
+    renderEditor();
+  });
+  footer.appendChild(cancel);
+  footer.appendChild(copy);
+  dialog.appendChild(footer);
+  overlay.appendChild(dialog);
+  return overlay;
 }
 
 function renderAssetReferenceMetadata(tab) {
@@ -3306,10 +3982,11 @@ function renderSourceEditor(tab) {
   updateEditorPositionStatus(editor, editorStatus);
   editor.addEventListener("input", () => {
     tab.content = editor.value;
-    tab.dirty = tab.content !== tab.originalContent;
+    syncTabDirty(tab);
     updateEditorPositionStatus(editor, editorStatus);
     handleSourceEditorInput(tab);
     renderEditorTabsOnly();
+    saveEditorWorkspace();
   });
   editor.addEventListener("selectionchange", () =>
     updateEditorPositionStatus(editor, editorStatus),
@@ -3526,7 +4203,7 @@ function renderStructuredEditorPanel(tab) {
       card.appendChild(renderLightingPresetEditor(tab));
       break;
     case "scene-preset":
-      card.appendChild(renderSceneCompanion(tab));
+      card.appendChild(renderScenePresetEditor(tab));
       break;
     default:
       card.appendChild(
@@ -4783,6 +5460,382 @@ function moveLightingPresetLight(lights, fromIndex, toIndex) {
   return next;
 }
 
+function renderScenePresetEditor(tab) {
+  const draft = scenePresetDraft(tab);
+  const fragment = document.createDocumentFragment();
+
+  fragment.appendChild(
+    renderSceneAssetReferenceSection(tab, draft, "Camera", "camera-preset"),
+  );
+  fragment.appendChild(
+    renderSceneAssetReferenceSection(tab, draft, "Lighting", "lighting-preset"),
+  );
+  fragment.appendChild(renderSceneEnvironmentEditor(tab, draft));
+  fragment.appendChild(renderSceneEdgeEditor(tab, draft));
+  return fragment;
+}
+
+function renderSceneAssetReferenceSection(tab, draft, title, assetType) {
+  const section = makeCompanionSection(title);
+  const draftKey = assetType === "camera-preset" ? "cameraPresetId" : "lightingPresetId";
+  section.appendChild(
+    renderEditableAssetReference(tab, {
+      assetType,
+      value: draft[draftKey],
+      required: true,
+      placeholder: `Select ${title.toLowerCase()} preset`,
+      onChange: (assetId) => {
+        updateScenePresetDraft(
+          tab,
+          (next) => {
+            next[draftKey] = assetId;
+          },
+          `${title} preset updated.`,
+        );
+      },
+    }),
+  );
+  return section;
+}
+
+function renderSceneEnvironmentEditor(tab, draft) {
+  const section = makeCompanionSection("Environment");
+  const editor = makeElement("div", {
+    className: "structured-editor-controls scene-environment-editor",
+  });
+  editor.appendChild(
+    renderStructuredCheckbox(
+      "Shadows",
+      draft.environment.shadowsEnabled,
+      (checked) => {
+        updateScenePresetDraft(
+          tab,
+          (next) => {
+            next.environment.shadowsEnabled = checked;
+          },
+          `Shadows ${checked ? "enabled" : "disabled"}.`,
+          { rerender: false },
+        );
+      },
+    ),
+  );
+  editor.appendChild(
+    renderStructuredCheckbox("Floor", draft.environment.floorEnabled, (checked) => {
+      updateScenePresetDraft(
+        tab,
+        (next) => {
+          next.environment.floorEnabled = checked;
+        },
+        `Floor ${checked ? "enabled" : "disabled"}.`,
+      );
+    }),
+  );
+  if (draft.environment.floorEnabled) {
+    const floorFields = makeElement("div", { className: "scene-floor-fields" });
+    floorFields.appendChild(
+      renderSceneDistanceInput("Offset Z", draft.environment.floorOffsetZ, (value) => {
+        updateScenePresetDraft(
+          tab,
+          (next) => {
+            next.environment.floorOffsetZ = {
+              ...next.environment.floorOffsetZ,
+              value,
+            };
+          },
+          "Floor offset updated.",
+          { rerender: false },
+        );
+      }),
+    );
+    floorFields.appendChild(
+      renderSceneDistanceInput("Padding", draft.environment.floorPadding, (value) => {
+        updateScenePresetDraft(
+          tab,
+          (next) => {
+            next.environment.floorPadding = {
+              ...next.environment.floorPadding,
+              value,
+            };
+          },
+          "Floor padding updated.",
+          { rerender: false },
+        );
+      }),
+    );
+    editor.appendChild(floorFields);
+  }
+  section.appendChild(editor);
+  return section;
+}
+
+function renderSceneEdgeEditor(tab, draft) {
+  const section = makeCompanionSection("Edges");
+  const editor = makeElement("div", { className: "scene-edge-editor" });
+  const typeCell = makeElement("div", { className: "preset-type-cell" });
+  const typeField = makeElement("label", { className: "structured-field" });
+  typeField.appendChild(makeElement("span", { text: "Type" }));
+  const typeSelect = makeElement("select", {
+    className: "structured-select preset-type-select",
+  });
+  for (const type of sceneEdgeShadingTypes()) {
+    typeSelect.appendChild(new Option(sceneEdgeShadingLabel(type), type));
+  }
+  typeSelect.value = draft.edgeStyle.shadingType;
+  typeSelect.addEventListener("change", () => {
+    updateScenePresetDraft(
+      tab,
+      (next) => {
+        next.edgeStyle = defaultSceneEdgeStyle(typeSelect.value, next.edgeStyle);
+      },
+      `${sceneEdgeShadingLabel(typeSelect.value)} edge shading selected.`,
+    );
+  });
+  typeField.appendChild(typeSelect);
+  typeCell.appendChild(typeField);
+  editor.appendChild(typeCell);
+
+  const detailFields = makeElement("div", {
+    className: `scene-edge-detail-fields scene-edge-detail-${draft.edgeStyle.shadingType}`,
+  });
+  const specific = renderSceneEdgeShadingFields(tab, draft);
+  if (specific) {
+    detailFields.appendChild(specific);
+  }
+  if (draft.edgeStyle.shadingType !== "no-lines") {
+    detailFields.appendChild(renderSceneEdgeCommonFields(tab, draft));
+  }
+  editor.appendChild(detailFields);
+  section.appendChild(editor);
+  return section;
+}
+
+function renderSceneEdgeShadingFields(tab, draft) {
+  const edge = draft.edgeStyle;
+  if (edge.shadingType === "fixed") {
+    const fields = makeElement("div", { className: "scene-edge-fixed-fields" });
+    const colorField = makeElement("label", {
+      className: "structured-field scene-edge-color-field",
+    });
+    colorField.appendChild(makeElement("span", { text: "Color" }));
+    const colorControls = makeElement("div", { className: "scene-edge-color-controls" });
+    const colorInput = makeElement("input", { className: "scene-edge-color-picker" });
+    colorInput.type = "color";
+    colorInput.value = edge.fixedColor;
+    colorInput.addEventListener("input", () => {
+      updateScenePresetDraft(
+        tab,
+        (next) => {
+          next.edgeStyle.fixedColor = normalizeRgbHexColor(colorInput.value) || "#000000";
+        },
+        "Edge color updated.",
+        { rerender: false },
+      );
+    });
+    colorControls.appendChild(colorInput);
+    colorControls.appendChild(renderSceneEdgeFixedSwatch(tab, draft));
+    colorField.appendChild(colorControls);
+    fields.appendChild(colorField);
+    fields.appendChild(
+      renderSceneOpacityEditor(tab, edge.fixedOpacity, (opacity) => {
+        updateScenePresetDraft(
+          tab,
+          (next) => {
+            next.edgeStyle.fixedOpacity = opacity;
+          },
+          "Edge opacity updated.",
+          { rerender: false },
+        );
+      }),
+    );
+    return fields;
+  }
+  if (edge.shadingType === "relative") {
+    return renderStructuredNumberInput(
+      "Lightness delta",
+      edge.lightnessDelta,
+      { min: "-1", max: "1", step: "0.05" },
+      (value) => {
+        updateScenePresetDraft(
+          tab,
+          (next) => {
+            next.edgeStyle.lightnessDelta = value;
+          },
+          "Edge lightness updated.",
+          { rerender: false },
+        );
+      },
+    );
+  }
+  if (edge.shadingType === "natural-chamfer") {
+    const fields = makeElement("div", {
+      className: "scene-edge-no-extra-fields",
+    });
+    fields.appendChild(
+      makeElement("span", {
+        className: "transformation-step-no-params",
+        text: "Lighting-based edge shading",
+      }),
+    );
+    return fields;
+  }
+  return makeElement("span", {
+    className: "transformation-step-no-params",
+    text: "Edges disabled",
+  });
+}
+
+function renderSceneEdgeCommonFields(tab, draft) {
+  const fields = makeElement("div", { className: "scene-edge-common-fields" });
+  fields.appendChild(
+    renderStructuredNumberInput(
+      "Crease angle",
+      draft.edgeStyle.creaseAngleDegrees,
+      { min: "0", max: "180", step: "1" },
+      (value) => {
+        updateScenePresetDraft(
+          tab,
+          (next) => {
+            next.edgeStyle.creaseAngleDegrees = value;
+          },
+          "Edge crease angle updated.",
+          { rerender: false },
+        );
+      },
+    ),
+  );
+  fields.appendChild(
+    renderStructuredCheckbox(
+      "Boundary edges",
+      draft.edgeStyle.includeBoundaryEdges,
+      (checked) => {
+        updateScenePresetDraft(
+          tab,
+          (next) => {
+            next.edgeStyle.includeBoundaryEdges = checked;
+          },
+          `Boundary edges ${checked ? "enabled" : "disabled"}.`,
+          { rerender: false },
+        );
+      },
+    ),
+  );
+  fields.appendChild(
+    renderStructuredNumberInput(
+      "Surface offset",
+      draft.edgeStyle.surfaceOffsetMm,
+      { min: "0", step: "0.01" },
+      (value) => {
+        updateScenePresetDraft(
+          tab,
+          (next) => {
+            next.edgeStyle.surfaceOffsetMm = value;
+          },
+          "Edge surface offset updated.",
+          { rerender: false },
+        );
+      },
+    ),
+  );
+  fields.appendChild(
+    renderStructuredNumberInput(
+      "Width",
+      draft.edgeStyle.widthMm ?? "",
+      { min: "0", step: "0.01", placeholder: "none" },
+      (value) => {
+        updateScenePresetDraft(
+          tab,
+          (next) => {
+            next.edgeStyle.widthMm = nullableTextValue(value);
+          },
+          "Edge width updated.",
+          { rerender: false },
+        );
+      },
+    ),
+  );
+  return fields;
+}
+
+function renderStructuredCheckbox(label, checked, onChange) {
+  const field = makeElement("label", { className: "structured-checkbox-field" });
+  const input = makeElement("input");
+  input.type = "checkbox";
+  input.checked = Boolean(checked);
+  input.addEventListener("change", () => onChange(input.checked));
+  field.appendChild(input);
+  field.appendChild(makeElement("span", { text: label }));
+  return field;
+}
+
+function renderStructuredNumberInput(label, value, attributes, onInput) {
+  const field = makeElement("label", { className: "structured-field" });
+  field.appendChild(makeElement("span", { text: label }));
+  const input = makeElement("input", { className: "structured-input" });
+  input.type = "number";
+  input.value = value ?? "";
+  for (const [name, attributeValue] of Object.entries(attributes || {})) {
+    input.setAttribute(name, attributeValue);
+  }
+  input.addEventListener("input", () => onInput(input.value));
+  field.appendChild(input);
+  return field;
+}
+
+function renderSceneDistanceInput(label, distance, onInput) {
+  const field = makeElement("label", { className: "structured-field scene-distance-field" });
+  field.appendChild(makeElement("span", { text: label }));
+  const controls = makeElement("div", { className: "scene-distance-controls" });
+  const input = makeElement("input", { className: "structured-input" });
+  input.type = "number";
+  input.min = "0";
+  input.step = "1";
+  input.value = distance.value;
+  input.addEventListener("input", () => onInput(input.value));
+  controls.appendChild(input);
+  controls.appendChild(
+    makeElement("span", {
+      className: "scene-distance-unit",
+      text: sceneDistanceUnitLabel(distance.unit),
+    }),
+  );
+  field.appendChild(controls);
+  return field;
+}
+
+function renderSceneOpacityEditor(tab, opacity, onChange) {
+  const field = makeElement("label", {
+    className: "structured-field scene-edge-opacity-field",
+  });
+  field.appendChild(makeElement("span", { text: "Opacity" }));
+  const controls = makeElement("div", { className: "material-opacity-controls" });
+  const percent = materialOpacityToPercent(opacity);
+  const slider = makeElement("input", { className: "material-opacity-slider" });
+  slider.type = "range";
+  slider.min = "0";
+  slider.max = "100";
+  slider.step = "1";
+  slider.value = String(percent);
+  const number = makeElement("input", { className: "structured-input material-opacity-number" });
+  number.type = "number";
+  number.min = "0";
+  number.max = "100";
+  number.step = "1";
+  number.value = String(percent);
+  const updateOpacity = (rawValue) => {
+    const nextPercent = normalizedOpacityPercent(rawValue);
+    slider.value = String(nextPercent);
+    number.value = String(nextPercent);
+    onChange(opacityPercentToMaterialValue(nextPercent));
+  };
+  slider.addEventListener("input", () => updateOpacity(slider.value));
+  number.addEventListener("input", () => updateOpacity(number.value));
+  controls.appendChild(slider);
+  controls.appendChild(number);
+  controls.appendChild(makeElement("span", { className: "material-opacity-percent", text: "%" }));
+  field.appendChild(controls);
+  return field;
+}
+
 function renderTransformTemplateEditor(tab) {
   const section = makeCompanionSection("Transformation");
   const draft = transformTemplateDraft(tab);
@@ -5819,7 +6872,7 @@ function updateMaterialDraft(tab, updater, status, options = {}) {
 function applyMaterialDraft(tab, draft, status, options = {}) {
   const normalized = normalizedMaterialDraft(draft);
   tab.content = materialSourceWithDraft(tab.content, normalized);
-  tab.dirty = tab.content !== tab.originalContent;
+  syncTabDirty(tab);
   tab.status = status;
   tab.lastResult = null;
   tab.details = {
@@ -5974,7 +7027,7 @@ function parseVariableSource(content) {
 function applyVariableDraft(tab, draft, status, options = {}) {
   const normalized = normalizedVariableDraft(draft);
   tab.content = variableSourceWithDraft(tab.content, normalized);
-  tab.dirty = tab.content !== tab.originalContent;
+  syncTabDirty(tab);
   tab.status = status;
   tab.lastResult = null;
   tab.details = {
@@ -6116,7 +7169,7 @@ function parseTransformationSteps(blockLines) {
 function applyTransformTemplateDraft(tab, draft, status, options = {}) {
   const normalized = normalizedTransformTemplateDraft(draft);
   tab.content = transformTemplateSourceWithDraft(tab.content, normalized);
-  tab.dirty = tab.content !== tab.originalContent;
+  syncTabDirty(tab);
   tab.status = status;
   tab.lastResult = null;
   tab.details = {
@@ -6412,7 +7465,7 @@ function parseBrickGeometryConnections(lines) {
 function applyBrickGeometryDraft(tab, draft, status, options = {}) {
   const normalized = normalizedBrickGeometryDraft(draft);
   tab.content = brickGeometrySourceWithDraft(tab.content, normalized);
-  tab.dirty = tab.content !== tab.originalContent;
+  syncTabDirty(tab);
   tab.status = status;
   tab.lastResult = null;
   tab.details = {
@@ -6904,7 +7957,7 @@ function parseConnectionPrimitiveSource(content) {
 function applyConnectionPrimitiveDraft(tab, draft, status) {
   const normalized = normalizedConnectionPrimitiveDraft(draft);
   tab.content = connectionPrimitiveSourceWithDraft(tab.content, normalized);
-  tab.dirty = tab.content !== tab.originalContent;
+  syncTabDirty(tab);
   tab.status = status;
   tab.lastResult = null;
   tab.details = {
@@ -7069,7 +8122,7 @@ function parseConnectionPortPlacementList(lines, key) {
 function applyConnectionPortDraft(tab, draft, status, options = {}) {
   const normalized = normalizedConnectionPortDraft(draft);
   tab.content = connectionPortSourceWithDraft(tab.content, normalized);
-  tab.dirty = tab.content !== tab.originalContent;
+  syncTabDirty(tab);
   tab.status = status;
   tab.lastResult = null;
   tab.details = {
@@ -7305,7 +8358,7 @@ function applyMaterializedBrickDraft(tab, draft, status) {
   normalized.materials = orderedMaterializedBrickAssignments(tab, normalized);
   const nextContent = materializedBrickSourceWithDraft(tab.content, normalized);
   tab.content = nextContent;
-  tab.dirty = tab.content !== tab.originalContent;
+  syncTabDirty(tab);
   tab.status = status;
   tab.lastResult = null;
   tab.details = {
@@ -7532,7 +8585,7 @@ function parseCameraBlock(blockLines) {
 function applyCameraPresetDraft(tab, draft, status, options = {}) {
   const normalized = normalizedCameraPresetDraft(draft);
   tab.content = cameraPresetSourceWithDraft(tab.content, normalized);
-  tab.dirty = tab.content !== tab.originalContent;
+  syncTabDirty(tab);
   tab.status = status;
   tab.lastResult = null;
   tab.details = {
@@ -7749,7 +8802,7 @@ function parseLightingPresetLights(lines) {
 function applyLightingPresetDraft(tab, draft, status, options = {}) {
   const normalized = normalizedLightingPresetDraft(draft);
   tab.content = lightingPresetSourceWithDraft(tab.content, normalized);
-  tab.dirty = tab.content !== tab.originalContent;
+  syncTabDirty(tab);
   tab.status = status;
   tab.lastResult = null;
   tab.details = {
@@ -7900,6 +8953,551 @@ function lightDefinitionDetailFromDraft(light) {
     color: light.color,
     intensity: Number(light.intensity),
   };
+}
+
+function scenePresetDraft(tab) {
+  const parsed = parseScenePresetSource(tab.content);
+  const fallback = scenePresetFallbackDraft(tab);
+  return normalizedScenePresetDraft({
+    cameraPresetId: parsed.cameraPresetId ?? fallback.cameraPresetId,
+    lightingPresetId: parsed.lightingPresetId ?? fallback.lightingPresetId,
+    environment: mergeSceneEnvironmentDraft(parsed.environment, fallback.environment),
+    edgeStyle: mergeSceneEdgeStyleDraft(parsed.edgeStyle, fallback.edgeStyle),
+  });
+}
+
+function scenePresetFallbackDraft(tab) {
+  const data = assetDetailData(tab) || {};
+  return normalizedScenePresetDraft({
+    cameraPresetId: data.camera?.asset_id || "",
+    lightingPresetId: data.lighting?.asset_id || "",
+    environment: sceneEnvironmentDraftFromDetail(data.environment),
+    edgeStyle: sceneEdgeStyleDraftFromDetail(data.edge_style),
+  });
+}
+
+function parseScenePresetSource(content) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  return {
+    cameraPresetId: rootYamlScalarValue(lines, "camera_preset_id"),
+    lightingPresetId: rootYamlScalarValue(lines, "lighting_preset_id"),
+    environment: parseSceneEnvironmentBlock(lines),
+    edgeStyle: parseSceneEdgeStyleBlock(lines),
+  };
+}
+
+function parseSceneEnvironmentBlock(lines) {
+  const block = rootYamlBlock(lines, "environment");
+  if (!block) {
+    return null;
+  }
+  const environment = {
+    shadowsEnabled: null,
+    floorEnabled: null,
+    floorOffsetZ: null,
+    floorPadding: null,
+  };
+  let section = null;
+  for (const line of lines.slice(block.start + 1, block.end)) {
+    const clean = stripYamlInlineComment(line);
+    const sectionMatch = clean.match(/^\s{2}(shadows|floor):\s*$/);
+    if (sectionMatch) {
+      section = sectionMatch[1];
+      continue;
+    }
+    const fieldMatch = clean.match(/^\s{4}([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$/);
+    if (!fieldMatch) {
+      continue;
+    }
+    const [, key, rawValue] = fieldMatch;
+    if (section === "shadows" && key === "enabled") {
+      environment.shadowsEnabled = parseYamlBoolean(rawValue);
+    } else if (section === "floor" && key === "enabled") {
+      environment.floorEnabled = parseYamlBoolean(rawValue);
+    } else if (section === "floor" && key === "offset_z") {
+      environment.floorOffsetZ = parseSceneDistance(rawValue, sceneDistance("0"));
+    } else if (section === "floor" && key === "padding") {
+      environment.floorPadding = parseSceneDistance(rawValue, sceneDistance("40"));
+    }
+  }
+  return environment;
+}
+
+function parseSceneEdgeStyleBlock(lines) {
+  const block = rootYamlBlock(lines, "edge_style");
+  if (!block) {
+    return null;
+  }
+  const edgeStyle = {
+    shadingType: null,
+    fixedColor: null,
+    fixedOpacity: null,
+    lightnessDelta: null,
+    creaseAngleDegrees: null,
+    includeBoundaryEdges: null,
+    surfaceOffsetMm: null,
+    widthMm: null,
+  };
+  let section = null;
+  for (const line of lines.slice(block.start + 1, block.end)) {
+    const clean = stripYamlInlineComment(line);
+    const sectionMatch = clean.match(/^\s{2}(shading):\s*$/);
+    if (sectionMatch) {
+      section = sectionMatch[1];
+      continue;
+    }
+    const shadingFieldMatch = clean.match(/^\s{4}([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$/);
+    if (section === "shading" && shadingFieldMatch) {
+      const [, key, rawValue] = shadingFieldMatch;
+      if (key === "type") {
+        edgeStyle.shadingType = normalizeSceneEdgeShadingType(parseYamlScalar(rawValue));
+      } else if (key === "color") {
+        const split = splitRgbaHexColor(parseYamlScalar(rawValue));
+        edgeStyle.fixedColor = split.rgb;
+        edgeStyle.fixedOpacity = split.opacity;
+      } else if (key === "lightness_delta") {
+        edgeStyle.lightnessDelta = parseYamlScalar(rawValue);
+      }
+      continue;
+    }
+    const fieldMatch = clean.match(/^\s{2}([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$/);
+    if (!fieldMatch) {
+      continue;
+    }
+    const [, key, rawValue] = fieldMatch;
+    if (key === "crease_angle_degrees") {
+      edgeStyle.creaseAngleDegrees = parseYamlScalar(rawValue);
+    } else if (key === "include_boundary_edges") {
+      edgeStyle.includeBoundaryEdges = parseYamlBoolean(rawValue);
+    } else if (key === "surface_offset_mm") {
+      edgeStyle.surfaceOffsetMm = parseYamlScalar(rawValue);
+    } else if (key === "width_mm") {
+      edgeStyle.widthMm = parseYamlNullableScalar(rawValue);
+    }
+  }
+  return edgeStyle;
+}
+
+function applyScenePresetDraft(tab, draft, status, options = {}) {
+  const normalized = normalizedScenePresetDraft(draft);
+  tab.content = scenePresetSourceWithDraft(tab.content, normalized);
+  syncTabDirty(tab);
+  tab.status = status;
+  tab.lastResult = null;
+  tab.details = {
+    ...(tab.details || {}),
+    data: {
+      ...(tab.details?.data || {}),
+      ...scenePresetDetailDataFromDraft(tab, normalized),
+    },
+  };
+  handleSourceEditorInput(tab);
+  refreshSceneEdgeSwatches(tab);
+  if (options.rerender !== false) {
+    renderEditor();
+  }
+  renderEditorTabsOnly();
+  saveEditorWorkspace();
+}
+
+function updateScenePresetDraft(tab, updater, status, options = {}) {
+  const next = cloneScenePresetDraft(scenePresetDraft(tab));
+  updater(next);
+  applyScenePresetDraft(tab, next, status, options);
+}
+
+function normalizedScenePresetDraft(draft) {
+  return {
+    cameraPresetId: draft.cameraPresetId || "",
+    lightingPresetId: draft.lightingPresetId || "",
+    environment: normalizedSceneEnvironmentDraft(draft.environment),
+    edgeStyle: normalizedSceneEdgeStyleDraft(draft.edgeStyle),
+  };
+}
+
+function normalizedSceneEnvironmentDraft(environment = {}) {
+  return {
+    shadowsEnabled: Boolean(environment.shadowsEnabled),
+    floorEnabled: Boolean(environment.floorEnabled),
+    floorOffsetZ: normalizeSceneDistance(environment.floorOffsetZ, sceneDistance("0")),
+    floorPadding: normalizeSceneDistance(environment.floorPadding, sceneDistance("40")),
+  };
+}
+
+function normalizedSceneEdgeStyleDraft(edgeStyle = {}) {
+  const shadingType = normalizeSceneEdgeShadingType(edgeStyle.shadingType);
+  return {
+    shadingType,
+    fixedColor: normalizeRgbHexColor(edgeStyle.fixedColor) || "#000000",
+    fixedOpacity: normalizeMaterialOpacity(edgeStyle.fixedOpacity),
+    lightnessDelta: String(edgeStyle.lightnessDelta ?? "-0.25"),
+    creaseAngleDegrees: String(edgeStyle.creaseAngleDegrees ?? "30"),
+    includeBoundaryEdges: edgeStyle.includeBoundaryEdges !== false,
+    surfaceOffsetMm: String(edgeStyle.surfaceOffsetMm ?? "0.03"),
+    widthMm: nullableTextValue(edgeStyle.widthMm),
+  };
+}
+
+function mergeSceneEnvironmentDraft(parsed, fallback) {
+  const normalizedFallback = normalizedSceneEnvironmentDraft(fallback);
+  if (!parsed) {
+    return normalizedFallback;
+  }
+  return normalizedSceneEnvironmentDraft({
+    shadowsEnabled: parsed.shadowsEnabled ?? normalizedFallback.shadowsEnabled,
+    floorEnabled: parsed.floorEnabled ?? normalizedFallback.floorEnabled,
+    floorOffsetZ: parsed.floorOffsetZ ?? normalizedFallback.floorOffsetZ,
+    floorPadding: parsed.floorPadding ?? normalizedFallback.floorPadding,
+  });
+}
+
+function mergeSceneEdgeStyleDraft(parsed, fallback) {
+  const normalizedFallback = normalizedSceneEdgeStyleDraft(fallback);
+  if (!parsed) {
+    return normalizedFallback;
+  }
+  return normalizedSceneEdgeStyleDraft({
+    shadingType: parsed.shadingType ?? normalizedFallback.shadingType,
+    fixedColor: parsed.fixedColor ?? normalizedFallback.fixedColor,
+    fixedOpacity: parsed.fixedOpacity ?? normalizedFallback.fixedOpacity,
+    lightnessDelta: parsed.lightnessDelta ?? normalizedFallback.lightnessDelta,
+    creaseAngleDegrees:
+      parsed.creaseAngleDegrees ?? normalizedFallback.creaseAngleDegrees,
+    includeBoundaryEdges:
+      parsed.includeBoundaryEdges ?? normalizedFallback.includeBoundaryEdges,
+    surfaceOffsetMm: parsed.surfaceOffsetMm ?? normalizedFallback.surfaceOffsetMm,
+    widthMm: parsed.widthMm ?? normalizedFallback.widthMm,
+  });
+}
+
+function cloneScenePresetDraft(draft) {
+  return JSON.parse(JSON.stringify(normalizedScenePresetDraft(draft)));
+}
+
+function scenePresetSourceWithDraft(content, draft) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  if (lines.at(-1) === "") {
+    lines.pop();
+  }
+  const normalized = normalizedScenePresetDraft(draft);
+  replaceOrInsertRootScalar(
+    lines,
+    "camera_preset_id",
+    normalized.cameraPresetId,
+    "id",
+  );
+  replaceOrInsertRootScalar(
+    lines,
+    "lighting_preset_id",
+    normalized.lightingPresetId,
+    "camera_preset_id",
+  );
+  replaceOrInsertRootBlock(
+    lines,
+    "environment",
+    serializeSceneEnvironmentBlock(normalized.environment),
+    "lighting_preset_id",
+  );
+  replaceOrInsertRootBlock(
+    lines,
+    "edge_style",
+    serializeSceneEdgeStyleBlock(normalized.edgeStyle),
+    "environment",
+  );
+  return `${lines.join("\n")}\n`;
+}
+
+function serializeSceneEnvironmentBlock(environment) {
+  const normalized = normalizedSceneEnvironmentDraft(environment);
+  return [
+    "environment:",
+    "  shadows:",
+    `    enabled: ${formatYamlBoolean(normalized.shadowsEnabled)}`,
+    "  floor:",
+    `    enabled: ${formatYamlBoolean(normalized.floorEnabled)}`,
+    `    offset_z: ${formatSceneDistance(normalized.floorOffsetZ)}`,
+    `    padding: ${formatSceneDistance(normalized.floorPadding)}`,
+  ];
+}
+
+function serializeSceneEdgeStyleBlock(edgeStyle) {
+  const normalized = normalizedSceneEdgeStyleDraft(edgeStyle);
+  const lines = ["edge_style:", "  shading:"];
+  lines.push(`    type: ${formatYamlScalar(normalized.shadingType)}`);
+  if (normalized.shadingType === "fixed") {
+    lines.push(
+      `    color: ${formatYamlQuotedScalar(
+        rgbaHexFromRgbAndOpacity(normalized.fixedColor, normalized.fixedOpacity),
+      )}`,
+    );
+  } else if (normalized.shadingType === "relative") {
+    lines.push(`    lightness_delta: ${formatYamlNumberScalar(normalized.lightnessDelta)}`);
+  }
+  lines.push(
+    `  crease_angle_degrees: ${formatYamlNumberScalar(
+      normalized.creaseAngleDegrees,
+    )}`,
+  );
+  lines.push(
+    `  include_boundary_edges: ${formatYamlBoolean(
+      normalized.includeBoundaryEdges,
+    )}`,
+  );
+  lines.push(
+    `  surface_offset_mm: ${formatYamlNumberScalar(normalized.surfaceOffsetMm)}`,
+  );
+  lines.push(
+    `  width_mm: ${
+      normalized.widthMm === null
+        ? "null"
+        : formatYamlNumberScalar(normalized.widthMm)
+    }`,
+  );
+  return lines;
+}
+
+function scenePresetDetailDataFromDraft(tab, draft) {
+  const normalized = normalizedScenePresetDraft(draft);
+  return {
+    camera: assetReferenceDetail(tab, "camera-preset", normalized.cameraPresetId),
+    lighting: assetReferenceDetail(
+      tab,
+      "lighting-preset",
+      normalized.lightingPresetId,
+    ),
+    environment: sceneEnvironmentDetailFromDraft(normalized.environment),
+    edge_style: sceneEdgeStyleDetailFromDraft(normalized.edgeStyle),
+  };
+}
+
+function sceneEnvironmentDetailFromDraft(environment) {
+  const normalized = normalizedSceneEnvironmentDraft(environment);
+  return {
+    type: "scene-environment",
+    shadows: {
+      type: "scene-shadow",
+      enabled: normalized.shadowsEnabled,
+    },
+    floor: {
+      type: "scene-floor",
+      enabled: normalized.floorEnabled,
+      offset_z: sceneDistanceDetail(normalized.floorOffsetZ),
+      padding: sceneDistanceDetail(normalized.floorPadding),
+    },
+  };
+}
+
+function sceneEdgeStyleDetailFromDraft(edgeStyle) {
+  const normalized = normalizedSceneEdgeStyleDraft(edgeStyle);
+  return {
+    type: "edge-style",
+    shading: sceneEdgeShadingDetailFromDraft(normalized),
+    crease_angle_degrees: Number(formatYamlNumberScalar(normalized.creaseAngleDegrees)),
+    include_boundary_edges: normalized.includeBoundaryEdges,
+    surface_offset_mm: Number(formatYamlNumberScalar(normalized.surfaceOffsetMm)),
+    width_mm:
+      normalized.widthMm === null
+        ? null
+        : Number(formatYamlNumberScalar(normalized.widthMm)),
+  };
+}
+
+function sceneEdgeShadingDetailFromDraft(edgeStyle) {
+  if (edgeStyle.shadingType === "fixed") {
+    return {
+      type: "fixed",
+      color: rgbaHexFromRgbAndOpacity(edgeStyle.fixedColor, edgeStyle.fixedOpacity),
+    };
+  }
+  if (edgeStyle.shadingType === "relative") {
+    return {
+      type: "relative",
+      lightness_delta: Number(formatYamlNumberScalar(edgeStyle.lightnessDelta)),
+    };
+  }
+  return { type: edgeStyle.shadingType };
+}
+
+function sceneEnvironmentDraftFromDetail(environment) {
+  return normalizedSceneEnvironmentDraft({
+    shadowsEnabled: environment?.shadows?.enabled ?? false,
+    floorEnabled: environment?.floor?.enabled ?? false,
+    floorOffsetZ: sceneDistanceFromDetail(environment?.floor?.offset_z, sceneDistance("0")),
+    floorPadding: sceneDistanceFromDetail(environment?.floor?.padding, sceneDistance("40")),
+  });
+}
+
+function sceneEdgeStyleDraftFromDetail(edgeStyle) {
+  const shading = edgeStyle?.shading || {};
+  const split = splitRgbaHexColor(shading.color || "#000000FF");
+  return normalizedSceneEdgeStyleDraft({
+    shadingType: normalizeSceneEdgeShadingType(shading.type),
+    fixedColor: split.rgb,
+    fixedOpacity: split.opacity,
+    lightnessDelta: shading.lightness_delta ?? "-0.25",
+    creaseAngleDegrees: edgeStyle?.crease_angle_degrees ?? "30",
+    includeBoundaryEdges: edgeStyle?.include_boundary_edges ?? true,
+    surfaceOffsetMm: edgeStyle?.surface_offset_mm ?? "0.03",
+    widthMm: edgeStyle?.width_mm ?? null,
+  });
+}
+
+function sceneEdgeShadingTypes() {
+  return ["relative", "fixed", "natural-chamfer", "no-lines"];
+}
+
+function sceneEdgeShadingLabel(type) {
+  return {
+    relative: "Relative",
+    fixed: "Fixed color",
+    "natural-chamfer": "Natural chamfer",
+    "no-lines": "No lines",
+  }[type] || "Relative";
+}
+
+function defaultSceneEdgeStyle(type, previous = {}) {
+  const normalizedPrevious = normalizedSceneEdgeStyleDraft(previous);
+  return normalizedSceneEdgeStyleDraft({
+    ...normalizedPrevious,
+    shadingType: normalizeSceneEdgeShadingType(type),
+  });
+}
+
+function normalizeSceneEdgeShadingType(value) {
+  const text = String(value || "").trim();
+  if (text === "fixed" || text === "fixed-edge-shading") {
+    return "fixed";
+  }
+  if (text === "natural-chamfer" || text === "natural-chamfer-shading") {
+    return "natural-chamfer";
+  }
+  if (text === "no-lines" || text === "no-edge-shading") {
+    return "no-lines";
+  }
+  return "relative";
+}
+
+function parseYamlBoolean(value) {
+  const parsed = parseYamlScalar(value).toLowerCase();
+  if (parsed === "false" || parsed === "no" || parsed === "0") {
+    return false;
+  }
+  return parsed === "true" || parsed === "yes" || parsed === "1";
+}
+
+function formatYamlBoolean(value) {
+  return value ? "true" : "false";
+}
+
+function sceneDistance(value, unit = "millimeters") {
+  return { value: String(value ?? "0"), unit: normalizeSceneDistanceUnit(unit) };
+}
+
+function normalizeSceneDistance(distance, fallback = sceneDistance("0")) {
+  const normalizedFallback = sceneDistance(fallback.value, fallback.unit);
+  if (typeof distance === "string" || typeof distance === "number") {
+    return sceneDistance(distance, normalizedFallback.unit);
+  }
+  if (!distance || typeof distance !== "object") {
+    return normalizedFallback;
+  }
+  return sceneDistance(
+    distance.value ?? normalizedFallback.value,
+    distance.unit ?? normalizedFallback.unit,
+  );
+}
+
+function parseSceneDistance(rawValue, fallback) {
+  const valueMatch = rawValue.match(
+    /(?:^|[,{]\s*)value:\s*(?:"([^"]*)"|'([^']*)'|([^,}]+))/,
+  );
+  const unitMatch = rawValue.match(/(?:^|[,{]\s*)unit:\s*([A-Za-z0-9_-]+)/);
+  if (!valueMatch) {
+    return sceneDistance(parseYamlScalar(rawValue), fallback.unit);
+  }
+  return sceneDistance(
+    valueMatch[1] ?? valueMatch[2] ?? valueMatch[3]?.trim() ?? fallback.value,
+    unitMatch?.[1] || fallback.unit,
+  );
+}
+
+function sceneDistanceFromDetail(value, fallback) {
+  return normalizeSceneDistance(value, fallback);
+}
+
+function sceneDistanceDetail(distance) {
+  const normalized = normalizeSceneDistance(distance);
+  return {
+    type: "distance",
+    value: normalized.value,
+    unit: normalized.unit,
+  };
+}
+
+function normalizeSceneDistanceUnit(value) {
+  const text = String(value ?? "").trim().toLowerCase();
+  if (text === "4" || text === "meter" || text === "meters") {
+    return "meters";
+  }
+  return "millimeters";
+}
+
+function sceneDistanceUnitLabel(unit) {
+  return normalizeSceneDistanceUnit(unit) === "meters" ? "m" : "mm";
+}
+
+function formatSceneDistance(distance) {
+  const normalized = normalizeSceneDistance(distance);
+  return `{value: ${formatYamlQuotedScalar(normalized.value)}, unit: ${formatYamlScalar(
+    normalized.unit,
+  )}}`;
+}
+
+function splitRgbaHexColor(value) {
+  const normalized = normalizeRgbaHexColor(value) || "#000000FF";
+  const alpha = parseInt(normalized.slice(7, 9), 16);
+  return {
+    rgb: normalized.slice(0, 7),
+    opacity: alpha / 255,
+  };
+}
+
+function normalizeRgbaHexColor(value) {
+  if (typeof value !== "string") {
+    return null;
+  }
+  const match = /^#([0-9a-fA-F]{6})([0-9a-fA-F]{2})?$/.exec(value.trim());
+  if (!match) {
+    return null;
+  }
+  return `#${match[1].toUpperCase()}${(match[2] || "FF").toUpperCase()}`;
+}
+
+function rgbaHexFromRgbAndOpacity(rgb, opacity) {
+  const normalizedRgb = normalizeRgbHexColor(rgb) || "#000000";
+  const alpha = Math.round(normalizeMaterialOpacity(opacity) * 255)
+    .toString(16)
+    .toUpperCase()
+    .padStart(2, "0");
+  return `${normalizedRgb}${alpha}`;
+}
+
+function refreshSceneEdgeSwatches(tab) {
+  document
+    .querySelectorAll(`[data-scene-edge-swatch-tab-id="${CSS.escape(tab.tabId)}"]`)
+    .forEach((element) => {
+      const draft = scenePresetDraft(tab);
+      element.replaceWith(renderSceneEdgeFixedSwatch(tab, draft));
+    });
+}
+
+function renderSceneEdgeFixedSwatch(tab, draft) {
+  const swatch = renderMaterialSwatch(
+    draft.edgeStyle.fixedColor,
+    draft.edgeStyle.fixedOpacity,
+  );
+  swatch.dataset.sceneEdgeSwatchTabId = tab.tabId;
+  return swatch;
 }
 
 function lightTypeIconName(type) {
@@ -8838,6 +10436,11 @@ function renderEditorTab(tab) {
     renderEditor();
     saveEditorWorkspace();
   });
+  tabButton.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openEditorTabContextMenu(tab, event.clientX, event.clientY);
+  });
   return tabButton;
 }
 
@@ -8861,20 +10464,150 @@ function closeTab(tabId) {
   if (!tab) {
     return;
   }
-  if (tab.dirty && !window.confirm("Close this tab and discard unsaved changes?")) {
-    return;
+  closeEditorTabs([tab], { singleTab: true });
+}
+
+function closeEditorTabs(tabs, options = {}) {
+  closeEditorTabContextMenu();
+  const tabSet = new Set(tabs);
+  const closableTabs = state.openTabs.filter(
+    (tab) => tabSet.has(tab) && !tab.busy,
+  );
+  if (closableTabs.length === 0) {
+    return false;
   }
-  clearBamsStepAutoRefresh(tab);
-  clearEditorPreviewAutoRefresh(tab);
-  const index = state.openTabs.indexOf(tab);
-  state.openTabs.splice(index, 1);
-  if (state.activeTabId === tabId) {
-    const nextTab = state.openTabs[index] || state.openTabs[index - 1] || null;
+  const dirtyTabs = closableTabs.filter((tab) => tab.dirty);
+  if (
+    dirtyTabs.length > 0 &&
+    !options.skipDirtyPrompt &&
+    !window.confirm(closeTabsMessage(dirtyTabs, options))
+  ) {
+    return false;
+  }
+  const closedIds = new Set(closableTabs.map((tab) => tab.tabId));
+  const closedIndexes = closableTabs
+    .map((tab) => state.openTabs.indexOf(tab))
+    .filter((index) => index >= 0);
+  const fallbackIndex = Math.min(...closedIndexes);
+  for (const tab of closableTabs) {
+    cleanupClosedTab(tab);
+  }
+  state.openTabs = state.openTabs.filter((tab) => !closedIds.has(tab.tabId));
+  if (!state.openTabs.some((tab) => tab.tabId === state.activeTabId)) {
+    const nextTab =
+      state.openTabs[fallbackIndex] ||
+      state.openTabs[fallbackIndex - 1] ||
+      state.openTabs[state.openTabs.length - 1] ||
+      null;
     state.activeTabId = nextTab ? nextTab.tabId : null;
   }
   syncAndRenderSelection();
   renderEditor();
   saveEditorWorkspace();
+  return true;
+}
+
+function closeTabsMessage(dirtyTabs, options = {}) {
+  if (options.singleTab) {
+    return "Close this tab and discard unsaved changes?";
+  }
+  const count = dirtyTabs.length;
+  return `Close ${count} tab${count === 1 ? "" : "s"} with unsaved changes?`;
+}
+
+function cleanupClosedTab(tab) {
+  clearBamsStepAutoRefresh(tab);
+  clearEditorPreviewAutoRefresh(tab);
+}
+
+function editorTabContextMenuActions(anchorTab) {
+  const anchorIndex = state.openTabs.indexOf(anchorTab);
+  return [
+    {
+      label: "Close all tabs",
+      tabs: state.openTabs,
+    },
+    {
+      label: "Close other tabs",
+      tabs: state.openTabs.filter((tab) => tab !== anchorTab),
+    },
+    {
+      label: "Close tabs to the right",
+      tabs: anchorIndex >= 0 ? state.openTabs.slice(anchorIndex + 1) : [],
+    },
+    {
+      label: "Close tabs without unsaved changes",
+      tabs: state.openTabs.filter((tab) => !tab.dirty),
+      skipDirtyPrompt: true,
+    },
+  ];
+}
+
+function closableEditorTabs(tabs) {
+  const tabSet = new Set(tabs);
+  return state.openTabs.filter((tab) => tabSet.has(tab) && !tab.busy);
+}
+
+function openEditorTabContextMenu(tab, x, y) {
+  state.editorTabContextMenu = { tabId: tab.tabId, x, y };
+  renderEditorTabContextMenu();
+}
+
+function closeEditorTabContextMenu() {
+  state.editorTabContextMenu = null;
+  if (state.editorTabContextMenuElement) {
+    state.editorTabContextMenuElement.remove();
+    state.editorTabContextMenuElement = null;
+  }
+}
+
+function renderEditorTabContextMenu() {
+  closeEditorTabContextMenuElement();
+  const menuState = state.editorTabContextMenu;
+  const anchorTab = state.openTabs.find((tab) => tab.tabId === menuState?.tabId);
+  if (!anchorTab) {
+    state.editorTabContextMenu = null;
+    return;
+  }
+  const menu = makeElement("div", { className: "editor-tab-context-menu" });
+  menu.setAttribute("role", "menu");
+  menu.addEventListener("click", (event) => event.stopPropagation());
+  menu.addEventListener("contextmenu", (event) => event.preventDefault());
+  for (const action of editorTabContextMenuActions(anchorTab)) {
+    const targets = closableEditorTabs(action.tabs);
+    const button = makeElement("button", {
+      className: "editor-tab-context-menu-item",
+      text: action.label,
+    });
+    button.type = "button";
+    button.setAttribute("role", "menuitem");
+    button.disabled = targets.length === 0;
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      closeEditorTabContextMenu();
+      closeEditorTabs(targets, { skipDirtyPrompt: action.skipDirtyPrompt });
+    });
+    menu.appendChild(button);
+  }
+  document.body.appendChild(menu);
+  state.editorTabContextMenuElement = menu;
+  positionEditorTabContextMenu(menu, menuState.x, menuState.y);
+}
+
+function closeEditorTabContextMenuElement() {
+  if (state.editorTabContextMenuElement) {
+    state.editorTabContextMenuElement.remove();
+    state.editorTabContextMenuElement = null;
+  }
+}
+
+function positionEditorTabContextMenu(menu, x, y) {
+  const margin = 8;
+  const rect = menu.getBoundingClientRect();
+  const left = Math.min(x, window.innerWidth - rect.width - margin);
+  const top = Math.min(y, window.innerHeight - rect.height - margin);
+  menu.style.left = `${Math.max(margin, left)}px`;
+  menu.style.top = `${Math.max(margin, top)}px`;
 }
 
 function hasDirtyTabs() {
@@ -8962,12 +10695,19 @@ function renderResultDetails(tab) {
     group.appendChild(details);
     section.appendChild(group);
   }
-  if (result.sourceFilename && result.targetFilename) {
+  if (result.sourcePathName && result.targetPathName) {
     const group = makeElement("div", { className: "result-detail-group" });
-    group.appendChild(makeElement("h4", { text: "File Rename" }));
+    group.appendChild(
+      makeElement("h4", {
+        text:
+          result.sourcePathKind === "directory"
+            ? "Source Directory Rename"
+            : "Source Filename Rename",
+      }),
+    );
     const details = makeElement("dl", { className: "result-info" });
-    addDetail(details, "From", result.sourceFilename);
-    addDetail(details, "To", result.targetFilename);
+    addDetail(details, "From", result.sourcePathName);
+    addDetail(details, "To", result.targetPathName);
     group.appendChild(details);
     section.appendChild(group);
   }
@@ -8990,6 +10730,20 @@ function renderResultDetails(tab) {
     );
     const list = makeElement("div", { className: "reference-list" });
     for (const item of result.updatedReferences) {
+      list.appendChild(renderReferenceItem(item));
+    }
+    group.appendChild(list);
+    section.appendChild(group);
+  }
+  if ((result.affectedAssets || []).length > 0) {
+    const group = makeElement("div", { className: "result-detail-group" });
+    group.appendChild(
+      makeElement("h4", {
+        text: `Affected Assets (${result.affectedAssets.length})`,
+      }),
+    );
+    const list = makeElement("div", { className: "reference-list" });
+    for (const item of result.affectedAssets) {
       list.appendChild(renderReferenceItem(item));
     }
     group.appendChild(list);
@@ -9043,11 +10797,11 @@ function renderResultSummary(tab) {
       }),
     );
   }
-  if (tab.lastResult?.sourceFilename && tab.lastResult?.targetFilename) {
+  if (tab.lastResult?.sourcePathName && tab.lastResult?.targetPathName) {
     summary.appendChild(
       makeElement("span", {
         className: "summary-pill warning",
-        text: `File rename to ${tab.lastResult.targetFilename}`,
+        text: `Source path rename to ${tab.lastResult.targetPathName}`,
       }),
     );
   }
@@ -9059,8 +10813,10 @@ function hasResultDetails(result) {
     result &&
       (result.idChanged ||
         (result.sourceFilename && result.targetFilename) ||
+        (result.sourcePathName && result.targetPathName) ||
         (result.updatedFiles || []).length > 0 ||
-        (result.updatedReferences || []).length > 0),
+        (result.updatedReferences || []).length > 0 ||
+        (result.affectedAssets || []).length > 0),
   );
 }
 
@@ -9183,7 +10939,19 @@ async function reloadProjectData() {
 }
 
 function bindEvents() {
-  document.addEventListener("click", closeAssetReferencePickers);
+  document.addEventListener("click", () => {
+    closeAssetReferencePickers();
+    closeEditorTabContextMenu();
+  });
+  document.addEventListener("contextmenu", (event) => {
+    if (
+      !event.target.closest(".editor-tab") &&
+      !event.target.closest(".editor-tab-context-menu")
+    ) {
+      closeEditorTabContextMenu();
+    }
+  });
+  document.addEventListener("scroll", closeEditorTabContextMenu, true);
   elements.overviewTab.addEventListener("click", () => setMainPanelMode("overview"));
   elements.structureTab.addEventListener("click", () => setMainPanelMode("structure"));
   elements.assetsTab.addEventListener("click", () => setMainPanelMode("assets"));
@@ -9227,6 +10995,7 @@ function bindEvents() {
     clearRenderCache().catch(showError),
   );
   window.addEventListener("keydown", handleKeyboardShortcut);
+  window.addEventListener("resize", closeEditorTabContextMenu);
   window.addEventListener("beforeunload", (event) => {
     if (!hasDirtyTabs()) {
       return;
@@ -9237,6 +11006,11 @@ function bindEvents() {
 }
 
 function handleKeyboardShortcut(event) {
+  if (event.key === "Escape" && state.editorTabContextMenu) {
+    event.preventDefault();
+    closeEditorTabContextMenu();
+    return;
+  }
   const modifier = event.metaKey || event.ctrlKey;
   if (!modifier) {
     return;

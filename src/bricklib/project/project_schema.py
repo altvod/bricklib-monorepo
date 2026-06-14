@@ -37,6 +37,7 @@ from bricklib.serialization.schemas.ids import (
     DocumentIdSchema,
     PageFormatIdSchema,
 )
+from bricklib.serialization.schemas.tags import TagsField
 
 
 @dataclasses.dataclass(frozen=True)
@@ -109,6 +110,7 @@ class BrickSetFileSchema(MarshmallowSchema):
     id = BrickSetIdSchema(required=True)
     slug = fields.String(required=True, validate=validate.Length(min=1))
     description = fields.String(required=False, allow_none=True, load_default=None)
+    tags = TagsField(load_default=tuple, dump_default=tuple)
     bricks = fields.List(fields.Nested(BrickSetBrickSchema), required=True)
 
 
@@ -192,6 +194,7 @@ class DocumentDefinitionFile(NodeField):
             id=data["id"],
             path=path,
             description=data["description"],
+            tags=data["tags"],
         )
 
 
@@ -209,6 +212,7 @@ class DocumentDefinitionFileSchema(MarshmallowSchema):
 
     id = DocumentIdSchema(required=True)
     description = fields.String(required=False, allow_none=True, load_default=None)
+    tags = TagsField(load_default=tuple, dump_default=tuple)
 
 
 class ManualStyleDefinitionFile(NodeField):
@@ -250,6 +254,7 @@ class PageFormatDefinitionFile(NodeField):
             id=data["id"],
             path=path,
             description=data["description"],
+            tags=data["tags"],
         )
 
 
@@ -267,6 +272,7 @@ class PageFormatDefinitionFileSchema(MarshmallowSchema):
 
     id = PageFormatIdSchema(required=True)
     description = fields.String(required=False, allow_none=True, load_default=None)
+    tags = TagsField(load_default=tuple, dump_default=tuple)
 
 
 class DocumentExportProfileDefinitionFile(NodeField):
@@ -288,6 +294,7 @@ class DocumentExportProfileDefinitionFile(NodeField):
             id=data["id"],
             path=path,
             description=data["description"],
+            tags=data["tags"],
         )
 
 
@@ -301,6 +308,7 @@ class DocumentExportProfileDefinitionFileSchema(MarshmallowSchema):
 
     id = DocumentExportProfileIdSchema(required=True)
     description = fields.String(required=False, allow_none=True, load_default=None)
+    tags = TagsField(load_default=tuple, dump_default=tuple)
 
 
 class OptionalListDirectory(ListDirectory):
@@ -340,6 +348,7 @@ class BrickSetDirectoryFSchema(Schema):
             root_path=data["root_path"],
             slug=data["config"]["slug"],
             description=data["config"]["description"],
+            tags=data["config"]["tags"],
             bricks=tuple(data["config"]["bricks"]),
             manuals=tuple(
                 dataclasses.replace(manual, owner_set_id=brick_set_id)
@@ -354,6 +363,7 @@ class ProjectFSchema(Schema):
     fschema definition for a complete bricklib project directory.
     """
 
+    root_path = CurrentDirectory()
     config = ProjectConfigFile(fs_name="project.yaml")
     manual_styles = OptionalListDirectory(
         ManualStyleDefinitionFile(),
@@ -388,6 +398,7 @@ class ProjectFSchema(Schema):
             manuals=tuple(data["manuals"]),
             documents=tuple(data["documents"]),
             sets=tuple(data["sets"]),
+            root_path=data["root_path"],
         )
 
 

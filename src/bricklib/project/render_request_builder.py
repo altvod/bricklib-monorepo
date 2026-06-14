@@ -7,7 +7,13 @@ from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
 from bricklib.rendering.camera import Camera
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.output import RenderOutput
-from bricklib.rendering.scene import EdgeStyle, RenderRequest, RenderScene, ScenePreset
+from bricklib.rendering.scene import (
+    EdgeStyle,
+    RenderEnvironment,
+    RenderRequest,
+    RenderScene,
+    ScenePreset,
+)
 
 __all__ = [
     "ProjectScenePresetFactory",
@@ -78,6 +84,19 @@ class ProjectScenePresetFactory:
             ),
         )
 
+    def build_environment(
+        self,
+        spec: ProjectScenePresetSpec,
+        scene: RenderScene,
+    ) -> RenderEnvironment:
+        """
+        Build a renderer-ready environment from a project scene preset.
+        """
+        return self._resolver.resolve_environment(
+            spec.scene_preset_id,
+            scene.background,
+        )
+
 
 class ProjectRenderRequestBuilder:
     """
@@ -96,4 +115,8 @@ class ProjectRenderRequestBuilder:
             scene_preset=self._preset_factory.build_scene_preset(spec.scene_preset),
             output=spec.output,
             framing=spec.framing,
+            environment=self._preset_factory.build_environment(
+                spec.scene_preset,
+                spec.scene,
+            ),
         )

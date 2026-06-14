@@ -5,6 +5,7 @@ from pathlib import Path
 from typing import TYPE_CHECKING
 
 from bricklib.asset_library.model import AssetLibrary
+from bricklib.asset_library.tags import normalize_tags
 from bricklib.ids.project import (
     AssetLibraryReferenceId,
     BrickAlias,
@@ -67,6 +68,10 @@ class DocumentDefinition:
     id: DocumentId
     path: Path
     description: str | None = None
+    tags: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "tags", normalize_tags(self.tags))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -113,6 +118,13 @@ class ManualStyleDefinition:
         """
         return self.style.render_style
 
+    @property
+    def tags(self):
+        """
+        Return metadata tags for the manual style.
+        """
+        return self.style.tags
+
 
 @dataclasses.dataclass(frozen=True)
 class PageFormatDefinition:
@@ -123,6 +135,10 @@ class PageFormatDefinition:
     id: PageFormatId
     path: Path
     description: str | None = None
+    tags: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "tags", normalize_tags(self.tags))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -134,6 +150,10 @@ class DocumentExportProfileDefinition:
     id: DocumentExportProfileId
     path: Path
     description: str | None = None
+    tags: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "tags", normalize_tags(self.tags))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -149,11 +169,13 @@ class BrickSet:
     manuals: tuple[ManualDefinition, ...] = dataclasses.field(default_factory=tuple)
     documents: tuple[DocumentDefinition, ...] = dataclasses.field(default_factory=tuple)
     description: str | None = None
+    tags: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.slug:
             raise ValueError("Brick set slug cannot be empty")
 
+        object.__setattr__(self, "tags", normalize_tags(self.tags))
         object.__setattr__(self, "bricks", tuple(self.bricks))
         object.__setattr__(self, "manuals", tuple(self.manuals))
         object.__setattr__(self, "documents", tuple(self.documents))
@@ -209,6 +231,7 @@ class Project:
     manuals: tuple[ManualDefinition, ...] = dataclasses.field(default_factory=tuple)
     documents: tuple[DocumentDefinition, ...] = dataclasses.field(default_factory=tuple)
     sets: tuple[BrickSet, ...] = dataclasses.field(default_factory=tuple)
+    root_path: Path = Path(".")
     description: str | None = None
 
     def __post_init__(self) -> None:

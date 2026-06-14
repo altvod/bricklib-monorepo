@@ -4,6 +4,7 @@ import dataclasses
 import decimal
 import enum
 
+from bricklib.asset_library.tags import normalize_tags
 from bricklib.colors.model import RgbaColor
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.ids.project import PageFormatId
@@ -124,6 +125,10 @@ class PageFormat:
     bleed: PhysicalPadding = dataclasses.field(default_factory=PhysicalPadding.zero)
     safe_area: PhysicalPadding = dataclasses.field(default_factory=PhysicalPadding.zero)
     description: str | None = None
+    tags: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "tags", normalize_tags(self.tags))
 
     def to_page_setup(self) -> PageSetup:
         """

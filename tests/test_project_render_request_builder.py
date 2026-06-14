@@ -10,7 +10,10 @@ from bricklib.asset_library.rendering import (
     DirectionalCameraDefinition,
     LightingPreset,
     LightingPresetId,
+    SceneEnvironmentDefinition,
+    SceneFloorDefinition,
     ScenePresetId,
+    SceneShadowDefinition,
 )
 from bricklib.asset_library.rendering import (
     ScenePreset as ProjectScenePreset,
@@ -33,9 +36,12 @@ from bricklib.rendering.output import ImageSize, PixelRenderOutput
 from bricklib.rendering.scene import (
     EdgeStyle,
     FixedEdgeShading,
+    FloorSettings,
+    RenderEnvironment,
     RenderRequest,
     RenderScene,
     ScenePreset,
+    ShadowSettings,
 )
 
 
@@ -83,6 +89,10 @@ class ProjectRenderRequestBuilderTest(unittest.TestCase):
                     camera_preset_id=self.camera_preset_id,
                     lighting_preset_id=self.lighting_preset_id,
                     edge_style=self.edge_style,
+                    environment=SceneEnvironmentDefinition(
+                        shadows=SceneShadowDefinition(enabled=True),
+                        floor=SceneFloorDefinition(enabled=True),
+                    ),
                 )
             ],
         )
@@ -136,6 +146,16 @@ class ProjectRenderRequestBuilderTest(unittest.TestCase):
         self.assertEqual(request.scene_preset.name, "step-001")
         self.assertEqual(request.output, self.output)
         self.assertEqual(request.framing, self.framing)
+        self.assertEqual(
+            request.environment,
+            RenderEnvironment(
+                shadows=ShadowSettings(enabled=True),
+                floor=FloorSettings(
+                    enabled=True,
+                    color=RgbColor(0.95, 0.95, 0.95),
+                ),
+            ),
+        )
         self.assertEqual(request.scene_preset.edge_style, self.edge_style)
         self.assertEqual(
             request.scene_preset.lights,

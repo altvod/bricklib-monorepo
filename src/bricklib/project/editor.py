@@ -19,10 +19,12 @@ from bricklib.assets.editing.model import (
     AssetEditDiagnostic,
     AssetEditReference,
     AssetEditResult,
+    AssetStorageLocation,
 )
 from bricklib.assets.references import AssetRef, LibraryRef, ProjectRef
 from bricklib.ids.project import AssetLibraryReferenceId
 from bricklib.project.asset_dependencies import (
+    ConfigFileRef,
     DependencyNodeRef,
 )
 from bricklib.project.model.project import Project
@@ -42,6 +44,18 @@ class WorkspaceFileUpdate:
 
 
 @dataclasses.dataclass(frozen=True)
+class WorkspacePathMove:
+    """
+    One source file or directory move planned or performed by a workspace edit.
+    """
+
+    source_path: Path
+    target_path: Path
+    path_kind: str
+    node: DependencyNodeRef
+
+
+@dataclasses.dataclass(frozen=True)
 class WorkspaceAssetEditResult:
     """
     Result of checking or saving a project-scoped asset edit.
@@ -50,9 +64,18 @@ class WorkspaceAssetEditResult:
     asset_ref: AssetRef
     asset_result: AssetEditResult
     file_updates: tuple[WorkspaceFileUpdate, ...]
+    path_moves: tuple[WorkspacePathMove, ...]
     updated_references: tuple[DependencyNodeRef, ...]
     affected_assets: tuple[AffectedAsset, ...]
     diagnostics: tuple[AssetEditDiagnostic, ...]
+    source_update_requested: bool = False
+    source_changed: bool = False
+    path_update_requested: bool = False
+    path_changed: bool = False
+    id_update_requested: bool = False
+    path_kind: str | None = None
+    source_path: Path | None = None
+    target_path: Path | None = None
 
     @property
     def library_id(self) -> AssetLibraryReferenceId:
@@ -81,15 +104,16 @@ class WorkspaceAssetEditResult:
 
 
 @dataclasses.dataclass(frozen=True)
-class AssetFileRenameResult:
+class AssetSourcePathRenameResult:
     """
-    Result of checking or performing one asset source-file rename.
+    Result of checking or performing one asset source path rename.
     """
 
-    library_id: AssetLibraryReferenceId
-    reference: AssetEditReference
-    source_file: Path | None
-    target_file: Path | None
+    asset_ref: AssetRef
+    path_kind: str | None
+    source_path: Path | None
+    target_path: Path | None
+    affected_assets: tuple[AffectedAsset, ...]
     diagnostics: tuple[AssetEditDiagnostic, ...]
 
     @property
@@ -171,36 +195,34 @@ class ProjectWorkspaceEditor:
             updated_content,
         )
 
-    def check_asset_file_rename(
+    def check_source_path_rename(
         self,
-        library_id: AssetLibraryReferenceId,
-        reference: AssetEditReference,
-        new_filename: str,
-    ) -> AssetFileRenameResult:
+        asset_ref: AssetRef,
+        new_name: str,
+    ) -> AssetSourcePathRenameResult:
         """
-        Validate renaming an asset's source file without writing it.
+        Validate renaming an asset's editable source path without writing it.
         """
-        return self._asset_file_rename(
-            library_id,
-            reference,
-            new_filename,
-            save=False,
+        return self._source_path_result_from_update(
+            self.check_asset_updates(
+                asset_ref,
+                {"path": {"name": new_name}},
+            )
         )
 
-    def rename_asset_file(
+    def rename_source_path(
         self,
-        library_id: AssetLibraryReferenceId,
-        reference: AssetEditReference,
-        new_filename: str,
-    ) -> AssetFileRenameResult:
+        asset_ref: AssetRef,
+        new_name: str,
+    ) -> AssetSourcePathRenameResult:
         """
-        Rename an asset's source file and reload the project registry.
+        Rename an asset's editable source path and reload the project registry.
         """
-        return self._asset_file_rename(
-            library_id,
-            reference,
-            new_filename,
-            save=True,
+        return self._source_path_result_from_update(
+            self.save_asset_updates(
+                asset_ref,
+                {"path": {"name": new_name}},
+            )
         )
 
     def project_file_editor(self) -> ProjectFileEditor:
@@ -237,7 +259,10 @@ class ProjectWorkspaceEditor:
         """
         Validate an asset source update without writing it.
         """
-        return self._source_update(asset_ref, updated_content, save=False)
+        return self.check_asset_updates(
+            asset_ref,
+            {"source": {"content": updated_content}},
+        )
 
     def save_source_update(
         self,
@@ -247,7 +272,10 @@ class ProjectWorkspaceEditor:
         """
         Save an asset source update after validation.
         """
-        return self._source_update(asset_ref, updated_content, save=True)
+        return self.save_asset_updates(
+            asset_ref,
+            {"source": {"content": updated_content}},
+        )
 
     def check_id_change(
         self,
@@ -257,7 +285,10 @@ class ProjectWorkspaceEditor:
         """
         Validate an explicit asset ID change without writing it.
         """
-        return self._id_change(asset_ref, new_asset_id, save=False)
+        return self.check_asset_updates(
+            asset_ref,
+            {"id": {"id": new_asset_id}},
+        )
 
     def change_id(
         self,
@@ -267,7 +298,30 @@ class ProjectWorkspaceEditor:
         """
         Change an asset ID and rewrite dependent references.
         """
-        return self._id_change(asset_ref, new_asset_id, save=True)
+        return self.save_asset_updates(
+            asset_ref,
+            {"id": {"id": new_asset_id}},
+        )
+
+    def check_asset_updates(
+        self,
+        asset_ref: AssetRef,
+        updates: dict[str, object],
+    ) -> WorkspaceAssetEditResult:
+        """
+        Validate staged source, path and ID updates without writing them.
+        """
+        return self._asset_updates(asset_ref, updates, save=False)
+
+    def save_asset_updates(
+        self,
+        asset_ref: AssetRef,
+        updates: dict[str, object],
+    ) -> WorkspaceAssetEditResult:
+        """
+        Validate and apply staged source, path and ID updates.
+        """
+        return self._asset_updates(asset_ref, updates, save=True)
 
     def source_file(self, asset_ref: AssetRef) -> Path:
         """
@@ -275,25 +329,51 @@ class ProjectWorkspaceEditor:
         """
         return self._source_path_for_node(asset_ref)
 
+    def source_location(self, asset_ref: AssetRef) -> AssetStorageLocation:
+        """
+        Return the editable source storage location for one asset.
+        """
+        return self._source_location_for_node(asset_ref)
+
     def content(self, asset_ref: AssetRef) -> str:
         """
         Return the source content for one project-scoped or library-scoped asset.
         """
         return self.source_file(asset_ref).read_text(encoding="utf-8")
 
-    def _source_update(
+    def _asset_updates(
         self,
         asset_ref: AssetRef,
-        updated_content: str,
+        updates: dict[str, object],
         *,
         save: bool,
     ) -> WorkspaceAssetEditResult:
-        source_file = self._source_path_for_node(asset_ref)
-        adapter = editable_asset_adapter_for(asset_ref)
         diagnostics: list[AssetEditDiagnostic] = []
+        source_update = _source_update_from_map(updates)
+        path_update = _path_update_from_map(updates)
+        id_update = _id_update_from_map(updates)
+        source_requested = source_update is not None
+        path_requested = path_update is not None
+        id_requested = id_update is not None
+
+        source_file: Path | None = None
+        location: AssetStorageLocation | None = None
+        current_content = ""
+        try:
+            source_file = self._source_path_for_node(asset_ref)
+            location = self._source_location_for_node(asset_ref)
+            current_content = source_file.read_text(encoding="utf-8")
+        except (OSError, ValueError) as exc:
+            diagnostics.append(AssetEditDiagnostic(severity="error", message=str(exc)))
+
+        adapter = editable_asset_adapter_for(asset_ref)
+        content_after_source = (
+            source_update if source_update is not None else current_content
+        )
+        source_changed = source_requested and content_after_source != current_content
         parsed = None
         try:
-            parsed = adapter.parse_source(asset_ref, updated_content)
+            parsed = adapter.parse_source(asset_ref, content_after_source)
         except (TypeError, ValueError, yaml.YAMLError) as exc:
             diagnostics.append(AssetEditDiagnostic(severity="error", message=str(exc)))
 
@@ -306,145 +386,213 @@ class ProjectWorkspaceEditor:
                 )
             )
 
-        file_updates: list[WorkspaceFileUpdate] = []
-        if parsed is not None:
-            file_updates.append(
-                WorkspaceFileUpdate(
-                    path=source_file,
-                    content=updated_content,
-                    reason="edited-asset",
-                    node=asset_ref,
+        path_kind = location.path_kind if location is not None else None
+        source_path = location.path if location is not None else None
+        target_path = source_path
+        final_source_file = source_file
+        path_moves: list[WorkspacePathMove] = []
+        if path_requested:
+            if location is None or source_file is None:
+                diagnostics.append(
+                    AssetEditDiagnostic(
+                        severity="error",
+                        message="Asset source path cannot be resolved",
+                    )
                 )
-            )
-            diagnostics.extend(self._validate_planned_workspace_updates(file_updates))
+            else:
+                normalized_name = path_update.strip()
+                if Path(normalized_name).name != normalized_name or not normalized_name:
+                    diagnostics.append(
+                        AssetEditDiagnostic(
+                            severity="error",
+                            message=(
+                                "New source path name must be a single path segment"
+                            ),
+                        )
+                    )
+                else:
+                    target_path = location.path.with_name(normalized_name)
+                    if target_path.exists() and target_path != location.path:
+                        diagnostics.append(
+                            AssetEditDiagnostic(
+                                severity="error",
+                                message=(
+                                    "Asset source path already exists: "
+                                    f"{normalized_name}"
+                                ),
+                            )
+                        )
+                    elif target_path != location.path:
+                        path_moves.append(
+                            WorkspacePathMove(
+                                source_path=location.path,
+                                target_path=target_path,
+                                path_kind=location.path_kind,
+                                node=asset_ref,
+                            )
+                        )
+                    if location.path_kind == "directory":
+                        final_source_file = target_path / source_file.relative_to(
+                            location.path
+                        )
+                    else:
+                        final_source_file = target_path
 
-        asset_result = AssetEditResult(
-            reference=AssetEditReference(asset_ref.kind, asset_ref.id),
-            source_file=source_file,
-            original_id=asset_ref.id,
-            updated_id=parsed.asset_id if parsed is not None else None,
-            id_changed=parsed is not None and parsed.asset_id != asset_ref.id,
-            updated_content=updated_content,
-            updated_asset=parsed.value if parsed is not None else None,
-            diagnostics=tuple(diagnostics),
-        )
-        result = WorkspaceAssetEditResult(
-            asset_ref=asset_ref,
-            asset_result=asset_result,
-            file_updates=tuple(_merge_file_updates(file_updates)),
-            updated_references=(),
-            affected_assets=(),
-            diagnostics=tuple(diagnostics),
-        )
-        if save and result.can_save:
-            for update in result.file_updates:
-                _atomic_write_text(update.path, update.content)
-            self.registry = ProjectLoader().load_project(str(self.project_dir))
-        return result
-
-    def _id_change(
-        self,
-        asset_ref: AssetRef,
-        new_asset_id: str,
-        *,
-        save: bool,
-    ) -> WorkspaceAssetEditResult:
-        source_file = self._source_path_for_node(asset_ref)
-        adapter = editable_asset_adapter_for(asset_ref)
-        current_content = source_file.read_text(encoding="utf-8")
-        new_ref = AssetRef(asset_ref.owner, asset_ref.kind, new_asset_id)
-        diagnostics: list[AssetEditDiagnostic] = []
-        parsed = None
-        updated_content = current_content
-        try:
-            updated_content = adapter.replace_own_id(current_content, new_asset_id)
-            parsed = adapter.parse_source(new_ref, updated_content)
-        except (TypeError, ValueError, yaml.YAMLError) as exc:
-            diagnostics.append(
-                AssetEditDiagnostic(
-                    severity="error",
-                    message=str(exc),
-                    field_path="id",
+        final_ref = asset_ref
+        final_content = content_after_source
+        final_parsed = parsed
+        if id_requested:
+            new_asset_id = id_update.strip()
+            if not new_asset_id:
+                diagnostics.append(
+                    AssetEditDiagnostic(
+                        severity="error",
+                        message="New asset ID cannot be empty",
+                        field_path="id",
+                    )
                 )
-            )
-
-        if parsed is not None and parsed.asset_id != new_asset_id:
-            diagnostics.append(
-                AssetEditDiagnostic(
-                    severity="error",
-                    message=(
-                        f"Updated asset content declared {parsed.asset_id!r}, "
-                        f"not requested ID {new_asset_id!r}"
-                    ),
-                    field_path="id",
-                )
-            )
+            elif parsed is not None and parsed.asset_id == asset_ref.id:
+                final_ref = AssetRef(asset_ref.owner, asset_ref.kind, new_asset_id)
+                if new_asset_id != asset_ref.id:
+                    try:
+                        final_content = adapter.replace_own_id(
+                            content_after_source,
+                            new_asset_id,
+                        )
+                        final_parsed = adapter.parse_source(final_ref, final_content)
+                    except (TypeError, ValueError, yaml.YAMLError) as exc:
+                        diagnostics.append(
+                            AssetEditDiagnostic(
+                                severity="error",
+                                message=str(exc),
+                                field_path="id",
+                            )
+                        )
+                        final_parsed = None
+                    if (
+                        final_parsed is not None
+                        and final_parsed.asset_id != new_asset_id
+                    ):
+                        diagnostics.append(
+                            AssetEditDiagnostic(
+                                severity="error",
+                                message=(
+                                    "Updated asset content declared "
+                                    f"{final_parsed.asset_id!r}, not requested ID "
+                                    f"{new_asset_id!r}"
+                                ),
+                                field_path="id",
+                            )
+                        )
 
         file_updates: list[WorkspaceFileUpdate] = []
         updated_references: tuple[DependencyNodeRef, ...] = ()
-        if parsed is not None:
+        id_changed = final_ref.id != asset_ref.id
+        if (
+            final_parsed is not None
+            and final_source_file is not None
+            and (source_changed or id_changed)
+        ):
             file_updates.append(
                 WorkspaceFileUpdate(
-                    path=source_file,
-                    content=updated_content,
-                    reason="asset-id-change",
-                    node=new_ref,
+                    path=final_source_file,
+                    content=final_content,
+                    reason="asset-id-change" if id_changed else "edited-asset",
+                    node=final_ref,
                 )
             )
+
+        if id_changed and final_parsed is not None and source_file is not None:
             planned_updates, updated_references, planned_diagnostics = (
                 self._reference_rewrite_updates(
                     asset_ref,
-                    new_ref,
+                    final_ref,
                     exclude_path=source_file,
                 )
             )
             file_updates.extend(planned_updates)
             diagnostics.extend(planned_diagnostics)
-            diagnostics.extend(self._validate_planned_workspace_updates(file_updates))
 
-        direct_affected = set(updated_references)
-        transitive_affected = set(
-            self.registry.dependency_index.transitive_used_by(asset_ref)
+        if final_parsed is not None and (
+            file_updates or path_moves or updated_references
+        ):
+            diagnostics.extend(
+                self._validate_planned_workspace_updates(file_updates, path_moves)
+            )
+
+        affected_assets = _affected_assets_for_update(
+            self.registry,
+            asset_ref,
+            final_ref,
+            updated_references,
+            path_moves,
         )
-        affected_assets = (
-            AffectedAsset(new_ref, "renamed-asset", direct=True),
-            *(
-                AffectedAsset(node, "reference-update", direct=True)
-                for node in sorted(direct_affected, key=lambda item: item.sort_key())
-            ),
-            *(
-                AffectedAsset(node, "transitive-dependent", direct=False)
-                for node in sorted(
-                    transitive_affected - direct_affected,
-                    key=lambda item: item.sort_key(),
-                )
-            ),
-        )
+        merged_file_updates = _merge_file_updates(file_updates)
         asset_result = AssetEditResult(
             reference=AssetEditReference(asset_ref.kind, asset_ref.id),
-            source_file=source_file,
+            source_file=final_source_file,
             original_id=asset_ref.id,
-            updated_id=parsed.asset_id if parsed is not None else new_asset_id,
-            id_changed=True,
-            updated_content=updated_content,
-            updated_asset=parsed.value if parsed is not None else None,
+            updated_id=(
+                final_parsed.asset_id
+                if final_parsed is not None
+                else final_ref.id
+                if id_requested
+                else parsed.asset_id
+                if parsed is not None
+                else None
+            ),
+            id_changed=(
+                final_ref.id != asset_ref.id
+                or (parsed is not None and parsed.asset_id != asset_ref.id)
+            ),
+            updated_content=final_content,
+            updated_asset=final_parsed.value if final_parsed is not None else None,
             diagnostics=tuple(diagnostics),
         )
         result = WorkspaceAssetEditResult(
             asset_ref=asset_ref,
             asset_result=asset_result,
-            file_updates=tuple(_merge_file_updates(file_updates)),
+            file_updates=merged_file_updates,
+            path_moves=tuple(path_moves),
             updated_references=tuple(
                 sorted(set(updated_references), key=lambda item: item.sort_key())
             ),
             affected_assets=affected_assets,
             diagnostics=tuple(diagnostics),
+            source_update_requested=source_requested,
+            source_changed=source_changed,
+            path_update_requested=path_requested,
+            path_changed=any(
+                move.target_path != move.source_path for move in path_moves
+            ),
+            id_update_requested=id_requested,
+            path_kind=path_kind,
+            source_path=source_path,
+            target_path=target_path,
         )
         if save and result.can_save:
+            for move in result.path_moves:
+                if move.source_path == move.target_path:
+                    continue
+                move.target_path.parent.mkdir(parents=True, exist_ok=True)
+                move.source_path.rename(move.target_path)
             for update in result.file_updates:
                 _atomic_write_text(update.path, update.content)
             self.registry = ProjectLoader().load_project(str(self.project_dir))
         return result
+
+    def _source_path_result_from_update(
+        self,
+        result: WorkspaceAssetEditResult,
+    ) -> AssetSourcePathRenameResult:
+        return AssetSourcePathRenameResult(
+            asset_ref=result.asset_ref,
+            path_kind=result.path_kind,
+            source_path=result.source_path,
+            target_path=result.target_path,
+            affected_assets=result.affected_assets,
+            diagnostics=result.diagnostics,
+        )
 
     def _reference_rewrite_updates(
         self,
@@ -515,8 +663,10 @@ class ProjectWorkspaceEditor:
     def _validate_planned_workspace_updates(
         self,
         file_updates: list[WorkspaceFileUpdate],
+        path_moves: list[WorkspacePathMove] | None = None,
     ) -> tuple[AssetEditDiagnostic, ...]:
-        if not file_updates:
+        path_moves = path_moves or []
+        if not file_updates and not path_moves:
             return ()
         diagnostics: list[AssetEditDiagnostic] = []
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -529,6 +679,22 @@ class ProjectWorkspaceEditor:
                 temporary_root,
                 temporary_project,
             )
+            for move in path_moves:
+                temporary_source = _temporary_update_path(
+                    move.source_path,
+                    self.project_dir,
+                    temporary_project,
+                    library_roots,
+                )
+                temporary_target = _temporary_update_path(
+                    move.target_path,
+                    self.project_dir,
+                    temporary_project,
+                    library_roots,
+                )
+                if temporary_source != temporary_target:
+                    temporary_target.parent.mkdir(parents=True, exist_ok=True)
+                    temporary_source.rename(temporary_target)
             for update in file_updates:
                 temporary_path = _temporary_update_path(
                     update.path,
@@ -551,69 +717,80 @@ class ProjectWorkspaceEditor:
             diagnostics.extend(_unresolved_project_reference_diagnostics(loaded))
         return tuple(diagnostics)
 
-    def _asset_file_rename(
+    def _source_path_rename(
         self,
-        library_id: AssetLibraryReferenceId,
-        reference: AssetEditReference,
-        new_filename: str,
+        asset_ref: AssetRef,
+        new_name: str,
         *,
         save: bool,
-    ) -> AssetFileRenameResult:
+    ) -> AssetSourcePathRenameResult:
         diagnostics: list[AssetEditDiagnostic] = []
-        if Path(new_filename).name != new_filename or not new_filename:
+        normalized_name = new_name.strip()
+        if Path(normalized_name).name != normalized_name or not normalized_name:
             diagnostics.append(
                 AssetEditDiagnostic(
                     severity="error",
-                    message="New asset filename must be a single filename",
+                    message="New source path name must be a single path segment",
                 )
             )
-        project_library = _project_library(self.registry, library_id)
-        library_root = _library_root(self.project_dir, project_library)
-        asset = _find_asset(project_library.library, reference)
-        source_filename = getattr(asset, "source_filename", None)
-        source_file = None
-        target_file = None
-        if source_filename is None:
+        location = None
+        source_path = None
+        target_path = None
+        try:
+            location = self._source_location_for_node(asset_ref)
+            source_path = location.path
+            target_path = source_path.with_name(normalized_name)
+        except ValueError as exc:
             diagnostics.append(
                 AssetEditDiagnostic(
                     severity="error",
-                    message=(
-                        f"Asset {reference.kind} {reference.id!r} "
-                        "has no source filename"
-                    ),
+                    message=str(exc),
+                ),
+            )
+        if (
+            source_path is not None
+            and target_path is not None
+            and target_path.exists()
+            and target_path != source_path
+        ):
+            diagnostics.append(
+                AssetEditDiagnostic(
+                    severity="error",
+                    message=f"Asset source path already exists: {normalized_name}",
                 )
             )
-        else:
-            directory = _asset_directory(reference.kind)
-            source_file = library_root / directory / source_filename
-            target_file = library_root / directory / new_filename
-            if target_file.exists() and target_file != source_file:
-                diagnostics.append(
-                    AssetEditDiagnostic(
-                        severity="error",
-                        message=f"Asset file already exists: {new_filename}",
-                    )
-                )
-        result = AssetFileRenameResult(
-            library_id=library_id,
-            reference=reference,
-            source_file=source_file,
-            target_file=target_file,
+        affected_assets = (
+            _source_path_rename_affected_assets(self.registry, asset_ref)
+            if location is not None
+            else (AffectedAsset(asset_ref, "source-path-rename", direct=True),)
+        )
+        result = AssetSourcePathRenameResult(
+            asset_ref=asset_ref,
+            path_kind=location.path_kind if location is not None else None,
+            source_path=source_path,
+            target_path=target_path,
+            affected_assets=affected_assets,
             diagnostics=tuple(diagnostics),
         )
         if (
             save
             and result.can_save
-            and source_file is not None
-            and target_file is not None
-            and target_file != source_file
+            and source_path is not None
+            and target_path is not None
+            and target_path != source_path
         ):
-            target_file.parent.mkdir(parents=True, exist_ok=True)
-            source_file.rename(target_file)
+            target_path.parent.mkdir(parents=True, exist_ok=True)
+            source_path.rename(target_path)
             self.registry = ProjectLoader().load_project(str(self.project_dir))
         return result
 
     def _source_path_for_node(self, node: DependencyNodeRef) -> Path:
+        if isinstance(node, ConfigFileRef):
+            return _project_file_path(
+                self.project_dir,
+                self.registry,
+                ProjectFileEditReference(node.kind, node.id),
+            )
         if isinstance(node.owner, LibraryRef):
             project_library = _project_library(
                 self.registry,
@@ -638,6 +815,38 @@ class ProjectWorkspaceEditor:
             if asset.source_path is None:
                 raise ValueError(f"Project asset {node.kind} {node.id!r} has no path")
             return _resolve_project_file_path(self.project_dir, asset.source_path)
+        raise ValueError(f"Unsupported dependency node {type(node).__name__}")
+
+    def _source_location_for_node(
+        self,
+        node: DependencyNodeRef,
+    ) -> AssetStorageLocation:
+        if isinstance(node, ConfigFileRef):
+            raise ValueError("Config files do not have editable asset source locations")
+        if isinstance(node.owner, LibraryRef):
+            return AssetStorageLocation(
+                path_kind="file",
+                path=self._source_path_for_node(node),
+            )
+        if isinstance(node.owner, ProjectRef):
+            if node.kind == "set":
+                asset = ProjectAssetCatalog(self.registry).resolve(node)
+                if asset.source_path is None:
+                    raise ValueError(
+                        f"Project asset {node.kind} {node.id!r} has no path"
+                    )
+                source_file = _resolve_project_file_path(
+                    self.project_dir,
+                    asset.source_path,
+                )
+                return AssetStorageLocation(
+                    path_kind="directory",
+                    path=source_file.parent,
+                )
+            return AssetStorageLocation(
+                path_kind="file",
+                path=self._source_path_for_node(node),
+            )
         raise ValueError(f"Unsupported dependency node {type(node).__name__}")
 
 
@@ -764,6 +973,108 @@ def _unresolved_project_reference_diagnostics(
         )
         for occurrence in project.dependency_index.unresolved_references
     )
+
+
+def _source_path_rename_affected_assets(
+    project: Project,
+    asset_ref: AssetRef,
+) -> tuple[AffectedAsset, ...]:
+    affected: list[AffectedAsset] = [
+        AffectedAsset(asset_ref, "source-path-rename", direct=True)
+    ]
+    if isinstance(asset_ref.owner, ProjectRef) and asset_ref.kind == "set":
+        for set_ in project.sets:
+            if set_.id.value != asset_ref.id:
+                continue
+            affected.extend(
+                AffectedAsset(
+                    AssetRef(asset_ref.owner, "manual", manual.id.value),
+                    "structural-parent-path-rename",
+                    direct=False,
+                )
+                for manual in set_.manuals
+            )
+            affected.extend(
+                AffectedAsset(
+                    AssetRef(asset_ref.owner, "document", document.id.value),
+                    "structural-parent-path-rename",
+                    direct=False,
+                )
+                for document in set_.documents
+            )
+            break
+    return tuple(affected)
+
+
+def _affected_assets_for_update(
+    project: Project,
+    old_ref: AssetRef,
+    new_ref: AssetRef,
+    updated_references: tuple[DependencyNodeRef, ...],
+    path_moves: list[WorkspacePathMove],
+) -> tuple[AffectedAsset, ...]:
+    if new_ref.id != old_ref.id:
+        direct_affected = {
+            node for node in updated_references if isinstance(node, AssetRef)
+        }
+        transitive_affected = {
+            node
+            for node in project.dependency_index.transitive_used_by(old_ref)
+            if isinstance(node, AssetRef)
+        }
+        return (
+            AffectedAsset(new_ref, "renamed-asset", direct=True),
+            *(
+                AffectedAsset(node, "reference-update", direct=True)
+                for node in sorted(direct_affected, key=lambda item: item.sort_key())
+            ),
+            *(
+                AffectedAsset(node, "transitive-dependent", direct=False)
+                for node in sorted(
+                    transitive_affected - direct_affected,
+                    key=lambda item: item.sort_key(),
+                )
+            ),
+        )
+    if path_moves:
+        return _source_path_rename_affected_assets(project, old_ref)
+    return ()
+
+
+def _source_update_from_map(updates: dict[str, object]) -> str | None:
+    value = updates.get("source")
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError("Asset source update must be an object")
+    content = value.get("content")
+    if not isinstance(content, str):
+        raise ValueError("Asset source update requires string field 'content'")
+    return content
+
+
+def _path_update_from_map(updates: dict[str, object]) -> str | None:
+    value = updates.get("path")
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError("Asset path update must be an object")
+    name = value.get("name")
+    if not isinstance(name, str):
+        raise ValueError("Asset path update requires string field 'name'")
+    return name
+
+
+def _id_update_from_map(updates: dict[str, object]) -> str | None:
+    value = updates.get("id")
+    if value is None:
+        return None
+    if not isinstance(value, dict):
+        raise ValueError("Asset ID update must be an object")
+    asset_id = value.get("id")
+    if not isinstance(asset_id, str):
+        raise ValueError("Asset ID update requires string field 'id'")
+    return asset_id
 
 
 def _merge_file_updates(

@@ -219,7 +219,6 @@ class RenderingInterfaceTest(unittest.TestCase):
             floor=FloorSettings(
                 enabled=True,
                 color=RgbColor(0.9, 0.9, 0.9),
-                opacity=0.8,
                 offset_z=self._mm("1"),
                 padding=self._mm("20"),
             ),
@@ -227,8 +226,6 @@ class RenderingInterfaceTest(unittest.TestCase):
 
         self.assertTrue(enabled.shadows.enabled)
         self.assertTrue(enabled.floor.enabled)
-        with self.assertRaises(ValueError):
-            FloorSettings(opacity=1.1)
         with self.assertRaises(ValueError):
             FloorSettings(offset_z=self._mm("-1"))
 

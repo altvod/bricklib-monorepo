@@ -272,13 +272,10 @@ class FloorSettings:
     color: RgbColor = dataclasses.field(
         default_factory=lambda: RgbColor(242 / 255, 242 / 255, 242 / 255)
     )
-    opacity: float = 1.0
     offset_z: Distance = dataclasses.field(default_factory=lambda: millimeters("0"))
     padding: Distance = dataclasses.field(default_factory=lambda: millimeters("40"))
 
     def __post_init__(self) -> None:
-        if not 0.0 <= self.opacity <= 1.0:
-            raise ValueError("Floor opacity must be between 0 and 1")
         if self.offset_z.value < 0:
             raise ValueError("Floor offset_z cannot be negative")
         if self.padding.value < 0:

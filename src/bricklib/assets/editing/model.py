@@ -40,6 +40,34 @@ class ParsedEditableAsset:
 
 
 @dataclasses.dataclass(frozen=True)
+class AssetEditCapabilities:
+    """
+    Editable metadata capabilities for one asset.
+    """
+
+    source_path_rename: bool
+    asset_id_rename: bool
+    tags: bool
+
+
+@dataclasses.dataclass(frozen=True)
+class AssetStorageLocation:
+    """
+    Editable source storage location for one asset.
+    """
+
+    path_kind: str
+    path: Path
+
+    @property
+    def source_name(self) -> str:
+        """
+        Return the single path segment edited by the metadata UI.
+        """
+        return self.path.name
+
+
+@dataclasses.dataclass(frozen=True)
 class AssetEditResult:
     """
     Result returned by both check and save operations.

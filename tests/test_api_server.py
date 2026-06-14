@@ -74,6 +74,17 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertIn("camera", modes)
         self.assertIn("lighting", modes)
         self.assertIn("scene", modes)
+        camera = next(
+            item for item in payload["capabilities"] if item["editor_mode"] == "camera"
+        )
+        lighting = next(
+            item
+            for item in payload["capabilities"]
+            if item["editor_mode"] == "lighting"
+        )
+        scene = next(
+            item for item in payload["capabilities"] if item["editor_mode"] == "scene"
+        )
         materialized = next(
             item
             for item in payload["capabilities"]
@@ -105,6 +116,18 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(
             materialized["view_controls"],
             {"enabled": True, "modes": ["camera", "object"]},
+        )
+        self.assertEqual(
+            camera["view_controls"],
+            {"enabled": True, "modes": ["object"]},
+        )
+        self.assertEqual(
+            lighting["view_controls"],
+            {"enabled": True, "modes": ["camera", "object"]},
+        )
+        self.assertEqual(
+            scene["view_controls"],
+            {"enabled": True, "modes": ["object"]},
         )
         self.assertTrue(material["preview_available"])
         self.assertEqual(material["status"], "available")
@@ -178,6 +201,47 @@ class BricklibApiServerTest(unittest.TestCase):
                 app.rendered_generated_previews,
                 [("material", "example-material", "dodecahedron", 35.0)],
             )
+
+    def test_scene_preset_preview_defaults_to_object_rotation(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            render_cache_dir = Path(temporary_dir) / "render-cache"
+            app = FakePreviewApplication(self.app)
+            router = _router(app, render_cache_dir=render_cache_dir)
+
+            payload = router.handle_get(
+                "/api/previews/asset?"
+                "library_id=example&asset_type=scene-preset&"
+                "asset_id=default-trimetric-flat&preview_width=320&"
+                "preview_height=180&preview_scale=2&preview_yaw=15"
+            ).json()
+
+            self.assertEqual(payload["status"], "ready")
+            self.assertEqual(payload["preview_view"]["mode"], "object")
+            self.assertEqual(payload["preview_view"]["yaw_degrees"], 15)
+            self.assertEqual(
+                app.rendered_generated_previews,
+                [("scene-preset", "default-trimetric-flat", "cube", 20.0)],
+            )
+            self.assertIsNone(app.rendered_generated_options[0].camera_override)
+            self.assertIsNotNone(app.rendered_generated_options[0].object_transform)
+
+    def test_scene_preset_preview_rejects_camera_rotation(self) -> None:
+        response = _router(
+            self.app,
+            render_cache_dir=Path("cache/previews"),
+        ).handle_get(
+            "/api/previews/asset?"
+            "library_id=example&asset_type=scene-preset&"
+            "asset_id=default-trimetric-flat&preview_width=320&"
+            "preview_height=180&preview_scale=2&preview_view_mode=camera&"
+            "preview_yaw=15"
+        )
+
+        self.assertEqual(response.status, HTTPStatus.BAD_REQUEST)
+        self.assertIn(
+            "Expected preview_view_mode for scene-preset to be 'object'",
+            response.json()["error"],
+        )
 
     def test_default_preview_view_reuses_default_cache_key(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
@@ -372,6 +436,39 @@ class BricklibApiServerTest(unittest.TestCase):
                 [("material", "example-material", "sphere", 42.0)],
             )
 
+    def test_scene_preset_draft_preview_rejects_camera_rotation(self) -> None:
+        router = _router(self.app, render_cache_dir=Path("cache/previews"))
+        content = router.handle_get(
+            "/api/assets/content?"
+            "owner_type=library&owner_id=example&kind=scene-preset&"
+            "id=default-trimetric-flat"
+        ).json()["content"]
+
+        response = router.handle_post(
+            "/api/previews/asset/draft",
+            json.dumps(
+                {
+                    "asset_ref": {
+                        "owner": {"type": "library", "id": "example"},
+                        "kind": "scene-preset",
+                        "id": "default-trimetric-flat",
+                    },
+                    "updated_content": content,
+                    "preview_width": 320,
+                    "preview_height": 180,
+                    "preview_scale": 2,
+                    "preview_view_mode": "camera",
+                    "preview_yaw": 15,
+                }
+            ).encode("utf-8"),
+        )
+
+        self.assertEqual(response.status, HTTPStatus.BAD_REQUEST)
+        self.assertIn(
+            "Expected preview_view_mode for scene-preset to be 'object'",
+            response.json()["error"],
+        )
+
     def test_preview_endpoint_reports_unavailable_for_unimplemented_asset_types(
         self,
     ) -> None:
@@ -454,6 +551,11 @@ class BricklibApiServerTest(unittest.TestCase):
                         "id": "brick-01-default",
                     },
                     "asset_type": "materialized-brick",
+                    "capabilities": {
+                        "asset_id_rename": True,
+                        "source_path_rename": True,
+                        "tags": True,
+                    },
                     "library_id": "example",
                     "source_filename": "brick-01-block.yaml",
                     "preview": {
@@ -850,6 +952,8 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(payload["data"]["camera"]["asset_id"], "default-trimetric")
         self.assertEqual(payload["data"]["lighting"]["asset_id"], "default-studio")
         self.assertEqual(payload["data"]["edge_style"]["type"], "edge-style")
+        self.assertTrue(payload["data"]["environment"]["floor"]["enabled"])
+        self.assertTrue(payload["data"]["environment"]["shadows"]["enabled"])
 
     def test_asset_check_source_update_reports_diagnostics(self) -> None:
         payload = _post_json(
@@ -905,6 +1009,13 @@ class BricklibApiServerTest(unittest.TestCase):
             )
 
             self.assertTrue(payload["can_save"])
+            self.assertEqual(
+                sorted(payload["changes"]),
+                ["id", "path", "source"],
+            )
+            self.assertTrue(payload["changes"]["source"]["requested"])
+            self.assertFalse(payload["changes"]["path"]["requested"])
+            self.assertFalse(payload["changes"]["id"]["requested"])
             self.assertIn("edited", payload["updated_asset"]["tags"])
             saved_content = (
                 root / "asset-library" / "materialized-bricks" / "brick-01-block.yaml"
@@ -963,6 +1074,117 @@ class BricklibApiServerTest(unittest.TestCase):
                 )
             )
 
+    def test_asset_source_path_rename_endpoint_renames_storage_name(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            root = Path(temporary_dir)
+            shutil.copytree(self.project_path, root / "project")
+            shutil.copytree(
+                self.project_path.parent / "asset-library",
+                root / "asset-library",
+            )
+            registry = ProjectLoader().load_project(str(root / "project"))
+            app = BricklibApplication(root / "project", registry)
+            router = _router(app)
+
+            payload = _post_json(
+                router,
+                "/api/assets/rename-source-path",
+                {
+                    "asset_ref": {
+                        "owner": {"type": "library", "id": "example"},
+                        "kind": "variable",
+                        "id": "block_size",
+                    },
+                    "new_name": "shared-block-size.yaml",
+                },
+            )
+
+            self.assertTrue(payload["can_save"])
+            self.assertEqual(payload["path_kind"], "file")
+            self.assertEqual(payload["source_name"], "block_size.yaml")
+            self.assertEqual(payload["target_name"], "shared-block-size.yaml")
+            self.assertTrue(
+                (
+                    root / "asset-library" / "variables" / "shared-block-size.yaml"
+                ).exists()
+            )
+
+    def test_asset_updates_endpoint_updates_project_asset_tags_in_source(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            root = Path(temporary_dir)
+            shutil.copytree(self.project_path, root / "project")
+            shutil.copytree(
+                self.project_path.parent / "asset-library",
+                root / "asset-library",
+            )
+            registry = ProjectLoader().load_project(str(root / "project"))
+            app = BricklibApplication(root / "project", registry)
+            router = _router(app)
+            asset_ref = {
+                "owner": {"type": "project", "id": "example-project"},
+                "kind": "document-export-profile",
+                "id": "screen-pdf",
+            }
+            content = router.handle_get(
+                "/api/assets/content?"
+                "owner_type=project&owner_id=example-project&"
+                "kind=document-export-profile&id=screen-pdf"
+            ).json()["content"]
+
+            payload = _post_json(
+                router,
+                "/api/assets/save-updates",
+                {
+                    "asset_ref": asset_ref,
+                    "updates": {
+                        "source": {
+                            "content": content.replace(
+                                "format: pdf\n",
+                                "tags:\n  - export_pdf\n  - default2\nformat: pdf\n",
+                            ),
+                        },
+                    },
+                },
+            )
+            metadata = router.handle_get(
+                "/api/assets/metadata?"
+                "owner_type=project&owner_id=example-project&"
+                "kind=document-export-profile&id=screen-pdf"
+            ).json()
+
+        self.assertTrue(payload["can_save"])
+        self.assertTrue(payload["changes"]["source"]["requested"])
+        self.assertEqual(payload["updated_asset"]["tags"], ["export_pdf", "default2"])
+        self.assertEqual(metadata["tags"], ["export_pdf", "default2"])
+
+    def test_asset_updates_endpoint_rejects_invalid_tags_in_source(self) -> None:
+        payload = _post_json(
+            _router(self.app),
+            "/api/assets/check-updates",
+            {
+                "asset_ref": {
+                    "owner": {"type": "project", "id": "example-project"},
+                    "kind": "document-export-profile",
+                    "id": "screen-pdf",
+                },
+                "updates": {
+                    "source": {
+                        "content": (
+                            "id: screen-pdf\n"
+                            "tags:\n"
+                            "  - Bad\n"
+                            "format: pdf\n"
+                            "description: Color-managed PDF for screens and "
+                            "ordinary sharing.\n"
+                        ),
+                    },
+                },
+            },
+        )
+
+        self.assertFalse(payload["can_save"])
+        self.assertIn("lowercase", payload["diagnostics"][0]["message"])
+
     def test_config_file_content_endpoint_returns_project_yaml(self) -> None:
         payload = (
             _router(self.app)
@@ -999,6 +1221,19 @@ class BricklibApiServerTest(unittest.TestCase):
             },
         )
         self.assertEqual(payload["source_filename"], "set.yaml")
+        self.assertEqual(payload["source_location"]["path_kind"], "directory")
+        self.assertEqual(
+            payload["source_location"]["source_name"],
+            "set-001-basic-bricks",
+        )
+        self.assertEqual(
+            payload["capabilities"],
+            {
+                "source_path_rename": True,
+                "asset_id_rename": True,
+                "tags": True,
+            },
+        )
         self.assertIn(
             ("library-asset", "materialized-brick", "brick-01-default"),
             direct_dependencies,
@@ -1051,6 +1286,21 @@ class BricklibApiServerTest(unittest.TestCase):
 
         self.assertEqual(payload["source_filename"], "default-manual.yaml")
         self.assertIn("id: default-manual", payload["content"])
+        self.assertTrue(payload["capabilities"]["tags"])
+
+    def test_manual_project_asset_content_endpoint_disables_tags(self) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/assets/content?"
+                "owner_type=project&owner_id=example-project&"
+                "kind=manual&id=set-001-three-block-line"
+            )
+            .json()
+        )
+
+        self.assertEqual(payload["source_filename"], "three-block-line.bams")
+        self.assertFalse(payload["capabilities"]["tags"])
 
     def test_project_file_content_accepts_loaded_project_root_paths(self) -> None:
         project_path = Path("projects/at-sets/project")
@@ -1306,6 +1556,7 @@ class FakePreviewApplication:
         self.rendered_specs: list[str] = []
         self.rendered_geometries: list[str] = []
         self.rendered_generated_previews: list[tuple[str, str, str, float]] = []
+        self.rendered_generated_options = []
         self.rendered_brick_options = []
         self.rendered_geometry_options = []
         self.rendered_manual_step_batches: list[tuple[int, ...]] = []
@@ -1368,6 +1619,7 @@ class FakePreviewApplication:
                 spec.generated_object_size,
             )
         )
+        self.rendered_generated_options.append(spec.options)
         spec.output_file.parent.mkdir(parents=True, exist_ok=True)
         spec.output_file.write_bytes(b"preview-png")
         return RenderFileResult(

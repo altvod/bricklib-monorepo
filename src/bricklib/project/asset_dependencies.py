@@ -5,6 +5,8 @@ from collections.abc import Iterable, Mapping
 from types import MappingProxyType
 from typing import TYPE_CHECKING
 
+import yaml
+
 from bricklib.asset_library.dependencies import (
     AssetReference,
     AssetReferenceOccurrence,
@@ -39,7 +41,24 @@ if TYPE_CHECKING:
         Project,
     )
 
-DependencyNodeRef = AssetRef
+
+@dataclasses.dataclass(frozen=True)
+class ConfigFileRef:
+    """
+    Reference to a project config file that can contain asset references.
+    """
+
+    kind: str
+    id: str
+
+    def sort_key(self) -> tuple[str, str, str, str]:
+        """
+        Return a stable sorting key compatible with asset references.
+        """
+        return ("config", "", self.kind, self.id)
+
+
+DependencyNodeRef = AssetRef | ConfigFileRef
 
 
 @dataclasses.dataclass(frozen=True)
@@ -48,7 +67,7 @@ class ProjectReferenceOccurrence:
     One reference occurrence in the loaded project registry.
     """
 
-    source: AssetRef
+    source: DependencyNodeRef
     target: AssetRef
     field_path: str
     raw_value: str
@@ -129,19 +148,19 @@ class ProjectDependencyIndex:
         """
         return self._unresolved_references
 
-    def has_node(self, node: AssetRef) -> bool:
+    def has_node(self, node: DependencyNodeRef) -> bool:
         """
         Return whether the dependency graph contains the node.
         """
         return node in self._node_set
 
-    def direct_dependencies(self, node: AssetRef) -> tuple[AssetRef, ...]:
+    def direct_dependencies(self, node: DependencyNodeRef) -> tuple[AssetRef, ...]:
         """
         Return nodes directly referenced by the given node.
         """
         return self._direct_dependencies.get(node, ())
 
-    def direct_used_by(self, node: AssetRef) -> tuple[AssetRef, ...]:
+    def direct_used_by(self, node: AssetRef) -> tuple[DependencyNodeRef, ...]:
         """
         Return nodes that directly reference the given node.
         """
@@ -161,7 +180,7 @@ class ProjectDependencyIndex:
 
     def direct_dependency_occurrences(
         self,
-        node: AssetRef,
+        node: DependencyNodeRef,
     ) -> tuple[ProjectReferenceOccurrence, ...]:
         """
         Return resolved direct reference occurrences from the given node.
@@ -193,6 +212,7 @@ def build_project_dependency_index(project: Project) -> ProjectDependencyIndex:
 
     nodes.extend(asset.ref for asset in ProjectAssetCatalog(project).assets())
     occurrences.extend(_project_asset_occurrences(project))
+    occurrences.extend(_project_config_occurrences(project))
     return ProjectDependencyIndex(nodes, occurrences)
 
 
@@ -212,6 +232,13 @@ def project_asset_node(project_id: str, kind: str, asset_id: str) -> AssetRef:
     Create a project asset dependency node.
     """
     return AssetRef(ProjectRef(project_id), kind, asset_id)
+
+
+def config_file_node(kind: str, item_id: str) -> ConfigFileRef:
+    """
+    Create a project config-file dependency source node.
+    """
+    return ConfigFileRef(kind, item_id)
 
 
 def _library_node(library_id: str, asset: AssetReference) -> AssetRef:
@@ -277,6 +304,82 @@ def _project_asset_occurrences(
                         raw_value=raw_value,
                         resolved=False,
                         message=str(exc),
+                    )
+                )
+    return tuple(occurrences)
+
+
+def _project_config_occurrences(
+    project: Project,
+) -> tuple[ProjectReferenceOccurrence, ...]:
+    cli_path = project.root_path / "cli.yaml"
+    if not cli_path.exists():
+        return ()
+    try:
+        data = yaml.safe_load(cli_path.read_text(encoding="utf-8"))
+    except Exception:
+        return ()
+    if not isinstance(data, dict):
+        return ()
+
+    source = config_file_node("cli-config", "cli")
+    occurrences: list[ProjectReferenceOccurrence] = []
+    defaults = data.get("defaults")
+    if isinstance(defaults, dict):
+        export_profiles = defaults.get("document-export-profiles")
+        if isinstance(export_profiles, dict):
+            for profile_key, profile_id in export_profiles.items():
+                if not isinstance(profile_id, str):
+                    continue
+                occurrences.append(
+                    ProjectReferenceOccurrence(
+                        source=source,
+                        target=_project_node(
+                            project,
+                            "document-export-profile",
+                            profile_id,
+                        ),
+                        field_path=(f"defaults.document-export-profiles.{profile_key}"),
+                        raw_value=profile_id,
+                        resolved=_project_asset_exists(
+                            project,
+                            "document-export-profile",
+                            profile_id,
+                        ),
+                        message=None
+                        if _project_asset_exists(
+                            project,
+                            "document-export-profile",
+                            profile_id,
+                        )
+                        else f"Unknown document export profile {profile_id!r}",
+                    )
+                )
+
+    render_presets = data.get("render-presets")
+    if isinstance(render_presets, dict):
+        for preset_name, preset in render_presets.items():
+            if not isinstance(preset, dict):
+                continue
+            for field_name, asset_type in (
+                ("scene-preset", "scene-preset"),
+                ("camera", "camera-preset"),
+                ("lighting", "lighting-preset"),
+            ):
+                asset_id = preset.get(field_name)
+                if not isinstance(asset_id, str):
+                    continue
+                target = _resolve_library_asset_node(project, asset_type, asset_id)
+                occurrences.append(
+                    ProjectReferenceOccurrence(
+                        source=source,
+                        target=target or library_asset_node("", asset_type, asset_id),
+                        field_path=f"render-presets.{preset_name}.{field_name}",
+                        raw_value=asset_id,
+                        resolved=target is not None,
+                        message=None
+                        if target is not None
+                        else f"Unknown {asset_type} {asset_id!r}",
                     )
                 )
     return tuple(occurrences)

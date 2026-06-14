@@ -159,21 +159,26 @@ class ProjectManualRuntimeFactory:
         )
 
     def _make_default_render_config(self) -> StepOutputRendererConfig:
-        scene_preset = self._default_scene_preset()
+        scene_preset_id = self._default_scene_preset_id()
+        scene_resolver = ProjectScenePresetResolver(self.registry.asset_library)
+        scene_preset = scene_resolver.resolve_scene_preset(scene_preset_id)
         framing = FitCameraFraming(FrameVisibleObjects(), margin_ratio=0.12)
         subassembly_output = PixelRenderOutput(ImageSize(width_px=1200, height_px=900))
         white = RgbaColor(1.0, 1.0, 1.0, 1.0)
+        environment = scene_resolver.resolve_environment(scene_preset_id, white)
         return StepOutputRendererConfig(
             subassembly=SubassemblyOutputRenderConfig(
                 scene_preset=scene_preset,
                 output=subassembly_output,
                 background=white,
                 framing=framing,
+                environment=environment,
             ),
             buffer=BufferOutputRenderConfig(
                 scene_preset=scene_preset,
                 tile_background=white,
                 tile_framing=framing,
+                environment=environment,
                 tile_scale_mode=BufferTileScaleMode.SAME_SCALE_STEP,
                 collage_output=subassembly_output,
                 collage_background=white,
@@ -183,19 +188,23 @@ class ProjectManualRuntimeFactory:
                 tile_output=PixelRenderOutput(ImageSize(width_px=1200, height_px=900)),
                 tile_background=white,
                 tile_framing=framing,
+                environment=environment,
                 collage_background=white,
             ),
         )
 
     def _default_scene_preset(self) -> ScenePreset:
+        return ProjectScenePresetResolver(
+            self.registry.asset_library
+        ).resolve_scene_preset(self._default_scene_preset_id())
+
+    def _default_scene_preset_id(self):
         if not self.registry.asset_library.scene_presets:
             raise MissingManualScenePresetError(
                 "No scene preset configured for manual rendering"
             )
 
-        return ProjectScenePresetResolver(
-            self.registry.asset_library
-        ).resolve_scene_preset(self.registry.asset_library.scene_presets[0].id)
+        return self.registry.asset_library.scene_presets[0].id
 
 
 def _make_default_renderer(project_dir: Path, registry: Project) -> Renderer:
