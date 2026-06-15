@@ -40,6 +40,7 @@ const structuredEditorAssetTypes = new Set([
   "scene-preset",
   "variable",
   "page-format",
+  "document-export-profile",
 ]);
 
 const assetTypeIconNames = {
@@ -72,6 +73,7 @@ const editorModeRegistry = {
   "lighting-preset": "lighting",
   "scene-preset": "scene",
   "page-format": "page-format",
+  "document-export-profile": "document-export-profile",
 };
 
 const state = {
@@ -5119,6 +5121,9 @@ function renderStructuredEditorPanel(tab) {
     case "page-format":
       card.appendChild(renderPageFormatEditor(tab));
       break;
+    case "document-export-profile":
+      card.appendChild(renderDocumentExportProfileEditor(tab));
+      break;
     default:
       card.appendChild(
         makeElement("p", { className: "status-line", text: "Editor unavailable." }),
@@ -5959,11 +5964,166 @@ function renderVariableEditor(tab) {
   return section;
 }
 
+function renderDocumentExportProfileEditor(tab) {
+  const draft = documentExportProfileDraft(tab);
+  const fragment = document.createDocumentFragment();
+
+  const profileSection = makeCompanionSection("Profile");
+  const profileEditor = makeElement("div", {
+    className:
+      "structured-editor-controls document-export-profile-profile-editor",
+  });
+  const formatField = makeElement("label", { className: "structured-field" });
+  formatField.appendChild(makeElement("span", { text: "Format" }));
+  const formatSelect = makeElement("select", {
+    className: "structured-select",
+  });
+  formatSelect.appendChild(new Option("PDF", "pdf"));
+  formatSelect.value = "pdf";
+  formatSelect.disabled = true;
+  formatField.appendChild(formatSelect);
+  profileEditor.appendChild(formatField);
+  profileEditor.appendChild(
+    renderStructuredTextarea("Description", draft.description, (value) => {
+      updateDocumentExportProfileDraft(
+        tab,
+        (next) => {
+          next.description = value;
+        },
+        "Description updated.",
+        { rerender: false },
+      );
+    }),
+  );
+  profileSection.appendChild(profileEditor);
+  fragment.appendChild(profileSection);
+
+  const pdfSection = makeCompanionSection("PDF");
+  const pdfEditor = makeElement("div", {
+    className: "structured-editor-controls document-export-profile-pdf-editor",
+  });
+  const conformanceField = makeElement("label", { className: "structured-field" });
+  conformanceField.appendChild(makeElement("span", { text: "Conformance" }));
+  const conformanceSelect = makeElement("select", {
+    className: "structured-select",
+  });
+  conformanceSelect.appendChild(new Option("Standard", "standard"));
+  conformanceSelect.appendChild(new Option("PDF/X-1a:2003", "pdf-x-1a-2003"));
+  conformanceSelect.value = draft.conformance;
+  conformanceSelect.addEventListener("change", () => {
+    updateDocumentExportProfileDraft(
+      tab,
+      (next) => {
+        next.conformance = conformanceSelect.value;
+        if (next.conformance === "pdf-x-1a-2003") {
+          next.outputIntent ||= defaultDocumentExportOutputIntent();
+          if (
+            next.outputIntent.source === "registered" &&
+            !next.outputIntent.registered
+          ) {
+            next.outputIntent.registered = "FOGRA27";
+          }
+        }
+      },
+      "PDF conformance updated.",
+    );
+  });
+  conformanceField.appendChild(conformanceSelect);
+  pdfEditor.appendChild(conformanceField);
+  pdfSection.appendChild(pdfEditor);
+  fragment.appendChild(pdfSection);
+
+  if (draft.conformance === "pdf-x-1a-2003") {
+    const outputIntentSection = makeCompanionSection("Output intent");
+    const outputIntentEditor = makeElement("div", {
+      className:
+        "structured-editor-controls document-export-profile-output-intent-editor",
+    });
+    const sourceField = makeElement("label", { className: "structured-field" });
+    sourceField.appendChild(makeElement("span", { text: "Source" }));
+    const sourceSelect = makeElement("select", {
+      className: "structured-select",
+    });
+    sourceSelect.appendChild(new Option("Registered condition", "registered"));
+    sourceSelect.appendChild(new Option("ICC profile path", "icc-profile"));
+    sourceSelect.value = draft.outputIntent.source;
+    sourceSelect.addEventListener("change", () => {
+      updateDocumentExportProfileDraft(
+        tab,
+        (next) => {
+          next.outputIntent.source = sourceSelect.value;
+          if (
+            next.outputIntent.source === "registered" &&
+            !next.outputIntent.registered
+          ) {
+            next.outputIntent.registered = "FOGRA27";
+          }
+        },
+        "Output intent source updated.",
+      );
+    });
+    sourceField.appendChild(sourceSelect);
+    outputIntentEditor.appendChild(sourceField);
+
+    if (draft.outputIntent.source === "icc-profile") {
+      outputIntentEditor.appendChild(
+        renderStructuredTextInput(
+          "ICC profile",
+          draft.outputIntent.iccProfile,
+          (value) => {
+            updateDocumentExportProfileDraft(
+              tab,
+              (next) => {
+                next.outputIntent.iccProfile = value;
+              },
+              "ICC profile updated.",
+              { rerender: false },
+            );
+          },
+        ),
+      );
+    } else {
+      outputIntentEditor.appendChild(
+        renderStructuredTextInput(
+          "Registered condition",
+          draft.outputIntent.registered,
+          (value) => {
+            updateDocumentExportProfileDraft(
+              tab,
+              (next) => {
+                next.outputIntent.registered = value;
+              },
+              "Registered condition updated.",
+              { rerender: false },
+            );
+          },
+        ),
+      );
+    }
+    outputIntentSection.appendChild(outputIntentEditor);
+    fragment.appendChild(outputIntentSection);
+  }
+
+  return fragment;
+}
+
 function renderStructuredTextInput(label, value, onInput) {
   const field = makeElement("label", { className: "structured-field" });
   field.appendChild(makeElement("span", { text: label }));
   const input = makeElement("input", { className: "structured-input" });
   input.type = "text";
+  input.value = value || "";
+  input.addEventListener("input", () => onInput(input.value));
+  field.appendChild(input);
+  return field;
+}
+
+function renderStructuredTextarea(label, value, onInput) {
+  const field = makeElement("label", { className: "structured-field" });
+  field.appendChild(makeElement("span", { text: label }));
+  const input = makeElement("textarea", {
+    className: "structured-input structured-textarea",
+  });
   input.value = value || "";
   input.addEventListener("input", () => onInput(input.value));
   field.appendChild(input);
@@ -8055,7 +8215,7 @@ function parseMaterialSource(content) {
 function parseIndentedScalarBlock(lines) {
   const fields = {};
   for (const line of lines) {
-    const match = line.match(/^\s+([A-Za-z_][A-Za-z0-9_]*):\s*(.*?)\s*$/);
+    const match = line.match(/^\s+([A-Za-z_][A-Za-z0-9_-]*):\s*(.*?)\s*$/);
     if (match) {
       fields[match[1]] = match[2];
     }
@@ -8285,6 +8445,217 @@ function variableDetailDataFromDraft(draft) {
       formatted_value: null,
       error: null,
     },
+  };
+}
+
+function documentExportProfileDraft(tab) {
+  const parsed = parseDocumentExportProfileSource(tab.content);
+  const fallback = documentExportProfileFallbackDraft(tab);
+  return normalizedDocumentExportProfileDraft({
+    format: parsed.format ?? fallback.format,
+    description: parsed.description ?? fallback.description,
+    conformance: parsed.conformance ?? fallback.conformance,
+    outputIntent: parsed.outputIntent ?? fallback.outputIntent,
+  });
+}
+
+function documentExportProfileFallbackDraft(tab) {
+  const data = assetDetailData(tab) || {};
+  return normalizedDocumentExportProfileDraft({
+    format: data.format || "pdf",
+    description: data.description || "",
+    conformance: data.conformance || "standard",
+    outputIntent: documentExportOutputIntentFromDetail(data.output_intent),
+  });
+}
+
+function parseDocumentExportProfileSource(content) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  const result = {
+    format: rootYamlScalarValue(lines, "format"),
+    description: rootYamlScalarValue(lines, "description"),
+    conformance: rootYamlScalarValue(lines, "conformance"),
+    outputIntent: null,
+  };
+  const outputIntentBlock = rootYamlBlock(lines, "output-intent");
+  if (outputIntentBlock) {
+    const fields = parseIndentedScalarBlock(
+      lines.slice(outputIntentBlock.start + 1, outputIntentBlock.end),
+    );
+    const hasIccProfile = Object.hasOwn(fields, "icc-profile");
+    const registered = parseYamlNullableScalar(fields.registered);
+    const iccProfile = parseYamlNullableScalar(fields["icc-profile"]);
+    result.outputIntent = normalizedDocumentExportOutputIntent({
+      source: hasIccProfile ? "icc-profile" : "registered",
+      registered: registered ?? "",
+      iccProfile: iccProfile ?? "",
+    });
+  }
+  return result;
+}
+
+function documentExportOutputIntentFromDetail(outputIntent) {
+  if (!outputIntent) {
+    return defaultDocumentExportOutputIntent();
+  }
+  const hasIccProfile =
+    outputIntent.icc_profile !== undefined && outputIntent.icc_profile !== null;
+  return normalizedDocumentExportOutputIntent({
+    source: hasIccProfile ? "icc-profile" : "registered",
+    registered: outputIntent.registered || "",
+    iccProfile: outputIntent.icc_profile || "",
+  });
+}
+
+function defaultDocumentExportOutputIntent() {
+  return {
+    source: "registered",
+    registered: "FOGRA27",
+    iccProfile: "",
+  };
+}
+
+function normalizedDocumentExportProfileDraft(draft = {}) {
+  return {
+    format: "pdf",
+    description: String(draft.description ?? ""),
+    conformance: normalizeDocumentExportConformance(draft.conformance),
+    outputIntent: normalizedDocumentExportOutputIntent(draft.outputIntent),
+  };
+}
+
+function normalizedDocumentExportOutputIntent(outputIntent = {}) {
+  const source =
+    outputIntent.source === "icc-profile" ? "icc-profile" : "registered";
+  return {
+    source,
+    registered:
+      outputIntent.registered === undefined
+        ? "FOGRA27"
+        : String(outputIntent.registered ?? ""),
+    iccProfile:
+      outputIntent.iccProfile === undefined
+        ? ""
+        : String(outputIntent.iccProfile ?? ""),
+  };
+}
+
+function normalizeDocumentExportConformance(value) {
+  return value === "pdf-x-1a-2003" ? "pdf-x-1a-2003" : "standard";
+}
+
+function cloneDocumentExportProfileDraft(draft) {
+  return JSON.parse(JSON.stringify(normalizedDocumentExportProfileDraft(draft)));
+}
+
+function updateDocumentExportProfileDraft(tab, updater, status, options = {}) {
+  const next = cloneDocumentExportProfileDraft(documentExportProfileDraft(tab));
+  updater(next);
+  applyDocumentExportProfileDraft(tab, next, status, options);
+}
+
+function applyDocumentExportProfileDraft(tab, draft, status, options = {}) {
+  const normalized = normalizedDocumentExportProfileDraft(draft);
+  tab.content = documentExportProfileSourceWithDraft(tab.content, normalized);
+  syncTabDirty(tab);
+  tab.status = status;
+  tab.lastResult = null;
+  tab.details = {
+    ...(tab.details || {}),
+    data: {
+      ...(tab.details?.data || {}),
+      ...documentExportProfileDetailDataFromDraft(normalized),
+    },
+  };
+  handleSourceEditorInput(tab);
+  if (options.rerender !== false) {
+    renderEditor();
+  }
+  renderEditorTabsOnly();
+  saveEditorWorkspace();
+}
+
+function documentExportProfileSourceWithDraft(content, draft) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  if (lines.at(-1) === "") {
+    lines.pop();
+  }
+  const normalized = normalizedDocumentExportProfileDraft(draft);
+  replaceOrInsertRootScalarAfterAny(
+    lines,
+    "format",
+    normalized.format,
+    ["tags", "id"],
+  );
+  if (nullableTextValue(normalized.description)) {
+    replaceOrInsertRootScalarWithFormatterAfterAny(
+      lines,
+      "description",
+      normalized.description,
+      ["format"],
+      formatYamlQuotedScalar,
+    );
+  } else {
+    removeRootYamlNode(lines, "description");
+  }
+  if (normalized.conformance === "pdf-x-1a-2003") {
+    replaceOrInsertRootScalarAfterAny(
+      lines,
+      "conformance",
+      normalized.conformance,
+      ["description", "format"],
+    );
+    replaceOrInsertRootBlockAfterAny(
+      lines,
+      "output-intent",
+      serializeDocumentExportOutputIntentBlock(normalized.outputIntent),
+      ["conformance"],
+    );
+  } else {
+    removeRootYamlNode(lines, "conformance");
+    removeRootYamlNode(lines, "output-intent");
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+function serializeDocumentExportOutputIntentBlock(outputIntent) {
+  const normalized = normalizedDocumentExportOutputIntent(outputIntent);
+  if (normalized.source === "icc-profile") {
+    return [
+      "output-intent:",
+      `  icc-profile: ${formatYamlQuotedScalar(normalized.iccProfile)}`,
+    ];
+  }
+  return [
+    "output-intent:",
+    `  registered: ${formatYamlScalar(normalized.registered)}`,
+  ];
+}
+
+function documentExportProfileDetailDataFromDraft(draft) {
+  const normalized = normalizedDocumentExportProfileDraft(draft);
+  return {
+    format: normalized.format,
+    description: nullableTextValue(normalized.description),
+    conformance: normalized.conformance,
+    output_intent:
+      normalized.conformance === "pdf-x-1a-2003"
+        ? documentExportOutputIntentDetailFromDraft(normalized.outputIntent)
+        : null,
+  };
+}
+
+function documentExportOutputIntentDetailFromDraft(outputIntent) {
+  const normalized = normalizedDocumentExportOutputIntent(outputIntent);
+  if (normalized.source === "icc-profile") {
+    return {
+      registered: null,
+      icc_profile: nullableTextValue(normalized.iccProfile),
+    };
+  }
+  return {
+    registered: nullableTextValue(normalized.registered),
+    icc_profile: null,
   };
 }
 
@@ -9471,6 +9842,54 @@ function replaceOrInsertRootBlockAfterAny(lines, key, blockLines, afterKeys) {
     }
   }
   lines.splice(0, 0, ...blockLines);
+}
+
+function replaceOrInsertRootScalarAfterAny(lines, key, value, afterKeys) {
+  replaceOrInsertRootScalarWithFormatterAfterAny(
+    lines,
+    key,
+    value,
+    afterKeys,
+    formatYamlScalar,
+  );
+}
+
+function replaceOrInsertRootScalarWithFormatterAfterAny(
+  lines,
+  key,
+  value,
+  afterKeys,
+  formatter,
+) {
+  const index = lines.findIndex((line) => line.startsWith(`${key}:`));
+  const line = `${key}: ${formatter(value)}`;
+  if (index >= 0) {
+    lines[index] = line;
+    return;
+  }
+  for (const afterKey of afterKeys) {
+    const afterBlock = rootYamlBlock(lines, afterKey);
+    if (afterBlock) {
+      lines.splice(afterBlock.end, 0, line);
+      return;
+    }
+    const afterIndex = lines.findIndex((candidate) =>
+      candidate.startsWith(`${afterKey}:`),
+    );
+    if (afterIndex >= 0) {
+      lines.splice(afterIndex + 1, 0, line);
+      return;
+    }
+  }
+  lines.splice(0, 0, line);
+}
+
+function removeRootYamlNode(lines, key) {
+  const existing = rootYamlBlock(lines, key);
+  if (!existing) {
+    return;
+  }
+  lines.splice(existing.start, existing.end - existing.start);
 }
 
 function serializeConnectionPortPlacementList(key, placements) {

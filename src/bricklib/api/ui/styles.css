@@ -1536,6 +1536,11 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   min-width: 0;
 }
 
+.structured-textarea {
+  min-height: 72px;
+  resize: vertical;
+}
+
 .connection-primitive-editor {
   grid-template-columns: minmax(150px, 1fr) minmax(96px, 0.45fr);
   align-items: end;
@@ -2332,6 +2337,17 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 
 .page-format-page-editor {
   grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  align-items: end;
+}
+
+.document-export-profile-profile-editor {
+  grid-template-columns: minmax(110px, 0.22fr) minmax(220px, 1fr);
+  align-items: start;
+}
+
+.document-export-profile-pdf-editor,
+.document-export-profile-output-intent-editor {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
   align-items: end;
 }
 
