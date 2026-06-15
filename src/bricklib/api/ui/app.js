@@ -39,6 +39,7 @@ const structuredEditorAssetTypes = new Set([
   "lighting-preset",
   "scene-preset",
   "variable",
+  "page-format",
 ]);
 
 const assetTypeIconNames = {
@@ -70,6 +71,7 @@ const editorModeRegistry = {
   "camera-preset": "camera",
   "lighting-preset": "lighting",
   "scene-preset": "scene",
+  "page-format": "page-format",
 };
 
 const state = {
@@ -221,6 +223,7 @@ function assetOwnerLabel(asset) {
 function knownAssets() {
   const assets = new Map();
   for (const asset of [
+    ...treeAssets(),
     ...state.allLibraryAssets,
     ...state.assets,
     ...state.openTabs
@@ -232,6 +235,24 @@ function knownAssets() {
     }
   }
   return [...assets.values()];
+}
+
+function treeAssets() {
+  const assets = [];
+  const visit = (node) => {
+    if (!node) {
+      return;
+    }
+    const asset = assetFromTreeNode(node);
+    if (asset) {
+      assets.push(asset);
+    }
+    for (const child of node.children || []) {
+      visit(child);
+    }
+  };
+  visit(state.tree);
+  return assets;
 }
 
 function findKnownAsset(assetRef) {
@@ -622,11 +643,17 @@ function setupAssetDropTarget(element, acceptedTypes, onDrop, options = {}) {
   const leaveTarget = () => {
     element.classList.remove("drag-over", "drag-rejected");
   };
+  const payloadAccepted = (payload) =>
+    Boolean(
+      payload &&
+        acceptedTypes.includes(payload.asset_type) &&
+        (!options.acceptsPayload || options.acceptsPayload(payload)),
+    );
   element.addEventListener("dragenter", (event) => {
     if (!eventHasAssetDrag(event)) {
       return;
     }
-    const accepted = assetDropAccepted(event, acceptedTypes);
+    const accepted = payloadAccepted(assetDropPayload(event));
     element.classList.toggle("drag-over", accepted);
     element.classList.toggle("drag-rejected", !accepted);
   });
@@ -634,7 +661,7 @@ function setupAssetDropTarget(element, acceptedTypes, onDrop, options = {}) {
     if (!eventHasAssetDrag(event)) {
       return;
     }
-    const accepted = assetDropAccepted(event, acceptedTypes);
+    const accepted = payloadAccepted(assetDropPayload(event));
     if (accepted) {
       event.preventDefault();
       event.dataTransfer.dropEffect = "copy";
@@ -652,7 +679,7 @@ function setupAssetDropTarget(element, acceptedTypes, onDrop, options = {}) {
   element.addEventListener("drop", (event) => {
     const payload = assetDropPayload(event);
     leaveTarget();
-    if (!payload || !acceptedTypes.includes(payload.asset_type)) {
+    if (!payloadAccepted(payload)) {
       return;
     }
     event.preventDefault();
@@ -1061,14 +1088,14 @@ function editorWorkspaceTab(tab) {
     return {
       scope: "config-file",
       title: tab.title,
-      primary_view: tab.primaryView || "source",
+      primary_view: tab.primaryView || defaultPrimaryViewForTab(tab),
       config_ref: tab.fileRef,
       content: tab.dirty ? tab.content : null,
     };
   }
   return {
     scope: "asset",
-    primary_view: tab.primaryView || "source",
+    primary_view: tab.primaryView || defaultPrimaryViewForTab(tab),
     preview_mode: tab.companionState?.previewMode || null,
     preview_view: tab.companionState?.previewView || null,
     generated_object_shape: tab.companionState?.generatedObjectShape || null,
@@ -1581,6 +1608,12 @@ function runPreviewQueue() {
 }
 
 async function loadAssetPreview(asset, dimensions, options = {}) {
+  if (options.portPreview && options.tab) {
+    return sendJson(
+      "/api/previews/brick-geometry/ports/draft",
+      portPreviewRequestPayload(options.tab, dimensions, options),
+    );
+  }
   if (typeof options.draftContent === "string") {
     const payload = {
       asset_ref: asset.asset_ref,
@@ -1697,6 +1730,9 @@ function previewVariantForAsset(asset, options = {}) {
   }
   if (asset.asset_type === "brick-geometry") {
     parts.push(`color=${brickGeometryPreviewColor()}`);
+  }
+  if (options.portPreview) {
+    parts.push(`port=${stableStringHash(JSON.stringify(options.portPreviewVariant || {}))}`);
   }
   if (generatedPreviewAssetTypes.has(asset.asset_type)) {
     parts.push(`shape=${options.generatedObjectShape || "cube"}`);
@@ -1847,6 +1883,18 @@ function previewOptionsForElement(element) {
     return {};
   }
   const options = {};
+  if (element.dataset.portPreview === "true") {
+    const previewSnapshot = editorPreviewRenderSnapshot(tab);
+    options.tab = tab;
+    options.portPreview = true;
+    options.draftContent = previewSnapshot.content;
+    options.portPreviewVariant =
+      previewSnapshot.portPreviewVariant || portPreviewVariant(tab);
+    if (previewViewControlsEnabled() && previewViewSupportedForTab(tab)) {
+      options.viewState = previewViewStateForTab(tab);
+    }
+    return options;
+  }
   const draftContent = editorPreviewDraftContent(tab);
   if (element.classList.contains("editor-preview") && draftContent !== null) {
     options.draftContent = draftContent;
@@ -1884,7 +1932,7 @@ function previewViewModesForTab(tab) {
   }
   if (
     ["brick-geometry", "materialized-brick"].includes(tab.asset.asset_type) &&
-    selectedPreviewMode(tab) === "brick"
+    ["brick", "ports"].includes(selectedPreviewMode(tab))
   ) {
     return ["camera", "object"];
   }
@@ -1942,7 +1990,7 @@ function renderedEditorPreviewSupportedForTab(tab) {
   }
   return (
     genericPreviewAssetTypes.has(tab.asset.asset_type) &&
-    selectedPreviewMode(tab) === "brick"
+    ["brick", "ports"].includes(selectedPreviewMode(tab))
   );
 }
 
@@ -1952,6 +2000,34 @@ function editorPreviewDraftContent(tab) {
   }
   const draft = tab.companionState?.editorPreviewDraft;
   return typeof draft?.content === "string" ? draft.content : null;
+}
+
+function editorPreviewRenderSnapshot(tab) {
+  tab.companionState ||= {};
+  let snapshot = tab.companionState.editorPreviewDraft;
+  if (!snapshot || typeof snapshot.content !== "string") {
+    snapshot = currentEditorPreviewSnapshot(tab);
+    tab.companionState.editorPreviewDraft = snapshot;
+  }
+  if (
+    tab.scope === "asset" &&
+    tab.asset.asset_type === "brick-geometry" &&
+    !snapshot.portPreviewVariant
+  ) {
+    snapshot.portPreviewVariant = portPreviewVariant(tab);
+  }
+  return snapshot;
+}
+
+function currentEditorPreviewSnapshot(tab) {
+  const snapshot = {
+    content: tab.content,
+    refreshedAt: Date.now(),
+  };
+  if (tab.scope === "asset" && tab.asset.asset_type === "brick-geometry") {
+    snapshot.portPreviewVariant = portPreviewVariant(tab);
+  }
+  return snapshot;
 }
 
 function editorPreviewAutoRefreshEnabled(tab) {
@@ -1976,10 +2052,7 @@ function refreshEditorDraftPreview(tab) {
   }
   clearEditorPreviewAutoRefresh(tab);
   tab.companionState ||= {};
-  tab.companionState.editorPreviewDraft = {
-    content: tab.content,
-    refreshedAt: Date.now(),
-  };
+  tab.companionState.editorPreviewDraft = currentEditorPreviewSnapshot(tab);
   renderEditor();
   saveEditorWorkspace();
 }
@@ -1997,6 +2070,40 @@ function scheduleEditorPreviewAutoRefresh(tab) {
 
 function clearEditorPreviewAutoRefresh(tab) {
   clearTimeout(tab.companionState?.editorPreviewAutoRefreshTimer);
+}
+
+function editorPreviewIsStale(tab) {
+  const draft = tab.companionState?.editorPreviewDraft || null;
+  if (!draft) {
+    return false;
+  }
+  if (draft.content !== tab.content) {
+    return true;
+  }
+  if (selectedPreviewMode(tab) === "ports" && draft.portPreviewVariant) {
+    return (
+      stableStringHash(JSON.stringify(draft.portPreviewVariant)) !==
+      stableStringHash(JSON.stringify(portPreviewVariant(tab)))
+    );
+  }
+  return false;
+}
+
+function updatePreviewToolbarStatus(tab) {
+  const toolbar = document.querySelector(
+    `[data-preview-toolbar-tab-id="${CSS.escape(tab.tabId)}"]`,
+  );
+  if (!toolbar) {
+    return;
+  }
+  toolbar.querySelectorAll(".preview-toolbar-status").forEach((element) => {
+    element.remove();
+  });
+  if (editorPreviewIsStale(tab)) {
+    toolbar.appendChild(
+      makeElement("span", { className: "preview-toolbar-status", text: "Stale" }),
+    );
+  }
 }
 
 function previewViewControlsEnabled() {
@@ -2221,7 +2328,7 @@ async function openAsset(asset) {
       status: "Loading source...",
       busy: false,
       lastResult: null,
-      primaryView: "source",
+      primaryView: defaultPrimaryViewForAsset(asset),
       dirty: false,
       sourceFile: null,
       sourceFilename: asset.source_filename,
@@ -2307,7 +2414,7 @@ function syncAndRenderSelection() {
   updateAssetSelection();
 }
 
-async function restoreAssetTab(assetRef, primaryView = "source", fallback = {}) {
+async function restoreAssetTab(assetRef, primaryView = null, fallback = {}) {
   const normalizedRef = normalizeAssetRef(assetRef);
   const asset =
     findKnownAsset(normalizedRef) ||
@@ -2428,7 +2535,7 @@ function makeSourceTab(options) {
     status: "Loading source...",
     busy: false,
     lastResult: null,
-    primaryView: options.primaryView || "source",
+    primaryView: null,
     dirty: false,
     sourceFile: null,
     sourceFilename: options.sourceFilename,
@@ -2440,6 +2547,10 @@ function makeSourceTab(options) {
     detailsStatus: null,
     companionState: {},
   };
+  tab.primaryView =
+    typeof options.primaryView === "string"
+      ? options.primaryView
+      : defaultPrimaryViewForTab(tab);
   if (options.previewMode) {
     tab.companionState.previewMode = options.previewMode;
   }
@@ -2965,25 +3076,37 @@ function genericPreviewAvailableForAsset(asset) {
 }
 
 function structuredEditorAvailableForTab(tab) {
-  return (
-    tab.scope === "asset" && structuredEditorAssetTypes.has(tab.asset.asset_type)
-  );
+  return tab.scope === "asset" && structuredEditorAvailableForAsset(tab.asset);
+}
+
+function structuredEditorAvailableForAsset(asset) {
+  return Boolean(asset && structuredEditorAssetTypes.has(asset.asset_type));
+}
+
+function defaultPrimaryViewForAsset(asset) {
+  return structuredEditorAvailableForAsset(asset) ? "editor" : "source";
+}
+
+function defaultPrimaryViewForTab(tab) {
+  return tab.scope === "asset" ? defaultPrimaryViewForAsset(tab.asset) : "source";
 }
 
 function primaryEditorViewsForTab(tab) {
-  const views = [["source", "Source"]];
+  const views = [];
   if (structuredEditorAvailableForTab(tab)) {
     views.push(["editor", "Editor"]);
   }
+  views.push(["source", "Source"]);
   views.push(["metadata", "Metadata"]);
   views.push(["diagnostics", "Diagnostics"]);
   return views;
 }
 
 function normalizedPrimaryView(tab) {
-  const selected = tab.primaryView || "source";
+  const fallback = defaultPrimaryViewForTab(tab);
+  const selected = tab.primaryView || fallback;
   const available = new Set(primaryEditorViewsForTab(tab).map(([viewName]) => viewName));
-  return available.has(selected) ? selected : "source";
+  return available.has(selected) ? selected : fallback;
 }
 
 function previewPaneAvailableForTab(tab) {
@@ -3018,6 +3141,8 @@ function previewModesForTab(tab) {
     case "lighting-preset":
     case "scene-preset":
       return [["preview", "Preview"]];
+    case "page-format":
+      return [["page", "Page"]];
     default:
       return [];
   }
@@ -3626,6 +3751,10 @@ function renderActiveModal() {
     modal = renderStagedActionModal(state.activeModal);
   } else if (state.activeModal.type === "copy-tags") {
     modal = renderCopyTagsModal(state.activeModal);
+  } else if (state.activeModal.type === "copy-settings") {
+    modal = renderCopySettingsModal(state.activeModal);
+  } else if (state.activeModal.type === "page-preview-zoom") {
+    modal = renderPageFormatPreviewModal(state.activeModal);
   }
   if (modal) {
     document.body.appendChild(modal);
@@ -3797,6 +3926,390 @@ function renderCopyTagsModal(modalState) {
   footer.appendChild(cancel);
   footer.appendChild(copy);
   dialog.appendChild(footer);
+  overlay.appendChild(dialog);
+  return overlay;
+}
+
+function renderAssetSettingsCopyTarget(tab) {
+  const assetType = tab.asset.asset_type;
+  const target = makeElement("div", {
+    className: "asset-copy-target asset-settings-copy-target",
+    text: `Drop or select ${assetType} to copy settings`,
+  });
+  target.tabIndex = 0;
+  setupAssetDropTarget(
+    target,
+    [assetType],
+    (payload) => {
+      const asset = assetFromRef(payload.asset_ref, payload);
+      if (assetSettingsCopyCandidate(tab, asset)) {
+        openCopySettingsModal(tab, asset);
+      }
+    },
+    {
+      acceptsPayload: (payload) =>
+        assetSettingsCopyCandidate(tab, assetFromRef(payload.asset_ref, payload)),
+      stopPropagation: true,
+    },
+  );
+  target.addEventListener("click", (event) => {
+    event.stopPropagation();
+    showSettingsCopySelector(tab, target);
+  });
+  return target;
+}
+
+function assetSettingsCopyCandidate(tab, asset) {
+  if (!tab?.asset || !asset?.asset_ref) {
+    return false;
+  }
+  return (
+    asset.asset_type === tab.asset.asset_type &&
+    assetKey(asset) !== assetKey(tab.asset)
+  );
+}
+
+function showSettingsCopySelector(tab, target) {
+  closeAssetReferencePickers();
+  const picker = makeElement("div", {
+    className: "asset-reference-picker asset-settings-copy-picker",
+  });
+  picker.tabIndex = -1;
+  picker.addEventListener("click", (event) => event.stopPropagation());
+  picker.addEventListener("keydown", (event) => {
+    if (event.key === "Escape") {
+      picker.hidden = true;
+    }
+  });
+  const assets = knownAssetsOfType(tab.asset.asset_type, tab.asset.owner_id).filter(
+    (asset) => assetSettingsCopyCandidate(tab, asset),
+  );
+  if (assets.length === 0) {
+    picker.appendChild(
+      makeElement("p", {
+        className: "asset-reference-picker-empty",
+        text: `No other ${titleCase(tab.asset.asset_type)} assets found.`,
+      }),
+    );
+  } else {
+    for (const asset of assets) {
+      const button = makeElement("button", {
+        className: "asset-reference-picker-option",
+      });
+      button.type = "button";
+      button.appendChild(
+        createIcon(
+          assetIconName(tab.asset.asset_type),
+          "asset-reference-picker-icon",
+        ),
+      );
+      button.appendChild(
+        makeElement("span", {
+          className: "asset-reference-picker-id",
+          text: asset.asset_id,
+        }),
+      );
+      button.appendChild(
+        makeElement("span", {
+          className: "asset-reference-picker-owner",
+          text: assetOwnerLabel(asset),
+        }),
+      );
+      button.addEventListener("click", () => {
+        picker.remove();
+        openCopySettingsModal(tab, asset);
+      });
+      picker.appendChild(button);
+    }
+  }
+  target.appendChild(picker);
+  picker.focus();
+}
+
+function openCopySettingsModal(targetTab, sourceAsset) {
+  const source = assetFromRef(sourceAsset.asset_ref || sourceAsset, sourceAsset);
+  state.activeModal = {
+    type: "copy-settings",
+    targetTabId: targetTab.tabId,
+    sourceAsset: source,
+    planStatus: "loading",
+    planError: null,
+    sections: [],
+    selectedSectionKeys: [],
+  };
+  renderActiveModal();
+  loadCopySettingsPlan(targetTab, source)
+    .then((payload) => {
+      if (!copySettingsModalStillActive(targetTab, source)) {
+        return;
+      }
+      const sections = payload.sections || [];
+      state.activeModal.sections = sections;
+      state.activeModal.selectedSectionKeys = sections
+        .filter((section) => section.selected !== false)
+        .map((section) => section.key);
+      state.activeModal.planStatus = "ready";
+      state.activeModal.planError = null;
+      renderActiveModal();
+    })
+    .catch((error) => {
+      if (!copySettingsModalStillActive(targetTab, source)) {
+        return;
+      }
+      state.activeModal.planStatus = "error";
+      state.activeModal.planError = error.message;
+      renderActiveModal();
+    });
+}
+
+async function loadCopySettingsPlan(targetTab, sourceAsset) {
+  return sendJson("/api/assets/copy-settings-plan", {
+    target_asset_ref: targetTab.asset.asset_ref,
+    source_asset_ref: sourceAsset.asset_ref,
+  });
+}
+
+function copySettingsModalStillActive(targetTab, sourceAsset) {
+  return (
+    state.activeModal?.type === "copy-settings" &&
+    state.activeModal.targetTabId === targetTab.tabId &&
+    assetKey(state.activeModal.sourceAsset) === assetKey(sourceAsset)
+  );
+}
+
+function renderCopySettingsModal(modalState) {
+  const targetTab = state.openTabs.find((tab) => tab.tabId === modalState.targetTabId);
+  if (!targetTab) {
+    state.activeModal = null;
+    return null;
+  }
+  const overlay = makeElement("div", { className: "modal-overlay" });
+  const dialog = makeElement("section", {
+    className: "modal-dialog copy-settings-modal",
+  });
+  dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
+  overlay.addEventListener("click", () => {
+    state.activeModal = null;
+    renderActiveModal();
+  });
+  dialog.addEventListener("click", (event) => event.stopPropagation());
+
+  const header = makeElement("header", { className: "modal-header" });
+  header.appendChild(makeElement("h2", { text: "Copy Settings?" }));
+  header.appendChild(
+    makeElement("p", {
+      text: `${modalState.sourceAsset.asset_id} -> ${targetTab.asset.asset_id}`,
+    }),
+  );
+  dialog.appendChild(header);
+
+  const body = makeElement("div", { className: "modal-body" });
+  body.appendChild(
+    makeElement("p", {
+      text: `Select ${targetTab.asset.asset_type} sections to copy. The asset ID is never copied.`,
+    }),
+  );
+  body.appendChild(renderCopySettingsSectionList(modalState));
+  if (targetTab.dirty) {
+    body.appendChild(
+      makeElement("p", {
+        className: "copy-settings-warning",
+        text: "Current unsaved editor changes will be replaced.",
+      }),
+    );
+  }
+  dialog.appendChild(body);
+
+  const footer = makeElement("footer", { className: "modal-actions" });
+  const cancel = makeActionButton("secondary", "Cancel", "close-tab");
+  cancel.type = "button";
+  cancel.addEventListener("click", () => {
+    state.activeModal = null;
+    renderActiveModal();
+  });
+  const copyButton = makeActionButton("save", "Copy", "plus");
+  copyButton.type = "button";
+  copyButton.disabled =
+    modalState.planStatus !== "ready" ||
+    copySettingsSelectedKeys(modalState).length === 0;
+  copyButton.addEventListener("click", () => {
+    const source = modalState.sourceAsset;
+    const sections = copySettingsSelectedKeys(modalState);
+    state.activeModal = null;
+    renderActiveModal();
+    copyAssetSettings(targetTab, source, sections).catch(showError);
+  });
+  footer.appendChild(cancel);
+  footer.appendChild(copyButton);
+  dialog.appendChild(footer);
+  overlay.appendChild(dialog);
+  return overlay;
+}
+
+function renderCopySettingsSectionList(modalState) {
+  if (modalState.planStatus === "loading") {
+    return makeElement("p", {
+      className: "status-line",
+      text: "Loading copyable sections...",
+    });
+  }
+  if (modalState.planStatus === "error") {
+    return makeElement("p", {
+      className: "error-line",
+      text: modalState.planError || "Could not load copyable sections.",
+    });
+  }
+  const sections = modalState.sections || [];
+  if (sections.length === 0) {
+    return makeElement("p", {
+      className: "status-line",
+      text: "No copyable sections found.",
+    });
+  }
+  const list = makeElement("div", { className: "copy-settings-section-list" });
+  const selected = new Set(copySettingsSelectedKeys(modalState));
+  for (const section of sections) {
+    const label = makeElement("label", { className: "copy-settings-section-item" });
+    const input = makeElement("input");
+    input.type = "checkbox";
+    input.checked = selected.has(section.key);
+    input.addEventListener("change", () => {
+      const keys = new Set(copySettingsSelectedKeys(modalState));
+      if (input.checked) {
+        keys.add(section.key);
+      } else {
+        keys.delete(section.key);
+      }
+      modalState.selectedSectionKeys = [...keys].filter((key) =>
+        sections.some((candidate) => candidate.key === key),
+      );
+      renderActiveModal();
+    });
+    label.appendChild(input);
+    label.appendChild(
+      makeElement("span", {
+        className: "copy-settings-section-label",
+        text: section.label || titleCase(section.key),
+      }),
+    );
+    label.appendChild(
+      makeElement("span", {
+        className: "copy-settings-section-key",
+        text: section.key,
+      }),
+    );
+    list.appendChild(label);
+  }
+  return list;
+}
+
+function copySettingsSelectedKeys(modalState) {
+  return Array.isArray(modalState.selectedSectionKeys)
+    ? modalState.selectedSectionKeys
+    : [];
+}
+
+async function copyAssetSettings(targetTab, sourceAsset, sections) {
+  if (targetTab.busy) {
+    return;
+  }
+  targetTab.busy = true;
+  targetTab.status = "Copying settings...";
+  renderEditor();
+  try {
+    const result = await sendJson("/api/assets/copy-settings", {
+      target_asset_ref: targetTab.asset.asset_ref,
+      source_asset_ref: sourceAsset.asset_ref,
+      sections,
+    });
+    targetTab.diagnostics = result.diagnostics || [];
+    targetTab.lastResult = {
+      operation: "copy-settings",
+      canSave: result.can_save,
+      originalId: result.original_id || null,
+      idChanged: Boolean(result.id_changed),
+      updatedId: result.updated_id || null,
+      sourceFilename: result.source_filename || null,
+      targetFilename: result.target_filename || result.target_name || null,
+      sourcePathKind: result.path_kind || result.changes?.path?.path_kind || null,
+      sourcePathName: result.source_name || result.changes?.path?.source_name || null,
+      targetPathName: result.target_name || result.changes?.path?.target_name || null,
+      changes: result.changes || null,
+      updatedFiles: result.updated_files || [],
+      updatedReferences: result.updated_references || [],
+      affectedAssets: result.affected_assets || [],
+    };
+    if (result.can_save && typeof result.updated_content === "string") {
+      targetTab.content = result.updated_content;
+      syncTabDirty(targetTab);
+      resetBamsStepInspection(targetTab);
+      handleSourceEditorInput(targetTab);
+      targetTab.status = "Settings copied.";
+    } else {
+      targetTab.status = "Copy blocked.";
+      targetTab.primaryView = "diagnostics";
+    }
+  } catch (error) {
+    applyRequestError(targetTab, error, "Copy failed.");
+    targetTab.primaryView = "diagnostics";
+  } finally {
+    targetTab.busy = false;
+    renderEditor();
+    saveEditorWorkspace();
+  }
+}
+
+function openPageFormatPreviewModal(tab) {
+  state.activeModal = {
+    type: "page-preview-zoom",
+    tabId: tab.tabId,
+  };
+  renderActiveModal();
+}
+
+function renderPageFormatPreviewModal(modalState) {
+  const tab = state.openTabs.find((candidate) => candidate.tabId === modalState.tabId);
+  if (!tab) {
+    state.activeModal = null;
+    return null;
+  }
+  const overlay = makeElement("div", { className: "modal-overlay" });
+  const dialog = makeElement("section", {
+    className: "modal-dialog page-format-preview-modal",
+  });
+  dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
+  dialog.setAttribute("aria-label", "Large page preview");
+  overlay.addEventListener("click", () => {
+    state.activeModal = null;
+    renderActiveModal();
+  });
+  dialog.addEventListener("click", (event) => event.stopPropagation());
+
+  const header = makeElement("header", {
+    className: "modal-header modal-header-with-action",
+  });
+  const heading = makeElement("div");
+  heading.appendChild(makeElement("h2", { text: "Page Preview" }));
+  heading.appendChild(makeElement("p", { text: tabTitle(tab) }));
+  header.appendChild(heading);
+  const close = makeIconButton("close-tab", "Close preview");
+  close.addEventListener("click", () => {
+    state.activeModal = null;
+    renderActiveModal();
+  });
+  header.appendChild(close);
+  dialog.appendChild(header);
+
+  const body = makeElement("div", { className: "modal-body" });
+  body.appendChild(
+    renderPageFormatPreviewPane(tab, {
+      includeZoomButton: false,
+      large: true,
+    }),
+  );
+  dialog.appendChild(body);
   overlay.appendChild(dialog);
   return overlay;
 }
@@ -4016,6 +4529,10 @@ function renderPreviewPane(tab) {
       panel.appendChild(toolbar);
     }
     const content = makeElement("div", { className: "preview-pane-content" });
+    attachPanelScroller(
+      `preview:${tab.tabId}:${selectedPreviewMode(tab) || "default"}`,
+      content,
+    );
     content.appendChild(renderPreviewModeContent(tab, selectedPreviewMode(tab)));
     panel.appendChild(content);
   }
@@ -4030,6 +4547,10 @@ function renderPreviewToolbar(tab) {
     return null;
   }
   const toolbar = makeElement("div", { className: "preview-toolbar" });
+  toolbar.dataset.previewToolbarTabId = tab.tabId;
+  if (selectedPreviewMode(tab) === "ports") {
+    editorPreviewRenderSnapshot(tab);
+  }
   const refresh = makeActionButton("reload compact", "Refresh", "refresh");
   refresh.type = "button";
   refresh.addEventListener("click", () => {
@@ -4046,8 +4567,7 @@ function renderPreviewToolbar(tab) {
   autoRefresh.appendChild(makeElement("span", { text: "Auto-refresh" }));
   toolbar.appendChild(refresh);
   toolbar.appendChild(autoRefresh);
-  const draft = tab.companionState?.editorPreviewDraft || null;
-  if (draft && draft.content !== tab.content) {
+  if (editorPreviewIsStale(tab)) {
     toolbar.appendChild(
       makeElement("span", { className: "preview-toolbar-status", text: "Stale" }),
     );
@@ -4087,6 +4607,9 @@ function renderPreviewModeContent(tab, mode) {
   }
   if (mode === "preview") {
     return renderEditorPreview(tab);
+  }
+  if (mode === "page") {
+    return renderPageFormatPreviewPane(tab);
   }
   return renderEditorPreview(tab);
 }
@@ -4135,6 +4658,393 @@ function renderVariablePreviewPane(tab) {
   return preview;
 }
 
+function renderPageFormatPreviewPane(tab, options = {}) {
+  const pane = makeElement("div", {
+    className: `page-format-preview-pane${
+      options.large ? " page-format-preview-pane-large" : ""
+    }`,
+  });
+  pane.dataset.pageFormatPreviewTabId = tab.tabId;
+  pane.dataset.pageFormatPreviewLarge = options.large ? "true" : "false";
+  pane.dataset.pageFormatPreviewZoomButton =
+    options.includeZoomButton === false ? "false" : "true";
+  pane.appendChild(renderPageFormatPreviewControls(tab));
+  pane.appendChild(renderPageFormatPreviewFrame(tab, options));
+  return pane;
+}
+
+function renderPageFormatPreviewFrame(tab, options = {}) {
+  const frame = makeElement("div", {
+    className: `page-format-preview-frame${
+      options.large ? " page-format-preview-frame-large" : ""
+    }`,
+  });
+  frame.appendChild(renderPageFormatPreviewSvg(tab, options));
+  if (options.includeZoomButton !== false) {
+    const zoom = makeElement("button", {
+      className: "preview-zoom-button page-format-preview-zoom-button",
+    });
+    zoom.type = "button";
+    zoom.title = "Open large preview";
+    zoom.setAttribute("aria-label", "Open large page preview");
+    zoom.appendChild(createIcon("magnify", "preview-zoom-icon"));
+    zoom.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openPageFormatPreviewModal(tab);
+    });
+    frame.appendChild(zoom);
+  }
+  return frame;
+}
+
+function renderPageFormatPreviewControls(tab) {
+  const draft = pageFormatDraft(tab);
+  const controls = makeElement("div", { className: "page-format-preview-controls" });
+  const available = pageFormatPreviewPageOptions(draft);
+  if (available.length > 1) {
+    const field = makeElement("label", { className: "structured-field" });
+    field.appendChild(makeElement("span", { text: "Margins" }));
+    const select = makeElement("select", {
+      className: "structured-select page-format-preview-page-select",
+    });
+    for (const option of available) {
+      select.appendChild(new Option(pageFormatPreviewPageLabel(option), option));
+    }
+    select.value = pageFormatPreviewPage(tab, draft);
+    select.addEventListener("change", () => {
+      setPageFormatPreviewPage(tab, select.value);
+      refreshPageFormatPreviews(tab);
+      saveEditorWorkspace();
+    });
+    field.appendChild(select);
+    controls.appendChild(field);
+  } else {
+    controls.appendChild(
+      makeElement("span", {
+        className: "page-format-preview-mode-label",
+        text: "Default margins",
+      }),
+    );
+  }
+  controls.appendChild(
+    makeElement("span", {
+      className: "page-format-preview-dpi",
+      text: `${pageFormatDraft(tab).resolutionDpi} dpi`,
+    }),
+  );
+  return controls;
+}
+
+function renderPageFormatPreviewSvg(tab, options = {}) {
+  const draft = pageFormatDraft(tab);
+  const marginSet = pageFormatPreviewMargins(tab, draft);
+  const metrics = pageFormatPreviewMetrics(draft, marginSet);
+  const svg = makeSvgElement("svg", {
+    className: `page-format-preview-svg${
+      options.large ? " page-format-preview-svg-large" : ""
+    }`,
+    viewBox: "0 0 760 520",
+    role: "img",
+    "aria-label": "Page format preview",
+  });
+  const defs = makeSvgElement("defs");
+  const marker = makeSvgElement("marker", {
+    id: `page-format-arrow-${tab.tabId}`,
+    viewBox: "0 0 8 8",
+    refX: "4",
+    refY: "4",
+    markerWidth: "6",
+    markerHeight: "6",
+    orient: "auto-start-reverse",
+  });
+  marker.appendChild(makeSvgElement("path", { d: "M 0 0 L 8 4 L 0 8 z" }));
+  defs.appendChild(marker);
+  svg.appendChild(defs);
+
+  svg.appendChild(
+    pageFormatPreviewRect(metrics.bleedRect, "page-format-preview-bleed"),
+  );
+  svg.appendChild(
+    pageFormatPreviewRect(metrics.pageRect, "page-format-preview-page"),
+  );
+  svg.appendChild(
+    pageFormatPreviewRect(metrics.marginRect, "page-format-preview-margin"),
+  );
+  svg.appendChild(
+    pageFormatPreviewRect(metrics.safeRect, "page-format-preview-safe"),
+  );
+
+  const arrowId = `url(#page-format-arrow-${tab.tabId})`;
+  appendPageFormatMeasurements(svg, draft, marginSet, metrics, arrowId);
+  appendPageFormatPreviewLegend(svg);
+  return svg;
+}
+
+function pageFormatPreviewMetrics(draft, margins) {
+  const viewWidth = 760;
+  const viewHeight = 520;
+  const pageWidth = Math.max(1, pageFormatDistanceToMillimeters(draft.pageSize.width));
+  const pageHeight = Math.max(1, pageFormatDistanceToMillimeters(draft.pageSize.height));
+  const bleed = pageFormatPaddingMillimeters(draft.bleed);
+  const margin = pageFormatPaddingMillimeters(margins);
+  const safe = pageFormatPaddingMillimeters(draft.safeArea);
+  const outerWidth = Math.max(1, pageWidth + bleed.left + bleed.right);
+  const outerHeight = Math.max(1, pageHeight + bleed.top + bleed.bottom);
+  const lane = { left: 132, right: 132, top: 74, bottom: 96 };
+  const scale = Math.min(
+    (viewWidth - lane.left - lane.right) / outerWidth,
+    (viewHeight - lane.top - lane.bottom) / outerHeight,
+  );
+  const outer = {
+    x: (viewWidth - outerWidth * scale) / 2,
+    y: (viewHeight - outerHeight * scale) / 2,
+    width: outerWidth * scale,
+    height: outerHeight * scale,
+  };
+  const page = {
+    x: outer.x + bleed.left * scale,
+    y: outer.y + bleed.top * scale,
+    width: pageWidth * scale,
+    height: pageHeight * scale,
+  };
+  return {
+    viewWidth,
+    viewHeight,
+    scale,
+    pageSize: { width: pageWidth, height: pageHeight },
+    bleed,
+    margin,
+    safe,
+    bleedRect: outer,
+    pageRect: page,
+    marginRect: insetRect(page, margin, scale),
+    safeRect: insetRect(page, safe, scale),
+  };
+}
+
+function insetRect(rect, padding, scale) {
+  return {
+    x: rect.x + padding.left * scale,
+    y: rect.y + padding.top * scale,
+    width: Math.max(0, rect.width - (padding.left + padding.right) * scale),
+    height: Math.max(0, rect.height - (padding.top + padding.bottom) * scale),
+  };
+}
+
+function appendPageFormatMeasurements(svg, draft, margins, metrics, arrowId) {
+  const page = metrics.pageRect;
+  const bleed = metrics.bleedRect;
+  const safe = metrics.safeRect;
+  const margin = metrics.marginRect;
+  const xMid = page.x + page.width / 2;
+  const yMid = page.y + page.height / 2;
+
+  appendMeasurementLine(svg, {
+    x1: page.x,
+    y1: page.y + page.height + 34,
+    x2: page.x + page.width,
+    y2: page.y + page.height + 34,
+    label: pageFormatMeasurementLabel("Width", draft.pageSize.width),
+    labelX: xMid,
+    labelY: page.y + page.height + 52,
+    arrowId,
+  });
+  appendMeasurementLine(svg, {
+    x1: page.x + page.width + 34,
+    y1: page.y,
+    x2: page.x + page.width + 34,
+    y2: page.y + page.height,
+    label: pageFormatMeasurementLabel("Height", draft.pageSize.height),
+    labelX: page.x + page.width + 74,
+    labelY: yMid,
+    arrowId,
+    vertical: true,
+  });
+
+  appendVerticalSideMeasurement(svg, page.x - 24, bleed.y, page.y, draft.bleed.top, "Bleed top", arrowId);
+  appendVerticalSideMeasurement(svg, page.x - 24, page.y + page.height, bleed.y + bleed.height, draft.bleed.bottom, "Bleed bottom", arrowId);
+  appendHorizontalSideMeasurement(svg, bleed.x, page.x, page.y - 24, draft.bleed.left, "Bleed left", arrowId);
+  appendHorizontalSideMeasurement(svg, page.x + page.width, bleed.x + bleed.width, page.y - 24, draft.bleed.right, "Bleed right", arrowId);
+
+  appendVerticalSideMeasurement(svg, page.x + page.width * 0.18, page.y, margin.y, margins.top, "Margin top", arrowId);
+  appendVerticalSideMeasurement(svg, page.x + page.width * 0.18, margin.y + margin.height, page.y + page.height, margins.bottom, "Margin bottom", arrowId);
+  appendHorizontalSideMeasurement(svg, page.x, margin.x, yMid - 12, margins.left, "Margin left", arrowId);
+  appendHorizontalSideMeasurement(svg, margin.x + margin.width, page.x + page.width, yMid - 12, margins.right, "Margin right", arrowId);
+
+  appendVerticalSideMeasurement(svg, page.x + page.width * 0.82, page.y, safe.y, draft.safeArea.top, "Safe top", arrowId);
+  appendVerticalSideMeasurement(svg, page.x + page.width * 0.82, safe.y + safe.height, page.y + page.height, draft.safeArea.bottom, "Safe bottom", arrowId);
+  appendHorizontalSideMeasurement(svg, page.x, safe.x, yMid + 18, draft.safeArea.left, "Safe left", arrowId);
+  appendHorizontalSideMeasurement(svg, safe.x + safe.width, page.x + page.width, yMid + 18, draft.safeArea.right, "Safe right", arrowId);
+}
+
+function appendVerticalSideMeasurement(svg, x, y1, y2, distance, label, arrowId) {
+  appendMeasurementLine(svg, {
+    x1: x,
+    y1,
+    x2: x,
+    y2,
+    label: pageFormatMeasurementLabel(label, distance),
+    labelX: x - 12,
+    labelY: (y1 + y2) / 2,
+    arrowId,
+    vertical: true,
+    anchor: "end",
+  });
+}
+
+function appendHorizontalSideMeasurement(svg, x1, x2, y, distance, label, arrowId) {
+  appendMeasurementLine(svg, {
+    x1,
+    y1: y,
+    x2,
+    y2: y,
+    label: pageFormatMeasurementLabel(label, distance),
+    labelX: (x1 + x2) / 2,
+    labelY: y - 8,
+    arrowId,
+  });
+}
+
+function appendMeasurementLine(svg, options) {
+  const group = makeSvgElement("g", { className: "page-format-measurement" });
+  group.appendChild(
+    makeSvgElement("line", {
+      x1: options.x1,
+      y1: options.y1,
+      x2: options.x2,
+      y2: options.y2,
+      "marker-start": options.arrowId,
+      "marker-end": options.arrowId,
+    }),
+  );
+  const textEl = makeSvgElement("text", {
+    x: options.labelX,
+    y: options.labelY,
+    "text-anchor": options.anchor || "middle",
+  });
+  if (options.vertical) {
+    textEl.setAttribute(
+      "transform",
+      `rotate(-90 ${options.labelX} ${options.labelY})`,
+    );
+  }
+  textEl.textContent = options.label;
+  group.appendChild(textEl);
+  svg.appendChild(group);
+}
+
+function appendPageFormatPreviewLegend(svg) {
+  const items = [
+    ["Trim", "page-format-preview-page"],
+    ["Bleed", "page-format-preview-bleed"],
+    ["Margins", "page-format-preview-margin"],
+    ["Safe", "page-format-preview-safe"],
+  ];
+  const group = makeSvgElement("g", { className: "page-format-preview-legend" });
+  items.forEach(([label, className], index) => {
+    const y = 24 + index * 18;
+    group.appendChild(
+      makeSvgElement("line", {
+        class: className,
+        x1: 608,
+        y1: y - 4,
+        x2: 638,
+        y2: y - 4,
+      }),
+    );
+    const textEl = makeSvgElement("text", { x: 646, y });
+    textEl.textContent = label;
+    group.appendChild(textEl);
+  });
+  svg.appendChild(group);
+}
+
+function pageFormatPreviewRect(rect, className) {
+  return makeSvgElement("rect", {
+    class: className,
+    x: rect.x,
+    y: rect.y,
+    width: rect.width,
+    height: rect.height,
+  });
+}
+
+function pageFormatPaddingMillimeters(padding) {
+  const normalized = normalizePageFormatPadding(padding);
+  return {
+    top: pageFormatDistanceToMillimeters(normalized.top),
+    right: pageFormatDistanceToMillimeters(normalized.right),
+    bottom: pageFormatDistanceToMillimeters(normalized.bottom),
+    left: pageFormatDistanceToMillimeters(normalized.left),
+  };
+}
+
+function pageFormatMeasurementLabel(label, distance) {
+  const normalized = normalizePageFormatDistance(distance);
+  return `${label}: ${normalized.value} ${pageFormatDistanceUnitLabel(normalized.unit)}`;
+}
+
+function pageFormatPreviewPageOptions(draft) {
+  const options = ["default"];
+  if (draft.margins.odd) {
+    options.push("odd");
+  }
+  if (draft.margins.even) {
+    options.push("even");
+  }
+  return options;
+}
+
+function pageFormatPreviewPageLabel(value) {
+  return {
+    default: "Default",
+    odd: "Odd pages",
+    even: "Even pages",
+  }[value] || "Default";
+}
+
+function pageFormatPreviewPage(tab, draft = pageFormatDraft(tab)) {
+  tab.companionState ||= {};
+  const available = pageFormatPreviewPageOptions(draft);
+  if (available.includes(tab.companionState.pageFormatPreviewPage)) {
+    return tab.companionState.pageFormatPreviewPage;
+  }
+  tab.companionState.pageFormatPreviewPage = available[0];
+  return tab.companionState.pageFormatPreviewPage;
+}
+
+function setPageFormatPreviewPage(tab, value) {
+  tab.companionState ||= {};
+  tab.companionState.pageFormatPreviewPage = value;
+}
+
+function pageFormatPreviewMargins(tab, draft = pageFormatDraft(tab)) {
+  const selected = pageFormatPreviewPage(tab, draft);
+  return draft.margins[selected] || draft.margins.default;
+}
+
+function refreshPageFormatPreviews(tab) {
+  document
+    .querySelectorAll(`[data-page-format-preview-tab-id="${CSS.escape(tab.tabId)}"]`)
+    .forEach((element) => {
+      element.replaceWith(
+        renderPageFormatPreviewPane(tab, {
+          includeZoomButton: element.dataset.pageFormatPreviewZoomButton !== "false",
+          large: element.dataset.pageFormatPreviewLarge === "true",
+        }),
+      );
+    });
+}
+
+function makeSvgElement(tagName, attributes = {}) {
+  const element = document.createElementNS("http://www.w3.org/2000/svg", tagName);
+  for (const [name, value] of Object.entries(attributes)) {
+    element.setAttribute(name === "className" ? "class" : name, String(value));
+  }
+  return element;
+}
+
 function renderPresetPreviewPlaceholder(tab) {
   const preview = makeElement("div", {
     className: "editor-preview preset-preview-placeholder",
@@ -4170,6 +5080,7 @@ function renderStructuredEditorPanel(tab) {
     );
     return card;
   }
+  card.appendChild(renderAssetSettingsCopyTarget(tab));
   switch (tab.asset.asset_type) {
     case "connection-primitive":
       card.appendChild(renderConnectionPrimitiveEditor(tab));
@@ -4204,6 +5115,9 @@ function renderStructuredEditorPanel(tab) {
       break;
     case "scene-preset":
       card.appendChild(renderScenePresetEditor(tab));
+      break;
+    case "page-format":
+      card.appendChild(renderPageFormatEditor(tab));
       break;
     default:
       card.appendChild(
@@ -5836,6 +6750,170 @@ function renderSceneOpacityEditor(tab, opacity, onChange) {
   return field;
 }
 
+function renderPageFormatEditor(tab) {
+  const draft = pageFormatDraft(tab);
+  const fragment = document.createDocumentFragment();
+
+  const pageSection = makeCompanionSection("Page");
+  const pageEditor = makeElement("div", {
+    className: "structured-editor-controls page-format-page-editor",
+  });
+  pageEditor.appendChild(
+    renderPageFormatDistanceInput("Width", draft.pageSize.width, (distance) => {
+      updatePageFormatDraft(
+        tab,
+        (next) => {
+          next.pageSize.width = distance;
+        },
+        "Page width updated.",
+        { rerender: false },
+      );
+    }),
+  );
+  pageEditor.appendChild(
+    renderPageFormatDistanceInput("Height", draft.pageSize.height, (distance) => {
+      updatePageFormatDraft(
+        tab,
+        (next) => {
+          next.pageSize.height = distance;
+        },
+        "Page height updated.",
+        { rerender: false },
+      );
+    }),
+  );
+  pageEditor.appendChild(
+    renderStructuredNumberInput(
+      "DPI",
+      draft.resolutionDpi,
+      { min: "1", step: "1" },
+      (value) => {
+        updatePageFormatDraft(
+          tab,
+          (next) => {
+            next.resolutionDpi = value;
+          },
+          "Resolution updated.",
+          { rerender: false },
+        );
+      },
+    ),
+  );
+  pageSection.appendChild(pageEditor);
+  fragment.appendChild(pageSection);
+
+  const marginsSection = makeCompanionSection("Margins");
+  const marginModeField = makeElement("label", {
+    className: "structured-field page-format-margin-mode-field",
+  });
+  marginModeField.appendChild(makeElement("span", { text: "Mode" }));
+  const marginModeSelect = makeElement("select", {
+    className: "structured-select page-format-margin-mode-select",
+  });
+  marginModeSelect.appendChild(new Option("Default", "default"));
+  marginModeSelect.appendChild(new Option("Odd / even", "odd-even"));
+  marginModeSelect.value = pageFormatMarginMode(draft);
+  marginModeSelect.addEventListener("change", () => {
+    updatePageFormatDraft(
+      tab,
+      (next) => {
+        if (marginModeSelect.value === "odd-even") {
+          next.margins.odd ||= clonePageFormatPadding(next.margins.default);
+          next.margins.even ||= clonePageFormatPadding(next.margins.default);
+        } else {
+          next.margins.odd = null;
+          next.margins.even = null;
+          setPageFormatPreviewPage(tab, "default");
+        }
+      },
+      "Margin mode updated.",
+    );
+  });
+  marginModeField.appendChild(marginModeSelect);
+  marginsSection.appendChild(marginModeField);
+  marginsSection.appendChild(
+    renderPageFormatPaddingEditor(tab, draft, "Default", ["margins", "default"]),
+  );
+  if (pageFormatMarginMode(draft) === "odd-even") {
+    marginsSection.appendChild(
+      renderPageFormatPaddingEditor(tab, draft, "Odd pages", ["margins", "odd"]),
+    );
+    marginsSection.appendChild(
+      renderPageFormatPaddingEditor(tab, draft, "Even pages", ["margins", "even"]),
+    );
+  }
+  fragment.appendChild(marginsSection);
+
+  const bleedSection = makeCompanionSection("Bleed");
+  bleedSection.appendChild(renderPageFormatPaddingEditor(tab, draft, null, ["bleed"]));
+  fragment.appendChild(bleedSection);
+
+  const safeSection = makeCompanionSection("Safe area");
+  safeSection.appendChild(
+    renderPageFormatPaddingEditor(tab, draft, null, ["safeArea"]),
+  );
+  fragment.appendChild(safeSection);
+
+  return fragment;
+}
+
+function renderPageFormatPaddingEditor(tab, draft, title, path) {
+  const padding = getNestedValue(draft, path) || zeroPageFormatPadding();
+  const editor = makeElement("div", { className: "page-format-padding-editor" });
+  if (title) {
+    editor.appendChild(makeElement("h4", { text: title }));
+  }
+  const grid = makeElement("div", { className: "page-format-padding-grid" });
+  for (const side of ["top", "right", "bottom", "left"]) {
+    grid.appendChild(
+      renderPageFormatDistanceInput(titleCase(side), padding[side], (distance) => {
+        updatePageFormatDraft(
+          tab,
+          (next) => {
+            const target = getNestedValue(next, path);
+            if (target) {
+              target[side] = distance;
+            }
+          },
+          `${title ? `${title} ` : ""}${side} updated.`,
+          { rerender: false },
+        );
+      }),
+    );
+  }
+  editor.appendChild(grid);
+  return editor;
+}
+
+function renderPageFormatDistanceInput(label, distance, onInput) {
+  const normalized = normalizePageFormatDistance(distance);
+  const field = makeElement("label", {
+    className: "structured-field page-format-distance-field",
+  });
+  field.appendChild(makeElement("span", { text: label }));
+  const controls = makeElement("div", { className: "page-format-distance-controls" });
+  const input = makeElement("input", { className: "structured-input" });
+  input.type = "number";
+  input.min = "0";
+  input.step = "0.1";
+  input.value = normalized.value;
+  const unitSelect = makeElement("select", {
+    className: "structured-select page-format-distance-unit",
+  });
+  for (const unit of ["millimeters", "meters"]) {
+    unitSelect.appendChild(new Option(pageFormatDistanceUnitLabel(unit), unit));
+  }
+  unitSelect.value = normalized.unit;
+  const emit = () =>
+    onInput(normalizePageFormatDistance({ value: input.value, unit: unitSelect.value }));
+  input.addEventListener("input", emit);
+  unitSelect.addEventListener("change", emit);
+  controls.appendChild(input);
+  controls.appendChild(unitSelect);
+  field.appendChild(controls);
+  return field;
+}
+
 function renderTransformTemplateEditor(tab) {
   const section = makeCompanionSection("Transformation");
   const draft = transformTemplateDraft(tab);
@@ -6267,91 +7345,221 @@ async function loadTransformTemplateSteps(payload) {
 }
 
 function renderBrickGeometryCompanion(tab) {
-  const section = makeCompanionSection("Ports");
-  const data = assetDetailData(tab);
-  if (!data) {
-    section.appendChild(makeElement("p", { className: "status-line", text: tab.detailsStatus || "Loading details..." }));
-    return section;
-  }
-  const controls = makeElement("div", { className: "companion-control-group" });
-  const transparency = brickTransparency(tab);
-  const value = makeElement("span", { text: `${transparency}%` });
-  const slider = makeElement("input", {
-    className: "companion-slider",
-  });
-  slider.type = "range";
-  slider.min = "0";
-  slider.max = "90";
-  slider.step = "5";
-  slider.value = String(transparency);
-  slider.addEventListener("input", () => {
-    tab.companionState.brickTransparency = Number.parseInt(slider.value, 10);
-    value.textContent = `${tab.companionState.brickTransparency}%`;
-    const ghost = section.querySelector(".matching-main-ghost");
-    if (ghost) {
-      ghost.style.opacity = String(mainBrickOpacity(tab));
-    }
-  });
-  const label = makeElement("label", { className: "companion-slider-row" });
-  label.appendChild(makeElement("span", { text: "Transparency" }));
-  label.appendChild(slider);
-  label.appendChild(value);
-  controls.appendChild(label);
-  section.appendChild(controls);
+  ensurePortMatchOptions(tab);
+  const pane = makeElement("div", { className: "brick-geometry-port-preview-pane" });
+  pane.appendChild(renderBrickGeometryPortRenderedPreview(tab));
+  pane.appendChild(renderPortPreviewControls(tab));
 
-  const connections = data.connections || [];
-  if (connections.length === 0) {
-    section.appendChild(makeElement("p", { className: "status-line", text: "No ports." }));
-    return section;
+  const preview = portPreviewState(tab);
+  if (preview.optionsStatus === "loading" || !preview.options) {
+    pane.appendChild(
+      makeElement("p", {
+        className: "status-line",
+        text: preview.optionsError || "Loading port matches...",
+      }),
+    );
+    return pane;
   }
-  const selectedPorts = selectedPortMap(tab);
-  const list = makeElement("div", { className: "companion-list" });
-  for (const connection of connections) {
-    const key = `${connection.name}:${connection.port?.asset_id || ""}`;
-    const row = makeElement("label", { className: "companion-row companion-checkbox-row" });
-    const checkbox = makeElement("input");
-    checkbox.type = "checkbox";
-    checkbox.checked = Boolean(selectedPorts[key]);
-    checkbox.addEventListener("change", () => {
-      selectedPorts[key] = checkbox.checked;
-      renderEditor();
-    });
-    row.appendChild(checkbox);
-    row.appendChild(createIcon("connection-port", "companion-row-icon"));
-    row.appendChild(makeElement("span", { className: "companion-row-title", text: connection.name || "-" }));
-    row.appendChild(renderCompanionReferenceButton(connection.port, "connection-port"));
-    list.appendChild(row);
+  if (preview.options.status === "blocked") {
+    pane.appendChild(
+      makeElement("p", {
+        className: "status-line error",
+        text: preview.options.message || "Port match options are unavailable.",
+      }),
+    );
+    return pane;
   }
-  section.appendChild(list);
-  section.appendChild(renderPortMatchPreview(tab, connections));
-  return section;
+
+  const groups = preview.options.groups || [];
+  if (groups.length === 0) {
+    pane.appendChild(makeElement("p", { className: "status-line", text: "No ports." }));
+    return pane;
+  }
+  pane.appendChild(renderPortMatchSelectors(tab, groups));
+  pane.appendChild(renderPortPreviewConnectionList(tab, groups));
+  return pane;
 }
 
-function renderPortMatchPreview(tab, connections) {
-  const selected = connections.filter((connection) =>
-    selectedPortMap(tab)[`${connection.name}:${connection.port?.asset_id || ""}`],
-  );
-  const preview = makeElement("div", { className: "port-match-preview" });
-  const iconStack = makeElement("div", { className: "port-match-icons" });
-  const mainIcon = createIcon("brick-geometry", "matching-main-ghost");
-  mainIcon.style.opacity = String(mainBrickOpacity(tab));
-  iconStack.appendChild(mainIcon);
-  for (const connection of selected.slice(0, 4)) {
-    const portIcon = createIcon("connection-port", "matching-port-icon");
-    portIcon.setAttribute("title", connection.name || "");
-    iconStack.appendChild(portIcon);
-  }
-  preview.appendChild(iconStack);
-  preview.appendChild(
-    makeElement("p", {
-      className: "status-line",
-      text:
-        selected.length === 0
-          ? "Select ports for matching connector preview."
-          : "Matching connector render pending.",
-    }),
-  );
+function renderBrickGeometryPortRenderedPreview(tab) {
+  const preview = makeElement("div", {
+    className: "editor-preview brick-geometry-port-rendered-preview",
+  });
+  preview.dataset.previewAssetKey = assetKey(tab.asset);
+  preview.dataset.previewTabId = tab.tabId;
+  preview.dataset.portPreview = "true";
   return preview;
+}
+
+function renderPortPreviewControls(tab) {
+  const controls = makeElement("div", { className: "port-preview-controls" });
+  controls.appendChild(
+    renderPortPreviewOpacitySlider(
+      "Main opacity",
+      portPreviewMainOpacity(tab),
+      (value) => {
+        portPreviewState(tab).mainOpacity = value;
+        handlePortPreviewSettingsChange(tab, { rerender: false });
+      },
+    ),
+  );
+  controls.appendChild(
+    renderPortPreviewOpacitySlider(
+      "Matching opacity",
+      portPreviewMatchingOpacity(tab),
+      (value) => {
+        portPreviewState(tab).matchingOpacity = value;
+        handlePortPreviewSettingsChange(tab, { rerender: false });
+      },
+    ),
+  );
+  const colorLabel = makeElement("label", { className: "port-preview-color-row" });
+  colorLabel.appendChild(makeElement("span", { text: "Matching color" }));
+  const colorInput = makeElement("input", { className: "structured-color-input" });
+  colorInput.type = "color";
+  colorInput.value = portPreviewMatchingColor(tab);
+  colorInput.addEventListener("input", () => {
+    const normalized = normalizeHexColor(colorInput.value);
+    if (!normalized) {
+      return;
+    }
+    const preview = portPreviewState(tab);
+    preview.matchingColor = normalized;
+    preview.matchingColorTouched = true;
+    handlePortPreviewSettingsChange(tab, { rerender: false });
+  });
+  colorLabel.appendChild(colorInput);
+  controls.appendChild(colorLabel);
+  return controls;
+}
+
+function renderPortPreviewOpacitySlider(labelText, value, onChange) {
+  const label = makeElement("label", { className: "port-preview-slider-row" });
+  label.appendChild(makeElement("span", { text: labelText }));
+  const slider = makeElement("input", { className: "companion-slider" });
+  slider.type = "range";
+  slider.min = "0";
+  slider.max = "100";
+  slider.step = "5";
+  slider.value = String(Math.round(value * 100));
+  slider.addEventListener("input", () => {
+    onChange(Number.parseInt(slider.value, 10) / 100);
+  });
+  label.appendChild(slider);
+  return label;
+}
+
+function handlePortPreviewSettingsChange(tab, options = {}) {
+  scheduleEditorPreviewAutoRefresh(tab);
+  if (options.rerender === false) {
+    updatePreviewToolbarStatus(tab);
+    saveEditorWorkspace();
+    return;
+  }
+  renderEditor();
+  saveEditorWorkspace();
+}
+
+function renderPortMatchSelectors(tab, groups) {
+  const list = makeElement("div", { className: "port-match-selector-list" });
+  for (const group of groups) {
+    const section = makeElement("section", { className: "port-match-selector" });
+    const header = makeElement("div", { className: "port-match-selector-header" });
+    header.appendChild(createIcon("connection-port", "companion-row-icon"));
+    header.appendChild(
+      makeElement("span", {
+        className: "companion-row-title",
+        text: group.connection_port_id || "-",
+      }),
+    );
+    section.appendChild(header);
+    if (!group.compatible_geometries?.length) {
+      section.appendChild(
+        makeElement("p", {
+          className: "status-line",
+          text: "No compatible ports.",
+        }),
+      );
+      list.appendChild(section);
+      continue;
+    }
+
+    const selection = portPreviewSelectionForGroup(tab, group);
+    section.appendChild(
+      renderEditableAssetReference(tab, {
+        assetType: "brick-geometry",
+        value: selection.geometryId,
+        placeholder: "Select matching geometry",
+        assets: group.compatible_geometries.map(portPreviewGeometryOptionAsset),
+        onChange: (assetId) => {
+          const nextGeometry = group.compatible_geometries.find(
+            (geometry) => geometry.asset_id === assetId,
+          );
+          if (!nextGeometry) {
+            return;
+          }
+          const nextConnection = nextGeometry?.connections?.[0]?.name || "";
+          portPreviewState(tab).selectedMatches[group.connection_port_id] = {
+            geometryId: assetId,
+            connectionName: nextConnection,
+          };
+          handlePortPreviewSettingsChange(tab);
+        },
+      }),
+    );
+    section.appendChild(renderPortMatchConnectionSelect(tab, group, selection));
+    list.appendChild(section);
+  }
+  return list;
+}
+
+function renderPortMatchConnectionSelect(tab, group, selection) {
+  const geometry = group.compatible_geometries.find(
+    (candidate) => candidate.asset_id === selection.geometryId,
+  );
+  const select = makeElement("select", { className: "structured-select port-match-port-select" });
+  for (const connection of geometry?.connections || []) {
+    const option = makeElement("option", {
+      text: connection.name,
+      value: connection.name,
+    });
+    select.appendChild(option);
+  }
+  select.value = selection.connectionName;
+  select.disabled = !geometry?.connections?.length;
+  select.addEventListener("change", () => {
+    portPreviewState(tab).selectedMatches[group.connection_port_id] = {
+      geometryId: selection.geometryId,
+      connectionName: select.value,
+    };
+    handlePortPreviewSettingsChange(tab, { rerender: false });
+  });
+  return select;
+}
+
+function renderPortPreviewConnectionList(tab, groups) {
+  const selectedPorts = selectedPortMap(tab);
+  const list = makeElement("div", { className: "companion-list port-preview-connection-list" });
+  for (const group of groups) {
+    const hasMatch = Boolean(portPreviewSelectionForGroup(tab, group).geometryId);
+    for (const connection of group.target_connections || []) {
+      const key = portPreviewConnectionKey(connection);
+      const row = makeElement("label", { className: "companion-row companion-checkbox-row" });
+      const checkbox = makeElement("input");
+      checkbox.type = "checkbox";
+      checkbox.checked = portPreviewConnectionSelected(selectedPorts, key);
+      checkbox.disabled = !hasMatch;
+      checkbox.addEventListener("change", () => {
+        selectedPorts[key] = checkbox.checked;
+        handlePortPreviewSettingsChange(tab, { rerender: false });
+      });
+      row.appendChild(checkbox);
+      row.appendChild(createIcon("connection-port", "companion-row-icon"));
+      row.appendChild(makeElement("span", { className: "companion-row-title", text: connection.name || "-" }));
+      row.appendChild(renderCompanionReferenceButton(connection.port, "connection-port"));
+      list.appendChild(row);
+    }
+  }
+  return list;
 }
 
 function renderMaterializedBrickCompanion(tab) {
@@ -6732,7 +7940,7 @@ function renderEditableAssetReferencePicker(tab, options) {
       picker.hidden = true;
     }
   });
-  const assets = knownAssetsOfType(options.assetType, tab.asset.owner_id);
+  const assets = options.assets || knownAssetsOfType(options.assetType, tab.asset.owner_id);
   if (assets.length === 0) {
     picker.appendChild(
       makeElement("p", {
@@ -8244,6 +9452,27 @@ function replaceOrInsertRootBlock(lines, key, blockLines, afterKey) {
   lines.splice(afterIndex >= 0 ? afterIndex + 1 : 0, 0, ...blockLines);
 }
 
+function replaceOrInsertRootBlockAfterAny(lines, key, blockLines, afterKeys) {
+  const existing = rootYamlBlock(lines, key);
+  if (existing) {
+    lines.splice(existing.start, existing.end - existing.start, ...blockLines);
+    return;
+  }
+  for (const afterKey of afterKeys) {
+    const afterBlock = rootYamlBlock(lines, afterKey);
+    if (afterBlock) {
+      lines.splice(afterBlock.end, 0, ...blockLines);
+      return;
+    }
+    const afterIndex = lines.findIndex((line) => line.startsWith(`${afterKey}:`));
+    if (afterIndex >= 0) {
+      lines.splice(afterIndex + 1, 0, ...blockLines);
+      return;
+    }
+  }
+  lines.splice(0, 0, ...blockLines);
+}
+
 function serializeConnectionPortPlacementList(key, placements) {
   const normalized = normalizedConnectionPortPlacements(placements || []);
   if (normalized.length === 0) {
@@ -8518,6 +9747,14 @@ function setNestedValue(target, path, value) {
   if (current) {
     current[path.at(-1)] = value;
   }
+}
+
+function getNestedValue(target, path) {
+  let current = target;
+  for (const segment of path) {
+    current = current?.[segment];
+  }
+  return current;
 }
 
 function cameraPresetDraft(tab) {
@@ -9375,6 +10612,404 @@ function normalizeSceneEdgeShadingType(value) {
     return "no-lines";
   }
   return "relative";
+}
+
+function pageFormatDraft(tab) {
+  const parsed = parsePageFormatSource(tab.content);
+  return normalizedPageFormatDraft({
+    pageSize: parsed.pageSize,
+    resolutionDpi: parsed.resolutionDpi,
+    margins: parsed.margins,
+    bleed: parsed.bleed,
+    safeArea: parsed.safeArea,
+  });
+}
+
+function parsePageFormatSource(content) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  return {
+    pageSize: parsePageFormatSizeBlock(lines),
+    resolutionDpi: parsePageFormatResolutionBlock(lines),
+    margins: parsePageFormatMarginsBlock(lines),
+    bleed: parsePageFormatPaddingRootBlock(lines, "bleed"),
+    safeArea: parsePageFormatPaddingRootBlock(lines, "safe_area"),
+  };
+}
+
+function parsePageFormatSizeBlock(lines) {
+  const block = rootYamlBlock(lines, "page_size");
+  if (!block) {
+    return {};
+  }
+  return parsePageFormatDistanceFields(lines.slice(block.start + 1, block.end), [
+    "width",
+    "height",
+  ]);
+}
+
+function parsePageFormatResolutionBlock(lines) {
+  const block = rootYamlBlock(lines, "resolution");
+  if (!block) {
+    return null;
+  }
+  for (const line of lines.slice(block.start + 1, block.end)) {
+    const match = stripYamlInlineComment(line).match(/^\s+dpi:\s*(.*?)\s*$/);
+    if (match) {
+      return parseYamlScalar(match[1]);
+    }
+  }
+  return null;
+}
+
+function parsePageFormatMarginsBlock(lines) {
+  const block = rootYamlBlock(lines, "margins");
+  if (!block) {
+    return {};
+  }
+  const blockLines = lines.slice(block.start + 1, block.end);
+  const directPadding = parsePageFormatPaddingLines(blockLines, 2);
+  const result = {
+    default: directPadding || null,
+    odd: null,
+    even: null,
+  };
+  for (const section of ["default", "odd", "even"]) {
+    const sectionLines = pageFormatNestedBlockLines(blockLines, section, 2);
+    if (sectionLines) {
+      result[section] = parsePageFormatPaddingLines(sectionLines, 4);
+    }
+  }
+  return result;
+}
+
+function parsePageFormatPaddingRootBlock(lines, key) {
+  const block = rootYamlBlock(lines, key);
+  if (!block) {
+    return null;
+  }
+  return parsePageFormatPaddingLines(lines.slice(block.start + 1, block.end), 2);
+}
+
+function pageFormatNestedBlockLines(lines, key, indent) {
+  const prefix = " ".repeat(indent);
+  const start = lines.findIndex((line) =>
+    stripYamlInlineComment(line).startsWith(`${prefix}${key}:`),
+  );
+  if (start < 0) {
+    return null;
+  }
+  let end = lines.length;
+  for (let index = start + 1; index < lines.length; index += 1) {
+    const clean = stripYamlInlineComment(lines[index]);
+    if (clean.startsWith(prefix) && !clean.startsWith(`${prefix} `)) {
+      end = index;
+      break;
+    }
+  }
+  return lines.slice(start + 1, end);
+}
+
+function parsePageFormatPaddingLines(lines, indent) {
+  const fields = parsePageFormatDistanceFields(lines, [
+    "top",
+    "right",
+    "bottom",
+    "left",
+  ], indent);
+  if (Object.keys(fields).length === 0) {
+    return null;
+  }
+  return fields;
+}
+
+function parsePageFormatDistanceFields(lines, keys, indent = 2) {
+  const result = {};
+  const prefix = " ".repeat(indent);
+  for (const line of lines) {
+    const clean = stripYamlInlineComment(line);
+    for (const key of keys) {
+      const match = clean.match(new RegExp(`^${prefix}${key}:\\s*(.*?)\\s*$`));
+      if (match) {
+        result[key] = parsePageFormatDistance(match[1], pageFormatDistance("0"));
+      }
+    }
+  }
+  return result;
+}
+
+function updatePageFormatDraft(tab, updater, status, options = {}) {
+  const next = clonePageFormatDraft(pageFormatDraft(tab));
+  updater(next);
+  applyPageFormatDraft(tab, next, status, options);
+}
+
+function applyPageFormatDraft(tab, draft, status, options = {}) {
+  const normalized = normalizedPageFormatDraft(draft);
+  tab.content = pageFormatSourceWithDraft(tab.content, normalized);
+  syncTabDirty(tab);
+  tab.status = status;
+  tab.lastResult = null;
+  tab.details = {
+    ...(tab.details || {}),
+    data: {
+      ...(tab.details?.data || {}),
+      ...pageFormatDetailDataFromDraft(normalized),
+    },
+  };
+  handleSourceEditorInput(tab);
+  refreshPageFormatPreviews(tab);
+  if (options.rerender !== false) {
+    renderEditor();
+  }
+  renderEditorTabsOnly();
+  saveEditorWorkspace();
+}
+
+function normalizedPageFormatDraft(draft = {}) {
+  const defaultPadding = normalizePageFormatPadding(draft.margins?.default);
+  const odd = draft.margins?.odd ? normalizePageFormatPadding(draft.margins.odd) : null;
+  const even = draft.margins?.even
+    ? normalizePageFormatPadding(draft.margins.even)
+    : null;
+  return {
+    pageSize: {
+      width: normalizePageFormatDistance(draft.pageSize?.width, pageFormatDistance("210")),
+      height: normalizePageFormatDistance(draft.pageSize?.height, pageFormatDistance("297")),
+    },
+    resolutionDpi: normalizePageFormatDpi(draft.resolutionDpi),
+    margins: {
+      default: defaultPadding,
+      odd,
+      even,
+    },
+    bleed: normalizePageFormatPadding(draft.bleed),
+    safeArea: normalizePageFormatPadding(draft.safeArea),
+  };
+}
+
+function normalizePageFormatDpi(value) {
+  const parsed = Number.parseInt(value, 10);
+  return String(Number.isFinite(parsed) && parsed > 0 ? parsed : 300);
+}
+
+function normalizePageFormatPadding(padding) {
+  const fallback = zeroPageFormatPadding();
+  return {
+    top: normalizePageFormatDistance(padding?.top, fallback.top),
+    right: normalizePageFormatDistance(padding?.right, fallback.right),
+    bottom: normalizePageFormatDistance(padding?.bottom, fallback.bottom),
+    left: normalizePageFormatDistance(padding?.left, fallback.left),
+  };
+}
+
+function zeroPageFormatPadding() {
+  return {
+    top: pageFormatDistance("0"),
+    right: pageFormatDistance("0"),
+    bottom: pageFormatDistance("0"),
+    left: pageFormatDistance("0"),
+  };
+}
+
+function clonePageFormatPadding(padding) {
+  return JSON.parse(JSON.stringify(normalizePageFormatPadding(padding)));
+}
+
+function clonePageFormatDraft(draft) {
+  return JSON.parse(JSON.stringify(normalizedPageFormatDraft(draft)));
+}
+
+function pageFormatMarginMode(draft) {
+  return draft.margins?.odd || draft.margins?.even ? "odd-even" : "default";
+}
+
+function pageFormatSourceWithDraft(content, draft) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  if (lines.at(-1) === "") {
+    lines.pop();
+  }
+  const normalized = normalizedPageFormatDraft(draft);
+  replaceOrInsertRootBlockAfterAny(
+    lines,
+    "page_size",
+    serializePageFormatSizeBlock(normalized),
+    ["description", "id"],
+  );
+  replaceOrInsertRootBlock(
+    lines,
+    "resolution",
+    serializePageFormatResolutionBlock(normalized),
+    "page_size",
+  );
+  replaceOrInsertRootBlock(
+    lines,
+    "margins",
+    serializePageFormatMarginsBlock(normalized),
+    "resolution",
+  );
+  replaceOrInsertRootBlock(
+    lines,
+    "bleed",
+    serializePageFormatPaddingBlock("bleed", normalized.bleed),
+    "margins",
+  );
+  replaceOrInsertRootBlock(
+    lines,
+    "safe_area",
+    serializePageFormatPaddingBlock("safe_area", normalized.safeArea),
+    "bleed",
+  );
+  return `${lines.join("\n")}\n`;
+}
+
+function serializePageFormatSizeBlock(draft) {
+  return [
+    "page_size:",
+    `  width: ${formatPageFormatDistance(draft.pageSize.width)}`,
+    `  height: ${formatPageFormatDistance(draft.pageSize.height)}`,
+  ];
+}
+
+function serializePageFormatResolutionBlock(draft) {
+  return ["resolution:", `  dpi: ${formatYamlNumberScalar(draft.resolutionDpi)}`];
+}
+
+function serializePageFormatMarginsBlock(draft) {
+  const lines = ["margins:"];
+  lines.push(...serializePageFormatPaddingNestedBlock("default", draft.margins.default));
+  if (pageFormatMarginMode(draft) === "odd-even") {
+    lines.push(
+      ...serializePageFormatPaddingNestedBlock(
+        "odd",
+        draft.margins.odd || draft.margins.default,
+      ),
+    );
+    lines.push(
+      ...serializePageFormatPaddingNestedBlock(
+        "even",
+        draft.margins.even || draft.margins.default,
+      ),
+    );
+  }
+  return lines;
+}
+
+function serializePageFormatPaddingNestedBlock(key, padding) {
+  const normalized = normalizePageFormatPadding(padding);
+  return [
+    `  ${key}:`,
+    `    top: ${formatPageFormatDistance(normalized.top)}`,
+    `    right: ${formatPageFormatDistance(normalized.right)}`,
+    `    bottom: ${formatPageFormatDistance(normalized.bottom)}`,
+    `    left: ${formatPageFormatDistance(normalized.left)}`,
+  ];
+}
+
+function serializePageFormatPaddingBlock(key, padding) {
+  const normalized = normalizePageFormatPadding(padding);
+  return [
+    `${key}:`,
+    `  top: ${formatPageFormatDistance(normalized.top)}`,
+    `  right: ${formatPageFormatDistance(normalized.right)}`,
+    `  bottom: ${formatPageFormatDistance(normalized.bottom)}`,
+    `  left: ${formatPageFormatDistance(normalized.left)}`,
+  ];
+}
+
+function pageFormatDetailDataFromDraft(draft) {
+  const normalized = normalizedPageFormatDraft(draft);
+  return {
+    page_size: {
+      width: pageFormatDistanceDetail(normalized.pageSize.width),
+      height: pageFormatDistanceDetail(normalized.pageSize.height),
+    },
+    resolution: {
+      dpi: Number.parseInt(normalized.resolutionDpi, 10),
+    },
+    margins: {
+      default: pageFormatPaddingDetail(normalized.margins.default),
+      odd: normalized.margins.odd
+        ? pageFormatPaddingDetail(normalized.margins.odd)
+        : null,
+      even: normalized.margins.even
+        ? pageFormatPaddingDetail(normalized.margins.even)
+        : null,
+    },
+    bleed: pageFormatPaddingDetail(normalized.bleed),
+    safe_area: pageFormatPaddingDetail(normalized.safeArea),
+  };
+}
+
+function pageFormatPaddingDetail(padding) {
+  const normalized = normalizePageFormatPadding(padding);
+  return {
+    top: pageFormatDistanceDetail(normalized.top),
+    right: pageFormatDistanceDetail(normalized.right),
+    bottom: pageFormatDistanceDetail(normalized.bottom),
+    left: pageFormatDistanceDetail(normalized.left),
+  };
+}
+
+function pageFormatDistanceDetail(distance) {
+  const normalized = normalizePageFormatDistance(distance);
+  return {
+    type: "distance",
+    value: normalized.value,
+    unit: normalized.unit,
+  };
+}
+
+function pageFormatDistance(value, unit = "millimeters") {
+  return {
+    value: String(value ?? "0"),
+    unit: normalizePageFormatDistanceUnit(unit),
+  };
+}
+
+function normalizePageFormatDistance(distance, fallback = pageFormatDistance("0")) {
+  const normalizedFallback = pageFormatDistance(fallback.value, fallback.unit);
+  if (typeof distance === "string" || typeof distance === "number") {
+    return pageFormatDistance(distance, normalizedFallback.unit);
+  }
+  if (!distance || typeof distance !== "object") {
+    return normalizedFallback;
+  }
+  return pageFormatDistance(
+    distance.value ?? normalizedFallback.value,
+    distance.unit ?? normalizedFallback.unit,
+  );
+}
+
+function parsePageFormatDistance(rawValue, fallback) {
+  return normalizePageFormatDistance(parseSceneDistance(rawValue, fallback), fallback);
+}
+
+function normalizePageFormatDistanceUnit(value) {
+  const text = String(value ?? "").trim().toLowerCase();
+  if (text === "4" || text === "meter" || text === "meters" || text === "m") {
+    return "meters";
+  }
+  return "millimeters";
+}
+
+function pageFormatDistanceUnitLabel(unit) {
+  return normalizePageFormatDistanceUnit(unit) === "meters" ? "m" : "mm";
+}
+
+function pageFormatDistanceToMillimeters(distance) {
+  const normalized = normalizePageFormatDistance(distance);
+  const value = Number.parseFloat(normalized.value);
+  if (!Number.isFinite(value)) {
+    return 0;
+  }
+  return normalized.unit === "meters" ? value * 1000 : value;
+}
+
+function formatPageFormatDistance(distance) {
+  const normalized = normalizePageFormatDistance(distance);
+  return `{value: ${formatYamlQuotedScalar(normalized.value)}, unit: ${formatYamlScalar(
+    normalized.unit,
+  )}}`;
 }
 
 function parseYamlBoolean(value) {
@@ -10309,6 +11944,244 @@ function selectedPortMap(tab) {
   return tab.companionState.selectedPorts;
 }
 
+function portPreviewState(tab) {
+  tab.companionState ||= {};
+  tab.companionState.portPreview ||= {};
+  const preview = tab.companionState.portPreview;
+  preview.selectedMatches ||= {};
+  preview.mainOpacity =
+    Number.isFinite(preview.mainOpacity) ? preview.mainOpacity : 0.5;
+  preview.matchingOpacity =
+    Number.isFinite(preview.matchingOpacity) ? preview.matchingOpacity : 1;
+  return preview;
+}
+
+function ensurePortMatchOptions(tab) {
+  const preview = portPreviewState(tab);
+  const contentHash = stableStringHash(tab.content);
+  if (
+    preview.optionsStatus === "loading" ||
+    (preview.options && preview.optionsContentHash === contentHash)
+  ) {
+    return;
+  }
+  preview.optionsStatus = "loading";
+  preview.optionsError = null;
+  sendJson("/api/previews/brick-geometry/ports/options", tabRequestPayload(tab))
+    .then((payload) => {
+      if (stableStringHash(tab.content) !== contentHash) {
+        return;
+      }
+      preview.options = payload;
+      preview.optionsStatus = payload.status || "ready";
+      preview.optionsContentHash = contentHash;
+      initializePortPreviewSelections(tab, payload.groups || []);
+      renderEditor();
+      saveEditorWorkspace();
+    })
+    .catch((error) => {
+      if (stableStringHash(tab.content) !== contentHash) {
+        return;
+      }
+      preview.options = null;
+      preview.optionsStatus = "error";
+      preview.optionsError = error.message || "Could not load port matches.";
+      renderEditor();
+    });
+}
+
+function initializePortPreviewSelections(tab, groups) {
+  const preview = portPreviewState(tab);
+  for (const group of groups) {
+    const current = preview.selectedMatches[group.connection_port_id] || {};
+    const geometry =
+      group.compatible_geometries?.find(
+        (candidate) => candidate.asset_id === current.geometryId,
+      ) || group.compatible_geometries?.[0];
+    if (!geometry) {
+      delete preview.selectedMatches[group.connection_port_id];
+      continue;
+    }
+    const connection =
+      geometry.connections?.find(
+        (candidate) => candidate.name === current.connectionName,
+      ) || geometry.connections?.[0];
+    preview.selectedMatches[group.connection_port_id] = {
+      geometryId: geometry.asset_id,
+      connectionName: connection?.name || "",
+    };
+  }
+}
+
+function portPreviewSelectionForGroup(tab, group) {
+  initializePortPreviewSelections(tab, [group]);
+  return (
+    portPreviewState(tab).selectedMatches[group.connection_port_id] || {
+      geometryId: "",
+      connectionName: "",
+    }
+  );
+}
+
+function portPreviewGeometryOptionAsset(geometry) {
+  return {
+    scope: "library",
+    asset_ref: geometry.asset_ref,
+    library_id: geometry.library_id,
+    owner_id: geometry.library_id,
+    owner_type: "library",
+    asset_type: "brick-geometry",
+    asset_id: geometry.asset_id,
+    title: geometry.title || geometry.asset_id,
+  };
+}
+
+function portPreviewConnectionKey(connection) {
+  return `${connection.name}:${connection.connection_port_id || ""}`;
+}
+
+function portPreviewConnectionSelected(selectedPorts, key) {
+  return selectedPorts[key] !== false;
+}
+
+function portPreviewMainOpacity(tab) {
+  return Math.max(0, Math.min(1, portPreviewState(tab).mainOpacity));
+}
+
+function portPreviewMatchingOpacity(tab) {
+  return Math.max(0, Math.min(1, portPreviewState(tab).matchingOpacity));
+}
+
+function portPreviewMatchingColor(tab) {
+  const preview = portPreviewState(tab);
+  if (preview.matchingColorTouched && normalizeHexColor(preview.matchingColor)) {
+    return normalizeHexColor(preview.matchingColor);
+  }
+  const defaultColor = complementaryHexColor(brickGeometryPreviewColor());
+  preview.matchingColor = defaultColor;
+  return defaultColor;
+}
+
+function complementaryHexColor(hex) {
+  const normalized = normalizeHexColor(hex) || defaultBrickGeometryPreviewColor;
+  const red = Number.parseInt(normalized.slice(1, 3), 16) / 255;
+  const green = Number.parseInt(normalized.slice(3, 5), 16) / 255;
+  const blue = Number.parseInt(normalized.slice(5, 7), 16) / 255;
+  const hsl = rgbToHsl(red, green, blue);
+  return hslToHex((hsl.h + 0.5) % 1, hsl.s, hsl.l);
+}
+
+function rgbToHsl(red, green, blue) {
+  const max = Math.max(red, green, blue);
+  const min = Math.min(red, green, blue);
+  const lightness = (max + min) / 2;
+  if (max === min) {
+    return { h: 0, s: 0, l: lightness };
+  }
+  const delta = max - min;
+  const saturation =
+    lightness > 0.5 ? delta / (2 - max - min) : delta / (max + min);
+  let hue;
+  if (max === red) {
+    hue = (green - blue) / delta + (green < blue ? 6 : 0);
+  } else if (max === green) {
+    hue = (blue - red) / delta + 2;
+  } else {
+    hue = (red - green) / delta + 4;
+  }
+  return { h: hue / 6, s: saturation, l: lightness };
+}
+
+function hslToHex(hue, saturation, lightness) {
+  const channel = (offset) => {
+    const k = (offset + hue * 12) % 12;
+    const a = saturation * Math.min(lightness, 1 - lightness);
+    return lightness - a * Math.max(-1, Math.min(k - 3, 9 - k, 1));
+  };
+  const toHex = (value) =>
+    Math.round(Math.max(0, Math.min(1, value)) * 255)
+      .toString(16)
+      .padStart(2, "0")
+      .toUpperCase();
+  return `#${toHex(channel(0))}${toHex(channel(8))}${toHex(channel(4))}`;
+}
+
+function portPreviewRequestPayload(tab, dimensions, options = {}) {
+  const viewState = options.viewState || previewViewStateForTab(tab);
+  const variant = normalizePortPreviewVariant(options.portPreviewVariant, tab);
+  const payload = {
+    asset_ref: tab.asset.asset_ref,
+    updated_content: options.draftContent || tab.content,
+    preview_width: dimensions.width,
+    preview_height: dimensions.height,
+    preview_scale: dimensions.scale,
+    preview_color: brickGeometryPreviewColor(),
+    matching_preview_color: variant.matchingColor,
+    main_opacity: variant.mainOpacity,
+    matching_opacity: variant.matchingOpacity,
+    matches: variant.matches,
+  };
+  if (viewState && !isDefaultPreviewViewState(viewState)) {
+    payload.preview_view_mode = viewState.mode;
+    payload.preview_yaw = viewState.yaw;
+    payload.preview_pitch = viewState.pitch;
+  }
+  return payload;
+}
+
+function normalizePortPreviewVariant(variant, tab) {
+  const source =
+    variant && typeof variant === "object" ? variant : portPreviewVariant(tab);
+  const mainOpacity = Number(source.mainOpacity);
+  const matchingOpacity = Number(source.matchingOpacity);
+  const matchingColor = normalizeHexColor(source.matchingColor);
+  return {
+    mainOpacity: Number.isFinite(mainOpacity)
+      ? Math.max(0, Math.min(1, mainOpacity))
+      : portPreviewMainOpacity(tab),
+    matchingOpacity: Number.isFinite(matchingOpacity)
+      ? Math.max(0, Math.min(1, matchingOpacity))
+      : portPreviewMatchingOpacity(tab),
+    matchingColor: matchingColor || portPreviewMatchingColor(tab),
+    matches: Array.isArray(source.matches)
+      ? source.matches.map((match) => ({ ...match }))
+      : [],
+  };
+}
+
+function portPreviewSelectedMatches(tab) {
+  const preview = portPreviewState(tab);
+  const groups = preview.options?.groups || [];
+  const selectedPorts = selectedPortMap(tab);
+  const matches = [];
+  for (const group of groups) {
+    const selection = portPreviewSelectionForGroup(tab, group);
+    if (!selection.geometryId || !selection.connectionName) {
+      continue;
+    }
+    for (const connection of group.target_connections || []) {
+      if (!portPreviewConnectionSelected(selectedPorts, portPreviewConnectionKey(connection))) {
+        continue;
+      }
+      matches.push({
+        target_connection_name: connection.name,
+        matching_brick_geometry_id: selection.geometryId,
+        matching_connection_name: selection.connectionName,
+      });
+    }
+  }
+  return matches;
+}
+
+function portPreviewVariant(tab) {
+  return {
+    mainOpacity: portPreviewMainOpacity(tab),
+    matchingOpacity: portPreviewMatchingOpacity(tab),
+    matchingColor: portPreviewMatchingColor(tab),
+    matches: portPreviewSelectedMatches(tab),
+  };
+}
+
 function bamsStepOpenState(tab) {
   tab.companionState ||= {};
   tab.companionState.bamsStepsOpen ||= {};
@@ -11006,6 +12879,12 @@ function bindEvents() {
 }
 
 function handleKeyboardShortcut(event) {
+  if (event.key === "Escape" && state.activeModal) {
+    event.preventDefault();
+    state.activeModal = null;
+    renderActiveModal();
+    return;
+  }
   if (event.key === "Escape" && state.editorTabContextMenu) {
     event.preventDefault();
     closeEditorTabContextMenu();

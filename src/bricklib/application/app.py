@@ -25,7 +25,9 @@ from bricklib.application.manuals import (
 )
 from bricklib.application.rendering import (
     ApplicationRenderOptions,
+    BrickGeometryPortPreviewMatch,
     RenderAllSpec,
+    RenderBrickGeometryPortPreviewSpec,
     RenderBrickGeometrySpec,
     RenderBrickSpec,
     RenderConnectionSpec,
@@ -179,6 +181,9 @@ _BASE_INSTANCE_ID = BrickInstanceId("base")
 _MOVING_INSTANCE_ID = BrickInstanceId("moving")
 _ENACTMENT_ID = AssemblyEnactmentId("enactment")
 _PREVIEW_GEOMETRY_MATERIAL_ID = MaterialId("__bricklib_preview_geometry_material__")
+_PREVIEW_MATCH_GEOMETRY_MATERIAL_ID = MaterialId(
+    "__bricklib_preview_match_geometry_material__"
+)
 _PREVIEW_GEOMETRY_BRICK_ID = MaterializedBrickId("__bricklib_preview_geometry_brick__")
 
 RendererFactory = Callable[[Path, Project], Renderer]
@@ -988,6 +993,87 @@ class BricklibApplication:
             )
         )
 
+    def render_brick_geometry_port_preview(
+        self,
+        spec: RenderBrickGeometryPortPreviewSpec,
+    ) -> RenderFileResult:
+        """
+        Render a brick geometry with compatible geometries connected to its ports.
+        """
+        library_id = _asset_library_reference_id(spec.library_id)
+        brick_geometry_id = _brick_geometry_id(spec.brick_geometry_id)
+        project_library = _get_project_library(self.registry, library_id)
+        _find_library_asset(
+            project_library.library.brick_geometries,
+            brick_geometry_id.value,
+            "brick-geometry",
+            library_id,
+        )
+        for match in spec.matches:
+            _find_library_asset(
+                project_library.library.brick_geometries,
+                _brick_geometry_id(match.matching_brick_geometry_id).value,
+                "brick-geometry",
+                library_id,
+            )
+
+        preview_material = _preview_geometry_material(
+            spec.preview_color,
+            material_id=_PREVIEW_GEOMETRY_MATERIAL_ID,
+            opacity=spec.main_opacity,
+        )
+        matching_material = _preview_geometry_material(
+            spec.matching_preview_color,
+            material_id=_PREVIEW_MATCH_GEOMETRY_MATERIAL_ID,
+            opacity=spec.matching_opacity,
+        )
+        preview_registry = _with_geometry_port_preview_assets(
+            self.registry,
+            library_id,
+            (preview_material, matching_material),
+            _port_preview_bricks(brick_geometry_id, spec.matches),
+        )
+        preview_app = BricklibApplication(
+            self.project_dir,
+            preview_registry,
+            renderer_factory=self._renderer_factory,
+        )
+        state = AssemblyState.empty()
+        processor = AssemblyGeometryProcessor(state)
+        processor.initialize_subassembly(_MAIN_SUBASSEMBLY_ID)
+        instantiator = ProjectBrickInstantiator(preview_registry)
+        base = instantiator.instantiate(
+            f"{library_id.value}.{_PREVIEW_GEOMETRY_BRICK_ID.value}",
+            _BASE_INSTANCE_ID,
+        )
+        processor.register_brick(base)
+        processor.place_brick(
+            _BASE_INSTANCE_ID,
+            AbsolutePlacement(_MAIN_SUBASSEMBLY_ID, _identity_transform()),
+        )
+        for index, match in enumerate(spec.matches):
+            instance_id = BrickInstanceId(f"match-{index}")
+            match_brick_id = _preview_match_brick_id(index)
+            matching = instantiator.instantiate(
+                f"{library_id.value}.{match_brick_id.value}",
+                instance_id,
+            )
+            processor.register_brick(matching)
+            processor.place_brick(
+                instance_id,
+                ConnectedPlacement(
+                    moving_connection_name=match.matching_connection_name,
+                    reference=BrickConnectionReference(
+                        _BASE_INSTANCE_ID,
+                        match.target_connection_name,
+                    ),
+                    rotation=None,
+                ),
+            )
+
+        scene = preview_app._build_scene(state, instantiator, spec.options)
+        return preview_app._render_scene_to_file(scene, spec.options, spec.output_file)
+
     def render_generated_object_asset_preview(
         self,
         spec: RenderGeneratedObjectAssetPreviewSpec,
@@ -1704,9 +1790,14 @@ def _generated_preview_transform(
     return TransformationPreprocessor().compose(transform, options.object_transform)
 
 
-def _preview_geometry_material(color: RgbColor) -> Material:
+def _preview_geometry_material(
+    color: RgbColor,
+    *,
+    material_id: MaterialId = _PREVIEW_GEOMETRY_MATERIAL_ID,
+    opacity: float = 1.0,
+) -> Material:
     return Material(
-        id=_PREVIEW_GEOMETRY_MATERIAL_ID,
+        id=material_id,
         type=MaterialType("preview"),
         vendor_info=MaterialVendorInfo(
             vendor_name=None,
@@ -1715,9 +1806,34 @@ def _preview_geometry_material(color: RgbColor) -> Material:
         ),
         representation=MaterialRepresentation(
             color=color,
-            opacity=1.0,
+            opacity=opacity,
         ),
     )
+
+
+def _port_preview_bricks(
+    brick_geometry_id: BrickGeometryId,
+    matches: tuple[BrickGeometryPortPreviewMatch, ...],
+) -> tuple[MaterializedBrick, ...]:
+    return (
+        MaterializedBrick(
+            id=_PREVIEW_GEOMETRY_BRICK_ID,
+            geometry_id=brick_geometry_id,
+            materialization=SingleMaterial(_PREVIEW_GEOMETRY_MATERIAL_ID),
+        ),
+        *(
+            MaterializedBrick(
+                id=_preview_match_brick_id(index),
+                geometry_id=_brick_geometry_id(match.matching_brick_geometry_id),
+                materialization=SingleMaterial(_PREVIEW_MATCH_GEOMETRY_MATERIAL_ID),
+            )
+            for index, match in enumerate(matches)
+        ),
+    )
+
+
+def _preview_match_brick_id(index: int) -> MaterializedBrickId:
+    return MaterializedBrickId(f"__bricklib_preview_match_geometry_brick_{index}__")
 
 
 def _with_geometry_preview_assets(
@@ -1742,6 +1858,31 @@ def _with_geometry_preview_assets(
     )
 
 
+def _with_geometry_port_preview_assets(
+    registry: Project,
+    library_id: AssetLibraryReferenceId,
+    preview_materials: tuple[Material, ...],
+    preview_bricks: tuple[MaterializedBrick, ...],
+) -> Project:
+    project_libraries = tuple(
+        dataclasses.replace(
+            project_library,
+            library=_with_preview_bricks(project_library.library, preview_bricks),
+        )
+        if project_library.reference.id == library_id
+        else project_library
+        for project_library in registry.asset_libraries
+    )
+    asset_library = registry.asset_library
+    for preview_material in preview_materials:
+        asset_library = _with_preview_material(asset_library, preview_material)
+    return dataclasses.replace(
+        registry,
+        asset_library=asset_library,
+        asset_libraries=project_libraries,
+    )
+
+
 def _with_preview_material(asset_library, preview_material: Material):
     return dataclasses.replace(
         asset_library,
@@ -1756,18 +1897,26 @@ def _with_preview_material(asset_library, preview_material: Material):
     )
 
 
-def _with_preview_brick(asset_library, preview_brick: MaterializedBrick):
+def _with_preview_bricks(
+    asset_library,
+    preview_bricks: tuple[MaterializedBrick, ...],
+):
+    preview_ids = {brick.id for brick in preview_bricks}
     return dataclasses.replace(
         asset_library,
         materialized_bricks=(
             *(
                 brick
                 for brick in asset_library.materialized_bricks
-                if brick.id != preview_brick.id
+                if brick.id not in preview_ids
             ),
-            preview_brick,
+            *preview_bricks,
         ),
     )
+
+
+def _with_preview_brick(asset_library, preview_brick: MaterializedBrick):
+    return _with_preview_bricks(asset_library, (preview_brick,))
 
 
 def _color_to_hex(color: RgbColor) -> str:

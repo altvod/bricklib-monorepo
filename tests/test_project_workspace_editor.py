@@ -126,6 +126,91 @@ class ProjectWorkspaceEditorTest(unittest.TestCase):
             )
         )
 
+    def test_copy_asset_settings_preserves_target_id(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            project_dir = self._copy_example_workspace(Path(temporary_dir))
+            registry = ProjectLoader().load_project(project_dir)
+            editor = ProjectWorkspaceEditor(project_dir, registry)
+            target_source = (
+                project_dir.parent
+                / "asset-library"
+                / "materials"
+                / "example-material.yaml"
+            )
+
+            result = editor.copy_asset_settings(
+                AssetRef(LibraryRef("example"), "material", "example-material"),
+                AssetRef(LibraryRef("example"), "material", "example-accent-material"),
+            )
+            unchanged_target_content = target_source.read_text(encoding="utf-8")
+
+        self.assertTrue(result.can_save)
+        self.assertTrue(result.source_update_requested)
+        self.assertTrue(result.source_changed)
+        self.assertIn("id: example-material", result.updated_content)
+        self.assertNotIn("id: example-accent-material", result.updated_content)
+        self.assertIn("color: '#ff8b32'", result.updated_content)
+        self.assertIn('color: "#3094ff"', unchanged_target_content)
+
+    def test_copy_asset_settings_can_select_top_level_sections(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            project_dir = self._copy_example_workspace(Path(temporary_dir))
+            source_file = (
+                project_dir.parent
+                / "asset-library"
+                / "materials"
+                / "example-accent-material.yaml"
+            )
+            source_file.write_text(
+                source_file.read_text(encoding="utf-8")
+                .replace("type: generic", "type: pla")
+                .replace("vendor_name: null", "vendor_name: Source Vendor"),
+                encoding="utf-8",
+            )
+            registry = ProjectLoader().load_project(project_dir)
+            editor = ProjectWorkspaceEditor(project_dir, registry)
+
+            result = editor.copy_asset_settings(
+                AssetRef(LibraryRef("example"), "material", "example-material"),
+                AssetRef(LibraryRef("example"), "material", "example-accent-material"),
+                ("representation",),
+            )
+
+        self.assertTrue(result.can_save)
+        self.assertIn("id: example-material", result.updated_content)
+        self.assertIn("type: generic", result.updated_content)
+        self.assertIn("vendor_name: null", result.updated_content)
+        self.assertNotIn("type: pla", result.updated_content)
+        self.assertNotIn("Source Vendor", result.updated_content)
+        self.assertIn("color: '#ff8b32'", result.updated_content)
+
+    def test_asset_settings_copy_plan_returns_top_level_sections(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            project_dir = self._copy_example_workspace(Path(temporary_dir))
+            registry = ProjectLoader().load_project(project_dir)
+            editor = ProjectWorkspaceEditor(project_dir, registry)
+
+            sections = editor.asset_settings_copy_plan(
+                AssetRef(LibraryRef("example"), "material", "example-material"),
+                AssetRef(LibraryRef("example"), "material", "example-accent-material"),
+            )
+
+        section_keys = [section.key for section in sections]
+        self.assertNotIn("id", section_keys)
+        self.assertEqual(
+            section_keys,
+            ["type", "vendor_info", "representation"],
+        )
+        self.assertEqual(
+            [section.label for section in sections],
+            [
+                "Type",
+                "Vendor info",
+                "Representation",
+            ],
+        )
+        self.assertTrue(all(section.selected for section in sections))
+
     def test_combined_source_path_and_id_update_uses_canonical_order(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             project_dir = self._copy_example_workspace(Path(temporary_dir))

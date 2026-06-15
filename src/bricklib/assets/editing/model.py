@@ -40,6 +40,17 @@ class ParsedEditableAsset:
 
 
 @dataclasses.dataclass(frozen=True)
+class AssetSettingsCopySection:
+    """
+    One top-level source section available for draft settings copy.
+    """
+
+    key: str
+    label: str
+    selected: bool = True
+
+
+@dataclasses.dataclass(frozen=True)
 class AssetEditCapabilities:
     """
     Editable metadata capabilities for one asset.

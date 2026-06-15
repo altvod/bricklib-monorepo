@@ -24,6 +24,11 @@ class BricklibApiServerTest(unittest.TestCase):
         registry = ProjectLoader().load_project(str(self.project_path))
         self.app = BricklibApplication(self.project_path, registry)
 
+    def _library_asset_source(self, relative_path: str) -> str:
+        return (self.project_path.parent / "asset-library" / relative_path).read_text(
+            encoding="utf-8"
+        )
+
     def test_health_endpoint_reports_loaded_project(self) -> None:
         response = _router(self.app).handle_get("/api/health")
         payload = response.json()
@@ -242,6 +247,138 @@ class BricklibApiServerTest(unittest.TestCase):
             "Expected preview_view_mode for scene-preset to be 'object'",
             response.json()["error"],
         )
+
+    def test_brick_geometry_port_options_report_compatible_matches(self) -> None:
+        content = self._library_asset_source("brick-geometries/brick-01-block.yaml")
+
+        payload = _post_json(
+            _router(self.app),
+            "/api/previews/brick-geometry/ports/options",
+            {
+                "asset_ref": _asset_ref("example", "brick-geometry", "brick-01"),
+                "updated_content": content,
+            },
+        )
+
+        self.assertEqual(payload["status"], "ready")
+        groups = {group["connection_port_id"]: group for group in payload["groups"]}
+        self.assertIn("block-socket", groups)
+        group = groups["block-socket"]
+        self.assertEqual(
+            [item["name"] for item in group["target_connections"]],
+            ["top", "bottom", "right", "left", "back", "front"],
+        )
+        self.assertEqual(group["compatible_connection_port_ids"], ["connector-half"])
+        compatible = {
+            geometry["asset_id"]: [item["name"] for item in geometry["connections"]]
+            for geometry in group["compatible_geometries"]
+        }
+        self.assertEqual(compatible["brick-02"], ["top", "bottom"])
+
+    def test_brick_geometry_port_options_use_draft_source(self) -> None:
+        content = self._library_asset_source(
+            "brick-geometries/brick-02-connector.yaml"
+        ).replace("name: top", "name: preview-top", 1)
+
+        payload = _post_json(
+            _router(self.app),
+            "/api/previews/brick-geometry/ports/options",
+            {
+                "asset_ref": _asset_ref("example", "brick-geometry", "brick-02"),
+                "updated_content": content,
+            },
+        )
+
+        groups = {group["connection_port_id"]: group for group in payload["groups"]}
+        self.assertEqual(
+            [item["name"] for item in groups["connector-half"]["target_connections"]],
+            ["preview-top", "bottom"],
+        )
+
+    def test_brick_geometry_port_preview_renders_and_varies_cache(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            render_cache_dir = Path(temporary_dir) / "render-cache"
+            app = FakePreviewApplication(self.app)
+            router = _router(app, render_cache_dir=render_cache_dir)
+            content = self._library_asset_source("brick-geometries/brick-01-block.yaml")
+            payload = {
+                "asset_ref": _asset_ref("example", "brick-geometry", "brick-01"),
+                "updated_content": content,
+                "preview_width": 320,
+                "preview_height": 220,
+                "preview_scale": 2,
+                "preview_color": "#E19F5A",
+                "matching_preview_color": "#5A9CE1",
+                "main_opacity": 0.3,
+                "matching_opacity": 1.0,
+                "matches": [
+                    {
+                        "target_connection_name": "top",
+                        "matching_brick_geometry_id": "brick-02",
+                        "matching_connection_name": "top",
+                    }
+                ],
+                "preview_view_mode": "object",
+                "preview_yaw": 15,
+            }
+
+            first = _post_json(
+                router,
+                "/api/previews/brick-geometry/ports/draft",
+                payload,
+            )
+            second = _post_json(
+                router,
+                "/api/previews/brick-geometry/ports/draft",
+                payload,
+            )
+            changed_color = _post_json(
+                router,
+                "/api/previews/brick-geometry/ports/draft",
+                {**payload, "matching_preview_color": "#5AE19F"},
+            )
+
+            self.assertEqual(first["status"], "ready")
+            self.assertFalse(first["cache_hit"])
+            self.assertTrue(second["cache_hit"])
+            self.assertNotEqual(first["preview_url"], changed_color["preview_url"])
+            self.assertEqual(first["main_opacity"], 0.3)
+            self.assertEqual(first["matching_opacity"], 1.0)
+            self.assertEqual(first["matching_preview_color"], "#5A9CE1")
+            self.assertEqual(first["preview_view"]["mode"], "object")
+            self.assertEqual(first["preview_view"]["yaw_degrees"], 15)
+            self.assertEqual(len(app.rendered_port_previews), 2)
+            spec = app.rendered_port_previews[0]
+            self.assertEqual(spec.brick_geometry_id, "brick-01")
+            self.assertEqual(spec.matches[0].target_connection_name.name, "top")
+            self.assertEqual(spec.matches[0].matching_brick_geometry_id, "brick-02")
+            self.assertIsNotNone(app.rendered_port_preview_options[0].object_transform)
+
+    def test_brick_geometry_port_preview_rejects_incompatible_match(self) -> None:
+        content = self._library_asset_source("brick-geometries/brick-01-block.yaml")
+
+        response = _router(
+            self.app,
+            render_cache_dir=Path("cache/previews"),
+        ).handle_post(
+            "/api/previews/brick-geometry/ports/draft",
+            json.dumps(
+                {
+                    "asset_ref": _asset_ref("example", "brick-geometry", "brick-01"),
+                    "updated_content": content,
+                    "matches": [
+                        {
+                            "target_connection_name": "top",
+                            "matching_brick_geometry_id": "brick-01",
+                            "matching_connection_name": "bottom",
+                        }
+                    ],
+                }
+            ).encode("utf-8"),
+        )
+
+        self.assertEqual(response.status, HTTPStatus.BAD_REQUEST)
+        self.assertIn("is not compatible", response.json()["error"])
 
     def test_default_preview_view_reuses_default_cache_key(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
@@ -1027,6 +1164,128 @@ class BricklibApiServerTest(unittest.TestCase):
             ).json()
             self.assertEqual(assets["items"][0]["asset_id"], "brick-01-default")
 
+    def test_asset_copy_settings_endpoint_preserves_target_id_without_saving(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            root = Path(temporary_dir)
+            shutil.copytree(self.project_path, root / "project")
+            shutil.copytree(
+                self.project_path.parent / "asset-library",
+                root / "asset-library",
+            )
+            registry = ProjectLoader().load_project(str(root / "project"))
+            app = BricklibApplication(root / "project", registry)
+            router = _router(app)
+            target_file = root / "asset-library" / "materials" / "example-material.yaml"
+
+            payload = _post_json(
+                router,
+                "/api/assets/copy-settings",
+                {
+                    "target_asset_ref": _asset_ref(
+                        "example",
+                        "material",
+                        "example-material",
+                    ),
+                    "source_asset_ref": _asset_ref(
+                        "example",
+                        "material",
+                        "example-accent-material",
+                    ),
+                },
+            )
+            saved_content = target_file.read_text(encoding="utf-8")
+
+        self.assertTrue(payload["can_save"])
+        self.assertEqual(payload["source_asset_ref"]["id"], "example-accent-material")
+        self.assertEqual(payload["updated_id"], "example-material")
+        self.assertTrue(payload["changes"]["source"]["requested"])
+        self.assertTrue(payload["changes"]["source"]["changed"])
+        self.assertIn("id: example-material", payload["updated_content"])
+        self.assertNotIn("id: example-accent-material", payload["updated_content"])
+        self.assertIn("color: '#ff8b32'", payload["updated_content"])
+        self.assertIn('color: "#3094ff"', saved_content)
+
+    def test_asset_copy_settings_plan_endpoint_returns_sections(self) -> None:
+        payload = _post_json(
+            _router(self.app),
+            "/api/assets/copy-settings-plan",
+            {
+                "target_asset_ref": _asset_ref(
+                    "example",
+                    "material",
+                    "example-material",
+                ),
+                "source_asset_ref": _asset_ref(
+                    "example",
+                    "material",
+                    "example-accent-material",
+                ),
+            },
+        )
+
+        self.assertEqual(payload["target_asset_ref"]["id"], "example-material")
+        self.assertEqual(payload["source_asset_ref"]["id"], "example-accent-material")
+        self.assertEqual(
+            [section["key"] for section in payload["sections"]],
+            ["type", "vendor_info", "representation"],
+        )
+        self.assertNotIn("id", [section["key"] for section in payload["sections"]])
+        self.assertTrue(all(section["selected"] for section in payload["sections"]))
+
+    def test_asset_copy_settings_endpoint_copies_selected_sections_only(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            root = Path(temporary_dir)
+            shutil.copytree(self.project_path, root / "project")
+            shutil.copytree(
+                self.project_path.parent / "asset-library",
+                root / "asset-library",
+            )
+            source_file = (
+                root / "asset-library" / "materials" / "example-accent-material.yaml"
+            )
+            source_file.write_text(
+                source_file.read_text(encoding="utf-8")
+                .replace("type: generic", "type: pla")
+                .replace("vendor_name: null", "vendor_name: Source Vendor"),
+                encoding="utf-8",
+            )
+            target_file = root / "asset-library" / "materials" / "example-material.yaml"
+            registry = ProjectLoader().load_project(str(root / "project"))
+            app = BricklibApplication(root / "project", registry)
+            router = _router(app)
+
+            payload = _post_json(
+                router,
+                "/api/assets/copy-settings",
+                {
+                    "target_asset_ref": _asset_ref(
+                        "example",
+                        "material",
+                        "example-material",
+                    ),
+                    "source_asset_ref": _asset_ref(
+                        "example",
+                        "material",
+                        "example-accent-material",
+                    ),
+                    "sections": ["representation"],
+                },
+            )
+            saved_content = target_file.read_text(encoding="utf-8")
+
+        self.assertTrue(payload["can_save"])
+        self.assertIn("id: example-material", payload["updated_content"])
+        self.assertIn("type: generic", payload["updated_content"])
+        self.assertIn("vendor_name: null", payload["updated_content"])
+        self.assertNotIn("type: pla", payload["updated_content"])
+        self.assertNotIn("Source Vendor", payload["updated_content"])
+        self.assertIn("color: '#ff8b32'", payload["updated_content"])
+        self.assertIn('color: "#3094ff"', saved_content)
+
     def test_asset_change_id_returns_affected_assets(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             root = Path(temporary_dir)
@@ -1545,6 +1804,14 @@ def _post_json(
     return response.json()
 
 
+def _asset_ref(library_id: str, asset_type: str, asset_id: str) -> dict:
+    return {
+        "owner": {"type": "library", "id": library_id},
+        "kind": asset_type,
+        "id": asset_id,
+    }
+
+
 class FakePreviewApplication:
     """
     Application double that writes deterministic preview bytes.
@@ -1559,6 +1826,8 @@ class FakePreviewApplication:
         self.rendered_generated_options = []
         self.rendered_brick_options = []
         self.rendered_geometry_options = []
+        self.rendered_port_previews = []
+        self.rendered_port_preview_options = []
         self.rendered_manual_step_batches: list[tuple[int, ...]] = []
         self.inspected_geometries: list[tuple[str, str]] = []
 
@@ -1598,6 +1867,23 @@ class FakePreviewApplication:
         self.rendered_geometry_options.append(spec.options)
         spec.output_file.parent.mkdir(parents=True, exist_ok=True)
         spec.output_file.write_bytes(b"preview-png")
+        return RenderFileResult(
+            output_file=spec.output_file,
+            mime_type="image/png",
+            pixel_size=ImageSize(
+                spec.options.output.size.width_px,
+                spec.options.output.size.height_px,
+            ),
+        )
+
+    def render_brick_geometry_port_preview(self, spec) -> RenderFileResult:
+        """
+        Write deterministic geometry port preview bytes.
+        """
+        self.rendered_port_previews.append(spec)
+        self.rendered_port_preview_options.append(spec.options)
+        spec.output_file.parent.mkdir(parents=True, exist_ok=True)
+        spec.output_file.write_bytes(b"port-preview-png")
         return RenderFileResult(
             output_file=spec.output_file,
             mime_type="image/png",

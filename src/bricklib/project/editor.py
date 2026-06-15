@@ -19,6 +19,7 @@ from bricklib.assets.editing.model import (
     AssetEditDiagnostic,
     AssetEditReference,
     AssetEditResult,
+    AssetSettingsCopySection,
     AssetStorageLocation,
 )
 from bricklib.assets.references import AssetRef, LibraryRef, ProjectRef
@@ -275,6 +276,49 @@ class ProjectWorkspaceEditor:
         return self.save_asset_updates(
             asset_ref,
             {"source": {"content": updated_content}},
+        )
+
+    def copy_asset_settings(
+        self,
+        target_ref: AssetRef,
+        source_ref: AssetRef,
+        sections: tuple[str, ...] | None = None,
+    ) -> WorkspaceAssetEditResult:
+        """
+        Validate source content copied from another asset of the same kind.
+        """
+        if source_ref.kind != target_ref.kind:
+            raise ValueError(
+                "Asset settings can only be copied between assets of the same type"
+            )
+        adapter = editable_asset_adapter_for(target_ref)
+        target_content = self.content(target_ref)
+        source_content = self.content(source_ref)
+        copied_content = adapter.copy_settings_source(
+            source_content,
+            target_content,
+            target_ref,
+            sections,
+        )
+        return self.check_source_update(target_ref, copied_content)
+
+    def asset_settings_copy_plan(
+        self,
+        target_ref: AssetRef,
+        source_ref: AssetRef,
+    ) -> tuple[AssetSettingsCopySection, ...]:
+        """
+        Return copyable source sections for a draft settings copy.
+        """
+        if source_ref.kind != target_ref.kind:
+            raise ValueError(
+                "Asset settings can only be copied between assets of the same type"
+            )
+        adapter = editable_asset_adapter_for(target_ref)
+        return adapter.copy_settings_sections(
+            self.content(source_ref),
+            self.content(target_ref),
+            target_ref,
         )
 
     def check_id_change(

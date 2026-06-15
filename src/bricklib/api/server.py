@@ -7,6 +7,7 @@ import json
 import math
 import mimetypes
 import multiprocessing
+import os
 import shutil
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -33,6 +34,8 @@ from bricklib.application.manuals import (
 )
 from bricklib.application.rendering import (
     ApplicationRenderOptions,
+    BrickGeometryPortPreviewMatch,
+    RenderBrickGeometryPortPreviewSpec,
     RenderBrickGeometrySpec,
     RenderBrickSpec,
     RenderGeneratedObjectAssetPreviewSpec,
@@ -63,6 +66,7 @@ from bricklib.geometry.primitives.transformation import (
     Transformation,
 )
 from bricklib.geometry.primitives.vector import DirectionVector
+from bricklib.ids.asset_library import BrickConnectionName
 from bricklib.ids.project import AssetLibraryReferenceId, BrickSetId
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.models.reference import GeneratedRegularObjectType
@@ -338,6 +342,21 @@ class BricklibApiRouter:
                         body,
                     )
                 )
+            if parsed.path == "/api/previews/brick-geometry/ports/options":
+                return _json_response(
+                    _brick_geometry_port_options_response(
+                        self._app,
+                        body,
+                    )
+                )
+            if parsed.path == "/api/previews/brick-geometry/ports/draft":
+                return _json_response(
+                    _brick_geometry_port_preview_response(
+                        self._app,
+                        self._config,
+                        body,
+                    )
+                )
             if parsed.path == "/api/assets/check-source-update":
                 return _json_response(
                     _asset_source_update_response(
@@ -395,6 +414,12 @@ class BricklibApiRouter:
                         str(self._app.project_dir)
                     )
                 return _json_response(response)
+            if parsed.path == "/api/assets/copy-settings-plan":
+                return _json_response(
+                    _asset_copy_settings_plan_response(self._app, body)
+                )
+            if parsed.path == "/api/assets/copy-settings":
+                return _json_response(_asset_copy_settings_response(self._app, body))
             if parsed.path == "/api/assets/check-source-path-rename":
                 return _json_response(
                     _asset_source_path_rename_response(
@@ -907,7 +932,11 @@ def _asset_draft_preview_response(
         if asset_ref.kind in _GENERATED_OBJECT_PREVIEW_ASSET_TYPES
         else None
     )
-    updated_asset = edit_result.asset_result.updated_asset
+    updated_asset = _resolve_draft_asset_paths(
+        app,
+        asset_ref,
+        edit_result.asset_result.updated_asset,
+    )
     updated_id = updated_asset.id.value
     cache_key = _draft_preview_cache_key(
         app,
@@ -961,6 +990,422 @@ def _asset_draft_preview_response(
         },
         "diagnostics": _diagnostic_responses(edit_result.diagnostics),
     }
+
+
+def _brick_geometry_port_options_response(
+    app: BricklibApplication,
+    body: bytes,
+) -> dict[str, object]:
+    payload = _json_request(body)
+    context = _brick_geometry_port_preview_context(app, payload)
+    if context["status"] != "ready":
+        return context
+
+    registry = context["registry"]
+    asset_ref = context["asset_ref"]
+    updated_asset = context["updated_asset"]
+    library_id = AssetLibraryReferenceId(asset_ref.owner.library_id)
+    return {
+        "asset_ref": _asset_ref_response(asset_ref),
+        "status": "ready",
+        "updated_asset_id": context["updated_asset_id"],
+        "groups": _brick_geometry_port_match_groups(
+            registry,
+            library_id,
+            updated_asset,
+        ),
+        "diagnostics": context["diagnostics"],
+    }
+
+
+def _brick_geometry_port_preview_response(
+    app: BricklibApplication,
+    config: BricklibServerConfig,
+    body: bytes,
+) -> dict[str, object]:
+    payload = _json_request(body)
+    context = _brick_geometry_port_preview_context(app, payload)
+    if context["status"] != "ready":
+        return context
+    if config.render_cache_dir is None:
+        return {
+            "asset_ref": _asset_ref_response(context["asset_ref"]),
+            "status": "unavailable",
+            "preview_url": None,
+            "cache_hit": False,
+            "message": "Render cache directory is not configured",
+        }
+
+    asset_ref = context["asset_ref"]
+    preview_width, preview_height, preview_scale = (
+        _asset_preview_dimensions_from_payload(payload)
+    )
+    preview_view = _preview_view_from_payload(payload, "brick-geometry")
+    preview_color = _preview_color_from_payload(payload)
+    matching_preview_color = _matching_preview_color_from_payload(payload)
+    main_opacity = _opacity_from_payload(payload, "main_opacity", default=0.3)
+    matching_opacity = _opacity_from_payload(
+        payload,
+        "matching_opacity",
+        default=1.0,
+    )
+    matches = _port_preview_matches_from_payload(payload)
+    _validate_port_preview_matches(
+        context["registry"],
+        AssetLibraryReferenceId(asset_ref.owner.library_id),
+        context["updated_asset"],
+        matches,
+    )
+    cache_key = _brick_geometry_port_preview_cache_key(
+        app,
+        asset_ref=asset_ref,
+        updated_asset_id=context["updated_asset_id"],
+        updated_content=context["updated_content"],
+        preview_width=preview_width,
+        preview_height=preview_height,
+        preview_scale=preview_scale,
+        preview_color=preview_color,
+        matching_preview_color=matching_preview_color,
+        main_opacity=main_opacity,
+        matching_opacity=matching_opacity,
+        matches=matches,
+        preview_view=preview_view,
+    )
+    output_file = _preview_cache_dir(config) / f"{cache_key}.png"
+    cache_hit = output_file.exists()
+    if not cache_hit:
+        _render_brick_geometry_port_draft_preview(
+            app,
+            asset_ref=asset_ref,
+            updated_content=context["updated_content"],
+            output_file=output_file,
+            preview_width=preview_width,
+            preview_height=preview_height,
+            preview_scale=preview_scale,
+            preview_color=preview_color,
+            matching_preview_color=matching_preview_color,
+            main_opacity=main_opacity,
+            matching_opacity=matching_opacity,
+            matches=matches,
+            preview_view=preview_view,
+        )
+    return {
+        "asset_ref": _asset_ref_response(asset_ref),
+        "status": "ready",
+        "preview_url": f"/api/previews/cache/{output_file.name}",
+        "cache_hit": cache_hit,
+        "mime_type": "image/png",
+        "preview_width": preview_width,
+        "preview_height": preview_height,
+        "preview_scale": preview_scale,
+        "render_width": preview_width * preview_scale,
+        "render_height": preview_height * preview_scale,
+        "preview_color": _rgb_color_to_hex(preview_color),
+        "matching_preview_color": _rgb_color_to_hex(matching_preview_color),
+        "main_opacity": main_opacity,
+        "matching_opacity": matching_opacity,
+        "matches": [_port_preview_match_response(match) for match in matches],
+        "preview_view": {
+            "mode": preview_view.mode,
+            "yaw_degrees": preview_view.yaw_degrees,
+            "pitch_degrees": preview_view.pitch_degrees,
+        },
+        "diagnostics": context["diagnostics"],
+    }
+
+
+def _brick_geometry_port_preview_context(
+    app: BricklibApplication,
+    payload: dict[str, object],
+) -> dict[str, object]:
+    asset_ref_payload = payload.get("asset_ref")
+    if not isinstance(asset_ref_payload, dict):
+        raise ValueError("Expected object field 'asset_ref'")
+    updated_content = payload.get("updated_content")
+    if not isinstance(updated_content, str):
+        raise ValueError("Expected string field 'updated_content'")
+    asset_ref = _asset_ref_from_payload(asset_ref_payload)
+    if not isinstance(asset_ref.owner, LibraryRef):
+        raise ValueError("Port previews are only supported for library assets")
+    if asset_ref.kind != "brick-geometry":
+        raise ValueError("Port previews are only supported for brick geometries")
+
+    edit_result = _prepare_draft_preview_update(app, asset_ref, updated_content)
+    diagnostics = _diagnostic_responses(edit_result.diagnostics)
+    if not edit_result.can_save or edit_result.asset_result.updated_asset is None:
+        return {
+            "asset_ref": _asset_ref_response(asset_ref),
+            "status": "blocked",
+            "groups": [],
+            "preview_url": None,
+            "cache_hit": False,
+            "diagnostics": diagnostics,
+            "message": "Draft content is not renderable",
+        }
+
+    updated_asset = edit_result.asset_result.updated_asset
+    return {
+        "asset_ref": asset_ref,
+        "status": "ready",
+        "updated_content": updated_content,
+        "updated_asset": updated_asset,
+        "updated_asset_id": updated_asset.id.value,
+        "registry": _replace_library_asset_in_registry(
+            app.registry,
+            asset_ref,
+            updated_asset,
+        ),
+        "diagnostics": diagnostics,
+    }
+
+
+def _brick_geometry_port_match_groups(
+    registry: Project,
+    library_id: AssetLibraryReferenceId,
+    target_geometry,
+) -> list[dict[str, object]]:
+    library = _project_library(registry, library_id).library
+    ports_by_id = {port.id.value: port for port in library.connection_ports}
+    target_connections_by_port: dict[str, list[object]] = {}
+    for connection in target_geometry.connections:
+        target_connections_by_port.setdefault(
+            connection.connection_port_id.value,
+            [],
+        ).append(connection)
+
+    groups = []
+    for target_port_id, target_connections in target_connections_by_port.items():
+        target_port = ports_by_id.get(target_port_id)
+        compatible_port_ids = (
+            _compatible_connection_port_ids(target_port, library.connection_ports)
+            if target_port is not None
+            else ()
+        )
+        compatible_port_id_set = set(compatible_port_ids)
+        compatible_geometries = []
+        for geometry in sorted(
+            library.brick_geometries,
+            key=lambda item: item.id.value,
+        ):
+            compatible_connections = [
+                connection
+                for connection in geometry.connections
+                if connection.connection_port_id.value in compatible_port_id_set
+            ]
+            if compatible_connections:
+                compatible_geometries.append(
+                    {
+                        "asset_ref": _asset_ref_response(
+                            AssetRef(
+                                LibraryRef(library_id.value),
+                                "brick-geometry",
+                                geometry.id.value,
+                            )
+                        ),
+                        "library_id": library_id.value,
+                        "asset_type": "brick-geometry",
+                        "asset_id": geometry.id.value,
+                        "title": geometry.id.value,
+                        "connections": [
+                            _port_match_connection_response(
+                                registry,
+                                library_id,
+                                connection,
+                            )
+                            for connection in compatible_connections
+                        ],
+                    }
+                )
+        groups.append(
+            {
+                "connection_port_id": target_port_id,
+                "port": _maybe_library_asset_ref_response(
+                    registry,
+                    library_id,
+                    "connection-port",
+                    target_port_id,
+                ),
+                "target_connections": [
+                    _port_match_connection_response(registry, library_id, connection)
+                    for connection in target_connections
+                ],
+                "compatible_connection_port_ids": list(compatible_port_ids),
+                "compatible_ports": [
+                    _maybe_library_asset_ref_response(
+                        registry,
+                        library_id,
+                        "connection-port",
+                        port_id,
+                    )
+                    for port_id in compatible_port_ids
+                ],
+                "compatible_geometries": compatible_geometries,
+            }
+        )
+    return groups
+
+
+def _compatible_connection_port_ids(target_port, connection_ports) -> tuple[str, ...]:
+    target_provided = {
+        placement.primitive_id.value for placement in target_port.provided_primitives
+    }
+    target_accepted = {
+        placement.primitive_id.value for placement in target_port.accepted_primitives
+    }
+    compatible_ids = []
+    for candidate in sorted(connection_ports, key=lambda item: item.id.value):
+        candidate_provided = {
+            placement.primitive_id.value for placement in candidate.provided_primitives
+        }
+        candidate_accepted = {
+            placement.primitive_id.value for placement in candidate.accepted_primitives
+        }
+        if (target_provided & candidate_accepted) or (
+            target_accepted & candidate_provided
+        ):
+            compatible_ids.append(candidate.id.value)
+    return tuple(dict.fromkeys(compatible_ids))
+
+
+def _port_match_connection_response(
+    registry: Project,
+    library_id: AssetLibraryReferenceId,
+    connection,
+) -> dict[str, object]:
+    return {
+        "name": connection.name.name,
+        "connection_port_id": connection.connection_port_id.value,
+        "port": _maybe_library_asset_ref_response(
+            registry,
+            library_id,
+            "connection-port",
+            connection.connection_port_id.value,
+        ),
+    }
+
+
+def _matching_preview_color_from_payload(payload: dict[str, object]) -> RgbColor:
+    value = payload.get("matching_preview_color") or "#5A9CE1"
+    if not isinstance(value, str):
+        raise ValueError("Expected string field 'matching_preview_color'")
+    return _hex_color(value)
+
+
+def _opacity_from_payload(
+    payload: dict[str, object],
+    key: str,
+    *,
+    default: float,
+) -> float:
+    value = payload.get(key)
+    if value is None:
+        return default
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ValueError(f"Expected numeric field {key!r}")
+    opacity = float(value)
+    if not 0.0 <= opacity <= 1.0:
+        raise ValueError(f"Expected {key!r} between 0 and 1")
+    return opacity
+
+
+def _port_preview_matches_from_payload(
+    payload: dict[str, object],
+) -> tuple[BrickGeometryPortPreviewMatch, ...]:
+    raw_matches = payload.get("matches")
+    if raw_matches is None:
+        return ()
+    if not isinstance(raw_matches, list):
+        raise ValueError("Expected list field 'matches'")
+    matches = []
+    seen_targets: set[str] = set()
+    for raw_match in raw_matches:
+        if not isinstance(raw_match, dict):
+            raise ValueError("Expected object entries in 'matches'")
+        target_connection_name = _required_string_field(
+            raw_match,
+            "target_connection_name",
+        )
+        if target_connection_name in seen_targets:
+            raise ValueError(
+                f"Duplicate port preview target {target_connection_name!r}"
+            )
+        seen_targets.add(target_connection_name)
+        matches.append(
+            BrickGeometryPortPreviewMatch(
+                target_connection_name=BrickConnectionName(target_connection_name),
+                matching_brick_geometry_id=_required_string_field(
+                    raw_match,
+                    "matching_brick_geometry_id",
+                ),
+                matching_connection_name=BrickConnectionName(
+                    _required_string_field(raw_match, "matching_connection_name")
+                ),
+            )
+        )
+    return tuple(matches)
+
+
+def _required_string_field(payload: dict[str, object], key: str) -> str:
+    value = payload.get(key)
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"Expected non-empty string field {key!r}")
+    return value
+
+
+def _validate_port_preview_matches(
+    registry: Project,
+    library_id: AssetLibraryReferenceId,
+    target_geometry,
+    matches: tuple[BrickGeometryPortPreviewMatch, ...],
+) -> None:
+    groups = _brick_geometry_port_match_groups(registry, library_id, target_geometry)
+    target_connections = {
+        connection["name"]: group
+        for group in groups
+        for connection in group["target_connections"]
+    }
+    for match in matches:
+        group = target_connections.get(match.target_connection_name.name)
+        if group is None:
+            raise ValueError(
+                f"Unknown target connection {match.target_connection_name.name!r}"
+            )
+        matching_geometry = next(
+            (
+                geometry
+                for geometry in group["compatible_geometries"]
+                if geometry["asset_id"] == _id_value(match.matching_brick_geometry_id)
+            ),
+            None,
+        )
+        if matching_geometry is None:
+            raise ValueError(
+                "Selected matching brick geometry "
+                f"{match.matching_brick_geometry_id!r} is not compatible with "
+                f"{match.target_connection_name.name!r}"
+            )
+        if not any(
+            connection["name"] == match.matching_connection_name.name
+            for connection in matching_geometry["connections"]
+        ):
+            raise ValueError(
+                f"Selected matching port {match.matching_connection_name.name!r} "
+                f"is not compatible with {match.target_connection_name.name!r}"
+            )
+
+
+def _port_preview_match_response(
+    match: BrickGeometryPortPreviewMatch,
+) -> dict[str, object]:
+    return {
+        "target_connection_name": match.target_connection_name.name,
+        "matching_brick_geometry_id": _id_value(match.matching_brick_geometry_id),
+        "matching_connection_name": match.matching_connection_name.name,
+    }
+
+
+def _id_value(value) -> str:
+    return value.value if hasattr(value, "value") else str(value)
 
 
 def _manual_steps_preview_endpoint_response(
@@ -1458,6 +1903,46 @@ def _draft_preview_cache_key(
     return hashlib.sha256(encoded).hexdigest()
 
 
+def _brick_geometry_port_preview_cache_key(
+    app: BricklibApplication,
+    *,
+    asset_ref: AssetRef,
+    updated_asset_id: str,
+    updated_content: str,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+    preview_color: RgbColor,
+    matching_preview_color: RgbColor,
+    main_opacity: float,
+    matching_opacity: float,
+    matches: tuple[BrickGeometryPortPreviewMatch, ...],
+    preview_view: _PreviewViewState,
+) -> str:
+    payload = {
+        "version": 1,
+        "project_id": app.registry.id.value,
+        "asset_ref": _asset_ref_response(asset_ref),
+        "updated_asset_id": updated_asset_id,
+        "updated_content_hash": hashlib.sha256(
+            updated_content.encode("utf-8")
+        ).hexdigest(),
+        "width_px": preview_width,
+        "height_px": preview_height,
+        "scale": preview_scale,
+        "preview_color": _rgb_color_to_hex(preview_color),
+        "matching_preview_color": _rgb_color_to_hex(matching_preview_color),
+        "main_opacity": main_opacity,
+        "matching_opacity": matching_opacity,
+        "matches": [_port_preview_match_response(match) for match in matches],
+    }
+    preview_view_payload = preview_view.cache_payload()
+    if preview_view_payload is not None:
+        payload["preview_view"] = preview_view_payload
+    encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
 def _manual_step_preview_cache_key(
     app: BricklibApplication,
     *,
@@ -1678,6 +2163,30 @@ def _prepare_draft_preview_update(
     return result
 
 
+def _resolve_draft_asset_paths(
+    app: BricklibApplication,
+    asset_ref: AssetRef,
+    updated_asset: object,
+) -> object:
+    if asset_ref.kind != "brick-geometry" or not isinstance(
+        asset_ref.owner,
+        LibraryRef,
+    ):
+        return updated_asset
+    filename = getattr(updated_asset, "filename", None)
+    if not isinstance(filename, str):
+        return updated_asset
+    filename_path = Path(filename)
+    if filename_path.is_absolute():
+        return updated_asset
+    library_id = AssetLibraryReferenceId(asset_ref.owner.library_id)
+    library_root = _library_root(app, _project_library(app.registry, library_id))
+    absolute = (library_root / filename_path).resolve()
+    project_root = app.project_dir.resolve()
+    project_relative = Path(os.path.relpath(absolute, project_root)).as_posix()
+    return dataclasses.replace(updated_asset, filename=project_relative)
+
+
 def _draft_preview_registry(
     app: BricklibApplication,
     asset_ref: AssetRef,
@@ -1689,7 +2198,11 @@ def _draft_preview_registry(
             diagnostic.message for diagnostic in edit_result.diagnostics
         )
         raise ValueError(f"Draft content is not renderable: {diagnostics}")
-    updated_asset = edit_result.asset_result.updated_asset
+    updated_asset = _resolve_draft_asset_paths(
+        app,
+        asset_ref,
+        edit_result.asset_result.updated_asset,
+    )
     return (
         _replace_library_asset_in_registry(
             app.registry,
@@ -1949,6 +2462,162 @@ def _render_asset_draft_preview_inline(
             )
             return
         raise ValueError(f"Draft preview is not implemented for {asset_ref.kind}")
+    finally:
+        app.registry = original_registry
+
+
+def _render_brick_geometry_port_draft_preview(
+    app: BricklibApplication,
+    *,
+    asset_ref: AssetRef,
+    updated_content: str,
+    output_file: Path,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+    preview_color: RgbColor,
+    matching_preview_color: RgbColor,
+    main_opacity: float,
+    matching_opacity: float,
+    matches: tuple[BrickGeometryPortPreviewMatch, ...],
+    preview_view: _PreviewViewState,
+) -> None:
+    if type(app) is not BricklibApplication:
+        _render_brick_geometry_port_draft_preview_inline(
+            app,
+            asset_ref=asset_ref,
+            updated_content=updated_content,
+            output_file=output_file,
+            preview_width=preview_width,
+            preview_height=preview_height,
+            preview_scale=preview_scale,
+            preview_color=preview_color,
+            matching_preview_color=matching_preview_color,
+            main_opacity=main_opacity,
+            matching_opacity=matching_opacity,
+            matches=matches,
+            preview_view=preview_view,
+        )
+        return
+
+    context = multiprocessing.get_context("spawn")
+    result_queue = context.Queue()
+    process = context.Process(
+        target=_render_brick_geometry_port_draft_preview_process,
+        args=(
+            str(app.project_dir),
+            _asset_ref_response(asset_ref),
+            updated_content,
+            str(output_file),
+            preview_width,
+            preview_height,
+            preview_scale,
+            _rgb_color_to_hex(preview_color),
+            _rgb_color_to_hex(matching_preview_color),
+            main_opacity,
+            matching_opacity,
+            [_port_preview_match_response(match) for match in matches],
+            preview_view.mode,
+            preview_view.yaw_degrees,
+            preview_view.pitch_degrees,
+            result_queue,
+        ),
+    )
+    process.start()
+    process.join()
+    error = result_queue.get() if not result_queue.empty() else None
+    if process.exitcode != 0:
+        detail = f": {error}" if error else ""
+        raise ValueError(f"Port preview renderer process failed{detail}")
+    if error:
+        raise ValueError(f"Failed to render port preview: {error}")
+
+
+def _render_brick_geometry_port_draft_preview_process(
+    project_dir_text: str,
+    asset_ref_payload: dict[str, object],
+    updated_content: str,
+    output_file_text: str,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+    preview_color_hex: str,
+    matching_preview_color_hex: str,
+    main_opacity: float,
+    matching_opacity: float,
+    matches_payload: list[dict[str, object]],
+    preview_view_mode: str,
+    preview_yaw_degrees: int,
+    preview_pitch_degrees: int,
+    result_queue,
+) -> None:
+    try:
+        project_dir = Path(project_dir_text)
+        registry = ProjectLoader().load_project(str(project_dir))
+        app = BricklibApplication(project_dir, registry)
+        _render_brick_geometry_port_draft_preview_inline(
+            app,
+            asset_ref=_asset_ref_from_payload(asset_ref_payload),
+            updated_content=updated_content,
+            output_file=Path(output_file_text),
+            preview_width=preview_width,
+            preview_height=preview_height,
+            preview_scale=preview_scale,
+            preview_color=_hex_color(preview_color_hex),
+            matching_preview_color=_hex_color(matching_preview_color_hex),
+            main_opacity=main_opacity,
+            matching_opacity=matching_opacity,
+            matches=_port_preview_matches_from_payload({"matches": matches_payload}),
+            preview_view=_PreviewViewState(
+                preview_view_mode,
+                preview_yaw_degrees,
+                preview_pitch_degrees,
+            ),
+        )
+        result_queue.put(None)
+    except Exception as exc:
+        result_queue.put(str(exc))
+
+
+def _render_brick_geometry_port_draft_preview_inline(
+    app,
+    *,
+    asset_ref: AssetRef,
+    updated_content: str,
+    output_file: Path,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+    preview_color: RgbColor,
+    matching_preview_color: RgbColor,
+    main_opacity: float,
+    matching_opacity: float,
+    matches: tuple[BrickGeometryPortPreviewMatch, ...],
+    preview_view: _PreviewViewState,
+) -> None:
+    registry, updated_id = _draft_preview_registry(app, asset_ref, updated_content)
+    original_registry = app.registry
+    app.registry = registry
+    try:
+        app.render_brick_geometry_port_preview(
+            RenderBrickGeometryPortPreviewSpec(
+                library_id=asset_ref.owner.library_id,
+                brick_geometry_id=updated_id,
+                preview_color=preview_color,
+                matching_preview_color=matching_preview_color,
+                main_opacity=main_opacity,
+                matching_opacity=matching_opacity,
+                matches=matches,
+                output_file=output_file,
+                options=_preview_render_options(
+                    app,
+                    preview_width=preview_width,
+                    preview_height=preview_height,
+                    preview_scale=preview_scale,
+                    preview_view=preview_view,
+                ),
+            )
+        )
     finally:
         app.registry = original_registry
 
@@ -3208,6 +3877,74 @@ def _asset_updates_response(
     if save and result.can_save:
         app.registry = workspace_editor.registry
     return _workspace_asset_edit_result_response(result)
+
+
+def _asset_copy_settings_response(
+    app: BricklibApplication,
+    body: bytes,
+) -> dict[str, object]:
+    payload = _json_request(body)
+    target_asset_ref = payload.get("target_asset_ref")
+    if not isinstance(target_asset_ref, dict):
+        raise ValueError("Expected object field 'target_asset_ref'")
+    source_asset_ref = payload.get("source_asset_ref")
+    if not isinstance(source_asset_ref, dict):
+        raise ValueError("Expected object field 'source_asset_ref'")
+
+    target_ref = _asset_ref_from_payload(target_asset_ref)
+    source_ref = _asset_ref_from_payload(source_asset_ref)
+    sections = _copy_settings_sections_from_payload(payload)
+    workspace_editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
+    result = workspace_editor.copy_asset_settings(target_ref, source_ref, sections)
+    return {
+        **_workspace_asset_edit_result_response(result),
+        "source_asset_ref": _asset_ref_response(source_ref),
+    }
+
+
+def _asset_copy_settings_plan_response(
+    app: BricklibApplication,
+    body: bytes,
+) -> dict[str, object]:
+    payload = _json_request(body)
+    target_asset_ref = payload.get("target_asset_ref")
+    if not isinstance(target_asset_ref, dict):
+        raise ValueError("Expected object field 'target_asset_ref'")
+    source_asset_ref = payload.get("source_asset_ref")
+    if not isinstance(source_asset_ref, dict):
+        raise ValueError("Expected object field 'source_asset_ref'")
+
+    target_ref = _asset_ref_from_payload(target_asset_ref)
+    source_ref = _asset_ref_from_payload(source_asset_ref)
+    workspace_editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
+    return {
+        "target_asset_ref": _asset_ref_response(target_ref),
+        "source_asset_ref": _asset_ref_response(source_ref),
+        "sections": [
+            {
+                "key": section.key,
+                "label": section.label,
+                "selected": section.selected,
+            }
+            for section in workspace_editor.asset_settings_copy_plan(
+                target_ref,
+                source_ref,
+            )
+        ],
+    }
+
+
+def _copy_settings_sections_from_payload(
+    payload: dict[str, object],
+) -> tuple[str, ...] | None:
+    sections = payload.get("sections")
+    if sections is None:
+        return None
+    if not isinstance(sections, list) or not all(
+        isinstance(section, str) for section in sections
+    ):
+        raise ValueError("Expected optional string list field 'sections'")
+    return tuple(sections)
 
 
 def _asset_item_response(app: BricklibApplication, item) -> dict[str, object]:

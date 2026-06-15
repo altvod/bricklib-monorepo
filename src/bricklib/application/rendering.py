@@ -77,6 +77,41 @@ class RenderBrickGeometrySpec:
 
 
 @dataclasses.dataclass(frozen=True)
+class BrickGeometryPortPreviewMatch:
+    """
+    One matching brick to connect to a target brick geometry connection.
+    """
+
+    target_connection_name: BrickConnectionName
+    matching_brick_geometry_id: str | BrickGeometryId
+    matching_connection_name: BrickConnectionName
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderBrickGeometryPortPreviewSpec:
+    """
+    Application request for rendering a brick geometry with connected matches.
+    """
+
+    library_id: str | AssetLibraryReferenceId
+    brick_geometry_id: str | BrickGeometryId
+    preview_color: RgbColor
+    matching_preview_color: RgbColor
+    main_opacity: float
+    matching_opacity: float
+    matches: tuple[BrickGeometryPortPreviewMatch, ...]
+    output_file: Path
+    options: ApplicationRenderOptions
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "matches", tuple(self.matches))
+        if not 0.0 <= self.main_opacity <= 1.0:
+            raise ValueError("Main brick opacity must be between 0 and 1")
+        if not 0.0 <= self.matching_opacity <= 1.0:
+            raise ValueError("Matching brick opacity must be between 0 and 1")
+
+
+@dataclasses.dataclass(frozen=True)
 class RenderGeneratedObjectAssetPreviewSpec:
     """
     Application request for rendering a library asset with a generated preview object.

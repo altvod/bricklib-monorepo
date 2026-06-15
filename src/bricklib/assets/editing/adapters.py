@@ -1,12 +1,16 @@
 from __future__ import annotations
 
 import abc
+import copy
 from typing import Any
 
 import yaml
 from marshmallow import Schema, ValidationError
 
-from bricklib.assets.editing.model import ParsedEditableAsset
+from bricklib.assets.editing.model import (
+    AssetSettingsCopySection,
+    ParsedEditableAsset,
+)
 from bricklib.assets.references import AssetRef
 from bricklib.documents.configuration import (
     DocumentConfigSchema,
@@ -50,6 +54,29 @@ class EditableAssetAdapter(abc.ABC):
     def replace_own_id(self, source: str, new_asset_id: str) -> str:
         """
         Return source content with its own asset ID replaced.
+        """
+
+    @abc.abstractmethod
+    def copy_settings_sections(
+        self,
+        source: str,
+        target_source: str,
+        target_ref: AssetRef,
+    ) -> tuple[AssetSettingsCopySection, ...]:
+        """
+        Return source sections available for copying into a target draft.
+        """
+
+    @abc.abstractmethod
+    def copy_settings_source(
+        self,
+        source: str,
+        target_source: str,
+        target_ref: AssetRef,
+        sections: tuple[str, ...] | None = None,
+    ) -> str:
+        """
+        Return source content copied into the target asset identity.
         """
 
     @abc.abstractmethod
@@ -102,6 +129,53 @@ class YamlEditableAssetAdapter(EditableAssetAdapter):
         data = _yaml_mapping(source)
         data["id"] = new_asset_id
         return yaml.safe_dump(data, sort_keys=False)
+
+    def copy_settings_sections(
+        self,
+        source: str,
+        target_source: str,
+        target_ref: AssetRef,
+    ) -> tuple[AssetSettingsCopySection, ...]:
+        """
+        Return copyable top-level YAML fields, excluding identity.
+        """
+        _target_data = _yaml_mapping(target_source)
+        source_data = _yaml_mapping(source)
+        return tuple(
+            AssetSettingsCopySection(
+                key=key,
+                label=_copy_section_label(key),
+                selected=True,
+            )
+            for key in source_data
+            if key != "id"
+        )
+
+    def copy_settings_source(
+        self,
+        source: str,
+        target_source: str,
+        target_ref: AssetRef,
+        sections: tuple[str, ...] | None = None,
+    ) -> str:
+        """
+        Copy a YAML-backed asset while preserving the target top-level ID.
+        """
+        target_data = _yaml_mapping(target_source)
+        if "id" not in target_data:
+            raise ValueError("Target asset source does not contain an ID field")
+        source_data = copy.deepcopy(_yaml_mapping(source))
+        selected = (
+            tuple(key for key in source_data if key != "id")
+            if sections is None
+            else tuple(key for key in sections if key != "id")
+        )
+        result_data = copy.deepcopy(target_data)
+        for key in selected:
+            if key in source_data:
+                result_data[key] = copy.deepcopy(source_data[key])
+        result_data["id"] = target_ref.id
+        return yaml.safe_dump(result_data, sort_keys=False)
 
     def replace_references(
         self,
@@ -179,6 +253,34 @@ class BamsEditableAssetAdapter(EditableAssetAdapter):
             ((source_span.start, source_span.end, f"$${new_asset_id}"),),
         )
 
+    def copy_settings_source(
+        self,
+        source: str,
+        target_source: str,
+        target_ref: AssetRef,
+        sections: tuple[str, ...] | None = None,
+    ) -> str:
+        """
+        Copy a BAMS manual script while preserving the target manual ID.
+        """
+        self.parse_source(target_ref, target_source)
+        selected = ("body",) if sections is None else sections
+        if "body" not in selected:
+            return target_source
+        return self.replace_own_id(source, target_ref.id)
+
+    def copy_settings_sections(
+        self,
+        source: str,
+        target_source: str,
+        target_ref: AssetRef,
+    ) -> tuple[AssetSettingsCopySection, ...]:
+        """
+        Return one whole-script copy section for BAMS manuals.
+        """
+        self.parse_source(target_ref, target_source)
+        return (AssetSettingsCopySection(key="body", label="Body"),)
+
     def replace_references(
         self,
         source: str,
@@ -236,6 +338,10 @@ def _yaml_mapping(source: str) -> dict[str, Any]:
     if not isinstance(data, dict):
         raise ValueError("Expected YAML object")
     return data
+
+
+def _copy_section_label(key: str) -> str:
+    return key.replace("_", " ").capitalize()
 
 
 def _replace_formula_references(
