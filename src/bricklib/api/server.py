@@ -16,7 +16,12 @@ from socketserver import BaseServer
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
-from bricklib.application.app import BricklibApplication, EvaluateFormulaSpec
+from bricklib.application.app import (
+    BricklibApplication,
+    BricklibApplicationError,
+    EvaluateFormulaSpec,
+    RenderDocumentDraftImagesSpec,
+)
 from bricklib.application.manual_inspection import (
     ManualBrickReferenceInspection,
     ManualInspectionDiagnostic,
@@ -50,6 +55,7 @@ from bricklib.asset_library.geometry.transformation import (
 from bricklib.asset_library.model import AssetLibrary
 from bricklib.assets.catalog import ProjectAssetCatalog
 from bricklib.assets.editing.capabilities import asset_edit_capabilities
+from bricklib.assets.editing.tags import source_with_tags
 from bricklib.assets.references import AssetRef, LibraryRef, ProjectRef
 from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.geometry.primitives.axis import Axis
@@ -67,7 +73,7 @@ from bricklib.geometry.primitives.transformation import (
 )
 from bricklib.geometry.primitives.vector import DirectionVector
 from bricklib.ids.asset_library import BrickConnectionName
-from bricklib.ids.project import AssetLibraryReferenceId, BrickSetId
+from bricklib.ids.project import AssetLibraryReferenceId, BrickSetId, DocumentId
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.models.reference import GeneratedRegularObjectType
 from bricklib.project.asset_dependencies import (
@@ -334,6 +340,14 @@ class BricklibApiRouter:
                         body,
                     )
                 )
+            if parsed.path == "/api/previews/document/draft":
+                return _json_response(
+                    _document_draft_preview_response(
+                        self._app,
+                        self._config,
+                        body,
+                    )
+                )
             if parsed.path == "/api/previews/asset/draft":
                 return _json_response(
                     _asset_draft_preview_response(
@@ -405,6 +419,25 @@ class BricklibApiRouter:
                 )
             if parsed.path == "/api/assets/save-updates":
                 response = _asset_updates_response(
+                    self._app,
+                    body,
+                    save=True,
+                )
+                if response["can_save"]:
+                    self._app.registry = ProjectLoader().load_project(
+                        str(self._app.project_dir)
+                    )
+                return _json_response(response)
+            if parsed.path == "/api/assets/check-tags-update":
+                return _json_response(
+                    _asset_tags_update_response(
+                        self._app,
+                        body,
+                        save=False,
+                    )
+                )
+            if parsed.path == "/api/assets/save-tags-update":
+                response = _asset_tags_update_response(
                     self._app,
                     body,
                     save=True,
@@ -629,6 +662,12 @@ def _preview_capabilities_response(config: BricklibServerConfig) -> dict[str, ob
             ),
             _preview_capability(
                 "bams-script",
+                cache_required=True,
+                preview_available=has_cache,
+                status="available" if has_cache else "cache-unconfigured",
+            ),
+            _preview_capability(
+                "document",
                 cache_required=True,
                 preview_available=has_cache,
                 status="available" if has_cache else "cache-unconfigured",
@@ -1501,6 +1540,109 @@ def _manual_steps_preview_endpoint_response(
     }
 
 
+def _document_draft_preview_response(
+    app: BricklibApplication,
+    config: BricklibServerConfig,
+    body: bytes,
+) -> dict[str, object]:
+    payload = _json_request(body)
+    asset_ref_payload = payload.get("asset_ref")
+    if not isinstance(asset_ref_payload, dict):
+        raise ValueError("Expected object field 'asset_ref'")
+    asset_ref = _asset_ref_from_payload(asset_ref_payload)
+    if not isinstance(asset_ref.owner, ProjectRef) or asset_ref.kind != "document":
+        raise ValueError("Document previews are only supported for project documents")
+    content = payload.get("updated_content", payload.get("content"))
+    if not isinstance(content, str):
+        raise ValueError("Expected string field 'updated_content'")
+    current_set_id = payload.get("current_set_id")
+    if current_set_id is not None and not isinstance(current_set_id, str):
+        raise ValueError("Expected string field 'current_set_id'")
+
+    if config.render_cache_dir is None:
+        return {
+            "status": "unavailable",
+            "pages": [],
+            "page_count": 0,
+            "message": "Render cache directory is not configured",
+        }
+
+    cache_key = _document_draft_preview_cache_key(
+        app,
+        asset_ref=asset_ref,
+        content=content,
+        current_set_id=current_set_id,
+    )
+    cache_dir = _preview_cache_dir(config)
+    manifest_file = cache_dir / f"document-{cache_key}.json"
+    if manifest_file.exists():
+        try:
+            manifest = json.loads(manifest_file.read_text())
+        except json.JSONDecodeError:
+            manifest = None
+        if _document_preview_manifest_valid(cache_dir, manifest):
+            return manifest
+
+    try:
+        result = app.render_document_draft_images(
+            RenderDocumentDraftImagesSpec(
+                document_id=DocumentId(asset_ref.id),
+                content=content,
+                brick_set_id=BrickSetId(current_set_id)
+                if current_set_id is not None
+                else None,
+            )
+        )
+    except BricklibApplicationError as exc:
+        raise ValueError(str(exc)) from exc
+
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    pages = []
+    for index, page in enumerate(result.pages, start=1):
+        output_file = cache_dir / f"document-{cache_key}-{index:04d}.png"
+        output_file.write_bytes(page.image)
+        pages.append(
+            {
+                "page_number": index,
+                "preview_url": f"/api/previews/cache/{output_file.name}",
+                "mime_type": page.mime_type,
+                "width_px": page.pixel_size.width_px,
+                "height_px": page.pixel_size.height_px,
+            }
+        )
+
+    response = {
+        "status": "ready",
+        "asset_ref": _asset_ref_response(asset_ref),
+        "page_count": len(pages),
+        "pages": pages,
+        "cache_key": cache_key,
+    }
+    manifest_file.write_text(json.dumps(response, sort_keys=True))
+    return response
+
+
+def _document_preview_manifest_valid(
+    cache_dir: Path,
+    manifest: object,
+) -> bool:
+    if not isinstance(manifest, dict):
+        return False
+    pages = manifest.get("pages")
+    if not isinstance(pages, list):
+        return False
+    for page in pages:
+        if not isinstance(page, dict):
+            return False
+        preview_url = page.get("preview_url")
+        if not isinstance(preview_url, str):
+            return False
+        filename = Path(preview_url.removeprefix("/api/previews/cache/")).name
+        if not filename or not (cache_dir / filename).is_file():
+            return False
+    return True
+
+
 def _manual_step_preview_requests(
     payload: dict[str, object],
 ) -> tuple[dict[str, object], ...]:
@@ -1861,6 +2003,24 @@ def _preview_cache_key(
     preview_view_payload = preview_view.cache_payload()
     if preview_view_payload is not None:
         payload["preview_view"] = preview_view_payload
+    encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
+    return hashlib.sha256(encoded).hexdigest()
+
+
+def _document_draft_preview_cache_key(
+    app: BricklibApplication,
+    *,
+    asset_ref: AssetRef,
+    content: str,
+    current_set_id: str | None,
+) -> str:
+    payload = {
+        "version": 1,
+        "project_id": app.registry.id.value,
+        "asset_ref": _asset_ref_response(asset_ref),
+        "content_hash": hashlib.sha256(content.encode("utf-8")).hexdigest(),
+        "current_set_id": current_set_id,
+    }
     encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 
@@ -3873,6 +4033,40 @@ def _asset_updates_response(
         workspace_editor.save_asset_updates(parsed_ref, updates)
         if save
         else workspace_editor.check_asset_updates(parsed_ref, updates)
+    )
+    if save and result.can_save:
+        app.registry = workspace_editor.registry
+    return _workspace_asset_edit_result_response(result)
+
+
+def _asset_tags_update_response(
+    app: BricklibApplication,
+    body: bytes,
+    *,
+    save: bool,
+) -> dict[str, object]:
+    payload = _json_request(body)
+    asset_ref = payload.get("asset_ref")
+    if not isinstance(asset_ref, dict):
+        raise ValueError("Expected object field 'asset_ref'")
+    tags = payload.get("tags")
+    if not isinstance(tags, list) or not all(isinstance(tag, str) for tag in tags):
+        raise ValueError("Expected string list field 'tags'")
+
+    parsed_ref = _asset_ref_from_payload(asset_ref)
+    workspace_editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
+    content = workspace_editor.content(parsed_ref)
+    updated_content = source_with_tags(content, tags)
+    result = (
+        workspace_editor.save_asset_updates(
+            parsed_ref,
+            {"source": {"content": updated_content}},
+        )
+        if save
+        else workspace_editor.check_asset_updates(
+            parsed_ref,
+            {"source": {"content": updated_content}},
+        )
     )
     if save and result.can_save:
         app.registry = workspace_editor.registry

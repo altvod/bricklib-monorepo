@@ -39,8 +39,10 @@ const structuredEditorAssetTypes = new Set([
   "lighting-preset",
   "scene-preset",
   "variable",
+  "document",
   "page-format",
   "document-export-profile",
+  "manual-style",
 ]);
 
 const assetTypeIconNames = {
@@ -68,12 +70,14 @@ const editorModeRegistry = {
   material: "material",
   "transform-template": "transform-template",
   variable: "variable",
+  document: "document",
   manual: "bams-script",
   "camera-preset": "camera",
   "lighting-preset": "lighting",
   "scene-preset": "scene",
   "page-format": "page-format",
   "document-export-profile": "document-export-profile",
+  "manual-style": "manual-style",
 };
 
 const state = {
@@ -91,6 +95,8 @@ const state = {
   bamsStepPreviewActiveCount: 0,
   bamsStepPreviewQueuedKeys: new Set(),
   bamsStepPreviewGeneration: 0,
+  documentPreviewStates: {},
+  documentPreviewGeneration: 0,
   assets: [],
   allLibraryAssets: [],
   openTabs: [],
@@ -116,6 +122,7 @@ const state = {
   activeConnectionPortPlacementDrag: null,
   activeBrickGeometryConnectionDrag: null,
   activeLightingPresetLightDrag: null,
+  activeDocumentSectionDrag: null,
   activeModal: null,
 };
 
@@ -388,10 +395,17 @@ function attachPanelScroller(name, element) {
   if (!element) {
     return;
   }
-  const saved = state.panelScroll[name];
-  if (saved) {
+  const restore = () => {
+    const saved = state.panelScroll[name];
+    if (!saved) {
+      return;
+    }
     element.scrollTop = saved.top || 0;
     element.scrollLeft = saved.left || 0;
+  };
+  restore();
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(restore);
   }
   element.addEventListener("scroll", () => {
     state.panelScroll[name] = {
@@ -1105,7 +1119,7 @@ function editorWorkspaceTab(tab) {
     source_filename: tab.asset.source_filename || tab.sourceFilename,
     source_location: tab.asset.source_location || tab.sourceLocation || null,
     capabilities: tab.asset.capabilities || tab.capabilities || null,
-    tags: tab.asset.tags || [],
+    tags: tab.tagDraft || tab.asset.tags || [],
     content: tab.dirty ? tab.content : null,
     source_path_draft: isSourcePathDirty(tab) ? sourcePathDraftName(tab) : null,
     asset_id_draft: isAssetIdDirty(tab) ? assetIdDraft(tab) : null,
@@ -1790,6 +1804,19 @@ function resetPreviewStatesForAsset(asset) {
   );
 }
 
+function resetPortPreviewStatesForAsset(asset) {
+  const keyPrefix = `${assetKey(asset)}:`;
+  for (const key of Object.keys(state.previewStates)) {
+    if (key.startsWith(keyPrefix) && key.includes("port=")) {
+      delete state.previewStates[key];
+      state.previewQueuedKeys.delete(key);
+    }
+  }
+  state.previewQueue = state.previewQueue.filter(
+    (job) => !(job.key.startsWith(keyPrefix) && job.key.includes("port=")),
+  );
+}
+
 function resetBamsStepPreviewQueue() {
   state.bamsStepPreviewGeneration += 1;
   state.bamsStepPreviewStates = {};
@@ -1986,6 +2013,9 @@ function editorDraftPreviewSupportedForTab(tab) {
 function renderedEditorPreviewSupportedForTab(tab) {
   if (tab.scope !== "asset" || !previewAvailableForTab(tab)) {
     return false;
+  }
+  if (tab.asset.asset_type === "document") {
+    return selectedPreviewMode(tab) === "pages";
   }
   if (generatedPreviewAssetTypes.has(tab.asset.asset_type)) {
     return selectedPreviewMode(tab) !== null;
@@ -2446,6 +2476,9 @@ async function restoreAssetTab(assetRef, primaryView = null, fallback = {}) {
   await reloadTabSource(tab);
   if (typeof fallback.content === "string") {
     tab.content = fallback.content;
+    if (Array.isArray(fallback.tags)) {
+      tab.tagDraft = fallback.tags;
+    }
   }
   if (typeof fallback.source_path_draft === "string") {
     tab.sourcePathRenameName = fallback.source_path_draft;
@@ -2746,6 +2779,7 @@ function resetMetadataDrafts(tab) {
   }
   tab.assetIdRenameName = tab.asset.asset_id;
   tab.sourcePathRenameName = assetSourceLocation(tab)?.source_name || tab.sourceFilename || "";
+  delete tab.tagDraft;
 }
 
 async function refreshAffectedOpenTabs(result, savedTab) {
@@ -2937,7 +2971,7 @@ function updateTabAfterAssetMutation(tab, result) {
     state.activeTabId = tab.tabId;
   }
   if (result.updated_asset) {
-    tab.asset.tags = result.updated_asset.tags || tab.asset.tags || [];
+    applyAssetTagState(tab, result.updated_asset.tags || tab.asset.tags || []);
     tab.asset.source_filename =
       result.updated_asset.source_filename || tab.asset.source_filename;
   }
@@ -3139,6 +3173,8 @@ function previewModesForTab(tab) {
       return [["transformation", "Transformation"]];
     case "variable":
       return [["value", "Value"]];
+    case "document":
+      return [["pages", "Pages"]];
     case "camera-preset":
     case "lighting-preset":
     case "scene-preset":
@@ -3274,12 +3310,28 @@ function renderEditorWorkspace(tab, primaryPanel, hasPreviewPane) {
     className: "editor-subpanel-content editor-left-content",
   });
   leftContent.appendChild(primaryPanel);
+  attachPanelScroller(editorLeftScrollKey(tab), leftContent);
   left.appendChild(leftContent);
   workspace.appendChild(left);
   if (hasPreviewPane) {
     workspace.appendChild(renderPreviewPane(tab));
   }
   return workspace;
+}
+
+function editorLeftScrollKey(tab) {
+  return `editor-left:${tab.tabId}:${normalizedPrimaryView(tab)}`;
+}
+
+function captureEditorLeftScroll(tab) {
+  const leftContent = elements.editorContent.querySelector(".editor-left-content");
+  if (!tab || !leftContent) {
+    return;
+  }
+  state.panelScroll[editorLeftScrollKey(tab)] = {
+    top: leftContent.scrollTop,
+    left: leftContent.scrollLeft,
+  };
 }
 
 function initializeAssetPreviewsIn(root) {
@@ -3422,33 +3474,36 @@ function renderAssetTagsEditor(tab) {
   const addButton = makeActionButton("check", "Add", "plus");
   addButton.type = "button";
   const status = makeElement("div", { className: "asset-tag-validation" });
-  const addTag = () => {
+  const addTag = async () => {
     const tag = input.value.trim();
     const message = validateAssetTagText(tag, assetTagDraft(tab));
     if (message) {
       status.textContent = message;
       return;
     }
-    setAssetTagDraft(tab, [...assetTagDraft(tab), tag]);
+    await setAssetTagDraft(tab, [...assetTagDraft(tab), tag]);
     input.value = "";
     status.textContent = "";
-    renderEditor();
   };
-  addButton.addEventListener("click", addTag);
+  addButton.addEventListener("click", () => addTag().catch(showError));
   input.addEventListener("keydown", (event) => {
     if (event.key === "Enter") {
       event.preventDefault();
-      addTag();
+      addTag().catch(showError);
     }
   });
   form.appendChild(input);
   form.appendChild(addButton);
   left.appendChild(form);
   left.appendChild(status);
-  left.appendChild(renderTagChips(assetTagDraft(tab), (tag) => {
-    setAssetTagDraft(tab, assetTagDraft(tab).filter((item) => item !== tag));
-    renderEditor();
-  }));
+  left.appendChild(
+    renderTagChips(assetTagDraft(tab), (tag) => {
+      setAssetTagDraft(
+        tab,
+        assetTagDraft(tab).filter((item) => item !== tag),
+      ).catch(showError);
+    }),
+  );
 
   const right = renderTagCopyTarget(tab);
   body.appendChild(left);
@@ -3517,80 +3572,80 @@ function normalizedAssetId(value) {
 }
 
 function assetTagDraft(tab) {
-  return tagsFromSourceContent(tab.content, tab.asset.tags || []);
+  if (Array.isArray(tab.tagDraft)) {
+    return [...tab.tagDraft];
+  }
+  return [...(tab.asset.tags || [])];
 }
 
-function setAssetTagDraft(tab, tags) {
-  tab.content = sourceContentWithTags(tab.content, tags);
-  tab.status = "Tags updated.";
-  tab.lastResult = null;
+async function setAssetTagDraft(tab, tags) {
+  const result = await sendJson("/api/assets/check-tags-update", {
+    asset_ref: tab.asset.asset_ref,
+    tags,
+  });
+  applyEditResult(
+    tab,
+    result,
+    result.can_save ? "Tags updated." : "Tags blocked.",
+    "check",
+  );
+  applyAssetTagState(tab, result.updated_asset?.tags || tags, { draft: true });
   handleSourceEditorInput(tab);
-  syncTabDirty(tab);
+  if (!result.can_save) {
+    showDiagnosticsIfMeaningful(tab);
+  }
+  renderEditor();
   renderEditorTabsOnly();
   saveEditorWorkspace();
 }
 
-function tagsFromSourceContent(content, fallback = []) {
-  const lines = String(content || "").split(/\r?\n/);
-  const start = lines.findIndex((line) => /^tags\s*:/.test(line));
-  if (start < 0) {
-    return [...fallback];
+function applyAssetTagState(tab, tags, options = {}) {
+  const normalizedTags = [...(tags || [])];
+  if (options.draft) {
+    tab.tagDraft = normalizedTags;
+  } else {
+    delete tab.tagDraft;
   }
-  const first = lines[start].replace(/^tags\s*:\s*/, "").trim();
-  if (first && first !== "[]" && first !== "null") {
-    if (first.startsWith("[") && first.endsWith("]")) {
-      return first
-        .slice(1, -1)
-        .split(",")
-        .map((item) => item.trim().replace(/^['"]|['"]$/g, ""))
-        .filter(Boolean);
-    }
-    return [first.replace(/^['"]|['"]$/g, "")];
+  tab.asset.tags = normalizedTags;
+  if (tab.metadata) {
+    tab.metadata = {
+      ...tab.metadata,
+      tags: normalizedTags,
+    };
   }
-  const tags = [];
-  for (let index = start + 1; index < lines.length; index += 1) {
-    const line = lines[index];
-    if (/^\S/.test(line) && line.trim()) {
-      break;
-    }
-    const match = line.match(/^\s*-\s*(.+?)\s*$/);
-    if (match) {
-      tags.push(match[1].replace(/^['"]|['"]$/g, ""));
-    }
+  if (tab.details?.data) {
+    tab.details = {
+      ...tab.details,
+      data: {
+        ...tab.details.data,
+        tags: normalizedTags,
+      },
+    };
   }
-  return tags;
+  updateKnownAssetTags(tab.asset.asset_ref, normalizedTags);
 }
 
-function sourceContentWithTags(content, tags) {
-  const normalizedTags = [...tags];
-  const newBlock =
-    normalizedTags.length === 0
-      ? ["tags: []"]
-      : ["tags:", ...normalizedTags.map((tag) => `  - ${tag}`)];
-  const lines = String(content || "").split(/\r?\n/);
-  const hadTrailingNewline = String(content || "").endsWith("\n");
-  const start = lines.findIndex((line) => /^tags\s*:/.test(line));
-  if (start >= 0) {
-    let end = start + 1;
-    while (end < lines.length) {
-      const line = lines[end];
-      if (/^\S/.test(line) && line.trim()) {
-        break;
-      }
-      if (/^\s*-\s*/.test(line) || !line.trim()) {
-        end += 1;
-        continue;
-      }
-      break;
+function updateKnownAssetTags(assetRef, tags) {
+  const key = assetRefKey(assetRef);
+  for (const collection of [state.assets, state.allLibraryAssets]) {
+    const asset = collection.find((item) => assetKey(item) === key);
+    if (asset) {
+      asset.tags = [...tags];
     }
-    lines.splice(start, end - start, ...newBlock);
-  } else {
-    const idLine = lines.findIndex((line) => /^id\s*:/.test(line));
-    const insertAt = idLine >= 0 ? idLine + 1 : 0;
-    lines.splice(insertAt, 0, ...newBlock);
   }
-  const result = lines.join("\n");
-  return hadTrailingNewline ? `${result.replace(/\n*$/, "")}\n` : result;
+  updateTreeAssetTags(state.tree, key, tags);
+}
+
+function updateTreeAssetTags(node, assetKeyValue, tags) {
+  if (!node) {
+    return;
+  }
+  if (node.asset_ref && assetRefKey(node.asset_ref) === assetKeyValue) {
+    node.tags = [...tags];
+  }
+  for (const child of node.children || []) {
+    updateTreeAssetTags(child, assetKeyValue, tags);
+  }
 }
 
 function validateAssetTagText(tag, existingTags = []) {
@@ -3921,9 +3976,12 @@ function renderCopyTagsModal(modalState) {
     setAssetTagDraft(targetTab, [
       ...existing,
       ...modalState.selectedTags.filter((tag) => !existing.includes(tag)),
-    ]);
-    state.activeModal = null;
-    renderEditor();
+    ])
+      .then(() => {
+        state.activeModal = null;
+        renderEditor();
+      })
+      .catch(showError);
   });
   footer.appendChild(cancel);
   footer.appendChild(copy);
@@ -4613,6 +4671,9 @@ function renderPreviewModeContent(tab, mode) {
   if (mode === "page") {
     return renderPageFormatPreviewPane(tab);
   }
+  if (mode === "pages") {
+    return renderDocumentPreviewPane(tab);
+  }
   return renderEditorPreview(tab);
 }
 
@@ -4781,6 +4842,119 @@ function renderPageFormatPreviewSvg(tab, options = {}) {
   appendPageFormatMeasurements(svg, draft, marginSet, metrics, arrowId);
   appendPageFormatPreviewLegend(svg);
   return svg;
+}
+
+function renderDocumentPreviewPane(tab) {
+  const snapshot = editorPreviewRenderSnapshot(tab);
+  const key = documentPreviewStateKey(tab, snapshot);
+  const stateEntry = state.documentPreviewStates[key] || { status: "queued" };
+  ensureDocumentPreview(tab, snapshot, key);
+  const pane = makeElement("div", { className: "document-preview-pane" });
+  pane.dataset.documentPreviewStateKey = key;
+  if (stateEntry.status === "ready") {
+    const ribbon = makeElement("div", { className: "document-page-ribbon" });
+    const pages = Array.isArray(stateEntry.pages) ? stateEntry.pages : [];
+    if (pages.length === 0) {
+      ribbon.appendChild(
+        makeElement("p", { className: "status-line", text: "Document has no pages." }),
+      );
+    }
+    for (const page of pages) {
+      ribbon.appendChild(renderDocumentPreviewPage(page));
+    }
+    pane.appendChild(ribbon);
+    return pane;
+  }
+  const status = makeElement("div", {
+    className: `document-preview-status${
+      stateEntry.status === "error" ? " error" : ""
+    }`,
+  });
+  if (stateEntry.status !== "error") {
+    status.appendChild(makeElement("span", { className: "preview-spinner" }));
+  }
+  status.appendChild(
+    makeElement("span", {
+      text:
+        stateEntry.status === "error"
+          ? stateEntry.message || "Document preview failed."
+          : stateEntry.status === "rendering"
+            ? "Rendering document..."
+            : "Queued",
+    }),
+  );
+  pane.appendChild(status);
+  return pane;
+}
+
+function renderDocumentPreviewPage(page) {
+  const item = makeElement("figure", { className: "document-preview-page" });
+  const image = makeElement("img", { className: "document-preview-page-image" });
+  image.src = page.preview_url;
+  image.alt = `Page ${page.page_number}`;
+  if (page.width_px && page.height_px) {
+    image.style.aspectRatio = `${page.width_px} / ${page.height_px}`;
+  }
+  item.appendChild(image);
+  item.appendChild(
+    makeElement("figcaption", {
+      className: "document-preview-page-label",
+      text: `Page ${page.page_number}`,
+    }),
+  );
+  return item;
+}
+
+function ensureDocumentPreview(tab, snapshot, key) {
+  const existing = state.documentPreviewStates[key];
+  if (existing && existing.status !== "queued") {
+    return;
+  }
+  state.documentPreviewStates[key] = { status: "rendering" };
+  const generation = state.documentPreviewGeneration;
+  sendJson("/api/previews/document/draft", {
+    asset_ref: tab.asset.asset_ref,
+    updated_content: snapshot.content,
+  })
+    .then((payload) => {
+      if (generation !== state.documentPreviewGeneration) {
+        return;
+      }
+      state.documentPreviewStates[key] =
+        payload.status === "ready"
+          ? {
+              status: "ready",
+              pages: payload.pages || [],
+              pageCount: payload.page_count || 0,
+            }
+          : {
+              status: "error",
+              message: payload.message || "Document preview unavailable.",
+            };
+    })
+    .catch((error) => {
+      if (generation !== state.documentPreviewGeneration) {
+        return;
+      }
+      state.documentPreviewStates[key] = {
+        status: "error",
+        message: error.message,
+      };
+    })
+    .finally(() => {
+      if (generation !== state.documentPreviewGeneration) {
+        return;
+      }
+      if (activeTab()?.tabId === tab.tabId) {
+        renderEditor();
+      }
+    });
+}
+
+function documentPreviewStateKey(tab, snapshot) {
+  return `${assetKey(tab.asset)}:document-pages:${stableStringHash(
+    snapshot.content,
+  )}`;
 }
 
 function pageFormatPreviewMetrics(draft, margins) {
@@ -5106,6 +5280,9 @@ function renderStructuredEditorPanel(tab) {
     case "variable":
       card.appendChild(renderVariableEditor(tab));
       break;
+    case "document":
+      card.appendChild(renderDocumentEditor(tab));
+      break;
     case "transform-template":
       card.appendChild(renderTransformTemplateEditor(tab));
       break;
@@ -5123,6 +5300,9 @@ function renderStructuredEditorPanel(tab) {
       break;
     case "document-export-profile":
       card.appendChild(renderDocumentExportProfileEditor(tab));
+      break;
+    case "manual-style":
+      card.appendChild(renderManualStyleEditor(tab));
       break;
     default:
       card.appendChild(
@@ -6105,6 +6285,2881 @@ function renderDocumentExportProfileEditor(tab) {
   }
 
   return fragment;
+}
+
+function renderDocumentEditor(tab) {
+  const draft = documentDraft(tab);
+  const fragment = document.createDocumentFragment();
+  fragment.appendChild(renderDocumentSettingsEditor(tab, draft));
+  fragment.appendChild(renderDocumentSectionsEditor(tab, draft));
+  return fragment;
+}
+
+function renderDocumentSettingsEditor(tab, draft) {
+  const { section, body, expanded } = makeCollapsibleCompanionSection(
+    tab,
+    "document:settings",
+    "Document",
+    true,
+  );
+  if (!expanded) {
+    return section;
+  }
+  const editor = makeElement("div", { className: "manual-style-block-editor document-editor" });
+  editor.appendChild(
+    renderManualInlineSection(
+      "Description",
+      renderStructuredTextarea("Description", draft.description || "", (value) =>
+        updateDocumentDraft(
+          tab,
+          (next) => {
+            next.description = value || null;
+          },
+          "Document description updated.",
+          { rerender: false },
+        ),
+      ),
+    ),
+  );
+
+  const pageRow = makeElement("div", { className: "manual-style-compact-grid" });
+  pageRow.appendChild(renderDocumentPageFormatEditor(tab, draft));
+  pageRow.appendChild(renderDocumentBackgroundEditor(tab, draft));
+  editor.appendChild(pageRow);
+
+  const policyRow = makeElement("div", { className: "manual-style-compact-grid" });
+  policyRow.appendChild(renderDocumentPageCountPolicyEditor(tab, draft));
+  policyRow.appendChild(renderDocumentRasterImagePolicyEditor(tab, draft));
+  editor.appendChild(policyRow);
+  body.appendChild(editor);
+  return section;
+}
+
+function renderDocumentPageFormatEditor(tab, draft) {
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: "Page format" }));
+  group.appendChild(
+    renderEditableAssetReference(tab, {
+      assetType: "page-format",
+      value: draft.spec.page_format || "",
+      required: true,
+      placeholder: "Select page format",
+      onChange: (assetId) =>
+        updateDocumentDraft(
+          tab,
+          (next) => {
+            next.spec.page_format = assetId;
+            delete next.spec.page_setup;
+          },
+          "Page format updated.",
+        ),
+    }),
+  );
+  return group;
+}
+
+function renderDocumentBackgroundEditor(tab, draft) {
+  const background = draft.spec.background || null;
+  const color = background?.type === "color" ? background.color : null;
+  return renderManualOptionalRgbaColorEditor(
+    tab,
+    "Background",
+    color,
+    (nextColor, status, options = {}) =>
+      updateDocumentDraft(
+        tab,
+        (next) => {
+          next.spec.background = nextColor
+            ? { type: "color", color: nextColor }
+            : null;
+        },
+        status,
+        options,
+      ),
+  );
+}
+
+function renderDocumentPageCountPolicyEditor(tab, draft) {
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: "Page count" }));
+  const controls = makeElement("div", { className: "manual-style-grid" });
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Multiple of",
+      draft.spec.page_count_policy?.multiple_of || "",
+      { min: "1", step: "1" },
+      (value) =>
+        updateDocumentDraft(
+          tab,
+          (next) => {
+            const normalized = nullableTextValue(value);
+            next.spec.page_count_policy = normalized
+              ? { multiple_of: normalized }
+              : {};
+          },
+          "Page count policy updated.",
+          { rerender: false },
+        ),
+    ),
+  );
+  group.appendChild(controls);
+  return group;
+}
+
+function renderDocumentRasterImagePolicyEditor(tab, draft) {
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: "Raster image policy" }));
+  const controls = makeElement("div", { className: "manual-style-grid" });
+  controls.appendChild(
+    renderManualEnumSelect(
+      "Missing physical size",
+      ["use-document-resolution", "fail"],
+      draft.spec.raster_image_policy?.missing_physical_size ||
+        "use-document-resolution",
+      (value) =>
+        updateDocumentDraft(
+          tab,
+          (next) => {
+            next.spec.raster_image_policy = {
+              ...(next.spec.raster_image_policy || {}),
+              missing_physical_size: value,
+            };
+          },
+          "Raster image policy updated.",
+          { rerender: false },
+        ),
+    ),
+  );
+  group.appendChild(controls);
+  return group;
+}
+
+function renderDocumentSectionsEditor(tab, draft) {
+  const { section, body, expanded } = makeCollapsibleCompanionSection(
+    tab,
+    "document:sections",
+    "Sections",
+    true,
+  );
+  if (!expanded) {
+    return section;
+  }
+  const list = makeElement("div", { className: "document-section-list" });
+  const sections = documentSections(draft);
+  for (const [index, documentSection] of sections.entries()) {
+    list.appendChild(renderDocumentSectionInsertZone(tab, draft, index));
+    list.appendChild(renderDocumentSectionEditor(tab, draft, documentSection, index));
+  }
+  list.appendChild(renderDocumentSectionInsertZone(tab, draft, sections.length, true));
+  list.appendChild(renderDocumentSectionAddBox(tab, draft));
+  body.appendChild(list);
+  return section;
+}
+
+function renderDocumentSectionEditor(tab, draft, section, index) {
+  const item = makeElement("section", { className: "document-section-editor" });
+  setupDocumentSectionDropTarget(item, tab, draft, index);
+  const header = makeElement("div", { className: "document-section-header" });
+  const handle = makeIconButton("drag-handle", "Drag section to reorder");
+  handle.classList.add("document-section-drag-handle");
+  setupDocumentSectionDragSource(handle, tab, index);
+  header.appendChild(handle);
+  header.appendChild(
+    renderStructuredTextInput("Name", section.name || "", (value) =>
+      updateDocumentSection(
+        tab,
+        index,
+        (nextSection) => {
+          nextSection.name = value || null;
+        },
+        "Section name updated.",
+        { rerender: false },
+      ),
+    ),
+  );
+  header.appendChild(
+    renderDocumentSourceTypeSelector(tab, section, index),
+  );
+  header.appendChild(
+    renderDocumentLayoutTypeSelector(tab, section, index),
+  );
+  const deleteButton = makeIconButton("trash", "Delete section");
+  deleteButton.addEventListener("click", () => {
+    updateDocumentDraft(
+      tab,
+      (next) => {
+        next.spec.sections.splice(index, 1);
+      },
+      "Document section deleted.",
+    );
+  });
+  header.appendChild(deleteButton);
+  item.appendChild(header);
+
+  const details = makeElement("div", { className: "document-section-details" });
+  details.appendChild(renderDocumentSectionSourceEditor(tab, section, index));
+  details.appendChild(renderDocumentSectionLayoutEditor(tab, section, index));
+  details.appendChild(renderDocumentSectionPageNumberingEditor(tab, section, index));
+  details.appendChild(renderDocumentSectionPaginationEditor(tab, section, index));
+  item.appendChild(details);
+  return item;
+}
+
+function renderDocumentSourceTypeSelector(tab, section, index) {
+  return renderManualEnumSelect(
+    "Source",
+    ["empty", "manual", "compiled-manual", "image-directory", "image-list", "fixed-image"],
+    section.source?.type || "empty",
+    (value) =>
+      updateDocumentSection(
+        tab,
+        index,
+        (nextSection) => {
+          nextSection.source = defaultDocumentSectionSource(value, nextSection.source);
+        },
+        "Section source type updated.",
+      ),
+  );
+}
+
+function renderDocumentLayoutTypeSelector(tab, section, index) {
+  return renderManualEnumSelect(
+    "Layout",
+    ["grid", "layered-page"],
+    section.layout?.type || "grid",
+    (value) =>
+      updateDocumentSection(
+        tab,
+        index,
+        (nextSection) => {
+          nextSection.layout = defaultDocumentSectionLayout(value, nextSection.layout);
+        },
+        "Section layout type updated.",
+      ),
+  );
+}
+
+function renderDocumentSectionSourceEditor(tab, section, index) {
+  const source = section.source || { type: "empty" };
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: "Source" }));
+  if (source.type === "manual") {
+    group.appendChild(
+      renderEditableAssetReference(tab, {
+        assetType: "manual",
+        value: source.manual?.id || "",
+        required: true,
+        placeholder: "Select manual",
+        onChange: (assetId) =>
+          updateDocumentSection(
+            tab,
+            index,
+            (nextSection) => {
+              nextSection.source.manual = { id: assetId };
+            },
+            "Section manual source updated.",
+          ),
+      }),
+    );
+  } else if (source.type === "compiled-manual") {
+    group.appendChild(
+      renderStructuredTextInput("Bundle directory", source.bundle_dir || "", (value) =>
+        updateDocumentSectionSourceField(tab, index, "bundle_dir", value),
+      ),
+    );
+  } else if (source.type === "image-directory") {
+    group.appendChild(
+      renderStructuredTextInput("Path", source.path || "", (value) =>
+        updateDocumentSectionSourceField(tab, index, "path", value),
+      ),
+    );
+  } else if (source.type === "fixed-image") {
+    group.appendChild(
+      renderStructuredTextInput("Path", source.path || "", (value) =>
+        updateDocumentSectionSourceField(tab, index, "path", value),
+      ),
+    );
+  } else if (source.type === "image-list") {
+    group.appendChild(renderDocumentImageListEditor(tab, source.paths || [], index));
+  } else {
+    group.appendChild(makeElement("span", { className: "status-line", text: "No source parameters." }));
+  }
+  return group;
+}
+
+function renderDocumentImageListEditor(tab, paths, sectionIndex) {
+  const list = makeElement("div", { className: "document-image-path-list" });
+  for (const [pathIndex, path] of paths.entries()) {
+    const row = makeElement("div", { className: "document-image-path-row" });
+    row.appendChild(
+      renderStructuredTextInput("Path", path, (value) =>
+        updateDocumentSection(
+          tab,
+          sectionIndex,
+          (nextSection) => {
+            nextSection.source.paths[pathIndex] = value;
+          },
+          "Image path updated.",
+          { rerender: false },
+        ),
+      ),
+    );
+    const remove = makeIconButton("trash", "Remove image path");
+    remove.addEventListener("click", () =>
+      updateDocumentSection(
+        tab,
+        sectionIndex,
+        (nextSection) => {
+          nextSection.source.paths.splice(pathIndex, 1);
+        },
+        "Image path removed.",
+      ),
+    );
+    row.appendChild(remove);
+    list.appendChild(row);
+  }
+  const add = makeElement("button", { className: "transformation-add-button", text: "Add image" });
+  add.type = "button";
+  add.addEventListener("click", () =>
+    updateDocumentSection(
+      tab,
+      sectionIndex,
+      (nextSection) => {
+        nextSection.source.paths ||= [];
+        nextSection.source.paths.push("");
+      },
+      "Image path added.",
+    ),
+  );
+  list.appendChild(add);
+  return list;
+}
+
+function renderDocumentSectionLayoutEditor(tab, section, index) {
+  if ((section.layout?.type || "grid") === "layered-page") {
+    return renderDocumentLayeredPageLayoutEditor(tab, section.layout, index);
+  }
+  return renderDocumentGridLayoutEditor(tab, section.layout || {}, index);
+}
+
+function renderDocumentGridLayoutEditor(tab, layout, sectionIndex) {
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: "Grid layout" }));
+  const controls = makeElement("div", { className: "document-layout-grid" });
+  controls.appendChild(renderDocumentNumberField(tab, sectionIndex, ["layout", "columns"], "Columns", layout.columns || 1, { min: "1", step: "1" }));
+  controls.appendChild(renderDocumentNumberField(tab, sectionIndex, ["layout", "rows"], "Rows", layout.rows || 1, { min: "1", step: "1" }));
+  controls.appendChild(renderDocumentDistanceField(tab, sectionIndex, ["layout", "column_gap"], "Column gap", layout.column_gap));
+  controls.appendChild(renderDocumentDistanceField(tab, sectionIndex, ["layout", "row_gap"], "Row gap", layout.row_gap));
+  controls.appendChild(
+    renderDocumentSectionEnumField(
+      tab,
+      sectionIndex,
+      ["layout", "fill_mode"],
+      "Fill mode",
+      ["sticky", "spaced"],
+      layout.fill_mode || "sticky",
+    ),
+  );
+  controls.appendChild(
+    renderDocumentSectionEnumField(
+      tab,
+      sectionIndex,
+      ["layout", "image_scaling", "mode"],
+      "Image scaling",
+      ["fit", "actual-size"],
+      layout.image_scaling?.mode || "fit",
+    ),
+  );
+  controls.appendChild(
+    renderDocumentSectionEnumField(
+      tab,
+      sectionIndex,
+      ["layout", "alignment", "horizontal"],
+      "Horizontal",
+      ["left", "center", "right"],
+      layout.alignment?.horizontal || "center",
+    ),
+  );
+  controls.appendChild(
+    renderDocumentSectionEnumField(
+      tab,
+      sectionIndex,
+      ["layout", "alignment", "vertical"],
+      "Vertical",
+      ["top", "center", "bottom"],
+      layout.alignment?.vertical || "center",
+    ),
+  );
+  controls.appendChild(
+    renderStructuredCheckbox("Require aspect match", Boolean(layout.require_aspect_match), (checked) =>
+      updateDocumentSection(
+        tab,
+        sectionIndex,
+        (nextSection) => {
+          nextSection.layout.require_aspect_match = checked;
+        },
+        "Aspect matching updated.",
+        { rerender: false },
+      ),
+    ),
+  );
+  group.appendChild(controls);
+  return group;
+}
+
+function renderDocumentLayeredPageLayoutEditor(tab, layout, sectionIndex) {
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: "Layered page layout" }));
+  const layers = makeElement("div", { className: "document-layer-list" });
+  layers.appendChild(
+    renderDocumentTextLayerList(
+      tab,
+      documentTextLayers(layout),
+      sectionIndex,
+    ),
+  );
+  layers.appendChild(
+    renderDocumentImageLayerList(
+      tab,
+      documentImageLayers(layout),
+      sectionIndex,
+    ),
+  );
+  group.appendChild(layers);
+  return group;
+}
+
+function renderDocumentTextLayerList(tab, layers, sectionIndex) {
+  const box = makeElement("div", { className: "document-layer-box" });
+  box.appendChild(makeElement("h4", { text: "Text layers" }));
+  for (const [layerIndex, layer] of layers.entries()) {
+    const row = makeElement("div", { className: "document-layer-item" });
+    row.appendChild(
+      renderStructuredTextarea("Text", layer.text || "", (value) =>
+        updateDocumentLayer(
+          tab,
+          sectionIndex,
+          "text-layers",
+          layerIndex,
+          (nextLayer) => {
+            nextLayer.text = value;
+          },
+          "Text layer updated.",
+          { rerender: false },
+        ),
+      ),
+    );
+    row.appendChild(renderDocumentTextLayerPlacementEditor(tab, sectionIndex, layerIndex, layer));
+    row.appendChild(renderDocumentTextLayerStyleEditor(tab, sectionIndex, layerIndex, layer));
+    row.appendChild(renderDocumentLayerDeleteButton(tab, sectionIndex, "text-layers", layerIndex));
+    box.appendChild(row);
+  }
+  box.appendChild(renderDocumentLayerAddButton(tab, sectionIndex, "text-layers", "Add text"));
+  return box;
+}
+
+function renderDocumentImageLayerList(tab, layers, sectionIndex) {
+  const box = makeElement("div", { className: "document-layer-box" });
+  box.appendChild(makeElement("h4", { text: "Image layers" }));
+  for (const [layerIndex, layer] of layers.entries()) {
+    const row = makeElement("div", { className: "document-layer-item" });
+    row.appendChild(
+      renderStructuredNumberInput(
+        "Image index",
+        layer.image_index ?? 0,
+        { min: "0", step: "1" },
+        (value) =>
+          updateDocumentLayer(
+            tab,
+            sectionIndex,
+            "layers",
+            layerIndex,
+            (nextLayer) => {
+              nextLayer.image_index = value;
+            },
+            "Image layer updated.",
+            { rerender: false },
+          ),
+      ),
+    );
+    row.appendChild(
+      renderDocumentSectionEnumField(
+        tab,
+        sectionIndex,
+        ["layout", "layers", layerIndex, "image_scaling", "mode"],
+        "Scaling",
+        ["fit", "actual-size"],
+        layer.image_scaling?.mode || "fit",
+      ),
+    );
+    row.appendChild(renderDocumentImageLayerBoxEditor(tab, sectionIndex, layerIndex, layer));
+    row.appendChild(renderDocumentLayerDeleteButton(tab, sectionIndex, "layers", layerIndex));
+    box.appendChild(row);
+  }
+  box.appendChild(renderDocumentLayerAddButton(tab, sectionIndex, "layers", "Add image layer"));
+  return box;
+}
+
+function renderDocumentImageLayerBoxEditor(tab, sectionIndex, layerIndex, layer) {
+  const box = makeElement("div", { className: "document-layer-subbox" });
+  box.appendChild(makeElement("h4", { text: "Box" }));
+  const controls = makeElement("div", { className: "document-layout-grid" });
+  for (const [field, label] of [
+    ["x", "X"],
+    ["y", "Y"],
+    ["width", "Width"],
+    ["height", "Height"],
+  ]) {
+    controls.appendChild(
+      renderDocumentDistanceField(
+        tab,
+        sectionIndex,
+        ["layout", "layers", layerIndex, "box", field],
+        label,
+        layer.box?.[field],
+      ),
+    );
+  }
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Opacity",
+      layer.opacity ?? 1,
+      { min: "0", max: "1", step: "0.05" },
+      (value) =>
+        updateDocumentLayer(
+          tab,
+          sectionIndex,
+          "layers",
+          layerIndex,
+          (nextLayer) => {
+            nextLayer.opacity = value;
+          },
+          "Image layer opacity updated.",
+          { rerender: false },
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderStructuredCheckbox(
+      "Require aspect match",
+      Boolean(layer.require_aspect_match),
+      (checked) =>
+        updateDocumentLayer(
+          tab,
+          sectionIndex,
+          "layers",
+          layerIndex,
+          (nextLayer) => {
+            nextLayer.require_aspect_match = checked;
+          },
+          "Image layer aspect matching updated.",
+          { rerender: false },
+        ),
+    ),
+  );
+  box.appendChild(controls);
+  return box;
+}
+
+function renderDocumentTextLayerPlacementEditor(tab, sectionIndex, layerIndex, layer) {
+  const placement = layer.placement || {};
+  const box = makeElement("div", { className: "document-layer-subbox" });
+  box.appendChild(makeElement("h4", { text: "Placement" }));
+  const controls = makeElement("div", { className: "manual-style-grid" });
+  controls.appendChild(
+    renderDocumentSectionEnumField(
+      tab,
+      sectionIndex,
+      ["layout", "text-layers", layerIndex, "placement", "anchor"],
+      "Anchor",
+      ["top-left", "top-center", "top-right", "center-left", "center", "center-right", "bottom-left", "bottom-center", "bottom-right"],
+      placement.anchor || "center",
+    ),
+  );
+  controls.appendChild(renderDocumentDistanceField(tab, sectionIndex, ["layout", "text-layers", layerIndex, "placement", "offset", "x"], "Offset X", placement.offset?.x));
+  controls.appendChild(renderDocumentDistanceField(tab, sectionIndex, ["layout", "text-layers", layerIndex, "placement", "offset", "y"], "Offset Y", placement.offset?.y));
+  controls.appendChild(renderDocumentDistanceField(tab, sectionIndex, ["layout", "text-layers", layerIndex, "placement", "box", "width"], "Box width", placement.box?.width));
+  controls.appendChild(renderDocumentDistanceField(tab, sectionIndex, ["layout", "text-layers", layerIndex, "placement", "box", "height"], "Box height", placement.box?.height));
+  controls.appendChild(
+    renderDocumentSectionEnumField(
+      tab,
+      sectionIndex,
+      ["layout", "text-layers", layerIndex, "placement", "text_alignment", "horizontal"],
+      "Text align X",
+      ["left", "center", "right"],
+      placement.text_alignment?.horizontal || "center",
+    ),
+  );
+  controls.appendChild(
+    renderDocumentSectionEnumField(
+      tab,
+      sectionIndex,
+      ["layout", "text-layers", layerIndex, "placement", "text_alignment", "vertical"],
+      "Text align Y",
+      ["top", "middle", "bottom"],
+      placement.text_alignment?.vertical || "middle",
+    ),
+  );
+  box.appendChild(controls);
+  return box;
+}
+
+function renderDocumentTextLayerStyleEditor(tab, sectionIndex, layerIndex, layer) {
+  const style = layer.style || {};
+  const box = makeElement("div", { className: "document-layer-subbox" });
+  box.appendChild(makeElement("h4", { text: "Style" }));
+  const controls = makeElement("div", { className: "manual-style-grid" });
+  controls.appendChild(
+    renderManualRgbaColorEditor(null, "Text", style.color || "#202020FF", (color, status, options) =>
+      updateDocumentLayer(
+        tab,
+        sectionIndex,
+        "text-layers",
+        layerIndex,
+        (nextLayer) => {
+          nextLayer.style ||= {};
+          nextLayer.style.color = color;
+        },
+        status,
+        options,
+      ),
+    ),
+  );
+  controls.appendChild(
+    renderStructuredNumberInput("Font size pt", style.font_size_pt || "12", { min: "1", step: "1" }, (value) =>
+      updateDocumentLayer(
+        tab,
+        sectionIndex,
+        "text-layers",
+        layerIndex,
+        (nextLayer) => {
+          nextLayer.style ||= {};
+          nextLayer.style.font_size_pt = value;
+        },
+        "Text font size updated.",
+        { rerender: false },
+      ),
+    ),
+  );
+  box.appendChild(controls);
+  return box;
+}
+
+function renderDocumentLayerDeleteButton(tab, sectionIndex, key, layerIndex) {
+  const button = makeIconButton("trash", "Delete layer");
+  button.addEventListener("click", () =>
+    updateDocumentSection(
+      tab,
+      sectionIndex,
+      (nextSection) => {
+        nextSection.layout[key].splice(layerIndex, 1);
+      },
+      "Layer deleted.",
+    ),
+  );
+  return button;
+}
+
+function renderDocumentLayerAddButton(tab, sectionIndex, key, label) {
+  const button = makeElement("button", { className: "transformation-add-button", text: label });
+  button.type = "button";
+  button.addEventListener("click", () =>
+    updateDocumentSection(
+      tab,
+      sectionIndex,
+      (nextSection) => {
+        nextSection.layout[key] ||= [];
+        nextSection.layout[key].push(
+          key === "text-layers"
+            ? defaultDocumentTextLayer()
+            : defaultDocumentImageLayer(),
+        );
+      },
+      "Layer added.",
+    ),
+  );
+  return button;
+}
+
+function renderDocumentSectionPageNumberingEditor(tab, section, index) {
+  const pageNumbering = section.page_numbering || {};
+  const wrapper = makeElement("div", { className: "manual-style-optional-section" });
+  wrapper.appendChild(
+    renderStructuredCheckbox("Page numbering", Boolean(pageNumbering.enabled), (checked) =>
+      updateDocumentSection(
+        tab,
+        index,
+        (nextSection) => {
+          nextSection.page_numbering ||= {};
+          nextSection.page_numbering.enabled = checked;
+        },
+        `Page numbering ${checked ? "enabled" : "disabled"}.`,
+      ),
+    ),
+  );
+  if (!pageNumbering.enabled) {
+    return wrapper;
+  }
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  const controls = makeElement("div", { className: "document-layout-grid" });
+  controls.appendChild(renderDocumentSectionEnumField(tab, index, ["page_numbering", "visibility", "mode"], "Visibility", ["none", "odd", "even", "all"], pageNumbering.visibility?.mode || "all"));
+  controls.appendChild(renderDocumentSectionEnumField(tab, index, ["page_numbering", "style"], "Style", ["arabic", "roman-lower", "roman-upper", "alpha"], pageNumbering.style || "arabic"));
+  controls.appendChild(renderDocumentSectionEnumField(tab, index, ["page_numbering", "continuity"], "Continuity", ["continuous", "independent"], pageNumbering.continuity || "continuous"));
+  controls.appendChild(renderDocumentTextField(tab, index, ["page_numbering", "template"], "Template", pageNumbering.template || "{page}"));
+  controls.appendChild(renderDocumentNumberField(tab, index, ["page_numbering", "first_value"], "First value", pageNumbering.first_value || 1, { min: "1", step: "1" }));
+  group.appendChild(controls);
+  wrapper.appendChild(group);
+  return wrapper;
+}
+
+function renderDocumentSectionPaginationEditor(tab, section, index) {
+  const stretch = section.pagination?.stretch || {};
+  const wrapper = makeElement("div", { className: "manual-style-optional-section" });
+  wrapper.appendChild(
+    renderStructuredCheckbox("Stretch pagination", Boolean(stretch.enabled), (checked) =>
+      updateDocumentSection(
+        tab,
+        index,
+        (nextSection) => {
+          nextSection.pagination ||= {};
+          nextSection.pagination.stretch ||= {};
+          nextSection.pagination.stretch.enabled = checked;
+        },
+        `Stretch pagination ${checked ? "enabled" : "disabled"}.`,
+      ),
+    ),
+  );
+  if (!stretch.enabled) {
+    return wrapper;
+  }
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(
+    renderStructuredNumberInput("Weight", stretch.weight || 1, { min: "1", step: "1" }, (value) =>
+      updateDocumentSection(
+        tab,
+        index,
+        (nextSection) => {
+          nextSection.pagination ||= {};
+          nextSection.pagination.stretch ||= {};
+          nextSection.pagination.stretch.weight = value;
+        },
+        "Stretch weight updated.",
+        { rerender: false },
+      ),
+    ),
+  );
+  wrapper.appendChild(group);
+  return wrapper;
+}
+
+function renderDocumentTextField(tab, sectionIndex, path, label, value) {
+  return renderStructuredTextInput(label, value || "", (nextValue) =>
+    updateDocumentSectionPath(tab, sectionIndex, path, nextValue, `${label} updated.`, { rerender: false }),
+  );
+}
+
+function renderDocumentNumberField(tab, sectionIndex, path, label, value, attributes) {
+  return renderStructuredNumberInput(label, value, attributes, (nextValue) =>
+    updateDocumentSectionPath(tab, sectionIndex, path, nextValue, `${label} updated.`, { rerender: false }),
+  );
+}
+
+function renderDocumentDistanceField(tab, sectionIndex, path, label, value) {
+  const distance = normalizeDocumentDistance(value);
+  const field = makeElement("label", { className: "structured-field scene-distance-field" });
+  field.appendChild(makeElement("span", { text: label }));
+  const controls = makeElement("div", { className: "scene-distance-controls" });
+  const input = makeElement("input", { className: "structured-input" });
+  input.type = "number";
+  input.step = "0.1";
+  input.value = distance.value;
+  input.addEventListener("input", () =>
+    updateDocumentSectionPath(
+      tab,
+      sectionIndex,
+      path,
+      { value: input.value, unit: select.value },
+      `${label} updated.`,
+      { rerender: false },
+    ),
+  );
+  const select = makeElement("select", { className: "structured-select" });
+  for (const unit of ["millimeters", "meters"]) {
+    select.appendChild(new Option(unit === "millimeters" ? "mm" : "m", unit));
+  }
+  select.value = distance.unit;
+  select.addEventListener("change", () =>
+    updateDocumentSectionPath(
+      tab,
+      sectionIndex,
+      path,
+      { value: input.value, unit: select.value },
+      `${label} unit updated.`,
+      { rerender: false },
+    ),
+  );
+  controls.appendChild(input);
+  controls.appendChild(select);
+  field.appendChild(controls);
+  return field;
+}
+
+function renderDocumentSectionEnumField(tab, sectionIndex, path, label, values, currentValue) {
+  return renderManualEnumSelect(label, values, currentValue, (value) =>
+    updateDocumentSectionPath(tab, sectionIndex, path, value, `${label} updated.`),
+  );
+}
+
+function renderDocumentSectionAddBox(tab, draft) {
+  const box = makeElement("section", {
+    className: "document-section-editor document-section-add-box",
+  });
+  const actions = makeElement("div", { className: "transformation-step-add-actions" });
+  for (const [label, layoutType] of [
+    ["Add grid section", "grid"],
+    ["Add layered page", "layered-page"],
+  ]) {
+    const button = makeElement("button", { className: "transformation-add-button", text: label });
+    button.type = "button";
+    button.addEventListener("click", () =>
+      updateDocumentDraft(
+        tab,
+        (next) => {
+          next.spec.sections.push(defaultDocumentSection(layoutType));
+        },
+        "Document section added.",
+      ),
+    );
+    actions.appendChild(button);
+  }
+  box.appendChild(actions);
+  setupDocumentSectionDropTarget(box, tab, draft, documentSections(draft).length);
+  return box;
+}
+
+function renderDocumentSectionInsertZone(tab, draft, index, isEmpty = false) {
+  const zone = makeElement("div", {
+    className: `document-section-insert-zone${isEmpty ? " empty" : ""}`,
+  });
+  setupDocumentSectionDropTarget(zone, tab, draft, index);
+  return zone;
+}
+
+function setupDocumentSectionDragSource(handle, tab, index) {
+  handle.draggable = true;
+  handle.addEventListener("dragstart", (event) => {
+    state.activeDocumentSectionDrag = { tabId: tab.tabId, index };
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData("text/plain", `document-section:${index}`);
+    handle.closest(".document-section-editor")?.classList.add("dragging");
+  });
+  handle.addEventListener("dragend", () => {
+    handle.closest(".document-section-editor")?.classList.remove("dragging");
+    state.activeDocumentSectionDrag = null;
+    document.querySelectorAll(".document-section-drag-over").forEach((element) => {
+      element.classList.remove("document-section-drag-over");
+    });
+  });
+}
+
+function setupDocumentSectionDropTarget(element, tab, draft, targetIndex) {
+  element.addEventListener("dragover", (event) => {
+    const drag = state.activeDocumentSectionDrag;
+    if (!drag || drag.tabId !== tab.tabId) {
+      return;
+    }
+    event.preventDefault();
+    element.classList.add("document-section-drag-over");
+  });
+  element.addEventListener("dragleave", () => {
+    element.classList.remove("document-section-drag-over");
+  });
+  element.addEventListener("drop", (event) => {
+    const drag = state.activeDocumentSectionDrag;
+    if (!drag || drag.tabId !== tab.tabId) {
+      return;
+    }
+    event.preventDefault();
+    element.classList.remove("document-section-drag-over");
+    updateDocumentDraft(
+      tab,
+      (next) => {
+        moveArrayItem(next.spec.sections, drag.index, targetIndex);
+      },
+      "Document section reordered.",
+    );
+  });
+}
+
+function updateDocumentSectionSourceField(tab, sectionIndex, key, value) {
+  updateDocumentSection(
+    tab,
+    sectionIndex,
+    (nextSection) => {
+      nextSection.source[key] = value;
+    },
+    `${titleCase(key.replaceAll("_", " "))} updated.`,
+    { rerender: false },
+  );
+}
+
+function updateDocumentSectionPath(tab, sectionIndex, path, value, status, options = {}) {
+  updateDocumentSection(
+    tab,
+    sectionIndex,
+    (nextSection) => {
+      ensureNestedPath(nextSection, path);
+      setNestedValue(nextSection, path, value);
+    },
+    status,
+    options,
+  );
+}
+
+function updateDocumentLayer(tab, sectionIndex, key, layerIndex, updater, status, options = {}) {
+  updateDocumentSection(
+    tab,
+    sectionIndex,
+    (nextSection) => {
+      nextSection.layout[key] ||= [];
+      updater(nextSection.layout[key][layerIndex]);
+    },
+    status,
+    options,
+  );
+}
+
+function updateDocumentSection(tab, sectionIndex, updater, status, options = {}) {
+  updateDocumentDraft(
+    tab,
+    (next) => {
+      updater(next.spec.sections[sectionIndex]);
+    },
+    status,
+    options,
+  );
+}
+
+function updateDocumentDraft(tab, updater, status, options = {}) {
+  const next = cloneDocumentDraft(documentDraft(tab));
+  updater(next);
+  applyDocumentDraft(tab, next, status, options);
+}
+
+function applyDocumentDraft(tab, draft, status, options = {}) {
+  const shouldRerender = options.rerender !== false;
+  if (shouldRerender) {
+    captureEditorLeftScroll(tab);
+  }
+  const normalized = normalizeDocumentDraft(draft);
+  tab.content = documentSourceWithDraft(normalized);
+  syncTabDirty(tab);
+  tab.status = status;
+  tab.lastResult = null;
+  tab.details = {
+    ...(tab.details || {}),
+    data: {
+      ...(tab.details?.data || {}),
+      description: normalized.description || null,
+      sections: normalized.spec.sections,
+      page_format: assetReferenceDetail(tab, "page-format", normalized.spec.page_format),
+    },
+  };
+  handleSourceEditorInput(tab);
+  if (shouldRerender) {
+    renderEditor();
+  }
+  renderEditorTabsOnly();
+  saveEditorWorkspace();
+}
+
+function documentDraft(tab) {
+  const cached = tab.companionState?.documentDraft;
+  if (cached?.content === tab.content) {
+    return cloneDocumentDraft(cached.draft);
+  }
+  let parsed = {};
+  try {
+    parsed = parseSimpleYamlDocument(tab.content);
+  } catch (_error) {
+    parsed = {};
+  }
+  const draft = normalizeDocumentDraft({
+    id: parsed.id || tab.asset?.asset_id || "document",
+    description: parsed.description || "",
+    tags: Array.isArray(parsed.tags) ? parsed.tags : [],
+    spec: parsed.spec || {},
+  });
+  tab.companionState ||= {};
+  tab.companionState.documentDraft = {
+    content: tab.content,
+    draft: cloneDocumentDraft(draft),
+  };
+  return draft;
+}
+
+function normalizeDocumentDraft(draft = {}) {
+  const spec = draft.spec || {};
+  return {
+    id: draft.id || "",
+    description: draft.description || null,
+    tags: Array.isArray(draft.tags) ? draft.tags : [],
+    spec: {
+      page_format: spec.page_format || "",
+      page_setup: spec.page_setup || null,
+      page_count_policy: spec.page_count_policy || {},
+      raster_image_policy: spec.raster_image_policy || {},
+      background: spec.background || null,
+      sections: documentSections({ spec }),
+    },
+  };
+}
+
+function documentSections(draft) {
+  const sections = draft?.spec?.sections;
+  if (!Array.isArray(sections) || sections.length === 0) {
+    return [defaultDocumentSection("grid")];
+  }
+  return sections.map((section) => normalizeDocumentSection(section));
+}
+
+function normalizeDocumentSection(section = {}) {
+  return {
+    name: section.name || null,
+    source: defaultDocumentSectionSource(section.source?.type || "empty", section.source),
+    layout: defaultDocumentSectionLayout(section.layout?.type || "grid", section.layout),
+    background: section.background || null,
+    page_numbering: section.page_numbering || {},
+    pagination: section.pagination || {},
+  };
+}
+
+function defaultDocumentSection(layoutType = "grid") {
+  return normalizeDocumentSection({
+    name: "",
+    source: { type: "empty" },
+    layout: defaultDocumentSectionLayout(layoutType),
+  });
+}
+
+function defaultDocumentSectionSource(type, previous = {}) {
+  if (type === "manual") {
+    return { type, manual: previous.manual || { id: "" } };
+  }
+  if (type === "compiled-manual") {
+    return { type, bundle_dir: previous.bundle_dir || "" };
+  }
+  if (type === "image-directory" || type === "fixed-image") {
+    return { type, path: previous.path || "" };
+  }
+  if (type === "image-list") {
+    return { type, paths: Array.isArray(previous.paths) ? previous.paths : [] };
+  }
+  return { type: "empty" };
+}
+
+function defaultDocumentSectionLayout(type, previous = {}) {
+  if (type === "layered-page") {
+    return {
+      type,
+      layers: documentImageLayers(previous),
+      "text-layers": documentTextLayers(previous),
+    };
+  }
+  return {
+    type: "grid",
+    columns: previous.columns || 1,
+    rows: previous.rows || 1,
+    image_scaling: previous.image_scaling || { mode: "fit" },
+    require_aspect_match: Boolean(previous.require_aspect_match),
+    fill_mode: previous.fill_mode || "sticky",
+    alignment: previous.alignment || { horizontal: "center", vertical: "center" },
+    column_gap: previous.column_gap || documentDistance("0"),
+    row_gap: previous.row_gap || documentDistance("0"),
+    cell_padding: previous.cell_padding || documentPadding("0"),
+    tile_border: previous.tile_border || null,
+  };
+}
+
+function documentImageLayers(layout = {}) {
+  if (Array.isArray(layout.layers)) {
+    return layout.layers;
+  }
+  if (Array.isArray(layout.image_layers)) {
+    return layout.image_layers;
+  }
+  return [];
+}
+
+function documentTextLayers(layout = {}) {
+  if (Array.isArray(layout["text-layers"])) {
+    return layout["text-layers"];
+  }
+  if (Array.isArray(layout.text_layers)) {
+    return layout.text_layers;
+  }
+  return [];
+}
+
+function defaultDocumentTextLayer() {
+  return {
+    text: "Text",
+    placement: {
+      anchor: "center",
+      offset: { x: documentDistance("0"), y: documentDistance("0") },
+      box: {
+        width: documentDistance("40"),
+        height: documentDistance("10"),
+      },
+      text_alignment: { horizontal: "center", vertical: "middle" },
+    },
+    style: {
+      color: "#202020FF",
+      font_size_pt: "12",
+      font: { type: "system", family: "system-sans" },
+    },
+  };
+}
+
+function defaultDocumentImageLayer() {
+  return {
+    image_index: 0,
+    box: {
+      x: documentDistance("0"),
+      y: documentDistance("0"),
+      width: documentDistance("10"),
+      height: documentDistance("10"),
+    },
+    image_scaling: { mode: "fit" },
+    opacity: 1,
+  };
+}
+
+function documentDistance(value, unit = "millimeters") {
+  return { value: String(value), unit };
+}
+
+function normalizeDocumentDistance(value) {
+  if (value && typeof value === "object") {
+    return {
+      value: value.value ?? "0",
+      unit: value.unit || "millimeters",
+    };
+  }
+  return documentDistance(value || "0");
+}
+
+function documentPadding(value) {
+  return {
+    top: documentDistance(value),
+    right: documentDistance(value),
+    bottom: documentDistance(value),
+    left: documentDistance(value),
+  };
+}
+
+function cloneDocumentDraft(draft) {
+  return JSON.parse(JSON.stringify(normalizeDocumentDraft(draft)));
+}
+
+function documentSourceWithDraft(draft) {
+  return `${serializeSimpleYamlDocument(normalizeDocumentDraft(draft)).join("\n")}\n`;
+}
+
+function serializeSimpleYamlDocument(value) {
+  return serializeSimpleYamlValue(value, 0, null);
+}
+
+function serializeSimpleYamlValue(value, indent, key) {
+  const prefix = " ".repeat(indent);
+  if (Array.isArray(value)) {
+    if (key !== null) {
+      if (value.length === 0) {
+        return [`${prefix}${key}: []`];
+      }
+      const lines = [`${prefix}${key}:`];
+      for (const item of value) {
+        lines.push(...serializeSimpleYamlListItem(item, indent + 2));
+      }
+      return lines;
+    }
+    return value.flatMap((item) => serializeSimpleYamlListItem(item, indent));
+  }
+  if (value && typeof value === "object") {
+    const entries = Object.entries(value).filter(([, entryValue]) => entryValue !== undefined);
+    if (key !== null) {
+      if (entries.length === 0 || value === null) {
+        return [`${prefix}${key}: {}`];
+      }
+      const lines = [`${prefix}${key}:`];
+      for (const [entryKey, entryValue] of entries) {
+        lines.push(...serializeSimpleYamlValue(entryValue, indent + 2, entryKey));
+      }
+      return lines;
+    }
+    return entries.flatMap(([entryKey, entryValue]) =>
+      serializeSimpleYamlValue(entryValue, indent, entryKey),
+    );
+  }
+  if (key === null) {
+    return [`${prefix}${formatSimpleYamlScalar(value)}`];
+  }
+  return [`${prefix}${key}: ${formatSimpleYamlScalar(value)}`];
+}
+
+function serializeSimpleYamlListItem(value, indent) {
+  const prefix = " ".repeat(indent);
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    const entries = Object.entries(value).filter(([, entryValue]) => entryValue !== undefined);
+    if (entries.length === 0) {
+      return [`${prefix}- {}`];
+    }
+    const [[firstKey, firstValue], ...rest] = entries;
+    if (firstValue && typeof firstValue === "object") {
+      const lines = [`${prefix}- ${firstKey}:`];
+      lines.push(...serializeSimpleYamlValue(firstValue, indent + 4, null));
+      for (const [entryKey, entryValue] of rest) {
+        lines.push(...serializeSimpleYamlValue(entryValue, indent + 2, entryKey));
+      }
+      return lines;
+    }
+    const lines = [`${prefix}- ${firstKey}: ${formatSimpleYamlScalar(firstValue)}`];
+    for (const [entryKey, entryValue] of rest) {
+      lines.push(...serializeSimpleYamlValue(entryValue, indent + 2, entryKey));
+    }
+    return lines;
+  }
+  return [`${prefix}- ${formatSimpleYamlScalar(value)}`];
+}
+
+function formatSimpleYamlScalar(value) {
+  if (value === null) {
+    return "null";
+  }
+  if (typeof value === "boolean") {
+    return formatYamlBoolean(value);
+  }
+  if (typeof value === "number") {
+    return formatYamlNumberScalar(value);
+  }
+  return formatYamlScalar(value);
+}
+
+function ensureNestedPath(target, path) {
+  let current = target;
+  for (let index = 0; index < path.length - 1; index += 1) {
+    const segment = path[index];
+    const nextSegment = path[index + 1];
+    if (current[segment] === undefined || current[segment] === null) {
+      current[segment] = typeof nextSegment === "number" ? [] : {};
+    }
+    current = current[segment];
+  }
+}
+
+function moveArrayItem(items, fromIndex, toIndex) {
+  if (fromIndex === toIndex || fromIndex < 0 || fromIndex >= items.length) {
+    return;
+  }
+  const [item] = items.splice(fromIndex, 1);
+  const adjusted = fromIndex < toIndex ? toIndex - 1 : toIndex;
+  items.splice(Math.max(0, Math.min(items.length, adjusted)), 0, item);
+}
+
+function renderManualStyleEditor(tab) {
+  const draft = manualStyleDraft(tab);
+  const fragment = document.createDocumentFragment();
+  fragment.appendChild(renderManualSubassemblyEditor(tab, draft));
+  fragment.appendChild(renderManualBufferEditor(tab, draft));
+  fragment.appendChild(renderManualRepetitionEditor(tab, draft));
+  fragment.appendChild(renderManualRenderStyleSetEditor(tab, draft));
+  return fragment;
+}
+
+function renderManualSubassemblyEditor(tab, draft) {
+  const { section, body, expanded } = makeCollapsibleCompanionSection(
+    tab,
+    "manual-style:subassembly",
+    "Subassembly",
+    true,
+  );
+  if (!expanded) {
+    return section;
+  }
+  const editor = makeElement("div", { className: "manual-style-block-editor" });
+  const sceneEnvironmentRow = makeElement("div", {
+    className: "manual-style-compact-grid",
+  });
+  sceneEnvironmentRow.appendChild(
+    renderManualScenePresetReference(
+      tab,
+      "Scene preset",
+      draft.subassembly.scenePresetId,
+      false,
+      (assetId) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.subassembly.scenePresetId = assetId;
+          },
+          "Subassembly scene preset updated.",
+        ),
+    ),
+  );
+  sceneEnvironmentRow.appendChild(
+    renderManualEnvironmentOverrideEditor(
+      tab,
+      draft.subassembly.environment,
+      (environment, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.subassembly.environment = environment;
+          },
+          status,
+          options,
+        ),
+    ),
+  );
+  editor.appendChild(sceneEnvironmentRow);
+  editor.appendChild(
+    renderManualRenderOutputEditor(
+      tab,
+      "Output",
+      draft.subassembly.output,
+      (output, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.subassembly.output = output;
+          },
+          status,
+          options,
+        ),
+      "subassembly.output",
+    ),
+  );
+  const compact = makeElement("div", { className: "manual-style-compact-grid" });
+  compact.appendChild(
+    renderManualInlineSection(
+      "Background",
+      renderManualRgbaColorEditor(
+        tab,
+        "Background",
+        draft.subassembly.background,
+        (color, status, options = {}) =>
+          updateManualStyleDraft(
+            tab,
+            (next) => {
+              next.subassembly.background = color;
+            },
+            status,
+            options,
+          ),
+      ),
+    ),
+  );
+  compact.appendChild(
+    renderManualFramingEditor(
+      tab,
+      "Framing",
+      draft.subassembly.framing,
+      false,
+      (framing, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.subassembly.framing = framing;
+          },
+          status,
+          options,
+        ),
+    ),
+  );
+  editor.appendChild(compact);
+  body.appendChild(editor);
+  return section;
+}
+
+function renderManualBufferEditor(tab, draft) {
+  const { section, body, expanded } = makeCollapsibleCompanionSection(
+    tab,
+    "manual-style:buffer",
+    "Buffer",
+  );
+  if (!expanded) {
+    return section;
+  }
+  const editor = makeElement("div", { className: "manual-style-block-editor" });
+  editor.appendChild(renderManualBufferViewEditor(tab, draft));
+  const sceneEnvironmentRow = makeElement("div", {
+    className: "manual-style-compact-grid",
+  });
+  sceneEnvironmentRow.appendChild(
+    renderManualScenePresetReference(
+      tab,
+      "Scene preset override",
+      draft.buffer.scenePresetId,
+      true,
+      (assetId) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.buffer.scenePresetId = assetId;
+          },
+          "Buffer scene preset override updated.",
+        ),
+      () =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.buffer.scenePresetId = "";
+          },
+          "Buffer scene preset override cleared.",
+        ),
+    ),
+  );
+  sceneEnvironmentRow.appendChild(
+    renderManualEnvironmentOverrideEditor(
+      tab,
+      draft.buffer.environment,
+      (environment, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.buffer.environment = environment;
+          },
+          status,
+          options,
+        ),
+    ),
+  );
+  editor.appendChild(sceneEnvironmentRow);
+  editor.appendChild(
+    renderManualCountLabelEditor(tab, "Count label", draft.buffer.countLabel, (value, status, options = {}) =>
+      updateManualStyleDraft(
+        tab,
+        (next) => {
+          next.buffer.countLabel = value;
+        },
+        status,
+        options,
+      ),
+    ),
+  );
+  const compact = makeElement("div", { className: "manual-style-compact-grid" });
+  compact.appendChild(
+    renderManualOptionalRenderOutputEditor(
+      tab,
+      "Tile output",
+      draft.buffer.tileOutput,
+      (output, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.buffer.tileOutput = output;
+          },
+          status,
+          options,
+        ),
+      "buffer.tile_output",
+    ),
+  );
+  compact.appendChild(
+    renderManualOptionalRgbaColorEditor(
+      tab,
+      "Tile background",
+      draft.buffer.tileBackground,
+      (color, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.buffer.tileBackground = color;
+          },
+          status,
+          options,
+        ),
+    ),
+  );
+  compact.appendChild(
+    renderManualFramingEditor(
+      tab,
+      "Tile framing",
+      draft.buffer.tileFraming,
+      true,
+      (framing, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.buffer.tileFraming = framing;
+          },
+          status,
+          options,
+        ),
+    ),
+  );
+  compact.appendChild(renderManualBufferTileScaleEditor(tab, draft));
+  compact.appendChild(
+    renderManualOptionalRenderOutputEditor(
+      tab,
+      "Collage output",
+      draft.buffer.collageOutput,
+      (output, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.buffer.collageOutput = output;
+          },
+          status,
+          options,
+        ),
+      "buffer.collage_output",
+    ),
+  );
+  compact.appendChild(renderManualCollageContentFitEditor(tab, "buffer", draft.buffer));
+  compact.appendChild(
+    renderManualOptionalRgbaColorEditor(
+      tab,
+      "Collage background",
+      draft.buffer.collageBackground,
+      (color, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.buffer.collageBackground = color;
+          },
+          status,
+          options,
+        ),
+    ),
+  );
+  compact.appendChild(
+    renderManualPixelPaddingEditor(
+      "Collage padding",
+      draft.buffer.collagePadding,
+      (padding, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.buffer.collagePadding = padding;
+          },
+          status,
+          options,
+        ),
+    ),
+  );
+  editor.appendChild(compact);
+  body.appendChild(editor);
+  return section;
+}
+
+function renderManualRepetitionEditor(tab, draft) {
+  const { section, body, expanded } = makeCollapsibleCompanionSection(
+    tab,
+    "manual-style:repetition",
+    "Repetition",
+  );
+  if (!expanded) {
+    return section;
+  }
+  const editor = makeElement("div", { className: "manual-style-block-editor" });
+  editor.appendChild(renderManualRepetitionPresentationEditor(tab, draft));
+  const sceneEnvironmentRow = makeElement("div", {
+    className: "manual-style-compact-grid",
+  });
+  sceneEnvironmentRow.appendChild(
+    renderManualScenePresetReference(
+      tab,
+      "Scene preset override",
+      draft.repetition.scenePresetId,
+      true,
+      (assetId) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.repetition.scenePresetId = assetId;
+          },
+          "Repetition scene preset override updated.",
+        ),
+      () =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.repetition.scenePresetId = "";
+          },
+          "Repetition scene preset override cleared.",
+        ),
+    ),
+  );
+  sceneEnvironmentRow.appendChild(
+    renderManualEnvironmentOverrideEditor(
+      tab,
+      draft.repetition.environment,
+      (environment, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.repetition.environment = environment;
+          },
+          status,
+          options,
+        ),
+    ),
+  );
+  editor.appendChild(sceneEnvironmentRow);
+  editor.appendChild(
+    renderManualCountLabelEditor(tab, "Count label", draft.repetition.countLabel, (value, status, options = {}) =>
+      updateManualStyleDraft(
+        tab,
+        (next) => {
+          next.repetition.countLabel = value;
+        },
+        status,
+        options,
+      ),
+    ),
+  );
+  editor.appendChild(
+    renderManualAdditionSymbolEditor(tab, draft.repetition.additionSymbol),
+  );
+  const compact = makeElement("div", { className: "manual-style-compact-grid" });
+  compact.appendChild(
+    renderManualOptionalRenderOutputEditor(
+      tab,
+      "Tile output",
+      draft.repetition.tileOutput,
+      (output, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.repetition.tileOutput = output;
+          },
+          status,
+          options,
+        ),
+      "repetition.tile_output",
+    ),
+  );
+  compact.appendChild(
+    renderManualOptionalRgbaColorEditor(
+      tab,
+      "Tile background",
+      draft.repetition.tileBackground,
+      (color, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.repetition.tileBackground = color;
+          },
+          status,
+          options,
+        ),
+    ),
+  );
+  compact.appendChild(
+    renderManualFramingEditor(
+      tab,
+      "Tile framing",
+      draft.repetition.tileFraming,
+      true,
+      (framing, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.repetition.tileFraming = framing;
+          },
+          status,
+          options,
+        ),
+    ),
+  );
+  compact.appendChild(
+    renderManualOptionalRenderOutputEditor(
+      tab,
+      "Collage output",
+      draft.repetition.collageOutput,
+      (output, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.repetition.collageOutput = output;
+          },
+          status,
+          options,
+        ),
+      "repetition.collage_output",
+    ),
+  );
+  compact.appendChild(
+    renderManualCollageContentFitEditor(tab, "repetition", draft.repetition),
+  );
+  compact.appendChild(
+    renderManualOptionalRgbaColorEditor(
+      tab,
+      "Collage background",
+      draft.repetition.collageBackground,
+      (color, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.repetition.collageBackground = color;
+          },
+          status,
+          options,
+        ),
+    ),
+  );
+  compact.appendChild(
+    renderManualPixelPaddingEditor(
+      "Collage padding",
+      draft.repetition.collagePadding,
+      (padding, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.repetition.collagePadding = padding;
+          },
+          status,
+          options,
+        ),
+    ),
+  );
+  editor.appendChild(compact);
+  body.appendChild(editor);
+  return section;
+}
+
+function renderManualScenePresetReference(
+  tab,
+  label,
+  value,
+  optional,
+  onChange,
+  onClear = null,
+) {
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: label }));
+  group.appendChild(
+    renderEditableAssetReference(tab, {
+      assetType: "scene-preset",
+      value,
+      required: !optional,
+      placeholder: optional ? "Use default scene preset" : "Select scene preset",
+      onChange,
+      onClear: optional ? onClear : null,
+    }),
+  );
+  return group;
+}
+
+function renderManualInlineSection(title, content) {
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: title }));
+  const children = Array.isArray(content) ? content : [content];
+  for (const child of children) {
+    if (child) {
+      group.appendChild(child);
+    }
+  }
+  return group;
+}
+
+function renderManualBufferViewEditor(tab, draft) {
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: "View" }));
+  const controls = makeElement("div", { className: "manual-style-grid" });
+  const kindField = makeElement("label", { className: "structured-field" });
+  kindField.appendChild(makeElement("span", { text: "Kind" }));
+  const kindSelect = makeElement("select", { className: "structured-select" });
+  for (const value of ["loose", "counted"]) {
+    kindSelect.appendChild(new Option(titleCase(value), value));
+  }
+  kindSelect.value = draft.buffer.view.kind;
+  kindSelect.addEventListener("change", () => {
+    updateManualStyleDraft(
+      tab,
+      (next) => {
+        next.buffer.view.kind = kindSelect.value;
+      },
+      "Buffer view kind updated.",
+      { rerender: false },
+    );
+  });
+  kindField.appendChild(kindSelect);
+  controls.appendChild(kindField);
+
+  const layoutField = makeElement("label", { className: "structured-field" });
+  layoutField.appendChild(makeElement("span", { text: "Layout" }));
+  const layoutSelect = makeElement("select", { className: "structured-select" });
+  for (const value of ["horizontal", "vertical", "grid"]) {
+    layoutSelect.appendChild(new Option(titleCase(value), value));
+  }
+  layoutSelect.value = draft.buffer.view.layout.type;
+  layoutSelect.addEventListener("change", () => {
+    updateManualStyleDraft(
+      tab,
+      (next) => {
+        next.buffer.view.layout = defaultManualBufferLayout(
+          layoutSelect.value,
+          next.buffer.view.layout,
+        );
+      },
+      "Buffer layout updated.",
+    );
+  });
+  layoutField.appendChild(layoutSelect);
+  controls.appendChild(layoutField);
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Spacing px",
+      draft.buffer.view.layout.spacingPx,
+      { min: "0", step: "1" },
+      (value) => {
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.buffer.view.layout.spacingPx = value;
+          },
+          "Buffer spacing updated.",
+          { rerender: false },
+        );
+      },
+    ),
+  );
+  if (draft.buffer.view.layout.type === "grid") {
+    controls.appendChild(
+      renderStructuredNumberInput(
+        "Columns",
+        draft.buffer.view.layout.columns,
+        { min: "1", step: "1" },
+        (value) => {
+          updateManualStyleDraft(
+            tab,
+            (next) => {
+              next.buffer.view.layout.columns = value;
+            },
+            "Buffer column count updated.",
+            { rerender: false },
+          );
+        },
+      ),
+    );
+  }
+  group.appendChild(controls);
+  return group;
+}
+
+function renderManualBufferTileScaleEditor(tab, draft) {
+  const field = makeElement("label", { className: "structured-field" });
+  field.appendChild(makeElement("span", { text: "Mode" }));
+  const select = makeElement("select", { className: "structured-select" });
+  for (const value of ["fit-each", "same-scale-step"]) {
+    select.appendChild(new Option(titleCase(value.replaceAll("-", " ")), value));
+  }
+  select.value = draft.buffer.tileScaleMode;
+  select.addEventListener("change", () => {
+    updateManualStyleDraft(
+      tab,
+      (next) => {
+        next.buffer.tileScaleMode = select.value;
+      },
+      "Buffer tile scale mode updated.",
+      { rerender: false },
+    );
+  });
+  field.appendChild(select);
+  return renderManualInlineSection("Tile scale", field);
+}
+
+function renderManualCollageContentFitEditor(tab, sectionKey, draftSection) {
+  const field = makeElement("label", { className: "structured-field" });
+  field.appendChild(makeElement("span", { text: "Mode" }));
+  const select = makeElement("select", { className: "structured-select" });
+  for (const value of ["none", "shrink-to-fit", "fit-to-canvas"]) {
+    select.appendChild(new Option(titleCase(value.replaceAll("-", " ")), value));
+  }
+  select.value = draftSection.collageContentFit;
+  select.addEventListener("change", () => {
+    updateManualStyleDraft(
+      tab,
+      (next) => {
+        next[sectionKey].collageContentFit = select.value;
+      },
+      "Collage content fit updated.",
+      { rerender: false },
+    );
+  });
+  field.appendChild(select);
+  return renderManualInlineSection("Collage content fit", field);
+}
+
+function renderManualRepetitionPresentationEditor(tab, draft) {
+  const field = makeElement("label", { className: "structured-field" });
+  field.appendChild(makeElement("span", { text: "Mode" }));
+  const select = makeElement("select", { className: "structured-select" });
+  for (const value of ["multiplication", "counted-addition", "loose-addition"]) {
+    select.appendChild(new Option(titleCase(value.replaceAll("-", " ")), value));
+  }
+  select.value = draft.repetition.presentation;
+  select.addEventListener("change", () => {
+    updateManualStyleDraft(
+      tab,
+      (next) => {
+        next.repetition.presentation = select.value;
+      },
+      "Repetition presentation updated.",
+      { rerender: false },
+    );
+  });
+  field.appendChild(select);
+  return renderManualInlineSection("Presentation", field);
+}
+
+function renderManualOptionalRenderOutputEditor(tab, title, value, onChange, stateKey = title) {
+  const wrapper = makeElement("div", {
+    className: "manual-style-optional-section manual-style-optional-output-section",
+  });
+  wrapper.appendChild(
+    renderStructuredCheckbox(title, Boolean(value), (checked) => {
+      onChange(
+        checked
+          ? rememberedManualRenderOutputDraft(tab, stateKey, "pixel") ||
+              rememberedManualRenderOutputDraft(tab, stateKey, "physical") ||
+              defaultManualRenderOutput(value)
+          : null,
+        `${title} ${checked ? "enabled" : "disabled"}.`,
+      );
+    }),
+  );
+  if (value) {
+    wrapper.appendChild(
+      renderManualRenderOutputEditor(tab, title, value, onChange, stateKey, {
+        showHeading: false,
+      }),
+    );
+  }
+  return wrapper;
+}
+
+function renderManualRenderOutputEditor(
+  tab,
+  title,
+  output,
+  onChange,
+  stateKey = title,
+  options = {},
+) {
+  const normalized = normalizeManualRenderOutput(output);
+  rememberManualRenderOutputDraft(tab, stateKey, normalized);
+  const applyOutput = (nextOutput, status, options = {}) => {
+    const next = normalizeManualRenderOutput(nextOutput);
+    rememberManualRenderOutputDraft(tab, stateKey, next);
+    onChange(next, status, options);
+  };
+  const group = makeElement("div", {
+    className: "manual-style-inline-section manual-style-output-section",
+  });
+  if (options.showHeading !== false) {
+    group.appendChild(makeElement("h4", { text: title }));
+  }
+  const controls = makeElement("div", { className: "manual-style-output-editor" });
+  const lengthUnit = manualRenderOutputLengthUnit(normalized);
+  controls.appendChild(
+    renderManualOutputUnitsBox(tab, title, normalized, lengthUnit, stateKey, applyOutput),
+  );
+  controls.appendChild(renderManualOutputBoxBox(title, normalized, lengthUnit, applyOutput));
+  controls.appendChild(
+    renderManualOutputPaddingBox(title, normalized, lengthUnit, (padding, status, options) =>
+      applyOutput({ ...normalized, padding }, status, options),
+    ),
+  );
+  group.appendChild(controls);
+  return group;
+}
+
+function renderManualOutputUnitsBox(tab, title, output, lengthUnit, stateKey, applyOutput) {
+  const typeSelect = renderManualOutputSelectControl(
+    "Type",
+    [
+      ["pixel", "Pixel"],
+      ["physical", "Physical"],
+    ],
+    output.type,
+    (value) =>
+      applyOutput(
+        rememberedManualRenderOutputDraft(tab, stateKey, value) ||
+          defaultManualRenderOutput(null, value),
+        `${title} type updated.`,
+      ),
+  );
+  const fields = [{ label: "Type", control: typeSelect }];
+  if (output.type === "physical") {
+    fields.push({
+      label: "Length unit",
+      control: renderManualOutputSelectControl(
+        "Length unit",
+        [
+          ["millimeters", "mm"],
+          ["meters", "m"],
+        ],
+        lengthUnit,
+        (value) =>
+          applyOutput(
+            manualRenderOutputWithLengthUnit(output, value),
+            `${title} length unit updated.`,
+          ),
+      ),
+    });
+    fields.push({
+      label: "DPI",
+      control: renderManualOutputNumberControl(
+        "DPI",
+        output.resolutionDpi,
+        { min: "1", step: "1" },
+        (value) =>
+          applyOutput(
+            { ...output, resolutionDpi: value },
+            `${title} resolution updated.`,
+            { rerender: false },
+          ),
+      ),
+    });
+  }
+  return renderManualOutputSubBox("Units", fields);
+}
+
+function renderManualOutputBoxBox(title, output, lengthUnit, applyOutput) {
+  if (output.type === "physical") {
+    return renderManualOutputSubBox("Box", [
+      {
+        label: "Width",
+        control: renderManualOutputNumberControl(
+          "Width",
+          output.size.width.value,
+          { min: "0", step: "0.1" },
+          (value) =>
+            applyOutput(
+              {
+                ...output,
+                size: {
+                  ...output.size,
+                  width: sceneDistance(value, lengthUnit),
+                },
+              },
+              `${title} width updated.`,
+              { rerender: false },
+            ),
+        ),
+      },
+      {
+        label: "Height",
+        control: renderManualOutputNumberControl(
+          "Height",
+          output.size.height.value,
+          { min: "0", step: "0.1" },
+          (value) =>
+            applyOutput(
+              {
+                ...output,
+                size: {
+                  ...output.size,
+                  height: sceneDistance(value, lengthUnit),
+                },
+              },
+              `${title} height updated.`,
+              { rerender: false },
+            ),
+        ),
+      },
+    ]);
+  }
+  return renderManualOutputSubBox("Box", [
+    {
+      label: "Width",
+      control: renderManualOutputNumberControl(
+        "Width",
+        output.size.widthPx,
+        { min: "1", step: "1" },
+        (value) =>
+          applyOutput(
+            { ...output, size: { ...output.size, widthPx: value } },
+            `${title} width updated.`,
+            { rerender: false },
+          ),
+      ),
+    },
+    {
+      label: "Height",
+      control: renderManualOutputNumberControl(
+        "Height",
+        output.size.heightPx,
+        { min: "1", step: "1" },
+        (value) =>
+          applyOutput(
+            { ...output, size: { ...output.size, heightPx: value } },
+            `${title} height updated.`,
+            { rerender: false },
+          ),
+      ),
+    },
+  ]);
+}
+
+function renderManualOutputPaddingBox(title, output, lengthUnit, onChange) {
+  if (output.type === "physical") {
+    const padding = normalizeManualPhysicalPadding(output.padding);
+    return renderManualOutputSubBox("Padding", [
+      ...[
+        ["Top", "top"],
+        ["Right", "right"],
+        ["Bottom", "bottom"],
+        ["Left", "left"],
+      ].map(([label, key]) => ({
+        label,
+        control: renderManualOutputNumberControl(
+          label,
+          padding[key].value,
+          { min: "0", step: "0.1" },
+          (value) =>
+            onChange(
+              { ...padding, [key]: sceneDistance(value, lengthUnit) },
+              `${title} padding updated.`,
+              { rerender: false },
+            ),
+        ),
+      })),
+    ]);
+  }
+  const padding = normalizeManualPixelPadding(output.padding);
+  return renderManualOutputSubBox("Padding", [
+    ...[
+      ["Top", "topPx"],
+      ["Right", "rightPx"],
+      ["Bottom", "bottomPx"],
+      ["Left", "leftPx"],
+    ].map(([label, key]) => ({
+      label,
+      control: renderManualOutputNumberControl(
+        label,
+        padding[key],
+        { min: "0", step: "1" },
+        (value) =>
+          onChange(
+            { ...padding, [key]: value },
+            `${title} padding updated.`,
+            { rerender: false },
+          ),
+      ),
+    })),
+  ]);
+}
+
+function renderManualOutputSubBox(title, fields) {
+  const box = makeElement("div", { className: "manual-output-subbox" });
+  box.appendChild(makeElement("h4", { text: title }));
+  const fieldGrid = makeElement("div", {
+    className: "manual-output-field-grid",
+  });
+  fieldGrid.style.setProperty("--manual-output-field-count", String(fields.length));
+  const labels = makeElement("div", { className: "manual-output-label-row" });
+  const controls = makeElement("div", { className: "manual-output-control-row" });
+  labels.style.setProperty("--manual-output-field-count", String(fields.length));
+  controls.style.setProperty("--manual-output-field-count", String(fields.length));
+  for (const field of fields) {
+    labels.appendChild(makeElement("span", { text: field.label }));
+    controls.appendChild(field.control);
+  }
+  fieldGrid.appendChild(labels);
+  fieldGrid.appendChild(controls);
+  box.appendChild(fieldGrid);
+  return box;
+}
+
+function renderManualOutputNumberControl(label, value, attributes, onInput) {
+  const input = makeElement("input", { className: "structured-input manual-output-control" });
+  input.type = "number";
+  input.value = value ?? "";
+  input.setAttribute("aria-label", label);
+  for (const [name, attributeValue] of Object.entries(attributes || {})) {
+    input.setAttribute(name, attributeValue);
+  }
+  input.addEventListener("input", () => onInput(input.value));
+  return input;
+}
+
+function renderManualOutputSelectControl(label, options, value, onChange) {
+  const select = makeElement("select", {
+    className: "structured-select manual-output-control",
+  });
+  select.setAttribute("aria-label", label);
+  for (const [optionValue, optionLabel] of options) {
+    select.appendChild(new Option(optionLabel, optionValue));
+  }
+  select.value = value;
+  select.addEventListener("change", () => onChange(select.value));
+  return select;
+}
+
+function manualRenderOutputLengthUnit(output) {
+  if (output.type !== "physical") {
+    return "millimeters";
+  }
+  const candidates = [
+    output.size?.width,
+    output.size?.height,
+    output.padding?.top,
+    output.padding?.right,
+    output.padding?.bottom,
+    output.padding?.left,
+  ].filter(Boolean);
+  return normalizeSceneDistanceUnit(candidates[0]?.unit || "millimeters");
+}
+
+function manualRenderOutputWithLengthUnit(output, unit) {
+  const normalizedUnit = normalizeSceneDistanceUnit(unit);
+  const normalized = normalizeManualRenderOutput(output);
+  if (normalized.type !== "physical") {
+    return normalized;
+  }
+  return {
+    ...normalized,
+    size: {
+      width: sceneDistance(normalized.size.width.value, normalizedUnit),
+      height: sceneDistance(normalized.size.height.value, normalizedUnit),
+    },
+    padding: manualPhysicalPaddingWithUnit(normalized.padding, normalizedUnit),
+  };
+}
+
+function manualPhysicalPaddingWithUnit(padding, unit) {
+  const normalizedUnit = normalizeSceneDistanceUnit(unit);
+  const normalized = normalizeManualPhysicalPadding(padding);
+  return {
+    top: sceneDistance(normalized.top.value, normalizedUnit),
+    right: sceneDistance(normalized.right.value, normalizedUnit),
+    bottom: sceneDistance(normalized.bottom.value, normalizedUnit),
+    left: sceneDistance(normalized.left.value, normalizedUnit),
+  };
+}
+
+function rememberManualRenderOutputDraft(tab, stateKey, output) {
+  if (!tab || !stateKey || !output) {
+    return;
+  }
+  const normalized = normalizeManualRenderOutput(output);
+  tab.companionState ||= {};
+  tab.companionState.manualRenderOutputModes ||= {};
+  tab.companionState.manualRenderOutputModes[stateKey] ||= {};
+  tab.companionState.manualRenderOutputModes[stateKey][normalized.type] = normalized;
+}
+
+function rememberedManualRenderOutputDraft(tab, stateKey, type) {
+  return tab?.companionState?.manualRenderOutputModes?.[stateKey]?.[type] || null;
+}
+
+function renderManualOptionalRgbaColorEditor(tab, title, value, onChange) {
+  const wrapper = makeElement("div", { className: "manual-style-optional-section" });
+  wrapper.appendChild(
+    renderStructuredCheckbox(title, Boolean(value), (checked) => {
+      onChange(
+        checked ? normalizeRgbaHexColor(value) || "#FFFFFFFF" : null,
+        `${title} ${checked ? "enabled" : "disabled"}.`,
+      );
+    }),
+  );
+  if (value) {
+    wrapper.appendChild(renderManualRgbaColorEditor(tab, title, value, onChange));
+  }
+  return wrapper;
+}
+
+function renderManualRgbaColorEditor(_tab, title, value, onChange) {
+  const normalized = normalizeRgbaHexColor(value) || "#FFFFFFFF";
+  const split = splitRgbaHexColor(normalized);
+  let currentRgb = split.rgb;
+  let currentOpacity = split.opacity;
+  const group = makeElement("div", { className: "manual-style-color-editor" });
+  const colorField = makeElement("label", { className: "structured-field" });
+  colorField.appendChild(makeElement("span", { text: `${title} color` }));
+  const colorInput = makeElement("input", { className: "light-color-picker" });
+  colorInput.type = "color";
+  colorInput.value = split.rgb;
+  colorInput.addEventListener("input", () => {
+    currentRgb = normalizeRgbHexColor(colorInput.value) || currentRgb;
+    onChange(
+      rgbaHexFromRgbAndOpacity(currentRgb, currentOpacity),
+      `${title} color updated.`,
+      { rerender: false },
+    );
+  });
+  colorField.appendChild(colorInput);
+  group.appendChild(colorField);
+  group.appendChild(
+    renderSceneOpacityEditor(_tab, split.opacity, (opacity) => {
+      currentOpacity = opacity;
+      onChange(
+        rgbaHexFromRgbAndOpacity(currentRgb, currentOpacity),
+        `${title} opacity updated.`,
+        { rerender: false },
+      );
+    }),
+  );
+  return group;
+}
+
+function renderManualRgbColorEditor(title, value, onChange) {
+  const colorField = makeElement("label", { className: "structured-field" });
+  colorField.appendChild(makeElement("span", { text: title }));
+  const colorInput = makeElement("input", { className: "light-color-picker" });
+  colorInput.type = "color";
+  colorInput.value = normalizeRgbHexColor(value) || "#F2F2F2";
+  colorInput.addEventListener("input", () => {
+    onChange(
+      normalizeRgbHexColor(colorInput.value) || "#F2F2F2",
+      `${title} updated.`,
+      { rerender: false },
+    );
+  });
+  colorField.appendChild(colorInput);
+  return colorField;
+}
+
+function renderManualEnvironmentOverrideEditor(tab, environment, onChange) {
+  const normalized = normalizeManualEnvironmentOverride(environment);
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: "Environment overrides" }));
+  group.appendChild(
+    renderStructuredCheckbox(
+      "Floor color override",
+      Boolean(normalized.floorColor),
+      (checked) => {
+        onChange(
+          { floorColor: checked ? normalized.floorColor || "#F2F2F2" : null },
+          `Floor color override ${checked ? "enabled" : "disabled"}.`,
+        );
+      },
+    ),
+  );
+  if (normalized.floorColor) {
+    group.appendChild(
+      renderManualRgbColorEditor("Floor color", normalized.floorColor, (color, status, options) =>
+        onChange({ floorColor: color }, status, options),
+      ),
+    );
+  }
+  return group;
+}
+
+function renderManualFramingEditor(tab, title, framing, optional, onChange) {
+  const normalized = normalizeManualFraming(framing);
+  const wrapper = makeElement("div", { className: "manual-style-inline-section" });
+  wrapper.appendChild(makeElement("h4", { text: title }));
+  if (optional) {
+    wrapper.appendChild(
+      renderStructuredCheckbox(title, Boolean(framing), (checked) => {
+        onChange(
+          checked ? defaultManualFraming() : null,
+          `${title} ${checked ? "enabled" : "disabled"}.`,
+        );
+      }),
+    );
+    if (!framing) {
+      return wrapper;
+    }
+  }
+  const fields = makeElement("div", { className: "manual-style-grid" });
+  const targetField = makeElement("label", { className: "structured-field" });
+  targetField.appendChild(makeElement("span", { text: "Target" }));
+  const targetSelect = makeElement("select", { className: "structured-select" });
+  for (const value of ["visible-objects", "whole-scene", "objects"]) {
+    targetSelect.appendChild(new Option(titleCase(value.replaceAll("-", " ")), value));
+  }
+  targetSelect.value = normalized.target.type;
+  targetSelect.addEventListener("change", () => {
+    onChange(
+      {
+        ...normalized,
+        target: defaultManualFramingTarget(targetSelect.value, normalized.target),
+      },
+      `${title} target updated.`,
+    );
+  });
+  targetField.appendChild(targetSelect);
+  fields.appendChild(targetField);
+  fields.appendChild(
+    renderStructuredNumberInput(
+      "Margin ratio",
+      normalized.marginRatio,
+      { min: "0", step: "0.01" },
+      (value) =>
+        onChange(
+          { ...normalized, marginRatio: value },
+          `${title} margin updated.`,
+          { rerender: false },
+        ),
+    ),
+  );
+  if (normalized.target.type === "objects") {
+    fields.appendChild(
+      renderStructuredTextInput("Object IDs", normalized.target.objectIds.join(", "), (value) =>
+        onChange(
+          {
+            ...normalized,
+            target: {
+              type: "objects",
+              objectIds: value
+                .split(",")
+                .map((item) => item.trim())
+                .filter(Boolean),
+            },
+          },
+          `${title} object IDs updated.`,
+          { rerender: false },
+        ),
+      ),
+    );
+  }
+  wrapper.appendChild(fields);
+  return wrapper;
+}
+
+function renderManualCountLabelEditor(tab, title, value, onChange) {
+  const normalized = normalizeManualCountLabel(value);
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: title }));
+  const controls = makeElement("div", { className: "manual-style-count-label-editor" });
+  const modeField = makeElement("label", { className: "structured-field" });
+  modeField.appendChild(makeElement("span", { text: "Mode" }));
+  const modeSelect = makeElement("select", { className: "structured-select" });
+  for (const value of ["always", "only-multiple"]) {
+    modeSelect.appendChild(new Option(titleCase(value.replaceAll("-", " ")), value));
+  }
+  modeSelect.value = normalized.mode;
+  modeSelect.addEventListener("change", () => {
+    onChange(
+      { ...normalized, mode: modeSelect.value },
+      `${title} mode updated.`,
+      { rerender: false },
+    );
+  });
+  modeField.appendChild(modeSelect);
+  controls.appendChild(modeField);
+  controls.appendChild(
+    renderManualTextStyleEditor(tab, normalized.style, (style, status, options) =>
+      onChange({ ...normalized, style }, status, options),
+    ),
+  );
+  controls.appendChild(
+    renderManualTextPlacementEditor(normalized.placement, (placement, status, options) =>
+      onChange({ ...normalized, placement }, status, options),
+    ),
+  );
+  group.appendChild(controls);
+  return group;
+}
+
+function renderManualAdditionSymbolEditor(tab, value) {
+  const normalized = normalizeManualAdditionSymbol(value);
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: "Addition symbol" }));
+  const controls = makeElement("div", { className: "manual-style-count-label-editor" });
+  controls.appendChild(
+    renderStructuredTextInput("Text", normalized.text, (text) => {
+      updateManualStyleDraft(
+        tab,
+        (next) => {
+          next.repetition.additionSymbol.text = text;
+        },
+        "Addition symbol updated.",
+        { rerender: false },
+      );
+    }),
+  );
+  controls.appendChild(
+    renderManualTextStyleEditor(tab, normalized.style, (style, status, options) =>
+      updateManualStyleDraft(
+        tab,
+        (next) => {
+          next.repetition.additionSymbol.style = style;
+        },
+        status,
+        options,
+      ),
+    ),
+  );
+  group.appendChild(controls);
+  return group;
+}
+
+function renderManualTextStyleEditor(tab, style, onChange) {
+  const normalized = normalizeManualTextStyle(style);
+  const group = makeElement("div", { className: "manual-style-inline-section manual-text-style-editor" });
+  group.appendChild(makeElement("h4", { text: "Text style" }));
+  const controls = makeElement("div", { className: "manual-style-grid" });
+  controls.appendChild(
+    renderManualRgbaColorEditor(tab, "Text", normalized.color, (color, status, options) =>
+      onChange({ ...normalized, color }, status, options),
+    ),
+  );
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Font size px",
+      normalized.fontSizePx,
+      { min: "1", step: "1" },
+      (value) => onChange({ ...normalized, fontSizePx: value }, "Font size updated.", { rerender: false }),
+    ),
+  );
+  const typeField = makeElement("label", { className: "structured-field" });
+  typeField.appendChild(makeElement("span", { text: "Font type" }));
+  const typeSelect = makeElement("select", { className: "structured-select" });
+  for (const value of ["default", "system", "file"]) {
+    typeSelect.appendChild(new Option(titleCase(value), value));
+  }
+  typeSelect.value = normalized.font.type;
+  typeSelect.addEventListener("change", () => {
+    onChange(
+      { ...normalized, font: defaultManualFont(typeSelect.value, normalized.font) },
+      "Font type updated.",
+    );
+  });
+  typeField.appendChild(typeSelect);
+  controls.appendChild(typeField);
+  if (normalized.font.type === "system") {
+    controls.appendChild(
+      renderStructuredTextInput("Family", normalized.font.family, (value) =>
+        onChange(
+          { ...normalized, font: { ...normalized.font, family: value } },
+          "Font family updated.",
+          { rerender: false },
+        ),
+      ),
+    );
+    controls.appendChild(
+      renderStructuredTextInput("Fallbacks", normalized.font.fallbacks.join(", "), (value) =>
+        onChange(
+          {
+            ...normalized,
+            font: {
+              ...normalized.font,
+              fallbacks: value
+                .split(",")
+                .map((item) => item.trim())
+                .filter(Boolean),
+            },
+          },
+          "Font fallbacks updated.",
+          { rerender: false },
+        ),
+      ),
+    );
+    controls.appendChild(renderManualEnumSelect("Weight", ["normal", "bold"], normalized.font.weight, (value) =>
+      onChange({ ...normalized, font: { ...normalized.font, weight: value } }, "Font weight updated.", { rerender: false }),
+    ));
+    controls.appendChild(renderManualEnumSelect("Slant", ["roman", "italic", "oblique"], normalized.font.slant, (value) =>
+      onChange({ ...normalized, font: { ...normalized.font, slant: value } }, "Font slant updated.", { rerender: false }),
+    ));
+  } else if (normalized.font.type === "file") {
+    controls.appendChild(
+      renderStructuredTextInput("Path", normalized.font.path, (value) =>
+        onChange(
+          { ...normalized, font: { ...normalized.font, path: value } },
+          "Font path updated.",
+          { rerender: false },
+        ),
+      ),
+    );
+  }
+  group.appendChild(controls);
+  return group;
+}
+
+function renderManualEnumSelect(label, values, currentValue, onChange) {
+  const field = makeElement("label", { className: "structured-field" });
+  field.appendChild(makeElement("span", { text: label }));
+  const select = makeElement("select", { className: "structured-select" });
+  for (const value of values) {
+    select.appendChild(new Option(titleCase(value.replaceAll("-", " ")), value));
+  }
+  select.value = currentValue;
+  select.addEventListener("change", () => onChange(select.value));
+  field.appendChild(select);
+  return field;
+}
+
+function renderManualTextPlacementEditor(placement, onChange) {
+  const normalized = normalizeManualTextPlacement(placement);
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: "Placement" }));
+  const controls = makeElement("div", { className: "manual-style-grid" });
+  controls.appendChild(renderManualEnumSelect(
+    "Anchor",
+    ["top-left", "top-right", "bottom-left", "bottom-right", "center"],
+    normalized.anchor,
+    (value) => onChange({ ...normalized, anchor: value }, "Text anchor updated.", { rerender: false }),
+  ));
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Offset X px",
+      normalized.offsetXPx,
+      { step: "1" },
+      (value) => onChange({ ...normalized, offsetXPx: value }, "Text X offset updated.", { rerender: false }),
+    ),
+  );
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Offset Y px",
+      normalized.offsetYPx,
+      { step: "1" },
+      (value) => onChange({ ...normalized, offsetYPx: value }, "Text Y offset updated.", { rerender: false }),
+    ),
+  );
+  group.appendChild(controls);
+  return group;
+}
+
+function renderManualPixelPaddingEditor(title, padding, onChange) {
+  const normalized = normalizeManualPixelPadding(padding);
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: title }));
+  group.appendChild(renderManualPixelPaddingControls(title, normalized, onChange));
+  return group;
+}
+
+function renderManualPixelPaddingControls(title, padding, onChange) {
+  const normalized = normalizeManualPixelPadding(padding);
+  const controls = makeElement("div", { className: "manual-style-padding-row" });
+  for (const [label, key] of [
+    ["Top", "topPx"],
+    ["Right", "rightPx"],
+    ["Bottom", "bottomPx"],
+    ["Left", "leftPx"],
+  ]) {
+    controls.appendChild(
+      renderStructuredNumberInput(
+        `${label} px`,
+        normalized[key],
+        { min: "0", step: "1" },
+        (value) =>
+          onChange(
+            { ...normalized, [key]: value },
+            `${title} updated.`,
+            { rerender: false },
+          ),
+      ),
+    );
+  }
+  return controls;
+}
+
+function renderManualRenderStyleSetEditor(tab, draft) {
+  const { section, body, expanded } = makeCollapsibleCompanionSection(
+    tab,
+    "manual-style:render-styles",
+    "Render styles",
+  );
+  if (!expanded) {
+    return section;
+  }
+  const list = makeElement("div", { className: "manual-render-style-list" });
+  for (const [key, label, optional] of [
+    ["default", "Default", false],
+    ["new", "New", true],
+    ["old", "Old", true],
+    ["enactmentBase", "Enactment base", true],
+    ["enactmentMoving", "Enactment moving", true],
+  ]) {
+    list.appendChild(
+      renderManualRenderStyleEditor(
+        tab,
+        key,
+        label,
+        draft.renderStyle[key],
+        optional,
+      ),
+    );
+  }
+  body.appendChild(list);
+  return section;
+}
+
+function renderManualRenderStyleEditor(tab, key, label, style, optional) {
+  const wrapper = makeElement("div", { className: "manual-render-style-editor" });
+  const heading = makeElement("div", { className: "manual-render-style-heading" });
+  heading.appendChild(makeElement("h4", { text: label }));
+  if (optional) {
+    heading.appendChild(
+      renderStructuredCheckbox("Enabled", Boolean(style), (checked) => {
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.renderStyle[key] = checked ? defaultManualRenderStyle() : null;
+          },
+          `${label} render style ${checked ? "enabled" : "disabled"}.`,
+        );
+      }),
+    );
+  }
+  wrapper.appendChild(heading);
+  if (optional && !style) {
+    return wrapper;
+  }
+  const normalized = normalizeManualRenderStyle(style);
+  const controls = makeElement("div", {
+    className: "manual-render-style-controls",
+  });
+  controls.appendChild(
+    renderManualEmphasisEditor(tab, normalized.emphasis, (emphasis, status, options) =>
+      updateManualStyleDraft(
+        tab,
+        (next) => {
+          next.renderStyle[key] = {
+            ...normalizeManualRenderStyle(next.renderStyle[key]),
+            emphasis,
+          };
+        },
+        status,
+        options,
+      ),
+    ),
+  );
+  controls.appendChild(
+    renderManualEdgeStyleEditor(tab, normalized.edgeStyle, (edgeStyle, status, options) =>
+      updateManualStyleDraft(
+        tab,
+        (next) => {
+          next.renderStyle[key] = {
+            ...normalizeManualRenderStyle(next.renderStyle[key]),
+            edgeStyle,
+          };
+        },
+        status,
+        options,
+      ),
+    ),
+  );
+  wrapper.appendChild(controls);
+  return wrapper;
+}
+
+function renderManualEmphasisEditor(tab, emphasis, onChange) {
+  const normalized = normalizeManualEmphasis(emphasis);
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: "Emphasis" }));
+  const controls = makeElement("div", { className: "manual-style-grid" });
+  controls.appendChild(
+    renderManualEnumSelect(
+      "Type",
+      ["normal", "faded", "transparent", "invisible"],
+      normalized.type,
+      (value) => onChange(defaultManualEmphasis(value, normalized), "Emphasis updated."),
+    ),
+  );
+  if (normalized.type === "faded") {
+    controls.appendChild(
+      renderManualRgbColorEditor("Target color", normalized.targetColor, (color, status, options) =>
+        onChange({ ...normalized, targetColor: color }, status, options),
+      ),
+    );
+    controls.appendChild(
+      renderStructuredNumberInput(
+        "Coefficient",
+        normalized.coefficient,
+        { min: "0", max: "1", step: "0.05" },
+        (value) => onChange({ ...normalized, coefficient: value }, "Fade coefficient updated.", { rerender: false }),
+      ),
+    );
+  } else if (normalized.type === "transparent") {
+    controls.appendChild(
+      renderSceneOpacityEditor(tab, normalized.opacity, (opacity) =>
+        onChange({ ...normalized, opacity }, "Transparency updated.", { rerender: false }),
+      ),
+    );
+  }
+  group.appendChild(controls);
+  return group;
+}
+
+function renderManualEdgeStyleEditor(tab, edgeStyle, onChange) {
+  const wrapper = makeElement("div", { className: "manual-style-inline-section" });
+  wrapper.appendChild(makeElement("h4", { text: "Edge style" }));
+  wrapper.appendChild(
+    renderStructuredCheckbox("Override edges", Boolean(edgeStyle), (checked) => {
+      onChange(
+        checked ? defaultManualEdgeStyle() : null,
+        `Edge override ${checked ? "enabled" : "disabled"}.`,
+      );
+    }),
+  );
+  if (!edgeStyle) {
+    return wrapper;
+  }
+  const normalized = normalizedSceneEdgeStyleDraft(edgeStyle);
+  const controls = makeElement("div", { className: "scene-edge-editor manual-edge-style-editor" });
+  const typeCell = makeElement("div", { className: "preset-type-cell" });
+  typeCell.appendChild(
+    renderManualEnumSelect(
+      "Type",
+      sceneEdgeShadingTypes(),
+      normalized.shadingType,
+      (value) =>
+        onChange(
+          normalizedSceneEdgeStyleDraft({ ...normalized, shadingType: value }),
+          "Edge shading updated.",
+        ),
+    ),
+  );
+  controls.appendChild(typeCell);
+  const detailFields = makeElement("div", { className: "scene-edge-detail-fields" });
+  if (normalized.shadingType === "fixed") {
+    detailFields.appendChild(
+      renderManualRgbColorEditor("Color", normalized.fixedColor, (color, status, options) =>
+        onChange({ ...normalized, fixedColor: color }, status, options),
+      ),
+    );
+    detailFields.appendChild(
+      renderSceneOpacityEditor(tab, normalized.fixedOpacity, (opacity) =>
+        onChange({ ...normalized, fixedOpacity: opacity }, "Edge opacity updated.", { rerender: false }),
+      ),
+    );
+  } else if (normalized.shadingType === "relative") {
+    detailFields.appendChild(
+      renderStructuredNumberInput(
+        "Lightness delta",
+        normalized.lightnessDelta,
+        { min: "-1", max: "1", step: "0.05" },
+        (value) => onChange({ ...normalized, lightnessDelta: value }, "Edge lightness updated.", { rerender: false }),
+      ),
+    );
+  }
+  detailFields.appendChild(renderSceneEdgeCommonFieldsForManual(normalized, onChange));
+  controls.appendChild(detailFields);
+  wrapper.appendChild(controls);
+  return wrapper;
+}
+
+function renderSceneEdgeCommonFieldsForManual(edgeStyle, onChange) {
+  const fields = makeElement("div", { className: "scene-edge-common-fields" });
+  fields.appendChild(
+    renderStructuredNumberInput("Crease angle", edgeStyle.creaseAngleDegrees, { min: "0", max: "180", step: "1" }, (value) =>
+      onChange({ ...edgeStyle, creaseAngleDegrees: value }, "Edge crease angle updated.", { rerender: false }),
+    ),
+  );
+  fields.appendChild(
+    renderStructuredCheckbox("Boundary edges", edgeStyle.includeBoundaryEdges, (checked) =>
+      onChange({ ...edgeStyle, includeBoundaryEdges: checked }, "Boundary edge setting updated.", { rerender: false }),
+    ),
+  );
+  fields.appendChild(
+    renderStructuredNumberInput("Surface offset", edgeStyle.surfaceOffsetMm, { min: "0", step: "0.01" }, (value) =>
+      onChange({ ...edgeStyle, surfaceOffsetMm: value }, "Edge surface offset updated.", { rerender: false }),
+    ),
+  );
+  fields.appendChild(
+    renderStructuredNumberInput("Width", edgeStyle.widthMm ?? "", { min: "0", step: "0.01", placeholder: "none" }, (value) =>
+      onChange({ ...edgeStyle, widthMm: nullableTextValue(value) }, "Edge width updated.", { rerender: false }),
+    ),
+  );
+  return fields;
 }
 
 function renderStructuredTextInput(label, value, onInput) {
@@ -8407,6 +11462,7 @@ function applyVariableDraft(tab, draft, status, options = {}) {
   };
   handleSourceEditorInput(tab);
   if (options.rerender !== false) {
+    captureEditorLeftScroll(tab);
     renderEditor();
   }
   renderEditorTabsOnly();
@@ -8657,6 +11713,1296 @@ function documentExportOutputIntentDetailFromDraft(outputIntent) {
     registered: nullableTextValue(normalized.registered),
     icc_profile: null,
   };
+}
+
+function manualStyleDraft(tab) {
+  const parsed = parseManualStyleSource(tab.content);
+  const fallback = manualStyleFallbackDraft(tab);
+  return normalizedManualStyleDraft({
+    subassembly: parsed.subassembly || fallback.subassembly,
+    buffer: parsed.buffer || fallback.buffer,
+    repetition: parsed.repetition || fallback.repetition,
+    renderStyle: parsed.renderStyle || fallback.renderStyle,
+  });
+}
+
+function manualStyleFallbackDraft(tab) {
+  const scenePresetId = defaultManualScenePresetId(tab);
+  return normalizedManualStyleDraft({
+    subassembly: {
+      scenePresetId,
+      output: defaultManualRenderOutput(),
+      background: "#FFFFFFFF",
+      framing: defaultManualFraming(),
+      environment: { floorColor: "#F2F2F2" },
+    },
+    buffer: {
+      view: {
+        kind: "counted",
+        layout: defaultManualBufferLayout("horizontal"),
+      },
+      countLabel: defaultManualCountLabel({ fontSizePx: "42" }),
+      scenePresetId: scenePresetId ? `${scenePresetId}-flat` : "",
+      environment: { floorColor: null },
+      tileOutput: null,
+      tileBackground: null,
+      tileFraming: null,
+      tileScaleMode: "same-scale-step",
+      collageOutput: defaultManualRenderOutput(),
+      collageContentFit: "shrink-to-fit",
+      collageBackground: null,
+      collagePadding: zeroManualPixelPadding(),
+    },
+    repetition: {
+      presentation: "counted-addition",
+      countLabel: defaultManualCountLabel(),
+      additionSymbol: defaultManualAdditionSymbol(),
+      scenePresetId: "",
+      environment: { floorColor: null },
+      tileOutput: null,
+      tileBackground: null,
+      tileFraming: null,
+      collageOutput: defaultManualRenderOutput(),
+      collageContentFit: "shrink-to-fit",
+      collageBackground: null,
+      collagePadding: zeroManualPixelPadding(),
+    },
+    renderStyle: {
+      default: defaultManualRenderStyle(),
+      new: defaultManualRenderStyle(),
+      old: {
+        emphasis: {
+          type: "faded",
+          targetColor: "#DBDBDB",
+          coefficient: "0.7",
+        },
+        edgeStyle: null,
+      },
+      enactmentBase: {
+        emphasis: {
+          type: "faded",
+          targetColor: "#DBDBDB",
+          coefficient: "0.25",
+        },
+        edgeStyle: null,
+      },
+      enactmentMoving: defaultManualRenderStyle(),
+    },
+  });
+}
+
+function defaultManualScenePresetId(tab) {
+  return knownAssetsOfType("scene-preset", tab.asset?.owner_id)?.[0]?.asset_id || "";
+}
+
+function parseManualStyleSource(content) {
+  const document = parseSimpleYamlDocument(content);
+  return {
+    subassembly: document.subassembly
+      ? manualSubassemblyDraftFromYaml(document.subassembly)
+      : null,
+    buffer: document.buffer ? manualBufferDraftFromYaml(document.buffer) : null,
+    repetition: document.repetition
+      ? manualRepetitionDraftFromYaml(document.repetition)
+      : null,
+    renderStyle: document.render_style
+      ? manualRenderStyleSetFromYaml(document.render_style)
+      : null,
+  };
+}
+
+function manualSubassemblyDraftFromYaml(value = {}) {
+  return {
+    scenePresetId: value.scene_preset_id || "",
+    output: manualRenderOutputFromYaml(value.output),
+    background: value.background || "#FFFFFFFF",
+    framing: manualFramingFromYaml(value.framing),
+    environment: manualEnvironmentOverrideFromYaml(value.environment),
+  };
+}
+
+function manualBufferDraftFromYaml(value = {}) {
+  const view = value.view || {};
+  return {
+    view: {
+      kind: view.kind || "counted",
+      layout: manualBufferLayoutFromYaml(view.layout),
+    },
+    countLabel: manualCountLabelFromYaml(value.count_label),
+    scenePresetId: value.scene_preset_id || "",
+    environment: manualEnvironmentOverrideFromYaml(value.environment),
+    tileOutput: manualRenderOutputFromYaml(value.tile_output, null),
+    tileBackground: value.tile_background || null,
+    tileFraming: manualFramingFromYaml(value.tile_framing),
+    tileScaleMode: value.tile_scale_mode || "same-scale-step",
+    collageOutput: manualRenderOutputFromYaml(value.collage_output, null),
+    collageContentFit: value.collage_content_fit || "shrink-to-fit",
+    collageBackground: value.collage_background || null,
+    collagePadding: manualPixelPaddingFromYaml(value.collage_padding),
+  };
+}
+
+function manualRepetitionDraftFromYaml(value = {}) {
+  return {
+    presentation: value.presentation || "counted-addition",
+    countLabel: manualCountLabelFromYaml(value.count_label),
+    additionSymbol: manualAdditionSymbolFromYaml(value.addition_symbol),
+    scenePresetId: value.scene_preset_id || "",
+    environment: manualEnvironmentOverrideFromYaml(value.environment),
+    tileOutput: manualRenderOutputFromYaml(value.tile_output, null),
+    tileBackground: value.tile_background || null,
+    tileFraming: manualFramingFromYaml(value.tile_framing),
+    collageOutput: manualRenderOutputFromYaml(value.collage_output, null),
+    collageContentFit: value.collage_content_fit || "shrink-to-fit",
+    collageBackground: value.collage_background || null,
+    collagePadding: manualPixelPaddingFromYaml(value.collage_padding),
+  };
+}
+
+function manualRenderStyleSetFromYaml(value = {}) {
+  return {
+    default: manualRenderStyleFromYaml(value.default),
+    new: value.new ? manualRenderStyleFromYaml(value.new) : null,
+    old: value.old ? manualRenderStyleFromYaml(value.old) : null,
+    enactmentBase: value["enactment-base"]
+      ? manualRenderStyleFromYaml(value["enactment-base"])
+      : null,
+    enactmentMoving: value["enactment-moving"]
+      ? manualRenderStyleFromYaml(value["enactment-moving"])
+      : null,
+  };
+}
+
+function manualRenderOutputFromYaml(value, fallback = defaultManualRenderOutput()) {
+  if (!value) {
+    return fallback;
+  }
+  if (value.type === "physical") {
+    return normalizeManualRenderOutput({
+      type: "physical",
+      size: {
+        width: normalizeSceneDistance(value.size?.width, sceneDistance("210")),
+        height: normalizeSceneDistance(value.size?.height, sceneDistance("297")),
+      },
+      resolutionDpi: value.resolution?.dpi || "300",
+      padding: manualPhysicalPaddingFromYaml(value.padding),
+    });
+  }
+  return normalizeManualRenderOutput({
+    type: "pixel",
+    size: {
+      widthPx: value.size?.width_px || "640",
+      heightPx: value.size?.height_px || "480",
+    },
+    padding: manualPixelPaddingFromYaml(value.padding),
+  });
+}
+
+function manualBufferLayoutFromYaml(value = {}) {
+  return defaultManualBufferLayout(value.type || "horizontal", {
+    spacingPx: value.spacing_px || "24",
+    columns: value.columns || "2",
+  });
+}
+
+function manualCountLabelFromYaml(value = {}) {
+  return normalizeManualCountLabel({
+    mode: value?.mode || "only-multiple",
+    style: manualTextStyleFromYaml(value?.style),
+    placement: manualTextPlacementFromYaml(value?.placement),
+  });
+}
+
+function manualAdditionSymbolFromYaml(value = {}) {
+  return normalizeManualAdditionSymbol({
+    text: value?.text || "+",
+    style: manualTextStyleFromYaml(value?.style, {
+      color: "#000000FF",
+      fontSizePx: "42",
+    }),
+  });
+}
+
+function manualTextStyleFromYaml(value = {}, fallback = {}) {
+  return normalizeManualTextStyle({
+    color: value?.color || fallback.color || "#000000FF",
+    fontSizePx: value?.font_size_px || fallback.fontSizePx || "24",
+    font: manualFontFromYaml(value?.font),
+  });
+}
+
+function manualFontFromYaml(value = {}) {
+  if (!value || value.type === "default") {
+    return defaultManualFont("default");
+  }
+  if (value.type === "file") {
+    return defaultManualFont("file", { path: value.path || "" });
+  }
+  if (value.type === "system") {
+    return defaultManualFont("system", {
+      family: value.family || "system-sans",
+      fallbacks: Array.isArray(value.fallbacks) ? value.fallbacks : [],
+      weight: value.weight || "normal",
+      slant: value.slant || "roman",
+    });
+  }
+  return defaultManualFont("default");
+}
+
+function manualTextPlacementFromYaml(value = {}) {
+  return normalizeManualTextPlacement({
+    anchor: value?.anchor || "bottom-right",
+    offsetXPx: value?.offset_x_px || "-12",
+    offsetYPx: value?.offset_y_px || "-10",
+  });
+}
+
+function manualEnvironmentOverrideFromYaml(value = {}) {
+  return normalizeManualEnvironmentOverride({
+    floorColor: value?.floor?.color || null,
+  });
+}
+
+function manualFramingFromYaml(value = null) {
+  if (!value) {
+    return null;
+  }
+  const target = value.target || {};
+  return normalizeManualFraming({
+    type: value.type || "fit",
+    target: {
+      type: target.type || "visible-objects",
+      objectIds: Array.isArray(target.object_ids) ? target.object_ids : [],
+    },
+    marginRatio: value.margin_ratio || "0.1",
+  });
+}
+
+function manualRenderStyleFromYaml(value = {}) {
+  return normalizeManualRenderStyle({
+    emphasis: manualEmphasisFromYaml(value.emphasis),
+    edgeStyle: value.edge_style ? sceneEdgeStyleDraftFromDetail(value.edge_style) : null,
+  });
+}
+
+function manualEmphasisFromYaml(value = {}) {
+  return normalizeManualEmphasis({
+    type: value?.type || "normal",
+    targetColor: value?.target_color || "#DBDBDB",
+    coefficient: value?.coefficient || "0.7",
+    opacity: value?.opacity ?? 0.5,
+  });
+}
+
+function updateManualStyleDraft(tab, updater, status, options = {}) {
+  const next = cloneManualStyleDraft(manualStyleDraft(tab));
+  updater(next);
+  applyManualStyleDraft(tab, next, status, options);
+}
+
+function applyManualStyleDraft(tab, draft, status, options = {}) {
+  const shouldRerender = options.rerender !== false;
+  if (shouldRerender) {
+    captureEditorLeftScroll(tab);
+  }
+  const normalized = normalizedManualStyleDraft(draft);
+  tab.content = manualStyleSourceWithDraft(tab.content, normalized);
+  syncTabDirty(tab);
+  tab.status = status;
+  tab.lastResult = null;
+  tab.details = {
+    ...(tab.details || {}),
+    data: {
+      ...(tab.details?.data || {}),
+      ...manualStyleDetailDataFromDraft(tab, normalized),
+    },
+  };
+  handleSourceEditorInput(tab);
+  if (shouldRerender) {
+    renderEditor();
+  }
+  renderEditorTabsOnly();
+  saveEditorWorkspace();
+}
+
+function cloneManualStyleDraft(draft) {
+  return JSON.parse(JSON.stringify(normalizedManualStyleDraft(draft)));
+}
+
+function normalizedManualStyleDraft(draft = {}) {
+  return {
+    subassembly: normalizeManualSubassembly(draft.subassembly),
+    buffer: normalizeManualBuffer(draft.buffer),
+    repetition: normalizeManualRepetition(draft.repetition),
+    renderStyle: normalizeManualRenderStyleSet(draft.renderStyle),
+  };
+}
+
+function normalizeManualSubassembly(value = {}) {
+  return {
+    scenePresetId: value.scenePresetId || "",
+    output: normalizeManualRenderOutput(value.output),
+    background: normalizeRgbaHexColor(value.background) || "#FFFFFFFF",
+    framing: value.framing ? normalizeManualFraming(value.framing) : defaultManualFraming(),
+    environment: normalizeManualEnvironmentOverride(value.environment),
+  };
+}
+
+function normalizeManualBuffer(value = {}) {
+  return {
+    view: {
+      kind: value.view?.kind === "loose" ? "loose" : "counted",
+      layout: defaultManualBufferLayout(value.view?.layout?.type, value.view?.layout),
+    },
+    countLabel: normalizeManualCountLabel(value.countLabel),
+    scenePresetId: value.scenePresetId || "",
+    environment: normalizeManualEnvironmentOverride(value.environment),
+    tileOutput: value.tileOutput ? normalizeManualRenderOutput(value.tileOutput) : null,
+    tileBackground: value.tileBackground
+      ? normalizeRgbaHexColor(value.tileBackground) || "#FFFFFFFF"
+      : null,
+    tileFraming: value.tileFraming ? normalizeManualFraming(value.tileFraming) : null,
+    tileScaleMode:
+      value.tileScaleMode === "fit-each" ? "fit-each" : "same-scale-step",
+    collageOutput: value.collageOutput
+      ? normalizeManualRenderOutput(value.collageOutput)
+      : null,
+    collageContentFit: normalizeManualCollageContentFit(value.collageContentFit),
+    collageBackground: value.collageBackground
+      ? normalizeRgbaHexColor(value.collageBackground) || "#FFFFFFFF"
+      : null,
+    collagePadding: normalizeManualPixelPadding(value.collagePadding),
+  };
+}
+
+function normalizeManualRepetition(value = {}) {
+  const presentation = [
+    "multiplication",
+    "counted-addition",
+    "loose-addition",
+  ].includes(value.presentation)
+    ? value.presentation
+    : "counted-addition";
+  return {
+    presentation,
+    countLabel: normalizeManualCountLabel(value.countLabel),
+    additionSymbol: normalizeManualAdditionSymbol(value.additionSymbol),
+    scenePresetId: value.scenePresetId || "",
+    environment: normalizeManualEnvironmentOverride(value.environment),
+    tileOutput: value.tileOutput ? normalizeManualRenderOutput(value.tileOutput) : null,
+    tileBackground: value.tileBackground
+      ? normalizeRgbaHexColor(value.tileBackground) || "#FFFFFFFF"
+      : null,
+    tileFraming: value.tileFraming ? normalizeManualFraming(value.tileFraming) : null,
+    collageOutput: value.collageOutput
+      ? normalizeManualRenderOutput(value.collageOutput)
+      : null,
+    collageContentFit: normalizeManualCollageContentFit(value.collageContentFit),
+    collageBackground: value.collageBackground
+      ? normalizeRgbaHexColor(value.collageBackground) || "#FFFFFFFF"
+      : null,
+    collagePadding: normalizeManualPixelPadding(value.collagePadding),
+  };
+}
+
+function normalizeManualRenderStyleSet(value = {}) {
+  return {
+    default: normalizeManualRenderStyle(value.default),
+    new: value.new ? normalizeManualRenderStyle(value.new) : null,
+    old: value.old ? normalizeManualRenderStyle(value.old) : null,
+    enactmentBase: value.enactmentBase
+      ? normalizeManualRenderStyle(value.enactmentBase)
+      : null,
+    enactmentMoving: value.enactmentMoving
+      ? normalizeManualRenderStyle(value.enactmentMoving)
+      : null,
+  };
+}
+
+function defaultManualRenderOutput(value = null, type = "pixel") {
+  if (value) {
+    return normalizeManualRenderOutput(value);
+  }
+  if (type === "physical") {
+    return normalizeManualRenderOutput({
+      type: "physical",
+      size: {
+        width: sceneDistance("210"),
+        height: sceneDistance("297"),
+      },
+      resolutionDpi: "300",
+      padding: zeroManualPhysicalPadding(),
+    });
+  }
+  return normalizeManualRenderOutput({
+    type: "pixel",
+    size: { widthPx: "640", heightPx: "480" },
+    padding: zeroManualPixelPadding(),
+  });
+}
+
+function normalizeManualRenderOutput(value = {}) {
+  value ||= {};
+  const type = value.type === "physical" ? "physical" : "pixel";
+  if (type === "physical") {
+    return {
+      type,
+      size: {
+        width: normalizeSceneDistance(value.size?.width, sceneDistance("210")),
+        height: normalizeSceneDistance(value.size?.height, sceneDistance("297")),
+      },
+      resolutionDpi: String(value.resolutionDpi ?? "300"),
+      padding: normalizeManualPhysicalPadding(value.padding),
+    };
+  }
+  return {
+    type,
+    size: {
+      widthPx: String(value.size?.widthPx ?? "640"),
+      heightPx: String(value.size?.heightPx ?? "480"),
+    },
+    padding: normalizeManualPixelPadding(value.padding),
+  };
+}
+
+function defaultManualBufferLayout(type = "horizontal", previous = {}) {
+  previous ||= {};
+  const normalizedType = ["horizontal", "vertical", "grid"].includes(type)
+    ? type
+    : "horizontal";
+  return {
+    type: normalizedType,
+    spacingPx: String(previous?.spacingPx ?? "24"),
+    columns: String(previous?.columns ?? "2"),
+  };
+}
+
+function normalizeManualCountLabel(value = {}) {
+  return {
+    mode: value.mode === "always" ? "always" : "only-multiple",
+    style: normalizeManualTextStyle(value.style),
+    placement: normalizeManualTextPlacement(value.placement),
+  };
+}
+
+function defaultManualCountLabel(styleOverrides = {}) {
+  return normalizeManualCountLabel({
+    mode: "only-multiple",
+    style: {
+      color: styleOverrides.color || "#000000FF",
+      fontSizePx: styleOverrides.fontSizePx || "24",
+      font: defaultManualFont("default"),
+    },
+    placement: {
+      anchor: "bottom-right",
+      offsetXPx: styleOverrides.offsetXPx || "-12",
+      offsetYPx: styleOverrides.offsetYPx || "-10",
+    },
+  });
+}
+
+function normalizeManualAdditionSymbol(value = {}) {
+  return {
+    text: value.text || "+",
+    style: normalizeManualTextStyle(value.style, {
+      color: "#000000FF",
+      fontSizePx: "42",
+    }),
+  };
+}
+
+function defaultManualAdditionSymbol() {
+  return normalizeManualAdditionSymbol({});
+}
+
+function normalizeManualTextStyle(value = {}, fallback = {}) {
+  value ||= {};
+  fallback ||= {};
+  return {
+    color: normalizeRgbaHexColor(value.color) || fallback.color || "#000000FF",
+    fontSizePx: String(value.fontSizePx ?? fallback.fontSizePx ?? "24"),
+    font: normalizeManualFont(value.font),
+  };
+}
+
+function normalizeManualFont(value = {}) {
+  value ||= {};
+  const type = ["default", "system", "file"].includes(value?.type)
+    ? value.type
+    : "default";
+  if (type === "system") {
+    return {
+      type,
+      family: value.family || "system-sans",
+      fallbacks: Array.isArray(value.fallbacks) ? value.fallbacks : [],
+      weight: value.weight === "bold" ? "bold" : "normal",
+      slant: ["roman", "italic", "oblique"].includes(value.slant)
+        ? value.slant
+        : "roman",
+    };
+  }
+  if (type === "file") {
+    return {
+      type,
+      path: value.path || "",
+    };
+  }
+  return { type: "default" };
+}
+
+function defaultManualFont(type = "default", previous = {}) {
+  return normalizeManualFont({
+    type,
+    family: previous.family || "system-sans",
+    fallbacks: previous.fallbacks || [],
+    weight: previous.weight || "normal",
+    slant: previous.slant || "roman",
+    path: previous.path || "",
+  });
+}
+
+function normalizeManualTextPlacement(value = {}) {
+  value ||= {};
+  const anchor = [
+    "top-left",
+    "top-right",
+    "bottom-left",
+    "bottom-right",
+    "center",
+  ].includes(value.anchor)
+    ? value.anchor
+    : "bottom-right";
+  return {
+    anchor,
+    offsetXPx: String(value.offsetXPx ?? "-12"),
+    offsetYPx: String(value.offsetYPx ?? "-10"),
+  };
+}
+
+function normalizeManualEnvironmentOverride(value = {}) {
+  value ||= {};
+  return {
+    floorColor: value?.floorColor
+      ? normalizeRgbHexColor(value.floorColor) || "#F2F2F2"
+      : null,
+  };
+}
+
+function defaultManualFraming() {
+  return normalizeManualFraming({
+    type: "fit",
+    target: { type: "visible-objects", objectIds: [] },
+    marginRatio: "0.1",
+  });
+}
+
+function normalizeManualFraming(value = {}) {
+  value ||= {};
+  return {
+    type: "fit",
+    target: defaultManualFramingTarget(value.target?.type, value.target),
+    marginRatio: String(value.marginRatio ?? "0.1"),
+  };
+}
+
+function defaultManualFramingTarget(type = "visible-objects", previous = {}) {
+  if (type === "whole-scene") {
+    return { type: "whole-scene", objectIds: [] };
+  }
+  if (type === "objects") {
+    return {
+      type: "objects",
+      objectIds: Array.isArray(previous.objectIds) ? previous.objectIds : [],
+    };
+  }
+  return { type: "visible-objects", objectIds: [] };
+}
+
+function normalizeManualPixelPadding(value = {}) {
+  value ||= {};
+  return {
+    topPx: String(value.topPx ?? "0"),
+    rightPx: String(value.rightPx ?? "0"),
+    bottomPx: String(value.bottomPx ?? "0"),
+    leftPx: String(value.leftPx ?? "0"),
+  };
+}
+
+function zeroManualPixelPadding() {
+  return { topPx: "0", rightPx: "0", bottomPx: "0", leftPx: "0" };
+}
+
+function manualPixelPaddingFromYaml(value = {}) {
+  return normalizeManualPixelPadding({
+    topPx: value?.top_px || "0",
+    rightPx: value?.right_px || "0",
+    bottomPx: value?.bottom_px || "0",
+    leftPx: value?.left_px || "0",
+  });
+}
+
+function normalizeManualPhysicalPadding(value = {}) {
+  value ||= {};
+  return {
+    top: normalizeSceneDistance(value.top, sceneDistance("0")),
+    right: normalizeSceneDistance(value.right, sceneDistance("0")),
+    bottom: normalizeSceneDistance(value.bottom, sceneDistance("0")),
+    left: normalizeSceneDistance(value.left, sceneDistance("0")),
+  };
+}
+
+function zeroManualPhysicalPadding() {
+  return {
+    top: sceneDistance("0"),
+    right: sceneDistance("0"),
+    bottom: sceneDistance("0"),
+    left: sceneDistance("0"),
+  };
+}
+
+function manualPhysicalPaddingFromYaml(value = {}) {
+  return normalizeManualPhysicalPadding({
+    top: normalizeSceneDistance(value?.top, sceneDistance("0")),
+    right: normalizeSceneDistance(value?.right, sceneDistance("0")),
+    bottom: normalizeSceneDistance(value?.bottom, sceneDistance("0")),
+    left: normalizeSceneDistance(value?.left, sceneDistance("0")),
+  });
+}
+
+function normalizeManualCollageContentFit(value) {
+  return ["none", "shrink-to-fit", "fit-to-canvas"].includes(value)
+    ? value
+    : "shrink-to-fit";
+}
+
+function defaultManualRenderStyle() {
+  return normalizeManualRenderStyle({
+    emphasis: { type: "normal" },
+    edgeStyle: null,
+  });
+}
+
+function normalizeManualRenderStyle(value = {}) {
+  value ||= {};
+  return {
+    emphasis: normalizeManualEmphasis(value.emphasis),
+    edgeStyle: value.edgeStyle ? normalizedSceneEdgeStyleDraft(value.edgeStyle) : null,
+  };
+}
+
+function normalizeManualEmphasis(value = {}) {
+  value ||= {};
+  const type = ["normal", "faded", "transparent", "invisible"].includes(value?.type)
+    ? value.type
+    : "normal";
+  if (type === "faded") {
+    return {
+      type,
+      targetColor: normalizeRgbHexColor(value.targetColor) || "#DBDBDB",
+      coefficient: String(value.coefficient ?? "0.7"),
+    };
+  }
+  if (type === "transparent") {
+    return {
+      type,
+      opacity: normalizeMaterialOpacity(value.opacity ?? 0.5),
+    };
+  }
+  return { type };
+}
+
+function defaultManualEmphasis(type, previous = {}) {
+  if (type === "faded") {
+    return normalizeManualEmphasis({
+      type,
+      targetColor: previous.targetColor || "#DBDBDB",
+      coefficient: previous.coefficient || "0.7",
+    });
+  }
+  if (type === "transparent") {
+    return normalizeManualEmphasis({
+      type,
+      opacity: previous.opacity ?? 0.5,
+    });
+  }
+  return normalizeManualEmphasis({ type });
+}
+
+function defaultManualEdgeStyle() {
+  return normalizedSceneEdgeStyleDraft({
+    shadingType: "relative",
+    lightnessDelta: "-0.25",
+  });
+}
+
+function manualStyleSourceWithDraft(content, draft) {
+  const lines = content.replaceAll("\r\n", "\n").split("\n");
+  if (lines.at(-1) === "") {
+    lines.pop();
+  }
+  const normalized = normalizedManualStyleDraft(draft);
+  replaceOrInsertRootBlockAfterAny(
+    lines,
+    "subassembly",
+    serializeManualSubassemblyBlock(normalized.subassembly),
+    ["tags", "id"],
+  );
+  replaceOrInsertRootBlock(
+    lines,
+    "buffer",
+    serializeManualBufferBlock(normalized.buffer),
+    "subassembly",
+  );
+  replaceOrInsertRootBlock(
+    lines,
+    "repetition",
+    serializeManualRepetitionBlock(normalized.repetition),
+    "buffer",
+  );
+  replaceOrInsertRootBlock(
+    lines,
+    "render_style",
+    serializeManualRenderStyleSetBlock(normalized.renderStyle),
+    "repetition",
+  );
+  return `${lines.join("\n")}\n`;
+}
+
+function serializeManualSubassemblyBlock(value) {
+  const lines = ["subassembly:"];
+  lines.push(`  scene_preset_id: ${formatYamlScalar(value.scenePresetId)}`);
+  lines.push(...serializeManualRenderOutputBlock("output", value.output, 2));
+  lines.push(`  background: ${formatYamlQuotedScalar(value.background)}`);
+  if (value.framing) {
+    lines.push(...serializeManualFramingBlock("framing", value.framing, 2));
+  }
+  lines.push(...serializeManualEnvironmentOverrideBlock(value.environment, 2));
+  return lines;
+}
+
+function serializeManualBufferBlock(value) {
+  const lines = ["buffer:", "  view:"];
+  lines.push(`    kind: ${formatYamlScalar(value.view.kind)}`);
+  lines.push("    layout:");
+  lines.push(`      type: ${formatYamlScalar(value.view.layout.type)}`);
+  lines.push(`      spacing_px: ${formatYamlNumberScalar(value.view.layout.spacingPx)}`);
+  if (value.view.layout.type === "grid") {
+    lines.push(`      columns: ${formatYamlNumberScalar(value.view.layout.columns)}`);
+  }
+  lines.push(...serializeManualCountLabelBlock("count_label", value.countLabel, 2));
+  if (value.scenePresetId) {
+    lines.push(`  scene_preset_id: ${formatYamlScalar(value.scenePresetId)}`);
+  }
+  lines.push(...serializeManualEnvironmentOverrideBlock(value.environment, 2));
+  if (value.tileOutput) {
+    lines.push(...serializeManualRenderOutputBlock("tile_output", value.tileOutput, 2));
+  }
+  if (value.tileBackground) {
+    lines.push(`  tile_background: ${formatYamlQuotedScalar(value.tileBackground)}`);
+  }
+  if (value.tileFraming) {
+    lines.push(...serializeManualFramingBlock("tile_framing", value.tileFraming, 2));
+  }
+  lines.push(`  tile_scale_mode: ${formatYamlScalar(value.tileScaleMode)}`);
+  if (value.collageOutput) {
+    lines.push(...serializeManualRenderOutputBlock("collage_output", value.collageOutput, 2));
+  }
+  lines.push(`  collage_content_fit: ${formatYamlScalar(value.collageContentFit)}`);
+  if (value.collageBackground) {
+    lines.push(`  collage_background: ${formatYamlQuotedScalar(value.collageBackground)}`);
+  }
+  lines.push(...serializeManualPixelPaddingBlock("collage_padding", value.collagePadding, 2));
+  return lines;
+}
+
+function serializeManualRepetitionBlock(value) {
+  const lines = ["repetition:"];
+  lines.push(`  presentation: ${formatYamlScalar(value.presentation)}`);
+  if (value.scenePresetId) {
+    lines.push(`  scene_preset_id: ${formatYamlScalar(value.scenePresetId)}`);
+  }
+  lines.push(...serializeManualCountLabelBlock("count_label", value.countLabel, 2));
+  lines.push(...serializeManualAdditionSymbolBlock(value.additionSymbol, 2));
+  lines.push(...serializeManualEnvironmentOverrideBlock(value.environment, 2));
+  if (value.tileOutput) {
+    lines.push(...serializeManualRenderOutputBlock("tile_output", value.tileOutput, 2));
+  }
+  if (value.tileBackground) {
+    lines.push(`  tile_background: ${formatYamlQuotedScalar(value.tileBackground)}`);
+  }
+  if (value.tileFraming) {
+    lines.push(...serializeManualFramingBlock("tile_framing", value.tileFraming, 2));
+  }
+  if (value.collageOutput) {
+    lines.push(...serializeManualRenderOutputBlock("collage_output", value.collageOutput, 2));
+  }
+  lines.push(`  collage_content_fit: ${formatYamlScalar(value.collageContentFit)}`);
+  if (value.collageBackground) {
+    lines.push(`  collage_background: ${formatYamlQuotedScalar(value.collageBackground)}`);
+  }
+  lines.push(...serializeManualPixelPaddingBlock("collage_padding", value.collagePadding, 2));
+  return lines;
+}
+
+function serializeManualRenderOutputBlock(key, value, indent) {
+  const normalized = normalizeManualRenderOutput(value);
+  const prefix = " ".repeat(indent);
+  const nested = " ".repeat(indent + 2);
+  const deep = " ".repeat(indent + 4);
+  const lines = [`${prefix}${key}:`, `${nested}type: ${formatYamlScalar(normalized.type)}`];
+  lines.push(`${nested}size:`);
+  if (normalized.type === "physical") {
+    lines.push(`${deep}width: ${formatSceneDistance(normalized.size.width)}`);
+    lines.push(`${deep}height: ${formatSceneDistance(normalized.size.height)}`);
+    lines.push(`${nested}resolution:`);
+    lines.push(`${deep}dpi: ${formatYamlNumberScalar(normalized.resolutionDpi)}`);
+    if (!manualPhysicalPaddingIsZero(normalized.padding)) {
+      lines.push(...serializeManualPhysicalPaddingBlock("padding", normalized.padding, indent + 2));
+    }
+    return lines;
+  }
+  lines.push(`${deep}width_px: ${formatYamlNumberScalar(normalized.size.widthPx)}`);
+  lines.push(`${deep}height_px: ${formatYamlNumberScalar(normalized.size.heightPx)}`);
+  if (!manualPixelPaddingIsZero(normalized.padding)) {
+    lines.push(...serializeManualPixelPaddingBlock("padding", normalized.padding, indent + 2));
+  }
+  return lines;
+}
+
+function serializeManualPixelPaddingBlock(key, padding, indent) {
+  const normalized = normalizeManualPixelPadding(padding);
+  const prefix = " ".repeat(indent);
+  const nested = " ".repeat(indent + 2);
+  return [
+    `${prefix}${key}:`,
+    `${nested}top_px: ${formatYamlNumberScalar(normalized.topPx)}`,
+    `${nested}right_px: ${formatYamlNumberScalar(normalized.rightPx)}`,
+    `${nested}bottom_px: ${formatYamlNumberScalar(normalized.bottomPx)}`,
+    `${nested}left_px: ${formatYamlNumberScalar(normalized.leftPx)}`,
+  ];
+}
+
+function serializeManualPhysicalPaddingBlock(key, padding, indent) {
+  const normalized = normalizeManualPhysicalPadding(padding);
+  const prefix = " ".repeat(indent);
+  const nested = " ".repeat(indent + 2);
+  return [
+    `${prefix}${key}:`,
+    `${nested}top: ${formatSceneDistance(normalized.top)}`,
+    `${nested}right: ${formatSceneDistance(normalized.right)}`,
+    `${nested}bottom: ${formatSceneDistance(normalized.bottom)}`,
+    `${nested}left: ${formatSceneDistance(normalized.left)}`,
+  ];
+}
+
+function manualPixelPaddingIsZero(padding) {
+  const normalized = normalizeManualPixelPadding(padding);
+  return ["topPx", "rightPx", "bottomPx", "leftPx"].every(
+    (key) => Number(normalized[key]) === 0,
+  );
+}
+
+function manualPhysicalPaddingIsZero(padding) {
+  const normalized = normalizeManualPhysicalPadding(padding);
+  return ["top", "right", "bottom", "left"].every(
+    (key) => Number(normalized[key].value) === 0,
+  );
+}
+
+function serializeManualEnvironmentOverrideBlock(environment, indent) {
+  const normalized = normalizeManualEnvironmentOverride(environment);
+  if (!normalized.floorColor) {
+    return [];
+  }
+  const prefix = " ".repeat(indent);
+  const nested = " ".repeat(indent + 2);
+  const deep = " ".repeat(indent + 4);
+  return [
+    `${prefix}environment:`,
+    `${nested}floor:`,
+    `${deep}color: ${formatYamlQuotedScalar(normalized.floorColor)}`,
+  ];
+}
+
+function serializeManualFramingBlock(key, framing, indent) {
+  const normalized = normalizeManualFraming(framing);
+  const prefix = " ".repeat(indent);
+  const nested = " ".repeat(indent + 2);
+  const deep = " ".repeat(indent + 4);
+  const lines = [
+    `${prefix}${key}:`,
+    `${nested}type: fit`,
+    `${nested}target:`,
+    `${deep}type: ${formatYamlScalar(normalized.target.type)}`,
+  ];
+  if (normalized.target.type === "objects") {
+    if (normalized.target.objectIds.length === 0) {
+      lines.push(`${deep}object_ids: []`);
+    } else {
+      lines.push(`${deep}object_ids:`);
+      for (const objectId of normalized.target.objectIds) {
+        lines.push(`${deep}  - ${formatYamlScalar(objectId)}`);
+      }
+    }
+  }
+  lines.push(`${nested}margin_ratio: ${formatYamlNumberScalar(normalized.marginRatio)}`);
+  return lines;
+}
+
+function serializeManualCountLabelBlock(key, countLabel, indent) {
+  const normalized = normalizeManualCountLabel(countLabel);
+  const prefix = " ".repeat(indent);
+  const nested = " ".repeat(indent + 2);
+  const lines = [`${prefix}${key}:`, `${nested}mode: ${formatYamlScalar(normalized.mode)}`];
+  lines.push(...serializeManualTextStyleBlock("style", normalized.style, indent + 2));
+  lines.push(...serializeManualTextPlacementBlock("placement", normalized.placement, indent + 2));
+  return lines;
+}
+
+function serializeManualAdditionSymbolBlock(value, indent) {
+  const normalized = normalizeManualAdditionSymbol(value);
+  const prefix = " ".repeat(indent);
+  const nested = " ".repeat(indent + 2);
+  const lines = [
+    `${prefix}addition_symbol:`,
+    `${nested}text: ${formatYamlQuotedScalar(normalized.text)}`,
+  ];
+  lines.push(...serializeManualTextStyleBlock("style", normalized.style, indent + 2));
+  return lines;
+}
+
+function serializeManualTextStyleBlock(key, style, indent) {
+  const normalized = normalizeManualTextStyle(style);
+  const prefix = " ".repeat(indent);
+  const nested = " ".repeat(indent + 2);
+  const lines = [
+    `${prefix}${key}:`,
+    `${nested}color: ${formatYamlQuotedScalar(normalized.color)}`,
+    `${nested}font_size_px: ${formatYamlNumberScalar(normalized.fontSizePx)}`,
+  ];
+  lines.push(...serializeManualFontBlock("font", normalized.font, indent + 2));
+  return lines;
+}
+
+function serializeManualFontBlock(key, font, indent) {
+  const normalized = normalizeManualFont(font);
+  const prefix = " ".repeat(indent);
+  const nested = " ".repeat(indent + 2);
+  const lines = [`${prefix}${key}:`, `${nested}type: ${formatYamlScalar(normalized.type)}`];
+  if (normalized.type === "system") {
+    lines.push(`${nested}family: ${formatYamlScalar(normalized.family)}`);
+    if (normalized.fallbacks.length === 0) {
+      lines.push(`${nested}fallbacks: []`);
+    } else {
+      lines.push(`${nested}fallbacks:`);
+      for (const fallback of normalized.fallbacks) {
+        lines.push(`${nested}  - ${formatYamlScalar(fallback)}`);
+      }
+    }
+    lines.push(`${nested}weight: ${formatYamlScalar(normalized.weight)}`);
+    lines.push(`${nested}slant: ${formatYamlScalar(normalized.slant)}`);
+  } else if (normalized.type === "file") {
+    lines.push(`${nested}path: ${formatYamlQuotedScalar(normalized.path)}`);
+  }
+  return lines;
+}
+
+function serializeManualTextPlacementBlock(key, placement, indent) {
+  const normalized = normalizeManualTextPlacement(placement);
+  const prefix = " ".repeat(indent);
+  const nested = " ".repeat(indent + 2);
+  return [
+    `${prefix}${key}:`,
+    `${nested}anchor: ${formatYamlScalar(normalized.anchor)}`,
+    `${nested}offset_x_px: ${formatYamlNumberScalar(normalized.offsetXPx)}`,
+    `${nested}offset_y_px: ${formatYamlNumberScalar(normalized.offsetYPx)}`,
+  ];
+}
+
+function serializeManualRenderStyleSetBlock(value) {
+  const normalized = normalizeManualRenderStyleSet(value);
+  const lines = ["render_style:"];
+  lines.push(...serializeManualRenderStyleBlock("default", normalized.default, 2));
+  if (normalized.new) {
+    lines.push(...serializeManualRenderStyleBlock("new", normalized.new, 2));
+  }
+  if (normalized.old) {
+    lines.push(...serializeManualRenderStyleBlock("old", normalized.old, 2));
+  }
+  if (normalized.enactmentBase) {
+    lines.push(
+      ...serializeManualRenderStyleBlock(
+        "enactment-base",
+        normalized.enactmentBase,
+        2,
+      ),
+    );
+  }
+  if (normalized.enactmentMoving) {
+    lines.push(
+      ...serializeManualRenderStyleBlock(
+        "enactment-moving",
+        normalized.enactmentMoving,
+        2,
+      ),
+    );
+  }
+  return lines;
+}
+
+function serializeManualRenderStyleBlock(key, style, indent) {
+  const normalized = normalizeManualRenderStyle(style);
+  const prefix = " ".repeat(indent);
+  const lines = [`${prefix}${key}:`];
+  lines.push(...serializeManualEmphasisBlock(normalized.emphasis, indent + 2));
+  if (normalized.edgeStyle) {
+    lines.push(...serializeManualEdgeStyleBlock(normalized.edgeStyle, indent + 2));
+  }
+  return lines;
+}
+
+function serializeManualEmphasisBlock(emphasis, indent) {
+  const normalized = normalizeManualEmphasis(emphasis);
+  const prefix = " ".repeat(indent);
+  const nested = " ".repeat(indent + 2);
+  const lines = [
+    `${prefix}emphasis:`,
+    `${nested}type: ${formatYamlScalar(normalized.type)}`,
+  ];
+  if (normalized.type === "faded") {
+    lines.push(`${nested}target_color: ${formatYamlQuotedScalar(normalized.targetColor)}`);
+    lines.push(`${nested}coefficient: ${formatYamlNumberScalar(normalized.coefficient)}`);
+  } else if (normalized.type === "transparent") {
+    lines.push(`${nested}opacity: ${formatYamlNumberScalar(normalized.opacity)}`);
+  }
+  return lines;
+}
+
+function serializeManualEdgeStyleBlock(edgeStyle, indent) {
+  const normalized = normalizedSceneEdgeStyleDraft(edgeStyle);
+  const prefix = " ".repeat(indent);
+  const nested = " ".repeat(indent + 2);
+  const deep = " ".repeat(indent + 4);
+  const lines = [`${prefix}edge_style:`, `${nested}shading:`];
+  lines.push(`${deep}type: ${formatYamlScalar(normalized.shadingType)}`);
+  if (normalized.shadingType === "fixed") {
+    lines.push(
+      `${deep}color: ${formatYamlQuotedScalar(
+        rgbaHexFromRgbAndOpacity(normalized.fixedColor, normalized.fixedOpacity),
+      )}`,
+    );
+  } else if (normalized.shadingType === "relative") {
+    lines.push(`${deep}lightness_delta: ${formatYamlNumberScalar(normalized.lightnessDelta)}`);
+  }
+  lines.push(`${nested}crease_angle_degrees: ${formatYamlNumberScalar(normalized.creaseAngleDegrees)}`);
+  lines.push(`${nested}include_boundary_edges: ${formatYamlBoolean(normalized.includeBoundaryEdges)}`);
+  lines.push(`${nested}surface_offset_mm: ${formatYamlNumberScalar(normalized.surfaceOffsetMm)}`);
+  lines.push(
+    `${nested}width_mm: ${
+      normalized.widthMm === null ? "null" : formatYamlNumberScalar(normalized.widthMm)
+    }`,
+  );
+  return lines;
+}
+
+function manualStyleDetailDataFromDraft(tab, draft) {
+  const normalized = normalizedManualStyleDraft(draft);
+  return {
+    subassembly: {
+      scene_preset: assetReferenceDetail(
+        tab,
+        "scene-preset",
+        normalized.subassembly.scenePresetId,
+      ),
+      background: normalized.subassembly.background,
+    },
+    buffer: {
+      scene_preset: normalized.buffer.scenePresetId
+        ? assetReferenceDetail(tab, "scene-preset", normalized.buffer.scenePresetId)
+        : null,
+      view: normalized.buffer.view,
+    },
+    repetition: {
+      scene_preset: normalized.repetition.scenePresetId
+        ? assetReferenceDetail(
+            tab,
+            "scene-preset",
+            normalized.repetition.scenePresetId,
+          )
+        : null,
+      presentation: normalized.repetition.presentation,
+    },
+    render_style: normalized.renderStyle,
+  };
+}
+
+function parseSimpleYamlDocument(content) {
+  const lines = content
+    .replaceAll("\r\n", "\n")
+    .split("\n")
+    .map((line) => {
+      const clean = stripYamlInlineComment(line);
+      return {
+        indent: clean.match(/^\s*/)?.[0].length || 0,
+        text: clean.trim(),
+      };
+    })
+    .filter((line) => line.text && !line.text.startsWith("#"));
+  if (lines.length === 0) {
+    return {};
+  }
+  return parseSimpleYamlBlock(lines, 0, lines[0].indent).value || {};
+}
+
+function parseSimpleYamlBlock(lines, index, indent) {
+  if (index >= lines.length) {
+    return { value: {}, index };
+  }
+  if (lines[index].indent < indent) {
+    return { value: {}, index };
+  }
+  if (lines[index].text.startsWith("- ")) {
+    return parseSimpleYamlList(lines, index, indent);
+  }
+  return parseSimpleYamlMap(lines, index, indent);
+}
+
+function parseSimpleYamlMap(lines, index, indent) {
+  const result = {};
+  let cursor = index;
+  while (cursor < lines.length) {
+    const line = lines[cursor];
+    if (line.indent < indent) {
+      break;
+    }
+    if (line.indent !== indent || line.text.startsWith("- ")) {
+      break;
+    }
+    const match = line.text.match(/^([^:]+):\s*(.*?)\s*$/);
+    if (!match) {
+      cursor += 1;
+      continue;
+    }
+    const [, key, rawValue] = match;
+    if (rawValue) {
+      result[key] = parseSimpleYamlScalar(rawValue);
+      cursor += 1;
+      continue;
+    }
+    const next = lines[cursor + 1];
+    if (next && next.indent > indent) {
+      const parsed = parseSimpleYamlBlock(lines, cursor + 1, next.indent);
+      result[key] = parsed.value;
+      cursor = parsed.index;
+    } else {
+      result[key] = {};
+      cursor += 1;
+    }
+  }
+  return { value: result, index: cursor };
+}
+
+function parseSimpleYamlList(lines, index, indent) {
+  const result = [];
+  let cursor = index;
+  while (cursor < lines.length) {
+    const line = lines[cursor];
+    if (line.indent < indent) {
+      break;
+    }
+    if (line.indent !== indent || !line.text.startsWith("- ")) {
+      break;
+    }
+    const rest = line.text.slice(2).trim();
+    if (!rest) {
+      const next = lines[cursor + 1];
+      if (next && next.indent > indent) {
+        const parsed = parseSimpleYamlBlock(lines, cursor + 1, next.indent);
+        result.push(parsed.value);
+        cursor = parsed.index;
+      } else {
+        result.push(null);
+        cursor += 1;
+      }
+      continue;
+    }
+    const fieldMatch = rest.match(/^([^:]+):\s*(.*?)\s*$/);
+    if (fieldMatch) {
+      const item = {};
+      const [, key, rawValue] = fieldMatch;
+      item[key] = rawValue ? parseSimpleYamlScalar(rawValue) : {};
+      cursor += 1;
+      const next = lines[cursor];
+      if (next && next.indent > indent) {
+        const parsed = parseSimpleYamlBlock(lines, cursor, next.indent);
+        Object.assign(item, parsed.value);
+        cursor = parsed.index;
+      }
+      result.push(item);
+      continue;
+    }
+    result.push(parseSimpleYamlScalar(rest));
+    cursor += 1;
+  }
+  return { value: result, index: cursor };
+}
+
+function parseSimpleYamlScalar(rawValue) {
+  const value = stripYamlInlineComment(rawValue).trim();
+  if (value === "[]") {
+    return [];
+  }
+  if (value === "null" || value === "~") {
+    return null;
+  }
+  if (value === "true") {
+    return true;
+  }
+  if (value === "false") {
+    return false;
+  }
+  if (value.startsWith("{") && value.endsWith("}")) {
+    return parseSimpleYamlFlowMap(value);
+  }
+  return parseYamlScalar(value);
+}
+
+function parseSimpleYamlFlowMap(rawValue) {
+  const body = rawValue.slice(1, -1).trim();
+  if (!body) {
+    return {};
+  }
+  const result = {};
+  for (const part of splitSimpleYamlFlowParts(body)) {
+    const match = part.match(/^([^:]+):\s*(.*?)\s*$/);
+    if (match) {
+      result[match[1].trim()] = parseSimpleYamlScalar(match[2]);
+    }
+  }
+  return result;
+}
+
+function splitSimpleYamlFlowParts(body) {
+  const parts = [];
+  let current = "";
+  let quote = null;
+  for (const char of body) {
+    if ((char === "\"" || char === "'") && !quote) {
+      quote = char;
+    } else if (char === quote) {
+      quote = null;
+    }
+    if (char === "," && !quote) {
+      parts.push(current.trim());
+      current = "";
+    } else {
+      current += char;
+    }
+  }
+  if (current.trim()) {
+    parts.push(current.trim());
+  }
+  return parts;
 }
 
 function transformTemplateDraft(tab) {
@@ -12343,6 +16689,52 @@ function makeCompanionSection(title) {
   return section;
 }
 
+function makeCollapsibleCompanionSection(tab, key, title, defaultExpanded = false) {
+  const expanded = collapsibleCompanionSectionExpanded(tab, key, defaultExpanded);
+  const section = makeElement("section", {
+    className: `companion-section collapsible-companion-section${
+      expanded ? " expanded" : " collapsed"
+    }`,
+  });
+  const toggle = makeElement("button", {
+    className: "collapsible-companion-section-toggle",
+  });
+  toggle.type = "button";
+  toggle.setAttribute(
+    "aria-label",
+    `${expanded ? "Collapse" : "Expand"} ${title}`,
+  );
+  toggle.appendChild(createIcon(expanded ? "minus" : "plus", "collapsible-companion-section-icon"));
+  toggle.appendChild(makeElement("span", { text: title }));
+  toggle.addEventListener("click", () => {
+    setCollapsibleCompanionSectionExpanded(tab, key, !expanded);
+    captureEditorLeftScroll(tab);
+    renderEditor();
+    saveEditorWorkspace();
+  });
+  section.appendChild(toggle);
+  const body = makeElement("div", { className: "collapsible-companion-section-content" });
+  if (expanded) {
+    section.appendChild(body);
+  }
+  return { section, body, expanded };
+}
+
+function collapsibleCompanionSectionExpanded(tab, key, defaultExpanded = false) {
+  tab.companionState ||= {};
+  tab.companionState.collapsibleSections ||= {};
+  if (Object.hasOwn(tab.companionState.collapsibleSections, key)) {
+    return Boolean(tab.companionState.collapsibleSections[key]);
+  }
+  return defaultExpanded;
+}
+
+function setCollapsibleCompanionSectionExpanded(tab, key, expanded) {
+  tab.companionState ||= {};
+  tab.companionState.collapsibleSections ||= {};
+  tab.companionState.collapsibleSections[key] = Boolean(expanded);
+}
+
 function assetDetailData(tab) {
   return tab.details?.data || null;
 }
@@ -12395,6 +16787,7 @@ function ensurePortMatchOptions(tab) {
       preview.optionsStatus = payload.status || "ready";
       preview.optionsContentHash = contentHash;
       initializePortPreviewSelections(tab, payload.groups || []);
+      maybeRefreshInitialPortPreviewDraft(tab);
       renderEditor();
       saveEditorWorkspace();
     })
@@ -12430,6 +16823,33 @@ function initializePortPreviewSelections(tab, groups) {
       connectionName: connection?.name || "",
     };
   }
+}
+
+function maybeRefreshInitialPortPreviewDraft(tab) {
+  if (selectedPreviewMode(tab) !== "ports") {
+    return;
+  }
+  tab.companionState ||= {};
+  const draft = tab.companionState.editorPreviewDraft || null;
+  const nextVariant = portPreviewVariant(tab);
+  if (nextVariant.matches.length === 0) {
+    return;
+  }
+  const draftMatches = Array.isArray(draft?.portPreviewVariant?.matches)
+    ? draft.portPreviewVariant.matches
+    : [];
+  if (draft && draft.content !== tab.content) {
+    return;
+  }
+  if (draft && draft.portPreviewVariant && draftMatches.length > 0) {
+    return;
+  }
+  resetPortPreviewStatesForAsset(tab.asset);
+  tab.companionState.editorPreviewDraft = {
+    content: tab.content,
+    refreshedAt: Date.now(),
+    portPreviewVariant: nextVariant,
+  };
 }
 
 function portPreviewSelectionForGroup(tab, group) {

@@ -7,6 +7,8 @@ import hashlib
 from collections.abc import Callable
 from pathlib import Path
 
+import yaml
+
 from bricklib.application.manual import (
     ProjectManualRuntimeFactory,
     resize_step_output_render_config,
@@ -63,6 +65,7 @@ from bricklib.converters.asset_library_to_manual_rendering import (
 )
 from bricklib.documents.configuration import (
     DocumentConfigLoader,
+    DocumentConfigSchema,
     PageFormatConfigLoader,
 )
 from bricklib.documents.export import (
@@ -164,6 +167,7 @@ from bricklib.project.render_request_builder import (
     ProjectScenePresetSpec,
 )
 from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
+from bricklib.rendering.composition.model import RasterImage
 from bricklib.rendering.materialization import SingleRenderMaterial
 from bricklib.rendering.output import PixelRenderOutput
 from bricklib.rendering.renderer import Renderer
@@ -289,6 +293,34 @@ class DocumentImagesRenderResult:
     document_id: DocumentId
     output_dir: Path
     page_count: int
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderDocumentDraftImagesSpec:
+    """
+    Request to render an unsaved document configuration as page images.
+    """
+
+    document_id: DocumentId
+    content: str
+    brick_set_id: BrickSetId | None = None
+    compiled_manuals_base_dir: Path | None = None
+    manual_compilation_mode: ManualCompilationMode = (
+        ManualCompilationMode.COMPILE_IF_STALE
+    )
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentDraftImagesRenderResult:
+    """
+    Rasterized page images for an unsaved document configuration.
+    """
+
+    document_id: DocumentId
+    pages: tuple[RasterImage, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "pages", tuple(self.pages))
 
 
 class DocumentOutputFormat(enum.Enum):
@@ -806,6 +838,46 @@ class BricklibApplication:
             document_id=document_config.id,
             output_dir=spec.output_dir,
             page_count=len(document.pages),
+        )
+
+    def render_document_draft_images(
+        self,
+        spec: RenderDocumentDraftImagesSpec,
+    ) -> DocumentDraftImagesRenderResult:
+        """
+        Render an unsaved document configuration into page PNG images.
+        """
+        data = yaml.safe_load(spec.content)
+        if not isinstance(data, dict):
+            raise BricklibApplicationError("Document YAML must contain a mapping")
+        document_config = DocumentConfigSchema().load(data)
+        if document_config.id != spec.document_id:
+            raise BricklibApplicationError(
+                f"Document draft declares ID {document_config.id.value!r}, "
+                f"expected {spec.document_id.value!r}"
+            )
+        resolved_config = dataclasses.replace(
+            document_config,
+            spec=self._resolve_document_page_setup(document_config.spec),
+        )
+        document = self._make_paged_document_builder(
+            spec.brick_set_id,
+            build_options=DocumentBuildOptions(
+                compiled_manuals_base_dir=self._compiled_manuals_base_dir(
+                    spec.compiled_manuals_base_dir
+                ),
+                manual_compilation_mode=spec.manual_compilation_mode,
+            ),
+        ).build(BuildPagedDocumentRequest(resolved_config.spec))
+        result = PageImageExporter().export(
+            PageImageExportRequest(
+                document=document,
+                raster_image_policy=resolved_config.spec.raster_image_policy,
+            )
+        )
+        return DocumentDraftImagesRenderResult(
+            document_id=document_config.id,
+            pages=result.pages,
         )
 
     def render_document(

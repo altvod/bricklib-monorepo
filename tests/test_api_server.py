@@ -9,12 +9,16 @@ from pathlib import Path
 
 from bricklib.api.config import BricklibServerDefaultsLoader
 from bricklib.api.server import BricklibApiRouter, BricklibServerConfig
-from bricklib.application.app import BricklibApplication
+from bricklib.application.app import (
+    BricklibApplication,
+    DocumentDraftImagesRenderResult,
+)
 from bricklib.application.rendering import RenderFileResult
 from bricklib.ids.asset_library import ScenePresetId
 from bricklib.model_inspection.model import ModelInspection, ModelPart
 from bricklib.models.reference import FileModelReference
 from bricklib.project.project_loader import ProjectLoader
+from bricklib.rendering.composition.model import RasterImage
 from bricklib.rendering.output import ImageSize
 
 
@@ -79,6 +83,7 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertIn("camera", modes)
         self.assertIn("lighting", modes)
         self.assertIn("scene", modes)
+        self.assertIn("document", modes)
         camera = next(
             item for item in payload["capabilities"] if item["editor_mode"] == "camera"
         )
@@ -1444,6 +1449,139 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertFalse(payload["can_save"])
         self.assertIn("lowercase", payload["diagnostics"][0]["message"])
 
+    def test_asset_tags_update_endpoint_replaces_indentless_tags(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            root = Path(temporary_dir)
+            shutil.copytree(self.project_path, root / "project")
+            shutil.copytree(
+                self.project_path.parent / "asset-library",
+                root / "asset-library",
+            )
+            source_file = (
+                root / "asset-library" / "materialized-bricks" / "brick-01-block.yaml"
+            )
+            source_file.write_text(
+                source_file.read_text(encoding="utf-8").replace(
+                    "tags:\n  - block\n  - starter\n",
+                    "tags:\n- block\n- starter\n",
+                ),
+                encoding="utf-8",
+            )
+            registry = ProjectLoader().load_project(str(root / "project"))
+            app = BricklibApplication(root / "project", registry)
+            router = _router(app)
+            asset_ref = {
+                "owner": {"type": "library", "id": "example"},
+                "kind": "materialized-brick",
+                "id": "brick-01-default",
+            }
+
+            payload = _post_json(
+                router,
+                "/api/assets/save-tags-update",
+                {
+                    "asset_ref": asset_ref,
+                    "tags": ["block", "starter", "edited"],
+                },
+            )
+            metadata = router.handle_get(
+                "/api/assets/metadata?"
+                "owner_type=library&owner_id=example&"
+                "kind=materialized-brick&id=brick-01-default"
+            ).json()
+
+        self.assertTrue(payload["can_save"])
+        self.assertEqual(
+            payload["updated_asset"]["tags"],
+            ["block", "starter", "edited"],
+        )
+        self.assertIn(
+            "tags:\n  - block\n  - starter\n  - edited\n",
+            payload["updated_content"],
+        )
+        self.assertNotIn("tags:\n- block", payload["updated_content"])
+        self.assertEqual(metadata["tags"], ["block", "starter", "edited"])
+
+    def test_asset_tags_update_endpoint_replaces_indented_tags(self) -> None:
+        payload = _post_json(
+            _router(self.app),
+            "/api/assets/check-tags-update",
+            {
+                "asset_ref": {
+                    "owner": {"type": "library", "id": "example"},
+                    "kind": "materialized-brick",
+                    "id": "brick-01-default",
+                },
+                "tags": ["block", "starter", "checked"],
+            },
+        )
+
+        self.assertTrue(payload["can_save"])
+        self.assertEqual(
+            payload["updated_asset"]["tags"],
+            ["block", "starter", "checked"],
+        )
+        self.assertIn(
+            "tags:\n  - block\n  - starter\n  - checked\n",
+            payload["updated_content"],
+        )
+
+    def test_asset_tags_update_endpoint_inserts_missing_tags_after_id(self) -> None:
+        payload = _post_json(
+            _router(self.app),
+            "/api/assets/check-tags-update",
+            {
+                "asset_ref": {
+                    "owner": {"type": "library", "id": "example"},
+                    "kind": "brick-geometry",
+                    "id": "brick-01",
+                },
+                "tags": ["block"],
+            },
+        )
+
+        self.assertTrue(payload["can_save"])
+        self.assertEqual(payload["updated_asset"]["tags"], ["block"])
+        self.assertIn(
+            "id: brick-01\ntags:\n  - block\nfilename: bricks/block.3mf",
+            payload["updated_content"],
+        )
+
+    def test_asset_tags_update_endpoint_writes_empty_tags(self) -> None:
+        payload = _post_json(
+            _router(self.app),
+            "/api/assets/check-tags-update",
+            {
+                "asset_ref": {
+                    "owner": {"type": "library", "id": "example"},
+                    "kind": "materialized-brick",
+                    "id": "brick-01-default",
+                },
+                "tags": [],
+            },
+        )
+
+        self.assertTrue(payload["can_save"])
+        self.assertEqual(payload["updated_asset"]["tags"], [])
+        self.assertIn("tags: []\ngeometry_id:", payload["updated_content"])
+
+    def test_asset_tags_update_endpoint_rejects_invalid_tags(self) -> None:
+        payload = _post_json(
+            _router(self.app),
+            "/api/assets/check-tags-update",
+            {
+                "asset_ref": {
+                    "owner": {"type": "library", "id": "example"},
+                    "kind": "materialized-brick",
+                    "id": "brick-01-default",
+                },
+                "tags": ["Bad"],
+            },
+        )
+
+        self.assertFalse(payload["can_save"])
+        self.assertIn("lowercase", payload["diagnostics"][0]["message"])
+
     def test_config_file_content_endpoint_returns_project_yaml(self) -> None:
         payload = (
             _router(self.app)
@@ -1734,6 +1872,45 @@ class BricklibApiServerTest(unittest.TestCase):
             self.assertEqual(image.content_type, "image/png")
             self.assertEqual(image.body, b"manual-step-preview-0")
 
+    def test_document_draft_preview_endpoint_renders_pages_and_reuses_cache(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            render_cache_dir = Path(temporary_dir) / "render-cache"
+            app = FakePreviewApplication(self.app)
+            router = _router(app, render_cache_dir=render_cache_dir)
+            content = (
+                self.project_path
+                / "sets"
+                / "set-001-basic-bricks"
+                / "documents"
+                / "instruction-book.yaml"
+            ).read_text(encoding="utf-8")
+            payload = {
+                "asset_ref": _project_asset_ref(
+                    "example-project",
+                    "document",
+                    "instruction-book",
+                ),
+                "updated_content": content,
+            }
+
+            first = _post_json(router, "/api/previews/document/draft", payload)
+            second = _post_json(router, "/api/previews/document/draft", payload)
+
+            self.assertEqual(first["status"], "ready")
+            self.assertEqual(first["page_count"], 2)
+            self.assertEqual(first["pages"][0]["mime_type"], "image/png")
+            self.assertEqual(first["pages"][0]["width_px"], 320)
+            self.assertEqual(first["pages"][0]["height_px"], 180)
+            self.assertEqual(second, first)
+            self.assertEqual(app.rendered_document_drafts, ["instruction-book"])
+
+            image = router.handle_get(first["pages"][0]["preview_url"])
+            self.assertEqual(image.status, HTTPStatus.OK)
+            self.assertEqual(image.content_type, "image/png")
+            self.assertEqual(image.body, b"document-preview-1")
+
     def test_manual_inspection_endpoint_reports_parse_errors(self) -> None:
         payload = _post_json(
             _router(self.app),
@@ -1812,6 +1989,14 @@ def _asset_ref(library_id: str, asset_type: str, asset_id: str) -> dict:
     }
 
 
+def _project_asset_ref(project_id: str, asset_type: str, asset_id: str) -> dict:
+    return {
+        "owner": {"type": "project", "id": project_id},
+        "kind": asset_type,
+        "id": asset_id,
+    }
+
+
 class FakePreviewApplication:
     """
     Application double that writes deterministic preview bytes.
@@ -1829,6 +2014,7 @@ class FakePreviewApplication:
         self.rendered_port_previews = []
         self.rendered_port_preview_options = []
         self.rendered_manual_step_batches: list[tuple[int, ...]] = []
+        self.rendered_document_drafts: list[str] = []
         self.inspected_geometries: list[tuple[str, str]] = []
 
     def get_default_scene_preset_id(self) -> ScenePresetId:
@@ -1929,6 +2115,27 @@ class FakePreviewApplication:
             output.output_file.write_bytes(
                 f"manual-step-preview-{output.step_index}".encode()
             )
+
+    def render_document_draft_images(self, spec):
+        """
+        Return deterministic document page preview images.
+        """
+        self.rendered_document_drafts.append(spec.document_id.value)
+        return DocumentDraftImagesRenderResult(
+            document_id=spec.document_id,
+            pages=(
+                RasterImage(
+                    image=b"document-preview-1",
+                    mime_type="image/png",
+                    pixel_size=ImageSize(320, 180),
+                ),
+                RasterImage(
+                    image=b"document-preview-2",
+                    mime_type="image/png",
+                    pixel_size=ImageSize(320, 180),
+                ),
+            ),
+        )
 
     def inspect_brick_geometry_parts(self, library_id, brick_geometry_id):
         """

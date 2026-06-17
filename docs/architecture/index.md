@@ -54,6 +54,8 @@ The HTTP API server is started with `brickcli server`. It currently loads one
 project and exposes project and library browsing/editing endpoints under
 `/api`; UI serving is an optional static-file mode enabled with `--ui`.
 
+Studio source editing guidance lives in [UI source editing](ui-source-editing.md).
+
 ## Project And Asset Library Loading
 
 The asset-library loader reads reusable asset YAML files into `AssetLibrary`
