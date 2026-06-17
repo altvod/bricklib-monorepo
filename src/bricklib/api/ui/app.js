@@ -21,6 +21,8 @@ const projectAssetTypes = [
 ];
 
 const allAssetTypes = [...libraryAssetTypes, ...projectAssetTypes];
+const configFileTypes = ["project-config", "cli-config", "server-config"];
+const browserItemTypes = [...allAssetTypes, ...configFileTypes];
 
 const themes = ["light", "dark", "autumn"];
 const genericPreviewAssetTypes = new Set(["brick-geometry", "materialized-brick"]);
@@ -98,12 +100,13 @@ const state = {
   documentPreviewStates: {},
   documentPreviewGeneration: 0,
   assets: [],
-  allLibraryAssets: [],
+  allBrowserItems: [],
   openTabs: [],
   activeTabId: null,
   treeExpansion: {},
   selectedTreeNodeKey: null,
   selectedAssetKey: null,
+  selectedBrowserItemKey: null,
   assetTreeKeys: {},
   projectFileTreeKeys: {},
   assetsLoading: false,
@@ -202,6 +205,7 @@ function assetFromRef(assetRef, fallback = {}) {
     asset_id: normalizedRef.id,
     source_filename: fallback.source_filename || fallback.sourceFilename || null,
     source_location: fallback.source_location || fallback.sourceLocation || null,
+    structural_parent: fallback.structural_parent || fallback.structuralParent || null,
     capabilities: fallback.capabilities || null,
     tags: fallback.tags || [],
   };
@@ -233,17 +237,21 @@ function knownAssets() {
   const assets = new Map();
   for (const asset of [
     ...treeAssets(),
-    ...state.allLibraryAssets,
+    ...state.allBrowserItems,
     ...state.assets,
     ...state.openTabs
       .filter((tab) => tab.scope === "asset")
       .map((tab) => tab.asset),
   ]) {
-    if (asset?.asset_ref || asset?.owner) {
+    if (isBrowserAsset(asset) || asset?.owner) {
       assets.set(assetKey(asset), assetFromRef(asset.asset_ref || asset, asset));
     }
   }
   return [...assets.values()];
+}
+
+function isBrowserAsset(item) {
+  return item?.item_type === "asset" || Boolean(item?.asset_ref);
 }
 
 function treeAssets() {
@@ -415,6 +423,62 @@ function attachPanelScroller(name, element) {
   });
 }
 
+function captureMainPanelScroll() {
+  return {
+    overview: scrollPosition(
+      elements.overviewPanel.querySelector(".main-section-content"),
+    ),
+    structure: scrollPosition(
+      elements.structurePanel.querySelector(".main-section-content"),
+    ),
+    assets: scrollPosition(
+      elements.assetsPanel.querySelector(".main-section-content"),
+    ),
+    settings: scrollPosition(
+      elements.settingsPanel.querySelector(".main-section-content"),
+    ),
+  };
+}
+
+function restoreMainPanelScroll(snapshot) {
+  if (!snapshot) {
+    return;
+  }
+  const restore = () => {
+    restoreScrollPosition(
+      elements.overviewPanel.querySelector(".main-section-content"),
+      snapshot.overview,
+    );
+    restoreScrollPosition(
+      elements.structurePanel.querySelector(".main-section-content"),
+      snapshot.structure,
+    );
+    restoreScrollPosition(
+      elements.assetsPanel.querySelector(".main-section-content"),
+      snapshot.assets,
+    );
+    restoreScrollPosition(
+      elements.settingsPanel.querySelector(".main-section-content"),
+      snapshot.settings,
+    );
+  };
+  restore();
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(restore);
+  }
+}
+
+function rememberMainPanelScroll(snapshot) {
+  if (!snapshot) {
+    return;
+  }
+  for (const [name, position] of Object.entries(snapshot)) {
+    if (position) {
+      state.panelScroll[name] = { ...position };
+    }
+  }
+}
+
 function setMainPanelMode(mode) {
   const modes = {
     overview: [elements.overviewTab, elements.overviewPanel],
@@ -504,6 +568,7 @@ function renderTreeNode(node, parentKey = "", context = { libraryId: null }) {
   };
   const item = makeElement("li", { className: "tree-node" });
   const row = makeElement("div", { className: "tree-row" });
+  row.dataset.treeNodeKey = nodeKey;
   const button = makeElement("button", { className: "tree-button" });
   button.type = "button";
   button.title = node.title || node.id;
@@ -518,6 +583,11 @@ function renderTreeNode(node, parentKey = "", context = { libraryId: null }) {
   button.appendChild(makeElement("span", { text: node.title || node.id }));
   row.appendChild(button);
   item.appendChild(row);
+  registerTreeNode(node, nodeKey, childContext);
+  const asset = assetFromTreeNode(node);
+  if (asset) {
+    setupAssetDragSource(button, asset);
+  }
 
   if (node.children && node.children.length > 0) {
     const children = makeElement("ul");
@@ -528,7 +598,7 @@ function renderTreeNode(node, parentKey = "", context = { libraryId: null }) {
     children.hidden = collapsed;
     marker.textContent = collapsed ? "+" : "-";
     item.appendChild(children);
-    button.addEventListener("click", () => {
+    const toggle = () => {
       const hidden = children.hidden;
       children.hidden = !hidden;
       marker.textContent = hidden ? "-" : "+";
@@ -536,13 +606,20 @@ function renderTreeNode(node, parentKey = "", context = { libraryId: null }) {
       state.treeExpansion[nodeKey] = hidden;
       saveTreeExpansion();
       renderTree();
+    };
+    marker.addEventListener("click", (event) => {
+      event.stopPropagation();
+      toggle();
+    });
+    button.addEventListener("click", () => {
+      if (node.asset_ref || node.config_ref) {
+        openTreeNode(node, childContext).catch(showError);
+        renderTree();
+        return;
+      }
+      toggle();
     });
   } else {
-    registerTreeLeaf(node, nodeKey, childContext);
-    const asset = assetFromTreeNode(node);
-    if (asset) {
-      setupAssetDragSource(button, asset);
-    }
     button.addEventListener("click", () => {
       openTreeNode(node, childContext).catch(showError);
       renderTree();
@@ -552,7 +629,7 @@ function renderTreeNode(node, parentKey = "", context = { libraryId: null }) {
   return item;
 }
 
-function registerTreeLeaf(node, nodeKey, context) {
+function registerTreeNode(node, nodeKey, context) {
   if (node.asset_ref) {
     state.assetTreeKeys[assetRefKey(node.asset_ref)] = nodeKey;
   } else if (node.config_ref && node.config_ref.scope === "config-file") {
@@ -582,6 +659,7 @@ function assetFromTreeNode(node) {
   return assetFromRef(node.asset_ref, {
     source_filename: node.source_filename,
     source_location: node.source_location,
+    structural_parent: node.structural_parent,
     capabilities: node.capabilities,
     tags: node.tags || [],
   });
@@ -599,6 +677,7 @@ function assetDragPayload(asset) {
     asset_id: normalized.asset_id,
     source_filename: normalized.source_filename || null,
     source_location: normalized.source_location || null,
+    structural_parent: normalized.structural_parent || null,
     capabilities: normalized.capabilities || null,
     tags: normalized.tags || [],
   };
@@ -751,27 +830,39 @@ async function openTreeNode(node, context) {
 
 function fillFilters() {
   elements.libraryFilter.replaceChildren();
-  elements.libraryFilter.appendChild(new Option("All libraries", ""));
+  elements.libraryFilter.appendChild(new Option("All owners", ""));
+  if (state.project?.id) {
+    elements.libraryFilter.appendChild(
+      new Option(`Project: ${state.project.id}`, `project:${state.project.id}`),
+    );
+  }
   for (const library of state.project.libraries) {
-    elements.libraryFilter.appendChild(new Option(library.id, library.id));
+    elements.libraryFilter.appendChild(
+      new Option(`Library: ${library.id}`, `library:${library.id}`),
+    );
   }
 
   elements.assetTypeFilter.replaceChildren();
-  elements.assetTypeFilter.appendChild(new Option("All asset types", ""));
-  for (const assetType of libraryAssetTypes) {
+  elements.assetTypeFilter.appendChild(new Option("All item types", ""));
+  for (const assetType of browserItemTypes) {
     elements.assetTypeFilter.appendChild(new Option(titleCase(assetType), assetType));
   }
 }
 
-async function loadAssets() {
+async function loadBrowserItems() {
+  const scrollSnapshot = captureMainPanelScroll();
   saveAssetFilters();
   renderAssetFilterChips();
   state.assetsLoading = true;
   state.assetsError = null;
   renderAssets();
+  rememberMainPanelScroll(scrollSnapshot);
+  restoreMainPanelScroll(scrollSnapshot);
   const params = new URLSearchParams();
-  if (elements.libraryFilter.value) {
-    params.append("library_id", elements.libraryFilter.value);
+  const ownerFilter = parseOwnerFilterValue(elements.libraryFilter.value);
+  if (ownerFilter) {
+    params.append("owner_type", ownerFilter.ownerType);
+    params.append("owner_id", ownerFilter.ownerId);
   }
   if (elements.assetTypeFilter.value) {
     params.append("asset_type", elements.assetTypeFilter.value);
@@ -782,35 +873,67 @@ async function loadAssets() {
 
   const suffix = params.toString() ? `?${params.toString()}` : "";
   try {
-    const payload = await loadJson(`/api/libraries/assets${suffix}`);
-    state.assets = payload.items.map((item) =>
-      assetFromRef(item.asset_ref || item, item),
-    );
+    const payload = await loadJson(`/api/browser/items${suffix}`);
+    state.assets = payload.items.map(browserItemFromResponse);
   } catch (error) {
     state.assets = [];
     state.assetsError = error.message;
   } finally {
     state.assetsLoading = false;
     renderAssets();
+    rememberMainPanelScroll(scrollSnapshot);
+    restoreMainPanelScroll(scrollSnapshot);
   }
 }
 
-async function loadAllLibraryAssets() {
+async function loadAllBrowserItems() {
   try {
-    const payload = await loadJson("/api/libraries/assets");
-    state.allLibraryAssets = payload.items.map((item) =>
-      assetFromRef(item.asset_ref || item, item),
-    );
+    const payload = await loadJson("/api/browser/items");
+    state.allBrowserItems = payload.items.map(browserItemFromResponse);
   } catch (_error) {
-    state.allLibraryAssets = [];
+    state.allBrowserItems = [];
   }
+}
+
+function browserItemFromResponse(item) {
+  if (item.item_type === "config-file") {
+    return { ...item, item_type: "config-file" };
+  }
+  return assetFromRef(item.asset_ref || item, {
+    ...item,
+    item_type: "asset",
+  });
+}
+
+function parseOwnerFilterValue(value) {
+  if (!value) {
+    return null;
+  }
+  const separator = value.indexOf(":");
+  if (separator === -1) {
+    return { ownerType: "library", ownerId: value };
+  }
+  return {
+    ownerType: value.slice(0, separator),
+    ownerId: value.slice(separator + 1),
+  };
+}
+
+function ownerFilterValueForAsset(asset) {
+  return `${asset.owner_type}:${
+    asset.owner_id || asset.library_id || asset.project_id
+  }`;
+}
+
+function ownerFilterValueForConfigFile(_fileRef) {
+  return state.project?.id ? `project:${state.project.id}` : "";
 }
 
 function saveAssetFilters() {
   localStorage.setItem(
     assetFiltersStorageKey,
     JSON.stringify({
-      library: elements.libraryFilter.value,
+      owner: elements.libraryFilter.value,
       assetType: elements.assetTypeFilter.value,
       tags: elements.tagFilter.value,
     }),
@@ -833,7 +956,7 @@ function renderAssetFilterChips() {
     chip.type = "button";
     chip.addEventListener("click", () => {
       filter.remove();
-      loadAssets().catch(showError);
+      loadBrowserItems().catch(showError);
     });
     elements.activeAssetFilters.appendChild(chip);
   }
@@ -843,8 +966,8 @@ function activeAssetFilters() {
   const filters = [];
   if (elements.libraryFilter.value) {
     filters.push({
-      label: "Library",
-      value: elements.libraryFilter.value,
+      label: "Owner",
+      value: ownerFilterLabel(elements.libraryFilter.value),
       remove: () => {
         elements.libraryFilter.value = "";
       },
@@ -869,6 +992,14 @@ function activeAssetFilters() {
   return filters;
 }
 
+function ownerFilterLabel(value) {
+  const filter = parseOwnerFilterValue(value);
+  if (!filter) {
+    return "";
+  }
+  return `${titleCase(filter.ownerType)}: ${filter.ownerId}`;
+}
+
 function removeTagFilter(tag) {
   elements.tagFilter.value = elements.tagFilter.value
     .split(/[,\s]+/)
@@ -883,7 +1014,8 @@ function restoreAssetFilters() {
   }
   try {
     const filters = JSON.parse(value);
-    elements.libraryFilter.value = filters.library || "";
+    const owner = filters.owner || filters.library || "";
+    elements.libraryFilter.value = normalizeOwnerFilterValue(owner);
     elements.assetTypeFilter.value = filters.assetType || "";
     elements.tagFilter.value = filters.tags || "";
     renderAssetFilterChips();
@@ -896,7 +1028,17 @@ function clearAssetFilters() {
   elements.libraryFilter.value = "";
   elements.assetTypeFilter.value = "";
   elements.tagFilter.value = "";
-  loadAssets().catch(showError);
+  loadBrowserItems().catch(showError);
+}
+
+function normalizeOwnerFilterValue(value) {
+  if (!value) {
+    return "";
+  }
+  if (value.includes(":")) {
+    return value;
+  }
+  return `library:${value}`;
 }
 
 function applyAssetPreviewHeight(value, options = {}) {
@@ -1118,6 +1260,7 @@ function editorWorkspaceTab(tab) {
     asset_ref: tab.asset.asset_ref,
     source_filename: tab.asset.source_filename || tab.sourceFilename,
     source_location: tab.asset.source_location || tab.sourceLocation || null,
+    structural_parent: tab.asset.structural_parent || null,
     capabilities: tab.asset.capabilities || tab.capabilities || null,
     tags: tab.tagDraft || tab.asset.tags || [],
     content: tab.dirty ? tab.content : null,
@@ -1155,6 +1298,7 @@ async function restoreEditorWorkspace() {
             generated_object_shape: tab.generated_object_shape,
             source_filename: tab.source_filename,
             source_location: tab.source_location,
+            structural_parent: tab.structural_parent,
             capabilities: tab.capabilities,
             tags: tab.tags || [],
             content: tab.content,
@@ -1189,7 +1333,7 @@ async function restoreEditorWorkspace() {
 
 function renderAssets() {
   elements.assetList.replaceChildren();
-  if (state.assetsLoading) {
+  if (state.assetsLoading && state.assets.length === 0) {
     elements.assetList.appendChild(
       makeElement("p", { className: "status-line", text: "Loading assets..." }),
     );
@@ -1203,40 +1347,54 @@ function renderAssets() {
   }
   if (state.assets.length === 0) {
     elements.assetList.appendChild(
-      makeElement("p", { className: "status-line", text: "No matching assets." }),
+      makeElement("p", { className: "status-line", text: "No matching items." }),
     );
     return;
   }
 
-  for (const asset of state.assets) {
+  for (const item of state.assets) {
     const card = makeElement("button", { className: "asset-card" });
     card.type = "button";
-    card.dataset.assetKey = assetKey(asset);
-    setupAssetDragSource(card, asset);
-    card.setAttribute(
-      "aria-label",
-      `${asset.asset_id}, ${asset.library_id} ${asset.asset_type}`,
+    card.dataset.browserItemKey = browserItemKey(item);
+    card.classList.toggle(
+      "selected",
+      browserItemKey(item) === state.selectedBrowserItemKey,
     );
-    card.classList.toggle("selected", assetKey(asset) === state.selectedAssetKey);
-    const previewSupported = assetCardPreviewSupported(asset);
+    if (isBrowserAsset(item)) {
+      card.dataset.assetKey = assetKey(item);
+      setupAssetDragSource(card, item);
+      card.setAttribute(
+        "aria-label",
+        `${item.asset_id}, ${assetOwnerLabel(item)} ${item.asset_type}`,
+      );
+    } else {
+      card.setAttribute("aria-label", `${item.title || item.id}, ${item.kind}`);
+    }
+    const previewSupported = isBrowserAsset(item) && assetCardPreviewSupported(item);
     card.classList.toggle("no-preview", !previewSupported);
     let preview = null;
     if (previewSupported) {
       preview = makeElement("div", { className: "asset-card-preview" });
-      preview.dataset.previewAssetKey = assetKey(asset);
+      preview.dataset.previewAssetKey = assetKey(item);
       card.appendChild(preview);
     }
 
     const title = makeElement("strong", { className: "asset-card-title" });
-    title.appendChild(createIcon(assetIconName(asset.asset_type), "asset-card-icon"));
-    title.appendChild(makeElement("span", { text: asset.asset_id }));
+    title.appendChild(createIcon(browserItemIconName(item), "asset-card-icon"));
+    title.appendChild(makeElement("span", { text: browserItemTitle(item) }));
     card.appendChild(title);
 
     const details = makeElement("dl", { className: "asset-card-details" });
-    addDetail(details, "Library", asset.library_id);
-    addDetail(details, "Asset type", asset.asset_type);
-    addDetail(details, "Source file", asset.source_filename || "-");
-    addDetail(details, "Tags", asset.tags.join(", ") || "-");
+    if (isBrowserAsset(item)) {
+      addDetail(details, "Owner", assetOwnerLabel(item));
+      addDetail(details, "Asset type", item.asset_type);
+      addDetail(details, "Source file", item.source_filename || "-");
+      addDetail(details, "Tags", item.tags.join(", ") || "-");
+    } else {
+      addDetail(details, "Owner", item.project_id || state.project?.id || "project");
+      addDetail(details, "Config type", item.kind);
+      addDetail(details, "Source file", item.source_filename || "-");
+    }
     card.appendChild(details);
 
     card.addEventListener("mouseenter", (event) => showAssetDetails(details, event));
@@ -1244,12 +1402,46 @@ function renderAssets() {
     card.addEventListener("focus", () => showAssetDetails(details, null, card));
     card.addEventListener("mouseleave", () => scheduleHideAssetDetails(details));
     card.addEventListener("blur", () => hideAssetDetails(details));
-    card.addEventListener("click", () => openAsset(asset).catch(showError));
+    card.addEventListener("click", () => {
+      if (isBrowserAsset(item)) {
+        openAsset(item).catch(showError);
+      } else {
+        openProjectFile(item.config_ref, item.title || item.id).catch(showError);
+      }
+    });
     elements.assetList.appendChild(card);
-    if (preview) {
-      initializeAssetPreview(asset, preview);
+    if (preview && isBrowserAsset(item)) {
+      initializeAssetPreview(item, preview);
     }
   }
+}
+
+function browserItemKey(item) {
+  if (isBrowserAsset(item)) {
+    return `asset:${assetKey(item)}`;
+  }
+  if (item?.config_ref) {
+    return `config:${projectFileKey(item.config_ref)}`;
+  }
+  return "";
+}
+
+function browserItemTitle(item) {
+  if (isBrowserAsset(item)) {
+    return item.asset_id;
+  }
+  return item.title || item.id || item.source_filename || "config";
+}
+
+function browserItemIconName(item) {
+  if (isBrowserAsset(item)) {
+    return assetIconName(item.asset_type);
+  }
+  return configFileIconName(item.kind);
+}
+
+function configFileIconName(_kind) {
+  return "file";
 }
 
 function assetCardPreviewSupported(asset) {
@@ -1265,7 +1457,10 @@ function assetCardPreviewSupported(asset) {
 
 function updateAssetSelection() {
   elements.assetList.querySelectorAll(".asset-card").forEach((card) => {
-    card.classList.toggle("selected", card.dataset.assetKey === state.selectedAssetKey);
+    card.classList.toggle(
+      "selected",
+      card.dataset.browserItemKey === state.selectedBrowserItemKey,
+    );
   });
 }
 
@@ -1826,7 +2021,7 @@ function resetBamsStepPreviewQueue() {
 }
 
 function refreshAllAssetPreviews() {
-  for (const asset of state.assets) {
+  for (const asset of state.assets.filter(isBrowserAsset)) {
     document
       .querySelectorAll(`[data-preview-asset-key="${CSS.escape(assetKey(asset))}"]`)
       .forEach((element) => renderAssetPreview(asset, element));
@@ -1834,7 +2029,7 @@ function refreshAllAssetPreviews() {
 }
 
 function enqueueVisibleAssetPreviews() {
-  for (const asset of state.assets) {
+  for (const asset of state.assets.filter(isBrowserAsset)) {
     document
       .querySelectorAll(`[data-preview-asset-key="${CSS.escape(assetKey(asset))}"]`)
       .forEach((element) => enqueueAssetPreview(asset, element));
@@ -1899,7 +2094,9 @@ function previewElementAsset(element) {
   }
   return (
     knownAssets().find((asset) => assetKey(asset) === key) ||
-    state.assets.find((asset) => assetKey(asset) === key) ||
+    state.assets
+      .filter(isBrowserAsset)
+      .find((asset) => assetKey(asset) === key) ||
     state.openTabs.find((tab) => tab.scope === "asset" && assetKey(tab.asset) === key)
       ?.asset ||
     null
@@ -2365,6 +2562,7 @@ async function openAsset(asset) {
       sourceFile: null,
       sourceFilename: asset.source_filename,
       sourceLocation: asset.source_location || null,
+      structuralParent: asset.structural_parent || null,
       capabilities: asset.capabilities || null,
       metadata: null,
       metadataStatus: "Loading metadata...",
@@ -2403,17 +2601,22 @@ function syncSelectionToActiveTab() {
   const tab = activeTab();
   if (!tab) {
     state.selectedAssetKey = null;
+    state.selectedBrowserItemKey = null;
     state.selectedTreeNodeKey = null;
     return false;
   }
   if (tab.scope === "asset") {
     const key = assetKey(tab.asset);
     state.selectedAssetKey = key;
+    state.selectedBrowserItemKey = `asset:${key}`;
     state.selectedTreeNodeKey = state.assetTreeKeys[key] || null;
   } else {
+    const fileRef = tab.fileRef || tab.file_ref || tab.config_ref;
     state.selectedAssetKey = null;
-    state.selectedTreeNodeKey =
-      state.projectFileTreeKeys[projectFileKey(tab.fileRef)] || null;
+    state.selectedBrowserItemKey = fileRef ? `config:${projectFileKey(fileRef)}` : null;
+    state.selectedTreeNodeKey = fileRef
+      ? state.projectFileTreeKeys[projectFileKey(fileRef)] || null
+      : null;
   }
   return expandSelectedTreePath();
 }
@@ -2436,9 +2639,15 @@ function expandSelectedTreePath() {
   return changed;
 }
 
-function syncAndRenderSelection() {
+function syncAndRenderSelection(options = {}) {
+  const previousTreeNodeKey = state.selectedTreeNodeKey;
   const expansionChanged = syncSelectionToActiveTab();
-  renderTree();
+  const selectionChanged = previousTreeNodeKey !== state.selectedTreeNodeKey;
+  const shouldRenderTree =
+    options.renderTree !== false || expansionChanged || selectionChanged;
+  if (shouldRenderTree) {
+    renderTree();
+  }
   if (expansionChanged) {
     syncSelectionToActiveTab();
     renderTree();
@@ -2453,6 +2662,7 @@ async function restoreAssetTab(assetRef, primaryView = null, fallback = {}) {
     assetFromRef(normalizedRef, {
       source_filename: fallback.source_filename || assetRef.source_filename,
       source_location: fallback.source_location || assetRef.source_location,
+      structural_parent: fallback.structural_parent || assetRef.structural_parent,
       capabilities: fallback.capabilities || assetRef.capabilities,
       tags: fallback.tags || assetRef.tags || [],
     });
@@ -2466,6 +2676,7 @@ async function restoreAssetTab(assetRef, primaryView = null, fallback = {}) {
     asset,
     sourceFilename: asset.source_filename,
     sourceLocation: asset.source_location,
+    structuralParent: asset.structural_parent,
     capabilities: asset.capabilities,
     primaryView,
     previewMode: fallback.preview_mode,
@@ -2575,6 +2786,7 @@ function makeSourceTab(options) {
     sourceFile: null,
     sourceFilename: options.sourceFilename,
     sourceLocation: options.sourceLocation || null,
+    structuralParent: options.structuralParent || null,
     capabilities: options.capabilities || null,
     metadata: null,
     metadataStatus: null,
@@ -2588,6 +2800,9 @@ function makeSourceTab(options) {
       : defaultPrimaryViewForTab(tab);
   if (options.previewMode) {
     tab.companionState.previewMode = options.previewMode;
+  }
+  if (tab.scope === "asset" && tab.asset && tab.structuralParent) {
+    tab.asset.structural_parent = tab.structuralParent;
   }
   if (options.previewView) {
     tab.companionState.previewView = normalizePreviewViewState(options.previewView);
@@ -2637,11 +2852,13 @@ function applyAssetSourceMetadata(tab, source) {
   }
   tab.sourceLocation = source.source_location || tab.sourceLocation || null;
   tab.capabilities = source.capabilities || tab.capabilities || null;
-  tab.asset.source_location = tab.sourceLocation;
-  tab.asset.capabilities = tab.capabilities;
-  if (Array.isArray(source.tags)) {
-    tab.asset.tags = source.tags;
-  }
+    tab.asset.source_location = tab.sourceLocation;
+    tab.asset.capabilities = tab.capabilities;
+    tab.asset.structural_parent =
+      source.structural_parent || tab.asset.structural_parent || null;
+    if (Array.isArray(source.tags)) {
+      tab.asset.tags = source.tags;
+    }
 }
 
 async function loadAssetContent(asset) {
@@ -2916,6 +3133,8 @@ async function performSaveActiveTab(tab) {
   tab.status = "Saving...";
   renderEditor();
   try {
+    const savedTagDraft =
+      tab.scope === "asset" && Array.isArray(tab.tagDraft) ? [...tab.tagDraft] : null;
     const endpoint =
       tab.scope === "config-file"
         ? "/api/config-files/save-update"
@@ -2937,7 +3156,10 @@ async function performSaveActiveTab(tab) {
         resetPreviewStatesForAsset(tab.asset);
       }
       await reloadProjectData();
-      syncAndRenderSelection();
+      if (tab.scope === "asset" && savedTagDraft) {
+        applyAssetTagState(tab, savedTagDraft);
+      }
+      syncAndRenderSelection({ renderTree: false });
       saveEditorWorkspace();
     }
   } catch (error) {
@@ -2965,13 +3187,16 @@ function updateTabAfterAssetMutation(tab, result) {
       ...tab.asset,
       asset_ref: result.updated_asset_ref,
       source_filename: result.source_filename || tab.asset.source_filename,
-      tags: result.updated_asset?.tags || tab.asset.tags || [],
+      tags: tab.tagDraft || result.updated_asset?.tags || tab.asset.tags || [],
     });
     tab.tabId = assetKey(tab.asset);
     state.activeTabId = tab.tabId;
   }
   if (result.updated_asset) {
-    applyAssetTagState(tab, result.updated_asset.tags || tab.asset.tags || []);
+    applyAssetTagState(
+      tab,
+      tab.tagDraft || result.updated_asset.tags || tab.asset.tags || [],
+    );
     tab.asset.source_filename =
       result.updated_asset.source_filename || tab.asset.source_filename;
   }
@@ -2996,6 +3221,7 @@ function updateTabAfterAssetMutation(tab, result) {
   tab.sourcePathRenameName = assetSourceLocation(tab)?.source_name || tab.sourceFilename;
   syncTabDirty(tab);
   state.selectedAssetKey = assetKey(tab.asset);
+  state.selectedBrowserItemKey = `asset:${state.selectedAssetKey}`;
 }
 
 function showDiagnosticsIfMeaningful(tab) {
@@ -3203,6 +3429,7 @@ function activeTab() {
 }
 
 function renderEditor() {
+  const scrollSnapshot = captureActiveEditorScroll();
   elements.editorTabs.replaceChildren();
   for (const tab of state.openTabs) {
     elements.editorTabs.appendChild(renderEditorTab(tab));
@@ -3278,9 +3505,97 @@ function renderEditor() {
   const primaryPanel = renderPrimaryEditorView(active, activePrimaryView);
   view.appendChild(renderEditorWorkspace(active, primaryPanel, hasPreviewPane));
   elements.editorContent.replaceChildren(view);
+  restoreActiveEditorScroll(scrollSnapshot);
   initializeAssetPreviewsIn(view);
   initializeBamsStepPreviewsIn(view);
   renderActiveModal();
+}
+
+function captureActiveEditorScroll() {
+  const snapshot = {
+    editorContent: scrollPosition(elements.editorContent),
+    leftContent: scrollPosition(
+      elements.editorContent.querySelector(".editor-left-content"),
+    ),
+    previewContent: scrollPosition(
+      elements.editorContent.querySelector(".preview-pane-content"),
+    ),
+    sourceEditor: null,
+  };
+  const sourceEditor = elements.editorContent.querySelector(".source-editor");
+  if (sourceEditor) {
+    snapshot.sourceEditor = {
+      ...scrollPosition(sourceEditor),
+      selectionStart: sourceEditor.selectionStart,
+      selectionEnd: sourceEditor.selectionEnd,
+      selectionDirection: sourceEditor.selectionDirection,
+      focused: document.activeElement === sourceEditor,
+    };
+  }
+  return snapshot;
+}
+
+function restoreActiveEditorScroll(snapshot) {
+  if (!snapshot) {
+    return;
+  }
+  const restore = () => {
+    restoreScrollPosition(elements.editorContent, snapshot.editorContent);
+    restoreScrollPosition(
+      elements.editorContent.querySelector(".editor-left-content"),
+      snapshot.leftContent,
+    );
+    restoreScrollPosition(
+      elements.editorContent.querySelector(".preview-pane-content"),
+      snapshot.previewContent,
+    );
+    const sourceEditor = elements.editorContent.querySelector(".source-editor");
+    if (sourceEditor && snapshot.sourceEditor) {
+      restoreScrollPosition(sourceEditor, snapshot.sourceEditor);
+      restoreSourceEditorSelection(sourceEditor, snapshot.sourceEditor);
+    }
+  };
+  restore();
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(restore);
+  }
+}
+
+function scrollPosition(element) {
+  if (!element) {
+    return null;
+  }
+  return {
+    top: element.scrollTop,
+    left: element.scrollLeft,
+  };
+}
+
+function restoreScrollPosition(element, position) {
+  if (!element || !position) {
+    return;
+  }
+  element.scrollTop = position.top || 0;
+  element.scrollLeft = position.left || 0;
+}
+
+function restoreSourceEditorSelection(editor, snapshot) {
+  if (
+    typeof snapshot.selectionStart !== "number" ||
+    typeof snapshot.selectionEnd !== "number"
+  ) {
+    return;
+  }
+  const selectionStart = Math.min(snapshot.selectionStart, editor.value.length);
+  const selectionEnd = Math.min(snapshot.selectionEnd, editor.value.length);
+  editor.setSelectionRange(
+    selectionStart,
+    selectionEnd,
+    snapshot.selectionDirection || "none",
+  );
+  if (snapshot.focused) {
+    editor.focus();
+  }
 }
 
 function renderPrimaryEditorView(tab, viewName) {
@@ -3579,24 +3894,29 @@ function assetTagDraft(tab) {
 }
 
 async function setAssetTagDraft(tab, tags) {
+  const tabId = tab.tabId;
   const result = await sendJson("/api/assets/check-tags-update", {
     asset_ref: tab.asset.asset_ref,
     tags,
   });
+  const targetTab = state.openTabs.find((candidate) => candidate.tabId === tabId) || tab;
   applyEditResult(
-    tab,
+    targetTab,
     result,
     result.can_save ? "Tags updated." : "Tags blocked.",
     "check",
   );
-  applyAssetTagState(tab, result.updated_asset?.tags || tags, { draft: true });
-  handleSourceEditorInput(tab);
+  applyAssetTagState(targetTab, tags, { draft: true });
+  handleSourceEditorInput(targetTab);
   if (!result.can_save) {
-    showDiagnosticsIfMeaningful(tab);
+    showDiagnosticsIfMeaningful(targetTab);
   }
+  renderTree();
+  renderAssets();
   renderEditor();
   renderEditorTabsOnly();
   saveEditorWorkspace();
+  return targetTab;
 }
 
 function applyAssetTagState(tab, tags, options = {}) {
@@ -3627,8 +3947,10 @@ function applyAssetTagState(tab, tags, options = {}) {
 
 function updateKnownAssetTags(assetRef, tags) {
   const key = assetRefKey(assetRef);
-  for (const collection of [state.assets, state.allLibraryAssets]) {
-    const asset = collection.find((item) => assetKey(item) === key);
+  for (const collection of [state.assets, state.allBrowserItems]) {
+    const asset = collection
+      .filter(isBrowserAsset)
+      .find((item) => assetKey(item) === key);
     if (asset) {
       asset.tags = [...tags];
     }
@@ -3973,13 +4295,17 @@ function renderCopyTagsModal(modalState) {
   copy.disabled = modalState.selectedTags.length === 0;
   copy.addEventListener("click", () => {
     const existing = assetTagDraft(targetTab);
-    setAssetTagDraft(targetTab, [
+    const copiedTags = [
       ...existing,
       ...modalState.selectedTags.filter((tag) => !existing.includes(tag)),
-    ])
-      .then(() => {
+    ];
+    setAssetTagDraft(targetTab, copiedTags)
+      .then((updatedTab) => {
+        applyAssetTagState(updatedTab, copiedTags, { draft: true });
         state.activeModal = null;
         renderEditor();
+        renderEditorTabsOnly();
+        saveEditorWorkspace();
       })
       .catch(showError);
   });
@@ -4274,6 +4600,7 @@ async function copyAssetSettings(targetTab, sourceAsset, sections) {
   if (targetTab.busy) {
     return;
   }
+  const targetTabId = targetTab.tabId;
   targetTab.busy = true;
   targetTab.status = "Copying settings...";
   renderEditor();
@@ -4283,6 +4610,9 @@ async function copyAssetSettings(targetTab, sourceAsset, sections) {
       source_asset_ref: sourceAsset.asset_ref,
       sections,
     });
+    targetTab =
+      state.openTabs.find((candidate) => candidate.tabId === targetTabId) ||
+      targetTab;
     targetTab.diagnostics = result.diagnostics || [];
     targetTab.lastResult = {
       operation: "copy-settings",
@@ -4305,6 +4635,11 @@ async function copyAssetSettings(targetTab, sourceAsset, sections) {
       syncTabDirty(targetTab);
       resetBamsStepInspection(targetTab);
       handleSourceEditorInput(targetTab);
+      if (Array.isArray(result.updated_asset?.tags)) {
+        applyAssetTagState(targetTab, result.updated_asset.tags, { draft: true });
+        renderTree();
+        renderAssets();
+      }
       targetTab.status = "Settings copied.";
     } else {
       targetTab.status = "Copy blocked.";
@@ -4515,7 +4850,10 @@ async function openReferenceItem(item) {
     const ref =
       item.asset_ref ||
       {
-        owner: { type: "library", id: item.library_id },
+        owner: {
+          type: item.scope === "project-asset" ? "project" : "library",
+          id: item.project_id || item.library_id,
+        },
         kind: item.asset_type,
         id: item.asset_id,
       };
@@ -4535,9 +4873,86 @@ function renderEditorTitle(tab) {
     title.appendChild(
       createIcon(assetIconName(tab.asset.asset_type), "editor-title-icon"),
     );
+  } else if (tab.scope === "config-file") {
+    title.appendChild(
+      createIcon(configFileIconName(tab.fileRef?.kind), "editor-title-icon"),
+    );
   }
   title.appendChild(makeElement("span", { text: tabTitle(tab) }));
+  if (tab.scope === "asset" || tab.scope === "config-file") {
+    const actions = makeElement("span", { className: "editor-title-actions" });
+    const findStructure = makeElement("button", {
+      className: "editor-title-action",
+      title: "Find in structure",
+    });
+    findStructure.type = "button";
+    findStructure.setAttribute("aria-label", "Find in structure");
+    findStructure.appendChild(createIcon("structure"));
+    findStructure.addEventListener("click", (event) => {
+      event.stopPropagation();
+      locateTabInStructure(tab);
+    });
+    const findAssets = makeElement("button", {
+      className: "editor-title-action",
+      title: "Find in assets",
+    });
+    findAssets.type = "button";
+    findAssets.setAttribute("aria-label", "Find in assets");
+    findAssets.appendChild(createIcon("assets"));
+    findAssets.addEventListener("click", (event) => {
+      event.stopPropagation();
+      locateTabInAssets(tab).catch(showError);
+    });
+    actions.appendChild(findStructure);
+    actions.appendChild(findAssets);
+    title.appendChild(actions);
+  }
   return title;
+}
+
+function locateTabInStructure(tab) {
+  state.activeTabId = tab.tabId;
+  setMainPanelMode("structure");
+  syncAndRenderSelection({ renderTree: true });
+  requestAnimationFrame(scrollSelectedTreeNodeIntoView);
+}
+
+async function locateTabInAssets(tab) {
+  state.activeTabId = tab.tabId;
+  setMainPanelMode("assets");
+  if (tab.scope === "asset") {
+    elements.libraryFilter.value = ownerFilterValueForAsset(tab.asset);
+    elements.assetTypeFilter.value = tab.asset.asset_type;
+  } else {
+    const fileRef = tab.fileRef || tab.file_ref || tab.config_ref;
+    elements.libraryFilter.value = ownerFilterValueForConfigFile(fileRef);
+    elements.assetTypeFilter.value = fileRef?.kind || "";
+  }
+  elements.tagFilter.value = "";
+  await loadBrowserItems();
+  syncSelectionToActiveTab();
+  updateAssetSelection();
+  requestAnimationFrame(scrollSelectedBrowserItemIntoView);
+}
+
+function scrollSelectedTreeNodeIntoView() {
+  if (!state.selectedTreeNodeKey) {
+    return;
+  }
+  const row = elements.structurePanel.querySelector(
+    `[data-tree-node-key="${CSS.escape(state.selectedTreeNodeKey)}"]`,
+  );
+  row?.scrollIntoView({ block: "center", inline: "nearest" });
+}
+
+function scrollSelectedBrowserItemIntoView() {
+  if (!state.selectedBrowserItemKey) {
+    return;
+  }
+  const card = elements.assetList.querySelector(
+    `[data-browser-item-key="${CSS.escape(state.selectedBrowserItemKey)}"]`,
+  );
+  card?.scrollIntoView({ block: "center", inline: "nearest" });
 }
 
 function renderSourcePanel(tab) {
@@ -16439,6 +16854,9 @@ async function inspectBamsStepsBackend(tab, content) {
   const payload = {
     updated_content: content,
   };
+  if (tab.scope === "asset" && tab.asset?.asset_ref) {
+    payload.asset_ref = tab.asset.asset_ref;
+  }
   return sendJson("/api/manuals/inspect", payload);
 }
 
@@ -16504,6 +16922,7 @@ function queueBamsStepPreviews(tab) {
   }
   state.bamsStepPreviewQueue.push({
     tabId: tab.tabId,
+    assetRef: tab.asset?.asset_ref || null,
     content: inspection.content,
     steps,
     dimensions,
@@ -16590,7 +17009,7 @@ function refreshAllBamsStepPreviews() {
 }
 
 async function loadBamsStepPreviews(job) {
-  return sendJson("/api/previews/manual-steps", {
+  const payload = {
     updated_content: job.content,
     steps: job.steps.map((step) => ({
       step_index: step.index,
@@ -16599,7 +17018,11 @@ async function loadBamsStepPreviews(job) {
     preview_width: job.dimensions.width,
     preview_height: job.dimensions.height,
     preview_scale: job.dimensions.scale,
-  });
+  };
+  if (job.assetRef) {
+    payload.asset_ref = job.assetRef;
+  }
+  return sendJson("/api/previews/manual-steps", payload);
 }
 
 function refreshBamsStepPreviewDisplays(key) {
@@ -17637,6 +18060,7 @@ function addDetail(list, label, value) {
 }
 
 async function reloadProjectData() {
+  const scrollSnapshot = captureMainPanelScroll();
   const [project, tree] = await Promise.all([
     loadJson("/api/project"),
     loadJson("/api/project/tree"),
@@ -17646,8 +18070,10 @@ async function reloadProjectData() {
   renderOverview();
   renderTree();
   fillFilters();
-  await loadAllLibraryAssets();
-  await loadAssets();
+  await loadAllBrowserItems();
+  await loadBrowserItems();
+  rememberMainPanelScroll(scrollSnapshot);
+  restoreMainPanelScroll(scrollSnapshot);
 }
 
 function bindEvents() {
@@ -17668,13 +18094,19 @@ function bindEvents() {
   elements.structureTab.addEventListener("click", () => setMainPanelMode("structure"));
   elements.assetsTab.addEventListener("click", () => setMainPanelMode("assets"));
   elements.settingsTab.addEventListener("click", () => setMainPanelMode("settings"));
-  elements.refreshAssets.addEventListener("click", () => loadAssets().catch(showError));
-  elements.clearAssetFilters.addEventListener("click", clearAssetFilters);
-  elements.libraryFilter.addEventListener("change", () => loadAssets().catch(showError));
-  elements.assetTypeFilter.addEventListener("change", () =>
-    loadAssets().catch(showError),
+  elements.refreshAssets.addEventListener("click", () =>
+    loadBrowserItems().catch(showError),
   );
-  elements.tagFilter.addEventListener("change", () => loadAssets().catch(showError));
+  elements.clearAssetFilters.addEventListener("click", clearAssetFilters);
+  elements.libraryFilter.addEventListener("change", () =>
+    loadBrowserItems().catch(showError),
+  );
+  elements.assetTypeFilter.addEventListener("change", () =>
+    loadBrowserItems().catch(showError),
+  );
+  elements.tagFilter.addEventListener("change", () =>
+    loadBrowserItems().catch(showError),
+  );
   elements.themeSelect.addEventListener("change", () => {
     applyTheme(elements.themeSelect.value);
   });
@@ -17800,8 +18232,8 @@ async function start() {
   fillFilters();
   restoreAssetFilters();
   restoreMainPanelMode();
-  await loadAllLibraryAssets();
-  await loadAssets();
+  await loadAllBrowserItems();
+  await loadBrowserItems();
   await restoreEditorWorkspace();
 }
 

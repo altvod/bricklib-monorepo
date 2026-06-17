@@ -53,10 +53,10 @@ from bricklib.asset_library.geometry.transformation import (
     RawTranslationStep,
 )
 from bricklib.asset_library.model import AssetLibrary
-from bricklib.assets.catalog import ProjectAssetCatalog
+from bricklib.assets.catalog import ProjectAssetCatalog, workspace_asset_catalog
 from bricklib.assets.editing.capabilities import asset_edit_capabilities
 from bricklib.assets.editing.tags import source_with_tags
-from bricklib.assets.references import AssetRef, LibraryRef, ProjectRef
+from bricklib.assets.references import AssetRef, EntityRef, LibraryRef, ProjectRef
 from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
@@ -74,8 +74,13 @@ from bricklib.geometry.primitives.transformation import (
 from bricklib.geometry.primitives.vector import DirectionVector
 from bricklib.ids.asset_library import BrickConnectionName
 from bricklib.ids.project import AssetLibraryReferenceId, BrickSetId, DocumentId
+from bricklib.manual.dsl.metadata import extract_manual_id_from_source
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.models.reference import GeneratedRegularObjectType
+from bricklib.project.asset_context import (
+    AssetOperationContext,
+    AssetOperationContextResolver,
+)
 from bricklib.project.asset_dependencies import (
     ConfigFileRef,
     DependencyNodeRef,
@@ -275,6 +280,13 @@ class BricklibApiRouter:
             if parsed.path == "/api/libraries/assets":
                 return _json_response(
                     _library_assets_response(
+                        self._app,
+                        parse_qs(parsed.query),
+                    )
+                )
+            if parsed.path == "/api/browser/items":
+                return _json_response(
+                    _browser_items_response(
                         self._app,
                         parse_qs(parsed.query),
                     )
@@ -1447,6 +1459,71 @@ def _id_value(value) -> str:
     return value.value if hasattr(value, "value") else str(value)
 
 
+def _asset_operation_context(
+    app: BricklibApplication,
+    asset_ref: AssetRef,
+) -> AssetOperationContext:
+    return AssetOperationContextResolver(
+        app.project_dir,
+        app.registry,
+    ).resolve(asset_ref)
+
+
+def _optional_asset_ref_from_payload(
+    payload: dict[str, object],
+) -> AssetRef | None:
+    asset_ref_payload = payload.get("asset_ref")
+    if asset_ref_payload is None:
+        return None
+    if not isinstance(asset_ref_payload, dict):
+        raise ValueError("Expected object field 'asset_ref'")
+    return _asset_ref_from_payload(asset_ref_payload)
+
+
+def _manual_asset_context_from_payload(
+    app: BricklibApplication,
+    payload: dict[str, object],
+) -> AssetOperationContext | None:
+    asset_ref = _optional_asset_ref_from_payload(payload)
+    if asset_ref is None:
+        return None
+    if not isinstance(asset_ref.owner, ProjectRef) or asset_ref.kind != "manual":
+        raise ValueError("Manual operations require a project manual asset_ref")
+    return _asset_operation_context(app, asset_ref)
+
+
+def _manual_context_set_id_from_payload(
+    app: BricklibApplication,
+    payload: dict[str, object],
+) -> tuple[AssetOperationContext | None, str | None]:
+    context = _manual_asset_context_from_payload(app, payload)
+    if context is not None:
+        return (
+            context,
+            context.effective_set_id.value
+            if context.effective_set_id is not None
+            else None,
+        )
+    current_set_id = payload.get("current_set_id")
+    if current_set_id is not None and not isinstance(current_set_id, str):
+        raise ValueError("Expected string field 'current_set_id'")
+    return None, current_set_id
+
+
+def _validate_manual_asset_id(
+    context: AssetOperationContext | None,
+    content: str,
+) -> None:
+    if context is None:
+        return
+    manual_id = extract_manual_id_from_source(content)
+    if manual_id.value != context.ref.id:
+        raise ValueError(
+            f"Manual source declares ID {manual_id.value!r}, "
+            f"but asset_ref identifies {context.ref.id!r}"
+        )
+
+
 def _manual_steps_preview_endpoint_response(
     app: BricklibApplication,
     config: BricklibServerConfig,
@@ -1457,9 +1534,8 @@ def _manual_steps_preview_endpoint_response(
     if not isinstance(content, str):
         raise ValueError("Expected string field 'updated_content'")
     steps = _manual_step_preview_requests(payload)
-    current_set_id = payload.get("current_set_id")
-    if current_set_id is not None and not isinstance(current_set_id, str):
-        raise ValueError("Expected string field 'current_set_id'")
+    context, current_set_id = _manual_context_set_id_from_payload(app, payload)
+    _validate_manual_asset_id(context, content)
 
     if config.render_cache_dir is None:
         return {
@@ -1552,12 +1628,13 @@ def _document_draft_preview_response(
     asset_ref = _asset_ref_from_payload(asset_ref_payload)
     if not isinstance(asset_ref.owner, ProjectRef) or asset_ref.kind != "document":
         raise ValueError("Document previews are only supported for project documents")
+    context = _asset_operation_context(app, asset_ref)
     content = payload.get("updated_content", payload.get("content"))
     if not isinstance(content, str):
         raise ValueError("Expected string field 'updated_content'")
-    current_set_id = payload.get("current_set_id")
-    if current_set_id is not None and not isinstance(current_set_id, str):
-        raise ValueError("Expected string field 'current_set_id'")
+    current_set_id = (
+        context.effective_set_id.value if context.effective_set_id is not None else None
+    )
 
     if config.render_cache_dir is None:
         return {
@@ -3286,14 +3363,14 @@ def _project_tree_response(project: Project) -> dict[str, object]:
                     _definition_group(
                         project.id.value,
                         "manual",
-                        _project_manuals(project),
+                        project.manuals,
                     ),
                     _definition_group(
                         project.id.value,
                         "document",
-                        _project_documents(project),
+                        project.documents,
                     ),
-                    _definition_group(project.id.value, "set", project.sets),
+                    _set_definition_group(project.id.value, project.sets),
                 ],
             },
         ],
@@ -3374,27 +3451,90 @@ def _asset_group(library_id: str, kind: str, items) -> dict[str, object]:
     }
 
 
-def _definition_group(project_id: str, kind: str, items) -> dict[str, object]:
+def _definition_group(
+    project_id: str,
+    kind: str,
+    items,
+    structural_parent: EntityRef | None = None,
+) -> dict[str, object]:
     return {
         "id": kind,
         "kind": "asset-type",
         "title": kind,
-        "children": [_definition_node(project_id, kind, item) for item in items],
+        "children": [
+            _definition_node(
+                project_id,
+                kind,
+                item,
+                structural_parent=structural_parent,
+            )
+            for item in items
+        ],
     }
 
 
-def _definition_node(project_id: str, kind: str, item) -> dict[str, object]:
+def _set_definition_group(project_id: str, sets) -> dict[str, object]:
+    return {
+        "id": "set",
+        "kind": "asset-type",
+        "title": "set",
+        "children": [_set_definition_node(project_id, item) for item in sets],
+    }
+
+
+def _set_definition_node(project_id: str, item) -> dict[str, object]:
+    set_ref = AssetRef(ProjectRef(project_id), "set", item.id.value)
+    response = _definition_node(
+        project_id,
+        "set",
+        item,
+        structural_parent=ProjectRef(project_id),
+    )
+    children = []
+    if item.manuals:
+        children.append(
+            _definition_group(
+                project_id,
+                "manual",
+                item.manuals,
+                structural_parent=set_ref,
+            )
+        )
+    if item.documents:
+        children.append(
+            _definition_group(
+                project_id,
+                "document",
+                item.documents,
+                structural_parent=set_ref,
+            )
+        )
+    if children:
+        response["children"] = children
+    return response
+
+
+def _definition_node(
+    project_id: str,
+    kind: str,
+    item,
+    *,
+    structural_parent: EntityRef | None = None,
+) -> dict[str, object]:
     item_id = getattr(getattr(item, "id", None), "value", None)
     path = getattr(item, "path", None) or getattr(item, "root_path", None)
     if item_id is None:
         item_id = Path(path).name
     asset_ref = AssetRef(ProjectRef(project_id), kind, item_id)
+    structural_parent = structural_parent or ProjectRef(project_id)
     response = {
         "scope": "project-asset",
         "id": item_id,
         "kind": kind,
         "title": item_id,
         "path": str(path) if path is not None else None,
+        "source_filename": Path(path).name if path is not None else None,
+        "structural_parent": _entity_ref_response(structural_parent),
         "tags": list(getattr(item, "tags", ())),
     }
     if path is not None:
@@ -3449,11 +3589,169 @@ def _library_assets_response(
     return {"items": items}
 
 
+def _browser_items_response(
+    app: BricklibApplication,
+    query: dict[str, list[str]],
+) -> dict[str, object]:
+    project = app.registry
+    owner_type = _optional_single(query, "owner_type")
+    owner_id = _optional_single(query, "owner_id")
+    library_id = _optional_single(query, "library_id")
+    if library_id is not None:
+        owner_type = "library"
+        owner_id = library_id
+    selected_types = set(query.get("asset_type") or ())
+    required_tags = set(query.get("tag", ()))
+    catalog = workspace_asset_catalog(app.project_dir, project)
+    items: list[dict[str, object]] = []
+    for asset in catalog.assets():
+        if not _browser_asset_matches_owner(asset.ref, owner_type, owner_id):
+            continue
+        if selected_types and asset.ref.kind not in selected_types:
+            continue
+        tags = tuple(getattr(asset.value, "tags", ()))
+        if required_tags and not required_tags.issubset(tags):
+            continue
+        items.append(_browser_asset_item_response(app, asset))
+
+    if not required_tags and _browser_config_matches_owner(
+        project,
+        owner_type,
+        owner_id,
+    ):
+        items.extend(
+            _browser_config_file_item_response(project, item)
+            for item in _project_config_file_nodes(project)
+            if not selected_types or item["kind"] in selected_types
+        )
+
+    return {"items": items}
+
+
+def _browser_asset_matches_owner(
+    asset_ref: AssetRef,
+    owner_type: str | None,
+    owner_id: str | None,
+) -> bool:
+    if owner_type is None and owner_id is None:
+        return True
+    ref_owner_type = "project" if isinstance(asset_ref.owner, ProjectRef) else "library"
+    ref_owner_id = (
+        asset_ref.owner.project_id
+        if isinstance(asset_ref.owner, ProjectRef)
+        else asset_ref.owner.library_id
+    )
+    if owner_type is not None and owner_type != ref_owner_type:
+        return False
+    return owner_id is None or owner_id == ref_owner_id
+
+
+def _browser_config_matches_owner(
+    project: Project,
+    owner_type: str | None,
+    owner_id: str | None,
+) -> bool:
+    if owner_type is not None and owner_type not in ("project", "config"):
+        return False
+    return owner_id is None or owner_id == project.id.value
+
+
+def _project_config_file_nodes(project: Project) -> tuple[dict[str, object], ...]:
+    return tuple(_project_config_group(project)["children"])
+
+
+def _browser_asset_item_response(app: BricklibApplication, asset) -> dict[str, object]:
+    owner_type = "project" if isinstance(asset.ref.owner, ProjectRef) else "library"
+    owner_id = (
+        asset.ref.owner.project_id
+        if isinstance(asset.ref.owner, ProjectRef)
+        else asset.ref.owner.library_id
+    )
+    response = {
+        "item_type": "asset",
+        "asset_ref": _asset_ref_response(asset.ref),
+        "owner_type": owner_type,
+        "owner_id": owner_id,
+        "library_id": owner_id if owner_type == "library" else None,
+        "project_id": owner_id if owner_type == "project" else None,
+        "asset_type": asset.ref.kind,
+        "asset_id": asset.ref.id,
+        "source_filename": asset.source_filename,
+        "structural_parent": _entity_ref_response(asset.structural_parent),
+        "source_location": _browser_asset_source_location_response(app, asset.ref),
+        "tags": list(getattr(asset.value, "tags", ())),
+        "capabilities": _asset_edit_capabilities_response(asset.ref),
+    }
+    preview = _browser_asset_preview_response(app, asset)
+    if preview is not None:
+        response["preview"] = preview
+    return response
+
+
+def _browser_asset_source_location_response(
+    app: BricklibApplication,
+    asset_ref: AssetRef,
+) -> dict[str, object] | None:
+    try:
+        editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
+        return _source_location_response(editor.source_location(asset_ref))
+    except ValueError:
+        return None
+
+
+def _browser_asset_preview_response(
+    app: BricklibApplication,
+    asset,
+) -> dict[str, object] | None:
+    if not isinstance(asset.ref.owner, LibraryRef):
+        return None
+    if asset.ref.kind == "variable":
+        return _variable_preview_response(app, asset.value)
+    if asset.ref.kind == "material":
+        return _material_preview_response(asset.value)
+    if asset.ref.kind == "brick-geometry":
+        return _brick_geometry_preview_response(asset.value)
+    if asset.ref.kind == "materialized-brick":
+        project_library = _project_library(
+            app.registry,
+            AssetLibraryReferenceId(asset.ref.owner.library_id),
+        )
+        return _materialized_brick_preview_response(
+            project_library.library,
+            asset.value,
+        )
+    if asset.ref.kind == "transform-template":
+        return _transform_template_preview_response(asset.value)
+    return None
+
+
+def _browser_config_file_item_response(
+    project: Project,
+    item: dict[str, object],
+) -> dict[str, object]:
+    config_ref = item["config_ref"]
+    return {
+        "item_type": "config-file",
+        "scope": "config-file",
+        "owner_type": "project",
+        "owner_id": project.id.value,
+        "project_id": project.id.value,
+        "kind": item["kind"],
+        "id": item["id"],
+        "title": item["title"],
+        "source_filename": Path(str(item["path"])).name,
+        "path": item["path"],
+        "config_ref": config_ref,
+        "tags": [],
+    }
+
+
 def _asset_content_response(
     app: BricklibApplication,
     query: dict[str, list[str]],
 ) -> dict[str, object]:
     asset_ref = _asset_ref_from_query(query)
+    context = _asset_operation_context(app, asset_ref)
     editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
     source_file = editor.source_file(asset_ref)
     source_location = editor.source_location(asset_ref)
@@ -3462,6 +3760,7 @@ def _asset_content_response(
         "source_filename": source_file.name,
         "source_file": str(source_file),
         "source_location": _source_location_response(source_location),
+        "structural_parent": _entity_ref_response(context.structural_parent),
         "capabilities": _asset_edit_capabilities_response(asset_ref),
         "tags": _asset_tags(app, asset_ref),
         "content": editor.content(asset_ref),
@@ -3473,6 +3772,7 @@ def _asset_metadata_response(
     query: dict[str, list[str]],
 ) -> dict[str, object]:
     asset_ref = _asset_ref_from_query(query)
+    context = _asset_operation_context(app, asset_ref)
     editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
     source_file = editor.source_file(asset_ref)
     source_location = editor.source_location(asset_ref)
@@ -3480,6 +3780,7 @@ def _asset_metadata_response(
         "asset_ref": _asset_ref_response(asset_ref),
         "source_filename": source_file.name,
         "source_location": _source_location_response(source_location),
+        "structural_parent": _entity_ref_response(context.structural_parent),
         "capabilities": _asset_edit_capabilities_response(asset_ref),
         "tags": _asset_tags(app, asset_ref),
         **_node_metadata_response(app, asset_ref),
@@ -4684,9 +4985,7 @@ def _manual_inspection_response(
     content = payload.get("updated_content", payload.get("content"))
     if not isinstance(content, str):
         raise ValueError("Expected string field 'updated_content'")
-    current_set_id = payload.get("current_set_id")
-    if current_set_id is not None and not isinstance(current_set_id, str):
-        raise ValueError("Expected string field 'current_set_id'")
+    context, current_set_id = _manual_context_set_id_from_payload(app, payload)
 
     result = ManualScriptInspector(app.registry).inspect(
         ManualInspectionSpec(
@@ -4694,6 +4993,8 @@ def _manual_inspection_response(
             current_set_id=current_set_id,
         )
     )
+    if context is not None and result.status == "ready":
+        _validate_manual_asset_id(context, content)
     return _manual_inspection_result_response(result)
 
 
@@ -4857,6 +5158,27 @@ def _asset_ref_response(ref: AssetRef) -> dict[str, object]:
         "kind": ref.kind,
         "id": ref.id,
     }
+
+
+def _entity_ref_response(ref: EntityRef | None) -> dict[str, object] | None:
+    if ref is None:
+        return None
+    if isinstance(ref, AssetRef):
+        return {
+            "type": "asset",
+            "asset_ref": _asset_ref_response(ref),
+        }
+    if isinstance(ref, ProjectRef):
+        return {
+            "type": "project",
+            "id": ref.project_id,
+        }
+    if isinstance(ref, LibraryRef):
+        return {
+            "type": "library",
+            "id": ref.library_id,
+        }
+    raise ValueError(f"Unsupported entity reference {type(ref).__name__}")
 
 
 def _project_library(project: Project, library_id: AssetLibraryReferenceId):

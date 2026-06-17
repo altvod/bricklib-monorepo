@@ -55,6 +55,10 @@ Guidelines for automated contributors working in this repository.
   `AssetRef(owner, kind, id)` as the shared identity model for both; the owner
   is the namespace (`ProjectRef` or `LibraryRef`), while `structural_parent`
   describes placement inside project/library structure.
+- Existing asset operations should take `AssetRef` as their identity input and
+  derive structural context on the backend. Do not require the UI or client code
+  to pass derived context such as set IDs, library paths, source paths, or
+  structural parent IDs unless the operation is explicitly editing those values.
 - Asset metadata editing should be capability-driven. Backends should expose
   capabilities such as source path rename, asset ID rename, and tags; frontends
   should prefer those capabilities over asset-type special cases.

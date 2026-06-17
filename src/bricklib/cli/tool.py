@@ -1247,7 +1247,7 @@ def _resolve_project_dir(
     env: Mapping[str, str],
 ) -> Path:
     project_dir = project_dir_arg or env.get(_PROJECT_DIR_ENV) or "."
-    return Path(project_dir).expanduser()
+    return Path(project_dir).expanduser().resolve()
 
 
 def _positive_int(value: str) -> int:

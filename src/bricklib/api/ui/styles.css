@@ -688,6 +688,36 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   color: var(--accent-strong);
 }
 
+.editor-title-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 3px;
+  margin-left: 4px;
+}
+
+.editor-title-action {
+  display: inline-grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--muted);
+}
+
+.editor-title-action .ui-icon {
+  width: 16px;
+  height: 16px;
+}
+
+.editor-title-action:hover,
+.editor-title-action:focus-visible {
+  border-color: var(--border-strong);
+  color: var(--accent-strong);
+}
+
 .empty-editor p,
 .asset-editor-view p {
   margin: 0;

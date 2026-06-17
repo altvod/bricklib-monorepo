@@ -449,7 +449,7 @@ class BricklibApplication:
         registry: Project,
         renderer_factory: RendererFactory | None = None,
     ) -> None:
-        self.project_dir = Path(project_dir)
+        self.project_dir = Path(project_dir).expanduser().resolve()
         self.registry = registry
         self._renderer_factory = renderer_factory or _make_default_renderer
         self._renderer: Renderer | None = None
@@ -1606,7 +1606,8 @@ class BricklibApplication:
         raise BricklibApplicationError(f"Unknown document {document_id.value!r}")
 
     def _load_document_config(self, definition):
-        document_config = DocumentConfigLoader().load(definition.path)
+        source_file = self._resolve_project_file(definition.path)
+        document_config = DocumentConfigLoader().load(source_file)
         if document_config.id != definition.id:
             raise BricklibApplicationError(
                 f"Document file {definition.path} declares ID "
@@ -1638,7 +1639,8 @@ class BricklibApplication:
 
     def _load_page_format(self, page_format_id):
         definition = self._get_page_format_definition(page_format_id)
-        page_format = PageFormatConfigLoader().load(definition.path)
+        source_file = self._resolve_project_file(definition.path)
+        page_format = PageFormatConfigLoader().load(source_file)
         if page_format.id != definition.id:
             raise BricklibApplicationError(
                 f"Page format file {definition.path} declares ID "
@@ -1682,7 +1684,8 @@ class BricklibApplication:
 
     def _load_document_export_profile(self, profile_id):
         definition = self._get_document_export_profile_definition(profile_id)
-        profile = DocumentExportProfileLoader().load(definition.path)
+        source_file = self._resolve_project_file(definition.path)
+        profile = DocumentExportProfileLoader().load(source_file)
         if profile.id != definition.id:
             raise BricklibApplicationError(
                 f"Document export-profile file {definition.path} declares ID "

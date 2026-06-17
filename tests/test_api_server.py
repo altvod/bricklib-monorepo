@@ -671,6 +671,24 @@ class BricklibApiServerTest(unittest.TestCase):
             item["title"] for item in libraries["children"][0]["children"]
         ]
         self.assertIn("transform-template", library_asset_types)
+        sets = next(
+            item for item in payload["children"][1]["children"] if item["id"] == "set"
+        )
+        set_001 = next(item for item in sets["children"] if item["id"] == "set-001")
+        nested_manuals = next(
+            item for item in set_001["children"] if item["id"] == "manual"
+        )
+        nested_documents = next(
+            item for item in set_001["children"] if item["id"] == "document"
+        )
+        self.assertEqual(
+            [item["id"] for item in nested_manuals["children"]],
+            ["set-001-three-block-line"],
+        )
+        self.assertEqual(
+            [item["id"] for item in nested_documents["children"]],
+            ["instruction-book"],
+        )
 
     def test_library_assets_endpoint_filters_by_tag(self) -> None:
         payload = (
@@ -714,6 +732,81 @@ class BricklibApiServerTest(unittest.TestCase):
                     "tags": ["block", "starter"],
                 }
             ],
+        )
+
+    def test_browser_items_endpoint_includes_library_project_assets_and_config_files(
+        self,
+    ) -> None:
+        payload = _router(self.app).handle_get("/api/browser/items").json()
+
+        library_assets = {
+            (item["owner_type"], item["asset_type"], item["asset_id"])
+            for item in payload["items"]
+            if item["item_type"] == "asset"
+        }
+        config_files = {
+            (item["kind"], item["id"])
+            for item in payload["items"]
+            if item["item_type"] == "config-file"
+        }
+
+        self.assertIn(
+            ("library", "materialized-brick", "brick-01-default"),
+            library_assets,
+        )
+        self.assertIn(("project", "manual-style", "default-manual"), library_assets)
+        self.assertIn(
+            ("project", "page-format", "a5-landscape-booklet"),
+            library_assets,
+        )
+        self.assertIn(("project", "manual", "three-block-line"), library_assets)
+        self.assertIn(("project", "set", "set-001"), library_assets)
+        self.assertIn(("project-config", "project"), config_files)
+        self.assertIn(("cli-config", "cli"), config_files)
+        self.assertIn(("server-config", "server"), config_files)
+
+    def test_browser_items_endpoint_filters_project_assets(self) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/browser/items?"
+                "owner_type=project&owner_id=example-project&asset_type=manual"
+            )
+            .json()
+        )
+
+        self.assertEqual(
+            {
+                (
+                    item["item_type"],
+                    item["owner_type"],
+                    item["asset_type"],
+                    item["asset_id"],
+                )
+                for item in payload["items"]
+            },
+            {
+                ("asset", "project", "manual", "set-001-three-block-line"),
+                ("asset", "project", "manual", "three-block-line"),
+            },
+        )
+
+    def test_browser_items_endpoint_filters_config_files_as_project_items(self) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/browser/items?"
+                "owner_type=project&owner_id=example-project&asset_type=project-config"
+            )
+            .json()
+        )
+
+        self.assertEqual(
+            [
+                (item["item_type"], item["kind"], item["id"], item["source_filename"])
+                for item in payload["items"]
+            ],
+            [("config-file", "project-config", "project", "project.yaml")],
         )
 
     def test_library_assets_endpoint_includes_variable_preview(self) -> None:
@@ -1802,6 +1895,42 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(brick_references[0]["asset_id"], "brick-01-default")
         self.assertEqual(first_step["preview"]["status"], "not-implemented")
 
+    def test_manual_inspection_endpoint_infers_set_context_from_asset_ref(
+        self,
+    ) -> None:
+        project_path = Path("projects/at-sets/project")
+        registry = ProjectLoader().load_project(str(project_path))
+        app = BricklibApplication(project_path, registry)
+        content = (
+            project_path / "sets" / "set-001-house" / "manuals" / "simple-house.bams"
+        ).read_text(encoding="utf-8")
+
+        payload = _post_json(
+            _router(app),
+            "/api/manuals/inspect",
+            {
+                "asset_ref": _project_asset_ref(
+                    "at-sets",
+                    "manual",
+                    "set-001-simple-house",
+                ),
+                "updated_content": content,
+            },
+        )
+
+        references = [
+            reference
+            for step in payload["steps"]
+            for reference in step["metadata"]["brick_references"]
+            if reference["raw_value"] == "$main-block"
+        ]
+        self.assertEqual(payload["status"], "ready")
+        self.assertTrue(references)
+        self.assertTrue(references[0]["resolved"])
+        self.assertEqual(references[0]["set_id"], "set-001")
+        self.assertEqual(references[0]["library_id"], "at")
+        self.assertEqual(references[0]["asset_id"], "AT10010-f001")
+
     def test_manual_step_preview_endpoint_renders_batch_and_reuses_cache(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             render_cache_dir = Path(temporary_dir) / "render-cache"
@@ -1866,11 +1995,54 @@ class BricklibApiServerTest(unittest.TestCase):
             self.assertTrue(second["previews"][0]["cache_hit"])
             self.assertTrue(second["previews"][1]["cache_hit"])
             self.assertEqual(app.rendered_manual_step_batches, [(0, 1)])
+            self.assertEqual(app.rendered_manual_step_set_ids, [None])
 
             image = router.handle_get(first["previews"][0]["preview_url"])
             self.assertEqual(image.status, HTTPStatus.OK)
             self.assertEqual(image.content_type, "image/png")
             self.assertEqual(image.body, b"manual-step-preview-0")
+
+    def test_manual_step_preview_endpoint_infers_set_context_from_asset_ref(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            project_path = Path("projects/at-sets/project")
+            registry = ProjectLoader().load_project(str(project_path))
+            app = FakePreviewApplication(BricklibApplication(project_path, registry))
+            router = _router(app, render_cache_dir=Path(temporary_dir) / "render-cache")
+            content = (
+                project_path
+                / "sets"
+                / "set-001-house"
+                / "manuals"
+                / "simple-house.bams"
+            ).read_text(encoding="utf-8")
+
+            payload = _post_json(
+                router,
+                "/api/previews/manual-steps",
+                {
+                    "asset_ref": _project_asset_ref(
+                        "at-sets",
+                        "manual",
+                        "set-001-simple-house",
+                    ),
+                    "updated_content": content,
+                    "steps": [
+                        {
+                            "step_index": 0,
+                            "step_key": "named:ground_floor_parts",
+                        },
+                    ],
+                    "preview_width": 320,
+                    "preview_height": 180,
+                    "preview_scale": 1,
+                },
+            )
+
+            self.assertEqual(payload["status"], "ready")
+            self.assertEqual(app.rendered_manual_step_batches, [(0,)])
+            self.assertEqual(app.rendered_manual_step_set_ids, ["set-001"])
 
     def test_document_draft_preview_endpoint_renders_pages_and_reuses_cache(
         self,
@@ -1905,6 +2077,7 @@ class BricklibApiServerTest(unittest.TestCase):
             self.assertEqual(first["pages"][0]["height_px"], 180)
             self.assertEqual(second, first)
             self.assertEqual(app.rendered_document_drafts, ["instruction-book"])
+            self.assertEqual(app.rendered_document_draft_set_ids, ["set-001"])
 
             image = router.handle_get(first["pages"][0]["preview_url"])
             self.assertEqual(image.status, HTTPStatus.OK)
@@ -2014,7 +2187,9 @@ class FakePreviewApplication:
         self.rendered_port_previews = []
         self.rendered_port_preview_options = []
         self.rendered_manual_step_batches: list[tuple[int, ...]] = []
+        self.rendered_manual_step_set_ids: list[str | None] = []
         self.rendered_document_drafts: list[str] = []
+        self.rendered_document_draft_set_ids: list[str | None] = []
         self.inspected_geometries: list[tuple[str, str]] = []
 
     def get_default_scene_preset_id(self) -> ScenePresetId:
@@ -2110,6 +2285,9 @@ class FakePreviewApplication:
         self.rendered_manual_step_batches.append(
             tuple(output.step_index for output in spec.outputs)
         )
+        self.rendered_manual_step_set_ids.append(
+            spec.current_set_id.value if spec.current_set_id is not None else None
+        )
         for output in spec.outputs:
             output.output_file.parent.mkdir(parents=True, exist_ok=True)
             output.output_file.write_bytes(
@@ -2121,6 +2299,9 @@ class FakePreviewApplication:
         Return deterministic document page preview images.
         """
         self.rendered_document_drafts.append(spec.document_id.value)
+        self.rendered_document_draft_set_ids.append(
+            spec.brick_set_id.value if spec.brick_set_id is not None else None
+        )
         return DocumentDraftImagesRenderResult(
             document_id=spec.document_id,
             pages=(

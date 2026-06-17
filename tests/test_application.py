@@ -9,6 +9,7 @@ from pathlib import Path
 from bricklib.application.app import (
     BricklibApplication,
     EvaluateFormulaSpec,
+    RenderDocumentDraftImagesSpec,
     _ProjectManualFreshnessChecker,
 )
 from bricklib.application.manuals import (
@@ -35,7 +36,7 @@ from bricklib.ids.asset_library import (
     MaterializedBrickId,
     ScenePresetId,
 )
-from bricklib.ids.project import BrickSetId, ManualId
+from bricklib.ids.project import BrickSetId, DocumentId, ManualId
 from bricklib.manual.compilation.filesystem import FileSystemCompiledManualStore
 from bricklib.manual.compilation.model import CompiledManualDependencyInfo
 from bricklib.manual.compilation.store import LoadCompiledManualManifestRequest
@@ -77,6 +78,61 @@ class BricklibApplicationTest(unittest.TestCase):
         self.assertEqual(result.connection_ports, 2)
         self.assertEqual(result.manuals, 1)
         self.assertEqual(result.sets, 1)
+
+    def test_project_loader_stores_project_asset_paths_as_project_relative(
+        self,
+    ) -> None:
+        registry = ProjectLoader().load_project("projects/at-sets/project")
+        top_manual = next(
+            manual
+            for manual in registry.manuals
+            if manual.id.value == "window-floor-connector-demo"
+        )
+        brick_set = next(set_ for set_ in registry.sets if set_.id.value == "set-001")
+        set_manual = next(
+            manual
+            for manual in brick_set.manuals
+            if manual.id.value == "set-001-simple-house"
+        )
+
+        self.assertEqual(registry.root_path, Path("."))
+        self.assertEqual(
+            top_manual.path,
+            Path("manuals/window-floor-connector-demo.bams"),
+        )
+        self.assertEqual(brick_set.root_path, Path("sets/set-001-house"))
+        self.assertEqual(
+            set_manual.path,
+            Path("sets/set-001-house/manuals/simple-house.bams"),
+        )
+
+    def test_document_draft_render_with_relative_project_dir_resolves_manual_paths(
+        self,
+    ) -> None:
+        project_path = Path("projects/at-sets/project")
+        registry = ProjectLoader().load_project(project_path)
+        renderer = FakeRenderer()
+        app = BricklibApplication(
+            project_path,
+            registry,
+            renderer_factory=lambda _project_dir, _registry: renderer,
+        )
+        content = (
+            project_path / "documents" / "window-floor-connector-demo.yaml"
+        ).read_text(encoding="utf-8")
+
+        with tempfile.TemporaryDirectory() as temp_dir:
+            result = app.render_document_draft_images(
+                RenderDocumentDraftImagesSpec(
+                    document_id=DocumentId("window-floor-connector-demo"),
+                    content=content,
+                    compiled_manuals_base_dir=Path(temp_dir),
+                )
+            )
+
+        self.assertEqual(result.document_id, DocumentId("window-floor-connector-demo"))
+        self.assertGreater(len(result.pages), 0)
+        self.assertGreater(len(renderer.requests), 0)
 
     def test_evaluate_formula_resolves_project_variables(self) -> None:
         result = self.app.evaluate_formula(EvaluateFormulaSpec(Formula("[block_size]")))

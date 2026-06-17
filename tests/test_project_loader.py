@@ -80,7 +80,7 @@ class ProjectLoaderTest(unittest.TestCase):
         self.assertEqual(registry.manual_styles[0].id, ManualStyleId("manual"))
         self.assertEqual(
             registry.manual_styles[0].path,
-            project_path / "manual-styles" / "manual.yaml",
+            Path("manual-styles/manual.yaml"),
         )
         self.assertEqual(
             registry.manual_styles[0].buffer.count_label.mode,
