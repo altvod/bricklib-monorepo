@@ -112,6 +112,17 @@ class PortValue(ManualDslValue):
 
 
 @dataclasses.dataclass(frozen=True)
+class ConnectionValue(ManualDslValue):
+    """
+    Runtime value describing one completed direct connection result.
+    """
+
+    base: PortReference
+    moving: PortReference
+    rotation: ConnectionRotation | None = None
+
+
+@dataclasses.dataclass(frozen=True)
 class SubassemblyValue(ManualDslValue):
     """
     Runtime value referencing one subassembly handle.
@@ -127,6 +138,86 @@ class EnactmentValue(ManualDslValue):
     """
 
     enactment: EnactmentHandle
+    base: PortReference
+    moving: PortReference
+    rotation: ConnectionRotation | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class ConnectionSequenceValue(ManualDslValue):
+    """
+    Runtime value referencing an ordered sequence of connection results.
+    """
+
+    connections: tuple[ConnectionValue, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "connections", tuple(self.connections))
+
+
+@dataclasses.dataclass(frozen=True)
+class EnactmentSequenceValue(ManualDslValue):
+    """
+    Runtime value referencing an ordered sequence of enactment item results.
+    """
+
+    enactments: tuple[EnactmentValue, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "enactments", tuple(self.enactments))
+
+
+@dataclasses.dataclass(frozen=True)
+class PortSequenceValue(ManualDslValue):
+    """
+    Runtime value referencing an ordered sequence of port references.
+    """
+
+    ports: tuple[PortReference, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "ports", tuple(self.ports))
+
+
+@dataclasses.dataclass(frozen=True)
+class RotationSequenceValue(ManualDslValue):
+    """
+    Runtime value referencing ordered connection rotation choices.
+    """
+
+    rotations: tuple[ConnectionRotation | None, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "rotations", tuple(self.rotations))
+
+
+@dataclasses.dataclass(frozen=True)
+class MultiConnectionValue(ManualDslValue):
+    """
+    Runtime value describing a grouped direct connection result.
+    """
+
+    items: tuple[ConnectionValue, ...]
+    variables: Mapping[str, ConnectionValue]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "items", tuple(self.items))
+        object.__setattr__(self, "variables", MappingProxyType(dict(self.variables)))
+
+
+@dataclasses.dataclass(frozen=True)
+class MultiEnactmentValue(ManualDslValue):
+    """
+    Runtime value describing a grouped connection enactment result.
+    """
+
+    enactment: EnactmentHandle
+    items: tuple[EnactmentValue, ...]
+    variables: Mapping[str, EnactmentValue]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "items", tuple(self.items))
+        object.__setattr__(self, "variables", MappingProxyType(dict(self.variables)))
 
 
 @dataclasses.dataclass(frozen=True)

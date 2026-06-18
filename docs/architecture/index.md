@@ -210,6 +210,8 @@ The interpreter is responsible for script-level conveniences such as:
 - allocation handle generation
 - sequential global alias resolution
 - persistent subassembly-local brick-name maps, separate from active membership
+- connection result values, enactment result values, and multi-connection block
+  result objects
 - explicit subassembly repetition copy plans
 - conversion of quoted formulas into evaluated quantities where needed
 
@@ -237,6 +239,8 @@ be written one step image at a time.
 - newly placed brick tracking
 - active connection enactments
 - render styles for step outputs
+- grouped direct and enacted connections, where the first connection pair drives
+  placement and later pairs are validated before all pairs are recorded
 
 It produces declarative `StepOutput` snapshots. It does not write files and does
 not know how images are composed.

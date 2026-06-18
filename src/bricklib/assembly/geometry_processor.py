@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 import decimal
 import math
+from collections.abc import Sequence
 
 from bricklib.assembly.brick import BrickInstance
 from bricklib.assembly.connection import (
@@ -166,7 +167,7 @@ class AssemblyGeometryProcessor:
 
         completed = not remaining_steps
         if completed:
-            self.state.connections.append(active_enactment.pending_connection)
+            self.state.connections.extend(active_enactment.pending_connections)
             del self.state.active_connection_enactments[enactment_id]
         else:
             self.state.active_connection_enactments[enactment_id] = dataclasses.replace(
@@ -212,6 +213,41 @@ class AssemblyGeometryProcessor:
             moving_brick_instance_ids,
         )
         self.state.connections.append(resolved.pending_connection)
+        return moving_brick_instance_ids
+
+    def connect_subassemblies_many(
+        self,
+        items: Sequence[
+            tuple[
+                BrickConnectionReference,
+                BrickConnectionReference,
+                ConnectionRotation | None,
+            ]
+        ],
+    ) -> tuple[BrickInstanceId, ...]:
+        """
+        Move one subassembly and connect it through multiple port pairs.
+        """
+        resolved_items = self._resolve_multi_connected_placements(items)
+        primary = resolved_items[0]
+        moving_subassembly_id = self._get_brick_subassembly(
+            primary.moving_reference.brick_instance_id
+        )
+        moving_brick_instance_ids = self._subassembly_brick_ids(moving_subassembly_id)
+        delta_transform = self._subassembly_connection_delta(primary)
+        self._validate_multi_secondary_transforms(resolved_items, delta_transform)
+        self._transform_subassembly(moving_brick_instance_ids, delta_transform)
+        self.state.brick_instance_transforms[
+            primary.moving_reference.brick_instance_id
+        ] = primary.final_transform
+        self._merge_subassemblies(
+            moving_subassembly_id,
+            primary.reference_subassembly_id,
+            moving_brick_instance_ids,
+        )
+        self.state.connections.extend(
+            resolved.pending_connection for resolved in resolved_items
+        )
         return moving_brick_instance_ids
 
     def enact_subassembly_connection(
@@ -271,6 +307,74 @@ class AssemblyGeometryProcessor:
                 moving_brick_instance_ids=moving_brick_instance_ids,
                 final_transforms=final_transforms,
                 remaining_steps=scene_steps,
+            )
+        )
+        return moving_brick_instance_ids
+
+    def enact_subassembly_connections_many(
+        self,
+        enactment_id: AssemblyEnactmentId,
+        items: Sequence[
+            tuple[
+                BrickConnectionReference,
+                BrickConnectionReference,
+                ConnectionRotation | None,
+            ]
+        ],
+    ) -> tuple[BrickInstanceId, ...]:
+        """
+        Start one enacted connection through multiple port pairs.
+        """
+        if enactment_id in self.state.active_connection_enactments:
+            raise DuplicateEnactmentError(
+                f"Connection enactment {enactment_id.value!r} already exists"
+            )
+
+        resolved_items = self._resolve_multi_connected_placements(items)
+        primary = resolved_items[0]
+        moving_subassembly_id = self._get_brick_subassembly(
+            primary.moving_reference.brick_instance_id
+        )
+        moving_brick_instance_ids = self._subassembly_brick_ids(moving_subassembly_id)
+        resolved_enactment = _resolve_connection_enactment(primary)
+        scene_steps = self._resolve_scene_enactment_steps(
+            primary,
+            resolved_enactment,
+        )
+        delta_transform = self._subassembly_connection_delta(primary)
+        self._validate_multi_secondary_transforms(resolved_items, delta_transform)
+        final_transforms = self._subassembly_final_transforms(
+            moving_brick_instance_ids,
+            delta_transform,
+            primary.moving_reference.brick_instance_id,
+            primary.final_transform,
+        )
+        for final_transform in final_transforms:
+            self.state.brick_instance_transforms[final_transform.brick_instance_id] = (
+                _enactment_transform(final_transform.final_transform, scene_steps)
+            )
+        self._merge_subassemblies(
+            moving_subassembly_id,
+            primary.reference_subassembly_id,
+            moving_brick_instance_ids,
+        )
+        self.state.active_connection_enactments[enactment_id] = (
+            ActiveConnectionEnactment(
+                id=enactment_id,
+                moving=primary.moving_reference,
+                reference=primary.reference,
+                pending_connection=primary.pending_connection,
+                subassembly_id=primary.reference_subassembly_id,
+                moving_brick_instance_ids=moving_brick_instance_ids,
+                final_transforms=final_transforms,
+                remaining_steps=scene_steps,
+                moving_references=tuple(
+                    resolved.moving_reference for resolved in resolved_items
+                ),
+                references=tuple(resolved.reference for resolved in resolved_items),
+                pending_connections=tuple(
+                    resolved.pending_connection for resolved in resolved_items
+                ),
             )
         )
         return moving_brick_instance_ids
@@ -524,6 +628,78 @@ class AssemblyGeometryProcessor:
             final_transform=final_transform,
         )
 
+    def _resolve_multi_connected_placements(
+        self,
+        items: Sequence[
+            tuple[
+                BrickConnectionReference,
+                BrickConnectionReference,
+                ConnectionRotation | None,
+            ]
+        ],
+    ) -> tuple[_ResolvedConnectedPlacement, ...]:
+        if not items:
+            raise InvalidSubassemblyConnectionError(
+                "Multi-connection needs at least one connection"
+            )
+
+        resolved_items = tuple(
+            self._resolve_connected_placement(
+                brick_instance_id=moving.brick_instance_id,
+                moving_connection_name=moving.connection_name,
+                reference=reference,
+                rotation=rotation,
+            )
+            for moving, reference, rotation in items
+        )
+        moving_refs = [resolved.moving_reference for resolved in resolved_items]
+        reference_refs = [resolved.reference for resolved in resolved_items]
+        if len(set((*moving_refs, *reference_refs))) != len(moving_refs) + len(
+            reference_refs
+        ):
+            raise OccupiedConnectionError(
+                "Multi-connection cannot use the same port more than once"
+            )
+
+        primary = resolved_items[0]
+        moving_subassembly_id = self._get_brick_subassembly(
+            primary.moving_reference.brick_instance_id
+        )
+        self._ensure_connectable_subassemblies(
+            moving_subassembly_id,
+            primary.reference_subassembly_id,
+        )
+        for resolved in resolved_items[1:]:
+            if (
+                self._get_brick_subassembly(resolved.moving_reference.brick_instance_id)
+                != moving_subassembly_id
+            ):
+                raise InvalidSubassemblyConnectionError(
+                    "Multi-connection moving ports must belong to the same subassembly"
+                )
+            if resolved.reference_subassembly_id != primary.reference_subassembly_id:
+                raise InvalidSubassemblyConnectionError(
+                    "Multi-connection base ports must belong to the same subassembly"
+                )
+
+        return resolved_items
+
+    def _validate_multi_secondary_transforms(
+        self,
+        resolved_items: tuple[_ResolvedConnectedPlacement, ...],
+        delta_transform: Transformation,
+    ) -> None:
+        for resolved in resolved_items[1:]:
+            transformed = _compose_transformations(
+                self._get_placed_transform(resolved.moving_reference.brick_instance_id),
+                delta_transform,
+            )
+            if transformed != resolved.final_transform:
+                raise InvalidSubassemblyConnectionError(
+                    "Multi-connection secondary pair is outside the configured "
+                    "connection tolerance"
+                )
+
     def _place(
         self,
         brick_instance_id: BrickInstanceId,
@@ -592,7 +768,10 @@ class AssemblyGeometryProcessor:
                 )
 
         for enactment in self.state.active_connection_enactments.values():
-            if reference in (enactment.moving, enactment.reference):
+            if reference in (
+                *enactment.moving_references,
+                *enactment.references,
+            ):
                 raise OccupiedConnectionError(
                     "Connection "
                     f"{reference.brick_instance_id.value!r}."

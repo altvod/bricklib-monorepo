@@ -307,18 +307,25 @@ as a single brick. If the moving brick already belongs to another subassembly,
 that whole subassembly is moved into position and merged with the base
 subassembly.
 
+The function returns a connection result object with these properties:
+
+- `.base`: the base brick
+- `.moving`: the moving brick
+- `.base_port`: the base port reference
+- `.moving_port`: the moving port reference
+- `.rotation`: the requested connection rotation, if one was provided
+
 ```bams
 connector_parts = step {
     connector = allocate($$brick-02-default)
 }
 
 connector_step = step {
-    connector = connect(parts.block@right, connector_parts.connector@bottom)
+    connector = connect(parts.block@right, connector_parts.connector@bottom).moving
 }
 ```
 
-The function returns the moving brick after placement, so it can be referenced
-again:
+Use `.moving` when the placed moving brick should be referenced again:
 
 ```bams
 block_parts = step {
@@ -326,7 +333,7 @@ block_parts = step {
 }
 
 next_step = step {
-    block = connect(connector_step.connector@top, block_parts.block@left)
+    block = connect(connector_step.connector@top, block_parts.block@left).moving
 }
 ```
 
@@ -339,7 +346,7 @@ block = connect(
     connector_step.connector@top,
     block_parts.block@left,
     discrete_rotation(4),
-)
+).moving
 ```
 
 For continuous symmetry, use an angle:
@@ -349,12 +356,12 @@ pin = connect(
     base@socket,
     moving@pin,
     continuous_rotation("30 deg"),
-)
+).moving
 ```
 
 ## Enacted Connections
 
-`enact_connection(base_port, moving_port)` starts an explicit connection
+`enact(base_port, moving_port)` starts an explicit connection
 enactment instead of immediately showing the final connected state. If the
 moving brick is still in the buffer, it is consumed and placed at the initial
 shown position for the enactment. If the moving brick already belongs to another
@@ -367,7 +374,7 @@ connector_parts = step {
 }
 
 start_connection = step {
-    enactment = enact_connection(parts.block@right, connector_parts.connector@bottom)
+    enactment = enact(parts.block@right, connector_parts.connector@bottom)
 }
 ```
 
@@ -387,6 +394,75 @@ continue_enactment(start_connection.enactment, 2)
 
 Most current example enactments have one configured transformation, so one
 continuation reaches the final connected state.
+
+The enactment result exposes the same connection properties as `connect`:
+`.base`, `.moving`, `.base_port`, `.moving_port`, and `.rotation`.
+
+## Multi-Connections
+
+`multi_connect { ... }` groups multiple `connect(...)` calls into one
+subassembly-to-subassembly connection. The first inner `connect(...)` determines
+the placement. The remaining inner connections are validated against that
+placement, and all connection pairs are recorded together.
+
+```bams
+attach = step {
+    attachment = multi_connect {
+        left = connect(base_left@right, moving_left@left)
+        right = connect(base_right@right, moving_right@left)
+    }
+}
+```
+
+The result object exposes:
+
+- `.items`: connection result objects in declaration order
+- `.base`: base bricks in declaration order
+- `.moving`: moving bricks in declaration order
+- `.base_port`: base port references in declaration order
+- `.moving_port`: moving port references in declaration order
+- `.rotation`: connection rotations in declaration order
+- named local results, such as `.left` and `.right`
+
+Names assigned inside a `multi_connect` block are local to the returned result
+object. They do not become step-local variables directly. The names `items`,
+`base`, `moving`, `base_port`, `moving_port`, and `rotation` are reserved inside
+the block.
+
+```bams
+next = step {
+    next_part = connect(attach.attachment.left.moving@top, cap@bottom).moving
+    same_part = attach.attachment.items[0].moving
+}
+```
+
+When a `multi_connect { ... }` or `multi_enact { ... }` expression is followed
+by another statement in the same block, put a semicolon after the closing brace.
+
+## Multi-Enactments
+
+`multi_enact { ... }` groups multiple `enact(...)` calls into one active
+enactment. The first inner `enact(...)` determines placement and enactment
+motion. The returned multi-enactment can be advanced with
+`continue_enactment(...)`.
+
+```bams
+start = step {
+    movement = multi_enact {
+        left = enact(base_left@right, moving_left@left)
+        right = enact(base_right@right, moving_right@left)
+    }
+}
+
+finish = step {
+    continue_enactment(start.movement)
+}
+```
+
+The multi-enactment result exposes the same aggregate properties as
+`multi_connect`: `.items`, `.base`, `.moving`, `.base_port`, `.moving_port`,
+`.rotation`, and named local results. Its local names use the same reserved-name
+rules.
 
 ## Buffer Checks
 
@@ -468,7 +544,7 @@ first_connection_parts = step {
 
 first_connection = step {
     subassembly = new_subassembly(first_connection_parts.left_block)
-    enactment = enact_connection(
+    enactment = enact(
         first_connection_parts.left_block@right,
         first_connection_parts.first_connector@bottom,
     )
@@ -489,16 +565,16 @@ line = step {
         first_connection_parts.first_connector@top,
         line_parts.middle_block@left,
         discrete_rotation(4),
-    )
+    ).moving
     second_connector = connect(
         middle_block@right,
         line_parts.second_connector@bottom,
-    )
+    ).moving
     right_block = connect(
         second_connector@top,
         line_parts.right_block@left,
         discrete_rotation(4),
-    )
+    ).moving
 }
 
 top_connector_parts = step {
@@ -509,7 +585,7 @@ top_connector_attachment = step {
     top_connector = connect(
         line.middle_block@top,
         top_connector_parts.top_connector@bottom,
-    )
+    ).moving
 }
 
 top_block_parts = step {
@@ -517,7 +593,7 @@ top_block_parts = step {
 }
 
 top_attachment = step {
-    enactment = enact_connection(
+    enactment = enact(
         top_connector_attachment.top_connector@top,
         top_block_parts.top_block@bottom,
         discrete_rotation(1),

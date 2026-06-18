@@ -7,6 +7,8 @@ from bricklib.manual.plan.actions import (
     ConnectBricksAction,
     ContinueEnactmentAction,
     EnactConnectionAction,
+    MultiConnectBricksAction,
+    MultiEnactConnectionAction,
     RepeatSubassemblyAction,
     StartSubassemblyAction,
 )
@@ -78,7 +80,10 @@ class ManualPlanRunner:
                         has_enactment_action = True
                         self._apply_default_enactment_styles(plan, action)
                     action.apply(context)
-                    if isinstance(action, EnactConnectionAction):
+                    if isinstance(
+                        action,
+                        (EnactConnectionAction, MultiEnactConnectionAction),
+                    ):
                         has_enactment_action = True
                         self._apply_default_enactment_styles(plan, action)
                     elif isinstance(
@@ -86,6 +91,7 @@ class ManualPlanRunner:
                         (
                             StartSubassemblyAction,
                             ConnectBricksAction,
+                            MultiConnectBricksAction,
                             RepeatSubassemblyAction,
                         ),
                     ):
@@ -143,7 +149,9 @@ class ManualPlanRunner:
     def _apply_default_enactment_styles(
         self,
         plan: ManualPlan,
-        action: EnactConnectionAction | ContinueEnactmentAction,
+        action: (
+            EnactConnectionAction | MultiEnactConnectionAction | ContinueEnactmentAction
+        ),
     ) -> None:
         settings = plan.settings
         if (

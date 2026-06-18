@@ -243,6 +243,23 @@ class FunctionCallExpression(Expression):
         object.__setattr__(self, "arguments", tuple(self.arguments))
 
 
+@dataclasses.dataclass(frozen=True)
+class MultiConnectionBlockExpression(Expression):
+    """
+    Expression grouping connection or enactment calls into one multi operation.
+    """
+
+    kind: str
+    statements: tuple[Statement, ...] = ()
+
+    def __post_init__(self) -> None:
+        if self.kind not in {"connect", "enact"}:
+            raise ValueError("Unknown multi connection block kind")
+        object.__setattr__(self, "statements", tuple(self.statements))
+        if not self.statements:
+            raise ValueError("Multi connection block cannot be empty")
+
+
 class FunctionArgument(ManualDslNode):
     """
     Base class for positional and keyword manual DSL function arguments.

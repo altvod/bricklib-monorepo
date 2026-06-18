@@ -803,6 +803,134 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         self.assertEqual(len(processor.state.connections), 1)
         self.assertNotIn(enactment_id, processor.state.active_connection_enactments)
 
+    def test_connect_subassemblies_many_records_all_connections(self) -> None:
+        reference_2 = self._make_instance(
+            "reference-socket-2",
+            connections=(self.socket_connection,),
+            ports={self.socket_port_id: self.socket_port},
+            primitives={self.primitive_id: self.primitive},
+        )
+        moving_2 = self._make_instance(
+            "moving-plug-2",
+            connections=(self.plug_connection,),
+            ports={self.plug_port_id: self.plug_port},
+            primitives={self.primitive_id: self.primitive},
+        )
+        processor = self._processor_with_registered_instances(
+            self.reference_socket_instance,
+            reference_2,
+            self.moving_plug_instance,
+            moving_2,
+        )
+        processor.initialize_subassembly(self.other_part_id)
+        for instance in (self.reference_socket_instance, reference_2):
+            processor.place_brick(
+                instance.id,
+                AbsolutePlacement(self.part_id, self._identity_transform()),
+            )
+        for instance in (self.moving_plug_instance, moving_2):
+            processor.place_brick(
+                instance.id,
+                AbsolutePlacement(self.other_part_id, self._identity_transform()),
+            )
+
+        moved_ids = processor.connect_subassemblies_many(
+            (
+                (
+                    BrickConnectionReference(
+                        self.moving_plug_instance.id,
+                        BrickConnectionName("plug"),
+                    ),
+                    BrickConnectionReference(
+                        self.reference_socket_instance.id,
+                        BrickConnectionName("socket"),
+                    ),
+                    None,
+                ),
+                (
+                    BrickConnectionReference(moving_2.id, BrickConnectionName("plug")),
+                    BrickConnectionReference(
+                        reference_2.id,
+                        BrickConnectionName("socket"),
+                    ),
+                    None,
+                ),
+            )
+        )
+
+        self.assertEqual(set(moved_ids), {self.moving_plug_instance.id, moving_2.id})
+        self.assertEqual(len(processor.state.connections), 2)
+        self.assertNotIn(self.other_part_id, processor.state.subassemblies)
+
+    def test_enact_subassembly_connections_many_completes_all_connections(self) -> None:
+        moving_1 = self._make_instance(
+            "moving-plug-enacted-1",
+            connections=(self.plug_connection,),
+            ports={self.plug_port_id: self.plug_port_with_enactment},
+            primitives={self.primitive_id: self.primitive},
+        )
+        moving_2 = self._make_instance(
+            "moving-plug-enacted-2",
+            connections=(self.plug_connection,),
+            ports={self.plug_port_id: self.plug_port_with_enactment},
+            primitives={self.primitive_id: self.primitive},
+        )
+        reference_2 = self._make_instance(
+            "reference-socket-enacted-2",
+            connections=(self.socket_connection,),
+            ports={self.socket_port_id: self.socket_port},
+            primitives={self.primitive_id: self.primitive},
+        )
+        processor = self._processor_with_registered_instances(
+            self.reference_socket_instance,
+            reference_2,
+            moving_1,
+            moving_2,
+        )
+        processor.initialize_subassembly(self.other_part_id)
+        for instance in (self.reference_socket_instance, reference_2):
+            processor.place_brick(
+                instance.id,
+                AbsolutePlacement(self.part_id, self._identity_transform()),
+            )
+        for instance in (moving_1, moving_2):
+            processor.place_brick(
+                instance.id,
+                AbsolutePlacement(self.other_part_id, self._identity_transform()),
+            )
+        enactment_id = AssemblyEnactmentId("multi-join")
+
+        processor.enact_subassembly_connections_many(
+            enactment_id,
+            (
+                (
+                    BrickConnectionReference(moving_1.id, BrickConnectionName("plug")),
+                    BrickConnectionReference(
+                        self.reference_socket_instance.id,
+                        BrickConnectionName("socket"),
+                    ),
+                    None,
+                ),
+                (
+                    BrickConnectionReference(moving_2.id, BrickConnectionName("plug")),
+                    BrickConnectionReference(
+                        reference_2.id,
+                        BrickConnectionName("socket"),
+                    ),
+                    None,
+                ),
+            ),
+        )
+
+        self.assertEqual(processor.state.connections, [])
+        self.assertIn(enactment_id, processor.state.active_connection_enactments)
+
+        progress = processor.continue_enactment(enactment_id)
+
+        self.assertTrue(progress.completed)
+        self.assertEqual(len(processor.state.connections), 2)
+        self.assertNotIn(enactment_id, processor.state.active_connection_enactments)
+
     def test_place_brick_enacted_connected_uses_defining_port_frame(self) -> None:
         reference_connection = AssemblyOffsetConnection(
             name=BrickConnectionName("socket"),

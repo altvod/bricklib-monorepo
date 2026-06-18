@@ -84,6 +84,17 @@ class StartSubassemblyRequest(ManualProcessorRequest):
 
 
 @dataclasses.dataclass(frozen=True)
+class ConnectionItemRequest:
+    """
+    One requested connection between a base port and a moving port.
+    """
+
+    base: PortReference
+    moving: PortReference
+    rotation: ConnectionRotation | None = None
+
+
+@dataclasses.dataclass(frozen=True)
 class ConnectBricksRequest(ManualProcessorRequest):
     """
     Request to connect a buffered moving brick to an already placed base brick.
@@ -92,6 +103,27 @@ class ConnectBricksRequest(ManualProcessorRequest):
     base: PortReference
     moving: PortReference
     rotation: ConnectionRotation | None = None
+
+    @property
+    def items(self) -> tuple[ConnectionItemRequest, ...]:
+        """
+        Return this single connection as a tuple of connection items.
+        """
+        return (ConnectionItemRequest(self.base, self.moving, self.rotation),)
+
+
+@dataclasses.dataclass(frozen=True)
+class MultiConnectBricksRequest(ManualProcessorRequest):
+    """
+    Request to connect subassemblies through multiple connection pairs.
+    """
+
+    items: tuple[ConnectionItemRequest, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "items", tuple(self.items))
+        if not self.items:
+            raise ValueError("Multi-connect request cannot be empty")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -104,6 +136,28 @@ class EnactConnectionRequest(ManualProcessorRequest):
     base: PortReference
     moving: PortReference
     rotation: ConnectionRotation | None = None
+
+    @property
+    def items(self) -> tuple[ConnectionItemRequest, ...]:
+        """
+        Return this single enactment as a tuple of connection items.
+        """
+        return (ConnectionItemRequest(self.base, self.moving, self.rotation),)
+
+
+@dataclasses.dataclass(frozen=True)
+class MultiEnactConnectionRequest(ManualProcessorRequest):
+    """
+    Request to start one enactment through multiple connection pairs.
+    """
+
+    enactment: EnactmentHandle
+    items: tuple[ConnectionItemRequest, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "items", tuple(self.items))
+        if not self.items:
+            raise ValueError("Multi-enact request cannot be empty")
 
 
 @dataclasses.dataclass(frozen=True)

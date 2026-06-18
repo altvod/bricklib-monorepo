@@ -1,6 +1,7 @@
 import decimal
 import unittest
 
+from bricklib.assembly.connection_rotation import DiscreteConnectionRotation
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.quantity import (
@@ -40,6 +41,8 @@ from bricklib.manual.plan.actions import (
     ConnectBricksAction,
     ContinueEnactmentAction,
     EnactConnectionAction,
+    MultiConnectBricksAction,
+    MultiEnactConnectionAction,
     RepeatSubassemblyAction,
     StartSubassemblyAction,
 )
@@ -48,6 +51,7 @@ from bricklib.manual.plan.output import (
     SubassemblyManualStepOutputSpec,
     SubassemblyRepetitionManualStepOutputSpec,
 )
+from bricklib.manual.requests import ConnectionItemRequest
 
 
 class ManualDslInterpreterTest(unittest.TestCase):
@@ -67,7 +71,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
                 connector = allocate($$brick-02-default)
 
                 subassembly_1 = new_subassembly(block)
-                enactment = enact_connection(block@right, connector@bottom)
+                enactment = enact(block@right, connector@bottom)
 
                 assert_exhausted()
             }
@@ -174,6 +178,147 @@ class ManualDslInterpreterTest(unittest.TestCase):
             plan.steps[1].output,
             SubassemblyManualStepOutputSpec(subassembly),
         )
+
+    def test_connect_result_exposes_moving_brick_property(self) -> None:
+        plan = self._interpret(
+            """
+            step {
+                block = allocate($$brick-03-two-color)
+                part = allocate($$brick-02-default)
+                subassembly = new_subassembly(block)
+                placed = connect(block@right, part@left).moving
+                connect(placed@right, allocate($$brick-02-default)@left)
+            }
+            """
+        )
+
+        block = BrickHandle(
+            MaterializedBrickId("brick-03-two-color"),
+            BrickInstanceId("block"),
+        )
+        part = BrickHandle(
+            MaterializedBrickId("brick-02-default"),
+            BrickInstanceId("part"),
+        )
+        auto_part = BrickHandle(
+            MaterializedBrickId("brick-02-default"),
+            BrickInstanceId("brick-3"),
+        )
+
+        self.assertEqual(
+            plan.steps[0].actions[3],
+            ConnectBricksAction(
+                base=PortReference(block, BrickConnectionName("right")),
+                moving=PortReference(part, BrickConnectionName("left")),
+            ),
+        )
+        self.assertEqual(
+            plan.steps[0].actions[5],
+            ConnectBricksAction(
+                base=PortReference(part, BrickConnectionName("right")),
+                moving=PortReference(auto_part, BrickConnectionName("left")),
+            ),
+        )
+
+    def test_interprets_multi_connect_block_with_local_aliases(self) -> None:
+        plan = self._interpret(
+            """
+            step {
+                base_a = allocate($$brick-03-two-color)
+                base_b = allocate($$brick-03-two-color)
+                moving_a = allocate($$brick-02-default)
+                moving_b = allocate($$brick-02-default)
+                base = new_subassembly(base_a)
+                connect(base_a@top, base_b@bottom)
+                moving = new_subassembly(moving_a)
+                connect(moving_a@top, moving_b@bottom)
+                group = multi_connect {
+                    left = connect(base_a@right, moving_a@left)
+                    connect(base_b@right, moving_b@left, discrete_rotation(1))
+                };
+                connect(group.left.moving@front, allocate($$brick-02-default)@back)
+            }
+            """
+        )
+
+        base_a = BrickHandle(
+            MaterializedBrickId("brick-03-two-color"),
+            BrickInstanceId("base_a"),
+        )
+        base_b = BrickHandle(
+            MaterializedBrickId("brick-03-two-color"),
+            BrickInstanceId("base_b"),
+        )
+        moving_a = BrickHandle(
+            MaterializedBrickId("brick-02-default"),
+            BrickInstanceId("moving_a"),
+        )
+        moving_b = BrickHandle(
+            MaterializedBrickId("brick-02-default"),
+            BrickInstanceId("moving_b"),
+        )
+
+        self.assertEqual(
+            plan.steps[0].actions[8],
+            MultiConnectBricksAction(
+                (
+                    ConnectionItemRequest(
+                        base=PortReference(base_a, BrickConnectionName("right")),
+                        moving=PortReference(moving_a, BrickConnectionName("left")),
+                    ),
+                    ConnectionItemRequest(
+                        base=PortReference(base_b, BrickConnectionName("right")),
+                        moving=PortReference(moving_b, BrickConnectionName("left")),
+                        rotation=DiscreteConnectionRotation(1),
+                    ),
+                )
+            ),
+        )
+
+    def test_interprets_multi_enact_block_with_local_aliases(self) -> None:
+        plan = self._interpret(
+            """
+            step {
+                base_a = allocate($$brick-03-two-color)
+                base_b = allocate($$brick-03-two-color)
+                moving_a = allocate($$brick-02-default)
+                moving_b = allocate($$brick-02-default)
+                base = new_subassembly(base_a)
+                connect(base_a@top, base_b@bottom)
+                moving = new_subassembly(moving_a)
+                connect(moving_a@top, moving_b@bottom)
+                group = multi_enact {
+                    left = enact(base_a@right, moving_a@left)
+                    enact(base_b@right, moving_b@left)
+                }
+            }
+
+            step {
+                continue_enactment(.steps[0].group)
+            }
+            """
+        )
+
+        enactment = EnactmentHandle(AssemblyEnactmentId("enactment-1"))
+        self.assertIsInstance(plan.steps[0].actions[8], MultiEnactConnectionAction)
+        self.assertEqual(plan.steps[0].actions[8].enactment, enactment)
+        self.assertEqual(plan.steps[1].actions, (ContinueEnactmentAction(enactment),))
+
+    def test_multi_connect_rejects_standard_property_alias(self) -> None:
+        with self.assertRaises(InvalidManualDslCallError):
+            self._interpret(
+                """
+                step {
+                    base = allocate($$brick-03-two-color)
+                    moving = allocate($$brick-02-default)
+                    base_subassembly = new_subassembly(base)
+                    moving_subassembly = new_subassembly(moving)
+                    multi_connect {
+                        moving = connect(base@right, moving@left)
+                    }
+                }
+                """
+            )
 
     def test_interprets_rotation_helper_for_start_transform(self) -> None:
         plan = self._interpret(

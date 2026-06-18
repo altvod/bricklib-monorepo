@@ -40,12 +40,15 @@ from bricklib.manual.requests import (
     AssertExhaustedRequest,
     BufferStepOutputRequest,
     ConnectBricksRequest,
+    ConnectionItemRequest,
     ContinueEnactmentRequest,
     EmphasizeBricksRequest,
     EmphasizeEnactmentRequest,
     EnactConnectionRequest,
     FinalizeStepRequest,
     InitializeStepRequest,
+    MultiConnectBricksRequest,
+    MultiEnactConnectionRequest,
     NoStepOutputRequest,
     RepeatSubassemblyRequest,
     StartSubassemblyRequest,
@@ -160,6 +163,29 @@ class ManualPlanProcessor:
         self._record_placed_brick(request.moving.brick)
         return request.moving.brick
 
+    def connect_bricks_many(
+        self,
+        request: MultiConnectBricksRequest,
+    ) -> tuple[BrickHandle, ...]:
+        """
+        Connect subassemblies through multiple connection pairs.
+        """
+        self._ensure_step_initialized()
+        self._ensure_no_active_enactments()
+        self._ensure_multi_items_are_placed(request.items)
+        moving_brick_ids = self.geometry_processor.connect_subassemblies_many(
+            tuple(
+                (
+                    self._connection_reference(item.moving),
+                    self._connection_reference(item.base),
+                    item.rotation,
+                )
+                for item in request.items
+            )
+        )
+        self._record_moved_bricks(moving_brick_ids)
+        return tuple(item.moving.brick for item in request.items)
+
     def enact_connection(self, request: EnactConnectionRequest):
         """
         Start an enacted connection for a moving brick or subassembly.
@@ -187,6 +213,27 @@ class ManualPlanProcessor:
         )
         self.brick_buffer.consume(request.moving.brick)
         self._record_placed_brick(request.moving.brick)
+        return request.enactment
+
+    def enact_connections_many(self, request: MultiEnactConnectionRequest):
+        """
+        Start one enacted connection through multiple connection pairs.
+        """
+        self._ensure_step_initialized()
+        self._ensure_no_active_enactments()
+        self._ensure_multi_items_are_placed(request.items)
+        moving_brick_ids = self.geometry_processor.enact_subassembly_connections_many(
+            request.enactment.enactment_id,
+            tuple(
+                (
+                    self._connection_reference(item.moving),
+                    self._connection_reference(item.base),
+                    item.rotation,
+                )
+                for item in request.items
+            ),
+        )
+        self._record_moved_bricks(moving_brick_ids)
         return request.enactment
 
     def continue_enactment(
@@ -234,9 +281,11 @@ class ManualPlanProcessor:
         if active_enactment is None:
             raise InvalidManualStepError("Active connection enactment cannot be found")
 
-        base_id = active_enactment.reference.brick_instance_id
+        base_ids = {
+            reference.brick_instance_id for reference in active_enactment.references
+        }
         for brick_instance_id in self._placed_brick_ids():
-            if brick_instance_id == base_id:
+            if brick_instance_id in base_ids:
                 self.styles[brick_instance_id] = request.base_style
             elif brick_instance_id in active_enactment.moving_brick_instance_ids:
                 self.styles[brick_instance_id] = request.moving_style
@@ -310,6 +359,18 @@ class ManualPlanProcessor:
             brick_instance_id=reference.brick.brick_instance_id,
             connection_name=reference.connection_name,
         )
+
+    def _ensure_multi_items_are_placed(
+        self,
+        items: tuple[ConnectionItemRequest, ...],
+    ) -> None:
+        for item in items:
+            base_is_buffered = self.brick_buffer.contains(item.base.brick)
+            moving_is_buffered = self.brick_buffer.contains(item.moving.brick)
+            if base_is_buffered or moving_is_buffered:
+                raise InvalidManualStepError(
+                    "Multi-connection items must reference already placed bricks"
+                )
 
     def _placed_brick_ids(self) -> set[BrickInstanceId]:
         return {

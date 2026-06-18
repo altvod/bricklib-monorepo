@@ -1084,6 +1084,54 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   max-width: min(1120px, calc(100vw - 48px));
 }
 
+.document-preview-modal {
+  width: min(1120px, calc(100vw - 48px));
+  max-width: min(1120px, calc(100vw - 48px));
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+
+.document-preview-modal-header {
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  align-items: start;
+}
+
+.document-preview-modal-header > .icon-button {
+  justify-self: end;
+}
+
+.document-preview-page-actions {
+  display: flex;
+  align-items: center;
+  justify-self: center;
+  gap: 6px;
+}
+
+.document-preview-page-nav-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 1px solid color-mix(in srgb, var(--border) 78%, transparent);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--header) 22%, transparent);
+  color: var(--text);
+  font: inherit;
+  line-height: 1;
+}
+
+.document-preview-page-nav-button:hover:not(:disabled) {
+  border-color: var(--accent);
+  color: var(--accent-strong);
+}
+
+.document-preview-page-nav-button:disabled {
+  color: color-mix(in srgb, var(--muted) 48%, transparent);
+  cursor: default;
+}
+
 .modal-header {
   display: grid;
   gap: 3px;
@@ -2958,6 +3006,11 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   margin: 0;
 }
 
+.document-preview-page-frame {
+  position: relative;
+  min-width: 0;
+}
+
 .document-preview-page-image {
   display: block;
   width: 100%;
@@ -2972,6 +3025,29 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   color: var(--muted);
   font-size: 12px;
   text-align: center;
+}
+
+.document-preview-modal-frame {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  min-width: 0;
+  min-height: 0;
+  max-height: calc(100vh - 170px);
+  overflow: hidden;
+}
+
+.document-preview-modal-image {
+  display: block;
+  width: auto;
+  max-width: 100%;
+  height: auto;
+  max-height: calc(100vh - 170px);
+  object-fit: contain;
+  border: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  border-radius: 4px;
+  background: #fff;
+  box-shadow: 0 6px 20px color-mix(in srgb, var(--shadow) 16%, transparent);
 }
 
 .document-preview-status {

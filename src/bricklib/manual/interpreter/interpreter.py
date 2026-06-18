@@ -22,6 +22,7 @@ from bricklib.geometry.primitives.transformation import (
     TranslationStep,
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
+from bricklib.ids.assembly import AssemblyEnactmentId
 from bricklib.ids.asset_library import BrickConnectionName
 from bricklib.manual.dsl.ast import (
     AssignmentStatement,
@@ -36,6 +37,7 @@ from bricklib.manual.dsl.ast import (
     IntegerLiteralExpression,
     KeywordArgument,
     ManualDslDocument,
+    MultiConnectionBlockExpression,
     PortReferenceExpression,
     PositionalArgument,
     ReferenceExpression,
@@ -72,13 +74,20 @@ from bricklib.manual.interpreter.values import (
     BrickSequenceValue,
     BrickValue,
     ConnectionRotationValue,
+    ConnectionSequenceValue,
+    ConnectionValue,
+    EnactmentSequenceValue,
     EnactmentValue,
     FormulaValue,
     GeometryValue,
     IntegerValue,
     ManualDslValue,
+    MultiConnectionValue,
+    MultiEnactmentValue,
     NoValue,
+    PortSequenceValue,
     PortValue,
+    RotationSequenceValue,
     StepSequenceValue,
     StepValue,
     SubassemblySequenceValue,
@@ -93,6 +102,8 @@ from bricklib.manual.plan.actions import (
     ContinueEnactmentAction,
     EnactConnectionAction,
     ManualStepAction,
+    MultiConnectBricksAction,
+    MultiEnactConnectionAction,
     RepeatSubassemblyAction,
     StartSubassemblyAction,
 )
@@ -105,6 +116,7 @@ from bricklib.manual.plan.output import (
     SubassemblyRepetitionManualStepOutputSpec,
 )
 from bricklib.manual.plan.settings import ManualPlanSettings
+from bricklib.manual.requests import ConnectionItemRequest
 from bricklib.models.asset_reference import MaterializedBrickAssetReference
 
 
@@ -320,6 +332,9 @@ class ManualDslInterpreter:
                 assignment_target=assignment_target,
             )
 
+        if isinstance(expression, MultiConnectionBlockExpression):
+            return self._evaluate_multi_connection_block(expression, frame, state)
+
         if isinstance(expression, IndexExpression):
             return self._evaluate_index(expression, frame, state)
 
@@ -383,7 +398,7 @@ class ManualDslInterpreter:
         if call.name == "connect":
             return self._evaluate_connect(call.name, positional, keywords, frame, state)
 
-        if call.name == "enact_connection":
+        if call.name == "enact":
             return self._evaluate_enact_connection(
                 call.name,
                 positional,
@@ -545,37 +560,29 @@ class ManualDslInterpreter:
         keywords: dict[str, ManualDslValue],
         frame: _StepFrame,
         state: _InterpretationState,
-    ) -> BrickValue:
-        self._require_no_keywords(function_name, keywords)
-        if len(positional) not in {2, 3}:
-            raise InvalidManualDslCallError(
-                "connect expects base port, moving port, and optional rotation"
-            )
-
-        base = self._as_port_value(positional[0], function_name)
-        moving = self._as_port_value(positional[1], function_name)
-        rotation = (
-            None
-            if len(positional) == 2
-            else self._as_connection_rotation(positional[2], function_name)
+    ) -> ConnectionValue:
+        connection = self._connection_value_from_arguments(
+            function_name,
+            positional,
+            keywords,
         )
-        subassembly = self._subassembly_for_brick(base.port.brick, state)
+        subassembly = self._subassembly_for_brick(connection.base.brick, state)
 
         frame.actions.append(
             ConnectBricksAction(
-                base=base.port,
-                moving=moving.port,
-                rotation=rotation,
+                base=connection.base,
+                moving=connection.moving,
+                rotation=connection.rotation,
             )
         )
         self._move_brick_or_subassembly_to_subassembly(
-            moving.port.brick,
+            connection.moving.brick,
             subassembly,
             state,
         )
-        state.last_brick = moving.port.brick
+        state.last_brick = connection.moving.brick
         frame.output = SubassemblyManualStepOutputSpec(subassembly)
-        return BrickValue(moving.port.brick)
+        return connection
 
     def _evaluate_enact_connection(
         self,
@@ -585,39 +592,36 @@ class ManualDslInterpreter:
         frame: _StepFrame,
         state: _InterpretationState,
     ) -> EnactmentValue:
-        self._require_no_keywords(function_name, keywords)
-        if len(positional) not in {2, 3}:
-            raise InvalidManualDslCallError(
-                "enact_connection expects base port, moving port, and optional rotation"
-            )
-
-        base = self._as_port_value(positional[0], function_name)
-        moving = self._as_port_value(positional[1], function_name)
-        rotation = (
-            None
-            if len(positional) == 2
-            else self._as_connection_rotation(positional[2], function_name)
+        connection = self._connection_value_from_arguments(
+            function_name,
+            positional,
+            keywords,
         )
-        subassembly = self._subassembly_for_brick(base.port.brick, state)
+        subassembly = self._subassembly_for_brick(connection.base.brick, state)
         enactment = state.handle_generator.generate_enactment()
 
         frame.actions.append(
             EnactConnectionAction(
                 enactment=enactment,
-                base=base.port,
-                moving=moving.port,
-                rotation=rotation,
+                base=connection.base,
+                moving=connection.moving,
+                rotation=connection.rotation,
             )
         )
         self._move_brick_or_subassembly_to_subassembly(
-            moving.port.brick,
+            connection.moving.brick,
             subassembly,
             state,
         )
         state.enactment_subassemblies[enactment] = subassembly
-        state.last_brick = moving.port.brick
+        state.last_brick = connection.moving.brick
         frame.output = SubassemblyManualStepOutputSpec(subassembly)
-        return EnactmentValue(enactment)
+        return EnactmentValue(
+            enactment=enactment,
+            base=connection.base,
+            moving=connection.moving,
+            rotation=connection.rotation,
+        )
 
     def _evaluate_continue_enactment(
         self,
@@ -657,6 +661,153 @@ class ManualDslInterpreter:
         )
         frame.output = SubassemblyManualStepOutputSpec(subassembly)
         return enactment
+
+    def _evaluate_multi_connection_block(
+        self,
+        expression: MultiConnectionBlockExpression,
+        frame: _StepFrame,
+        state: _InterpretationState,
+    ) -> MultiConnectionValue | MultiEnactmentValue:
+        expected_call = "connect" if expression.kind == "connect" else "enact"
+        reserved_names = {
+            "items",
+            "base",
+            "moving",
+            "base_port",
+            "moving_port",
+            "rotation",
+        }
+        named_items: dict[str, ConnectionValue | EnactmentValue] = {}
+        named_indices: dict[str, int] = {}
+        connection_items: list[ConnectionValue] = []
+        enactment_items: list[EnactmentValue] = []
+
+        for statement in expression.statements:
+            assignment_name: str | None = None
+            if isinstance(statement, AssignmentStatement):
+                assignment_name = statement.target
+                if assignment_name in reserved_names:
+                    raise InvalidManualDslCallError(
+                        f"multi_{expression.kind} alias {assignment_name!r} "
+                        "conflicts with a standard property"
+                    )
+                if assignment_name in named_items:
+                    raise InvalidManualDslCallError(
+                        f"Duplicate multi_{expression.kind} alias {assignment_name!r}"
+                    )
+                value_expression = statement.value
+            elif isinstance(statement, ExpressionStatement):
+                value_expression = statement.expression
+            else:
+                raise InvalidManualDslCallError(
+                    f"multi_{expression.kind} blocks only allow {expected_call} calls"
+                )
+
+            if not (
+                isinstance(value_expression, FunctionCallExpression)
+                and value_expression.name == expected_call
+            ):
+                raise InvalidManualDslCallError(
+                    f"multi_{expression.kind} blocks only allow {expected_call} calls"
+                )
+
+            positional, keywords = self._evaluate_arguments(
+                value_expression,
+                frame,
+                state,
+            )
+            connection = self._connection_value_from_arguments(
+                expected_call,
+                positional,
+                keywords,
+            )
+            if expression.kind == "connect":
+                value = connection
+                connection_items.append(connection)
+            else:
+                value = EnactmentValue(
+                    enactment=EnactmentHandle(AssemblyEnactmentId("__multi_item__")),
+                    base=connection.base,
+                    moving=connection.moving,
+                    rotation=connection.rotation,
+                )
+                enactment_items.append(value)
+
+            if assignment_name is not None:
+                named_items[assignment_name] = value
+                named_indices[assignment_name] = (
+                    len(connection_items)
+                    if expression.kind == "connect"
+                    else len(enactment_items)
+                ) - 1
+
+        primary = (
+            connection_items[0] if expression.kind == "connect" else enactment_items[0]
+        )
+        subassembly = self._subassembly_for_brick(primary.base.brick, state)
+        moving_subassembly = self._subassembly_for_brick(primary.moving.brick, state)
+        for item in (
+            connection_items if expression.kind == "connect" else enactment_items
+        ):
+            if self._subassembly_for_brick(item.base.brick, state) != subassembly:
+                raise InvalidManualDslValueError(
+                    f"multi_{expression.kind} base ports must belong to the "
+                    "same subassembly"
+                )
+            item_moving_subassembly = self._subassembly_for_brick(
+                item.moving.brick,
+                state,
+            )
+            if item_moving_subassembly != moving_subassembly:
+                raise InvalidManualDslValueError(
+                    f"multi_{expression.kind} moving ports must belong to the "
+                    "same subassembly"
+                )
+
+        self._move_brick_or_subassembly_to_subassembly(
+            primary.moving.brick,
+            subassembly,
+            state,
+        )
+
+        if expression.kind == "connect":
+            frame.actions.append(
+                MultiConnectBricksAction(
+                    tuple(_connection_item_request(item) for item in connection_items)
+                )
+            )
+            state.last_brick = connection_items[-1].moving.brick
+            frame.output = SubassemblyManualStepOutputSpec(subassembly)
+            return MultiConnectionValue(
+                items=tuple(connection_items),
+                variables={
+                    name: item
+                    for name, item in named_items.items()
+                    if isinstance(item, ConnectionValue)
+                },
+            )
+
+        enactment = state.handle_generator.generate_enactment()
+        enactment_items = [
+            dataclasses.replace(item, enactment=enactment) for item in enactment_items
+        ]
+        named_enactment_items = {
+            name: enactment_items[index] for name, index in named_indices.items()
+        }
+        frame.actions.append(
+            MultiEnactConnectionAction(
+                enactment=enactment,
+                items=tuple(_connection_item_request(item) for item in enactment_items),
+            )
+        )
+        state.enactment_subassemblies[enactment] = subassembly
+        state.last_brick = enactment_items[-1].moving.brick
+        frame.output = SubassemblyManualStepOutputSpec(subassembly)
+        return MultiEnactmentValue(
+            enactment=enactment,
+            items=tuple(enactment_items),
+            variables=named_enactment_items,
+        )
 
     def _evaluate_assert_exhausted(
         self,
@@ -978,6 +1129,33 @@ class ManualDslInterpreter:
                 _index_tuple(subject.bricks, expression.index, "brick sequence")
             )
 
+        if isinstance(subject, ConnectionSequenceValue):
+            return _index_tuple(
+                subject.connections,
+                expression.index,
+                "connection sequence",
+            )
+
+        if isinstance(subject, EnactmentSequenceValue):
+            return _index_tuple(
+                subject.enactments,
+                expression.index,
+                "enactment sequence",
+            )
+
+        if isinstance(subject, PortSequenceValue):
+            return PortValue(
+                _index_tuple(subject.ports, expression.index, "port sequence")
+            )
+
+        if isinstance(subject, RotationSequenceValue):
+            rotation = _index_tuple(
+                subject.rotations,
+                expression.index,
+                "rotation sequence",
+            )
+            return NoValue() if rotation is None else ConnectionRotationValue(rotation)
+
         if isinstance(subject, SubassemblySequenceValue):
             return SubassemblyValue(
                 _index_tuple(
@@ -1024,8 +1202,39 @@ class ManualDslInterpreter:
                     f"variable {expression.attribute!r}"
                 ) from None
 
+        if isinstance(subject, ConnectionValue | EnactmentValue):
+            return _connection_attribute(subject, expression.attribute)
+
+        if isinstance(subject, MultiConnectionValue | MultiEnactmentValue):
+            return _multi_connection_attribute(subject, expression.attribute)
+
         raise InvalidManualDslValueError(
             f"Cannot access attribute on value of type {type(subject).__name__}"
+        )
+
+    def _connection_value_from_arguments(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+    ) -> ConnectionValue:
+        self._require_no_keywords(function_name, keywords)
+        if len(positional) not in {2, 3}:
+            raise InvalidManualDslCallError(
+                f"{function_name} expects base port, moving port, and optional rotation"
+            )
+
+        base = self._as_port_value(positional[0], function_name)
+        moving = self._as_port_value(positional[1], function_name)
+        rotation = (
+            None
+            if len(positional) == 2
+            else self._as_connection_rotation(positional[2], function_name)
+        )
+        return ConnectionValue(
+            base=base.port,
+            moving=moving.port,
+            rotation=rotation,
         )
 
     def _resolve_variable(
@@ -1216,8 +1425,8 @@ class ManualDslInterpreter:
         self,
         value: ManualDslValue,
         context: str,
-    ) -> EnactmentValue:
-        if isinstance(value, EnactmentValue):
+    ) -> EnactmentValue | MultiEnactmentValue:
+        if isinstance(value, EnactmentValue | MultiEnactmentValue):
             return value
 
         raise InvalidManualDslValueError(
@@ -1353,6 +1562,67 @@ def _index_tuple(values: tuple, index: int, context: str):
         raise InvalidManualDslValueError(
             f"{context} index {index} is out of range"
         ) from None
+
+
+def _connection_attribute(
+    value: ConnectionValue | EnactmentValue,
+    attribute: str,
+) -> ManualDslValue:
+    if attribute == "base":
+        return BrickValue(value.base.brick)
+    if attribute == "moving":
+        return BrickValue(value.moving.brick)
+    if attribute == "base_port":
+        return PortValue(value.base)
+    if attribute == "moving_port":
+        return PortValue(value.moving)
+    if attribute == "rotation":
+        return (
+            NoValue()
+            if value.rotation is None
+            else ConnectionRotationValue(value.rotation)
+        )
+
+    raise UnknownManualDslVariableError(
+        f"Connection result has no property {attribute!r}"
+    )
+
+
+def _multi_connection_attribute(
+    value: MultiConnectionValue | MultiEnactmentValue,
+    attribute: str,
+) -> ManualDslValue:
+    if attribute == "items":
+        if isinstance(value, MultiConnectionValue):
+            return ConnectionSequenceValue(value.items)
+        return EnactmentSequenceValue(value.items)
+    if attribute == "base":
+        return BrickSequenceValue(tuple(item.base.brick for item in value.items))
+    if attribute == "moving":
+        return BrickSequenceValue(tuple(item.moving.brick for item in value.items))
+    if attribute == "base_port":
+        return PortSequenceValue(tuple(item.base for item in value.items))
+    if attribute == "moving_port":
+        return PortSequenceValue(tuple(item.moving for item in value.items))
+    if attribute == "rotation":
+        return RotationSequenceValue(tuple(item.rotation for item in value.items))
+
+    try:
+        return value.variables[attribute]
+    except KeyError:
+        raise UnknownManualDslVariableError(
+            f"Multi-connection result has no property {attribute!r}"
+        ) from None
+
+
+def _connection_item_request(
+    value: ConnectionValue | EnactmentValue,
+) -> ConnectionItemRequest:
+    return ConnectionItemRequest(
+        base=value.base,
+        moving=value.moving,
+        rotation=value.rotation,
+    )
 
 
 def _is_alias_expression(expression: Expression) -> bool:

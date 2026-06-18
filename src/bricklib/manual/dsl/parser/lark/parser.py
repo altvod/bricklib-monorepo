@@ -24,6 +24,7 @@ from bricklib.manual.dsl.ast import (
     KeywordArgument,
     LocalAliasReferenceExpression,
     ManualDslDocument,
+    MultiConnectionBlockExpression,
     PortReferenceExpression,
     PositionalArgument,
     SetAliasReferenceExpression,
@@ -144,6 +145,30 @@ class _ManualDslTransformer(Transformer):
             arguments = typing.cast(tuple[FunctionArgument, ...], children[1])
 
         return FunctionCallExpression(name=str(children[0]), arguments=arguments)
+
+    def multi_connect_block(
+        self,
+        children: list[StepBlock],
+    ) -> MultiConnectionBlockExpression:
+        """
+        Transform a grouped direct connection block.
+        """
+        return MultiConnectionBlockExpression(
+            kind="connect",
+            statements=children[0].statements,
+        )
+
+    def multi_enact_block(
+        self,
+        children: list[StepBlock],
+    ) -> MultiConnectionBlockExpression:
+        """
+        Transform a grouped enacted connection block.
+        """
+        return MultiConnectionBlockExpression(
+            kind="enact",
+            statements=children[0].statements,
+        )
 
     def arguments(
         self, children: list[FunctionArgument]

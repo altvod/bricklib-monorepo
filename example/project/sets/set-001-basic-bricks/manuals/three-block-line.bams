@@ -9,7 +9,7 @@ first_connection_parts = step {
 
 first_connection = step {
     subassembly = new_subassembly(first_connection_parts.left_block)
-    enactment = enact_connection(
+    enactment = enact(
         first_connection_parts.left_block@right,
         first_connection_parts.first_connector@bottom,
     )
@@ -30,16 +30,16 @@ line = step {
         first_connection_parts.first_connector@top,
         line_parts.middle_block@left,
         discrete_rotation(4),
-    )
+    ).moving
     second_connector = connect(
         middle_block@right,
         line_parts.second_connector@bottom,
-    )
+    ).moving
     right_block = connect(
         second_connector@top,
         line_parts.right_block@left,
         discrete_rotation(4),
-    )
+    ).moving
 }
 
 top_connector_parts = step {
@@ -50,7 +50,7 @@ top_connector_attachment = step {
     top_connector = connect(
         line.middle_block@top,
         top_connector_parts.top_connector@bottom,
-    )
+    ).moving
 }
 
 top_block_parts = step {
@@ -58,7 +58,7 @@ top_block_parts = step {
 }
 
 top_attachment = step {
-    enactment = enact_connection(
+    enactment = enact(
         top_connector_attachment.top_connector@top,
         top_block_parts.top_block@bottom,
         discrete_rotation(1),

@@ -72,12 +72,30 @@ class ActiveConnectionEnactment:
     moving_brick_instance_ids: tuple[BrickInstanceId, ...]
     final_transforms: tuple[ActiveConnectionEnactmentTransform, ...]
     remaining_steps: tuple[TransformationStep, ...]
+    moving_references: tuple[BrickConnectionReference, ...] = ()
+    references: tuple[BrickConnectionReference, ...] = ()
+    pending_connections: tuple[ConnectionInstance, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(
             self,
             "moving_brick_instance_ids",
             tuple(self.moving_brick_instance_ids),
+        )
+        object.__setattr__(
+            self,
+            "moving_references",
+            tuple(self.moving_references) or (self.moving,),
+        )
+        object.__setattr__(
+            self,
+            "references",
+            tuple(self.references) or (self.reference,),
+        )
+        object.__setattr__(
+            self,
+            "pending_connections",
+            tuple(self.pending_connections) or (self.pending_connection,),
         )
         object.__setattr__(self, "final_transforms", tuple(self.final_transforms))
         object.__setattr__(self, "remaining_steps", tuple(self.remaining_steps))

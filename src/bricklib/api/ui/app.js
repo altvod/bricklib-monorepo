@@ -4466,6 +4466,8 @@ function renderActiveModal() {
     modal = renderCopySettingsModal(state.activeModal);
   } else if (state.activeModal.type === "page-preview-zoom") {
     modal = renderPageFormatPreviewModal(state.activeModal);
+  } else if (state.activeModal.type === "document-page-preview-zoom") {
+    modal = renderDocumentPagePreviewModal(state.activeModal);
   }
   if (modal) {
     document.body.appendChild(modal);
@@ -4995,6 +4997,20 @@ function openPageFormatPreviewModal(tab) {
   renderActiveModal();
 }
 
+function openDocumentPagePreviewModal(tab, page, previewKey = null, pageIndex = null) {
+  state.activeModal = {
+    type: "document-page-preview-zoom",
+    tabId: tab.tabId,
+    previewKey,
+    pageIndex,
+    pageNumber: page.page_number,
+    previewUrl: page.preview_url,
+    widthPx: page.width_px,
+    heightPx: page.height_px,
+  };
+  renderActiveModal();
+}
+
 function renderPageFormatPreviewModal(modalState) {
   const tab = state.openTabs.find((candidate) => candidate.tabId === modalState.tabId);
   if (!tab) {
@@ -5039,6 +5055,122 @@ function renderPageFormatPreviewModal(modalState) {
   dialog.appendChild(body);
   overlay.appendChild(dialog);
   return overlay;
+}
+
+function renderDocumentPagePreviewModal(modalState) {
+  const tab = state.openTabs.find((candidate) => candidate.tabId === modalState.tabId);
+  const previewState = state.documentPreviewStates[modalState.previewKey];
+  const pages = Array.isArray(previewState?.pages) ? previewState.pages : [];
+  const fallbackPage = {
+    page_number: modalState.pageNumber,
+    preview_url: modalState.previewUrl,
+    width_px: modalState.widthPx,
+    height_px: modalState.heightPx,
+  };
+  const pageIndex = documentPreviewModalPageIndex(modalState, pages);
+  const page = pages[pageIndex] || fallbackPage;
+  if (!tab || !page.preview_url) {
+    state.activeModal = null;
+    return null;
+  }
+  const hasPageNavigation = pages.length > 1;
+  const overlay = makeElement("div", { className: "modal-overlay" });
+  const dialog = makeElement("section", {
+    className: "modal-dialog document-preview-modal",
+  });
+  dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
+  dialog.setAttribute("aria-label", "Large document page preview");
+  overlay.addEventListener("click", () => {
+    state.activeModal = null;
+    renderActiveModal();
+  });
+  dialog.addEventListener("click", (event) => event.stopPropagation());
+
+  const header = makeElement("header", {
+    className: "modal-header document-preview-modal-header",
+  });
+  const heading = makeElement("div");
+  heading.appendChild(makeElement("h2", { text: "Document Preview" }));
+  heading.appendChild(
+    makeElement("p", {
+      text: `${tabTitle(tab)}, page ${page.page_number || "-"}`,
+    }),
+  );
+  header.appendChild(heading);
+  const pageActions = makeElement("div", {
+    className: "document-preview-page-actions",
+  });
+  const previous = makeDocumentPreviewPageButton("<", "Previous page");
+  previous.disabled = !hasPageNavigation || pageIndex <= 0;
+  previous.addEventListener("click", () => {
+    state.activeModal.pageIndex = Math.max(0, pageIndex - 1);
+    renderActiveModal();
+  });
+  pageActions.appendChild(previous);
+  const next = makeDocumentPreviewPageButton(">", "Next page");
+  next.disabled = !hasPageNavigation || pageIndex >= pages.length - 1;
+  next.addEventListener("click", () => {
+    state.activeModal.pageIndex = Math.min(pages.length - 1, pageIndex + 1);
+    renderActiveModal();
+  });
+  pageActions.appendChild(next);
+  header.appendChild(pageActions);
+  const close = makeIconButton("close-tab", "Close preview");
+  close.addEventListener("click", () => {
+    state.activeModal = null;
+    renderActiveModal();
+  });
+  header.appendChild(close);
+  dialog.appendChild(header);
+
+  const body = makeElement("div", { className: "modal-body" });
+  const frame = makeElement("div", { className: "document-preview-modal-frame" });
+  const image = makeElement("img", {
+    className: "document-preview-modal-image",
+  });
+  image.src = page.preview_url;
+  image.alt = `Page ${page.page_number || ""}`;
+  if (page.width_px && page.height_px) {
+    image.width = page.width_px;
+    image.height = page.height_px;
+    image.style.aspectRatio = `${page.width_px} / ${page.height_px}`;
+  }
+  frame.appendChild(image);
+  body.appendChild(frame);
+  dialog.appendChild(body);
+  overlay.appendChild(dialog);
+  return overlay;
+}
+
+function documentPreviewModalPageIndex(modalState, pages) {
+  if (pages.length === 0) {
+    return -1;
+  }
+  if (
+    Number.isInteger(modalState.pageIndex) &&
+    modalState.pageIndex >= 0 &&
+    modalState.pageIndex < pages.length
+  ) {
+    return modalState.pageIndex;
+  }
+  const index = pages.findIndex(
+    (page) =>
+      page.preview_url === modalState.previewUrl ||
+      page.page_number === modalState.pageNumber,
+  );
+  return index >= 0 ? index : 0;
+}
+
+function makeDocumentPreviewPageButton(text, label) {
+  const button = makeElement("button", {
+    className: "document-preview-page-nav-button",
+    text,
+    title: label,
+  });
+  button.type = "button";
+  button.setAttribute("aria-label", label);
+  return button;
 }
 
 function renderAssetReferenceMetadata(tab) {
@@ -5611,8 +5743,8 @@ function renderDocumentPreviewPane(tab) {
         makeElement("p", { className: "status-line", text: "Document has no pages." }),
       );
     }
-    for (const page of pages) {
-      ribbon.appendChild(renderDocumentPreviewPage(page));
+    for (const [index, page] of pages.entries()) {
+      ribbon.appendChild(renderDocumentPreviewPage(tab, page, key, index));
     }
     pane.appendChild(ribbon);
     return pane;
@@ -5639,15 +5771,30 @@ function renderDocumentPreviewPane(tab) {
   return pane;
 }
 
-function renderDocumentPreviewPage(page) {
+function renderDocumentPreviewPage(tab, page, previewKey, pageIndex) {
   const item = makeElement("figure", { className: "document-preview-page" });
+  const frame = makeElement("div", { className: "document-preview-page-frame" });
   const image = makeElement("img", { className: "document-preview-page-image" });
   image.src = page.preview_url;
   image.alt = `Page ${page.page_number}`;
   if (page.width_px && page.height_px) {
     image.style.aspectRatio = `${page.width_px} / ${page.height_px}`;
   }
-  item.appendChild(image);
+  frame.appendChild(image);
+  const zoom = makeElement("button", {
+    className: "preview-zoom-button document-preview-zoom-button",
+  });
+  zoom.type = "button";
+  zoom.title = "Open large preview";
+  zoom.setAttribute("aria-label", `Open large preview for page ${page.page_number}`);
+  zoom.appendChild(createIcon("magnify", "preview-zoom-icon"));
+  zoom.addEventListener("click", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openDocumentPagePreviewModal(tab, page, previewKey, pageIndex);
+  });
+  frame.appendChild(zoom);
+  item.appendChild(frame);
   item.appendChild(
     makeElement("figcaption", {
       className: "document-preview-page-label",

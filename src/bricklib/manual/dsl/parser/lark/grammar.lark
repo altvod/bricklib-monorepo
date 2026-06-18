@@ -41,6 +41,7 @@ binding_list: assignment (";" assignment)* ";"?
         | postfix "." IDENTIFIER -> attribute_expression
 
 ?primary: function_call
+        | multi_connection_block
         | special_reference
         | reference
         | formula_literal
@@ -49,6 +50,8 @@ binding_list: assignment (";" assignment)* ";"?
         | "(" expression ")"
 
 function_call: IDENTIFIER "(" arguments? ")"
+multi_connection_block: "multi_connect" block -> multi_connect_block
+                      | "multi_enact" block -> multi_enact_block
 arguments: argument ("," argument)* ","?
 ?argument: IDENTIFIER "=" expression -> keyword_argument
          | expression -> positional_argument

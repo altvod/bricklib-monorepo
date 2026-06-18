@@ -19,10 +19,13 @@ from bricklib.manual.requests import (
     AllocateBricksRequest,
     AssertExhaustedRequest,
     ConnectBricksRequest,
+    ConnectionItemRequest,
     ContinueEnactmentRequest,
     EmphasizeBricksRequest,
     EmphasizeEnactmentRequest,
     EnactConnectionRequest,
+    MultiConnectBricksRequest,
+    MultiEnactConnectionRequest,
     RepeatSubassemblyRequest,
     StartSubassemblyRequest,
 )
@@ -128,6 +131,26 @@ class ConnectBricksAction(ManualStepAction):
 
 
 @dataclasses.dataclass(frozen=True)
+class MultiConnectBricksAction(ManualStepAction):
+    """
+    Connect subassemblies through multiple connection pairs.
+    """
+
+    items: tuple[ConnectionItemRequest, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "items", tuple(self.items))
+
+    def apply(self, context: ManualPlanExecutionContext) -> None:
+        """
+        Apply the grouped direct brick connection action.
+        """
+        context.processor.connect_bricks_many(
+            MultiConnectBricksRequest(items=self.items)
+        )
+
+
+@dataclasses.dataclass(frozen=True)
 class EnactConnectionAction(ManualStepAction):
     """
     Start an enacted connection for a buffered moving brick.
@@ -148,6 +171,30 @@ class EnactConnectionAction(ManualStepAction):
                 base=self.base,
                 moving=self.moving,
                 rotation=self.rotation,
+            )
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class MultiEnactConnectionAction(ManualStepAction):
+    """
+    Start one enacted connection through multiple connection pairs.
+    """
+
+    enactment: EnactmentHandle
+    items: tuple[ConnectionItemRequest, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "items", tuple(self.items))
+
+    def apply(self, context: ManualPlanExecutionContext) -> None:
+        """
+        Apply the grouped enacted brick connection action.
+        """
+        context.processor.enact_connections_many(
+            MultiEnactConnectionRequest(
+                enactment=self.enactment,
+                items=self.items,
             )
         )
 
