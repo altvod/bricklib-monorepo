@@ -3,10 +3,13 @@ from __future__ import annotations
 import json
 import shutil
 import tempfile
+import textwrap
 import unittest
 from http import HTTPStatus
 from pathlib import Path
+from unittest import mock
 
+import bricklib.api.server as api_server
 from bricklib.api.config import BricklibServerDefaultsLoader
 from bricklib.api.server import BricklibApiRouter, BricklibServerConfig
 from bricklib.application.app import (
@@ -1207,6 +1210,41 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertFalse(payload["can_save"])
         self.assertEqual(payload["diagnostics"][0]["severity"], "error")
 
+    def test_set_source_update_rejects_duplicate_aliases(self) -> None:
+        payload = _post_json(
+            _router(self.app),
+            "/api/assets/check-source-update",
+            {
+                "asset_ref": {
+                    "owner": {"type": "project", "id": "example-project"},
+                    "kind": "set",
+                    "id": "set-001",
+                },
+                "updated_content": textwrap.dedent(
+                    """
+                    id: set-001
+                    slug: basic-bricks
+                    bricks:
+                      - alias: block
+                        materialized_brick_id: brick-01-default
+                        count: 4
+                      - alias: block
+                        materialized_brick_id: brick-02-default
+                        count: 4
+                    """
+                ),
+            },
+        )
+
+        self.assertFalse(payload["can_save"])
+        self.assertTrue(
+            any(
+                diagnostic["severity"] == "error"
+                and "brick set alias" in diagnostic["message"]
+                for diagnostic in payload["diagnostics"]
+            )
+        )
+
     def test_asset_save_source_update_writes_source_and_reloads_project(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             root = Path(temporary_dir)
@@ -2084,6 +2122,98 @@ class BricklibApiServerTest(unittest.TestCase):
             self.assertEqual(image.content_type, "image/png")
             self.assertEqual(image.body, b"document-preview-1")
 
+    def test_document_draft_preview_endpoint_uses_process_for_real_app(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            render_cache_dir = Path(temporary_dir) / "render-cache"
+            router = _router(self.app, render_cache_dir=render_cache_dir)
+            content = (
+                self.project_path
+                / "sets"
+                / "set-001-basic-bricks"
+                / "documents"
+                / "instruction-book.yaml"
+            ).read_text(encoding="utf-8")
+            context = FakeDocumentPreviewProcessContext()
+
+            with mock.patch.object(
+                api_server.multiprocessing,
+                "get_context",
+                return_value=context,
+            ) as get_context:
+                payload = _post_json(
+                    router,
+                    "/api/previews/document/draft",
+                    {
+                        "asset_ref": _project_asset_ref(
+                            "example-project",
+                            "document",
+                            "instruction-book",
+                        ),
+                        "updated_content": content,
+                    },
+                )
+
+            get_context.assert_called_once_with("spawn")
+            self.assertEqual(
+                context.process_target,
+                api_server._render_document_draft_preview_images_process,
+            )
+            self.assertEqual(payload["status"], "ready")
+            self.assertEqual(payload["page_count"], 1)
+            self.assertEqual(payload["pages"][0]["width_px"], 640)
+            self.assertEqual(payload["pages"][0]["height_px"], 360)
+
+            image = router.handle_get(payload["pages"][0]["preview_url"])
+            self.assertEqual(image.status, HTTPStatus.OK)
+            self.assertEqual(image.content_type, "image/png")
+            self.assertEqual(image.body, b"process-document-preview")
+
+    def test_document_draft_preview_process_failure_returns_bad_request(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            render_cache_dir = Path(temporary_dir) / "render-cache"
+            router = _router(self.app, render_cache_dir=render_cache_dir)
+            content = (
+                self.project_path
+                / "sets"
+                / "set-001-basic-bricks"
+                / "documents"
+                / "instruction-book.yaml"
+            ).read_text(encoding="utf-8")
+            context = FakeDocumentPreviewProcessContext(
+                exitcode=1,
+                error="native renderer crashed",
+            )
+
+            with mock.patch.object(
+                api_server.multiprocessing,
+                "get_context",
+                return_value=context,
+            ):
+                response = router.handle_post(
+                    "/api/previews/document/draft",
+                    json.dumps(
+                        {
+                            "asset_ref": _project_asset_ref(
+                                "example-project",
+                                "document",
+                                "instruction-book",
+                            ),
+                            "updated_content": content,
+                        }
+                    ).encode("utf-8"),
+                )
+
+            self.assertEqual(response.status, HTTPStatus.BAD_REQUEST)
+            self.assertIn(
+                "Document draft preview process failed",
+                response.json()["error"],
+            )
+            self.assertIn("native renderer crashed", response.json()["error"])
+
     def test_manual_inspection_endpoint_reports_parse_errors(self) -> None:
         payload = _post_json(
             _router(self.app),
@@ -2168,6 +2298,103 @@ def _project_asset_ref(project_id: str, asset_type: str, asset_id: str) -> dict:
         "kind": asset_type,
         "id": asset_id,
     }
+
+
+class FakeDocumentPreviewProcessContext:
+    """
+    Multiprocessing context double for document preview process tests.
+    """
+
+    def __init__(self, exitcode: int = 0, error: str | None = None) -> None:
+        self.exitcode = exitcode
+        self.error = error
+        self.process_target = None
+
+    def Queue(self):
+        """
+        Return an in-memory queue double.
+        """
+        return FakeProcessQueue()
+
+    def Process(self, *, target, args):
+        """
+        Return a process double that records and simulates the render target.
+        """
+        self.process_target = target
+        return FakeDocumentPreviewProcess(self, args)
+
+
+class FakeProcessQueue:
+    """
+    Minimal queue double used by fake preview processes.
+    """
+
+    def __init__(self) -> None:
+        self.items = []
+
+    def put(self, item) -> None:
+        """
+        Store one queued item.
+        """
+        self.items.append(item)
+
+    def get(self):
+        """
+        Return the oldest queued item.
+        """
+        return self.items.pop(0)
+
+    def empty(self) -> bool:
+        """
+        Return whether the queue has no items.
+        """
+        return not self.items
+
+
+class FakeDocumentPreviewProcess:
+    """
+    Process double that writes deterministic cached document preview bytes.
+    """
+
+    def __init__(
+        self,
+        context: FakeDocumentPreviewProcessContext,
+        args: tuple,
+    ) -> None:
+        self._context = context
+        self._args = args
+        self.exitcode: int | None = None
+
+    def start(self) -> None:
+        """
+        Simulate process completion.
+        """
+        cache_dir = Path(self._args[4])
+        cache_key = self._args[5]
+        result_queue = self._args[6]
+        self.exitcode = self._context.exitcode
+        if self._context.error is not None:
+            result_queue.put(self._context.error)
+            return
+        cache_dir.mkdir(parents=True, exist_ok=True)
+        output_file = cache_dir / f"document-{cache_key}-0001.png"
+        output_file.write_bytes(b"process-document-preview")
+        result_queue.put(
+            [
+                {
+                    "page_number": 1,
+                    "preview_url": f"/api/previews/cache/{output_file.name}",
+                    "mime_type": "image/png",
+                    "width_px": 640,
+                    "height_px": 360,
+                }
+            ]
+        )
+
+    def join(self) -> None:
+        """
+        Match the multiprocessing.Process API.
+        """
 
 
 class FakePreviewApplication:

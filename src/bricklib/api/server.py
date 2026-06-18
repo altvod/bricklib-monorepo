@@ -1661,32 +1661,16 @@ def _document_draft_preview_response(
             return manifest
 
     try:
-        result = app.render_document_draft_images(
-            RenderDocumentDraftImagesSpec(
-                document_id=DocumentId(asset_ref.id),
-                content=content,
-                brick_set_id=BrickSetId(current_set_id)
-                if current_set_id is not None
-                else None,
-            )
+        pages = _render_document_draft_preview_images(
+            app,
+            document_id=DocumentId(asset_ref.id),
+            content=content,
+            current_set_id=current_set_id,
+            cache_dir=cache_dir,
+            cache_key=cache_key,
         )
     except BricklibApplicationError as exc:
         raise ValueError(str(exc)) from exc
-
-    cache_dir.mkdir(parents=True, exist_ok=True)
-    pages = []
-    for index, page in enumerate(result.pages, start=1):
-        output_file = cache_dir / f"document-{cache_key}-{index:04d}.png"
-        output_file.write_bytes(page.image)
-        pages.append(
-            {
-                "page_number": index,
-                "preview_url": f"/api/previews/cache/{output_file.name}",
-                "mime_type": page.mime_type,
-                "width_px": page.pixel_size.width_px,
-                "height_px": page.pixel_size.height_px,
-            }
-        )
 
     response = {
         "status": "ready",
@@ -1697,6 +1681,113 @@ def _document_draft_preview_response(
     }
     manifest_file.write_text(json.dumps(response, sort_keys=True))
     return response
+
+
+def _render_document_draft_preview_images(
+    app: BricklibApplication,
+    *,
+    document_id: DocumentId,
+    content: str,
+    current_set_id: str | None,
+    cache_dir: Path,
+    cache_key: str,
+) -> list[dict[str, object]]:
+    if type(app) is not BricklibApplication:
+        result = app.render_document_draft_images(
+            RenderDocumentDraftImagesSpec(
+                document_id=document_id,
+                content=content,
+                brick_set_id=(
+                    BrickSetId(current_set_id) if current_set_id is not None else None
+                ),
+            )
+        )
+        return _write_document_draft_preview_pages(
+            cache_dir,
+            cache_key,
+            result.pages,
+        )
+
+    context = multiprocessing.get_context("spawn")
+    result_queue = context.Queue()
+    process = context.Process(
+        target=_render_document_draft_preview_images_process,
+        args=(
+            str(app.project_dir),
+            document_id.value,
+            content,
+            current_set_id,
+            str(cache_dir),
+            cache_key,
+            result_queue,
+        ),
+    )
+    process.start()
+    process.join()
+    result = result_queue.get() if not result_queue.empty() else None
+    if process.exitcode != 0:
+        detail = f": {result}" if result else ""
+        raise ValueError(f"Document draft preview process failed{detail}")
+    if isinstance(result, str):
+        raise ValueError(f"Failed to render document draft preview: {result}")
+    if not isinstance(result, list):
+        raise ValueError("Document draft preview process returned no result")
+    return result
+
+
+def _render_document_draft_preview_images_process(
+    project_dir_text: str,
+    document_id_text: str,
+    content: str,
+    current_set_id: str | None,
+    cache_dir_text: str,
+    cache_key: str,
+    result_queue,
+) -> None:
+    try:
+        project_dir = Path(project_dir_text)
+        registry = ProjectLoader().load_project(str(project_dir))
+        app = BricklibApplication(project_dir, registry)
+        result = app.render_document_draft_images(
+            RenderDocumentDraftImagesSpec(
+                document_id=DocumentId(document_id_text),
+                content=content,
+                brick_set_id=(
+                    BrickSetId(current_set_id) if current_set_id is not None else None
+                ),
+            )
+        )
+        result_queue.put(
+            _write_document_draft_preview_pages(
+                Path(cache_dir_text),
+                cache_key,
+                result.pages,
+            )
+        )
+    except Exception as exc:
+        result_queue.put(str(exc))
+
+
+def _write_document_draft_preview_pages(
+    cache_dir: Path,
+    cache_key: str,
+    pages,
+) -> list[dict[str, object]]:
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    page_entries: list[dict[str, object]] = []
+    for index, page in enumerate(pages, start=1):
+        output_file = cache_dir / f"document-{cache_key}-{index:04d}.png"
+        output_file.write_bytes(page.image)
+        page_entries.append(
+            {
+                "page_number": index,
+                "preview_url": f"/api/previews/cache/{output_file.name}",
+                "mime_type": page.mime_type,
+                "width_px": page.pixel_size.width_px,
+                "height_px": page.pixel_size.height_px,
+            }
+        )
+    return page_entries
 
 
 def _document_preview_manifest_valid(
@@ -4860,7 +4951,8 @@ def _updated_asset_edit_response(updated_asset) -> dict[str, object] | None:
     if updated_asset is None:
         return None
     if isinstance(updated_asset, dict):
-        asset_id = updated_asset.get("id")
+        raw_asset_id = updated_asset.get("id")
+        asset_id = _id_value(raw_asset_id) if raw_asset_id is not None else None
         tags = updated_asset.get("tags", ())
         source_filename = updated_asset.get("source_filename")
     else:

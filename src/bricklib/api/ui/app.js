@@ -45,6 +45,7 @@ const structuredEditorAssetTypes = new Set([
   "page-format",
   "document-export-profile",
   "manual-style",
+  "set",
 ]);
 
 const assetTypeIconNames = {
@@ -80,6 +81,7 @@ const editorModeRegistry = {
   "page-format": "page-format",
   "document-export-profile": "document-export-profile",
   "manual-style": "manual-style",
+  set: "set",
 };
 
 const state = {
@@ -126,7 +128,11 @@ const state = {
   activeBrickGeometryConnectionDrag: null,
   activeLightingPresetLightDrag: null,
   activeDocumentSectionDrag: null,
+  activeSetBrickDrag: null,
   activeModal: null,
+  tagCloudResizeObserver: null,
+  tagCloudLayoutFrame: null,
+  tagCloudObservedWidth: null,
 };
 
 const themeStorageKey = "bricklib-theme";
@@ -134,6 +140,7 @@ const mainPanelModeStorageKey = "bricklib-main-panel-mode";
 const assetFiltersStorageKey = "bricklib-asset-filters";
 const treeExpansionStorageKey = "bricklib-tree-expansion";
 const editorWorkspaceStorageKey = "bricklib-editor-workspace";
+const tagCloudTabId = "tool:tag-cloud";
 const assetPreviewHeightStorageKey = "bricklib-asset-preview-height";
 const previewRenderScaleStorageKey = "bricklib-preview-render-scale";
 const brickGeometryPreviewColorStorageKey = "bricklib-brick-geometry-preview-color";
@@ -148,6 +155,7 @@ const brickGeometryConnectionDragMimeType =
   "application/x-bricklib-brick-geometry-connection";
 const lightingPresetLightDragMimeType =
   "application/x-bricklib-lighting-preset-light";
+const setBrickDragMimeType = "application/x-bricklib-set-brick";
 const maxConcurrentPreviewRequests = 6;
 const maxConcurrentBamsStepPreviewRequests = 1;
 const defaultAssetPreviewHeight = 112;
@@ -498,7 +506,12 @@ function renderOverview() {
   const project = state.project;
   elements.overviewPanel.replaceChildren();
 
-  elements.overviewPanel.appendChild(makeMainSectionHeading("Overview"));
+  const actions = makeElement("div", { className: "main-section-actions" });
+  const tagCloudButton = makeActionButton("secondary", "Tag cloud", "tag-cloud");
+  tagCloudButton.type = "button";
+  tagCloudButton.addEventListener("click", openTagCloud);
+  actions.appendChild(tagCloudButton);
+  elements.overviewPanel.appendChild(makeMainSectionHeading("Overview", actions));
   const grid = makeElement("div", {
     className: "main-section-content overview-grid",
   });
@@ -1242,6 +1255,9 @@ function saveEditorWorkspace() {
 }
 
 function editorWorkspaceTab(tab) {
+  if (tab.scope === "tag-cloud") {
+    return { scope: "tag-cloud" };
+  }
   if (tab.scope === "config-file") {
     return {
       scope: "config-file",
@@ -1316,6 +1332,8 @@ async function restoreEditorWorkspace() {
           tab.primary_view,
           { content: tab.content },
         );
+      } else if (tab.scope === "tag-cloud") {
+        restoreTagCloudTab();
       }
     }
     const activeTab = state.openTabs.find(
@@ -2589,6 +2607,38 @@ async function openAsset(asset) {
   saveEditorWorkspace();
 }
 
+function openTagCloud() {
+  let tab = state.openTabs.find((candidate) => candidate.tabId === tagCloudTabId);
+  if (!tab) {
+    tab = makeTagCloudTab();
+    state.openTabs.push(tab);
+  }
+  state.activeTabId = tab.tabId;
+  syncAndRenderSelection();
+  renderEditor();
+  saveEditorWorkspace();
+}
+
+function restoreTagCloudTab() {
+  if (state.openTabs.some((candidate) => candidate.tabId === tagCloudTabId)) {
+    return;
+  }
+  state.openTabs.push(makeTagCloudTab());
+}
+
+function makeTagCloudTab() {
+  return {
+    tabId: tagCloudTabId,
+    scope: "tag-cloud",
+    dirty: false,
+    busy: false,
+  };
+}
+
+function isTagCloudTab(tab) {
+  return tab?.scope === "tag-cloud";
+}
+
 function assetKey(asset) {
   return assetRefKey(asset.asset_ref || asset);
 }
@@ -2600,6 +2650,12 @@ function projectFileKey(fileRef) {
 function syncSelectionToActiveTab() {
   const tab = activeTab();
   if (!tab) {
+    state.selectedAssetKey = null;
+    state.selectedBrowserItemKey = null;
+    state.selectedTreeNodeKey = null;
+    return false;
+  }
+  if (isTagCloudTab(tab)) {
     state.selectedAssetKey = null;
     state.selectedBrowserItemKey = null;
     state.selectedTreeNodeKey = null;
@@ -3295,6 +3351,9 @@ function applyRequestError(tab, error, status) {
 }
 
 function tabTitle(tab) {
+  if (isTagCloudTab(tab)) {
+    return "Tag cloud";
+  }
   if (tab.scope === "config-file") {
     return tab.sourceFilename || tab.title;
   }
@@ -3302,6 +3361,9 @@ function tabTitle(tab) {
 }
 
 function editorMode(tab) {
+  if (isTagCloudTab(tab)) {
+    return "tag-cloud";
+  }
   if (tab.scope === "config-file") {
     return editorModeRegistry[tab.fileRef.kind] || "yaml";
   }
@@ -3350,10 +3412,16 @@ function defaultPrimaryViewForAsset(asset) {
 }
 
 function defaultPrimaryViewForTab(tab) {
+  if (isTagCloudTab(tab)) {
+    return "cloud";
+  }
   return tab.scope === "asset" ? defaultPrimaryViewForAsset(tab.asset) : "source";
 }
 
 function primaryEditorViewsForTab(tab) {
+  if (isTagCloudTab(tab)) {
+    return [["cloud", "Cloud"]];
+  }
   const views = [];
   if (structuredEditorAvailableForTab(tab)) {
     views.push(["editor", "Editor"]);
@@ -3401,6 +3469,8 @@ function previewModesForTab(tab) {
       return [["value", "Value"]];
     case "document":
       return [["pages", "Pages"]];
+    case "set":
+      return [["inventory", "Inventory"]];
     case "camera-preset":
     case "lighting-preset":
     case "scene-preset":
@@ -3444,6 +3514,11 @@ function renderEditor() {
     renderActiveModal();
     return;
   }
+  if (isTagCloudTab(active)) {
+    renderTagCloudEditor(active, scrollSnapshot);
+    return;
+  }
+  clearTagCloudLayoutObserver();
 
   const activePrimaryView = normalizedPrimaryView(active);
   active.primaryView = activePrimaryView;
@@ -3509,6 +3584,257 @@ function renderEditor() {
   initializeAssetPreviewsIn(view);
   initializeBamsStepPreviewsIn(view);
   renderActiveModal();
+}
+
+function renderTagCloudEditor(tab, scrollSnapshot) {
+  const view = makeElement("div", {
+    className: "asset-editor-view tag-cloud-view editor-mode-tag-cloud",
+  });
+  view.dataset.editorMode = "tag-cloud";
+  const header = makeElement("div", { className: "editor-header tag-cloud-header" });
+  const title = makeElement("div");
+  title.appendChild(renderEditorTitle(tab));
+  const entries = tagCloudEntries();
+  const assetCount = taggableAssetCount();
+  title.appendChild(
+    makeElement("p", {
+      text: `${entries.length} ${entries.length === 1 ? "tag" : "tags"} across ${
+        assetCount
+      } ${assetCount === 1 ? "asset" : "assets"}`,
+    }),
+  );
+  header.appendChild(title);
+  view.appendChild(header);
+  view.appendChild(renderTagCloudPanel(entries));
+  elements.editorContent.replaceChildren(view);
+  restoreScrollPosition(elements.editorContent, scrollSnapshot?.editorContent);
+  scheduleTagCloudLayout(view);
+  renderActiveModal();
+}
+
+function renderTagCloudPanel(entries) {
+  const panel = makeElement("section", { className: "tag-cloud-panel" });
+  if (entries.length === 0) {
+    panel.appendChild(makeElement("p", { className: "status-line", text: "No tags found." }));
+    return panel;
+  }
+
+  const maxCount = Math.max(...entries.map((entry) => entry.count));
+  const minCount = Math.min(...entries.map((entry) => entry.count));
+  const list = makeElement("div", { className: "tag-cloud-canvas" });
+  list.dataset.tagCloudCanvas = "true";
+  list.dataset.layoutReady = "false";
+  for (const entry of entries) {
+    list.appendChild(renderTagCloudTag(entry, minCount, maxCount));
+  }
+  panel.appendChild(list);
+  return panel;
+}
+
+function renderTagCloudTag(entry, minCount, maxCount) {
+  const button = makeElement("button", { className: "tag-cloud-tag" });
+  button.type = "button";
+  button.dataset.tagCloudItem = "true";
+  button.title = `${entry.tag}: ${entry.count} ${
+    entry.count === 1 ? "usage" : "usages"
+  }`;
+  button.style.setProperty("--tag-cloud-size", tagCloudFontSize(entry.count, minCount, maxCount));
+  button.style.setProperty("--tag-cloud-fg", tagHashColor(entry.tag));
+  button.appendChild(makeElement("span", { className: "tag-cloud-name", text: entry.tag }));
+  button.appendChild(
+    makeElement("span", {
+      className: "tag-cloud-count",
+      text: String(entry.count),
+    }),
+  );
+  button.addEventListener("click", () => applyTagCloudFilter(entry.tag).catch(showError));
+  return button;
+}
+
+function scheduleTagCloudLayout(root) {
+  const canvas = root.querySelector("[data-tag-cloud-canvas]");
+  if (!canvas) {
+    return;
+  }
+  queueTagCloudLayout(canvas);
+  clearTagCloudLayoutObserver();
+  state.tagCloudObservedWidth = null;
+  if (typeof ResizeObserver !== "function") {
+    return;
+  }
+  state.tagCloudResizeObserver = new ResizeObserver((entries) => {
+    const width = Math.round(entries[0]?.contentRect?.width || 0);
+    if (width === state.tagCloudObservedWidth) {
+      return;
+    }
+    state.tagCloudObservedWidth = width;
+    queueTagCloudLayout(canvas);
+  });
+  state.tagCloudResizeObserver.observe(canvas);
+}
+
+function clearTagCloudLayoutObserver() {
+  if (state.tagCloudResizeObserver) {
+    state.tagCloudResizeObserver.disconnect();
+    state.tagCloudResizeObserver = null;
+  }
+}
+
+function queueTagCloudLayout(canvas) {
+  if (state.tagCloudLayoutFrame) {
+    cancelAnimationFrame(state.tagCloudLayoutFrame);
+  }
+  state.tagCloudLayoutFrame = requestAnimationFrame(() => {
+    state.tagCloudLayoutFrame = null;
+    layoutTagCloud(canvas);
+  });
+}
+
+function layoutTagCloud(canvas) {
+  const elements = [...canvas.querySelectorAll("[data-tag-cloud-item]")];
+  if (elements.length === 0) {
+    return;
+  }
+  const width = Math.floor(canvas.clientWidth || canvas.parentElement?.clientWidth || 0);
+  if (width <= 0) {
+    queueTagCloudLayout(canvas);
+    return;
+  }
+
+  canvas.dataset.layoutReady = "false";
+  canvas.style.height = "";
+  const items = elements.map((element) => {
+    element.style.left = "0px";
+    element.style.top = "0px";
+    return {
+      element,
+      width: element.offsetWidth,
+      height: element.offsetHeight,
+    };
+  });
+  const placed = placeTagCloudItems(items, width);
+  applyTagCloudPlacement(canvas, placed, width);
+}
+
+function placeTagCloudItems(items, width) {
+  const padding = 14;
+  const collisionPadding = 4;
+  const halfWidth = Math.max(120, width / 2 - padding);
+  const placed = [];
+  for (const item of items) {
+    const placement =
+      placed.length === 0
+        ? tagCloudCandidateBox(item, 0, 0)
+        : findTagCloudPlacement(item, placed, halfWidth, collisionPadding);
+    placed.push(placement);
+  }
+  return placed;
+}
+
+function findTagCloudPlacement(item, placed, halfWidth, collisionPadding) {
+  const maxSteps = 7000;
+  for (let step = 1; step <= maxSteps; step += 1) {
+    const angle = step * 0.41;
+    const radius = 3.7 * Math.sqrt(step);
+    const x = Math.cos(angle) * radius;
+    const y = Math.sin(angle) * radius * 0.72;
+    const candidate = tagCloudCandidateBox(item, x, y);
+    if (candidate.left < -halfWidth || candidate.right > halfWidth) {
+      continue;
+    }
+    if (!placed.some((box) => tagCloudBoxesOverlap(candidate, box, collisionPadding))) {
+      return candidate;
+    }
+  }
+  return tagCloudFallbackPlacement(item, placed);
+}
+
+function tagCloudCandidateBox(item, x, y) {
+  const halfWidth = item.width / 2;
+  const halfHeight = item.height / 2;
+  return {
+    ...item,
+    x,
+    y,
+    left: x - halfWidth,
+    right: x + halfWidth,
+    top: y - halfHeight,
+    bottom: y + halfHeight,
+  };
+}
+
+function tagCloudBoxesOverlap(left, right, padding) {
+  return !(
+    left.right + padding <= right.left ||
+    left.left - padding >= right.right ||
+    left.bottom + padding <= right.top ||
+    left.top - padding >= right.bottom
+  );
+}
+
+function tagCloudFallbackPlacement(item, placed) {
+  const bottom = Math.max(...placed.map((box) => box.bottom), 0);
+  return tagCloudCandidateBox(item, 0, bottom + item.height);
+}
+
+function applyTagCloudPlacement(canvas, placed, width) {
+  const padding = 14;
+  const minLeft = Math.min(...placed.map((box) => box.left));
+  const maxRight = Math.max(...placed.map((box) => box.right));
+  const minTop = Math.min(...placed.map((box) => box.top));
+  const maxBottom = Math.max(...placed.map((box) => box.bottom));
+  const horizontalOffset = width / 2 - (minLeft + maxRight) / 2;
+  for (const box of placed) {
+    const left = Math.round(box.left + horizontalOffset);
+    const top = Math.round(box.top - minTop + padding);
+    box.element.style.left = `${left}px`;
+    box.element.style.top = `${top}px`;
+  }
+  canvas.style.height = `${Math.ceil(maxBottom - minTop + padding * 2)}px`;
+  canvas.dataset.layoutReady = "true";
+}
+
+function tagCloudEntries() {
+  const counts = new Map();
+  for (const item of state.allBrowserItems) {
+    if (!isBrowserAsset(item) || !Array.isArray(item.tags)) {
+      continue;
+    }
+    for (const tag of new Set(item.tags.filter(Boolean))) {
+      counts.set(tag, (counts.get(tag) || 0) + 1);
+    }
+  }
+  return [...counts.entries()]
+    .map(([tag, count]) => ({ tag, count }))
+    .sort((left, right) => right.count - left.count || left.tag.localeCompare(right.tag));
+}
+
+function taggableAssetCount() {
+  return state.allBrowserItems.filter(
+    (item) => isBrowserAsset(item) && Array.isArray(item.tags) && item.tags.length > 0,
+  ).length;
+}
+
+function tagCloudFontSize(count, minCount, maxCount) {
+  if (maxCount === minCount) {
+    return "20px";
+  }
+  const ratio = (count - minCount) / (maxCount - minCount);
+  const eased = Math.sqrt(ratio);
+  return `${Math.round(14 + eased * 22)}px`;
+}
+
+async function applyTagCloudFilter(tag) {
+  const tags = elements.tagFilter.value.split(/[,\s]+/).filter(Boolean);
+  if (!tags.includes(tag)) {
+    tags.push(tag);
+  }
+  elements.tagFilter.value = tags.join(" ");
+  setMainPanelMode("assets");
+  await loadBrowserItems();
+  elements.assetsPanel
+    .querySelector(".main-section-content")
+    ?.scrollTo({ top: 0, left: 0 });
 }
 
 function captureActiveEditorScroll() {
@@ -4006,14 +4332,20 @@ function renderTagChips(tags, removeTag = null) {
 }
 
 function tagChipColors(tag) {
+  const color = tagHashColor(tag);
+  const lightness = Number.parseInt(color.match(/(\d+)%\)$/)?.[1] || "50", 10);
+  return {
+    background: color,
+    foreground: lightness > 56 ? "#171717" : "#ffffff",
+  };
+}
+
+function tagHashColor(tag) {
   const hash = fnv1aHash(tag);
   const hue = hash % 360;
   const saturation = 48 + ((hash >> 8) % 18);
   const lightness = 50 + ((hash >> 16) % 12);
-  return {
-    background: `hsl(${hue} ${saturation}% ${lightness}%)`,
-    foreground: lightness > 56 ? "#171717" : "#ffffff",
-  };
+  return `hsl(${hue} ${saturation}% ${lightness}%)`;
 }
 
 function fnv1aHash(value) {
@@ -4869,7 +5201,9 @@ async function openReferenceItem(item) {
 
 function renderEditorTitle(tab) {
   const title = makeElement("h2", { className: "editor-title" });
-  if (tab.scope === "asset") {
+  if (isTagCloudTab(tab)) {
+    title.appendChild(createIcon("tag-cloud", "editor-title-icon"));
+  } else if (tab.scope === "asset") {
     title.appendChild(
       createIcon(assetIconName(tab.asset.asset_type), "editor-title-icon"),
     );
@@ -5088,6 +5422,9 @@ function renderPreviewModeContent(tab, mode) {
   }
   if (mode === "pages") {
     return renderDocumentPreviewPane(tab);
+  }
+  if (mode === "inventory") {
+    return renderSetInventoryPreviewPane(tab);
   }
   return renderEditorPreview(tab);
 }
@@ -5698,6 +6035,9 @@ function renderStructuredEditorPanel(tab) {
     case "document":
       card.appendChild(renderDocumentEditor(tab));
       break;
+    case "set":
+      card.appendChild(renderSetEditor(tab));
+      break;
     case "transform-template":
       card.appendChild(renderTransformTemplateEditor(tab));
       break;
@@ -5725,6 +6065,408 @@ function renderStructuredEditorPanel(tab) {
       );
   }
   return card;
+}
+
+function renderSetEditor(tab) {
+  const draft = setDraft(tab);
+  const fragment = document.createDocumentFragment();
+
+  const details = makeCompanionSection("Set details");
+  const controls = makeElement("div", {
+    className: "structured-editor-controls set-details-editor",
+  });
+
+  const slugField = makeElement("label", { className: "structured-field" });
+  slugField.appendChild(makeElement("span", { text: "Slug" }));
+  const slugInput = makeElement("input", {
+    className: "structured-input set-slug-input",
+  });
+  slugInput.type = "text";
+  slugInput.value = draft.slug;
+  slugInput.addEventListener("input", () => {
+    updateSetDraft(
+      tab,
+      draft,
+      (next) => {
+        next.slug = slugInput.value;
+      },
+      "Set slug updated.",
+      { rerender: false },
+    );
+  });
+  slugField.appendChild(slugInput);
+  controls.appendChild(slugField);
+
+  const descriptionField = makeElement("label", {
+    className: "structured-field set-description-field",
+  });
+  descriptionField.appendChild(makeElement("span", { text: "Description" }));
+  const descriptionInput = makeElement("textarea", {
+    className: "structured-input structured-textarea set-description-input",
+  });
+  descriptionInput.value = draft.description;
+  descriptionInput.addEventListener("input", () => {
+    updateSetDraft(
+      tab,
+      draft,
+      (next) => {
+        next.description = descriptionInput.value;
+      },
+      "Set description updated.",
+      { rerender: false },
+    );
+  });
+  descriptionField.appendChild(descriptionInput);
+  controls.appendChild(descriptionField);
+  details.appendChild(controls);
+  fragment.appendChild(details);
+
+  const bricks = makeCompanionSection("Bricks");
+  bricks.appendChild(renderSetBrickList(tab, draft));
+  fragment.appendChild(bricks);
+  return fragment;
+}
+
+function renderSetBrickList(tab, draft) {
+  const list = makeElement("div", { className: "set-brick-list" });
+  const aliases = setBrickAliases(draft);
+  for (const [index, brick] of draft.bricks.entries()) {
+    list.appendChild(renderSetBrickInsertZone(tab, draft, index));
+    list.appendChild(renderSetBrickEditor(tab, draft, brick, index, aliases));
+  }
+  list.appendChild(
+    renderSetBrickInsertZone(tab, draft, draft.bricks.length, draft.bricks.length === 0),
+  );
+  list.appendChild(renderSetBrickAddBox(tab, draft));
+  return list;
+}
+
+function renderSetBrickEditor(tab, draft, brick, index, aliases) {
+  const row = makeElement("section", {
+    className: `set-brick-editor${setBrickHasErrors(brick, aliases) ? " has-errors" : ""}`,
+  });
+  const handle = makeIconButton("drag-handle", "Drag to reorder");
+  handle.classList.add("set-brick-drag-handle");
+  setupSetBrickDragSource(handle, tab, index);
+  row.appendChild(handle);
+
+  const aliasField = makeElement("label", {
+    className: "structured-field set-brick-alias-field",
+  });
+  aliasField.appendChild(makeElement("span", { text: "Alias" }));
+  const aliasInput = makeElement("input", {
+    className: "structured-input set-brick-alias-input",
+  });
+  aliasInput.type = "text";
+  aliasInput.value = brick.alias;
+  aliasInput.addEventListener("input", () => {
+    updateSetBrick(
+      tab,
+      draft,
+      index,
+      (nextBrick) => {
+        nextBrick.alias = aliasInput.value;
+      },
+      "Set brick alias updated.",
+      { rerender: false },
+    );
+  });
+  aliasField.appendChild(aliasInput);
+  row.appendChild(aliasField);
+
+  row.appendChild(
+    renderEditableAssetReference(tab, {
+      assetType: "materialized-brick",
+      value: brick.materializedBrickId,
+      required: true,
+      placeholder: "Select materialized brick",
+      onChange: (assetId) => {
+        updateSetBrick(
+          tab,
+          draft,
+          index,
+          (nextBrick) => {
+            nextBrick.materializedBrickId = assetId;
+          },
+          "Set brick reference updated.",
+        );
+      },
+    }),
+  );
+
+  const countField = makeElement("label", {
+    className: "structured-field set-brick-count-field",
+  });
+  countField.appendChild(makeElement("span", { text: "Count" }));
+  const countInput = makeElement("input", {
+    className: "structured-input set-brick-count-input",
+  });
+  countInput.type = "number";
+  countInput.min = "1";
+  countInput.step = "1";
+  countInput.value = brick.count;
+  countInput.addEventListener("input", () => {
+    updateSetBrick(
+      tab,
+      draft,
+      index,
+      (nextBrick) => {
+        nextBrick.count = countInput.value;
+      },
+      "Set brick count updated.",
+      { rerender: false },
+    );
+  });
+  countField.appendChild(countInput);
+  row.appendChild(countField);
+
+  const removeButton = makeIconButton("trash", "Remove brick");
+  removeButton.classList.add("danger");
+  removeButton.addEventListener("click", () => {
+    const next = cloneSetDraft(draft);
+    next.bricks.splice(index, 1);
+    applySetDraft(tab, next, "Set brick removed.");
+  });
+  row.appendChild(removeButton);
+
+  const errors = setBrickErrors(brick, aliases);
+  if (errors.length > 0) {
+    const warning = makeElement("div", {
+      className: "structured-editor-warning set-brick-warning",
+      text: errors.join(" "),
+    });
+    row.appendChild(warning);
+  }
+  return row;
+}
+
+function renderSetBrickInsertZone(tab, draft, index, empty = false) {
+  const zone = makeElement("div", {
+    className: `set-brick-insert-zone${empty ? " empty" : ""}`,
+  });
+  if (empty) {
+    zone.appendChild(makeElement("span", { text: "Drop materialized bricks here." }));
+  }
+  setupSetBrickDropTarget(zone, tab, draft, index);
+  return zone;
+}
+
+function renderSetBrickAddBox(tab, draft) {
+  const box = makeElement("section", {
+    className: "set-brick-editor set-brick-add-box",
+  });
+  const actions = makeElement("div", { className: "transformation-step-add-actions" });
+  const button = makeElement("button", { className: "transformation-add-button" });
+  button.type = "button";
+  button.appendChild(createIcon("materialized-brick", "transformation-add-button-icon"));
+  button.appendChild(makeElement("span", { text: "Add brick" }));
+  button.addEventListener("click", () => {
+    applySetDraft(
+      tab,
+      insertSetBrick(draft, draft.bricks.length, null),
+      "Set brick added.",
+    );
+  });
+  actions.appendChild(button);
+  box.appendChild(actions);
+  setupSetBrickDropTarget(box, tab, draft, draft.bricks.length);
+  return box;
+}
+
+function updateSetBrick(tab, draft, index, updater, status, options = {}) {
+  updateSetDraft(
+    tab,
+    draft,
+    (next) => {
+      const brick = next.bricks[index];
+      if (brick) {
+        updater(brick);
+      }
+    },
+    status,
+    options,
+  );
+}
+
+function updateSetDraft(tab, draft, updater, status, options = {}) {
+  const next = cloneSetDraft(draft);
+  updater(next);
+  applySetDraft(tab, next, status, options);
+}
+
+function applySetDraft(tab, draft, status, options = {}) {
+  const normalized = normalizedSetDraft(draft);
+  tab.content = setSourceWithDraft(normalized);
+  syncTabDirty(tab);
+  tab.status = status;
+  tab.lastResult = null;
+  tab.details = {
+    ...(tab.details || {}),
+    data: {
+      ...(tab.details?.data || {}),
+      ...setDetailDataFromDraft(tab, normalized),
+    },
+  };
+  handleSourceEditorInput(tab);
+  if (options.rerender !== false) {
+    renderEditor();
+  }
+  renderEditorTabsOnly();
+  saveEditorWorkspace();
+}
+
+function setupSetBrickDragSource(element, tab, index) {
+  element.draggable = true;
+  element.addEventListener("dragstart", (event) => {
+    const row = element.closest(".set-brick-editor");
+    if (row) {
+      const rect = row.getBoundingClientRect();
+      event.dataTransfer.setDragImage(
+        row,
+        event.clientX - rect.left,
+        event.clientY - rect.top,
+      );
+    }
+    const payload = { tabId: tab.tabId, index };
+    state.activeSetBrickDrag = payload;
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData(setBrickDragMimeType, JSON.stringify(payload));
+    row?.classList.add("dragging");
+  });
+  element.addEventListener("dragend", () => {
+    element.closest(".set-brick-editor")?.classList.remove("dragging");
+    state.activeSetBrickDrag = null;
+  });
+}
+
+function setupSetBrickDropTarget(zone, tab, draft, index) {
+  const leaveTarget = () => {
+    zone.classList.remove("drag-over", "drag-rejected");
+  };
+  const dropMode = (event) => setBrickDropMode(event, tab);
+  zone.addEventListener("dragenter", (event) => {
+    const mode = dropMode(event);
+    if (!mode) {
+      return;
+    }
+    zone.classList.toggle("drag-over", mode !== "rejected");
+    zone.classList.toggle("drag-rejected", mode === "rejected");
+  });
+  zone.addEventListener("dragover", (event) => {
+    const mode = dropMode(event);
+    if (!mode) {
+      return;
+    }
+    if (mode !== "rejected") {
+      event.preventDefault();
+      event.dataTransfer.dropEffect = mode;
+    } else {
+      event.dataTransfer.dropEffect = "none";
+    }
+    zone.classList.toggle("drag-over", mode !== "rejected");
+    zone.classList.toggle("drag-rejected", mode === "rejected");
+  });
+  zone.addEventListener("dragleave", (event) => {
+    if (!zone.contains(event.relatedTarget)) {
+      leaveTarget();
+    }
+  });
+  zone.addEventListener("drop", (event) => {
+    const mode = dropMode(event);
+    leaveTarget();
+    if (!mode || mode === "rejected") {
+      return;
+    }
+    event.preventDefault();
+    event.stopPropagation();
+    if (mode === "move") {
+      const payload = setBrickDropPayload(event);
+      if (!payload || payload.tabId !== tab.tabId) {
+        return;
+      }
+      applySetDraft(
+        tab,
+        moveSetBrick(draft, payload.index, index),
+        "Set brick moved.",
+      );
+      return;
+    }
+    const payload = assetDropPayload(event);
+    if (!payload || payload.asset_type !== "materialized-brick") {
+      return;
+    }
+    applySetDraft(
+      tab,
+      insertSetBrick(draft, index, payload.asset_id),
+      "Materialized brick added to set.",
+    );
+  });
+}
+
+function setBrickDropMode(event, tab) {
+  if (eventHasSetBrickDrag(event)) {
+    const payload = setBrickDropPayload(event);
+    return payload?.tabId === tab.tabId ? "move" : "rejected";
+  }
+  if (eventHasAssetDrag(event)) {
+    return assetDropAccepted(event, ["materialized-brick"]) ? "copy" : "rejected";
+  }
+  return null;
+}
+
+function eventHasSetBrickDrag(event) {
+  return (
+    Boolean(state.activeSetBrickDrag) ||
+    Array.from(event.dataTransfer?.types || []).includes(setBrickDragMimeType)
+  );
+}
+
+function setBrickDropPayload(event) {
+  const raw = event.dataTransfer?.getData(setBrickDragMimeType);
+  if (!raw) {
+    return state.activeSetBrickDrag;
+  }
+  try {
+    const payload = JSON.parse(raw);
+    return payload.tabId && Number.isInteger(payload.index)
+      ? payload
+      : state.activeSetBrickDrag;
+  } catch (_error) {
+    return state.activeSetBrickDrag;
+  }
+}
+
+function moveSetBrick(draft, fromIndex, targetIndex) {
+  const next = cloneSetDraft(draft);
+  if (fromIndex < 0 || fromIndex >= next.bricks.length) {
+    return next;
+  }
+  const [brick] = next.bricks.splice(fromIndex, 1);
+  const adjustedIndex = fromIndex < targetIndex ? targetIndex - 1 : targetIndex;
+  next.bricks.splice(
+    Math.max(0, Math.min(adjustedIndex, next.bricks.length)),
+    0,
+    brick,
+  );
+  return next;
+}
+
+function insertSetBrick(draft, index, materializedBrickId) {
+  const next = cloneSetDraft(draft);
+  next.bricks.splice(
+    Math.max(0, Math.min(index, next.bricks.length)),
+    0,
+    defaultSetBrick(materializedBrickId, setBrickAliases(next)),
+  );
+  return next;
+}
+
+function defaultSetBrick(materializedBrickId, aliases = []) {
+  return {
+    alias: uniqueSetBrickAlias(setBrickAliasBase(materializedBrickId), aliases),
+    materializedBrickId: materializedBrickId || "",
+    count: "1",
+  };
 }
 
 function renderConnectionPrimitiveEditor(tab) {
@@ -11619,6 +12361,225 @@ function closeAssetReferencePickers() {
     .forEach((picker) => {
       picker.hidden = true;
     });
+}
+
+function renderSetInventoryPreviewPane(tab) {
+  const draft = setDraft(tab);
+  const pane = makeElement("div", { className: "set-inventory-preview-pane" });
+  const totalCount = draft.bricks.reduce(
+    (total, brick) => total + normalizedSetBrickCountNumber(brick.count),
+    0,
+  );
+  const summary = makeElement("div", { className: "set-inventory-summary" });
+  summary.appendChild(
+    renderSetInventoryStat("Entries", String(draft.bricks.length)),
+  );
+  summary.appendChild(renderSetInventoryStat("Total bricks", String(totalCount)));
+  pane.appendChild(summary);
+
+  const list = makeElement("div", { className: "set-inventory-list" });
+  if (draft.bricks.length === 0) {
+    list.appendChild(
+      makeElement("p", { className: "status-line", text: "Set has no bricks." }),
+    );
+  }
+  for (const brick of draft.bricks) {
+    list.appendChild(renderSetInventoryItem(tab, brick));
+  }
+  pane.appendChild(list);
+  return pane;
+}
+
+function renderSetInventoryStat(label, value) {
+  const stat = makeElement("div", { className: "set-inventory-stat" });
+  stat.appendChild(makeElement("span", { text: label }));
+  stat.appendChild(makeElement("strong", { text: value }));
+  return stat;
+}
+
+function renderSetInventoryItem(tab, brick) {
+  const item = makeElement("div", {
+    className: `set-inventory-item${
+      assetReferenceDetail(tab, "materialized-brick", brick.materializedBrickId)
+        ?.resolved === false
+        ? " unresolved"
+        : ""
+    }`,
+  });
+  item.appendChild(createIcon("materialized-brick", "set-inventory-item-icon"));
+  const text = makeElement("div", { className: "set-inventory-item-text" });
+  text.appendChild(
+    makeElement("strong", {
+      text: brick.alias || "-",
+      title: brick.alias || "-",
+    }),
+  );
+  text.appendChild(
+    makeElement("span", {
+      text: brick.materializedBrickId || "Missing materialized brick",
+      title: brick.materializedBrickId || "Missing materialized brick",
+    }),
+  );
+  item.appendChild(text);
+  item.appendChild(
+    makeElement("span", {
+      className: "set-inventory-count",
+      text: `x${brick.count || "0"}`,
+    }),
+  );
+  return item;
+}
+
+function setDraft(tab) {
+  return normalizedSetDraft(parseSetSource(tab.content), tab);
+}
+
+function parseSetSource(content) {
+  const parsed = parseSimpleYamlDocument(content);
+  return {
+    id: parsed.id,
+    slug: parsed.slug,
+    description: parsed.description,
+    tags: parsed.tags,
+    bricks: Array.isArray(parsed.bricks) ? parsed.bricks : [],
+  };
+}
+
+function normalizedSetDraft(draft = {}, tab = null) {
+  return {
+    id: String(draft.id || tab?.asset?.asset_id || ""),
+    slug: String(draft.slug || ""),
+    description:
+      draft.description === null || draft.description === undefined
+        ? ""
+        : String(draft.description),
+    tags: Array.isArray(draft.tags)
+      ? draft.tags.map((tag) => String(tag)).filter(Boolean)
+      : [],
+    bricks: Array.isArray(draft.bricks)
+      ? draft.bricks.map(normalizedSetBrickDraft)
+      : [],
+  };
+}
+
+function normalizedSetBrickDraft(brick = {}) {
+  return {
+    alias: String(brick.alias || ""),
+    materializedBrickId: String(
+      brick.materializedBrickId || brick.materialized_brick_id || "",
+    ),
+    count:
+      brick.count === "" || brick.count === null || brick.count === undefined
+        ? ""
+        : String(brick.count),
+  };
+}
+
+function cloneSetDraft(draft) {
+  return JSON.parse(JSON.stringify(normalizedSetDraft(draft)));
+}
+
+function setSourceWithDraft(draft) {
+  const normalized = normalizedSetDraft(draft);
+  const lines = [
+    `id: ${formatYamlScalar(normalized.id)}`,
+    `slug: ${formatYamlScalar(normalized.slug)}`,
+  ];
+  if (normalized.description.trim()) {
+    lines.push(`description: ${formatYamlQuotedScalar(normalized.description)}`);
+  }
+  if (normalized.tags.length > 0) {
+    lines.push("tags:");
+    for (const tag of normalized.tags) {
+      lines.push(`  - ${formatYamlScalar(tag)}`);
+    }
+  }
+  if (normalized.bricks.length === 0) {
+    lines.push("bricks: []");
+  } else {
+    lines.push("bricks:");
+    for (const brick of normalized.bricks) {
+      lines.push(`  - alias: ${formatYamlScalar(brick.alias)}`);
+      lines.push(
+        `    materialized_brick_id: ${formatYamlScalar(
+          brick.materializedBrickId,
+        )}`,
+      );
+      lines.push(`    count: ${formatYamlNumberScalar(brick.count)}`);
+    }
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+function setDetailDataFromDraft(tab, draft) {
+  const normalized = normalizedSetDraft(draft, tab);
+  return {
+    id: normalized.id,
+    slug: normalized.slug,
+    description: nullableTextValue(normalized.description),
+    tags: normalized.tags,
+    bricks: normalized.bricks.map((brick) => ({
+      alias: brick.alias,
+      materialized_brick: assetReferenceDetail(
+        tab,
+        "materialized-brick",
+        brick.materializedBrickId,
+      ),
+      count: normalizedSetBrickCountNumber(brick.count),
+    })),
+  };
+}
+
+function setBrickAliases(draft) {
+  return (draft.bricks || []).map((brick) => String(brick.alias || "").trim());
+}
+
+function setBrickHasErrors(brick, aliases) {
+  return setBrickErrors(brick, aliases).length > 0;
+}
+
+function setBrickErrors(brick, aliases) {
+  const errors = [];
+  const alias = String(brick.alias || "").trim();
+  if (!alias) {
+    errors.push("Alias is required.");
+  } else if (aliases.filter((candidate) => candidate === alias).length > 1) {
+    errors.push("Alias must be unique.");
+  }
+  if (!String(brick.materializedBrickId || "").trim()) {
+    errors.push("Materialized brick is required.");
+  }
+  if (normalizedSetBrickCountNumber(brick.count) < 1) {
+    errors.push("Count must be positive.");
+  }
+  return errors;
+}
+
+function normalizedSetBrickCountNumber(value) {
+  const parsed = Number.parseInt(String(value ?? ""), 10);
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+}
+
+function setBrickAliasBase(materializedBrickId) {
+  const base = String(materializedBrickId || "brick")
+    .trim()
+    .toLowerCase()
+    .replaceAll(/[^a-z0-9_-]+/g, "-")
+    .replaceAll(/^-+|-+$/g, "");
+  return base || "brick";
+}
+
+function uniqueSetBrickAlias(base, aliases) {
+  const normalizedBase = setBrickAliasBase(base);
+  const existing = new Set(aliases.map((alias) => String(alias || "").trim()));
+  if (!existing.has(normalizedBase)) {
+    return normalizedBase;
+  }
+  let suffix = 2;
+  while (existing.has(`${normalizedBase}-${suffix}`)) {
+    suffix += 1;
+  }
+  return `${normalizedBase}-${suffix}`;
 }
 
 function materialDraft(tab) {
@@ -17580,6 +18541,9 @@ function renderEditorTab(tab) {
 }
 
 function editorTabIconName(tab) {
+  if (isTagCloudTab(tab)) {
+    return "tag-cloud";
+  }
   if (tab.scope === "asset") {
     return assetIconName(tab.asset.asset_type);
   }
@@ -17653,6 +18617,9 @@ function closeTabsMessage(dirtyTabs, options = {}) {
 function cleanupClosedTab(tab) {
   clearBamsStepAutoRefresh(tab);
   clearEditorPreviewAutoRefresh(tab);
+  if (isTagCloudTab(tab)) {
+    clearTagCloudLayoutObserver();
+  }
 }
 
 function editorTabContextMenuActions(anchorTab) {
