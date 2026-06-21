@@ -18,7 +18,7 @@ from bricklib.converters.asset_library_to_assembly import (
     ProjectBrickInstantiator,
 )
 from bricklib.ids.assembly import BrickInstanceId, SubassemblyId
-from bricklib.manual.buffer import BrickBuffer
+from bricklib.manual.buffer import BrickBuffer, BufferedBrickItem
 from bricklib.manual.errors import InvalidManualStepError
 from bricklib.manual.handles import (
     BrickHandle,
@@ -28,6 +28,7 @@ from bricklib.manual.handles import (
 from bricklib.manual.output import (
     AssemblyObjectSnapshot,
     BufferStepOutput,
+    ComplexStepOutput,
     ManualPlanProcessorStepResult,
     NoStepOutput,
     StepOutput,
@@ -39,6 +40,7 @@ from bricklib.manual.requests import (
     AllocateBricksRequest,
     AssertExhaustedRequest,
     BufferStepOutputRequest,
+    ComplexStepOutputRequest,
     ConnectBricksRequest,
     ConnectionItemRequest,
     ContinueEnactmentRequest,
@@ -73,6 +75,7 @@ class ManualPlanProcessor:
         self.geometry_processor = AssemblyGeometryProcessor(self.state)
         self.instantiator = instantiator
         self.brick_buffer = BrickBuffer()
+        self.step_allocated_bricks: list[BrickHandle] = []
         self.new_brick_ids: list[BrickInstanceId] = []
         self.styles: dict[BrickInstanceId, RenderStyle] = {}
         self.materialized_brick_ids: dict[
@@ -86,6 +89,7 @@ class ManualPlanProcessor:
         Start collecting manual actions for a new plan step.
         """
         self.current_step_name = request.step_name
+        self.step_allocated_bricks.clear()
         self.new_brick_ids.clear()
         self.styles.clear()
 
@@ -342,6 +346,7 @@ class ManualPlanProcessor:
         )
         self.brick_handles_by_id[brick.brick_instance_id] = brick
         self.brick_buffer.put(brick)
+        self.step_allocated_bricks.append(brick)
 
     def _ensure_step_initialized(self) -> None:
         if self.current_step_name is None:
@@ -489,13 +494,24 @@ class ManualPlanProcessor:
             return self._make_subassembly_repetition_output(request.output)
 
         if isinstance(request.output, BufferStepOutputRequest):
-            return BufferStepOutput(
-                items=(
-                    request.output.items_override
-                    if request.output.items_override is not None
-                    else self.brick_buffer.items()
-                ),
-                view=request.output.view,
+            return self._make_buffer_output(request.output)
+
+        if isinstance(request.output, ComplexStepOutputRequest):
+            return ComplexStepOutput(
+                connection=self._make_subassembly_output(request.output.connection)
+                if request.output.connection is not None
+                else None,
+                buffer=self._make_buffer_output(
+                    request.output.buffer,
+                    use_allocated_items=True,
+                )
+                if request.output.buffer is not None
+                else None,
+                repetition=self._make_subassembly_repetition_output(
+                    request.output.repetition
+                )
+                if request.output.repetition is not None
+                else None,
             )
 
         raise InvalidManualStepError(
@@ -512,6 +528,34 @@ class ManualPlanProcessor:
                 request.subassembly.subassembly_id
             ),
             styles=self._snapshot_styles(request.subassembly.subassembly_id),
+        )
+
+    def _make_buffer_output(
+        self,
+        request: BufferStepOutputRequest,
+        *,
+        use_allocated_items: bool = False,
+    ) -> BufferStepOutput:
+        return BufferStepOutput(
+            items=(
+                request.items_override
+                if request.items_override is not None
+                else self._allocated_buffer_items()
+                if use_allocated_items
+                else self.brick_buffer.items()
+            ),
+            view=request.view,
+        )
+
+    def _allocated_buffer_items(self) -> tuple[BufferedBrickItem, ...]:
+        items: dict[MaterializedBrickAssetReference, int] = {}
+        for brick in self.step_allocated_bricks:
+            items[brick.materialized_brick_id] = (
+                items.get(brick.materialized_brick_id, 0) + 1
+            )
+        return tuple(
+            BufferedBrickItem(materialized_brick_id, count)
+            for materialized_brick_id, count in items.items()
         )
 
     def _make_subassembly_repetition_output(
@@ -590,5 +634,6 @@ class ManualPlanProcessor:
 
     def _clear_step_local_state(self) -> None:
         self.current_step_name = None
+        self.step_allocated_bricks.clear()
         self.new_brick_ids.clear()
         self.styles.clear()

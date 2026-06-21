@@ -41,6 +41,7 @@ from bricklib.assembly.connection_rotation import (
     ContinuousConnectionRotation,
     DiscreteConnectionRotation,
 )
+from bricklib.cache_paths import project_preview_cache_dir
 from bricklib.cli.commands import (
     CliCommand,
     CliRenderOverrides,
@@ -326,16 +327,28 @@ class BricklibCli:
         host: str,
         port: int,
         render_cache_dir: Path | None = None,
+        cache_root_dir: Path | None = None,
         serve_ui: bool = False,
     ) -> int:
         """
         Run the project-backed HTTP API server.
         """
-        effective_render_cache_dir = self._server_render_cache_dir(render_cache_dir)
+        server_defaults = BricklibServerDefaultsLoader().load(self._app.project_dir)
+        effective_cache_root_dir = (
+            cache_root_dir.expanduser()
+            if cache_root_dir is not None
+            else server_defaults.cache_root_dir
+        )
+        effective_render_cache_dir = self._server_render_cache_dir(
+            render_cache_dir,
+            server_defaults,
+            effective_cache_root_dir,
+        )
         config = BricklibServerConfig(
             host=host,
             port=port,
             render_cache_dir=effective_render_cache_dir,
+            cache_root_dir=effective_cache_root_dir,
             serve_ui=serve_ui,
         )
         base_url = f"http://{host}:{port}"
@@ -583,14 +596,22 @@ class BricklibCli:
     def _compiled_manuals_dir(self, override: Path | None) -> Path | None:
         return override or self._config.default_compiled_manuals_dir
 
-    def _server_render_cache_dir(self, override: Path | None) -> Path:
+    def _server_render_cache_dir(
+        self,
+        override: Path | None,
+        defaults=None,
+        cache_root_dir: Path | None = None,
+    ) -> Path:
         if override is not None:
             return override.expanduser()
-        defaults = BricklibServerDefaultsLoader().load(self._app.project_dir)
+        defaults = defaults or BricklibServerDefaultsLoader().load(
+            self._app.project_dir
+        )
         if defaults.render_cache_dir is not None:
             return defaults.render_cache_dir
-        return (
-            Path.home() / ".bricklib" / "cache" / "render" / self._app.registry.id.value
+        return project_preview_cache_dir(
+            self._app.registry.id.value,
+            cache_root_dir if cache_root_dir is not None else defaults.cache_root_dir,
         )
 
     def _manual_compilation_mode(
@@ -663,6 +684,7 @@ def _build_parser() -> _ArgumentParser:
     server_parser.add_argument("--host", default="127.0.0.1")
     server_parser.add_argument("--port", type=_positive_int, default=8765)
     server_parser.add_argument("--render-cache-dir", type=Path)
+    server_parser.add_argument("--cache-root-dir", type=Path)
     server_parser.add_argument(
         "--ui",
         dest="serve_ui",
@@ -988,6 +1010,7 @@ def _make_server_command(namespace) -> ServerCommand:
         host=namespace.host,
         port=namespace.port,
         render_cache_dir=namespace.render_cache_dir,
+        cache_root_dir=namespace.cache_root_dir,
         serve_ui=namespace.serve_ui,
     )
 

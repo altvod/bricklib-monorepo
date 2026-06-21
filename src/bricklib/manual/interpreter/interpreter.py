@@ -110,6 +110,7 @@ from bricklib.manual.plan.actions import (
 from bricklib.manual.plan.model import ManualPlan, ManualPlanStep
 from bricklib.manual.plan.output import (
     BufferManualStepOutputSpec,
+    ComplexManualStepOutputSpec,
     ManualStepOutputSpec,
     NoManualStepOutputSpec,
     SubassemblyManualStepOutputSpec,
@@ -219,7 +220,7 @@ class ManualDslInterpreter:
         return ManualPlanStep(
             name=step_name,
             actions=tuple(frame.actions),
-            output=frame.output,
+            output=frame.output_spec(self.settings.allow_complex_step_results),
         )
 
     def _interpret_statement(
@@ -550,7 +551,7 @@ class ManualDslInterpreter:
         state.brick_subassemblies[brick.brick] = subassembly
         state.subassembly_bricks[subassembly] = [brick.brick]
         state.last_brick = brick.brick
-        frame.output = SubassemblyManualStepOutputSpec(subassembly)
+        frame.connection_output = SubassemblyManualStepOutputSpec(subassembly)
         return SubassemblyValue(subassembly)
 
     def _evaluate_connect(
@@ -581,7 +582,7 @@ class ManualDslInterpreter:
             state,
         )
         state.last_brick = connection.moving.brick
-        frame.output = SubassemblyManualStepOutputSpec(subassembly)
+        frame.connection_output = SubassemblyManualStepOutputSpec(subassembly)
         return connection
 
     def _evaluate_enact_connection(
@@ -615,7 +616,7 @@ class ManualDslInterpreter:
         )
         state.enactment_subassemblies[enactment] = subassembly
         state.last_brick = connection.moving.brick
-        frame.output = SubassemblyManualStepOutputSpec(subassembly)
+        frame.connection_output = SubassemblyManualStepOutputSpec(subassembly)
         return EnactmentValue(
             enactment=enactment,
             base=connection.base,
@@ -659,7 +660,7 @@ class ManualDslInterpreter:
                 step_count=step_count,
             )
         )
-        frame.output = SubassemblyManualStepOutputSpec(subassembly)
+        frame.connection_output = SubassemblyManualStepOutputSpec(subassembly)
         return enactment
 
     def _evaluate_multi_connection_block(
@@ -777,7 +778,7 @@ class ManualDslInterpreter:
                 )
             )
             state.last_brick = connection_items[-1].moving.brick
-            frame.output = SubassemblyManualStepOutputSpec(subassembly)
+            frame.connection_output = SubassemblyManualStepOutputSpec(subassembly)
             return MultiConnectionValue(
                 items=tuple(connection_items),
                 variables={
@@ -802,7 +803,7 @@ class ManualDslInterpreter:
         )
         state.enactment_subassemblies[enactment] = subassembly
         state.last_brick = enactment_items[-1].moving.brick
-        frame.output = SubassemblyManualStepOutputSpec(subassembly)
+        frame.connection_output = SubassemblyManualStepOutputSpec(subassembly)
         return MultiEnactmentValue(
             enactment=enactment,
             items=tuple(enactment_items),
@@ -1042,7 +1043,7 @@ class ManualDslInterpreter:
             copies=copies,
         )
         frame.actions.append(RepeatSubassemblyAction(repetition))
-        frame.output = SubassemblyRepetitionManualStepOutputSpec(repetition)
+        frame.repetition_output = SubassemblyRepetitionManualStepOutputSpec(repetition)
         if len(copies) == 1:
             return SubassemblyValue(copies[0].subassembly)
         return SubassemblySequenceValue(tuple(copy.subassembly for copy in copies))
@@ -1329,7 +1330,9 @@ class ManualDslInterpreter:
             )
 
     def _set_buffer_output(self, frame: _StepFrame) -> None:
-        frame.output = BufferManualStepOutputSpec(self.settings.default_buffer_view)
+        frame.buffer_output = BufferManualStepOutputSpec(
+            self.settings.default_buffer_view
+        )
 
     def _add_brick_to_subassembly(
         self,
@@ -1512,9 +1515,53 @@ class _StepFrame:
     name: str
     scope: ManualDslScope = dataclasses.field(default_factory=ManualDslScope)
     actions: list[ManualStepAction] = dataclasses.field(default_factory=list)
-    output: ManualStepOutputSpec = dataclasses.field(
-        default_factory=NoManualStepOutputSpec
-    )
+    connection_output: SubassemblyManualStepOutputSpec | None = None
+    buffer_output: BufferManualStepOutputSpec | None = None
+    repetition_output: SubassemblyRepetitionManualStepOutputSpec | None = None
+
+    @property
+    def feature_names(self) -> tuple[str, ...]:
+        """
+        Return visible result feature names recorded for this step.
+        """
+        names = []
+        if self.connection_output is not None:
+            names.append("connections/enactments")
+        if self.buffer_output is not None:
+            names.append("brick buffer allocations")
+        if self.repetition_output is not None:
+            names.append("subassembly repetitions")
+        return tuple(names)
+
+    def output_spec(self, allow_complex_step_results: bool) -> ManualStepOutputSpec:
+        """
+        Return the single or complex output declaration for this step.
+        """
+        components = tuple(
+            component
+            for component in (
+                self.connection_output,
+                self.buffer_output,
+                self.repetition_output,
+            )
+            if component is not None
+        )
+        if not components:
+            return NoManualStepOutputSpec()
+        if len(components) == 1:
+            return components[0]
+        if not allow_complex_step_results:
+            features = ", ".join(self.feature_names)
+            raise ManualDslInterpretationError(
+                f"Manual DSL step {self.name!r} has multiple result features "
+                f"({features}), but the selected manual style does not allow "
+                "complex step results"
+            )
+        return ComplexManualStepOutputSpec(
+            connection=self.connection_output,
+            buffer=self.buffer_output,
+            repetition=self.repetition_output,
+        )
 
 
 @dataclasses.dataclass

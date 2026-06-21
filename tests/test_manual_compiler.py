@@ -23,6 +23,7 @@ from bricklib.manual.compilation.store import (
 from bricklib.manual.output import (
     AssemblyObjectSnapshot,
     BufferStepOutput,
+    ComplexStepOutput,
     CountedBrickTypeBufferView,
     HorizontalBufferLayout,
     ManualPlanProcessorStepResult,
@@ -171,6 +172,18 @@ class ManualCompilerTest(unittest.TestCase):
                 )
             ),
             StepOutputKind.BUFFER,
+        )
+        self.assertEqual(
+            step_output_kind(
+                ComplexStepOutput(
+                    connection=SubassemblyStepOutput("main", (snapshot,)),
+                    buffer=BufferStepOutput(
+                        items=(BufferedBrickItem(MaterializedBrickId("block"), 1),),
+                        view=CountedBrickTypeBufferView(HorizontalBufferLayout()),
+                    ),
+                )
+            ),
+            StepOutputKind.COMPLEX,
         )
 
 

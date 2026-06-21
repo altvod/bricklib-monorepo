@@ -149,6 +149,67 @@ class ImagePlacement:
     offset_y_px: int = 0
 
 
+class BorderLineStyle(enum.Enum):
+    """
+    Stroke pattern used for image-layer borders.
+    """
+
+    SOLID = "solid"
+    DASHED = "dashed"
+    DOTTED = "dotted"
+
+
+class CornerShape(enum.Enum):
+    """
+    Shape applied to image-layer corners.
+    """
+
+    SQUARE = "square"
+    ROUNDED = "rounded"
+    CUT = "cut"
+
+
+@dataclasses.dataclass(frozen=True)
+class ImageLayerBorder:
+    """
+    Border drawn around an image layer.
+    """
+
+    thickness_px: int = 1
+    color: RgbaColor = dataclasses.field(
+        default_factory=lambda: RgbaColor(0.0, 0.0, 0.0, 1.0)
+    )
+    style: BorderLineStyle = BorderLineStyle.SOLID
+
+    def __post_init__(self) -> None:
+        if self.thickness_px < 0:
+            raise ValueError("Image layer border thickness cannot be negative")
+
+
+@dataclasses.dataclass(frozen=True)
+class ImageLayerCorners:
+    """
+    Corner mask applied to an image layer.
+    """
+
+    shape: CornerShape = CornerShape.SQUARE
+    size_px: int = 0
+
+    def __post_init__(self) -> None:
+        if self.size_px < 0:
+            raise ValueError("Image layer corner size cannot be negative")
+
+
+@dataclasses.dataclass(frozen=True)
+class ImageLayerFrame:
+    """
+    Optional frame styling for an image layer.
+    """
+
+    border: ImageLayerBorder | None = None
+    corners: ImageLayerCorners = dataclasses.field(default_factory=ImageLayerCorners)
+
+
 @dataclasses.dataclass(frozen=True)
 class TextPlacement:
     """
@@ -170,6 +231,7 @@ class ImageLayer:
     placement: ImagePlacement = dataclasses.field(default_factory=ImagePlacement)
     opacity: float = 1.0
     target_size: ImageSize | None = None
+    frame: ImageLayerFrame | None = None
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.opacity <= 1.0:

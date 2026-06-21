@@ -134,6 +134,7 @@ class ServerCommand(CliCommand):
     host: str
     port: int
     render_cache_dir: Path | None = None
+    cache_root_dir: Path | None = None
     serve_ui: bool = False
 
     def invoke(self, tool: BricklibCli) -> int:
@@ -144,6 +145,7 @@ class ServerCommand(CliCommand):
             host=self.host,
             port=self.port,
             render_cache_dir=self.render_cache_dir,
+            cache_root_dir=self.cache_root_dir,
             serve_ui=self.serve_ui,
         )
 

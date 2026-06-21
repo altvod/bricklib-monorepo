@@ -49,7 +49,8 @@ class BricklibApiServerTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_dir:
             project_dir = Path(temporary_dir)
             (project_dir / "server.yaml").write_text(
-                "render-cache-dir: ~/.bricklib/cache/render/custom\n",
+                "render-cache-dir: ~/.bricklib/cache/projects/example/previews/ui\n"
+                "cache-root-dir: ~/.bricklib/cache\n",
                 encoding="utf-8",
             )
 
@@ -57,7 +58,17 @@ class BricklibApiServerTest(unittest.TestCase):
 
             self.assertEqual(
                 defaults.render_cache_dir,
-                Path.home() / ".bricklib" / "cache" / "render" / "custom",
+                Path.home()
+                / ".bricklib"
+                / "cache"
+                / "projects"
+                / "example"
+                / "previews"
+                / "ui",
+            )
+            self.assertEqual(
+                defaults.cache_root_dir,
+                Path.home() / ".bricklib" / "cache",
             )
 
     def test_project_endpoint_returns_overview(self) -> None:
@@ -632,17 +643,23 @@ class BricklibApiServerTest(unittest.TestCase):
 
     def test_clear_preview_cache_deletes_only_ui_previews(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
-            render_cache_dir = Path(temporary_dir) / "render-cache"
-            preview_dir = render_cache_dir / "ui-previews"
+            preview_dir = (
+                Path(temporary_dir)
+                / "cache"
+                / "projects"
+                / "example-project"
+                / "previews"
+                / "ui"
+            )
             preview_dir.mkdir(parents=True)
             (preview_dir / "one.png").write_bytes(b"1")
             (preview_dir / "two.png").write_bytes(b"2")
-            sibling = render_cache_dir / "other-cache.txt"
+            sibling = preview_dir.parent / "other-cache.txt"
             sibling.write_text("keep", encoding="utf-8")
 
             payload = _post_json(
-                _router(self.app, render_cache_dir=render_cache_dir),
-                "/api/previews/cache/clear",
+                _router(self.app, render_cache_dir=preview_dir),
+                "/api/cache/previews/clear",
                 {},
             )
 
@@ -651,6 +668,67 @@ class BricklibApiServerTest(unittest.TestCase):
             self.assertTrue(preview_dir.exists())
             self.assertEqual(list(preview_dir.iterdir()), [])
             self.assertEqual(sibling.read_text(encoding="utf-8"), "keep")
+
+    def test_clear_all_cache_deletes_project_cache_only(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            cache_root_dir = Path(temporary_dir) / "cache"
+            project_cache = cache_root_dir / "projects" / "example-project"
+            preview_dir = project_cache / "previews" / "ui"
+            manual_dir = project_cache / "manuals" / "manual"
+            other_project = cache_root_dir / "projects" / "other-project"
+            preview_dir.mkdir(parents=True)
+            manual_dir.mkdir(parents=True)
+            other_project.mkdir(parents=True)
+            (preview_dir / "preview.png").write_bytes(b"p")
+            (manual_dir / "manual-manifest.yaml").write_text("m", encoding="utf-8")
+            (other_project / "keep.txt").write_text("keep", encoding="utf-8")
+
+            payload = _post_json(
+                _router(
+                    self.app,
+                    render_cache_dir=preview_dir,
+                    cache_root_dir=cache_root_dir,
+                ),
+                "/api/cache/all/clear",
+                {},
+            )
+
+            self.assertTrue(payload["cleared"])
+            self.assertEqual(payload["deleted_files"], 2)
+            self.assertTrue(preview_dir.exists())
+            self.assertFalse(manual_dir.exists())
+            self.assertEqual(
+                (other_project / "keep.txt").read_text(encoding="utf-8"),
+                "keep",
+            )
+
+    def test_clear_all_cache_deletes_explicit_preview_cache(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            root = Path(temporary_dir)
+            cache_root_dir = root / "cache"
+            project_cache = cache_root_dir / "projects" / "example-project"
+            preview_dir = root / "explicit-preview-cache"
+            manual_dir = project_cache / "manuals" / "manual"
+            preview_dir.mkdir(parents=True)
+            manual_dir.mkdir(parents=True)
+            (preview_dir / "preview.png").write_bytes(b"p")
+            (manual_dir / "manual-manifest.yaml").write_text("m", encoding="utf-8")
+
+            payload = _post_json(
+                _router(
+                    self.app,
+                    render_cache_dir=preview_dir,
+                    cache_root_dir=cache_root_dir,
+                ),
+                "/api/cache/all/clear",
+                {},
+            )
+
+            self.assertTrue(payload["cleared"])
+            self.assertEqual(payload["deleted_files"], 2)
+            self.assertTrue(preview_dir.exists())
+            self.assertEqual(list(preview_dir.iterdir()), [])
+            self.assertFalse(manual_dir.exists())
 
     def test_project_tree_endpoint_returns_library_assets(self) -> None:
         payload = _router(self.app).handle_get("/api/project/tree").json()
@@ -2122,6 +2200,164 @@ class BricklibApiServerTest(unittest.TestCase):
             self.assertEqual(image.content_type, "image/png")
             self.assertEqual(image.body, b"document-preview-1")
 
+    def test_document_draft_preview_cache_key_includes_referenced_manual(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            example_copy = Path(temporary_dir) / "example"
+            shutil.copytree(self.project_path.parent, example_copy)
+            project_copy = example_copy / "project"
+            registry = ProjectLoader().load_project(str(project_copy))
+            app = BricklibApplication(project_copy, registry)
+            content = (
+                project_copy
+                / "sets"
+                / "set-001-basic-bricks"
+                / "documents"
+                / "instruction-book.yaml"
+            ).read_text(encoding="utf-8")
+            asset_ref = api_server._asset_ref_from_payload(
+                _project_asset_ref(
+                    "example-project",
+                    "document",
+                    "instruction-book",
+                )
+            )
+
+            before = api_server._document_draft_preview_cache_key(
+                app,
+                asset_ref=asset_ref,
+                content=content,
+                current_set_id="set-001",
+            )
+            manual_file = (
+                project_copy
+                / "sets"
+                / "set-001-basic-bricks"
+                / "manuals"
+                / "three-block-line.bams"
+            )
+            manual_file.write_text(
+                f"{manual_file.read_text(encoding='utf-8')}\n# cache bust\n",
+                encoding="utf-8",
+            )
+            after = api_server._document_draft_preview_cache_key(
+                app,
+                asset_ref=asset_ref,
+                content=content,
+                current_set_id="set-001",
+            )
+
+            self.assertNotEqual(after, before)
+
+    def test_clear_document_cache_deletes_matching_preview_and_manual_cache(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            root = Path(temporary_dir)
+            cache_root_dir = root / "cache"
+            project_cache = cache_root_dir / "projects" / "example-project"
+            preview_dir = project_cache / "previews" / "ui"
+            preview_dir.mkdir(parents=True)
+            compiled_manuals_dir = project_cache / "manuals"
+            manual_cache = compiled_manuals_dir / "set-001-three-block-line"
+            manual_cache.mkdir(parents=True)
+            (manual_cache / "manual-manifest.yaml").write_text(
+                "old: true\n",
+                encoding="utf-8",
+            )
+            other_manual_cache = compiled_manuals_dir / "other-manual"
+            other_manual_cache.mkdir(parents=True)
+            (other_manual_cache / "manual-manifest.yaml").write_text(
+                "keep: true\n",
+                encoding="utf-8",
+            )
+
+            matching_page = preview_dir / "document-matching-0001.png"
+            matching_page.write_bytes(b"old-preview")
+            matching_manifest = preview_dir / "document-matching.json"
+            matching_manifest.write_text(
+                json.dumps(
+                    {
+                        "asset_ref": _project_asset_ref(
+                            "example-project",
+                            "document",
+                            "instruction-book",
+                        ),
+                        "pages": [
+                            {
+                                "preview_url": (
+                                    "/api/previews/cache/document-matching-0001.png"
+                                )
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+            other_page = preview_dir / "document-other-0001.png"
+            other_page.write_bytes(b"keep-preview")
+            other_manifest = preview_dir / "document-other.json"
+            other_manifest.write_text(
+                json.dumps(
+                    {
+                        "asset_ref": _project_asset_ref(
+                            "example-project",
+                            "document",
+                            "other-document",
+                        ),
+                        "pages": [
+                            {
+                                "preview_url": (
+                                    "/api/previews/cache/document-other-0001.png"
+                                )
+                            }
+                        ],
+                    }
+                ),
+                encoding="utf-8",
+            )
+
+            app = FakePreviewApplication(self.app)
+            app.compiled_manuals_base_dir = compiled_manuals_dir
+            router = _router(
+                app,
+                render_cache_dir=preview_dir,
+                cache_root_dir=cache_root_dir,
+            )
+            content = (
+                self.project_path
+                / "sets"
+                / "set-001-basic-bricks"
+                / "documents"
+                / "instruction-book.yaml"
+            ).read_text(encoding="utf-8")
+
+            payload = _post_json(
+                router,
+                "/api/previews/document/cache/clear",
+                {
+                    "asset_ref": _project_asset_ref(
+                        "example-project",
+                        "document",
+                        "instruction-book",
+                    ),
+                    "updated_content": content,
+                },
+            )
+
+            self.assertTrue(payload["cleared"])
+            self.assertEqual(payload["deleted_preview_files"], 1)
+            self.assertEqual(payload["deleted_preview_manifests"], 1)
+            self.assertEqual(payload["deleted_compiled_manuals"], 1)
+            self.assertEqual(payload["manual_ids"], ["set-001-three-block-line"])
+            self.assertFalse(matching_manifest.exists())
+            self.assertFalse(matching_page.exists())
+            self.assertFalse(manual_cache.exists())
+            self.assertTrue(other_manifest.exists())
+            self.assertTrue(other_page.exists())
+            self.assertTrue(other_manual_cache.exists())
+
     def test_document_draft_preview_endpoint_uses_process_for_real_app(
         self,
     ) -> None:
@@ -2246,7 +2482,8 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertIn('id="assets-tab"', body)
         self.assertIn('id="settings-tab"', body)
         self.assertIn('id="theme-select"', body)
-        self.assertIn('id="clear-render-cache"', body)
+        self.assertIn('id="clear-preview-cache"', body)
+        self.assertIn('id="clear-all-caches"', body)
 
     def test_ui_static_asset_is_served_with_ui_enabled(self) -> None:
         response = _router(self.app, serve_ui=True).handle_get("/app.js")
@@ -2255,6 +2492,10 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(response.status, HTTPStatus.OK)
         self.assertEqual(response.content_type, "text/javascript")
         self.assertIn("/api/project", body)
+        self.assertIn("/api/cache/previews/clear", body)
+        self.assertIn("/api/cache/all/clear", body)
+        self.assertIn("/api/previews/document/cache/clear", body)
+        self.assertIn("Base margin ratio", body)
         self.assertIn("localStorage", body)
 
 
@@ -2263,6 +2504,7 @@ def _router(
     *,
     serve_ui: bool = False,
     render_cache_dir: Path | None = None,
+    cache_root_dir: Path | None = None,
 ) -> BricklibApiRouter:
     return BricklibApiRouter(
         app,
@@ -2270,6 +2512,7 @@ def _router(
             "127.0.0.1",
             8765,
             render_cache_dir=render_cache_dir,
+            cache_root_dir=cache_root_dir,
             serve_ui=serve_ui,
         ),
     )
@@ -2405,6 +2648,7 @@ class FakePreviewApplication:
     def __init__(self, wrapped: BricklibApplication) -> None:
         self.project_dir = wrapped.project_dir
         self.registry = wrapped.registry
+        self.compiled_manuals_base_dir = wrapped._compiled_manuals_base_dir(None)
         self.rendered_specs: list[str] = []
         self.rendered_geometries: list[str] = []
         self.rendered_generated_previews: list[tuple[str, str, str, float]] = []
@@ -2418,6 +2662,14 @@ class FakePreviewApplication:
         self.rendered_document_drafts: list[str] = []
         self.rendered_document_draft_set_ids: list[str | None] = []
         self.inspected_geometries: list[tuple[str, str]] = []
+
+    def _compiled_manuals_base_dir(self, override):
+        """
+        Return the configured compiled-manual cache root for endpoint tests.
+        """
+        if override is not None:
+            return Path(override)
+        return self.compiled_manuals_base_dir
 
     def get_default_scene_preset_id(self) -> ScenePresetId:
         """

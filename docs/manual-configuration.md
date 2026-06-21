@@ -107,6 +107,30 @@ repetition:
     style:
       color: "#262626FF"
       font_size_px: 42
+complex:
+  allow: true
+  base_margin_ratio: 0.28
+  buffer_overlay:
+    placement:
+      anchor: top-left
+      offset_x_px: 16
+      offset_y_px: 16
+    scale: 0.3
+    aspect_ratio: 1.5
+    frame:
+      border:
+        thickness_px: 2
+        color: "#262626FF"
+        style: dashed
+      corners:
+        shape: cut
+        size_px: 12
+  repetition_overlay:
+    placement:
+      anchor: bottom-right
+      offset_x_px: -16
+      offset_y_px: -16
+    scale: 0.3
 render_style:
   default:
     emphasis:
@@ -238,6 +262,51 @@ For `repeat(original, 3)`, the presentation modes are:
 With `hide_original: true`, addition presentations show only the added copies:
 
 - `counted-addition`: `+` and one copy tile labeled `x 3`.
+
+## Complex Step Settings
+
+`complex` controls steps that combine more than one visible result feature in a
+single BAMS step. A step is complex when it has any combination of:
+
+- brick buffer allocations
+- connections, enactments, enactment continuations, or a new subassembly
+- subassembly repetitions
+
+When `allow` is `false` or omitted, such steps fail during interpretation with a
+clear error. When `allow: true`, the step is rendered as one complex image.
+
+The connection/subassembly image is the base. `base_margin_ratio` controls the
+fit-camera margin used when rendering that base image, so the rendered
+background, floor, and shadows extend to the final image edges before secondary
+images are placed over it. If a complex step has no connection/subassembly
+component, the renderer uses a blank base with the normal subassembly output size
+and background.
+
+`buffer_overlay` and `repetition_overlay` control the secondary images:
+
+- `placement.anchor`: `top-left`, `top-right`, `bottom-left`, `bottom-right`, or
+  `center`.
+- `placement.offset_x_px` and `placement.offset_y_px`: pixel offset from the
+  selected anchor.
+- `scale`: target overlay width as a fraction of the complex canvas width.
+- `aspect_ratio`: optional target width-to-height ratio. If omitted, the
+  rendered overlay image keeps its original ratio.
+- `frame`: optional border and corner styling.
+
+Overlay borders support:
+
+- `style: solid`
+- `style: dashed`
+- `style: dotted`
+
+Overlay corners support:
+
+- `shape: square`
+- `shape: rounded`
+- `shape: cut`
+
+For rounded and cut corners, the corner area is transparent, so the main image
+behind the overlay remains visible.
 - `loose-addition`: `+` and three individually rendered copy tiles separated
   by `+`.
 

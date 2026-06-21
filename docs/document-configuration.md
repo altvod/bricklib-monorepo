@@ -369,7 +369,7 @@ docx   -> <output-dir>/<document-id>.docx
 
 Use `--compiled-manuals-dir` to override the compiled-manual cache base
 directory. If omitted, the application uses
-`~/.bricklib/cache/manuals/<project-id>`.
+`~/.bricklib/cache/projects/<project-id>/manuals`.
 
 Manual compilation behavior is selected at build time:
 

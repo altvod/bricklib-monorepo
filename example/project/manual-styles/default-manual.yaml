@@ -59,6 +59,9 @@ repetition:
     mode: only-multiple
   addition_symbol:
     text: "+"
+complex:
+  allow: true
+  base_margin_ratio: 0.28
 render_style:
   default:
     emphasis:

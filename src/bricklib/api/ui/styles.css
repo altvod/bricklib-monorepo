@@ -2991,6 +2991,19 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   min-height: 100%;
 }
 
+.document-preview-actions {
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 8px 10px 0;
+}
+
+.document-preview-actions .action-button.compact {
+  min-height: 30px;
+  padding: 4px 9px;
+  font-size: 13px;
+}
+
 .document-page-ribbon {
   display: grid;
   justify-items: center;

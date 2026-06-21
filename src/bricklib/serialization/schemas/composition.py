@@ -5,19 +5,31 @@ from typing import Any
 from marshmallow import Schema, ValidationError, fields, validate
 
 from bricklib.rendering.composition.model import (
+    BorderLineStyle,
+    BottomLeftImageAnchor,
     BottomLeftTextAnchor,
+    BottomRightImageAnchor,
     BottomRightTextAnchor,
+    CenterImageAnchor,
     CenterTextAnchor,
+    CornerShape,
     DefaultFont,
     FontFile,
     FontSelector,
     FontSlant,
     FontWeight,
+    ImageAnchor,
+    ImageLayerBorder,
+    ImageLayerCorners,
+    ImageLayerFrame,
+    ImagePlacement,
     SystemFont,
     TextAnchor,
     TextPlacement,
     TextStyle,
+    TopLeftImageAnchor,
     TopLeftTextAnchor,
+    TopRightImageAnchor,
     TopRightTextAnchor,
 )
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
@@ -85,6 +97,130 @@ class TextPlacementSchema(DataclassSchema):
     anchor = TextAnchorSchema(required=False, load_default=TopLeftTextAnchor)
     offset_x_px = fields.Integer(required=False, load_default=0)
     offset_y_px = fields.Integer(required=False, load_default=0)
+
+
+class ImageAnchorSchema(fields.Field):
+    """
+    Polymorphic field for image anchors.
+    """
+
+    _dump_values: dict[type[ImageAnchor], str] = {
+        TopLeftImageAnchor: "top-left",
+        TopRightImageAnchor: "top-right",
+        BottomLeftImageAnchor: "bottom-left",
+        BottomRightImageAnchor: "bottom-right",
+        CenterImageAnchor: "center",
+    }
+    _load_types = {
+        "top-left": TopLeftImageAnchor,
+        "top-right": TopRightImageAnchor,
+        "bottom-left": BottomLeftImageAnchor,
+        "bottom-right": BottomRightImageAnchor,
+        "center": CenterImageAnchor,
+    }
+
+    def _serialize(
+        self,
+        value: ImageAnchor,
+        attr: str,
+        obj: Any,
+        **kwargs: Any,
+    ) -> Any:
+        for anchor_type, serialized_value in self._dump_values.items():
+            if isinstance(value, anchor_type):
+                return serialized_value
+
+        raise ValidationError(f"Unsupported image anchor {type(value).__name__}")
+
+    def _deserialize(
+        self,
+        value: Any,
+        attr: str | None,
+        data: Any,
+        **kwargs: Any,
+    ) -> ImageAnchor:
+        if not isinstance(value, str):
+            raise ValidationError("Expected image anchor string")
+
+        try:
+            anchor_type = self._load_types[value]
+        except KeyError:
+            raise ValidationError(f"Unsupported image anchor {value!r}") from None
+
+        return anchor_type()
+
+
+class ImagePlacementSchema(DataclassSchema):
+    """
+    Marshmallow schema for anchored image placement.
+    """
+
+    dataclass_type = ImagePlacement
+
+    anchor = ImageAnchorSchema(required=False, load_default=TopLeftImageAnchor)
+    offset_x_px = fields.Integer(required=False, load_default=0)
+    offset_y_px = fields.Integer(required=False, load_default=0)
+
+
+class ImageLayerBorderSchema(DataclassSchema):
+    """
+    Marshmallow schema for image-layer border styling.
+    """
+
+    dataclass_type = ImageLayerBorder
+
+    thickness_px = fields.Integer(
+        required=False,
+        load_default=1,
+        validate=validate.Range(min=0),
+    )
+    color = RgbaColorSchema(required=True)
+    style = fields.Enum(
+        BorderLineStyle,
+        by_value=True,
+        required=False,
+        load_default=BorderLineStyle.SOLID,
+    )
+
+
+class ImageLayerCornersSchema(DataclassSchema):
+    """
+    Marshmallow schema for image-layer corner masks.
+    """
+
+    dataclass_type = ImageLayerCorners
+
+    shape = fields.Enum(
+        CornerShape,
+        by_value=True,
+        required=False,
+        load_default=CornerShape.SQUARE,
+    )
+    size_px = fields.Integer(
+        required=False,
+        load_default=0,
+        validate=validate.Range(min=0),
+    )
+
+
+class ImageLayerFrameSchema(DataclassSchema):
+    """
+    Marshmallow schema for optional image-layer framing.
+    """
+
+    dataclass_type = ImageLayerFrame
+
+    border = fields.Nested(
+        ImageLayerBorderSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    corners = fields.Nested(
+        ImageLayerCornersSchema,
+        required=False,
+        load_default=ImageLayerCorners,
+    )
 
 
 class DefaultFontSchema(TaggedDataclassSchema):

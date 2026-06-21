@@ -112,6 +112,13 @@ class ManualStyleDefinition:
         return self.style.repetition
 
     @property
+    def complex(self):
+        """
+        Return complex step style settings.
+        """
+        return self.style.complex
+
+    @property
     def render_style(self):
         """
         Return common manual render styles.

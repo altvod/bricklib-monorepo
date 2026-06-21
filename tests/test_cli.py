@@ -120,6 +120,8 @@ class BricklibCliTest(unittest.TestCase):
                 "9876",
                 "--render-cache-dir",
                 "cache/previews",
+                "--cache-root-dir",
+                "cache",
                 "--ui",
             ]
         )
@@ -130,6 +132,7 @@ class BricklibCliTest(unittest.TestCase):
         self.assertEqual(command.host, "0.0.0.0")
         self.assertEqual(command.port, 9876)
         self.assertEqual(command.render_cache_dir, Path("cache/previews"))
+        self.assertEqual(command.cache_root_dir, Path("cache"))
         self.assertTrue(command.serve_ui)
 
     def test_server_render_cache_dir_uses_cli_override(self) -> None:
@@ -145,13 +148,31 @@ class BricklibCliTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as temporary_dir:
             project_dir = Path(temporary_dir)
             (project_dir / "server.yaml").write_text(
-                "render-cache-dir: server-cache\n",
+                "cache-root-dir: server-cache\n",
                 encoding="utf-8",
             )
             app = FakeCliApplication(project_dir=project_dir)
             tool = BricklibCli(app)
 
-            self.assertEqual(tool._server_render_cache_dir(None), Path("server-cache"))
+            self.assertEqual(
+                tool._server_render_cache_dir(None),
+                Path("server-cache") / "projects" / "fake-project" / "previews" / "ui",
+            )
+
+    def test_server_render_cache_dir_uses_cache_root_override(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            project_dir = Path(temporary_dir)
+            (project_dir / "server.yaml").write_text(
+                "cache-root-dir: server-cache\n",
+                encoding="utf-8",
+            )
+            app = FakeCliApplication(project_dir=project_dir)
+            tool = BricklibCli(app)
+
+            self.assertEqual(
+                tool._server_render_cache_dir(None, cache_root_dir=Path("cli-cache")),
+                Path("cli-cache") / "projects" / "fake-project" / "previews" / "ui",
+            )
 
     def test_server_render_cache_dir_uses_project_default(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
@@ -161,7 +182,13 @@ class BricklibCliTest(unittest.TestCase):
 
             self.assertEqual(
                 tool._server_render_cache_dir(None),
-                Path.home() / ".bricklib" / "cache" / "render" / "fake-project",
+                Path.home()
+                / ".bricklib"
+                / "cache"
+                / "projects"
+                / "fake-project"
+                / "previews"
+                / "ui",
             )
 
     def test_incomplete_pixel_output_is_a_usage_error(self) -> None:

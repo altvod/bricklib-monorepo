@@ -16,6 +16,8 @@ from socketserver import BaseServer
 from typing import Any
 from urllib.parse import parse_qs, unquote, urlparse
 
+import yaml
+
 from bricklib.application.app import (
     BricklibApplication,
     BricklibApplicationError,
@@ -57,7 +59,10 @@ from bricklib.assets.catalog import ProjectAssetCatalog, workspace_asset_catalog
 from bricklib.assets.editing.capabilities import asset_edit_capabilities
 from bricklib.assets.editing.tags import source_with_tags
 from bricklib.assets.references import AssetRef, EntityRef, LibraryRef, ProjectRef
+from bricklib.cache_paths import project_cache_dir
 from bricklib.colors.model import RgbaColor, RgbColor
+from bricklib.documents.configuration import DocumentConfigSchema
+from bricklib.documents.sources import ManualDocumentSource
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.quantity import (
@@ -200,6 +205,7 @@ class BricklibServerConfig:
     host: str
     port: int
     render_cache_dir: Path | None = None
+    cache_root_dir: Path | None = None
     serve_ui: bool = False
 
 
@@ -342,8 +348,17 @@ class BricklibApiRouter:
         """
         parsed = urlparse(raw_path)
         try:
-            if parsed.path == "/api/previews/cache/clear":
-                return _json_response(_clear_preview_cache_response(self._config))
+            if parsed.path in (
+                "/api/previews/cache/clear",
+                "/api/cache/previews/clear",
+            ):
+                return _json_response(
+                    _clear_preview_cache_response(self._app, self._config)
+                )
+            if parsed.path == "/api/cache/all/clear":
+                return _json_response(
+                    _clear_all_cache_response(self._app, self._config)
+                )
             if parsed.path == "/api/previews/manual-steps":
                 return _json_response(
                     _manual_steps_preview_endpoint_response(
@@ -355,6 +370,14 @@ class BricklibApiRouter:
             if parsed.path == "/api/previews/document/draft":
                 return _json_response(
                     _document_draft_preview_response(
+                        self._app,
+                        self._config,
+                        body,
+                    )
+                )
+            if parsed.path == "/api/previews/document/cache/clear":
+                return _json_response(
+                    _clear_document_preview_cache_response(
                         self._app,
                         self._config,
                         body,
@@ -1683,6 +1706,118 @@ def _document_draft_preview_response(
     return response
 
 
+def _clear_document_preview_cache_response(
+    app: BricklibApplication,
+    config: BricklibServerConfig,
+    body: bytes,
+) -> dict[str, object]:
+    payload = _json_request(body)
+    asset_ref_payload = payload.get("asset_ref")
+    if not isinstance(asset_ref_payload, dict):
+        raise ValueError("Expected object field 'asset_ref'")
+    asset_ref = _asset_ref_from_payload(asset_ref_payload)
+    if not isinstance(asset_ref.owner, ProjectRef) or asset_ref.kind != "document":
+        raise ValueError(
+            "Document cache clearing is only supported for project documents"
+        )
+    _asset_operation_context(app, asset_ref)
+    content = payload.get("updated_content", payload.get("content"))
+    if not isinstance(content, str):
+        raise ValueError("Expected string field 'updated_content'")
+    document_config = _document_config_from_preview_content(
+        DocumentId(asset_ref.id),
+        content,
+    )
+
+    deleted_preview_files = 0
+    deleted_preview_manifests = 0
+    if config.render_cache_dir is not None:
+        deleted_preview_files, deleted_preview_manifests = (
+            _clear_document_preview_cache_files(
+                _preview_cache_dir(config),
+                asset_ref,
+            )
+        )
+
+    manual_ids: list[str] = []
+    deleted_compiled_manuals = 0
+    for section in document_config.spec.sections:
+        source = section.source
+        if not isinstance(source, ManualDocumentSource):
+            continue
+        manual_id = source.manual.id.value
+        manual_ids.append(manual_id)
+        compiled_dir = app._compiled_manuals_base_dir(None) / manual_id
+        if compiled_dir.exists():
+            shutil.rmtree(compiled_dir)
+            deleted_compiled_manuals += 1
+
+    return {
+        "cleared": True,
+        "deleted_preview_files": deleted_preview_files,
+        "deleted_preview_manifests": deleted_preview_manifests,
+        "deleted_compiled_manuals": deleted_compiled_manuals,
+        "manual_ids": sorted(set(manual_ids)),
+    }
+
+
+def _document_config_from_preview_content(
+    document_id: DocumentId,
+    content: str,
+):
+    data = yaml.safe_load(content)
+    if not isinstance(data, dict):
+        raise ValueError("Document YAML must contain a mapping")
+    document_config = DocumentConfigSchema().load(data)
+    if document_config.id != document_id:
+        raise ValueError(
+            f"Document draft declares ID {document_config.id.value!r}, "
+            f"expected {document_id.value!r}"
+        )
+    return document_config
+
+
+def _clear_document_preview_cache_files(
+    cache_dir: Path,
+    asset_ref: AssetRef,
+) -> tuple[int, int]:
+    if not cache_dir.exists():
+        return 0, 0
+
+    target_ref = _asset_ref_response(asset_ref)
+    deleted_files = 0
+    deleted_manifests = 0
+    for manifest_file in cache_dir.glob("document-*.json"):
+        try:
+            manifest = json.loads(manifest_file.read_text())
+        except json.JSONDecodeError:
+            continue
+        if not isinstance(manifest, dict) or manifest.get("asset_ref") != target_ref:
+            continue
+        pages = manifest.get("pages")
+        if isinstance(pages, list):
+            for page in pages:
+                if not isinstance(page, dict):
+                    continue
+                preview_url = page.get("preview_url")
+                if not isinstance(preview_url, str):
+                    continue
+                prefix = "/api/previews/cache/"
+                if not preview_url.startswith(prefix):
+                    continue
+                relative_filename = preview_url.removeprefix(prefix)
+                filename = Path(relative_filename).name
+                if not filename or filename != relative_filename:
+                    continue
+                preview_file = cache_dir / filename
+                if preview_file.is_file():
+                    preview_file.unlink()
+                    deleted_files += 1
+        manifest_file.unlink()
+        deleted_manifests += 1
+    return deleted_files, deleted_manifests
+
+
 def _render_document_draft_preview_images(
     app: BricklibApplication,
     *,
@@ -2188,9 +2323,72 @@ def _document_draft_preview_cache_key(
         "asset_ref": _asset_ref_response(asset_ref),
         "content_hash": hashlib.sha256(content.encode("utf-8")).hexdigest(),
         "current_set_id": current_set_id,
+        "dependencies": _document_preview_dependency_signature(
+            app,
+            DocumentId(asset_ref.id),
+            content,
+        ),
     }
     encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
+
+
+def _document_preview_dependency_signature(
+    app: BricklibApplication,
+    document_id: DocumentId,
+    content: str,
+) -> dict[str, object]:
+    document_config = _document_config_from_preview_content(document_id, content)
+    manual_ids = tuple(
+        sorted(
+            {
+                section.source.manual.id.value
+                for section in document_config.spec.sections
+                if isinstance(section.source, ManualDocumentSource)
+            }
+        )
+    )
+    return {
+        "manuals": [
+            {
+                "id": manual_id,
+                "hash": _hash_project_file(
+                    app,
+                    _manual_definition_for_preview(app, manual_id).path,
+                ),
+            }
+            for manual_id in manual_ids
+        ],
+        "manual_styles": [
+            {
+                "id": manual_style.id.value,
+                "hash": _hash_project_file(app, manual_style.path),
+            }
+            for manual_style in sorted(
+                app.registry.manual_styles,
+                key=lambda item: item.id.value,
+            )
+        ],
+    }
+
+
+def _manual_definition_for_preview(
+    app: BricklibApplication,
+    manual_id: str,
+):
+    for manual in app.registry.manuals:
+        if manual.id.value == manual_id:
+            return manual
+    for brick_set in app.registry.sets:
+        for manual in brick_set.manuals:
+            if manual.id.value == manual_id:
+                return manual
+    raise ValueError(f"Unknown manual {manual_id!r}")
+
+
+def _hash_project_file(app: BricklibApplication, path: Path) -> str:
+    source_file = path if path.is_absolute() else app.project_dir / path
+    return hashlib.sha256(source_file.read_bytes()).hexdigest()
 
 
 def _draft_preview_cache_key(
@@ -2300,10 +2498,13 @@ def _manual_step_preview_cache_key(
 def _preview_cache_dir(config: BricklibServerConfig) -> Path:
     if config.render_cache_dir is None:
         raise ValueError("Render cache directory is not configured")
-    return config.render_cache_dir / "ui-previews"
+    return config.render_cache_dir
 
 
-def _clear_preview_cache_response(config: BricklibServerConfig) -> dict[str, object]:
+def _clear_preview_cache_response(
+    app: BricklibApplication,
+    config: BricklibServerConfig,
+) -> dict[str, object]:
     cache_dir = _preview_cache_dir(config)
     deleted_files = _count_files(cache_dir) if cache_dir.exists() else 0
     if cache_dir.exists():
@@ -2312,12 +2513,61 @@ def _clear_preview_cache_response(config: BricklibServerConfig) -> dict[str, obj
     return {
         "cleared": True,
         "deleted_files": deleted_files,
+        "deleted_preview_files": deleted_files,
         "cache_dir": str(cache_dir),
+        "project_cache_dir": str(_project_cache_dir(app, config)),
     }
+
+
+def _clear_all_cache_response(
+    app: BricklibApplication,
+    config: BricklibServerConfig,
+) -> dict[str, object]:
+    project_cache = _project_cache_dir(app, config)
+    cache_dirs = [project_cache]
+    preview_cache = _preview_cache_dir(config)
+    if preview_cache != project_cache and not _is_relative_to(
+        preview_cache,
+        project_cache,
+    ):
+        cache_dirs.append(preview_cache)
+
+    deleted_files = 0
+    deleted_dirs: list[str] = []
+    for cache_dir in cache_dirs:
+        deleted_files += _count_files(cache_dir) if cache_dir.exists() else 0
+        if cache_dir.exists():
+            shutil.rmtree(cache_dir)
+            deleted_dirs.append(str(cache_dir))
+
+    preview_cache.mkdir(parents=True, exist_ok=True)
+    return {
+        "cleared": True,
+        "deleted_files": deleted_files,
+        "deleted_preview_files": deleted_files,
+        "deleted_dirs": deleted_dirs,
+        "project_cache_dir": str(project_cache),
+        "preview_cache_dir": str(preview_cache),
+    }
+
+
+def _project_cache_dir(
+    app: BricklibApplication,
+    config: BricklibServerConfig,
+) -> Path:
+    return project_cache_dir(app.registry.id.value, config.cache_root_dir)
 
 
 def _count_files(path: Path) -> int:
     return sum(1 for item in path.rglob("*") if item.is_file())
+
+
+def _is_relative_to(path: Path, parent: Path) -> bool:
+    try:
+        path.relative_to(parent)
+    except ValueError:
+        return False
+    return True
 
 
 def _preview_render_options(

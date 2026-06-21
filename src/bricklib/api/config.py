@@ -23,6 +23,7 @@ class BricklibServerDefaults:
     """
 
     render_cache_dir: Path | None = None
+    cache_root_dir: Path | None = None
 
     @classmethod
     def empty(cls) -> BricklibServerDefaults:
@@ -50,6 +51,12 @@ class BricklibServerDefaultsSchema(Schema):
         allow_none=True,
         load_default=None,
     )
+    cache_root_dir = fields.String(
+        data_key="cache-root-dir",
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
 
     @post_load
     def make_defaults(self, data: dict[str, Any], **_: Any) -> BricklibServerDefaults:
@@ -61,7 +68,12 @@ class BricklibServerDefaultsSchema(Schema):
                 Path(data["render_cache_dir"]).expanduser()
                 if data.get("render_cache_dir")
                 else None
-            )
+            ),
+            cache_root_dir=(
+                Path(data["cache_root_dir"]).expanduser()
+                if data.get("cache_root_dir")
+                else None
+            ),
         )
 
 

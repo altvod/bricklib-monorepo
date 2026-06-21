@@ -11,6 +11,7 @@ from bricklib.assembly.state import (
 from bricklib.geometry.primitives.transformation import IdentityStep
 from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import BrickConnectionName, MaterializedBrickId
+from bricklib.manual.buffer import BufferedBrickItem
 from bricklib.manual.errors import (
     DuplicateSubassemblyNameError,
     InvalidManualStepError,
@@ -30,6 +31,7 @@ from bricklib.manual.id_generation import (
     ManualHandleGenerator,
 )
 from bricklib.manual.output import (
+    ComplexStepOutput,
     CountedBrickTypeBufferView,
     HorizontalBufferLayout,
 )
@@ -38,6 +40,7 @@ from bricklib.manual.requests import (
     AllocateBrickRequest,
     AllocateBricksRequest,
     BufferStepOutputRequest,
+    ComplexStepOutputRequest,
     ConnectBricksRequest,
     ContinueEnactmentRequest,
     EmphasizeBricksRequest,
@@ -298,5 +301,39 @@ class ManualPlanProcessorFoundationTest(unittest.TestCase):
         processor.initialize_step(InitializeStepRequest("new"))
 
         self.assertEqual(processor.current_step_name, "new")
+        self.assertEqual(processor.step_allocated_bricks, [])
         self.assertEqual(processor.new_brick_ids, [])
         self.assertEqual(processor.styles, {})
+
+    def test_complex_output_uses_step_allocations_for_buffer_component(self) -> None:
+        block = BrickHandle(MaterializedBrickId("block"), BrickInstanceId("block"))
+        connector = BrickHandle(
+            MaterializedBrickId("connector"),
+            BrickInstanceId("connector"),
+        )
+        subassembly = SubassemblyHandle(SubassemblyId("main"), name="main")
+        processor = ManualPlanProcessor(FakeInstantiator())
+
+        processor.initialize_step(InitializeStepRequest("connect"))
+        processor.allocate_brick(AllocateBrickRequest(block))
+        processor.allocate_brick(AllocateBrickRequest(connector))
+        processor.start_subassembly(StartSubassemblyRequest(subassembly, block))
+        result = processor.finalize_step(
+            FinalizeStepRequest(
+                ComplexStepOutputRequest(
+                    connection=SubassemblyStepOutputRequest(subassembly),
+                    buffer=BufferStepOutputRequest(
+                        CountedBrickTypeBufferView(HorizontalBufferLayout())
+                    ),
+                )
+            )
+        )
+
+        self.assertIsInstance(result.output, ComplexStepOutput)
+        self.assertEqual(
+            result.output.buffer.items,
+            (
+                BufferedBrickItem(MaterializedBrickId("block"), 1),
+                BufferedBrickItem(MaterializedBrickId("connector"), 1),
+            ),
+        )

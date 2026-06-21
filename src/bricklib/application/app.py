@@ -54,6 +54,7 @@ from bricklib.asset_library.material import (
 from bricklib.asset_library.materialization import SingleMaterial
 from bricklib.asset_library.materialized_brick import MaterializedBrick
 from bricklib.asset_library.model import AssetLibrary
+from bricklib.cache_paths import project_manuals_cache_dir
 from bricklib.colors.model import RgbColor
 from bricklib.converters.assembly_to_rendering import (
     AssemblyRenderSceneBuilder,
@@ -1745,7 +1746,7 @@ class BricklibApplication:
     def _compiled_manuals_base_dir(self, override: Path | None) -> Path:
         if override is not None:
             return Path(override)
-        return Path.home() / ".bricklib" / "cache" / "manuals" / self.registry.id.value
+        return project_manuals_cache_dir(self.registry.id.value)
 
     def _resolve_project_file(self, path: Path) -> Path:
         if path.is_absolute():

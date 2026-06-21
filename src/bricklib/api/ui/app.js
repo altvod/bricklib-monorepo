@@ -101,6 +101,7 @@ const state = {
   bamsStepPreviewGeneration: 0,
   documentPreviewStates: {},
   documentPreviewGeneration: 0,
+  documentCacheClearingKeys: new Set(),
   assets: [],
   allBrowserItems: [],
   openTabs: [],
@@ -344,8 +345,9 @@ const elements = {
   previewViewControls: document.querySelector("#preview-view-controls"),
   generatedObjectSize: document.querySelector("#generated-object-size"),
   previewCacheWarning: document.querySelector("#preview-cache-warning"),
-  clearRenderCache: document.querySelector("#clear-render-cache"),
-  renderCacheStatus: document.querySelector("#render-cache-status"),
+  clearPreviewCache: document.querySelector("#clear-preview-cache"),
+  clearAllCaches: document.querySelector("#clear-all-caches"),
+  cacheClearStatus: document.querySelector("#cache-clear-status"),
 };
 
 async function loadJson(url) {
@@ -1205,22 +1207,39 @@ function refreshPreviewCacheVariant() {
   refreshAllBamsStepPreviews();
 }
 
-async function clearRenderCache() {
-  elements.clearRenderCache.disabled = true;
-  elements.renderCacheStatus.textContent = "Clearing render cache...";
+async function clearPreviewCache() {
+  elements.clearPreviewCache.disabled = true;
+  elements.cacheClearStatus.textContent = "Clearing preview cache...";
   try {
-    const result = await sendJson("/api/previews/cache/clear", {});
-    resetPreviewQueue();
-    resetBamsStepPreviewQueue();
+    const result = await sendJson("/api/cache/previews/clear", {});
+    resetAllPreviewStates();
     renderEditor();
     refreshAllAssetPreviews();
     enqueueVisibleAssetPreviews();
     refreshAllBamsStepPreviews();
-    elements.renderCacheStatus.textContent = `Cleared ${result.deleted_files} preview files.`;
+    elements.cacheClearStatus.textContent = `Cleared ${result.deleted_preview_files ?? result.deleted_files} preview files.`;
   } catch (error) {
-    elements.renderCacheStatus.textContent = `Could not clear render cache: ${error.message}`;
+    elements.cacheClearStatus.textContent = `Could not clear preview cache: ${error.message}`;
   } finally {
-    elements.clearRenderCache.disabled = false;
+    elements.clearPreviewCache.disabled = false;
+  }
+}
+
+async function clearAllCaches() {
+  elements.clearAllCaches.disabled = true;
+  elements.cacheClearStatus.textContent = "Clearing all caches...";
+  try {
+    const result = await sendJson("/api/cache/all/clear", {});
+    resetAllPreviewStates();
+    renderEditor();
+    refreshAllAssetPreviews();
+    enqueueVisibleAssetPreviews();
+    refreshAllBamsStepPreviews();
+    elements.cacheClearStatus.textContent = `Cleared ${result.deleted_files} cache files.`;
+  } catch (error) {
+    elements.cacheClearStatus.textContent = `Could not clear all caches: ${error.message}`;
+  } finally {
+    elements.clearAllCaches.disabled = false;
   }
 }
 
@@ -2036,6 +2055,17 @@ function resetBamsStepPreviewQueue() {
   state.bamsStepPreviewQueue = [];
   state.bamsStepPreviewActiveCount = 0;
   state.bamsStepPreviewQueuedKeys = new Set();
+}
+
+function resetDocumentPreviewStates() {
+  state.documentPreviewGeneration += 1;
+  state.documentPreviewStates = {};
+}
+
+function resetAllPreviewStates() {
+  resetPreviewQueue();
+  resetBamsStepPreviewQueue();
+  resetDocumentPreviewStates();
 }
 
 function refreshAllAssetPreviews() {
@@ -5735,6 +5765,7 @@ function renderDocumentPreviewPane(tab) {
   ensureDocumentPreview(tab, snapshot, key);
   const pane = makeElement("div", { className: "document-preview-pane" });
   pane.dataset.documentPreviewStateKey = key;
+  pane.appendChild(renderDocumentPreviewActions(tab, snapshot, key));
   if (stateEntry.status === "ready") {
     const ribbon = makeElement("div", { className: "document-page-ribbon" });
     const pages = Array.isArray(stateEntry.pages) ? stateEntry.pages : [];
@@ -5771,6 +5802,18 @@ function renderDocumentPreviewPane(tab) {
   return pane;
 }
 
+function renderDocumentPreviewActions(tab, snapshot, key) {
+  const actions = makeElement("div", { className: "document-preview-actions" });
+  const clear = makeActionButton("compact", "Clear document cache", "trash");
+  clear.type = "button";
+  clear.disabled = state.documentCacheClearingKeys.has(key);
+  clear.addEventListener("click", () => {
+    clearDocumentCache(tab, snapshot, key);
+  });
+  actions.appendChild(clear);
+  return actions;
+}
+
 function renderDocumentPreviewPage(tab, page, previewKey, pageIndex) {
   const item = makeElement("figure", { className: "document-preview-page" });
   const frame = makeElement("div", { className: "document-preview-page-frame" });
@@ -5802,6 +5845,32 @@ function renderDocumentPreviewPage(tab, page, previewKey, pageIndex) {
     }),
   );
   return item;
+}
+
+async function clearDocumentCache(tab, snapshot, key) {
+  if (state.documentCacheClearingKeys.has(key)) {
+    return;
+  }
+  state.documentCacheClearingKeys.add(key);
+  renderEditor();
+  try {
+    await sendJson("/api/previews/document/cache/clear", {
+      asset_ref: tab.asset.asset_ref,
+      updated_content: snapshot.content,
+    });
+    delete state.documentPreviewStates[key];
+    state.documentPreviewGeneration += 1;
+  } catch (error) {
+    state.documentPreviewStates[key] = {
+      status: "error",
+      message: `Could not clear document cache: ${error.message}`,
+    };
+  } finally {
+    state.documentCacheClearingKeys.delete(key);
+    if (activeTab()?.tabId === tab.tabId) {
+      renderEditor();
+    }
+  }
 }
 
 function ensureDocumentPreview(tab, snapshot, key) {
@@ -8876,6 +8945,7 @@ function renderManualStyleEditor(tab) {
   fragment.appendChild(renderManualSubassemblyEditor(tab, draft));
   fragment.appendChild(renderManualBufferEditor(tab, draft));
   fragment.appendChild(renderManualRepetitionEditor(tab, draft));
+  fragment.appendChild(renderManualComplexEditor(tab, draft));
   fragment.appendChild(renderManualRenderStyleSetEditor(tab, draft));
   return fragment;
 }
@@ -9332,6 +9402,261 @@ function renderManualRepetitionEditor(tab, draft) {
   editor.appendChild(compact);
   body.appendChild(editor);
   return section;
+}
+
+function renderManualComplexEditor(tab, draft) {
+  const { section, body, expanded } = makeCollapsibleCompanionSection(
+    tab,
+    "manual-style:complex",
+    "Complex",
+  );
+  if (!expanded) {
+    return section;
+  }
+  const editor = makeElement("div", { className: "manual-style-block-editor" });
+  const compact = makeElement("div", { className: "manual-style-compact-grid" });
+  compact.appendChild(
+    renderStructuredCheckbox("Allow complex step results", draft.complex.allow, (checked) =>
+      updateManualStyleDraft(
+        tab,
+        (next) => {
+          next.complex.allow = checked;
+        },
+        `Complex step results ${checked ? "enabled" : "disabled"}.`,
+      ),
+    ),
+  );
+  compact.appendChild(
+    renderStructuredNumberInput(
+      "Base margin ratio",
+      draft.complex.baseMarginRatio,
+      { min: "0", step: "0.01" },
+      (value) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.complex.baseMarginRatio = value;
+          },
+          "Complex base margin updated.",
+          { rerender: false },
+        ),
+    ),
+  );
+  editor.appendChild(compact);
+  editor.appendChild(
+    renderManualComplexOverlayEditor(
+      tab,
+      "Buffer overlay",
+      draft.complex.bufferOverlay,
+      (overlay, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.complex.bufferOverlay = overlay;
+          },
+          status,
+          options,
+        ),
+    ),
+  );
+  editor.appendChild(
+    renderManualComplexOverlayEditor(
+      tab,
+      "Repetition overlay",
+      draft.complex.repetitionOverlay,
+      (overlay, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.complex.repetitionOverlay = overlay;
+          },
+          status,
+          options,
+        ),
+    ),
+  );
+  body.appendChild(editor);
+  return section;
+}
+
+function renderManualComplexOverlayEditor(tab, title, overlay, onChange) {
+  const normalized = normalizeManualComplexOverlay(overlay);
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: title }));
+  const controls = makeElement("div", { className: "manual-style-grid" });
+  controls.appendChild(
+    renderManualEnumSelect(
+      "Anchor",
+      ["top-left", "top-right", "bottom-left", "bottom-right", "center"],
+      normalized.placement.anchor,
+      (value) =>
+        onChange(
+          {
+            ...normalized,
+            placement: { ...normalized.placement, anchor: value },
+          },
+          `${title} anchor updated.`,
+          { rerender: false },
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Offset X px",
+      normalized.placement.offsetXPx,
+      { step: "1" },
+      (value) =>
+        onChange(
+          {
+            ...normalized,
+            placement: { ...normalized.placement, offsetXPx: value },
+          },
+          `${title} X offset updated.`,
+          { rerender: false },
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Offset Y px",
+      normalized.placement.offsetYPx,
+      { step: "1" },
+      (value) =>
+        onChange(
+          {
+            ...normalized,
+            placement: { ...normalized.placement, offsetYPx: value },
+          },
+          `${title} Y offset updated.`,
+          { rerender: false },
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Scale",
+      normalized.scale,
+      { min: "0.01", step: "0.01" },
+      (value) =>
+        onChange({ ...normalized, scale: value }, `${title} scale updated.`, {
+          rerender: false,
+        }),
+    ),
+  );
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Aspect ratio",
+      normalized.aspectRatio ?? "",
+      { min: "0.01", step: "0.01", placeholder: "auto" },
+      (value) =>
+        onChange(
+          { ...normalized, aspectRatio: nullableTextValue(value) },
+          `${title} aspect ratio updated.`,
+          { rerender: false },
+        ),
+    ),
+  );
+  group.appendChild(controls);
+  group.appendChild(
+    renderManualComplexFrameEditor(tab, title, normalized.frame, (frame, status, options) =>
+      onChange({ ...normalized, frame }, status, options),
+    ),
+  );
+  return group;
+}
+
+function renderManualComplexFrameEditor(tab, title, frame, onChange) {
+  const group = makeElement("div", { className: "manual-output-subbox" });
+  group.appendChild(makeElement("h4", { text: "Frame" }));
+  group.appendChild(
+    renderStructuredCheckbox("Enable frame", Boolean(frame), (checked) => {
+      onChange(
+        checked ? defaultManualComplexFrame() : null,
+        `${title} frame ${checked ? "enabled" : "disabled"}.`,
+      );
+    }),
+  );
+  if (!frame) {
+    return group;
+  }
+  const normalized = normalizeManualComplexFrame(frame);
+  const controls = makeElement("div", { className: "manual-style-grid" });
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Border px",
+      normalized.border.thicknessPx,
+      { min: "0", step: "1" },
+      (value) =>
+        onChange(
+          {
+            ...normalized,
+            border: { ...normalized.border, thicknessPx: value },
+          },
+          `${title} border thickness updated.`,
+          { rerender: false },
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderManualRgbaColorEditor(tab, "Border", normalized.border.color, (color, status, options) =>
+      onChange(
+        {
+          ...normalized,
+          border: { ...normalized.border, color },
+        },
+        status,
+        options,
+      ),
+    ),
+  );
+  controls.appendChild(
+    renderManualEnumSelect(
+      "Border style",
+      ["solid", "dashed", "dotted"],
+      normalized.border.style,
+      (value) =>
+        onChange(
+          {
+            ...normalized,
+            border: { ...normalized.border, style: value },
+          },
+          `${title} border style updated.`,
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderManualEnumSelect(
+      "Corners",
+      ["square", "rounded", "cut"],
+      normalized.corners.shape,
+      (value) =>
+        onChange(
+          {
+            ...normalized,
+            corners: { ...normalized.corners, shape: value },
+          },
+          `${title} corners updated.`,
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Corner px",
+      normalized.corners.sizePx,
+      { min: "0", step: "1" },
+      (value) =>
+        onChange(
+          {
+            ...normalized,
+            corners: { ...normalized.corners, sizePx: value },
+          },
+          `${title} corner size updated.`,
+          { rerender: false },
+        ),
+    ),
+  );
+  group.appendChild(controls);
+  return group;
 }
 
 function renderManualScenePresetReference(
@@ -13265,6 +13590,7 @@ function manualStyleDraft(tab) {
     subassembly: parsed.subassembly || fallback.subassembly,
     buffer: parsed.buffer || fallback.buffer,
     repetition: parsed.repetition || fallback.repetition,
+    complex: parsed.complex || fallback.complex,
     renderStyle: parsed.renderStyle || fallback.renderStyle,
   });
 }
@@ -13311,6 +13637,7 @@ function manualStyleFallbackDraft(tab) {
       collageBackground: null,
       collagePadding: zeroManualPixelPadding(),
     },
+    complex: defaultManualComplex(),
     renderStyle: {
       default: defaultManualRenderStyle(),
       new: defaultManualRenderStyle(),
@@ -13349,6 +13676,7 @@ function parseManualStyleSource(content) {
     repetition: document.repetition
       ? manualRepetitionDraftFromYaml(document.repetition)
       : null,
+    complex: document.complex ? manualComplexDraftFromYaml(document.complex) : null,
     renderStyle: document.render_style
       ? manualRenderStyleSetFromYaml(document.render_style)
       : null,
@@ -13402,6 +13730,54 @@ function manualRepetitionDraftFromYaml(value = {}) {
     collageBackground: value.collage_background || null,
     collagePadding: manualPixelPaddingFromYaml(value.collage_padding),
   };
+}
+
+function manualComplexDraftFromYaml(value = {}) {
+  return {
+    allow: Boolean(value.allow),
+    baseMarginRatio: value.base_margin_ratio ?? "0.1",
+    bufferOverlay: manualComplexOverlayFromYaml(value.buffer_overlay, "buffer"),
+    repetitionOverlay: manualComplexOverlayFromYaml(
+      value.repetition_overlay,
+      "repetition",
+    ),
+  };
+}
+
+function manualComplexOverlayFromYaml(value = {}, kind = "buffer") {
+  const fallback = defaultManualComplexOverlay(kind);
+  return normalizeManualComplexOverlay({
+    placement: manualImagePlacementFromYaml(value?.placement, fallback.placement),
+    scale: value?.scale ?? fallback.scale,
+    aspectRatio: value?.aspect_ratio ?? fallback.aspectRatio,
+    frame: value?.frame ? manualComplexFrameFromYaml(value.frame) : null,
+  });
+}
+
+function manualImagePlacementFromYaml(value = {}, fallback = {}) {
+  return normalizeManualImagePlacement({
+    anchor: value?.anchor || fallback.anchor || "top-left",
+    offsetXPx: value?.offset_x_px ?? fallback.offsetXPx ?? "0",
+    offsetYPx: value?.offset_y_px ?? fallback.offsetYPx ?? "0",
+  });
+}
+
+function manualComplexFrameFromYaml(value = {}) {
+  return normalizeManualComplexFrame({
+    border: value?.border
+      ? {
+          thicknessPx: value.border.thickness_px ?? "1",
+          color: value.border.color || "#000000FF",
+          style: value.border.style || "solid",
+        }
+      : defaultManualComplexFrame().border,
+    corners: value?.corners
+      ? {
+          shape: value.corners.shape || "square",
+          sizePx: value.corners.size_px ?? "0",
+        }
+      : defaultManualComplexFrame().corners,
+  });
 }
 
 function manualRenderStyleSetFromYaml(value = {}) {
@@ -13579,6 +13955,7 @@ function normalizedManualStyleDraft(draft = {}) {
     subassembly: normalizeManualSubassembly(draft.subassembly),
     buffer: normalizeManualBuffer(draft.buffer),
     repetition: normalizeManualRepetition(draft.repetition),
+    complex: normalizeManualComplex(draft.complex),
     renderStyle: normalizeManualRenderStyleSet(draft.renderStyle),
   };
 }
@@ -13648,6 +14025,109 @@ function normalizeManualRepetition(value = {}) {
       ? normalizeRgbaHexColor(value.collageBackground) || "#FFFFFFFF"
       : null,
     collagePadding: normalizeManualPixelPadding(value.collagePadding),
+  };
+}
+
+function defaultManualComplex() {
+  return normalizeManualComplex({
+    allow: false,
+    baseMarginRatio: "0.1",
+    bufferOverlay: defaultManualComplexOverlay("buffer"),
+    repetitionOverlay: defaultManualComplexOverlay("repetition"),
+  });
+}
+
+function normalizeManualComplex(value = {}) {
+  value ||= {};
+  return {
+    allow: Boolean(value.allow),
+    baseMarginRatio: String(value.baseMarginRatio ?? "0.1"),
+    bufferOverlay: normalizeManualComplexOverlay(
+      value.bufferOverlay || defaultManualComplexOverlay("buffer"),
+    ),
+    repetitionOverlay: normalizeManualComplexOverlay(
+      value.repetitionOverlay || defaultManualComplexOverlay("repetition"),
+    ),
+  };
+}
+
+function defaultManualComplexOverlay(kind = "buffer") {
+  return normalizeManualComplexOverlay({
+    placement:
+      kind === "repetition"
+        ? { anchor: "bottom-right", offsetXPx: "-16", offsetYPx: "-16" }
+        : { anchor: "top-left", offsetXPx: "16", offsetYPx: "16" },
+    scale: "0.35",
+    aspectRatio: null,
+    frame: null,
+  });
+}
+
+function normalizeManualComplexOverlay(value = {}) {
+  value ||= {};
+  return {
+    placement: normalizeManualImagePlacement(value.placement),
+    scale: String(value.scale ?? "0.35"),
+    aspectRatio:
+      value.aspectRatio === null || value.aspectRatio === undefined
+        ? null
+        : String(value.aspectRatio),
+    frame: value.frame ? normalizeManualComplexFrame(value.frame) : null,
+  };
+}
+
+function normalizeManualImagePlacement(value = {}) {
+  value ||= {};
+  const anchor = [
+    "top-left",
+    "top-right",
+    "bottom-left",
+    "bottom-right",
+    "center",
+  ].includes(value.anchor)
+    ? value.anchor
+    : "top-left";
+  return {
+    anchor,
+    offsetXPx: String(value.offsetXPx ?? "0"),
+    offsetYPx: String(value.offsetYPx ?? "0"),
+  };
+}
+
+function defaultManualComplexFrame() {
+  return normalizeManualComplexFrame({
+    border: {
+      thicknessPx: "1",
+      color: "#000000FF",
+      style: "solid",
+    },
+    corners: {
+      shape: "square",
+      sizePx: "0",
+    },
+  });
+}
+
+function normalizeManualComplexFrame(value = {}) {
+  value ||= {};
+  const border = value.border || {};
+  const corners = value.corners || {};
+  const style = ["solid", "dashed", "dotted"].includes(border.style)
+    ? border.style
+    : "solid";
+  const shape = ["square", "rounded", "cut"].includes(corners.shape)
+    ? corners.shape
+    : "square";
+  return {
+    border: {
+      thicknessPx: String(border.thicknessPx ?? "1"),
+      color: normalizeRgbaHexColor(border.color) || "#000000FF",
+      style,
+    },
+    corners: {
+      shape,
+      sizePx: String(corners.sizePx ?? "0"),
+    },
   };
 }
 
@@ -14007,9 +14487,15 @@ function manualStyleSourceWithDraft(content, draft) {
   );
   replaceOrInsertRootBlock(
     lines,
+    "complex",
+    serializeManualComplexBlock(normalized.complex),
+    "repetition",
+  );
+  replaceOrInsertRootBlock(
+    lines,
     "render_style",
     serializeManualRenderStyleSetBlock(normalized.renderStyle),
-    "repetition",
+    "complex",
   );
   return `${lines.join("\n")}\n`;
 }
@@ -14091,6 +14577,82 @@ function serializeManualRepetitionBlock(value) {
   }
   lines.push(...serializeManualPixelPaddingBlock("collage_padding", value.collagePadding, 2));
   return lines;
+}
+
+function serializeManualComplexBlock(value) {
+  const normalized = normalizeManualComplex(value);
+  const lines = ["complex:"];
+  lines.push(`  allow: ${formatYamlBoolean(normalized.allow)}`);
+  lines.push(
+    `  base_margin_ratio: ${formatYamlNumberScalar(
+      normalized.baseMarginRatio,
+    )}`,
+  );
+  lines.push(
+    ...serializeManualComplexOverlayBlock(
+      "buffer_overlay",
+      normalized.bufferOverlay,
+      2,
+    ),
+  );
+  lines.push(
+    ...serializeManualComplexOverlayBlock(
+      "repetition_overlay",
+      normalized.repetitionOverlay,
+      2,
+    ),
+  );
+  return lines;
+}
+
+function serializeManualComplexOverlayBlock(key, overlay, indent) {
+  const normalized = normalizeManualComplexOverlay(overlay);
+  const prefix = " ".repeat(indent);
+  const nested = " ".repeat(indent + 2);
+  const deep = " ".repeat(indent + 4);
+  const lines = [`${prefix}${key}:`, `${nested}placement:`];
+  lines.push(`${deep}anchor: ${formatYamlScalar(normalized.placement.anchor)}`);
+  lines.push(
+    `${deep}offset_x_px: ${formatYamlNumberScalar(
+      normalized.placement.offsetXPx,
+    )}`,
+  );
+  lines.push(
+    `${deep}offset_y_px: ${formatYamlNumberScalar(
+      normalized.placement.offsetYPx,
+    )}`,
+  );
+  lines.push(`${nested}scale: ${formatYamlNumberScalar(normalized.scale)}`);
+  if (normalized.aspectRatio !== null) {
+    lines.push(
+      `${nested}aspect_ratio: ${formatYamlNumberScalar(
+        normalized.aspectRatio,
+      )}`,
+    );
+  }
+  if (normalized.frame) {
+    lines.push(...serializeManualComplexFrameBlock(normalized.frame, indent + 2));
+  }
+  return lines;
+}
+
+function serializeManualComplexFrameBlock(frame, indent) {
+  const normalized = normalizeManualComplexFrame(frame);
+  const prefix = " ".repeat(indent);
+  const nested = " ".repeat(indent + 2);
+  const deep = " ".repeat(indent + 4);
+  return [
+    `${prefix}frame:`,
+    `${nested}border:`,
+    `${deep}thickness_px: ${formatYamlNumberScalar(
+      normalized.border.thicknessPx,
+    )}`,
+    `${deep}color: ${formatYamlQuotedScalar(normalized.border.color)}`,
+    `${deep}style: ${formatYamlScalar(normalized.border.style)}`,
+    `${nested}corners:`,
+    `${deep}shape: ${formatYamlScalar(normalized.corners.shape)}`,
+    `${deep}size_px: ${formatYamlNumberScalar(normalized.corners.sizePx)}`,
+  ];
 }
 
 function serializeManualRenderOutputBlock(key, value, indent) {
@@ -14381,6 +14943,12 @@ function manualStyleDetailDataFromDraft(tab, draft) {
         : null,
       presentation: normalized.repetition.presentation,
       hide_original: normalized.repetition.hideOriginal,
+    },
+    complex: {
+      allow: normalized.complex.allow,
+      base_margin_ratio: normalized.complex.baseMarginRatio,
+      buffer_overlay: normalized.complex.bufferOverlay,
+      repetition_overlay: normalized.complex.repetitionOverlay,
     },
     render_style: normalized.renderStyle,
   };
@@ -19276,8 +19844,11 @@ function bindEvents() {
       refreshPreviews: true,
     });
   });
-  elements.clearRenderCache.addEventListener("click", () =>
-    clearRenderCache().catch(showError),
+  elements.clearPreviewCache.addEventListener("click", () =>
+    clearPreviewCache().catch(showError),
+  );
+  elements.clearAllCaches.addEventListener("click", () =>
+    clearAllCaches().catch(showError),
   );
   window.addEventListener("keydown", handleKeyboardShortcut);
   window.addEventListener("resize", closeEditorTabContextMenu);

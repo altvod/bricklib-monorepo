@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import abc
+import dataclasses
 from collections.abc import Mapping
 
 from bricklib.geometry.primitives.transformation import Transformation
@@ -10,6 +11,7 @@ from bricklib.manual.output import (
     AssemblyObjectSnapshot,
     BufferLayout,
     BufferStepOutput,
+    ComplexStepOutput,
     CountedBrickTypeBufferView,
     GridBufferLayout,
     HorizontalBufferLayout,
@@ -23,12 +25,14 @@ from bricklib.manual.rendering.assets import StepRenderAssetResolver
 from bricklib.manual.rendering.config import (
     BufferOutputRenderConfig,
     BufferTileScaleMode,
+    ComplexStepOverlayConfig,
     CountLabelMode,
     StepOutputRendererConfig,
     SubassemblyOutputRenderConfig,
     SubassemblyRepetitionOutputRenderConfig,
     SubassemblyRepetitionPresentation,
     merge_buffer_config,
+    merge_complex_config,
     merge_subassembly_config,
     merge_subassembly_repetition_config,
 )
@@ -47,6 +51,8 @@ from bricklib.rendering.composition.model import (
     ImageCollageRequest,
     ImageCompositionRequest,
     ImageCompositionResult,
+    ImageLayer,
+    ImagePlacement,
     ImageTile,
     RasterImage,
     TextAnnotation,
@@ -54,7 +60,11 @@ from bricklib.rendering.composition.model import (
     VerticalCollageLayout,
 )
 from bricklib.rendering.errors import RenderingError
-from bricklib.rendering.framing import FitCameraFraming, FrameObjects
+from bricklib.rendering.framing import (
+    FitCameraFraming,
+    FrameObjects,
+    FrameVisibleObjects,
+)
 from bricklib.rendering.output import (
     ImageSize,
     PixelPadding,
@@ -122,6 +132,9 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
 
         if isinstance(request.output, SubassemblyRepetitionStepOutput):
             return self._render_subassembly_repetition_output(request)
+
+        if isinstance(request.output, ComplexStepOutput):
+            return self._render_complex_output(request)
 
         raise StepOutputRenderError(
             f"Unsupported step output {type(request.output).__name__}"
@@ -210,6 +223,111 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
             )
         )
         return _composition_result_to_raster(result)
+
+    def _render_complex_output(
+        self,
+        request: StepOutputRenderRequest,
+    ) -> RasterImage:
+        output = request.output
+        if not isinstance(output, ComplexStepOutput):
+            raise StepOutputRenderError("Expected complex step output")
+
+        overrides = request.overrides
+        config = merge_complex_config(
+            self._config.complex,
+            overrides.complex if overrides else None,
+        )
+        base = None
+        if output.connection is not None:
+            subassembly_config = merge_subassembly_config(
+                self._config.subassembly,
+                overrides.subassembly if overrides else None,
+            )
+            base_config = dataclasses.replace(
+                subassembly_config,
+                framing=_complex_base_framing(
+                    subassembly_config.framing,
+                    config.base_margin_ratio,
+                ),
+            )
+            base = self._render_assembly_objects(
+                objects=output.connection.objects,
+                styles=output.connection.styles,
+                config=base_config,
+            )
+        if base is None:
+            resolved_output = self._config.subassembly.output.resolve()
+            base = _composition_result_to_raster(
+                self._image_composer.compose(
+                    ImageCompositionRequest(
+                        canvas=CanvasSpec(
+                            size=resolved_output.pixel_size,
+                            background=self._config.subassembly.background,
+                            physical_size=resolved_output.physical_size,
+                            resolution=resolved_output.resolution,
+                        )
+                    )
+                )
+            )
+
+        canvas_size = base.pixel_size
+        layers = [
+            ImageLayer(
+                image=base,
+                placement=ImagePlacement(),
+            )
+        ]
+        if output.buffer is not None:
+            layers.append(
+                self._make_complex_overlay_layer(
+                    self._render_buffer_output(
+                        StepOutputRenderRequest(output.buffer, overrides)
+                    ),
+                    config.buffer_overlay,
+                    canvas_size,
+                )
+            )
+        if output.repetition is not None:
+            layers.append(
+                self._make_complex_overlay_layer(
+                    self._render_subassembly_repetition_output(
+                        StepOutputRenderRequest(output.repetition, overrides)
+                    ),
+                    config.repetition_overlay,
+                    canvas_size,
+                )
+            )
+
+        result = self._image_composer.compose(
+            ImageCompositionRequest(
+                canvas=CanvasSpec(
+                    size=canvas_size,
+                    background=self._config.subassembly.background,
+                    physical_size=base.physical_size,
+                    resolution=base.resolution,
+                ),
+                layers=tuple(layers),
+            )
+        )
+        return _composition_result_to_raster(result)
+
+    def _make_complex_overlay_layer(
+        self,
+        image: RasterImage,
+        config: ComplexStepOverlayConfig,
+        canvas_size: ImageSize,
+    ) -> ImageLayer:
+        target_size = _complex_overlay_target_size(
+            image.pixel_size,
+            canvas_size,
+            config,
+        )
+        return ImageLayer(
+            image=image,
+            placement=config.placement,
+            target_size=target_size,
+            frame=config.frame,
+        )
 
     def _make_repetition_tiles(
         self,
@@ -607,10 +725,48 @@ def _collage_padding(config: BufferOutputRenderConfig) -> PixelPadding:
     )
 
 
+def _complex_overlay_target_size(
+    image_size: ImageSize,
+    canvas_size: ImageSize,
+    config: ComplexStepOverlayConfig,
+) -> ImageSize:
+    width_px = max(1, round(canvas_size.width_px * config.scale))
+    if config.aspect_ratio is None:
+        height_px = max(1, round(width_px * image_size.height_px / image_size.width_px))
+    else:
+        height_px = max(1, round(width_px / config.aspect_ratio))
+
+    max_height = max(1, round(canvas_size.height_px * config.scale))
+    if height_px > max_height:
+        height_px = max_height
+        width_px = (
+            max(1, round(height_px * config.aspect_ratio))
+            if config.aspect_ratio is not None
+            else max(1, round(height_px * image_size.width_px / image_size.height_px))
+        )
+
+    return ImageSize(width_px=width_px, height_px=height_px)
+
+
 def _unique_buffer_materialized_brick_ids(
     items: tuple[BufferedBrickItem, ...],
 ) -> tuple[MaterializedBrickAssetReference, ...]:
     return tuple(dict.fromkeys(item.materialized_brick_id for item in items))
+
+
+def _complex_base_framing(
+    framing,
+    margin_ratio: float,
+) -> FitCameraFraming:
+    if isinstance(framing, FitCameraFraming):
+        return FitCameraFraming(
+            target=framing.target,
+            margin_ratio=margin_ratio,
+        )
+    return FitCameraFraming(
+        target=FrameVisibleObjects(),
+        margin_ratio=margin_ratio,
+    )
 
 
 def _same_scale_framing(

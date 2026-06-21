@@ -79,16 +79,17 @@ libraries:
 one project. `libraries[*].path` is relative to the project root unless
 absolute.
 
-`server.yaml` contains HTTP server defaults, such as the server render cache
-directory used for UI materialized-brick and brick-geometry previews:
+`server.yaml` contains HTTP server defaults, such as the shared cache root used
+for UI previews and other project-scoped server caches:
 
 ```yaml
-render-cache-dir: ~/.bricklib/cache/render/example-project
+cache-root-dir: ~/.bricklib/cache
 ```
 
-Command-line server arguments override `server.yaml`. When no render cache
-directory is configured, `bricklib` uses
-`~/.bricklib/cache/render/<project-id>`.
+Command-line server arguments override `server.yaml`. When no cache root is
+configured, `bricklib` uses `~/.bricklib/cache`. Project-scoped caches live
+below `projects/<project-id>/`, with UI previews in `previews/ui`, compiled
+manuals in `manuals`, and document caches in `documents`.
 The brick-geometry preview color is a browser UI setting, not a project
 configuration field; the UI default is `#E19F5A`.
 

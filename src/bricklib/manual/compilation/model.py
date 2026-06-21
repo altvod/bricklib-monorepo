@@ -19,6 +19,7 @@ class StepOutputKind(enum.Enum):
     SUBASSEMBLY = "subassembly"
     SUBASSEMBLY_REPETITION = "subassembly-repetition"
     BUFFER = "buffer"
+    COMPLEX = "complex"
 
 
 @dataclasses.dataclass(frozen=True)

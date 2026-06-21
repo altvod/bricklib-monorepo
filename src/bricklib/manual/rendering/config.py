@@ -5,10 +5,14 @@ import enum
 
 from bricklib.colors.model import RgbaColor
 from bricklib.rendering.composition.model import (
+    BottomRightImageAnchor,
     BottomRightTextAnchor,
     CollageContentFitMode,
+    ImageLayerFrame,
+    ImagePlacement,
     TextPlacement,
     TextStyle,
+    TopLeftImageAnchor,
 )
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.output import PixelPadding, RenderOutput
@@ -199,6 +203,132 @@ class SubassemblyRepetitionOutputRenderOverrides:
 
 
 @dataclasses.dataclass(frozen=True)
+class ComplexStepOverlayConfig:
+    """
+    Placement and sizing for one secondary image in a complex step output.
+    """
+
+    placement: ImagePlacement
+    scale: float = 0.35
+    aspect_ratio: float | None = None
+    frame: ImageLayerFrame | None = None
+
+    def __post_init__(self) -> None:
+        if self.scale <= 0.0:
+            raise ValueError("Complex step overlay scale must be positive")
+        if self.aspect_ratio is not None and self.aspect_ratio <= 0.0:
+            raise ValueError("Complex step overlay aspect ratio must be positive")
+
+
+def _default_buffer_overlay() -> ComplexStepOverlayConfig:
+    return ComplexStepOverlayConfig(
+        placement=ImagePlacement(
+            anchor=TopLeftImageAnchor(),
+            offset_x_px=16,
+            offset_y_px=16,
+        )
+    )
+
+
+def _default_repetition_overlay() -> ComplexStepOverlayConfig:
+    return ComplexStepOverlayConfig(
+        placement=ImagePlacement(
+            anchor=BottomRightImageAnchor(),
+            offset_x_px=-16,
+            offset_y_px=-16,
+        )
+    )
+
+
+@dataclasses.dataclass(frozen=True)
+class ComplexStepOutputRenderConfig:
+    """
+    Default rendering settings for complex step outputs.
+    """
+
+    base_margin_ratio: float = 0.1
+    buffer_overlay: ComplexStepOverlayConfig = dataclasses.field(
+        default_factory=_default_buffer_overlay
+    )
+    repetition_overlay: ComplexStepOverlayConfig = dataclasses.field(
+        default_factory=_default_repetition_overlay
+    )
+
+    def __post_init__(self) -> None:
+        if self.base_margin_ratio < 0.0:
+            raise ValueError("Complex step base margin ratio must be non-negative")
+
+
+@dataclasses.dataclass(frozen=True)
+class ComplexStepOverlayOverrides:
+    """
+    Sparse per-step overrides for one complex output overlay.
+    """
+
+    placement: ImagePlacement | None = None
+    scale: float | None = None
+    aspect_ratio: float | None = None
+    frame: ImageLayerFrame | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class ComplexStepOutputRenderOverrides:
+    """
+    Sparse per-step overrides for complex step output rendering.
+    """
+
+    base_margin_ratio: float | None = None
+    buffer_overlay: ComplexStepOverlayOverrides | None = None
+    repetition_overlay: ComplexStepOverlayOverrides | None = None
+
+
+def merge_complex_config(
+    config: ComplexStepOutputRenderConfig,
+    overrides: ComplexStepOutputRenderOverrides | None,
+) -> ComplexStepOutputRenderConfig:
+    """
+    Merge complex-output overrides over default config.
+    """
+    if overrides is None:
+        return config
+
+    return ComplexStepOutputRenderConfig(
+        base_margin_ratio=(
+            overrides.base_margin_ratio
+            if overrides.base_margin_ratio is not None
+            else config.base_margin_ratio
+        ),
+        buffer_overlay=_merge_overlay_config(
+            config.buffer_overlay,
+            overrides.buffer_overlay,
+        ),
+        repetition_overlay=_merge_overlay_config(
+            config.repetition_overlay,
+            overrides.repetition_overlay,
+        ),
+    )
+
+
+def _merge_overlay_config(
+    config: ComplexStepOverlayConfig,
+    overrides: ComplexStepOverlayOverrides | None,
+) -> ComplexStepOverlayConfig:
+    if overrides is None:
+        return config
+
+    return ComplexStepOverlayConfig(
+        placement=overrides.placement or config.placement,
+        scale=overrides.scale if overrides.scale is not None else config.scale,
+        aspect_ratio=(
+            overrides.aspect_ratio
+            if overrides.aspect_ratio is not None
+            else config.aspect_ratio
+        ),
+        frame=overrides.frame or config.frame,
+    )
+
+
+@dataclasses.dataclass(frozen=True)
 class StepOutputRendererConfig:
     """
     Default render settings for all supported manual step output kinds.
@@ -207,6 +337,9 @@ class StepOutputRendererConfig:
     subassembly: SubassemblyOutputRenderConfig
     buffer: BufferOutputRenderConfig
     subassembly_repetition: SubassemblyRepetitionOutputRenderConfig
+    complex: ComplexStepOutputRenderConfig = dataclasses.field(
+        default_factory=ComplexStepOutputRenderConfig
+    )
     default_style: RenderStyle = dataclasses.field(default_factory=RenderStyle)
 
 

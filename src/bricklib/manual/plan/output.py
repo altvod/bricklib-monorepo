@@ -8,6 +8,7 @@ from bricklib.manual.handles import SubassemblyHandle, SubassemblyRepetitionHand
 from bricklib.manual.output import BufferView
 from bricklib.manual.requests import (
     BufferStepOutputRequest,
+    ComplexStepOutputRequest,
     NoStepOutputRequest,
     StepOutputRequest,
     SubassemblyRepetitionStepOutputRequest,
@@ -94,4 +95,46 @@ class BufferManualStepOutputSpec(ManualStepOutputSpec):
         return BufferStepOutputRequest(
             view=self.view,
             items_override=self.items_override,
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class ComplexManualStepOutputSpec(ManualStepOutputSpec):
+    """
+    Declares output for a step with multiple visible result components.
+    """
+
+    connection: SubassemblyManualStepOutputSpec | None = None
+    buffer: BufferManualStepOutputSpec | None = None
+    repetition: SubassemblyRepetitionManualStepOutputSpec | None = None
+
+    def __post_init__(self) -> None:
+        if len(self.components) < 2:
+            raise ValueError("Complex manual step output needs at least two outputs")
+
+    @property
+    def components(self) -> tuple[ManualStepOutputSpec, ...]:
+        """
+        Return present component declarations in render priority order.
+        """
+        return tuple(
+            component
+            for component in (self.connection, self.buffer, self.repetition)
+            if component is not None
+        )
+
+    def to_processor_request(self) -> StepOutputRequest:
+        """
+        Convert this declaration to a complex processor request.
+        """
+        return ComplexStepOutputRequest(
+            connection=self.connection.to_processor_request()
+            if self.connection is not None
+            else None,
+            buffer=(
+                self.buffer.to_processor_request() if self.buffer is not None else None
+            ),
+            repetition=self.repetition.to_processor_request()
+            if self.repetition is not None
+            else None,
         )

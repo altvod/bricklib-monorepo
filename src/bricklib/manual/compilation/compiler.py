@@ -18,6 +18,7 @@ from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
 from bricklib.manual.interpreter.interpreter import ManualDslInterpreter
 from bricklib.manual.output import (
     BufferStepOutput,
+    ComplexStepOutput,
     NoStepOutput,
     StepOutput,
     SubassemblyRepetitionStepOutput,
@@ -147,5 +148,7 @@ def step_output_kind(output: StepOutput) -> StepOutputKind:
         return StepOutputKind.SUBASSEMBLY_REPETITION
     if isinstance(output, BufferStepOutput):
         return StepOutputKind.BUFFER
+    if isinstance(output, ComplexStepOutput):
+        return StepOutputKind.COMPLEX
 
     raise TypeError(f"Unsupported step output {type(output).__name__}")

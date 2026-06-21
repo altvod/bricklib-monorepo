@@ -11,6 +11,7 @@ from typing import Any
 from bricklib.colors.model import RgbaColor
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
+    BorderLineStyle,
     BottomLeftImageAnchor,
     BottomLeftTextAnchor,
     BottomRightImageAnchor,
@@ -20,6 +21,7 @@ from bricklib.rendering.composition.model import (
     CenterTextAnchor,
     CollageContentFitMode,
     CollageLayout,
+    CornerShape,
     DefaultFont,
     FontFile,
     FontSlant,
@@ -31,6 +33,7 @@ from bricklib.rendering.composition.model import (
     ImageCompositionRequest,
     ImageCompositionResult,
     ImageLayer,
+    ImageLayerFrame,
     ImagePlacement,
     ImageTile,
     RasterImage,
@@ -188,6 +191,8 @@ class PillowImageComposer(ImageComposer):
             )
         if layer.opacity < 1.0:
             layer_image = _apply_opacity(layer_image, layer.opacity)
+        if layer.frame is not None:
+            layer_image = self._apply_layer_frame(layer_image, layer.frame)
 
         x_px, y_px = _resolve_image_position(
             container_origin=(0, 0),
@@ -196,6 +201,22 @@ class PillowImageComposer(ImageComposer):
             placement=layer.placement,
         )
         canvas_image.paste(layer_image, (x_px, y_px), layer_image)
+
+    def _apply_layer_frame(self, layer_image, frame: ImageLayerFrame):
+        if frame.corners.shape != CornerShape.SQUARE and frame.corners.size_px > 0:
+            layer_image = _apply_corner_mask(
+                self._dependencies,
+                layer_image,
+                frame.corners.shape,
+                frame.corners.size_px,
+            )
+        if frame.border is not None and frame.border.thickness_px > 0:
+            layer_image = _draw_layer_border(
+                self._dependencies,
+                layer_image,
+                frame,
+            )
+        return layer_image
 
     def _load_layer_image(self, raster_image: RasterImage):
         image = self._dependencies.image.open(io.BytesIO(raster_image.image)).convert(
@@ -484,6 +505,144 @@ def _apply_opacity(image, opacity: float):
     image = image.copy()
     image.putalpha(alpha)
     return image
+
+
+def _apply_corner_mask(dependencies, image, shape: CornerShape, size_px: int):
+    width_px, height_px = image.size
+    size_px = min(size_px, width_px // 2, height_px // 2)
+    if size_px <= 0:
+        return image
+
+    mask = dependencies.image.new("L", image.size, 0)
+    draw = dependencies.image_draw.Draw(mask)
+    if shape == CornerShape.ROUNDED:
+        draw.rounded_rectangle(
+            (0, 0, width_px - 1, height_px - 1),
+            radius=size_px,
+            fill=255,
+        )
+    elif shape == CornerShape.CUT:
+        draw.polygon(_cut_corner_polygon(width_px, height_px, size_px), fill=255)
+    else:
+        return image
+
+    masked = image.copy()
+    masked.putalpha(_combine_alpha(dependencies, image.getchannel("A"), mask))
+    return masked
+
+
+def _draw_layer_border(dependencies, image, frame: ImageLayerFrame):
+    border = frame.border
+    if border is None or border.thickness_px <= 0:
+        return image
+
+    bordered = image.copy()
+    draw = dependencies.image_draw.Draw(bordered)
+    points = _border_points(
+        bordered.size[0],
+        bordered.size[1],
+        frame.corners.shape,
+        min(frame.corners.size_px, bordered.size[0] // 2, bordered.size[1] // 2),
+    )
+    color = _color_to_rgba(border.color)
+    if border.style == BorderLineStyle.SOLID:
+        draw.line(points + (points[0],), fill=color, width=border.thickness_px)
+    elif border.style == BorderLineStyle.DASHED:
+        _draw_patterned_line(draw, points, color, border.thickness_px, 12, 8)
+    elif border.style == BorderLineStyle.DOTTED:
+        _draw_patterned_line(draw, points, color, border.thickness_px, 2, 8)
+    else:
+        raise ImageCompositionError(f"Unsupported border style {border.style!r}")
+
+    return bordered
+
+
+def _combine_alpha(dependencies, base_alpha, mask):
+    return dependencies.image.eval(
+        dependencies.image.composite(
+            base_alpha,
+            dependencies.image.new("L", mask.size),
+            mask,
+        ),
+        lambda value: value,
+    )
+
+
+def _cut_corner_polygon(
+    width_px: int,
+    height_px: int,
+    size_px: int,
+) -> tuple[tuple[int, int], ...]:
+    return (
+        (size_px, 0),
+        (width_px - size_px - 1, 0),
+        (width_px - 1, size_px),
+        (width_px - 1, height_px - size_px - 1),
+        (width_px - size_px - 1, height_px - 1),
+        (size_px, height_px - 1),
+        (0, height_px - size_px - 1),
+        (0, size_px),
+    )
+
+
+def _border_points(
+    width_px: int,
+    height_px: int,
+    corner_shape: CornerShape,
+    corner_size_px: int,
+) -> tuple[tuple[int, int], ...]:
+    inset = 0
+    if corner_shape == CornerShape.CUT and corner_size_px > 0:
+        return _cut_corner_polygon(width_px, height_px, corner_size_px)
+
+    return (
+        (inset, inset),
+        (width_px - 1 - inset, inset),
+        (width_px - 1 - inset, height_px - 1 - inset),
+        (inset, height_px - 1 - inset),
+    )
+
+
+def _draw_patterned_line(
+    draw,
+    points: tuple[tuple[int, int], ...],
+    color: tuple[int, int, int, int],
+    width_px: int,
+    mark_px: int,
+    gap_px: int,
+) -> None:
+    closed_points = points + (points[0],)
+    for start, end in zip(closed_points, closed_points[1:], strict=False):
+        _draw_patterned_segment(draw, start, end, color, width_px, mark_px, gap_px)
+
+
+def _draw_patterned_segment(
+    draw,
+    start: tuple[int, int],
+    end: tuple[int, int],
+    color: tuple[int, int, int, int],
+    width_px: int,
+    mark_px: int,
+    gap_px: int,
+) -> None:
+    x1, y1 = start
+    x2, y2 = end
+    dx = x2 - x1
+    dy = y2 - y1
+    length = max(1, round((dx * dx + dy * dy) ** 0.5))
+    position = 0
+    while position < length:
+        mark_end = min(length, position + mark_px)
+        segment_start = (
+            round(x1 + dx * position / length),
+            round(y1 + dy * position / length),
+        )
+        segment_end = (
+            round(x1 + dx * mark_end / length),
+            round(y1 + dy * mark_end / length),
+        )
+        draw.line((segment_start, segment_end), fill=color, width=width_px)
+        position += mark_px + gap_px
 
 
 def _resolve_image_position(

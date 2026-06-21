@@ -11,6 +11,7 @@ from bricklib.manual.buffer import BufferedBrickItem
 from bricklib.manual.output import (
     AssemblyObjectSnapshot,
     BufferStepOutput,
+    ComplexStepOutput,
     CountedBrickTypeBufferView,
     GridBufferLayout,
     HorizontalBufferLayout,
@@ -24,6 +25,8 @@ from bricklib.manual.rendering.config import (
     BufferOutputRenderConfig,
     BufferOutputRenderOverrides,
     BufferTileScaleMode,
+    ComplexStepOutputRenderConfig,
+    ComplexStepOverlayConfig,
     CountLabelConfig,
     CountLabelMode,
     StepOutputRendererConfig,
@@ -41,17 +44,25 @@ from bricklib.models.reference import FileModelReference, ModelReference
 from bricklib.rendering.camera import DirectionalCamera
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
+    BorderLineStyle,
     BottomLeftTextAnchor,
+    BottomRightImageAnchor,
     CanvasSpec,
     CollageContentFitMode,
+    CornerShape,
     GridCollageLayout,
     HorizontalCollageLayout,
     ImageCollageRequest,
     ImageCompositionRequest,
     ImageCompositionResult,
+    ImageLayerBorder,
+    ImageLayerCorners,
+    ImageLayerFrame,
+    ImagePlacement,
     RasterImage,
     TextPlacement,
     TextStyle,
+    TopLeftImageAnchor,
 )
 from bricklib.rendering.framing import (
     FitCameraFraming,
@@ -883,6 +894,91 @@ class StepOutputRendererTest(unittest.TestCase):
         self.assertEqual(len(collage_request.tiles), 1)
         self.assertEqual(collage_request.tiles[0].image.image, b"render-1")
         self.assertEqual(collage_request.tiles[0].label, "x 4")
+
+    def test_renders_complex_output_with_framed_overlays(self) -> None:
+        connection_snapshot = self._snapshot(
+            brick_instance_id=BrickInstanceId("connection"),
+            materialized_brick_id=self.block_id,
+            model=FileModelReference("snapshots/connection.3mf"),
+        )
+        copy_snapshot = self._snapshot(
+            brick_instance_id=BrickInstanceId("copy"),
+            materialized_brick_id=self.connector_id,
+            model=FileModelReference("snapshots/copy.3mf"),
+        )
+        frame = ImageLayerFrame(
+            border=ImageLayerBorder(
+                thickness_px=3,
+                color=RgbaColor(0.1, 0.2, 0.3, 1.0),
+                style=BorderLineStyle.DASHED,
+            ),
+            corners=ImageLayerCorners(shape=CornerShape.CUT, size_px=8),
+        )
+        renderer = FakeRenderer()
+        image_composer = FakeImageComposer()
+        step_renderer = DefaultStepOutputRenderer(
+            renderer=renderer,
+            image_composer=image_composer,
+            asset_resolver=self.asset_resolver,
+            config=StepOutputRendererConfig(
+                subassembly=self.config.subassembly,
+                buffer=self.config.buffer,
+                subassembly_repetition=self.config.subassembly_repetition,
+                complex=ComplexStepOutputRenderConfig(
+                    base_margin_ratio=0.28,
+                    buffer_overlay=ComplexStepOverlayConfig(
+                        placement=ImagePlacement(anchor=TopLeftImageAnchor()),
+                        scale=0.25,
+                        aspect_ratio=2.0,
+                        frame=frame,
+                    ),
+                    repetition_overlay=ComplexStepOverlayConfig(
+                        placement=ImagePlacement(anchor=BottomRightImageAnchor()),
+                        scale=0.2,
+                    ),
+                ),
+            ),
+        )
+
+        result = step_renderer.render(
+            StepOutputRenderRequest(
+                ComplexStepOutput(
+                    connection=SubassemblyStepOutput(
+                        "main",
+                        (connection_snapshot,),
+                    ),
+                    buffer=BufferStepOutput(
+                        items=(BufferedBrickItem(self.block_id, 1),),
+                        view=CountedBrickTypeBufferView(HorizontalBufferLayout()),
+                    ),
+                    repetition=SubassemblyRepetitionStepOutput(
+                        "main",
+                        (connection_snapshot,),
+                        (copy_snapshot,),
+                        copy_count=1,
+                    ),
+                )
+            )
+        )
+
+        self.assertIsInstance(result, RasterImage)
+        self.assertIsInstance(renderer.requests[0].framing, FitCameraFraming)
+        self.assertEqual(renderer.requests[0].framing.margin_ratio, 0.28)
+        composition_request = image_composer.composition_requests[-1]
+        self.assertEqual(composition_request.canvas.size, ImageSize(100, 80))
+        self.assertEqual(len(composition_request.layers), 3)
+        base_layer, buffer_layer, repetition_layer = composition_request.layers
+        self.assertEqual(base_layer.image.image, b"render-1")
+        self.assertEqual(base_layer.placement.offset_x_px, 0)
+        self.assertEqual(base_layer.placement.offset_y_px, 0)
+        self.assertEqual(buffer_layer.frame, frame)
+        self.assertEqual(buffer_layer.target_size, ImageSize(25, 12))
+        self.assertIsInstance(buffer_layer.placement.anchor, TopLeftImageAnchor)
+        self.assertEqual(repetition_layer.target_size, ImageSize(20, 15))
+        self.assertIsInstance(
+            repetition_layer.placement.anchor,
+            BottomRightImageAnchor,
+        )
 
     def _snapshot(
         self,

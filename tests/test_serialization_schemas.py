@@ -71,6 +71,8 @@ from bricklib.project.manual_style import (
     ManualBufferViewDefinition,
     ManualBufferViewKind,
     ManualCollageContentFitMode,
+    ManualComplexStepOverlayStyle,
+    ManualComplexStepStyle,
     ManualCountLabel,
     ManualCountLabelMode,
     ManualEnvironmentOverride,
@@ -82,9 +84,16 @@ from bricklib.project.manual_style import (
     ManualSubassemblyStyle,
 )
 from bricklib.rendering.composition.model import (
+    BorderLineStyle,
+    BottomRightImageAnchor,
     BottomRightTextAnchor,
+    CornerShape,
     FontSlant,
     FontWeight,
+    ImageLayerBorder,
+    ImageLayerCorners,
+    ImageLayerFrame,
+    ImagePlacement,
     SystemFont,
     TextPlacement,
     TextStyle,
@@ -551,6 +560,30 @@ class SerializationSchemaTest(unittest.TestCase):
                 collage_content_fit=ManualCollageContentFitMode.FIT_TO_CANVAS,
             ),
             repetition=ManualSubassemblyRepetitionStyle(),
+            complex=ManualComplexStepStyle(
+                allow=True,
+                base_margin_ratio=0.28,
+                buffer_overlay=ManualComplexStepOverlayStyle(
+                    placement=ImagePlacement(
+                        anchor=BottomRightImageAnchor(),
+                        offset_x_px=-20,
+                        offset_y_px=10,
+                    ),
+                    scale=0.25,
+                    aspect_ratio=1.5,
+                    frame=ImageLayerFrame(
+                        border=ImageLayerBorder(
+                            thickness_px=4,
+                            color=RgbaColor(0.0, 0.0, 0.0, 1.0),
+                            style=BorderLineStyle.DASHED,
+                        ),
+                        corners=ImageLayerCorners(
+                            shape=CornerShape.CUT,
+                            size_px=12,
+                        ),
+                    ),
+                ),
+            ),
             render_style=ManualRenderStyleSet(
                 default=RenderStyle(edge_style=EdgeStyle(NoEdgeShading())),
                 new=RenderStyle(Normal()),
@@ -593,6 +626,20 @@ class SerializationSchemaTest(unittest.TestCase):
         self.assertEqual(
             dumped["repetition"]["count_label"]["mode"],
             "only-multiple",
+        )
+        self.assertTrue(dumped["complex"]["allow"])
+        self.assertEqual(dumped["complex"]["base_margin_ratio"], 0.28)
+        self.assertEqual(
+            dumped["complex"]["buffer_overlay"]["placement"]["anchor"],
+            "bottom-right",
+        )
+        self.assertEqual(
+            dumped["complex"]["buffer_overlay"]["frame"]["border"]["style"],
+            "dashed",
+        )
+        self.assertEqual(
+            dumped["complex"]["buffer_overlay"]["frame"]["corners"]["shape"],
+            "cut",
         )
         self.assertEqual(
             dumped["render_style"]["default"]["edge_style"]["shading"]["type"],

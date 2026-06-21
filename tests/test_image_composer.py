@@ -4,10 +4,12 @@ import unittest
 from bricklib.colors.model import RgbaColor
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
+    BorderLineStyle,
     BottomRightTextAnchor,
     CanvasSpec,
     CollageContentFitMode,
     CollageLayout,
+    CornerShape,
     FontFile,
     FontSelector,
     GridCollageLayout,
@@ -16,6 +18,9 @@ from bricklib.rendering.composition.model import (
     ImageCollageRequest,
     ImageCompositionRequest,
     ImageLayer,
+    ImageLayerBorder,
+    ImageLayerCorners,
+    ImageLayerFrame,
     ImagePlacement,
     ImageTile,
     RasterImage,
@@ -80,6 +85,48 @@ class ImageComposerTest(unittest.TestCase):
         self.assertEqual(image.getpixel((85, 4)), (255, 0, 0, 255))
         self.assertEqual(image.getpixel((94, 13)), (255, 0, 0, 255))
         self.assertEqual(image.getpixel((95, 13)), (255, 255, 255, 255))
+
+    def test_composes_framed_layer_with_cut_corners_and_dashed_border(self) -> None:
+        red = self._solid_raster(20, 20, (255, 0, 0, 255))
+
+        result = self.composer.compose(
+            ImageCompositionRequest(
+                canvas=CanvasSpec(
+                    size=ImageSize(40, 40),
+                    background=RgbaColor(1.0, 1.0, 1.0),
+                ),
+                layers=(
+                    ImageLayer(
+                        image=red,
+                        placement=ImagePlacement(offset_x_px=10, offset_y_px=10),
+                        frame=ImageLayerFrame(
+                            border=ImageLayerBorder(
+                                thickness_px=2,
+                                color=RgbaColor(0.0, 0.0, 1.0),
+                                style=BorderLineStyle.DASHED,
+                            ),
+                            corners=ImageLayerCorners(
+                                shape=CornerShape.CUT,
+                                size_px=6,
+                            ),
+                        ),
+                    ),
+                ),
+            )
+        )
+
+        image = self._open_rgba(result.image)
+        self.assertEqual(image.getpixel((10, 10)), (255, 255, 255, 255))
+        self.assertGreater(
+            sum(
+                1
+                for x_px in range(10, 30)
+                for y_px in range(10, 14)
+                if image.getpixel((x_px, y_px)) == (0, 0, 255, 255)
+            ),
+            0,
+        )
+        self.assertEqual(image.getpixel((20, 20)), (255, 0, 0, 255))
 
     def test_composes_text_with_anchor_and_offset(self) -> None:
         result = self.composer.compose(

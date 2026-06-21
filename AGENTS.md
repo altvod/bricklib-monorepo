@@ -14,6 +14,7 @@ Guidelines for automated contributors working in this repository.
 - Do not revert user changes or unrelated work in the tree.
 - Run the project verification command appropriate for the current local setup.
 - Keep documentation current when changing public behavior, config formats, DSL syntax, CLI commands, generated artifacts, or architecture.
+- When adding or changing user-facing asset settings, update the full Studio path in the same change: schemas/API detail data, source parsing, draft normalization, visual editor controls, serialization back to source, and tests. Public config settings and the UI editor must stay in sync.
 
 ## Python Design Preferences
 

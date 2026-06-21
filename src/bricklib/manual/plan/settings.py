@@ -9,6 +9,7 @@ from bricklib.manual.output import (
 )
 from bricklib.manual.rendering.config import (
     BufferOutputRenderOverrides,
+    ComplexStepOutputRenderOverrides,
     SubassemblyOutputRenderOverrides,
     SubassemblyRepetitionOutputRenderOverrides,
 )
@@ -34,6 +35,7 @@ class ManualPlanSettings:
     old_brick_style: RenderStyle | None = None
     enactment_base_style: RenderStyle | None = None
     enactment_moving_style: RenderStyle | None = None
+    allow_complex_step_results: bool = False
 
 
 def merge_step_render_overrides(
@@ -58,6 +60,7 @@ def merge_step_render_overrides(
             base.subassembly_repetition,
             override.subassembly_repetition,
         ),
+        complex=_merge_complex_overrides(base.complex, override.complex),
     )
 
 
@@ -138,6 +141,28 @@ def _merge_repetition_overrides(
         collage_padding=_select(override.collage_padding, base.collage_padding),
         count_label=_select(override.count_label, base.count_label),
         addition_symbol=_select(override.addition_symbol, base.addition_symbol),
+    )
+
+
+def _merge_complex_overrides(
+    base: ComplexStepOutputRenderOverrides | None,
+    override: ComplexStepOutputRenderOverrides | None,
+) -> ComplexStepOutputRenderOverrides | None:
+    if base is None:
+        return override
+    if override is None:
+        return base
+
+    return ComplexStepOutputRenderOverrides(
+        base_margin_ratio=_select(
+            override.base_margin_ratio,
+            base.base_margin_ratio,
+        ),
+        buffer_overlay=_select(override.buffer_overlay, base.buffer_overlay),
+        repetition_overlay=_select(
+            override.repetition_overlay,
+            base.repetition_overlay,
+        ),
     )
 
 

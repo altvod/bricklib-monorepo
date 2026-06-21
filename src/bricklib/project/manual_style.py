@@ -10,9 +10,13 @@ from bricklib.ids.asset_library import ScenePresetId
 from bricklib.ids.project import ManualStyleId
 from bricklib.models.identified import IdentifiedItem
 from bricklib.rendering.composition.model import (
+    BottomRightImageAnchor,
     BottomRightTextAnchor,
+    ImageLayerFrame,
+    ImagePlacement,
     TextPlacement,
     TextStyle,
+    TopLeftImageAnchor,
 )
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.output import PixelPadding, RenderOutput
@@ -245,6 +249,64 @@ class ManualSubassemblyRepetitionStyle:
 
 
 @dataclasses.dataclass(frozen=True)
+class ManualComplexStepOverlayStyle:
+    """
+    User-defined placement and sizing for a secondary complex-step image.
+    """
+
+    placement: ImagePlacement
+    scale: float = 0.35
+    aspect_ratio: float | None = None
+    frame: ImageLayerFrame | None = None
+
+    def __post_init__(self) -> None:
+        if self.scale <= 0.0:
+            raise ValueError("Manual complex overlay scale must be positive")
+        if self.aspect_ratio is not None and self.aspect_ratio <= 0.0:
+            raise ValueError("Manual complex overlay aspect ratio must be positive")
+
+
+def _default_complex_buffer_overlay() -> ManualComplexStepOverlayStyle:
+    return ManualComplexStepOverlayStyle(
+        placement=ImagePlacement(
+            anchor=TopLeftImageAnchor(),
+            offset_x_px=16,
+            offset_y_px=16,
+        )
+    )
+
+
+def _default_complex_repetition_overlay() -> ManualComplexStepOverlayStyle:
+    return ManualComplexStepOverlayStyle(
+        placement=ImagePlacement(
+            anchor=BottomRightImageAnchor(),
+            offset_x_px=-16,
+            offset_y_px=-16,
+        )
+    )
+
+
+@dataclasses.dataclass(frozen=True)
+class ManualComplexStepStyle:
+    """
+    User-defined rendering settings for complex step outputs.
+    """
+
+    allow: bool = False
+    base_margin_ratio: float = 0.1
+    buffer_overlay: ManualComplexStepOverlayStyle = dataclasses.field(
+        default_factory=_default_complex_buffer_overlay
+    )
+    repetition_overlay: ManualComplexStepOverlayStyle = dataclasses.field(
+        default_factory=_default_complex_repetition_overlay
+    )
+
+    def __post_init__(self) -> None:
+        if self.base_margin_ratio < 0.0:
+            raise ValueError("Manual complex base margin ratio must be non-negative")
+
+
+@dataclasses.dataclass(frozen=True)
 class ManualRenderStyleSet:
     """
     User-defined render styles for common manual presentation contexts.
@@ -266,6 +328,9 @@ class ManualStyle(IdentifiedItem[ManualStyleId]):
     subassembly: ManualSubassemblyStyle
     buffer: ManualBufferStyle
     repetition: ManualSubassemblyRepetitionStyle
+    complex: ManualComplexStepStyle = dataclasses.field(
+        default_factory=ManualComplexStepStyle
+    )
     render_style: ManualRenderStyleSet = dataclasses.field(
         default_factory=ManualRenderStyleSet
     )

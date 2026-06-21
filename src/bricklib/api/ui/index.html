@@ -372,13 +372,20 @@
                 </label>
                 <p id="preview-cache-warning" class="settings-warning" hidden>Changing preview settings will use a new render cache.</p>
                 <div class="setting-row">
-                  <span>Render cache</span>
-                  <button id="clear-render-cache" class="action-button danger" type="button">
+                  <span>Preview cache</span>
+                  <button id="clear-preview-cache" class="action-button danger" type="button">
                     <svg class="ui-icon action-button-icon"><use href="#icon-trash"></use></svg>
                     <span>Clear</span>
                   </button>
                 </div>
-                <p id="render-cache-status" class="status-line"></p>
+                <div class="setting-row">
+                  <span>All caches</span>
+                  <button id="clear-all-caches" class="action-button danger" type="button">
+                    <svg class="ui-icon action-button-icon"><use href="#icon-trash"></use></svg>
+                    <span>Clear</span>
+                  </button>
+                </div>
+                <p id="cache-clear-status" class="status-line"></p>
               </div>
             </section>
           </div>

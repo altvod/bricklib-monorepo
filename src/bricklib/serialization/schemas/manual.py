@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from marshmallow import Schema, ValidationError, fields
+from marshmallow import Schema, ValidationError, fields, validate
 
 from bricklib.project.manual_style import (
     GridManualBufferLayout,
@@ -14,6 +14,8 @@ from bricklib.project.manual_style import (
     ManualBufferViewDefinition,
     ManualBufferViewKind,
     ManualCollageContentFitMode,
+    ManualComplexStepOverlayStyle,
+    ManualComplexStepStyle,
     ManualCountLabel,
     ManualCountLabelMode,
     ManualEnvironmentOverride,
@@ -30,6 +32,8 @@ from bricklib.rendering.scene import RenderStyle
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
 from bricklib.serialization.schemas.color import RgbaColorSchema, RgbColorSchema
 from bricklib.serialization.schemas.composition import (
+    ImageLayerFrameSchema,
+    ImagePlacementSchema,
     TextPlacementSchema,
     TextStyleSchema,
 )
@@ -355,6 +359,57 @@ class ManualSubassemblyRepetitionStyleSchema(DataclassSchema):
     )
 
 
+class ManualComplexStepOverlayStyleSchema(DataclassSchema):
+    """
+    Marshmallow schema for manual complex-step overlay settings.
+    """
+
+    dataclass_type = ManualComplexStepOverlayStyle
+
+    placement = fields.Nested(ImagePlacementSchema, required=True)
+    scale = fields.Float(
+        required=False,
+        load_default=0.35,
+        validate=validate.Range(min=0, min_inclusive=False),
+    )
+    aspect_ratio = fields.Float(
+        required=False,
+        allow_none=True,
+        load_default=None,
+        validate=validate.Range(min=0, min_inclusive=False),
+    )
+    frame = fields.Nested(
+        ImageLayerFrameSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+
+
+class ManualComplexStepStyleSchema(DataclassSchema):
+    """
+    Marshmallow schema for manual complex-step rendering settings.
+    """
+
+    dataclass_type = ManualComplexStepStyle
+
+    allow = fields.Boolean(required=False, load_default=False)
+    base_margin_ratio = fields.Float(
+        required=False,
+        load_default=0.1,
+    )
+    buffer_overlay = fields.Nested(
+        ManualComplexStepOverlayStyleSchema,
+        required=False,
+        load_default=lambda: ManualComplexStepStyle().buffer_overlay,
+    )
+    repetition_overlay = fields.Nested(
+        ManualComplexStepOverlayStyleSchema,
+        required=False,
+        load_default=lambda: ManualComplexStepStyle().repetition_overlay,
+    )
+
+
 class ManualRenderStyleSetSchema(DataclassSchema):
     """
     Marshmallow schema for manual presentation render styles.
@@ -397,6 +452,11 @@ class ManualStyleSchema(DataclassSchema):
     repetition = fields.Nested(
         ManualSubassemblyRepetitionStyleSchema,
         required=True,
+    )
+    complex = fields.Nested(
+        ManualComplexStepStyleSchema,
+        required=False,
+        load_default=ManualComplexStepStyle,
     )
     render_style = fields.Nested(
         ManualRenderStyleSetSchema,

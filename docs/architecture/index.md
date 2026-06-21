@@ -314,7 +314,7 @@ each whole page as a screenshot.
 Manual document sources reference manual assets by ID. A document build receives
 the compiled-manual cache base directory and compilation mode as runtime inputs.
 When no cache base is provided, application commands use
-`~/.bricklib/cache/manuals/<project-id>`. Each manual's bundle directory is
+`~/.bricklib/cache/projects/<project-id>/manuals`. Each manual's bundle directory is
 derived from the loaded manual asset's source path without the `.bams` suffix,
 such as `sets/set-001-basic-bricks/manuals/three-block-line`. Freshness checks
 use the compiled manifest's source hash, flat dependency hash list, and

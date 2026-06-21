@@ -25,6 +25,7 @@ from bricklib.manual.handles import (
 from bricklib.manual.interpreter.errors import (
     InvalidManualDslCallError,
     InvalidManualDslValueError,
+    ManualDslInterpretationError,
     UnknownManualDslFunctionError,
     UnknownManualDslVariableError,
 )
@@ -48,16 +49,20 @@ from bricklib.manual.plan.actions import (
 )
 from bricklib.manual.plan.output import (
     BufferManualStepOutputSpec,
+    ComplexManualStepOutputSpec,
     SubassemblyManualStepOutputSpec,
     SubassemblyRepetitionManualStepOutputSpec,
 )
+from bricklib.manual.plan.settings import ManualPlanSettings
 from bricklib.manual.requests import ConnectionItemRequest
 
 
 class ManualDslInterpreterTest(unittest.TestCase):
     def setUp(self) -> None:
         self.parser = LarkManualDslParser()
-        self.interpreter = ManualDslInterpreter()
+        self.interpreter = ManualDslInterpreter(
+            settings=ManualPlanSettings(allow_complex_step_results=True)
+        )
 
     def test_value_base_class_is_abstract(self) -> None:
         with self.assertRaises(TypeError):
@@ -114,9 +119,16 @@ class ManualDslInterpreterTest(unittest.TestCase):
                 AssertExhaustedAction(),
             ),
         )
+        self.assertIsInstance(plan.steps[0].output, ComplexManualStepOutputSpec)
         self.assertEqual(
-            plan.steps[0].output,
+            plan.steps[0].output.connection,
             SubassemblyManualStepOutputSpec(subassembly),
+        )
+        self.assertEqual(
+            plan.steps[0].output.buffer,
+            BufferManualStepOutputSpec(
+                CountedBrickTypeBufferView(HorizontalBufferLayout())
+            ),
         )
         self.assertEqual(
             plan.steps[1].actions,
@@ -219,6 +231,46 @@ class ManualDslInterpreterTest(unittest.TestCase):
                 moving=PortReference(auto_part, BrickConnectionName("left")),
             ),
         )
+
+    def test_complex_step_output_collects_all_result_features_when_enabled(
+        self,
+    ) -> None:
+        plan = self._interpret(
+            """
+            step {
+                block = allocate($$brick-03-two-color)
+                connector = allocate($$brick-02-default)
+                original = new_subassembly(block)
+                connect(block@right, connector@bottom)
+                repeat(original)
+            }
+            """
+        )
+
+        output = plan.steps[0].output
+        self.assertIsInstance(output, ComplexManualStepOutputSpec)
+        self.assertIsNotNone(output.connection)
+        self.assertIsNotNone(output.buffer)
+        self.assertIsNotNone(output.repetition)
+
+    def test_complex_step_output_is_rejected_when_style_disallows_it(self) -> None:
+        self.interpreter = ManualDslInterpreter(
+            settings=ManualPlanSettings(allow_complex_step_results=False)
+        )
+        with self.assertRaisesRegex(
+            ManualDslInterpretationError,
+            "does not allow complex step results",
+        ):
+            self._interpret(
+                """
+                step {
+                    block = allocate($$brick-03-two-color)
+                    connector = allocate($$brick-02-default)
+                    original = new_subassembly(block)
+                    connect(block@right, connector@bottom)
+                }
+                """
+            )
 
     def test_interprets_multi_connect_block_with_local_aliases(self) -> None:
         plan = self._interpret(

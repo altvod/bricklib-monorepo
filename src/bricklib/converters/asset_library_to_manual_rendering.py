@@ -22,6 +22,8 @@ from bricklib.manual.rendering.config import (
     AdditionSymbolConfig,
     BufferOutputRenderConfig,
     BufferTileScaleMode,
+    ComplexStepOutputRenderConfig,
+    ComplexStepOverlayConfig,
     CountLabelConfig,
     CountLabelMode,
     StepOutputRendererConfig,
@@ -306,6 +308,15 @@ class ProjectManualStyleResolver:
                         ),
                     )
                 ),
+                complex=ComplexStepOutputRenderConfig(
+                    base_margin_ratio=style.complex.base_margin_ratio,
+                    buffer_overlay=_convert_complex_overlay(
+                        style.complex.buffer_overlay
+                    ),
+                    repetition_overlay=_convert_complex_overlay(
+                        style.complex.repetition_overlay
+                    ),
+                ),
                 default_style=style.render_style.default,
             ),
             plan_settings=ManualPlanSettings(
@@ -314,6 +325,7 @@ class ProjectManualStyleResolver:
                 old_brick_style=style.render_style.old,
                 enactment_base_style=style.render_style.enactment_base,
                 enactment_moving_style=style.render_style.enactment_moving,
+                allow_complex_step_results=style.complex.allow,
             ),
         )
 
@@ -393,6 +405,15 @@ def _convert_count_label(
         mode=_convert_count_label_mode(count_label.mode),
         style=_convert_text_style(count_label.style, project_dir),
         placement=count_label.placement,
+    )
+
+
+def _convert_complex_overlay(overlay) -> ComplexStepOverlayConfig:
+    return ComplexStepOverlayConfig(
+        placement=overlay.placement,
+        scale=overlay.scale,
+        aspect_ratio=overlay.aspect_ratio,
+        frame=overlay.frame,
     )
 
 

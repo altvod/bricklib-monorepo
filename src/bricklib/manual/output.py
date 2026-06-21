@@ -201,6 +201,32 @@ class BufferStepOutput(StepOutput):
 
 
 @dataclasses.dataclass(frozen=True)
+class ComplexStepOutput(StepOutput):
+    """
+    Declarative output for a step with multiple visible result components.
+    """
+
+    connection: SubassemblyStepOutput | None = None
+    buffer: BufferStepOutput | None = None
+    repetition: SubassemblyRepetitionStepOutput | None = None
+
+    def __post_init__(self) -> None:
+        if len(self.components) < 2:
+            raise ValueError("Complex step output requires at least two components")
+
+    @property
+    def components(self) -> tuple[StepOutput, ...]:
+        """
+        Return the present component outputs in render priority order.
+        """
+        return tuple(
+            component
+            for component in (self.connection, self.buffer, self.repetition)
+            if component is not None
+        )
+
+
+@dataclasses.dataclass(frozen=True)
 class ManualPlanProcessorStepResult:
     """
     Result of finalizing one manual plan processor step.
