@@ -564,21 +564,56 @@ class ManualPlanProcessor:
     ) -> SubassemblyRepetitionStepOutput:
         source_subassembly = request.repetition.source_subassembly
         representative_copy = request.repetition.copies[0].subassembly
+        representative_copy_plan = request.repetition.copies[0]
         return SubassemblyRepetitionStepOutput(
             subassembly_name=source_subassembly.display_name,
-            source_objects=self._snapshot_subassembly_objects(
-                source_subassembly.subassembly_id
+            source_objects=self._snapshot_repetition_subassembly_objects(
+                source_subassembly.subassembly_id,
+                tuple(
+                    handle.brick_instance_id
+                    for handle in representative_copy_plan.brick_handles.keys()
+                ),
             ),
-            copy_objects=self._snapshot_subassembly_objects(
-                representative_copy.subassembly_id
+            copy_objects=self._snapshot_repetition_subassembly_objects(
+                representative_copy.subassembly_id,
+                tuple(
+                    handle.brick_instance_id
+                    for handle in representative_copy_plan.brick_handles.values()
+                ),
             ),
             copy_count=len(request.repetition.copies),
         )
+
+    def _snapshot_repetition_subassembly_objects(
+        self,
+        subassembly_id: SubassemblyId,
+        fallback_brick_instance_ids: tuple[BrickInstanceId, ...],
+    ) -> tuple[AssemblyObjectSnapshot, ...]:
+        try:
+            self._get_subassembly(subassembly_id)
+        except InvalidManualStepError:
+            return self._snapshot_brick_objects(fallback_brick_instance_ids)
+        return self._snapshot_subassembly_objects(subassembly_id)
 
     def _snapshot_subassembly_objects(
         self,
         subassembly_id: SubassemblyId,
     ) -> tuple[AssemblyObjectSnapshot, ...]:
+        return self._snapshot_brick_objects(
+            tuple(
+                placed_brick.brick_instance_id
+                for placed_brick in self.state.get_objects(subassembly_id)
+            )
+        )
+
+    def _snapshot_brick_objects(
+        self,
+        brick_instance_ids: tuple[BrickInstanceId, ...],
+    ) -> tuple[AssemblyObjectSnapshot, ...]:
+        placed_by_id = {
+            placed_brick.brick_instance_id: placed_brick
+            for placed_brick in self.state.get_objects()
+        }
         return tuple(
             AssemblyObjectSnapshot(
                 brick_instance_id=placed_brick.brick_instance_id,
@@ -588,7 +623,8 @@ class ManualPlanProcessor:
                 model=placed_brick.model,
                 transform=placed_brick.transform,
             )
-            for placed_brick in self.state.get_objects(subassembly_id)
+            for brick_instance_id in brick_instance_ids
+            for placed_brick in (placed_by_id[brick_instance_id],)
         )
 
     def _snapshot_styles(

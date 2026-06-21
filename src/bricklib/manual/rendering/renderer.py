@@ -383,7 +383,10 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
                 canvas=CanvasSpec(
                     size=ImageSize(
                         width_px=max(48, config.addition_symbol.style.font_size_px * 2),
-                        height_px=tile_size.height_px,
+                        height_px=max(
+                            tile_size.height_px,
+                            config.addition_symbol.style.font_size_px,
+                        ),
                     ),
                     background=config.collage_background,
                 ),

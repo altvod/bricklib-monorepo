@@ -796,6 +796,9 @@ class StepOutputRendererTest(unittest.TestCase):
         self.assertEqual(collage_request.tiles[0].image.image, b"compose-1")
         self.assertEqual(collage_request.tiles[1].image.image, b"render-1")
         self.assertEqual([tile.label for tile in collage_request.tiles], [None, "x 3"])
+        plus_request = image_composer.composition_requests[0]
+        self.assertEqual(plus_request.canvas.size, ImageSize(1280, 640))
+        self.assertEqual(plus_request.annotations[0].style.font_size_px, 640)
 
     def test_repetition_hide_original_omits_source_from_loose_addition(
         self,

@@ -9580,7 +9580,9 @@ function renderManualComplexFrameEditor(tab, title, frame, onChange) {
     return group;
   }
   const normalized = normalizeManualComplexFrame(frame);
-  const controls = makeElement("div", { className: "manual-style-grid" });
+  const controls = makeElement("div", {
+    className: "manual-complex-frame-grid",
+  });
   controls.appendChild(
     renderStructuredNumberInput(
       "Border px",
@@ -14232,7 +14234,7 @@ function normalizeManualAdditionSymbol(value = {}) {
     text: value.text || "+",
     style: normalizeManualTextStyle(value.style, {
       color: "#000000FF",
-      fontSizePx: "42",
+      fontSizePx: "640",
     }),
   };
 }

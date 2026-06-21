@@ -2839,6 +2839,25 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   min-width: 150px;
 }
 
+.manual-complex-frame-grid {
+  display: grid;
+  grid-template-columns:
+    minmax(82px, 0.7fr)
+    minmax(260px, 1.35fr)
+    minmax(142px, 1fr)
+    minmax(118px, 0.85fr)
+    minmax(92px, 0.7fr);
+  align-items: end;
+  gap: 8px;
+  min-width: 0;
+}
+
+@media (max-width: 1180px) {
+  .manual-complex-frame-grid {
+    grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  }
+}
+
 .manual-style-count-label-editor {
   display: grid;
   gap: 8px;

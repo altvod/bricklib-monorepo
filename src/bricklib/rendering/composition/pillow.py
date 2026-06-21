@@ -4,6 +4,7 @@ import dataclasses
 import functools
 import importlib
 import io
+import math
 import os
 from pathlib import Path
 from typing import Any
@@ -538,23 +539,84 @@ def _draw_layer_border(dependencies, image, frame: ImageLayerFrame):
 
     bordered = image.copy()
     draw = dependencies.image_draw.Draw(bordered)
-    points = _border_points(
-        bordered.size[0],
-        bordered.size[1],
-        frame.corners.shape,
-        min(frame.corners.size_px, bordered.size[0] // 2, bordered.size[1] // 2),
-    )
+    width_px, height_px = bordered.size
+    corner_size_px = min(frame.corners.size_px, width_px // 2, height_px // 2)
     color = _color_to_rgba(border.color)
     if border.style == BorderLineStyle.SOLID:
-        draw.line(points + (points[0],), fill=color, width=border.thickness_px)
+        _draw_solid_border(
+            draw,
+            width_px,
+            height_px,
+            frame.corners.shape,
+            corner_size_px,
+            color,
+            border.thickness_px,
+        )
     elif border.style == BorderLineStyle.DASHED:
-        _draw_patterned_line(draw, points, color, border.thickness_px, 12, 8)
+        _draw_patterned_border(
+            draw,
+            width_px,
+            height_px,
+            frame.corners.shape,
+            corner_size_px,
+            color,
+            border.thickness_px,
+            12,
+            8,
+        )
     elif border.style == BorderLineStyle.DOTTED:
-        _draw_patterned_line(draw, points, color, border.thickness_px, 2, 8)
+        _draw_patterned_border(
+            draw,
+            width_px,
+            height_px,
+            frame.corners.shape,
+            corner_size_px,
+            color,
+            border.thickness_px,
+            2,
+            8,
+        )
     else:
         raise ImageCompositionError(f"Unsupported border style {border.style!r}")
 
     return bordered
+
+
+def _draw_solid_border(
+    draw,
+    width_px: int,
+    height_px: int,
+    corner_shape: CornerShape,
+    corner_size_px: int,
+    color: tuple[int, int, int, int],
+    thickness_px: int,
+) -> None:
+    if corner_shape == CornerShape.ROUNDED and corner_size_px > 0:
+        draw.rounded_rectangle(
+            (0, 0, width_px - 1, height_px - 1),
+            radius=corner_size_px,
+            outline=color,
+            width=thickness_px,
+        )
+        return
+
+    points = _border_points(width_px, height_px, corner_shape, corner_size_px)
+    draw.line(points + (points[0],), fill=color, width=thickness_px)
+
+
+def _draw_patterned_border(
+    draw,
+    width_px: int,
+    height_px: int,
+    corner_shape: CornerShape,
+    corner_size_px: int,
+    color: tuple[int, int, int, int],
+    thickness_px: int,
+    mark_px: int,
+    gap_px: int,
+) -> None:
+    points = _border_points(width_px, height_px, corner_shape, corner_size_px)
+    _draw_patterned_line(draw, points, color, thickness_px, mark_px, gap_px)
 
 
 def _combine_alpha(dependencies, base_alpha, mask):
@@ -594,6 +656,8 @@ def _border_points(
     inset = 0
     if corner_shape == CornerShape.CUT and corner_size_px > 0:
         return _cut_corner_polygon(width_px, height_px, corner_size_px)
+    if corner_shape == CornerShape.ROUNDED and corner_size_px > 0:
+        return _rounded_rectangle_points(width_px, height_px, corner_size_px)
 
     return (
         (inset, inset),
@@ -601,6 +665,49 @@ def _border_points(
         (width_px - 1 - inset, height_px - 1 - inset),
         (inset, height_px - 1 - inset),
     )
+
+
+def _rounded_rectangle_points(
+    width_px: int,
+    height_px: int,
+    radius_px: int,
+) -> tuple[tuple[int, int], ...]:
+    radius_px = min(radius_px, width_px // 2, height_px // 2)
+    if radius_px <= 0:
+        return _border_points(width_px, height_px, CornerShape.SQUARE, 0)
+
+    left = 0
+    top = 0
+    right = width_px - 1
+    bottom = height_px - 1
+    return (
+        _arc_points(right - radius_px, top + radius_px, radius_px, -90, 0)
+        + _arc_points(right - radius_px, bottom - radius_px, radius_px, 0, 90)
+        + _arc_points(left + radius_px, bottom - radius_px, radius_px, 90, 180)
+        + _arc_points(left + radius_px, top + radius_px, radius_px, 180, 270)
+    )
+
+
+def _arc_points(
+    center_x: int,
+    center_y: int,
+    radius_px: int,
+    start_degrees: int,
+    end_degrees: int,
+) -> tuple[tuple[int, int], ...]:
+    steps = max(4, radius_px // 2)
+    points = []
+    for index in range(steps + 1):
+        angle = math.radians(
+            start_degrees + (end_degrees - start_degrees) * index / steps
+        )
+        points.append(
+            (
+                round(center_x + math.cos(angle) * radius_px),
+                round(center_y + math.sin(angle) * radius_px),
+            )
+        )
+    return tuple(dict.fromkeys(points))
 
 
 def _draw_patterned_line(

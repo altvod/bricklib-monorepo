@@ -23,6 +23,10 @@ def _default_label_style() -> TextStyle:
     return TextStyle(RgbaColor(0.0, 0.0, 0.0, 1.0), font_size_px=24)
 
 
+def _default_addition_symbol_style() -> TextStyle:
+    return TextStyle(RgbaColor(0.0, 0.0, 0.0, 1.0), font_size_px=640)
+
+
 def _default_label_placement() -> TextPlacement:
     return TextPlacement(
         anchor=BottomRightTextAnchor(),
@@ -149,7 +153,7 @@ class AdditionSymbolConfig:
     """
 
     text: str = "+"
-    style: TextStyle = dataclasses.field(default_factory=_default_label_style)
+    style: TextStyle = dataclasses.field(default_factory=_default_addition_symbol_style)
 
 
 @dataclasses.dataclass(frozen=True)

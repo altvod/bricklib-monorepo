@@ -627,6 +627,10 @@ class SerializationSchemaTest(unittest.TestCase):
             dumped["repetition"]["count_label"]["mode"],
             "only-multiple",
         )
+        self.assertEqual(
+            dumped["repetition"]["addition_symbol"]["style"]["font_size_px"],
+            640,
+        )
         self.assertTrue(dumped["complex"]["allow"])
         self.assertEqual(dumped["complex"]["base_margin_ratio"], 0.28)
         self.assertEqual(

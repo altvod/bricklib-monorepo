@@ -216,7 +216,7 @@ class ManualAdditionSymbol:
     text: str = "+"
     style: TextStyle = dataclasses.field(
         default_factory=lambda: TextStyle(
-            RgbaColor(0.0, 0.0, 0.0, 1.0), font_size_px=42
+            RgbaColor(0.0, 0.0, 0.0, 1.0), font_size_px=640
         )
     )
 

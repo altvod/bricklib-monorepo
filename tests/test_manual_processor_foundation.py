@@ -337,3 +337,32 @@ class ManualPlanProcessorFoundationTest(unittest.TestCase):
                 BufferedBrickItem(MaterializedBrickId("connector"), 1),
             ),
         )
+
+    def test_repetition_output_survives_merged_copy_subassembly(self) -> None:
+        block = BrickHandle(MaterializedBrickId("block"), BrickInstanceId("block"))
+        copy_block = BrickHandle(
+            MaterializedBrickId("block"),
+            BrickInstanceId("copy-block"),
+        )
+        source = SubassemblyHandle(SubassemblyId("source"), name="source")
+        copy = SubassemblyHandle(SubassemblyId("copy"), name="copy")
+        repetition = SubassemblyRepetitionHandle(
+            source_subassembly=source,
+            copies=(SubassemblyCopyPlan(copy, {block: copy_block}),),
+        )
+        processor = ManualPlanProcessor(FakeInstantiator())
+
+        processor.initialize_step(InitializeStepRequest("repeat"))
+        processor.allocate_brick(AllocateBrickRequest(block))
+        processor.start_subassembly(StartSubassemblyRequest(source, block))
+        processor.repeat_subassembly(RepeatSubassemblyRequest(repetition))
+        del processor.state.subassemblies[copy.subassembly_id]
+
+        result = processor.finalize_step(
+            FinalizeStepRequest(SubassemblyRepetitionStepOutputRequest(repetition))
+        )
+
+        self.assertEqual(
+            result.output.copy_objects[0].brick_instance_id,
+            BrickInstanceId("copy-block"),
+        )

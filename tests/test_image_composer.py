@@ -128,6 +128,59 @@ class ImageComposerTest(unittest.TestCase):
         )
         self.assertEqual(image.getpixel((20, 20)), (255, 0, 0, 255))
 
+    def test_composes_framed_layer_with_rounded_corners_and_dotted_border(
+        self,
+    ) -> None:
+        red = self._solid_raster(40, 30, (255, 0, 0, 255))
+
+        result = self.composer.compose(
+            ImageCompositionRequest(
+                canvas=CanvasSpec(
+                    size=ImageSize(60, 50),
+                    background=RgbaColor(1.0, 1.0, 1.0),
+                ),
+                layers=(
+                    ImageLayer(
+                        image=red,
+                        placement=ImagePlacement(offset_x_px=10, offset_y_px=10),
+                        frame=ImageLayerFrame(
+                            border=ImageLayerBorder(
+                                thickness_px=2,
+                                color=RgbaColor(0.0, 0.0, 1.0),
+                                style=BorderLineStyle.DOTTED,
+                            ),
+                            corners=ImageLayerCorners(
+                                shape=CornerShape.ROUNDED,
+                                size_px=10,
+                            ),
+                        ),
+                    ),
+                ),
+            )
+        )
+
+        image = self._open_rgba(result.image)
+        self.assertEqual(image.getpixel((10, 10)), (255, 255, 255, 255))
+        self.assertGreater(
+            sum(
+                1
+                for x_px in range(18, 28)
+                for y_px in range(10, 13)
+                if image.getpixel((x_px, y_px)) == (0, 0, 255, 255)
+            ),
+            0,
+        )
+        self.assertGreater(
+            sum(
+                1
+                for x_px in range(10, 16)
+                for y_px in range(18, 26)
+                if image.getpixel((x_px, y_px)) == (0, 0, 255, 255)
+            ),
+            0,
+        )
+        self.assertEqual(image.getpixel((30, 25)), (255, 0, 0, 255))
+
     def test_composes_text_with_anchor_and_offset(self) -> None:
         result = self.composer.compose(
             ImageCompositionRequest(

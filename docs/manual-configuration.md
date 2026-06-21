@@ -106,7 +106,7 @@ repetition:
     text: "+"
     style:
       color: "#262626FF"
-      font_size_px: 42
+      font_size_px: 640
 complex:
   allow: true
   base_margin_ratio: 0.28
