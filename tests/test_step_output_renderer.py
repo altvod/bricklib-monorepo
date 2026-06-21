@@ -735,6 +735,155 @@ class StepOutputRendererTest(unittest.TestCase):
 
         self.assertEqual(self.image_composer.collage_requests[0].tiles[2].label, "x 1")
 
+    def test_repetition_hide_original_omits_source_from_counted_addition(
+        self,
+    ) -> None:
+        source_snapshot = self._snapshot(
+            brick_instance_id=BrickInstanceId("source"),
+            materialized_brick_id=self.block_id,
+            model=FileModelReference("snapshots/source.3mf"),
+        )
+        copy_snapshot = self._snapshot(
+            brick_instance_id=BrickInstanceId("copy"),
+            materialized_brick_id=self.block_id,
+            model=FileModelReference("snapshots/copy.3mf"),
+        )
+        renderer = FakeRenderer()
+        image_composer = FakeImageComposer()
+        step_renderer = DefaultStepOutputRenderer(
+            renderer=renderer,
+            image_composer=image_composer,
+            asset_resolver=self.asset_resolver,
+            config=StepOutputRendererConfig(
+                subassembly=self.config.subassembly,
+                buffer=self.config.buffer,
+                subassembly_repetition=SubassemblyRepetitionOutputRenderConfig(
+                    scene_preset=self.default_scene_preset,
+                    tile_output=PixelRenderOutput(ImageSize(120, 90)),
+                    tile_background=RgbaColor(1.0, 1.0, 1.0),
+                    presentation=SubassemblyRepetitionPresentation.COUNTED_ADDITION,
+                    hide_original=True,
+                ),
+            ),
+        )
+
+        step_renderer.render(
+            StepOutputRenderRequest(
+                SubassemblyRepetitionStepOutput(
+                    "main",
+                    (source_snapshot,),
+                    (copy_snapshot,),
+                    copy_count=3,
+                )
+            )
+        )
+
+        self.assertEqual(len(renderer.requests), 1)
+        self.assertEqual(renderer.requests[0].scene.objects[0].id, "copy")
+        collage_request = image_composer.collage_requests[0]
+        self.assertEqual(len(collage_request.tiles), 2)
+        self.assertEqual(collage_request.tiles[0].image.image, b"compose-1")
+        self.assertEqual(collage_request.tiles[1].image.image, b"render-1")
+        self.assertEqual([tile.label for tile in collage_request.tiles], [None, "x 3"])
+
+    def test_repetition_hide_original_omits_source_from_loose_addition(
+        self,
+    ) -> None:
+        source_snapshot = self._snapshot(
+            brick_instance_id=BrickInstanceId("source"),
+            materialized_brick_id=self.block_id,
+            model=FileModelReference("snapshots/source.3mf"),
+        )
+        copy_snapshot = self._snapshot(
+            brick_instance_id=BrickInstanceId("copy"),
+            materialized_brick_id=self.block_id,
+            model=FileModelReference("snapshots/copy.3mf"),
+        )
+        renderer = FakeRenderer()
+        image_composer = FakeImageComposer()
+        step_renderer = DefaultStepOutputRenderer(
+            renderer=renderer,
+            image_composer=image_composer,
+            asset_resolver=self.asset_resolver,
+            config=StepOutputRendererConfig(
+                subassembly=self.config.subassembly,
+                buffer=self.config.buffer,
+                subassembly_repetition=SubassemblyRepetitionOutputRenderConfig(
+                    scene_preset=self.default_scene_preset,
+                    tile_output=PixelRenderOutput(ImageSize(120, 90)),
+                    tile_background=RgbaColor(1.0, 1.0, 1.0),
+                    presentation=SubassemblyRepetitionPresentation.LOOSE_ADDITION,
+                    hide_original=True,
+                ),
+            ),
+        )
+
+        step_renderer.render(
+            StepOutputRenderRequest(
+                SubassemblyRepetitionStepOutput(
+                    "main",
+                    (source_snapshot,),
+                    (copy_snapshot,),
+                    copy_count=2,
+                )
+            )
+        )
+
+        self.assertEqual(len(renderer.requests), 1)
+        collage_request = image_composer.collage_requests[0]
+        self.assertEqual(
+            [tile.image.image for tile in collage_request.tiles],
+            [b"compose-1", b"render-1", b"compose-1", b"render-1"],
+        )
+
+    def test_repetition_hide_original_does_not_affect_multiplication(self) -> None:
+        source_snapshot = self._snapshot(
+            brick_instance_id=BrickInstanceId("source"),
+            materialized_brick_id=self.block_id,
+            model=FileModelReference("snapshots/source.3mf"),
+        )
+        copy_snapshot = self._snapshot(
+            brick_instance_id=BrickInstanceId("copy"),
+            materialized_brick_id=self.block_id,
+            model=FileModelReference("snapshots/copy.3mf"),
+        )
+        renderer = FakeRenderer()
+        image_composer = FakeImageComposer()
+        step_renderer = DefaultStepOutputRenderer(
+            renderer=renderer,
+            image_composer=image_composer,
+            asset_resolver=self.asset_resolver,
+            config=StepOutputRendererConfig(
+                subassembly=self.config.subassembly,
+                buffer=self.config.buffer,
+                subassembly_repetition=SubassemblyRepetitionOutputRenderConfig(
+                    scene_preset=self.default_scene_preset,
+                    tile_output=PixelRenderOutput(ImageSize(120, 90)),
+                    tile_background=RgbaColor(1.0, 1.0, 1.0),
+                    presentation=SubassemblyRepetitionPresentation.MULTIPLICATION,
+                    hide_original=True,
+                ),
+            ),
+        )
+
+        step_renderer.render(
+            StepOutputRenderRequest(
+                SubassemblyRepetitionStepOutput(
+                    "main",
+                    (source_snapshot,),
+                    (copy_snapshot,),
+                    copy_count=3,
+                )
+            )
+        )
+
+        self.assertEqual(len(renderer.requests), 2)
+        self.assertEqual(renderer.requests[0].scene.objects[0].id, "source")
+        collage_request = image_composer.collage_requests[0]
+        self.assertEqual(len(collage_request.tiles), 1)
+        self.assertEqual(collage_request.tiles[0].image.image, b"render-1")
+        self.assertEqual(collage_request.tiles[0].label, "x 4")
+
     def _snapshot(
         self,
         brick_instance_id: BrickInstanceId,

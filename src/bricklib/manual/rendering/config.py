@@ -160,6 +160,7 @@ class SubassemblyRepetitionOutputRenderConfig:
     presentation: SubassemblyRepetitionPresentation = (
         SubassemblyRepetitionPresentation.COUNTED_ADDITION
     )
+    hide_original: bool = False
     tile_framing: CameraFraming | None = None
     environment: RenderEnvironment = dataclasses.field(
         default_factory=RenderEnvironment
@@ -186,6 +187,7 @@ class SubassemblyRepetitionOutputRenderOverrides:
     tile_output: RenderOutput | None = None
     tile_background: RgbaColor | None = None
     presentation: SubassemblyRepetitionPresentation | None = None
+    hide_original: bool | None = None
     tile_framing: CameraFraming | None = None
     environment: RenderEnvironment | None = None
     collage_background: RgbaColor | None = None
@@ -275,6 +277,11 @@ def merge_subassembly_repetition_config(
         tile_output=overrides.tile_output or config.tile_output,
         tile_background=overrides.tile_background or config.tile_background,
         presentation=overrides.presentation or config.presentation,
+        hide_original=(
+            overrides.hide_original
+            if overrides.hide_original is not None
+            else config.hide_original
+        ),
         tile_framing=(
             overrides.tile_framing
             if overrides.tile_framing is not None

@@ -9168,6 +9168,7 @@ function renderManualRepetitionEditor(tab, draft) {
   }
   const editor = makeElement("div", { className: "manual-style-block-editor" });
   editor.appendChild(renderManualRepetitionPresentationEditor(tab, draft));
+  editor.appendChild(renderManualRepetitionHideOriginalEditor(tab, draft));
   const sceneEnvironmentRow = makeElement("div", {
     className: "manual-style-compact-grid",
   });
@@ -9517,6 +9518,25 @@ function renderManualRepetitionPresentationEditor(tab, draft) {
   });
   field.appendChild(select);
   return renderManualInlineSection("Presentation", field);
+}
+
+function renderManualRepetitionHideOriginalEditor(tab, draft) {
+  return renderManualInlineSection(
+    "Addition modes",
+    renderStructuredCheckbox(
+      "Hide original",
+      draft.repetition.hideOriginal,
+      (checked) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.repetition.hideOriginal = checked;
+          },
+          `Hide original ${checked ? "enabled" : "disabled"}.`,
+          { rerender: false },
+        ),
+    ),
+  );
 }
 
 function renderManualOptionalRenderOutputEditor(tab, title, value, onChange, stateKey = title) {
@@ -13278,6 +13298,7 @@ function manualStyleFallbackDraft(tab) {
     },
     repetition: {
       presentation: "counted-addition",
+      hideOriginal: false,
       countLabel: defaultManualCountLabel(),
       additionSymbol: defaultManualAdditionSymbol(),
       scenePresetId: "",
@@ -13368,6 +13389,7 @@ function manualBufferDraftFromYaml(value = {}) {
 function manualRepetitionDraftFromYaml(value = {}) {
   return {
     presentation: value.presentation || "counted-addition",
+    hideOriginal: Boolean(value.hide_original),
     countLabel: manualCountLabelFromYaml(value.count_label),
     additionSymbol: manualAdditionSymbolFromYaml(value.addition_symbol),
     scenePresetId: value.scene_preset_id || "",
@@ -13608,6 +13630,7 @@ function normalizeManualRepetition(value = {}) {
     : "counted-addition";
   return {
     presentation,
+    hideOriginal: Boolean(value.hideOriginal),
     countLabel: normalizeManualCountLabel(value.countLabel),
     additionSymbol: normalizeManualAdditionSymbol(value.additionSymbol),
     scenePresetId: value.scenePresetId || "",
@@ -14041,6 +14064,9 @@ function serializeManualBufferBlock(value) {
 function serializeManualRepetitionBlock(value) {
   const lines = ["repetition:"];
   lines.push(`  presentation: ${formatYamlScalar(value.presentation)}`);
+  if (value.hideOriginal) {
+    lines.push("  hide_original: true");
+  }
   if (value.scenePresetId) {
     lines.push(`  scene_preset_id: ${formatYamlScalar(value.scenePresetId)}`);
   }
@@ -14354,6 +14380,7 @@ function manualStyleDetailDataFromDraft(tab, draft) {
           )
         : null,
       presentation: normalized.repetition.presentation,
+      hide_original: normalized.repetition.hideOriginal,
     },
     render_style: normalized.renderStyle,
   };

@@ -278,6 +278,7 @@ class ProjectManualStyleResolver:
                         presentation=_convert_repetition_presentation(
                             style.repetition.presentation
                         ),
+                        hide_original=style.repetition.hide_original,
                         tile_framing=(
                             style.repetition.tile_framing
                             if style.repetition.tile_framing is not None

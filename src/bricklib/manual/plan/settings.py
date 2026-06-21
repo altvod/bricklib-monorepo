@@ -125,6 +125,7 @@ def _merge_repetition_overrides(
         tile_framing=_select(override.tile_framing, base.tile_framing),
         environment=_select(override.environment, base.environment),
         presentation=_select(override.presentation, base.presentation),
+        hide_original=_select(override.hide_original, base.hide_original),
         collage_output=_select(override.collage_output, base.collage_output),
         collage_content_fit=_select(
             override.collage_content_fit,

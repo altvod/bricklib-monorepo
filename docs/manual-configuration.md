@@ -218,6 +218,9 @@ Count labels are used only by counted buffer views:
 `repetition` is required and controls steps produced by `repeat()`:
 
 - `presentation`: `multiplication`, `counted-addition`, or `loose-addition`.
+- `hide_original`: optional boolean, default `false`. When `true`, addition
+  presentations omit the original subassembly tile. Multiplication ignores this
+  setting.
 - `scene_preset_id`, `environment`, `tile_output`, `tile_background`, and
   `tile_framing`: optional tile settings that fall back to `subassembly`.
 - `collage_output`, `collage_content_fit`, `collage_background`, and
@@ -231,6 +234,12 @@ For `repeat(original, 3)`, the presentation modes are:
 - `counted-addition`: original tile, `+`, and one copy tile labeled `x 3`.
 - `loose-addition`: original tile followed by three individually rendered copy
   tiles separated by `+`.
+
+With `hide_original: true`, addition presentations show only the added copies:
+
+- `counted-addition`: `+` and one copy tile labeled `x 3`.
+- `loose-addition`: `+` and three individually rendered copy tiles separated
+  by `+`.
 
 The count-label `placement.anchor` values are `top-left`, `top-right`,
 `bottom-left`, `bottom-right`, and `center`. Offsets are pixels relative to that

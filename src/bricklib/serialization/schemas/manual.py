@@ -301,6 +301,7 @@ class ManualSubassemblyRepetitionStyleSchema(DataclassSchema):
         required=False,
         load_default=ManualSubassemblyRepetitionPresentation.COUNTED_ADDITION,
     )
+    hide_original = fields.Boolean(required=False, load_default=False)
     count_label = fields.Nested(
         ManualCountLabelSchema,
         required=False,

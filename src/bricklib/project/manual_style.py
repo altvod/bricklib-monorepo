@@ -226,6 +226,7 @@ class ManualSubassemblyRepetitionStyle:
     presentation: ManualSubassemblyRepetitionPresentation = (
         ManualSubassemblyRepetitionPresentation.COUNTED_ADDITION
     )
+    hide_original: bool = False
     count_label: ManualCountLabel = dataclasses.field(default_factory=ManualCountLabel)
     addition_symbol: ManualAdditionSymbol = dataclasses.field(
         default_factory=ManualAdditionSymbol

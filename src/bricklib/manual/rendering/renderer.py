@@ -184,12 +184,14 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
             self._config.subassembly_repetition,
             request.overrides.subassembly_repetition if request.overrides else None,
         )
-        source = self._render_assembly_objects(
-            objects=output.source_objects,
-            styles={},
-            config=config,
-            default_style=self._config.default_style,
-        )
+        source = None
+        if _repetition_uses_source_tile(config):
+            source = self._render_assembly_objects(
+                objects=output.source_objects,
+                styles={},
+                config=config,
+                default_style=self._config.default_style,
+            )
         copy = self._render_assembly_objects(
             objects=output.copy_objects,
             styles={},
@@ -213,10 +215,12 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
         self,
         output: SubassemblyRepetitionStepOutput,
         config: SubassemblyRepetitionOutputRenderConfig,
-        source: RasterImage,
+        source: RasterImage | None,
         copy: RasterImage,
     ) -> tuple[ImageTile, ...]:
         if config.presentation == SubassemblyRepetitionPresentation.MULTIPLICATION:
+            if source is None:
+                raise StepOutputRenderError("Multiplication repetition requires source")
             return (
                 ImageTile(
                     image=source,
@@ -226,20 +230,23 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
             )
 
         plus = ImageTile(image=self._make_addition_symbol_tile(config))
-        source_tile = ImageTile(image=source)
         if config.presentation == SubassemblyRepetitionPresentation.COUNTED_ADDITION:
-            return (
-                source_tile,
+            tiles = [
                 plus,
                 ImageTile(
                     image=copy,
                     label=_count_label(config.count_label.mode, output.copy_count),
                     label_placement=config.count_label.placement,
                 ),
-            )
+            ]
+            if source is not None:
+                tiles.insert(0, ImageTile(image=source))
+            return tuple(tiles)
 
         if config.presentation == SubassemblyRepetitionPresentation.LOOSE_ADDITION:
-            tiles: list[ImageTile] = [source_tile]
+            tiles: list[ImageTile] = []
+            if source is not None:
+                tiles.append(ImageTile(image=source))
             for _ in range(output.copy_count):
                 tiles.extend((plus, ImageTile(image=copy)))
             return tuple(tiles)
@@ -641,6 +648,15 @@ def _count_label(mode: CountLabelMode, count: int) -> str | None:
         return f"x {count}" if count > 1 else None
 
     raise StepOutputRenderError(f"Unsupported count label mode {mode!r}")
+
+
+def _repetition_uses_source_tile(
+    config: SubassemblyRepetitionOutputRenderConfig,
+) -> bool:
+    if config.presentation == SubassemblyRepetitionPresentation.MULTIPLICATION:
+        return True
+
+    return not config.hide_original
 
 
 def _repetition_collage_canvas(

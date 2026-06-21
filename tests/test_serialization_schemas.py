@@ -589,6 +589,7 @@ class SerializationSchemaTest(unittest.TestCase):
             "bottom-right",
         )
         self.assertEqual(dumped["repetition"]["presentation"], "counted-addition")
+        self.assertFalse(dumped["repetition"]["hide_original"])
         self.assertEqual(
             dumped["repetition"]["count_label"]["mode"],
             "only-multiple",
@@ -606,6 +607,14 @@ class SerializationSchemaTest(unittest.TestCase):
             "#CCCCCC",
         )
         self.assertEqual(schema.load(dumped), manual_style)
+        dumped_without_hide_original = schema.dump(manual_style)
+        dumped_without_hide_original["repetition"].pop("hide_original")
+        self.assertFalse(
+            schema.load(dumped_without_hide_original).repetition.hide_original
+        )
+        dumped_with_hide_original = schema.dump(manual_style)
+        dumped_with_hide_original["repetition"]["hide_original"] = True
+        self.assertTrue(schema.load(dumped_with_hide_original).repetition.hide_original)
         invalid = schema.dump(manual_style)
         invalid["emphasis"] = invalid.pop("render_style")
         with self.assertRaises(ValidationError):
