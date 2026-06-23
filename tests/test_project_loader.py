@@ -351,8 +351,11 @@ class ProjectLoaderTest(unittest.TestCase):
                 resolution:
                   dpi: 300
               sections:
-                - source:
-                    type: empty
+                - type: images
+                  source:
+                    type: image-list
+                    paths:
+                      - placeholder.png
                   layout:
                     type: grid
                     columns: 1
@@ -382,8 +385,11 @@ class ProjectLoaderTest(unittest.TestCase):
                 resolution:
                   dpi: 300
               sections:
-                - source:
-                    type: empty
+                - type: images
+                  source:
+                    type: image-list
+                    paths:
+                      - placeholder.png
                   layout:
                     type: grid
                     columns: 1

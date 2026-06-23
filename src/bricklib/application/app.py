@@ -83,12 +83,12 @@ from bricklib.documents.export_profiles import (
     ResolvedPdfExportProfile,
     resolve_pdf_export_profile,
 )
+from bricklib.documents.layout import ImageLayerSpec
+from bricklib.documents.model import ImagesSection, LayeredPageSection
 from bricklib.documents.rendering import BuildPagedDocumentRequest, PagedDocumentBuilder
 from bricklib.documents.sources import (
-    CompiledManualDocumentSource,
     DocumentBuildOptions,
     DocumentSourceResolver,
-    FixedImageSource,
     ImageDirectorySource,
     ImageListSource,
     ManualCompilationMode,
@@ -792,8 +792,11 @@ class BricklibApplication:
         document_config = self._load_document_config(definition)
         compiler = _ApplicationManualCompilerService(self, spec.brick_set_id)
         for section in document_config.spec.sections:
-            source = section.source
-            if isinstance(source, ManualDocumentSource):
+            if isinstance(section, ImagesSection) and isinstance(
+                section.source,
+                ManualDocumentSource,
+            ):
+                source = section.source
                 output_dir = _compiled_manual_output_dir(
                     self._compiled_manuals_base_dir(spec.compiled_manuals_base_dir),
                     source.manual,
@@ -1724,6 +1727,15 @@ class BricklibApplication:
 
     def _validate_document_config_paths(self, spec) -> None:
         for section in spec.sections:
+            if isinstance(section, LayeredPageSection):
+                for layer in section.layers:
+                    if isinstance(layer, ImageLayerSpec):
+                        self._resolve_safe_project_file(layer.path).read_bytes()
+                continue
+
+            if not isinstance(section, ImagesSection):
+                continue
+
             source = section.source
             if isinstance(source, ManualDocumentSource):
                 manual = self._get_manual_definition(source.manual.id)
@@ -1731,10 +1743,6 @@ class BricklibApplication:
                 executable_manual_document(
                     LarkManualDslParser().parse(path.read_text())
                 )
-            elif isinstance(source, CompiledManualDocumentSource):
-                self._resolve_safe_project_file(source.bundle_dir)
-            elif isinstance(source, FixedImageSource):
-                self._resolve_safe_project_file(source.path).read_bytes()
             elif isinstance(source, ImageDirectorySource):
                 path = self._resolve_safe_project_file(source.path)
                 if not path.is_dir():

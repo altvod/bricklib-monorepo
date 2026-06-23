@@ -476,11 +476,9 @@ class SectionPagination:
 @dataclasses.dataclass(frozen=True)
 class DocumentSection:
     """
-    One configured section in a document.
+    Base class for configured document sections.
     """
 
-    source: object
-    layout: object
     name: str | None = None
     background: PageBackground | None = None
     page_numbering: PageNumbering = dataclasses.field(default_factory=PageNumbering)
@@ -489,6 +487,58 @@ class DocumentSection:
     def __post_init__(self) -> None:
         if self.name == "":
             raise ValueError("Document section name cannot be empty")
+
+    def stretch_policy(self) -> SectionStretchPolicy:
+        """
+        Return the effective section stretching policy.
+        """
+        return SectionStretchPolicy(enabled=False)
+
+    def stretch_layout(self) -> object | None:
+        """
+        Return a layout that can redistribute section content while stretching.
+        """
+        return None
+
+
+@dataclasses.dataclass(frozen=True)
+class LayeredPageSection(DocumentSection):
+    """
+    One document section composed from independently placed page layers.
+    """
+
+    layers: tuple[object, ...] = dataclasses.field(default_factory=tuple)
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        object.__setattr__(self, "layers", tuple(self.layers))
+
+
+@dataclasses.dataclass(frozen=True)
+class ImagesSection(DocumentSection):
+    """
+    One document section populated by a stream of source images.
+    """
+
+    source: object = None
+    layout: object = None
+
+    def stretch_policy(self) -> SectionStretchPolicy:
+        """
+        Return grid stretching settings for image sections.
+        """
+        layout_policy = getattr(self.layout, "stretch_policy", None)
+        if layout_policy is None:
+            return SectionStretchPolicy(enabled=False)
+        return layout_policy(self.pagination)
+
+    def stretch_layout(self) -> object | None:
+        """
+        Return the image layout used for page redistribution.
+        """
+        if getattr(self.layout, "supports_stretching", False):
+            return self.layout
+        return None
 
 
 @dataclasses.dataclass(frozen=True)

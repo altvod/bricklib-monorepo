@@ -9,6 +9,7 @@ from marshmallow import Schema, ValidationError, fields, post_load, validate
 
 from bricklib.asset_library.tags import normalize_tags
 from bricklib.documents.layout import (
+    DocumentLayer,
     GridAlignment,
     GridFillMode,
     GridHorizontalAlignment,
@@ -18,14 +19,11 @@ from bricklib.documents.layout import (
     ImageLayerSpec,
     ImageScaling,
     ImageScalingMode,
-    LayeredPageLayout,
-    SectionLayout,
     TextLayerSpec,
 )
 from bricklib.documents.model import (
     BorderLineStyle,
     ColorPageBackground,
-    DocumentSection,
     DocumentTextAlignment,
     DocumentTextAnchor,
     DocumentTextBoxSize,
@@ -35,6 +33,8 @@ from bricklib.documents.model import (
     DocumentTextStyle,
     DocumentTextVerticalAlignment,
     ImageBorderStyle,
+    ImagesSection,
+    LayeredPageSection,
     MissingPhysicalSizeMode,
     PageBackground,
     PageCountPolicy,
@@ -55,10 +55,7 @@ from bricklib.documents.model import (
     SectionStretchPolicy,
 )
 from bricklib.documents.sources import (
-    CompiledManualDocumentSource,
     DocumentContentSource,
-    EmptySource,
-    FixedImageSource,
     ImageDirectorySource,
     ImageListSource,
     ManualDocumentSource,
@@ -502,17 +499,6 @@ class ManualDocumentSourceSchema(TaggedDataclassSchema):
     manual = fields.Nested(ManualReferenceSchema, required=True)
 
 
-class CompiledManualDocumentSourceSchema(TaggedDataclassSchema):
-    """
-    Marshmallow schema for compiled manual document sources.
-    """
-
-    dataclass_type = CompiledManualDocumentSource
-
-    type = fields.Constant("compiled-manual", dump_only=True)
-    bundle_dir = fields.String(required=True)
-
-
 class ImageDirectorySourceSchema(TaggedDataclassSchema):
     """
     Marshmallow schema for image directory document sources.
@@ -535,27 +521,6 @@ class ImageListSourceSchema(TaggedDataclassSchema):
     paths = fields.List(fields.String(), required=True)
 
 
-class FixedImageSourceSchema(TaggedDataclassSchema):
-    """
-    Marshmallow schema for fixed image document sources.
-    """
-
-    dataclass_type = FixedImageSource
-
-    type = fields.Constant("fixed-image", dump_only=True)
-    path = fields.String(required=True)
-
-
-class EmptySourceSchema(TaggedDataclassSchema):
-    """
-    Marshmallow schema for empty document sources.
-    """
-
-    dataclass_type = EmptySource
-
-    type = fields.Constant("empty", dump_only=True)
-
-
 class DocumentContentSourceSchema(fields.Field):
     """
     Polymorphic field for document content sources.
@@ -563,19 +528,13 @@ class DocumentContentSourceSchema(fields.Field):
 
     _dump_schemas: dict[type[DocumentContentSource], type[Schema]] = {
         ManualDocumentSource: ManualDocumentSourceSchema,
-        CompiledManualDocumentSource: CompiledManualDocumentSourceSchema,
         ImageDirectorySource: ImageDirectorySourceSchema,
         ImageListSource: ImageListSourceSchema,
-        FixedImageSource: FixedImageSourceSchema,
-        EmptySource: EmptySourceSchema,
     }
     _load_schemas = {
         "manual": ManualDocumentSourceSchema,
-        "compiled-manual": CompiledManualDocumentSourceSchema,
         "image-directory": ImageDirectorySourceSchema,
         "image-list": ImageListSourceSchema,
-        "fixed-image": FixedImageSourceSchema,
-        "empty": EmptySourceSchema,
     }
 
     def _serialize(
@@ -713,14 +672,15 @@ class GridSectionLayoutSchema(TaggedDataclassSchema):
     )
 
 
-class ImageLayerSpecSchema(DataclassSchema):
+class ImageLayerSpecSchema(TaggedDataclassSchema):
     """
     Marshmallow schema for layered page image layers.
     """
 
     dataclass_type = ImageLayerSpec
 
-    image_index = fields.Integer(required=True, validate=validate.Range(min=0))
+    type = fields.Constant("image", dump_only=True)
+    path = fields.String(required=True)
     box = fields.Nested(PhysicalBoxSchema, required=True)
     image_scaling = fields.Nested(
         ImageScalingSchema,
@@ -735,54 +695,70 @@ class ImageLayerSpecSchema(DataclassSchema):
     )
 
 
-class TextLayerSpecSchema(DataclassSchema):
+class TextLayerSpecSchema(TaggedDataclassSchema):
     """
     Marshmallow schema for layered page text layers.
     """
 
     dataclass_type = TextLayerSpec
 
+    type = fields.Constant("text", dump_only=True)
     text = fields.String(required=True)
     placement = fields.Nested(DocumentTextPlacementSchema, required=True)
     style = fields.Nested(DocumentTextStyleSchema, required=True)
 
 
-class LayeredPageLayoutSchema(TaggedDataclassSchema):
+class DocumentLayerSchema(fields.Field):
     """
-    Marshmallow schema for layered page document section layouts.
-    """
-
-    dataclass_type = LayeredPageLayout
-
-    type = fields.Constant("layered-page", dump_only=True)
-    layers = fields.List(
-        fields.Nested(ImageLayerSpecSchema),
-        required=False,
-        load_default=tuple,
-    )
-    text_layers = fields.List(
-        fields.Nested(TextLayerSpecSchema),
-        data_key="text-layers",
-        required=False,
-        load_default=tuple,
-    )
-
-
-class SectionLayoutSchema(fields.Field):
-    """
-    Polymorphic field for document section layouts.
+    Polymorphic field for layered page document layers.
     """
 
-    _dump_schemas: dict[type[SectionLayout], type[Schema]] = {
+    _dump_schemas: dict[type[DocumentLayer], type[Schema]] = {
+        TextLayerSpec: TextLayerSpecSchema,
+        ImageLayerSpec: ImageLayerSpecSchema,
+    }
+    _load_schemas = {
+        "text": TextLayerSpecSchema,
+        "image": ImageLayerSpecSchema,
+    }
+
+    def _serialize(self, value: DocumentLayer, attr: str, obj: Any, **kwargs) -> Any:
+        for layer_type, schema_type in self._dump_schemas.items():
+            if isinstance(value, layer_type):
+                return schema_type().dump(value)
+        raise ValidationError(f"Unsupported document layer {type(value).__name__}")
+
+    def _deserialize(
+        self,
+        value: Any,
+        attr: str | None,
+        data: Any,
+        **kwargs: Any,
+    ) -> DocumentLayer:
+        if not isinstance(value, dict):
+            raise ValidationError("Expected document layer object")
+        try:
+            schema_type = self._load_schemas[value.get("type")]
+        except KeyError:
+            raise ValidationError(
+                f"Unsupported document layer type {value.get('type')!r}"
+            ) from None
+        return schema_type().load(value)
+
+
+class GridLayoutSchema(fields.Field):
+    """
+    Polymorphic field for image section layouts.
+    """
+
+    _dump_schemas = {
         GridSectionLayout: GridSectionLayoutSchema,
-        LayeredPageLayout: LayeredPageLayoutSchema,
     }
     _load_schemas = {
         "grid": GridSectionLayoutSchema,
-        "layered-page": LayeredPageLayoutSchema,
     }
 
-    def _serialize(self, value: SectionLayout, attr: str, obj: Any, **kwargs) -> Any:
+    def _serialize(self, value: Any, attr: str, obj: Any, **kwargs) -> Any:
         for layout_type, schema_type in self._dump_schemas.items():
             if isinstance(value, layout_type):
                 return schema_type().dump(value)
@@ -794,7 +770,7 @@ class SectionLayoutSchema(fields.Field):
         attr: str | None,
         data: Any,
         **kwargs: Any,
-    ) -> SectionLayout:
+    ) -> GridSectionLayout:
         if not isinstance(value, dict):
             raise ValidationError("Expected document layout object")
         try:
@@ -920,15 +896,11 @@ class SectionPaginationSchema(DataclassSchema):
     )
 
 
-class DocumentSectionSchema(DataclassSchema):
+class _DocumentSectionCommonSchema(TaggedDataclassSchema):
     """
-    Marshmallow schema for one document section.
+    Common fields for document section schemas.
     """
 
-    dataclass_type = DocumentSection
-
-    source = DocumentContentSourceSchema(required=True)
-    layout = SectionLayoutSchema(required=True)
     name = fields.String(required=False, allow_none=True, load_default=None)
     background = PageBackgroundSchema(
         required=False,
@@ -945,6 +917,71 @@ class DocumentSectionSchema(DataclassSchema):
         required=False,
         load_default=SectionPagination,
     )
+
+
+class LayeredPageSectionSchema(_DocumentSectionCommonSchema):
+    """
+    Marshmallow schema for a document section composed from page layers.
+    """
+
+    dataclass_type = LayeredPageSection
+
+    type = fields.Constant("layered-page", dump_only=True)
+    layers = fields.List(
+        DocumentLayerSchema(),
+        required=False,
+        load_default=tuple,
+    )
+
+
+class ImagesSectionSchema(_DocumentSectionCommonSchema):
+    """
+    Marshmallow schema for a document section backed by source images.
+    """
+
+    dataclass_type = ImagesSection
+
+    type = fields.Constant("images", dump_only=True)
+    source = DocumentContentSourceSchema(required=True)
+    layout = GridLayoutSchema(required=True)
+
+
+class DocumentSectionSchema(fields.Field):
+    """
+    Polymorphic field for document sections.
+    """
+
+    _dump_schemas = {
+        LayeredPageSection: LayeredPageSectionSchema,
+        ImagesSection: ImagesSectionSchema,
+    }
+    _load_schemas = {
+        "layered-page": LayeredPageSectionSchema,
+        "images": ImagesSectionSchema,
+    }
+
+    def _serialize(self, value: Any, attr: str, obj: Any, **kwargs) -> Any:
+        for section_type, schema_type in self._dump_schemas.items():
+            if isinstance(value, section_type):
+                return schema_type().dump(value)
+        raise ValidationError(f"Unsupported document section {type(value).__name__}")
+
+    def _deserialize(
+        self,
+        value: Any,
+        attr: str | None,
+        data: Any,
+        **kwargs: Any,
+    ) -> LayeredPageSection | ImagesSection:
+        if not isinstance(value, dict):
+            raise ValidationError("Expected document section object")
+        try:
+            schema_type = self._load_schemas[value.get("type")]
+        except KeyError:
+            raise ValidationError(
+                f"Unsupported document section type {value.get('type')!r}"
+            ) from None
+        return schema_type().load(value)
 
 
 class PagedDocumentSpecSchema(Schema):
@@ -964,7 +1001,7 @@ class PagedDocumentSpecSchema(Schema):
         allow_none=True,
         load_default=None,
     )
-    sections = fields.List(fields.Nested(DocumentSectionSchema), required=True)
+    sections = fields.List(DocumentSectionSchema(), required=True)
     page_count_policy = fields.Nested(
         PageCountPolicySchema,
         required=False,

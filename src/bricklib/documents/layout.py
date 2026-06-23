@@ -3,6 +3,7 @@ from __future__ import annotations
 import abc
 import dataclasses
 import enum
+from pathlib import Path
 
 from bricklib.documents.model import (
     DocumentTextPlacement,
@@ -10,6 +11,8 @@ from bricklib.documents.model import (
     ImageBorderStyle,
     PhysicalBox,
     PhysicalPadding,
+    SectionPagination,
+    SectionStretchPolicy,
 )
 from bricklib.geometry.primitives.quantity import Distance
 
@@ -116,6 +119,7 @@ class GridSectionLayout(SectionLayout):
     cell_padding: PhysicalPadding = dataclasses.field(
         default_factory=PhysicalPadding.zero
     )
+    supports_stretching: bool = dataclasses.field(default=True, init=False)
 
     def __post_init__(self) -> None:
         if self.columns <= 0 or self.rows <= 0:
@@ -128,30 +132,47 @@ class GridSectionLayout(SectionLayout):
         """
         return self.columns * self.rows
 
+    def stretch_policy(self, pagination: SectionPagination) -> SectionStretchPolicy:
+        """
+        Return the section stretch policy supported by grid layouts.
+        """
+        return pagination.stretch
+
+
+class DocumentLayer(abc.ABC):
+    """
+    Base class for layered-page document layers.
+    """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize a layer definition.
+        """
+
 
 @dataclasses.dataclass(frozen=True)
-class ImageLayerSpec:
+class ImageLayerSpec(DocumentLayer):
     """
-    One image layer in a fixed layered page layout.
+    One image layer in a fixed layered page section.
     """
 
-    image_index: int
+    path: Path | str
     box: PhysicalBox
     image_scaling: ImageScaling = dataclasses.field(default_factory=ImageScaling)
     require_aspect_match: bool = False
     opacity: float = 1.0
 
     def __post_init__(self) -> None:
-        if self.image_index < 0:
-            raise ValueError("Image layer index cannot be negative")
+        object.__setattr__(self, "path", Path(self.path))
         if not 0.0 <= self.opacity <= 1.0:
             raise ValueError("Image layer opacity must be between 0 and 1")
 
 
 @dataclasses.dataclass(frozen=True)
-class TextLayerSpec:
+class TextLayerSpec(DocumentLayer):
     """
-    One text layer in a fixed layered page layout.
+    One text layer in a fixed layered page section.
     """
 
     text: str
@@ -161,17 +182,3 @@ class TextLayerSpec:
     def __post_init__(self) -> None:
         if not self.text:
             raise ValueError("Text layer text cannot be empty")
-
-
-@dataclasses.dataclass(frozen=True)
-class LayeredPageLayout(SectionLayout):
-    """
-    Place source images as independently positioned layers on one page.
-    """
-
-    layers: tuple[ImageLayerSpec, ...]
-    text_layers: tuple[TextLayerSpec, ...] = ()
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "layers", tuple(self.layers))
-        object.__setattr__(self, "text_layers", tuple(self.text_layers))

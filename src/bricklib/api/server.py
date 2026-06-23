@@ -62,6 +62,7 @@ from bricklib.assets.references import AssetRef, EntityRef, LibraryRef, ProjectR
 from bricklib.cache_paths import project_cache_dir
 from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.documents.configuration import DocumentConfigSchema
+from bricklib.documents.model import ImagesSection
 from bricklib.documents.sources import ManualDocumentSource
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
@@ -1742,6 +1743,8 @@ def _clear_document_preview_cache_response(
     manual_ids: list[str] = []
     deleted_compiled_manuals = 0
     for section in document_config.spec.sections:
+        if not isinstance(section, ImagesSection):
+            continue
         source = section.source
         if not isinstance(source, ManualDocumentSource):
             continue
@@ -2344,7 +2347,8 @@ def _document_preview_dependency_signature(
             {
                 section.source.manual.id.value
                 for section in document_config.spec.sections
-                if isinstance(section.source, ManualDocumentSource)
+                if isinstance(section, ImagesSection)
+                and isinstance(section.source, ManualDocumentSource)
             }
         )
     )

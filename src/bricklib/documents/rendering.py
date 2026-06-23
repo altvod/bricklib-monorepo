@@ -2,9 +2,15 @@ from __future__ import annotations
 
 import dataclasses
 
-from bricklib.documents.model import PagedDocument, PagedDocumentSpec
+from bricklib.documents.layout import ImageLayerSpec
+from bricklib.documents.model import (
+    ImagesSection,
+    LayeredPageSection,
+    PagedDocument,
+    PagedDocumentSpec,
+)
 from bricklib.documents.pagination import DocumentPaginator, ResolvedDocumentSection
-from bricklib.documents.sources import DocumentSourceResolver
+from bricklib.documents.sources import DocumentSourceResolver, ResolvedSectionContent
 
 
 @dataclasses.dataclass(frozen=True)
@@ -35,10 +41,24 @@ class PagedDocumentBuilder:
         """
         resolved_sections = []
         for section in request.spec.sections:
+            if isinstance(section, ImagesSection):
+                content = self._source_resolver.resolve(section.source)
+            elif isinstance(section, LayeredPageSection):
+                content = ResolvedSectionContent(
+                    tuple(
+                        self._source_resolver.resolve_image_path(layer.path)
+                        for layer in section.layers
+                        if isinstance(layer, ImageLayerSpec)
+                    )
+                )
+            else:
+                raise TypeError(
+                    f"Unsupported document section {type(section).__name__}"
+                )
             resolved_sections.append(
                 ResolvedDocumentSection(
                     section=section,
-                    content=self._source_resolver.resolve(section.source),
+                    content=content,
                 )
             )
 

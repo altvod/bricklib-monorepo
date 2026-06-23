@@ -11,12 +11,10 @@ spec:
     color: '#FFFFFFFF'
   sections:
   - name: cover
-    source:
-      type: empty
-    layout:
-      type: layered-page
-      text-layers:
-      - text: Basic Brick Set
+    type: layered-page
+    layers:
+      - type: text
+        text: Basic Brick Set
         placement:
           anchor: top-center
           offset:
@@ -40,7 +38,8 @@ spec:
             type: system
             family: system-sans
             weight: bold
-      - text: Assembly instructions
+      - type: text
+        text: Assembly instructions
         placement:
           anchor: top-center
           offset:
@@ -66,6 +65,7 @@ spec:
         mode: none
       continuity: continuous
   - name: build
+    type: images
     source:
       type: manual
       manual:

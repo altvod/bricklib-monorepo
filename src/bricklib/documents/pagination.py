@@ -12,7 +12,6 @@ from bricklib.documents.layout import (
     GridSectionLayout,
     GridVerticalAlignment,
     ImageLayerSpec,
-    LayeredPageLayout,
     TextLayerSpec,
 )
 from bricklib.documents.model import (
@@ -23,6 +22,8 @@ from bricklib.documents.model import (
     DocumentTextOffset,
     DocumentTextPlacement,
     DocumentTextStyle,
+    ImagesSection,
+    LayeredPageSection,
     PagedDocument,
     PagedDocumentSpec,
     PageNumberContinuity,
@@ -133,33 +134,33 @@ class DocumentPaginator:
         start_page_index: int,
     ) -> tuple[DocumentPage, ...]:
         section = resolved_section.section
-        layout = section.layout
-        if isinstance(layout, GridSectionLayout):
+        if isinstance(section, ImagesSection):
             return self._paginate_grid_section(
                 spec,
                 section_index,
                 section,
                 resolved_section.content,
-                layout,
+                section.layout,
                 start_page_index=start_page_index,
             )
-        if isinstance(layout, LayeredPageLayout):
+        if isinstance(section, LayeredPageSection):
             return self._paginate_layered_section(
                 spec,
                 section_index,
                 section,
                 resolved_section.content,
-                layout,
                 start_page_index=start_page_index,
             )
 
-        raise DocumentLayoutError(f"Unsupported section layout {type(layout).__name__}")
+        raise DocumentLayoutError(
+            f"Unsupported document section {type(section).__name__}"
+        )
 
     def _paginate_grid_section(
         self,
         spec: PagedDocumentSpec,
         section_index: int,
-        section: DocumentSection,
+        section: ImagesSection,
         content: ResolvedSectionContent,
         layout: GridSectionLayout,
         *,
@@ -208,16 +209,24 @@ class DocumentPaginator:
         self,
         spec: PagedDocumentSpec,
         section_index: int,
-        section: DocumentSection,
+        section: LayeredPageSection,
         content: ResolvedSectionContent,
-        layout: LayeredPageLayout,
         *,
         start_page_index: int,
     ) -> tuple[DocumentPage, ...]:
         images = []
-        for layer in layout.layers:
-            images.append(_make_layer_image(content, layer))
-        texts = tuple(_make_layer_text(spec, layer) for layer in layout.text_layers)
+        image_index = 0
+        texts = []
+        for layer in section.layers:
+            if isinstance(layer, ImageLayerSpec):
+                images.append(_make_layer_image(content, layer, image_index))
+                image_index += 1
+            elif isinstance(layer, TextLayerSpec):
+                texts.append(_make_layer_text(spec, layer))
+            else:
+                raise DocumentLayoutError(
+                    f"Unsupported document layer {type(layer).__name__}"
+                )
 
         return (
             DocumentPage(
@@ -226,7 +235,7 @@ class DocumentPaginator:
                 section_page_index=1,
                 background=section.background,
                 images=tuple(images),
-                texts=texts,
+                texts=tuple(texts),
             ),
         )
 
@@ -293,12 +302,13 @@ class DocumentPaginator:
 def _make_layer_image(
     content: ResolvedSectionContent,
     layer: ImageLayerSpec,
+    image_index: int,
 ) -> PlacedImage:
     try:
-        image = content.images[layer.image_index].image
+        image = content.images[image_index].image
     except IndexError:
         raise DocumentLayoutError(
-            f"Layered page image index is out of range: {layer.image_index}"
+            f"Layered page image layer is missing resolved image: {layer.path}"
         ) from None
     if layer.require_aspect_match:
         _ensure_aspect_match(image, layer.box)
@@ -562,9 +572,9 @@ def _stretch_section_index(
     sections: tuple[ResolvedDocumentSection, ...],
 ) -> int | None:
     stretchable = [
-        (index, section.section.pagination.stretch.weight)
+        (index, section.section.stretch_policy().weight)
         for index, section in enumerate(sections, start=1)
-        if section.section.pagination.stretch.enabled
+        if section.section.stretch_policy().enabled
     ]
     if not stretchable:
         return None
@@ -587,7 +597,8 @@ def _redistribute_section_pages(
         return None
 
     section = sections[section_index - 1].section
-    if not isinstance(section.layout, GridSectionLayout):
+    layout = section.stretch_layout()
+    if layout is None:
         return None
     chunks = _split_evenly(images, new_page_count)
     insertion_index = pages.index(section_pages[0])
@@ -606,7 +617,7 @@ def _redistribute_section_pages(
         for boxes in (
             _grid_cell_boxes(
                 spec,
-                section.layout,
+                layout,
                 images,
                 page_index=insertion_index + page_index,
             ),

@@ -129,6 +129,7 @@ const state = {
   activeBrickGeometryConnectionDrag: null,
   activeLightingPresetLightDrag: null,
   activeDocumentSectionDrag: null,
+  activeDocumentLayerDrag: null,
   activeSetBrickDrag: null,
   activeModal: null,
   tagCloudResizeObserver: null,
@@ -156,6 +157,7 @@ const brickGeometryConnectionDragMimeType =
   "application/x-bricklib-brick-geometry-connection";
 const lightingPresetLightDragMimeType =
   "application/x-bricklib-lighting-preset-light";
+const documentLayerDragMimeType = "application/x-bricklib-document-layer";
 const setBrickDragMimeType = "application/x-bricklib-set-brick";
 const maxConcurrentPreviewRequests = 6;
 const maxConcurrentBamsStepPreviewRequests = 1;
@@ -2298,7 +2300,10 @@ function editorPreviewRenderSnapshot(tab) {
 
 function currentEditorPreviewSnapshot(tab) {
   const snapshot = {
-    content: tab.content,
+    content:
+      tab.scope === "asset" && tab.asset.asset_type === "document"
+        ? documentSourceWithDraft(documentDraft(tab))
+        : tab.content,
     refreshedAt: Date.now(),
   };
   if (tab.scope === "asset" && tab.asset.asset_type === "brick-geometry") {
@@ -2324,7 +2329,7 @@ function setEditorPreviewAutoRefresh(tab, enabled) {
 }
 
 function refreshEditorDraftPreview(tab) {
-  if (!editorDraftPreviewSupportedForTab(tab)) {
+  if (!tabSourceReady(tab) || !editorDraftPreviewSupportedForTab(tab)) {
     return;
   }
   clearEditorPreviewAutoRefresh(tab);
@@ -2627,6 +2632,7 @@ async function openAsset(asset) {
     tab.sourceFile = source.source_file;
     tab.sourceFilename = source.source_filename;
     applyAssetSourceMetadata(tab, source);
+    resetBamsStepInspection(tab);
     await loadAssetAnnotations(tab);
     tab.status = "Source loaded.";
     tab.diagnostics = [];
@@ -3413,6 +3419,15 @@ function previewAvailableForTab(tab) {
     return true;
   }
   return previewCapabilityForTab(tab)?.preview_available === true;
+}
+
+function tabSourceReady(tab) {
+  return (
+    tab &&
+    tab.status !== "Loading source..." &&
+    tab.status !== "Reloading..." &&
+    typeof tab.content === "string"
+  );
 }
 
 function editorModeForAsset(asset) {
@@ -5759,11 +5774,18 @@ function renderPageFormatPreviewSvg(tab, options = {}) {
 }
 
 function renderDocumentPreviewPane(tab) {
+  const pane = makeElement("div", { className: "document-preview-pane" });
+  if (!tabSourceReady(tab)) {
+    const status = makeElement("div", { className: "document-preview-status" });
+    status.appendChild(makeElement("span", { className: "preview-spinner" }));
+    status.appendChild(makeElement("span", { text: "Loading source..." }));
+    pane.appendChild(status);
+    return pane;
+  }
   const snapshot = editorPreviewRenderSnapshot(tab);
   const key = documentPreviewStateKey(tab, snapshot);
   const stateEntry = state.documentPreviewStates[key] || { status: "queued" };
   ensureDocumentPreview(tab, snapshot, key);
-  const pane = makeElement("div", { className: "document-preview-pane" });
   pane.dataset.documentPreviewStateKey = key;
   pane.appendChild(renderDocumentPreviewActions(tab, snapshot, key));
   if (stateEntry.status === "ready") {
@@ -5874,6 +5896,9 @@ async function clearDocumentCache(tab, snapshot, key) {
 }
 
 function ensureDocumentPreview(tab, snapshot, key) {
+  if (!tabSourceReady(tab)) {
+    return;
+  }
   const existing = state.documentPreviewStates[key];
   if (existing && existing.status !== "queued") {
     return;
@@ -7830,9 +7855,14 @@ function renderDocumentSectionsEditor(tab, draft) {
 }
 
 function renderDocumentSectionEditor(tab, draft, section, index) {
-  const item = makeElement("section", { className: "document-section-editor" });
+  const sectionType = section.type === "layered-page" ? "layered-page" : "images";
+  const item = makeElement("section", {
+    className: `document-section-editor document-section-${sectionType}`,
+  });
   setupDocumentSectionDropTarget(item, tab, draft, index);
-  const header = makeElement("div", { className: "document-section-header" });
+  const header = makeElement("div", {
+    className: `document-section-header document-section-header-${sectionType}`,
+  });
   const handle = makeIconButton("drag-handle", "Drag section to reorder");
   handle.classList.add("document-section-drag-handle");
   setupDocumentSectionDragSource(handle, tab, index);
@@ -7850,12 +7880,10 @@ function renderDocumentSectionEditor(tab, draft, section, index) {
       ),
     ),
   );
-  header.appendChild(
-    renderDocumentSourceTypeSelector(tab, section, index),
-  );
-  header.appendChild(
-    renderDocumentLayoutTypeSelector(tab, section, index),
-  );
+  header.appendChild(renderDocumentSectionTypeSelector(tab, section, index));
+  if (section.type === "images") {
+    header.appendChild(renderDocumentImageSourceTypeSelector(tab, section, index));
+  }
   const deleteButton = makeIconButton("trash", "Delete section");
   deleteButton.addEventListener("click", () => {
     updateDocumentDraft(
@@ -7869,20 +7897,45 @@ function renderDocumentSectionEditor(tab, draft, section, index) {
   header.appendChild(deleteButton);
   item.appendChild(header);
 
-  const details = makeElement("div", { className: "document-section-details" });
-  details.appendChild(renderDocumentSectionSourceEditor(tab, section, index));
-  details.appendChild(renderDocumentSectionLayoutEditor(tab, section, index));
+  const details = makeElement("div", {
+    className: `document-section-details document-section-details-${sectionType}`,
+  });
+  if (section.type === "images") {
+    details.appendChild(renderDocumentSectionSourceEditor(tab, section, index));
+    details.appendChild(renderDocumentGridLayoutEditor(tab, section.layout || {}, index));
+    details.appendChild(renderDocumentSectionPaginationEditor(tab, section, index));
+  } else {
+    details.appendChild(renderDocumentLayeredPageEditor(tab, section, index));
+  }
   details.appendChild(renderDocumentSectionPageNumberingEditor(tab, section, index));
-  details.appendChild(renderDocumentSectionPaginationEditor(tab, section, index));
   item.appendChild(details);
   return item;
 }
 
-function renderDocumentSourceTypeSelector(tab, section, index) {
+function renderDocumentSectionTypeSelector(tab, section, index) {
+  return renderManualEnumSelect(
+    "Type",
+    ["layered-page", "images"],
+    section.type || "images",
+    (value) =>
+      updateDocumentSection(
+        tab,
+        index,
+        (nextSection) => {
+          const replacement = defaultDocumentSection(value, nextSection);
+          Object.keys(nextSection).forEach((key) => delete nextSection[key]);
+          Object.assign(nextSection, replacement);
+        },
+        "Section type updated.",
+      ),
+  );
+}
+
+function renderDocumentImageSourceTypeSelector(tab, section, index) {
   return renderManualEnumSelect(
     "Source",
-    ["empty", "manual", "compiled-manual", "image-directory", "image-list", "fixed-image"],
-    section.source?.type || "empty",
+    ["manual", "image-directory", "image-list"],
+    section.source?.type || "manual",
     (value) =>
       updateDocumentSection(
         tab,
@@ -7895,26 +7948,11 @@ function renderDocumentSourceTypeSelector(tab, section, index) {
   );
 }
 
-function renderDocumentLayoutTypeSelector(tab, section, index) {
-  return renderManualEnumSelect(
-    "Layout",
-    ["grid", "layered-page"],
-    section.layout?.type || "grid",
-    (value) =>
-      updateDocumentSection(
-        tab,
-        index,
-        (nextSection) => {
-          nextSection.layout = defaultDocumentSectionLayout(value, nextSection.layout);
-        },
-        "Section layout type updated.",
-      ),
-  );
-}
-
 function renderDocumentSectionSourceEditor(tab, section, index) {
-  const source = section.source || { type: "empty" };
-  const group = makeElement("div", { className: "manual-style-inline-section" });
+  const source = section.source || { type: "manual", manual: { id: "" } };
+  const group = makeElement("div", {
+    className: "manual-style-inline-section document-section-source-editor",
+  });
   group.appendChild(makeElement("h4", { text: "Source" }));
   if (source.type === "manual") {
     group.appendChild(
@@ -7934,19 +7972,7 @@ function renderDocumentSectionSourceEditor(tab, section, index) {
           ),
       }),
     );
-  } else if (source.type === "compiled-manual") {
-    group.appendChild(
-      renderStructuredTextInput("Bundle directory", source.bundle_dir || "", (value) =>
-        updateDocumentSectionSourceField(tab, index, "bundle_dir", value),
-      ),
-    );
   } else if (source.type === "image-directory") {
-    group.appendChild(
-      renderStructuredTextInput("Path", source.path || "", (value) =>
-        updateDocumentSectionSourceField(tab, index, "path", value),
-      ),
-    );
-  } else if (source.type === "fixed-image") {
     group.appendChild(
       renderStructuredTextInput("Path", source.path || "", (value) =>
         updateDocumentSectionSourceField(tab, index, "path", value),
@@ -7954,8 +7980,6 @@ function renderDocumentSectionSourceEditor(tab, section, index) {
     );
   } else if (source.type === "image-list") {
     group.appendChild(renderDocumentImageListEditor(tab, source.paths || [], index));
-  } else {
-    group.appendChild(makeElement("span", { className: "status-line", text: "No source parameters." }));
   }
   return group;
 }
@@ -8008,15 +8032,10 @@ function renderDocumentImageListEditor(tab, paths, sectionIndex) {
   return list;
 }
 
-function renderDocumentSectionLayoutEditor(tab, section, index) {
-  if ((section.layout?.type || "grid") === "layered-page") {
-    return renderDocumentLayeredPageLayoutEditor(tab, section.layout, index);
-  }
-  return renderDocumentGridLayoutEditor(tab, section.layout || {}, index);
-}
-
 function renderDocumentGridLayoutEditor(tab, layout, sectionIndex) {
-  const group = makeElement("div", { className: "manual-style-inline-section" });
+  const group = makeElement("div", {
+    className: "manual-style-inline-section document-section-grid-layout-editor",
+  });
   group.appendChild(makeElement("h4", { text: "Grid layout" }));
   const controls = makeElement("div", { className: "document-layout-grid" });
   controls.appendChild(renderDocumentNumberField(tab, sectionIndex, ["layout", "columns"], "Columns", layout.columns || 1, { min: "1", step: "1" }));
@@ -8080,101 +8099,159 @@ function renderDocumentGridLayoutEditor(tab, layout, sectionIndex) {
   return group;
 }
 
-function renderDocumentLayeredPageLayoutEditor(tab, layout, sectionIndex) {
+function renderDocumentLayeredPageEditor(tab, section, sectionIndex) {
   const group = makeElement("div", { className: "manual-style-inline-section" });
-  group.appendChild(makeElement("h4", { text: "Layered page layout" }));
-  const layers = makeElement("div", { className: "document-layer-list" });
-  layers.appendChild(
-    renderDocumentTextLayerList(
-      tab,
-      documentTextLayers(layout),
-      sectionIndex,
-    ),
-  );
-  layers.appendChild(
-    renderDocumentImageLayerList(
-      tab,
-      documentImageLayers(layout),
-      sectionIndex,
-    ),
-  );
-  group.appendChild(layers);
+  group.appendChild(makeElement("h4", { text: "Layers" }));
+  group.appendChild(renderDocumentLayerList(tab, section.layers || [], sectionIndex));
   return group;
 }
 
-function renderDocumentTextLayerList(tab, layers, sectionIndex) {
-  const box = makeElement("div", { className: "document-layer-box" });
-  box.appendChild(makeElement("h4", { text: "Text layers" }));
+function renderDocumentLayerList(tab, layers, sectionIndex) {
+  const box = makeElement("div", { className: "document-layer-list" });
   for (const [layerIndex, layer] of layers.entries()) {
-    const row = makeElement("div", { className: "document-layer-item" });
-    row.appendChild(
-      renderStructuredTextarea("Text", layer.text || "", (value) =>
-        updateDocumentLayer(
-          tab,
-          sectionIndex,
-          "text-layers",
-          layerIndex,
-          (nextLayer) => {
-            nextLayer.text = value;
-          },
-          "Text layer updated.",
-          { rerender: false },
-        ),
-      ),
+    box.appendChild(renderDocumentLayerInsertZone(tab, sectionIndex, layerIndex));
+    const layerType = (layer.type || "text") === "image" ? "image" : "text";
+    const expanded = documentLayerExpanded(tab, sectionIndex, layerIndex);
+    const row = makeElement("section", {
+      className: `document-layer-item document-layer-item-${layerType} ${
+        expanded ? "expanded" : "collapsed"
+      }`,
+    });
+    setupDocumentLayerDropTarget(row, tab, sectionIndex, layerIndex);
+    const header = makeElement("div", { className: "document-layer-item-header" });
+    const handle = makeIconButton("drag-handle", "Drag layer to reorder");
+    handle.classList.add("document-layer-drag-handle");
+    setupDocumentLayerDragSource(handle, tab, sectionIndex, layerIndex);
+    header.appendChild(handle);
+    header.appendChild(makeElement("h4", { text: titleCase(layerType) }));
+    header.appendChild(
+      makeElement("span", {
+        className: "document-layer-summary",
+        text: documentLayerSummary(layer),
+      }),
     );
-    row.appendChild(renderDocumentTextLayerPlacementEditor(tab, sectionIndex, layerIndex, layer));
-    row.appendChild(renderDocumentTextLayerStyleEditor(tab, sectionIndex, layerIndex, layer));
-    row.appendChild(renderDocumentLayerDeleteButton(tab, sectionIndex, "text-layers", layerIndex));
-    box.appendChild(row);
-  }
-  box.appendChild(renderDocumentLayerAddButton(tab, sectionIndex, "text-layers", "Add text"));
-  return box;
-}
-
-function renderDocumentImageLayerList(tab, layers, sectionIndex) {
-  const box = makeElement("div", { className: "document-layer-box" });
-  box.appendChild(makeElement("h4", { text: "Image layers" }));
-  for (const [layerIndex, layer] of layers.entries()) {
-    const row = makeElement("div", { className: "document-layer-item" });
-    row.appendChild(
-      renderStructuredNumberInput(
-        "Image index",
-        layer.image_index ?? 0,
-        { min: "0", step: "1" },
-        (value) =>
+    const toggle = makeIconButton(
+      expanded ? "minus" : "plus",
+      `${expanded ? "Collapse" : "Expand"} ${titleCase(layerType)} layer`,
+    );
+    toggle.classList.add("document-layer-toggle");
+    toggle.addEventListener("click", () => {
+      setDocumentLayerExpanded(tab, sectionIndex, layerIndex, !expanded);
+      captureEditorLeftScroll(tab);
+      renderEditor();
+      saveEditorWorkspace();
+    });
+    header.appendChild(toggle);
+    header.appendChild(renderDocumentLayerDeleteButton(tab, sectionIndex, layerIndex));
+    row.appendChild(header);
+    if (!expanded) {
+      box.appendChild(row);
+      continue;
+    }
+    const content = makeElement("div", {
+      className: `document-layer-content document-layer-content-${layerType}`,
+    });
+    if ((layer.type || "text") === "image") {
+      const sourceBox = makeElement("div", {
+        className: "document-layer-subbox document-layer-source-subbox",
+      });
+      sourceBox.appendChild(makeElement("h4", { text: "Source" }));
+      sourceBox.appendChild(
+        renderStructuredTextInput("Path", layer.path || "", (value) =>
           updateDocumentLayer(
             tab,
             sectionIndex,
-            "layers",
             layerIndex,
             (nextLayer) => {
-              nextLayer.image_index = value;
+              nextLayer.path = value;
             },
-            "Image layer updated.",
+            "Image layer path updated.",
             { rerender: false },
           ),
-      ),
-    );
-    row.appendChild(
-      renderDocumentSectionEnumField(
-        tab,
-        sectionIndex,
-        ["layout", "layers", layerIndex, "image_scaling", "mode"],
-        "Scaling",
-        ["fit", "actual-size"],
-        layer.image_scaling?.mode || "fit",
-      ),
-    );
-    row.appendChild(renderDocumentImageLayerBoxEditor(tab, sectionIndex, layerIndex, layer));
-    row.appendChild(renderDocumentLayerDeleteButton(tab, sectionIndex, "layers", layerIndex));
+        ),
+      );
+      sourceBox.appendChild(
+        renderDocumentSectionEnumField(
+          tab,
+          sectionIndex,
+          ["layers", layerIndex, "image_scaling", "mode"],
+          "Scaling",
+          ["fit", "actual-size"],
+          layer.image_scaling?.mode || "fit",
+        ),
+      );
+      content.appendChild(sourceBox);
+      content.appendChild(renderDocumentImageLayerBoxEditor(tab, sectionIndex, layerIndex, layer));
+    } else {
+      const textBox = makeElement("div", {
+        className: "document-layer-subbox document-layer-text-subbox",
+      });
+      textBox.appendChild(makeElement("h4", { text: "Content" }));
+      textBox.appendChild(
+        renderStructuredTextarea("Text", layer.text || "", (value) =>
+          updateDocumentLayer(
+            tab,
+            sectionIndex,
+            layerIndex,
+            (nextLayer) => {
+              nextLayer.text = value;
+            },
+            "Text layer updated.",
+            { rerender: false },
+          ),
+        ),
+      );
+      content.appendChild(textBox);
+      content.appendChild(renderDocumentTextLayerStyleEditor(tab, sectionIndex, layerIndex, layer));
+      content.appendChild(renderDocumentTextLayerPlacementEditor(tab, sectionIndex, layerIndex, layer));
+    }
+    row.appendChild(content);
     box.appendChild(row);
   }
-  box.appendChild(renderDocumentLayerAddButton(tab, sectionIndex, "layers", "Add image layer"));
+  box.appendChild(renderDocumentLayerInsertZone(tab, sectionIndex, layers.length, true));
+  const actions = makeElement("div", { className: "transformation-step-add-actions" });
+  setupDocumentLayerDropTarget(actions, tab, sectionIndex, layers.length);
+  actions.appendChild(renderDocumentLayerAddButton(tab, sectionIndex, "text", "Add text"));
+  actions.appendChild(renderDocumentLayerAddButton(tab, sectionIndex, "image", "Add image"));
+  box.appendChild(actions);
   return box;
 }
 
+function documentLayerSummary(layer) {
+  if ((layer.type || "text") === "image") {
+    return layer.path || "No image path";
+  }
+  const textValue = String(layer.text || "").replace(/\s+/g, " ").trim();
+  if (!textValue) {
+    return "No text";
+  }
+  return textValue.length > 72 ? `${textValue.slice(0, 69)}...` : textValue;
+}
+
+function documentLayerExpanded(tab, sectionIndex, layerIndex) {
+  return collapsibleCompanionSectionExpanded(
+    tab,
+    documentLayerCollapseKey(sectionIndex, layerIndex),
+    false,
+  );
+}
+
+function setDocumentLayerExpanded(tab, sectionIndex, layerIndex, expanded) {
+  setCollapsibleCompanionSectionExpanded(
+    tab,
+    documentLayerCollapseKey(sectionIndex, layerIndex),
+    expanded,
+  );
+}
+
+function documentLayerCollapseKey(sectionIndex, layerIndex) {
+  return `document:section:${sectionIndex}:layer:${layerIndex}`;
+}
+
 function renderDocumentImageLayerBoxEditor(tab, sectionIndex, layerIndex, layer) {
-  const box = makeElement("div", { className: "document-layer-subbox" });
+  const box = makeElement("div", {
+    className: "document-layer-subbox document-layer-image-box-subbox",
+  });
   box.appendChild(makeElement("h4", { text: "Box" }));
   const controls = makeElement("div", { className: "document-layout-grid" });
   for (const [field, label] of [
@@ -8187,7 +8264,7 @@ function renderDocumentImageLayerBoxEditor(tab, sectionIndex, layerIndex, layer)
       renderDocumentDistanceField(
         tab,
         sectionIndex,
-        ["layout", "layers", layerIndex, "box", field],
+        ["layers", layerIndex, "box", field],
         label,
         layer.box?.[field],
       ),
@@ -8202,7 +8279,6 @@ function renderDocumentImageLayerBoxEditor(tab, sectionIndex, layerIndex, layer)
         updateDocumentLayer(
           tab,
           sectionIndex,
-          "layers",
           layerIndex,
           (nextLayer) => {
             nextLayer.opacity = value;
@@ -8220,7 +8296,6 @@ function renderDocumentImageLayerBoxEditor(tab, sectionIndex, layerIndex, layer)
         updateDocumentLayer(
           tab,
           sectionIndex,
-          "layers",
           layerIndex,
           (nextLayer) => {
             nextLayer.require_aspect_match = checked;
@@ -8236,28 +8311,30 @@ function renderDocumentImageLayerBoxEditor(tab, sectionIndex, layerIndex, layer)
 
 function renderDocumentTextLayerPlacementEditor(tab, sectionIndex, layerIndex, layer) {
   const placement = layer.placement || {};
-  const box = makeElement("div", { className: "document-layer-subbox" });
+  const box = makeElement("div", {
+    className: "document-layer-subbox document-layer-placement-subbox",
+  });
   box.appendChild(makeElement("h4", { text: "Placement" }));
   const controls = makeElement("div", { className: "manual-style-grid" });
   controls.appendChild(
     renderDocumentSectionEnumField(
       tab,
       sectionIndex,
-      ["layout", "text-layers", layerIndex, "placement", "anchor"],
+      ["layers", layerIndex, "placement", "anchor"],
       "Anchor",
       ["top-left", "top-center", "top-right", "center-left", "center", "center-right", "bottom-left", "bottom-center", "bottom-right"],
       placement.anchor || "center",
     ),
   );
-  controls.appendChild(renderDocumentDistanceField(tab, sectionIndex, ["layout", "text-layers", layerIndex, "placement", "offset", "x"], "Offset X", placement.offset?.x));
-  controls.appendChild(renderDocumentDistanceField(tab, sectionIndex, ["layout", "text-layers", layerIndex, "placement", "offset", "y"], "Offset Y", placement.offset?.y));
-  controls.appendChild(renderDocumentDistanceField(tab, sectionIndex, ["layout", "text-layers", layerIndex, "placement", "box", "width"], "Box width", placement.box?.width));
-  controls.appendChild(renderDocumentDistanceField(tab, sectionIndex, ["layout", "text-layers", layerIndex, "placement", "box", "height"], "Box height", placement.box?.height));
+  controls.appendChild(renderDocumentDistanceField(tab, sectionIndex, ["layers", layerIndex, "placement", "offset", "x"], "Offset X", placement.offset?.x));
+  controls.appendChild(renderDocumentDistanceField(tab, sectionIndex, ["layers", layerIndex, "placement", "offset", "y"], "Offset Y", placement.offset?.y));
+  controls.appendChild(renderDocumentDistanceField(tab, sectionIndex, ["layers", layerIndex, "placement", "box", "width"], "Box width", placement.box?.width));
+  controls.appendChild(renderDocumentDistanceField(tab, sectionIndex, ["layers", layerIndex, "placement", "box", "height"], "Box height", placement.box?.height));
   controls.appendChild(
     renderDocumentSectionEnumField(
       tab,
       sectionIndex,
-      ["layout", "text-layers", layerIndex, "placement", "text_alignment", "horizontal"],
+      ["layers", layerIndex, "placement", "text_alignment", "horizontal"],
       "Text align X",
       ["left", "center", "right"],
       placement.text_alignment?.horizontal || "center",
@@ -8267,7 +8344,7 @@ function renderDocumentTextLayerPlacementEditor(tab, sectionIndex, layerIndex, l
     renderDocumentSectionEnumField(
       tab,
       sectionIndex,
-      ["layout", "text-layers", layerIndex, "placement", "text_alignment", "vertical"],
+      ["layers", layerIndex, "placement", "text_alignment", "vertical"],
       "Text align Y",
       ["top", "middle", "bottom"],
       placement.text_alignment?.vertical || "middle",
@@ -8279,7 +8356,9 @@ function renderDocumentTextLayerPlacementEditor(tab, sectionIndex, layerIndex, l
 
 function renderDocumentTextLayerStyleEditor(tab, sectionIndex, layerIndex, layer) {
   const style = layer.style || {};
-  const box = makeElement("div", { className: "document-layer-subbox" });
+  const box = makeElement("div", {
+    className: "document-layer-subbox document-layer-style-subbox",
+  });
   box.appendChild(makeElement("h4", { text: "Style" }));
   const controls = makeElement("div", { className: "manual-style-grid" });
   controls.appendChild(
@@ -8287,7 +8366,6 @@ function renderDocumentTextLayerStyleEditor(tab, sectionIndex, layerIndex, layer
       updateDocumentLayer(
         tab,
         sectionIndex,
-        "text-layers",
         layerIndex,
         (nextLayer) => {
           nextLayer.style ||= {};
@@ -8303,7 +8381,6 @@ function renderDocumentTextLayerStyleEditor(tab, sectionIndex, layerIndex, layer
       updateDocumentLayer(
         tab,
         sectionIndex,
-        "text-layers",
         layerIndex,
         (nextLayer) => {
           nextLayer.style ||= {};
@@ -8318,14 +8395,14 @@ function renderDocumentTextLayerStyleEditor(tab, sectionIndex, layerIndex, layer
   return box;
 }
 
-function renderDocumentLayerDeleteButton(tab, sectionIndex, key, layerIndex) {
+function renderDocumentLayerDeleteButton(tab, sectionIndex, layerIndex) {
   const button = makeIconButton("trash", "Delete layer");
   button.addEventListener("click", () =>
     updateDocumentSection(
       tab,
       sectionIndex,
       (nextSection) => {
-        nextSection.layout[key].splice(layerIndex, 1);
+        nextSection.layers.splice(layerIndex, 1);
       },
       "Layer deleted.",
     ),
@@ -8333,7 +8410,7 @@ function renderDocumentLayerDeleteButton(tab, sectionIndex, key, layerIndex) {
   return button;
 }
 
-function renderDocumentLayerAddButton(tab, sectionIndex, key, label) {
+function renderDocumentLayerAddButton(tab, sectionIndex, type, label) {
   const button = makeElement("button", { className: "transformation-add-button", text: label });
   button.type = "button";
   button.addEventListener("click", () =>
@@ -8341,11 +8418,9 @@ function renderDocumentLayerAddButton(tab, sectionIndex, key, label) {
       tab,
       sectionIndex,
       (nextSection) => {
-        nextSection.layout[key] ||= [];
-        nextSection.layout[key].push(
-          key === "text-layers"
-            ? defaultDocumentTextLayer()
-            : defaultDocumentImageLayer(),
+        nextSection.layers ||= [];
+        nextSection.layers.push(
+          type === "text" ? defaultDocumentTextLayer() : defaultDocumentImageLayer(),
         );
       },
       "Layer added.",
@@ -8354,9 +8429,119 @@ function renderDocumentLayerAddButton(tab, sectionIndex, key, label) {
   return button;
 }
 
+function renderDocumentLayerInsertZone(tab, sectionIndex, layerIndex, isEmpty = false) {
+  const zone = makeElement("div", {
+    className: `document-layer-insert-zone${isEmpty ? " empty" : ""}`,
+  });
+  setupDocumentLayerDropTarget(zone, tab, sectionIndex, layerIndex);
+  return zone;
+}
+
+function setupDocumentLayerDragSource(handle, tab, sectionIndex, layerIndex) {
+  handle.draggable = true;
+  handle.addEventListener("dragstart", (event) => {
+    const row = handle.closest(".document-layer-item");
+    if (row) {
+      const rect = row.getBoundingClientRect();
+      event.dataTransfer.setDragImage(
+        row,
+        event.clientX - rect.left,
+        event.clientY - rect.top,
+      );
+    }
+    const payload = { tabId: tab.tabId, sectionIndex, layerIndex };
+    state.activeDocumentLayerDrag = payload;
+    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.setData(documentLayerDragMimeType, JSON.stringify(payload));
+    row?.classList.add("dragging");
+  });
+  handle.addEventListener("dragend", () => {
+    handle.closest(".document-layer-item")?.classList.remove("dragging");
+    state.activeDocumentLayerDrag = null;
+    document.querySelectorAll(".document-layer-drag-over").forEach((element) => {
+      element.classList.remove("document-layer-drag-over");
+    });
+  });
+}
+
+function setupDocumentLayerDropTarget(element, tab, sectionIndex, targetLayerIndex) {
+  const leaveTarget = () => element.classList.remove("document-layer-drag-over");
+  element.addEventListener("dragenter", (event) => {
+    if (!documentLayerDropAccepted(event, tab, sectionIndex)) {
+      return;
+    }
+    element.classList.add("document-layer-drag-over");
+  });
+  element.addEventListener("dragover", (event) => {
+    if (!documentLayerDropAccepted(event, tab, sectionIndex)) {
+      return;
+    }
+    event.preventDefault();
+    event.dataTransfer.dropEffect = "move";
+    element.classList.add("document-layer-drag-over");
+  });
+  element.addEventListener("dragleave", (event) => {
+    if (!element.contains(event.relatedTarget)) {
+      leaveTarget();
+    }
+  });
+  element.addEventListener("drop", (event) => {
+    if (!documentLayerDropAccepted(event, tab, sectionIndex)) {
+      return;
+    }
+    event.preventDefault();
+    leaveTarget();
+    const payload = documentLayerDropPayload(event);
+    if (
+      !payload ||
+      payload.tabId !== tab.tabId ||
+      payload.sectionIndex !== sectionIndex
+    ) {
+      return;
+    }
+    updateDocumentSection(
+      tab,
+      sectionIndex,
+      (nextSection) => {
+        moveArrayItem(nextSection.layers, payload.layerIndex, targetLayerIndex);
+      },
+      "Document layer reordered.",
+    );
+  });
+}
+
+function documentLayerDropAccepted(event, tab, sectionIndex) {
+  if (!eventHasDocumentLayerDrag(event)) {
+    return false;
+  }
+  const payload = documentLayerDropPayload(event);
+  return payload?.tabId === tab.tabId && payload.sectionIndex === sectionIndex;
+}
+
+function eventHasDocumentLayerDrag(event) {
+  return (
+    Boolean(state.activeDocumentLayerDrag) ||
+    Array.from(event.dataTransfer?.types || []).includes(documentLayerDragMimeType)
+  );
+}
+
+function documentLayerDropPayload(event) {
+  const raw = event.dataTransfer?.getData(documentLayerDragMimeType);
+  if (!raw) {
+    return state.activeDocumentLayerDrag;
+  }
+  try {
+    return JSON.parse(raw);
+  } catch (_error) {
+    return null;
+  }
+}
+
 function renderDocumentSectionPageNumberingEditor(tab, section, index) {
   const pageNumbering = section.page_numbering || {};
-  const wrapper = makeElement("div", { className: "manual-style-optional-section" });
+  const wrapper = makeElement("div", {
+    className: "manual-style-optional-section document-section-page-numbering-editor",
+  });
   wrapper.appendChild(
     renderStructuredCheckbox("Page numbering", Boolean(pageNumbering.enabled), (checked) =>
       updateDocumentSection(
@@ -8387,7 +8572,9 @@ function renderDocumentSectionPageNumberingEditor(tab, section, index) {
 
 function renderDocumentSectionPaginationEditor(tab, section, index) {
   const stretch = section.pagination?.stretch || {};
-  const wrapper = makeElement("div", { className: "manual-style-optional-section" });
+  const wrapper = makeElement("div", {
+    className: "manual-style-optional-section document-section-stretch-editor",
+  });
   wrapper.appendChild(
     renderStructuredCheckbox("Stretch pagination", Boolean(stretch.enabled), (checked) =>
       updateDocumentSection(
@@ -8488,8 +8675,8 @@ function renderDocumentSectionAddBox(tab, draft) {
     className: "document-section-editor document-section-add-box",
   });
   const actions = makeElement("div", { className: "transformation-step-add-actions" });
-  for (const [label, layoutType] of [
-    ["Add grid section", "grid"],
+  for (const [label, sectionType] of [
+    ["Add images", "images"],
     ["Add layered page", "layered-page"],
   ]) {
     const button = makeElement("button", { className: "transformation-add-button", text: label });
@@ -8498,7 +8685,7 @@ function renderDocumentSectionAddBox(tab, draft) {
       updateDocumentDraft(
         tab,
         (next) => {
-          next.spec.sections.push(defaultDocumentSection(layoutType));
+          next.spec.sections.push(defaultDocumentSection(sectionType));
         },
         "Document section added.",
       ),
@@ -8589,13 +8776,13 @@ function updateDocumentSectionPath(tab, sectionIndex, path, value, status, optio
   );
 }
 
-function updateDocumentLayer(tab, sectionIndex, key, layerIndex, updater, status, options = {}) {
+function updateDocumentLayer(tab, sectionIndex, layerIndex, updater, status, options = {}) {
   updateDocumentSection(
     tab,
     sectionIndex,
     (nextSection) => {
-      nextSection.layout[key] ||= [];
-      updater(nextSection.layout[key][layerIndex]);
+      nextSection.layers ||= [];
+      updater(nextSection.layers[layerIndex]);
     },
     status,
     options,
@@ -8691,27 +8878,52 @@ function normalizeDocumentDraft(draft = {}) {
 function documentSections(draft) {
   const sections = draft?.spec?.sections;
   if (!Array.isArray(sections) || sections.length === 0) {
-    return [defaultDocumentSection("grid")];
+    return [defaultDocumentSection("images")];
   }
   return sections.map((section) => normalizeDocumentSection(section));
 }
 
 function normalizeDocumentSection(section = {}) {
-  return {
+  const common = {
     name: section.name || null,
-    source: defaultDocumentSectionSource(section.source?.type || "empty", section.source),
-    layout: defaultDocumentSectionLayout(section.layout?.type || "grid", section.layout),
     background: section.background || null,
     page_numbering: section.page_numbering || {},
     pagination: section.pagination || {},
   };
+  if (section.type === "layered-page") {
+    return {
+      type: "layered-page",
+      ...common,
+      layers: documentLayers(section.layers || []),
+    };
+  }
+  return {
+    type: "images",
+    ...common,
+    source: defaultDocumentSectionSource(section.source?.type || "manual", section.source),
+    layout: defaultDocumentSectionLayout(section.layout || {}),
+  };
 }
 
-function defaultDocumentSection(layoutType = "grid") {
+function defaultDocumentSection(type = "images", previous = {}) {
+  if (type === "layered-page") {
+    return normalizeDocumentSection({
+      name: previous.name || "",
+      type: "layered-page",
+      layers: Array.isArray(previous.layers) ? previous.layers : [defaultDocumentTextLayer()],
+      background: previous.background || null,
+      page_numbering: previous.page_numbering || {},
+      pagination: previous.pagination || {},
+    });
+  }
   return normalizeDocumentSection({
-    name: "",
-    source: { type: "empty" },
-    layout: defaultDocumentSectionLayout(layoutType),
+    name: previous.name || "",
+    type: "images",
+    source: defaultDocumentSectionSource(previous.source?.type || "manual", previous.source),
+    layout: defaultDocumentSectionLayout(previous.layout || {}),
+    background: previous.background || null,
+    page_numbering: previous.page_numbering || {},
+    pagination: previous.pagination || {},
   });
 }
 
@@ -8719,26 +8931,16 @@ function defaultDocumentSectionSource(type, previous = {}) {
   if (type === "manual") {
     return { type, manual: previous.manual || { id: "" } };
   }
-  if (type === "compiled-manual") {
-    return { type, bundle_dir: previous.bundle_dir || "" };
-  }
-  if (type === "image-directory" || type === "fixed-image") {
+  if (type === "image-directory") {
     return { type, path: previous.path || "" };
   }
   if (type === "image-list") {
     return { type, paths: Array.isArray(previous.paths) ? previous.paths : [] };
   }
-  return { type: "empty" };
+  return { type: "manual", manual: { id: "" } };
 }
 
-function defaultDocumentSectionLayout(type, previous = {}) {
-  if (type === "layered-page") {
-    return {
-      type,
-      layers: documentImageLayers(previous),
-      "text-layers": documentTextLayers(previous),
-    };
-  }
+function defaultDocumentSectionLayout(previous = {}) {
   return {
     type: "grid",
     columns: previous.columns || 1,
@@ -8754,28 +8956,20 @@ function defaultDocumentSectionLayout(type, previous = {}) {
   };
 }
 
-function documentImageLayers(layout = {}) {
-  if (Array.isArray(layout.layers)) {
-    return layout.layers;
+function documentLayers(layers = []) {
+  if (!Array.isArray(layers)) {
+    return [];
   }
-  if (Array.isArray(layout.image_layers)) {
-    return layout.image_layers;
-  }
-  return [];
-}
-
-function documentTextLayers(layout = {}) {
-  if (Array.isArray(layout["text-layers"])) {
-    return layout["text-layers"];
-  }
-  if (Array.isArray(layout.text_layers)) {
-    return layout.text_layers;
-  }
-  return [];
+  return layers.map((layer) =>
+    (layer.type || "text") === "image"
+      ? normalizeDocumentImageLayer(layer)
+      : normalizeDocumentTextLayer(layer),
+  );
 }
 
 function defaultDocumentTextLayer() {
-  return {
+  return normalizeDocumentTextLayer({
+    type: "text",
     text: "Text",
     placement: {
       anchor: "center",
@@ -8791,12 +8985,13 @@ function defaultDocumentTextLayer() {
       font_size_pt: "12",
       font: { type: "system", family: "system-sans" },
     },
-  };
+  });
 }
 
 function defaultDocumentImageLayer() {
-  return {
-    image_index: 0,
+  return normalizeDocumentImageLayer({
+    type: "image",
+    path: "",
     box: {
       x: documentDistance("0"),
       y: documentDistance("0"),
@@ -8805,6 +9000,43 @@ function defaultDocumentImageLayer() {
     },
     image_scaling: { mode: "fit" },
     opacity: 1,
+  });
+}
+
+function normalizeDocumentTextLayer(layer = {}) {
+  return {
+    type: "text",
+    text: layer.text || "Text",
+    placement: layer.placement || {
+      anchor: "center",
+      offset: { x: documentDistance("0"), y: documentDistance("0") },
+      box: {
+        width: documentDistance("40"),
+        height: documentDistance("10"),
+      },
+      text_alignment: { horizontal: "center", vertical: "middle" },
+    },
+    style: layer.style || {
+      color: "#202020FF",
+      font_size_pt: "12",
+      font: { type: "system", family: "system-sans" },
+    },
+  };
+}
+
+function normalizeDocumentImageLayer(layer = {}) {
+  return {
+    type: "image",
+    path: layer.path || "",
+    box: layer.box || {
+      x: documentDistance("0"),
+      y: documentDistance("0"),
+      width: documentDistance("10"),
+      height: documentDistance("10"),
+    },
+    image_scaling: layer.image_scaling || { mode: "fit" },
+    require_aspect_match: Boolean(layer.require_aspect_match),
+    opacity: layer.opacity ?? 1,
   };
 }
 
@@ -15010,7 +15242,11 @@ function parseSimpleYamlMap(lines, index, indent) {
       continue;
     }
     const next = lines[cursor + 1];
-    if (next && next.indent > indent) {
+    if (
+      next &&
+      (next.indent > indent ||
+        (next.indent === indent && next.text.startsWith("- ")))
+    ) {
       const parsed = parseSimpleYamlBlock(lines, cursor + 1, next.indent);
       result[key] = parsed.value;
       cursor = parsed.index;
@@ -15050,11 +15286,24 @@ function parseSimpleYamlList(lines, index, indent) {
     if (fieldMatch) {
       const item = {};
       const [, key, rawValue] = fieldMatch;
-      item[key] = rawValue ? parseSimpleYamlScalar(rawValue) : {};
       cursor += 1;
       const next = lines[cursor];
-      if (next && next.indent > indent) {
+      if (!rawValue && next && next.indent > indent + 2) {
         const parsed = parseSimpleYamlBlock(lines, cursor, next.indent);
+        item[key] = parsed.value;
+        cursor = parsed.index;
+        const rest = lines[cursor];
+        if (rest && rest.indent > indent) {
+          const restParsed = parseSimpleYamlBlock(lines, cursor, rest.indent);
+          Object.assign(item, restParsed.value);
+          cursor = restParsed.index;
+        }
+      } else {
+        item[key] = rawValue ? parseSimpleYamlScalar(rawValue) : {};
+      }
+      const rest = lines[cursor];
+      if (rest && rest.indent > indent) {
+        const parsed = parseSimpleYamlBlock(lines, cursor, rest.indent);
         Object.assign(item, parsed.value);
         cursor = parsed.index;
       }
@@ -18173,7 +18422,9 @@ function renderSceneCompanion(tab) {
 }
 
 function renderBamsCompanion(tab) {
-  ensureBamsStepInspection(tab);
+  if (tabSourceReady(tab)) {
+    ensureBamsStepInspection(tab);
+  }
   const section = makeElement("section", {
     className: "companion-section bams-companion-section",
   });
@@ -18269,6 +18520,10 @@ function renderBamsStepSummaryContent(tab) {
 
 function renderBamsStepPanelContent(tab) {
   const fragment = document.createDocumentFragment();
+  if (!tabSourceReady(tab)) {
+    fragment.appendChild(makeElement("p", { className: "status-line", text: "Loading source..." }));
+    return fragment;
+  }
   const inspection = bamsStepInspection(tab);
   if (inspection.status === "loading" && inspection.steps.length === 0) {
     fragment.appendChild(makeElement("p", { className: "status-line", text: "Inspecting steps..." }));
@@ -18473,6 +18728,7 @@ function renderBamsBrickReference(reference) {
 function handleSourceEditorInput(tab) {
   scheduleEditorPreviewAutoRefresh(tab);
   if (editorMode(tab) === "bams-script") {
+    resetBamsStepPreviewQueue();
     markBamsStepsStale(tab);
     refreshBamsStepSummary(tab);
     if (bamsAutoRefreshEnabled()) {
@@ -18482,6 +18738,9 @@ function handleSourceEditorInput(tab) {
 }
 
 function ensureBamsStepInspection(tab) {
+  if (!tabSourceReady(tab)) {
+    return;
+  }
   const inspection = bamsStepInspection(tab);
   if (inspection.status === "initial") {
     refreshBamsStepInspection(tab).catch(showError);
@@ -18503,6 +18762,9 @@ function bamsStepInspection(tab) {
 }
 
 async function refreshBamsStepInspection(tab) {
+  if (!tabSourceReady(tab)) {
+    return;
+  }
   tab.companionState ||= {};
   const content = tab.content;
   const requestId = `${Date.now()}:${Math.random()}`;
@@ -18520,12 +18782,18 @@ async function refreshBamsStepInspection(tab) {
   let inspection;
   try {
     const payload = await inspectBamsStepsBackend(tab, content);
-    if (tab.companionState.bamsInspectionRequestId !== requestId) {
+    if (
+      tab.companionState.bamsInspectionRequestId !== requestId ||
+      content !== tab.content
+    ) {
       return;
     }
     inspection = normalizeBamsInspection(payload, content, tab.content);
   } catch (error) {
-    if (tab.companionState.bamsInspectionRequestId !== requestId) {
+    if (
+      tab.companionState.bamsInspectionRequestId !== requestId ||
+      content !== tab.content
+    ) {
       return;
     }
     inspection = {
@@ -18578,6 +18846,9 @@ function normalizeBamsInspection(payload, inspectedContent, currentContent) {
 }
 
 function queueBamsStepPreviews(tab) {
+  if (!tabSourceReady(tab)) {
+    return;
+  }
   const inspection = bamsStepInspection(tab);
   if (inspection.status !== "ready" || inspection.stale || !previewAvailableForTab(tab)) {
     return;
@@ -18800,8 +19071,10 @@ function resetBamsStepInspection(tab) {
   }
   clearBamsStepAutoRefresh(tab);
   tab.companionState ||= {};
+  tab.companionState.bamsInspectionRequestId = `reset:${Date.now()}:${Math.random()}`;
   delete tab.companionState.bamsInspection;
   tab.companionState.bamsStepsOpen = {};
+  resetBamsStepPreviewQueue();
 }
 
 function renderCompanionReferenceRow(label, reference, fallbackType) {

@@ -26,12 +26,10 @@ from bricklib.documents.layout import (
     GridVerticalAlignment,
     ImageScaling,
     ImageScalingMode,
-    LayeredPageLayout,
     TextLayerSpec,
 )
 from bricklib.documents.model import (
     BorderLineStyle,
-    DocumentSection,
     DocumentTextAlignment,
     DocumentTextAnchor,
     DocumentTextBoxSize,
@@ -41,6 +39,8 @@ from bricklib.documents.model import (
     DocumentTextStyle,
     DocumentTextVerticalAlignment,
     ImageBorderStyle,
+    ImagesSection,
+    LayeredPageSection,
     MissingPhysicalSizeMode,
     PageCountPolicy,
     PagedDocumentSpec,
@@ -57,7 +57,6 @@ from bricklib.documents.model import (
 )
 from bricklib.documents.pagination import DocumentPaginator, ResolvedDocumentSection
 from bricklib.documents.sources import (
-    EmptySource,
     ResolvedDocumentImage,
     ResolvedSectionContent,
 )
@@ -72,8 +71,8 @@ class DocumentPaginationTest(unittest.TestCase):
     def test_grid_pagination_spreads_images_across_pages(self) -> None:
         spec = _document_spec(
             sections=(
-                DocumentSection(
-                    source=EmptySource(),
+                ImagesSection(
+                    source=_image_source(),
                     layout=GridSectionLayout(columns=2, rows=2),
                 ),
             )
@@ -92,8 +91,8 @@ class DocumentPaginationTest(unittest.TestCase):
         )
         spec = _document_spec(
             sections=(
-                DocumentSection(
-                    source=EmptySource(),
+                ImagesSection(
+                    source=_image_source(),
                     layout=GridSectionLayout(
                         columns=1,
                         rows=1,
@@ -111,8 +110,8 @@ class DocumentPaginationTest(unittest.TestCase):
         spec = _document_spec(
             page_count_policy=PageCountPolicy(multiple_of=4),
             sections=(
-                DocumentSection(
-                    source=EmptySource(),
+                ImagesSection(
+                    source=_image_source(),
                     layout=GridSectionLayout(columns=2, rows=2),
                     pagination=SectionPagination(
                         stretch=SectionStretchPolicy(enabled=True, weight=1)
@@ -130,8 +129,8 @@ class DocumentPaginationTest(unittest.TestCase):
         spec = _document_spec(
             page_count_policy=PageCountPolicy(multiple_of=4),
             sections=(
-                DocumentSection(
-                    source=EmptySource(),
+                ImagesSection(
+                    source=_image_source(),
                     layout=GridSectionLayout(columns=1, rows=1),
                     page_numbering=PageNumbering(
                         enabled=True,
@@ -154,8 +153,8 @@ class DocumentPaginationTest(unittest.TestCase):
     def test_require_aspect_match_rejects_mismatched_image(self) -> None:
         spec = _document_spec(
             sections=(
-                DocumentSection(
-                    source=EmptySource(),
+                ImagesSection(
+                    source=_image_source(),
                     layout=GridSectionLayout(
                         columns=1,
                         rows=1,
@@ -169,33 +168,29 @@ class DocumentPaginationTest(unittest.TestCase):
         with self.assertRaises(DocumentLayoutError):
             _paginate(spec, [_content(1, size=ImageSize(100, 10))])
 
-    def test_layered_page_layout_places_text_layers(self) -> None:
+    def test_layered_page_section_places_text_layers(self) -> None:
         spec = _document_spec(
             sections=(
-                DocumentSection(
-                    source=EmptySource(),
-                    layout=LayeredPageLayout(
-                        layers=(),
-                        text_layers=(
-                            TextLayerSpec(
-                                text="Cover",
-                                placement=DocumentTextPlacement(
-                                    anchor=DocumentTextAnchor.TOP_LEFT,
-                                    offset=DocumentTextOffset(
-                                        x=millimeters("0"),
-                                        y=millimeters("0"),
-                                    ),
-                                    box=DocumentTextBoxSize(
-                                        width=millimeters("25.4"),
-                                        height=millimeters("10"),
-                                    ),
-                                    text_alignment=DocumentTextAlignment(
-                                        horizontal=DocumentTextHorizontalAlignment.RIGHT,
-                                        vertical=DocumentTextVerticalAlignment.BOTTOM,
-                                    ),
+                LayeredPageSection(
+                    layers=(
+                        TextLayerSpec(
+                            text="Cover",
+                            placement=DocumentTextPlacement(
+                                anchor=DocumentTextAnchor.TOP_LEFT,
+                                offset=DocumentTextOffset(
+                                    x=millimeters("0"),
+                                    y=millimeters("0"),
                                 ),
-                                style=DocumentTextStyle(RgbaColor(0.0, 0.0, 0.0)),
+                                box=DocumentTextBoxSize(
+                                    width=millimeters("25.4"),
+                                    height=millimeters("10"),
+                                ),
+                                text_alignment=DocumentTextAlignment(
+                                    horizontal=DocumentTextHorizontalAlignment.RIGHT,
+                                    vertical=DocumentTextVerticalAlignment.BOTTOM,
+                                ),
                             ),
+                            style=DocumentTextStyle(RgbaColor(0.0, 0.0, 0.0)),
                         ),
                     ),
                 ),
@@ -219,8 +214,8 @@ class DocumentPaginationTest(unittest.TestCase):
     ) -> None:
         spec = _document_spec(
             sections=(
-                DocumentSection(
-                    source=EmptySource(),
+                ImagesSection(
+                    source=_image_source(),
                     layout=GridSectionLayout(
                         columns=2,
                         rows=1,
@@ -244,8 +239,8 @@ class DocumentPaginationTest(unittest.TestCase):
     def test_sticky_grid_alignment_controls_extra_space(self) -> None:
         spec = _document_spec(
             sections=(
-                DocumentSection(
-                    source=EmptySource(),
+                ImagesSection(
+                    source=_image_source(),
                     layout=GridSectionLayout(
                         columns=2,
                         rows=1,
@@ -291,8 +286,8 @@ class DocumentPaginationTest(unittest.TestCase):
                 ),
             ),
             sections=(
-                DocumentSection(
-                    source=EmptySource(),
+                ImagesSection(
+                    source=_image_source(),
                     layout=GridSectionLayout(columns=1, rows=1),
                 ),
             ),
@@ -316,8 +311,8 @@ class DocumentExportTest(unittest.TestCase):
     def test_page_image_export_draws_tile_border(self) -> None:
         spec = _document_spec(
             sections=(
-                DocumentSection(
-                    source=EmptySource(),
+                ImagesSection(
+                    source=_image_source(),
                     layout=GridSectionLayout(
                         columns=1,
                         rows=1,
@@ -342,8 +337,8 @@ class DocumentExportTest(unittest.TestCase):
     def test_actual_size_requires_physical_metadata_when_policy_fails(self) -> None:
         spec = _document_spec(
             sections=(
-                DocumentSection(
-                    source=EmptySource(),
+                ImagesSection(
+                    source=_image_source(),
                     layout=GridSectionLayout(
                         columns=1,
                         rows=1,
@@ -365,8 +360,8 @@ class DocumentExportTest(unittest.TestCase):
     def test_pdf_export_writes_images_as_xobjects(self) -> None:
         spec = _document_spec(
             sections=(
-                DocumentSection(
-                    source=EmptySource(),
+                ImagesSection(
+                    source=_image_source(),
                     layout=GridSectionLayout(
                         columns=1,
                         rows=1,
@@ -419,8 +414,8 @@ class DocumentExportTest(unittest.TestCase):
     def test_docx_export_writes_separate_image_parts(self) -> None:
         spec = _document_spec(
             sections=(
-                DocumentSection(
-                    source=EmptySource(),
+                ImagesSection(
+                    source=_image_source(),
                     layout=GridSectionLayout(
                         columns=2,
                         rows=1,
@@ -459,8 +454,8 @@ class DocumentExportTest(unittest.TestCase):
     def test_docx_export_uses_page_breaks_only_between_pages(self) -> None:
         spec = _document_spec(
             sections=(
-                DocumentSection(
-                    source=EmptySource(),
+                ImagesSection(
+                    source=_image_source(),
                     layout=GridSectionLayout(columns=1, rows=1),
                 ),
             )
@@ -493,13 +488,17 @@ def _document_spec(
         ),
         sections=sections
         or (
-            DocumentSection(
-                source=EmptySource(),
+            ImagesSection(
+                source=_image_source(),
                 layout=GridSectionLayout(columns=1, rows=1),
             ),
         ),
         page_count_policy=page_count_policy or PageCountPolicy(),
     )
+
+
+def _image_source() -> object:
+    return object()
 
 
 def _paginate(spec: PagedDocumentSpec, contents) -> object:

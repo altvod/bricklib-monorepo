@@ -91,18 +91,6 @@ class ManualDocumentSource(DocumentContentSource):
 
 
 @dataclasses.dataclass(frozen=True)
-class CompiledManualDocumentSource(DocumentContentSource):
-    """
-    Document source backed by an existing compiled manual bundle.
-    """
-
-    bundle_dir: Path | str
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "bundle_dir", Path(self.bundle_dir))
-
-
-@dataclasses.dataclass(frozen=True)
 class ImageDirectorySource(DocumentContentSource):
     """
     Document source backed by all supported images in a directory.
@@ -127,25 +115,6 @@ class ImageListSource(DocumentContentSource):
         if not paths:
             raise ValueError("Image list source must contain at least one path")
         object.__setattr__(self, "paths", paths)
-
-
-@dataclasses.dataclass(frozen=True)
-class FixedImageSource(DocumentContentSource):
-    """
-    Document source backed by one fixed image.
-    """
-
-    path: Path | str
-
-    def __post_init__(self) -> None:
-        object.__setattr__(self, "path", Path(self.path))
-
-
-@dataclasses.dataclass(frozen=True)
-class EmptySource(DocumentContentSource):
-    """
-    Document source that contributes no content images.
-    """
 
 
 @dataclasses.dataclass(frozen=True)
@@ -270,21 +239,25 @@ class DocumentSourceResolver:
         """
         if isinstance(source, ManualDocumentSource):
             return self._resolve_manual_source(source)
-        if isinstance(source, CompiledManualDocumentSource):
-            return self._resolve_compiled_manual(
-                self.compiled_store_factory(self._resolve_path(source.bundle_dir))
-            )
         if isinstance(source, ImageDirectorySource):
             return self._resolve_image_directory(source)
         if isinstance(source, ImageListSource):
             return self._resolve_image_list(source.paths)
-        if isinstance(source, FixedImageSource):
-            return self._resolve_image_list((source.path,))
-        if isinstance(source, EmptySource):
-            return ResolvedSectionContent()
 
         raise DocumentSourceError(
             f"Unsupported document source {type(source).__name__}"
+        )
+
+    def resolve_image_path(self, path: Path | str) -> ResolvedDocumentImage:
+        """
+        Resolve one project-relative image path for a layered page image layer.
+        """
+        resolved_path = self._resolve_path(Path(path))
+        if not resolved_path.is_file():
+            raise DocumentSourceError(f"Image file does not exist: {resolved_path}")
+        return ResolvedDocumentImage(
+            image=_load_raster_image(resolved_path),
+            label=resolved_path.stem,
         )
 
     def _resolve_manual_source(
@@ -367,15 +340,7 @@ class DocumentSourceResolver:
     ) -> ResolvedSectionContent:
         images = []
         for path in paths:
-            resolved_path = self._resolve_path(Path(path))
-            if not resolved_path.is_file():
-                raise DocumentSourceError(f"Image file does not exist: {resolved_path}")
-            images.append(
-                ResolvedDocumentImage(
-                    image=_load_raster_image(resolved_path),
-                    label=resolved_path.stem,
-                )
-            )
+            images.append(self.resolve_image_path(path))
         return ResolvedSectionContent(tuple(images))
 
     def _compile_manual(self, reference: ManualReference, output_dir: Path) -> None:

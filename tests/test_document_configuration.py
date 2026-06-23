@@ -24,6 +24,8 @@ from bricklib.documents.model import (
     DocumentTextAnchor,
     DocumentTextHorizontalAlignment,
     DocumentTextVerticalAlignment,
+    ImagesSection,
+    LayeredPageSection,
 )
 from bricklib.documents.sources import ManualDocumentSource
 from bricklib.ids.project import DocumentId, ManualId, PageFormatId
@@ -93,6 +95,7 @@ class DocumentConfigLoaderTest(unittest.TestCase):
                         multiple_of: 4
                       sections:
                         - name: build
+                          type: images
                           source:
                             type: manual
                             manual:
@@ -126,6 +129,7 @@ class DocumentConfigLoaderTest(unittest.TestCase):
         self.assertEqual(config.id, DocumentId("instruction-book"))
         self.assertEqual(config.spec.page_count_policy.multiple_of, 4)
         section = config.spec.sections[0]
+        self.assertIsInstance(section, ImagesSection)
         self.assertIsInstance(section.source, ManualDocumentSource)
         self.assertEqual(section.source.manual.id, ManualId("build"))
         self.assertIsInstance(section.layout, GridSectionLayout)
@@ -194,8 +198,11 @@ class DocumentConfigLoaderTest(unittest.TestCase):
                     spec:
                       page_format: a5-landscape
                       sections:
-                        - source:
-                            type: empty
+                        - type: images
+                          source:
+                            type: image-list
+                            paths:
+                              - placeholder.png
                           layout:
                             type: grid
                             columns: 1
@@ -227,12 +234,10 @@ class DocumentConfigLoaderTest(unittest.TestCase):
                           dpi: 300
                       sections:
                         - name: cover
-                          source:
-                            type: empty
-                          layout:
-                            type: layered-page
-                            text-layers:
-                              - text: Cover
+                          type: layered-page
+                          layers:
+                              - type: text
+                                text: Cover
                                 placement:
                                   anchor: top-center
                                   offset:
@@ -269,7 +274,8 @@ class DocumentConfigLoaderTest(unittest.TestCase):
             config = DocumentConfigLoader().load(path)
 
         section = config.spec.sections[0]
-        text_layer = section.layout.text_layers[0]
+        self.assertIsInstance(section, LayeredPageSection)
+        text_layer = section.layers[0]
         self.assertEqual(text_layer.placement.anchor, DocumentTextAnchor.TOP_CENTER)
         self.assertEqual(
             text_layer.placement.text_alignment.horizontal,
@@ -285,3 +291,23 @@ class DocumentConfigLoaderTest(unittest.TestCase):
             section.page_numbering.placement.anchor,
             DocumentTextAnchor.BOTTOM_CENTER,
         )
+
+    def test_loads_nested_set_document_sections(self) -> None:
+        path = (
+            Path(__file__).parent.parent
+            / "projects"
+            / "at-sets"
+            / "project"
+            / "sets"
+            / "set-001-house"
+            / "documents"
+            / "simple-house.yaml"
+        )
+
+        config = DocumentConfigLoader().load(path)
+
+        self.assertEqual(len(config.spec.sections), 2)
+        self.assertEqual(config.spec.sections[0].name, "cover")
+        self.assertIsInstance(config.spec.sections[0], LayeredPageSection)
+        self.assertEqual(config.spec.sections[1].name, "build")
+        self.assertIsInstance(config.spec.sections[1], ImagesSection)

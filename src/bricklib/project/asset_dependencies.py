@@ -14,6 +14,7 @@ from bricklib.asset_library.dependencies import (
 from bricklib.assets.catalog import ProjectAssetCatalog
 from bricklib.assets.references import AssetRef, LibraryRef, ProjectRef
 from bricklib.documents.configuration import DocumentConfigLoader
+from bricklib.documents.model import ImagesSection
 from bricklib.documents.sources import ManualDocumentSource
 from bricklib.evaluation.nodes import FormulaSourceSpan
 from bricklib.manual.dsl.ast import (
@@ -561,6 +562,8 @@ def _document_occurrences(
         )
 
     for index, section in enumerate(config.spec.sections):
+        if not isinstance(section, ImagesSection):
+            continue
         section_source = section.source
         if not isinstance(section_source, ManualDocumentSource):
             continue
