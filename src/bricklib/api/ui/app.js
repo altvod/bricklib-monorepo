@@ -7862,7 +7862,7 @@ function renderDocumentSectionsEditor(tab, draft) {
 }
 
 function renderDocumentSectionEditor(tab, draft, section, index) {
-  const sectionType = ["layered-page", "set-inventory"].includes(section.type)
+  const sectionType = ["layered-page", "manual", "set-inventory"].includes(section.type)
     ? section.type
     : "images";
   const expanded = documentSectionExpanded(tab, index);
@@ -7905,9 +7905,6 @@ function renderDocumentSectionEditor(tab, draft, section, index) {
     ),
   );
   header.appendChild(renderDocumentSectionTypeSelector(tab, section, index));
-  if (section.type === "images") {
-    header.appendChild(renderDocumentImageSourceTypeSelector(tab, section, index));
-  }
   const deleteButton = makeIconButton("trash", "Delete section");
   deleteButton.addEventListener("click", () => {
     updateDocumentDraft(
@@ -7928,7 +7925,11 @@ function renderDocumentSectionEditor(tab, draft, section, index) {
   const details = makeElement("div", {
     className: `document-section-details document-section-details-${sectionType}`,
   });
-  if (section.type === "images") {
+  if (section.type === "manual") {
+    details.appendChild(renderDocumentManualSectionEditor(tab, section, index));
+    details.appendChild(renderDocumentGridLayoutEditor(tab, section.layout || {}, index));
+    details.appendChild(renderDocumentSectionPaginationEditor(tab, section, index));
+  } else if (section.type === "images") {
     details.appendChild(renderDocumentSectionSourceEditor(tab, section, index));
     details.appendChild(renderDocumentGridLayoutEditor(tab, section.layout || {}, index));
     details.appendChild(renderDocumentSectionPaginationEditor(tab, section, index));
@@ -7945,7 +7946,7 @@ function renderDocumentSectionEditor(tab, draft, section, index) {
 function renderDocumentSectionTypeSelector(tab, section, index) {
   return renderManualEnumSelect(
     "Type",
-    ["layered-page", "images", "set-inventory"],
+    ["manual", "images", "layered-page", "set-inventory"],
     section.type || "images",
     (value) =>
       updateDocumentSection(
@@ -8350,11 +8351,36 @@ function renderDocumentInventoryCountLabelEditor(tab, countLabel, sectionIndex) 
   return group;
 }
 
+function renderDocumentManualSectionEditor(tab, section, index) {
+  const group = makeElement("div", {
+    className: "manual-style-inline-section document-section-source-editor",
+  });
+  group.appendChild(makeElement("h4", { text: "Source" }));
+  group.appendChild(
+    renderEditableAssetReference(tab, {
+      assetType: "manual",
+      value: section.manual?.id || "",
+      required: true,
+      placeholder: "Select manual",
+      onChange: (assetId) =>
+        updateDocumentSection(
+          tab,
+          index,
+          (nextSection) => {
+            nextSection.manual = { id: assetId };
+          },
+          "Section manual source updated.",
+        ),
+    }),
+  );
+  return group;
+}
+
 function renderDocumentImageSourceTypeSelector(tab, section, index) {
   return renderManualEnumSelect(
     "Source",
-    ["manual", "image-directory", "image-list"],
-    section.source?.type || "manual",
+    ["image-directory", "image-list"],
+    section.source?.type || "image-directory",
     (value) =>
       updateDocumentSection(
         tab,
@@ -8368,37 +8394,20 @@ function renderDocumentImageSourceTypeSelector(tab, section, index) {
 }
 
 function renderDocumentSectionSourceEditor(tab, section, index) {
-  const source = section.source || { type: "manual", manual: { id: "" } };
+  const source = section.source || { type: "image-directory", path: "" };
   const group = makeElement("div", {
     className: "manual-style-inline-section document-section-source-editor",
   });
   group.appendChild(makeElement("h4", { text: "Source" }));
-  if (source.type === "manual") {
-    group.appendChild(
-      renderEditableAssetReference(tab, {
-        assetType: "manual",
-        value: source.manual?.id || "",
-        required: true,
-        placeholder: "Select manual",
-        onChange: (assetId) =>
-          updateDocumentSection(
-            tab,
-            index,
-            (nextSection) => {
-              nextSection.source.manual = { id: assetId };
-            },
-            "Section manual source updated.",
-          ),
-      }),
-    );
-  } else if (source.type === "image-directory") {
+  group.appendChild(renderDocumentImageSourceTypeSelector(tab, section, index));
+  if (source.type === "image-list") {
+    group.appendChild(renderDocumentImageListEditor(tab, source.paths || [], index));
+  } else {
     group.appendChild(
       renderStructuredTextInput("Path", source.path || "", (value) =>
         updateDocumentSectionSourceField(tab, index, "path", value),
       ),
     );
-  } else if (source.type === "image-list") {
-    group.appendChild(renderDocumentImageListEditor(tab, source.paths || [], index));
   }
   return group;
 }
@@ -9102,6 +9111,7 @@ function renderDocumentSectionAddBox(tab, draft) {
   });
   const actions = makeElement("div", { className: "transformation-step-add-actions" });
   for (const [label, sectionType] of [
+    ["Add manual", "manual"],
     ["Add images", "images"],
     ["Add layered page", "layered-page"],
     ["Add set inventory", "set-inventory"],
@@ -9327,6 +9337,14 @@ function documentSections(draft) {
 }
 
 function normalizeDocumentSection(section = {}) {
+  if (section.type === "images" && section.source?.type === "manual") {
+    return normalizeDocumentSection({
+      ...section,
+      type: "manual",
+      manual: section.source.manual,
+      source: undefined,
+    });
+  }
   const common = {
     name: section.name || null,
     background: section.background || null,
@@ -9338,6 +9356,14 @@ function normalizeDocumentSection(section = {}) {
       type: "layered-page",
       ...common,
       layers: documentLayers(section.layers || []),
+    };
+  }
+  if (section.type === "manual") {
+    return {
+      type: "manual",
+      ...common,
+      manual: section.manual || { id: "" },
+      layout: defaultDocumentSectionLayout(section.layout || {}),
     };
   }
   if (section.type === "set-inventory") {
@@ -9354,7 +9380,10 @@ function normalizeDocumentSection(section = {}) {
   return {
     type: "images",
     ...common,
-    source: defaultDocumentSectionSource(section.source?.type || "manual", section.source),
+    source: defaultDocumentSectionSource(
+      section.source?.type || "image-directory",
+      section.source,
+    ),
     layout: defaultDocumentSectionLayout(section.layout || {}),
   };
 }
@@ -9384,10 +9413,24 @@ function defaultDocumentSection(type = "images", previous = {}) {
       pagination: previous.pagination || {},
     });
   }
+  if (type === "manual") {
+    return normalizeDocumentSection({
+      name: previous.name || "",
+      type: "manual",
+      manual: previous.manual || previous.source?.manual || { id: "" },
+      layout: defaultDocumentSectionLayout(previous.layout || {}),
+      background: previous.background || null,
+      page_numbering: previous.page_numbering || {},
+      pagination: previous.pagination || {},
+    });
+  }
   return normalizeDocumentSection({
     name: previous.name || "",
     type: "images",
-    source: defaultDocumentSectionSource(previous.source?.type || "manual", previous.source),
+    source: defaultDocumentSectionSource(
+      previous.source?.type || "image-directory",
+      previous.source,
+    ),
     layout: defaultDocumentSectionLayout(previous.layout || {}),
     background: previous.background || null,
     page_numbering: previous.page_numbering || {},
@@ -9475,16 +9518,13 @@ function defaultDocumentInventoryCountLabel(previous = {}) {
 }
 
 function defaultDocumentSectionSource(type, previous = {}) {
-  if (type === "manual") {
-    return { type, manual: previous.manual || { id: "" } };
-  }
   if (type === "image-directory") {
     return { type, path: previous.path || "" };
   }
   if (type === "image-list") {
     return { type, paths: Array.isArray(previous.paths) ? previous.paths : [] };
   }
-  return { type: "manual", manual: { id: "" } };
+  return { type: "image-directory", path: "" };
 }
 
 function defaultDocumentSectionLayout(previous = {}) {

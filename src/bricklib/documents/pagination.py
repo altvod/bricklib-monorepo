@@ -28,9 +28,11 @@ from bricklib.documents.model import (
     DocumentTextPlacement,
     DocumentTextStyle,
     DocumentTextVerticalAlignment,
+    GridDocumentSection,
     ImagesSection,
     InventoryTileFrame,
     LayeredPageSection,
+    ManualSection,
     PagedDocument,
     PagedDocumentSpec,
     PageNumberContinuity,
@@ -143,7 +145,7 @@ class DocumentPaginator:
         start_page_index: int,
     ) -> tuple[DocumentPage, ...]:
         section = resolved_section.section
-        if isinstance(section, ImagesSection):
+        if isinstance(section, ImagesSection | ManualSection):
             return self._paginate_grid_section(
                 spec,
                 section_index,
@@ -177,7 +179,7 @@ class DocumentPaginator:
         self,
         spec: PagedDocumentSpec,
         section_index: int,
-        section: ImagesSection,
+        section: GridDocumentSection,
         content: ResolvedSectionContent,
         layout: GridSectionLayout,
         *,

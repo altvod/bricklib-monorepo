@@ -6,6 +6,7 @@ from bricklib.documents.layout import ImageLayerSpec
 from bricklib.documents.model import (
     ImagesSection,
     LayeredPageSection,
+    ManualSection,
     PagedDocument,
     PagedDocumentSpec,
     SetInventorySection,
@@ -50,7 +51,9 @@ class PagedDocumentBuilder:
         """
         resolved_sections = []
         for section in request.spec.sections:
-            if isinstance(section, ImagesSection):
+            if isinstance(section, ManualSection):
+                content = self._source_resolver.resolve_manual(section.manual)
+            elif isinstance(section, ImagesSection):
                 content = self._source_resolver.resolve(section.source)
             elif isinstance(section, LayeredPageSection):
                 content = ResolvedSectionContent(

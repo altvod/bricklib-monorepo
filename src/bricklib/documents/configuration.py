@@ -39,6 +39,7 @@ from bricklib.documents.model import (
     InventoryCountLabel,
     InventoryTileStyle,
     LayeredPageSection,
+    ManualSection,
     MissingPhysicalSizeMode,
     PageBackground,
     PageCountPolicy,
@@ -1101,13 +1102,25 @@ class LayeredPageSectionSchema(_DocumentSectionCommonSchema):
 
 class ImagesSectionSchema(_DocumentSectionCommonSchema):
     """
-    Marshmallow schema for a document section backed by source images.
+    Marshmallow schema for a document section backed by passive source images.
     """
 
     dataclass_type = ImagesSection
 
     type = fields.Constant("images", dump_only=True)
     source = DocumentContentSourceSchema(required=True)
+    layout = GridLayoutSchema(required=True)
+
+
+class ManualSectionSchema(_DocumentSectionCommonSchema):
+    """
+    Marshmallow schema for a document section backed by a project manual.
+    """
+
+    dataclass_type = ManualSection
+
+    type = fields.Constant("manual", dump_only=True)
+    manual = fields.Nested(ManualReferenceSchema, required=True)
     layout = GridLayoutSchema(required=True)
 
 
@@ -1149,11 +1162,13 @@ class DocumentSectionSchema(fields.Field):
 
     _dump_schemas = {
         LayeredPageSection: LayeredPageSectionSchema,
+        ManualSection: ManualSectionSchema,
         ImagesSection: ImagesSectionSchema,
         SetInventorySection: SetInventorySectionSchema,
     }
     _load_schemas = {
         "layered-page": LayeredPageSectionSchema,
+        "manual": ManualSectionSchema,
         "images": ImagesSectionSchema,
         "set-inventory": SetInventorySectionSchema,
     }
@@ -1170,9 +1185,14 @@ class DocumentSectionSchema(fields.Field):
         attr: str | None,
         data: Any,
         **kwargs: Any,
-    ) -> LayeredPageSection | ImagesSection | SetInventorySection:
+    ) -> LayeredPageSection | ManualSection | ImagesSection | SetInventorySection:
         if not isinstance(value, dict):
             raise ValidationError("Expected document section object")
+        if (
+            value.get("type") == "images"
+            and value.get("source", {}).get("type") == "manual"
+        ):
+            return ManualSectionSchema().load(_legacy_manual_section_data(value))
         try:
             schema_type = self._load_schemas[value.get("type")]
         except KeyError:
@@ -1180,6 +1200,14 @@ class DocumentSectionSchema(fields.Field):
                 f"Unsupported document section type {value.get('type')!r}"
             ) from None
         return schema_type().load(value)
+
+
+def _legacy_manual_section_data(value: dict[str, Any]) -> dict[str, Any]:
+    section = dict(value)
+    source = section.pop("source")
+    section["type"] = "manual"
+    section["manual"] = source["manual"]
+    return section
 
 
 class PagedDocumentSpecSchema(Schema):

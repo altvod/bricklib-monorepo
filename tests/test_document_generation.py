@@ -44,6 +44,7 @@ from bricklib.documents.model import (
     ImagesSection,
     InventoryCountLabel,
     LayeredPageSection,
+    ManualSection,
     MissingPhysicalSizeMode,
     PageCountPolicy,
     PagedDocumentSpec,
@@ -61,7 +62,9 @@ from bricklib.documents.model import (
     millimeters,
 )
 from bricklib.documents.pagination import DocumentPaginator, ResolvedDocumentSection
+from bricklib.documents.rendering import BuildPagedDocumentRequest, PagedDocumentBuilder
 from bricklib.documents.sources import (
+    ManualReference,
     ResolvedDocumentImage,
     ResolvedInventoryItem,
     ResolvedSectionContent,
@@ -74,6 +77,24 @@ from bricklib.rendering.output import ImageSize, OutputResolution, PhysicalSize
 
 
 class DocumentPaginationTest(unittest.TestCase):
+    def test_document_builder_resolves_manual_sections_through_manual_path(
+        self,
+    ) -> None:
+        spec = _document_spec(
+            sections=(
+                ManualSection(
+                    manual=ManualReference("build"),
+                    layout=GridSectionLayout(columns=1, rows=1),
+                ),
+            )
+        )
+        resolver = _RecordingSourceResolver(_content(1))
+        document = PagedDocumentBuilder(resolver).build(BuildPagedDocumentRequest(spec))
+
+        self.assertEqual(len(document.pages), 1)
+        self.assertEqual(resolver.manual_ids, ["build"])
+        self.assertEqual(resolver.generic_sources, [])
+
     def test_grid_pagination_spreads_images_across_pages(self) -> None:
         spec = _document_spec(
             sections=(
@@ -597,6 +618,21 @@ def _document_spec(
 
 def _image_source() -> object:
     return object()
+
+
+class _RecordingSourceResolver:
+    def __init__(self, content: ResolvedSectionContent) -> None:
+        self.content = content
+        self.manual_ids: list[str] = []
+        self.generic_sources: list[object] = []
+
+    def resolve_manual(self, manual: ManualReference) -> ResolvedSectionContent:
+        self.manual_ids.append(manual.id.value)
+        return self.content
+
+    def resolve(self, source: object) -> ResolvedSectionContent:
+        self.generic_sources.append(source)
+        return self.content
 
 
 def _paginate(spec: PagedDocumentSpec, contents) -> object:

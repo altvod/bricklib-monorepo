@@ -127,10 +127,12 @@ Supported section sources:
 - `manual`: references a BAMS manual script by project-relative path.
 - `compiled-manual`: references an already compiled manual bundle.
 - `image-directory`: uses image files from one project-relative directory.
-- `image-list`: uses an explicit project-relative list of image files.
-- `fixed-image`: uses one project-relative image.
-- `empty`: creates a page without source images, useful for text-only layered
-  pages.
+- `manual`: renders a project manual into paged grid images.
+- `images`: lays out passive image sources such as directories or explicit
+  image lists.
+- `layered-page`: creates fixed pages from document-native text and image
+  layers.
+- `set-inventory`: renders the materialized bricks used by a set.
 
 Manual sources are portable references. They contain manual IDs, not source file
 paths, compiled output directories, or compilation policy.
@@ -143,10 +145,9 @@ The compiled manual cache location is not stored here.
 ```yaml
 sections:
   - name: build
-    source:
-      type: manual
-      manual:
-        id: set-001-three-block-line
+    type: manual
+    manual:
+      id: set-001-three-block-line
     layout:
       type: grid
       columns: 2

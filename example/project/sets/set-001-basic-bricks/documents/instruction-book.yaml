@@ -65,11 +65,9 @@ spec:
         mode: none
       continuity: continuous
   - name: build
-    type: images
-    source:
-      type: manual
-      manual:
-        id: set-001-three-block-line
+    type: manual
+    manual:
+      id: set-001-three-block-line
     layout:
       type: grid
       columns: 2

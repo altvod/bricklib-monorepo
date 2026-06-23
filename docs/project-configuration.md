@@ -230,10 +230,9 @@ spec:
     multiple_of: 4
   sections:
     - name: build
-      source:
-        type: manual
-        manual:
-          id: three-block-line
+      type: manual
+      manual:
+        id: three-block-line
       layout:
         type: grid
         columns: 2

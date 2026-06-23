@@ -5,6 +5,7 @@ from pathlib import Path
 
 from bricklib.documents.configuration import (
     DocumentConfigLoader,
+    DocumentConfigSchema,
     PageFormatConfigLoader,
 )
 from bricklib.documents.export_profiles import (
@@ -26,13 +27,12 @@ from bricklib.documents.model import (
     DocumentTextAnchor,
     DocumentTextHorizontalAlignment,
     DocumentTextVerticalAlignment,
-    ImagesSection,
     LayeredPageSection,
+    ManualSection,
     SetInventorySection,
     TileCornerShape,
     TileLabelPlacement,
 )
-from bricklib.documents.sources import ManualDocumentSource
 from bricklib.ids.project import DocumentId, ManualId, PageFormatId
 from bricklib.rendering.composition.model import SystemFont
 from bricklib.rendering.framing import FitCameraFraming
@@ -102,11 +102,9 @@ class DocumentConfigLoaderTest(unittest.TestCase):
                         multiple_of: 4
                       sections:
                         - name: build
-                          type: images
-                          source:
-                            type: manual
-                            manual:
-                              id: build
+                          type: manual
+                          manual:
+                            id: build
                           layout:
                             type: grid
                             columns: 2
@@ -136,9 +134,11 @@ class DocumentConfigLoaderTest(unittest.TestCase):
         self.assertEqual(config.id, DocumentId("instruction-book"))
         self.assertEqual(config.spec.page_count_policy.multiple_of, 4)
         section = config.spec.sections[0]
-        self.assertIsInstance(section, ImagesSection)
-        self.assertIsInstance(section.source, ManualDocumentSource)
-        self.assertEqual(section.source.manual.id, ManualId("build"))
+        self.assertIsInstance(section, ManualSection)
+        self.assertEqual(section.manual.id, ManualId("build"))
+        dumped_section = DocumentConfigSchema().dump(config)["spec"]["sections"][0]
+        self.assertEqual(dumped_section["type"], "manual")
+        self.assertNotIn("source", dumped_section)
         self.assertIsInstance(section.layout, GridSectionLayout)
         self.assertEqual(section.layout.columns, 2)
         self.assertEqual(section.layout.rows, 2)
@@ -157,6 +157,43 @@ class DocumentConfigLoaderTest(unittest.TestCase):
         self.assertEqual(section.layout.tile_border.style, BorderLineStyle.DASHED)
         self.assertEqual(str(section.layout.tile_border.width.value), "0.5")
         self.assertAlmostEqual(section.layout.tile_border.color.red, 160 / 255)
+
+    def test_loads_legacy_manual_image_section_as_manual_section(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "document.yaml"
+            path.write_text(
+                textwrap.dedent(
+                    """
+                    id: instruction-book
+                    spec:
+                      page_setup:
+                        trim_size:
+                          width: {value: "210", unit: millimeters}
+                          height: {value: "297", unit: millimeters}
+                        resolution:
+                          dpi: 300
+                      sections:
+                        - name: build
+                          type: images
+                          source:
+                            type: manual
+                            manual:
+                              id: build
+                          layout:
+                            type: grid
+                            columns: 1
+                            rows: 1
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+
+            config = DocumentConfigLoader().load(path)
+
+        section = config.spec.sections[0]
+        self.assertIsInstance(section, ManualSection)
+        self.assertEqual(section.manual.id, ManualId("build"))
 
     def test_loads_set_inventory_section_configuration(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -409,4 +446,4 @@ class DocumentConfigLoaderTest(unittest.TestCase):
         self.assertEqual(config.spec.sections[0].name, "cover")
         self.assertIsInstance(config.spec.sections[0], LayeredPageSection)
         self.assertEqual(config.spec.sections[1].name, "build")
-        self.assertIsInstance(config.spec.sections[1], ImagesSection)
+        self.assertIsInstance(config.spec.sections[1], ManualSection)

@@ -275,7 +275,7 @@ class DocumentSourceResolver:
         Resolve a content source into ordered document images.
         """
         if isinstance(source, ManualDocumentSource):
-            return self._resolve_manual_source(source)
+            return self.resolve_manual(source.manual)
         if isinstance(source, ImageDirectorySource):
             return self._resolve_image_directory(source)
         if isinstance(source, ImageListSource):
@@ -284,6 +284,12 @@ class DocumentSourceResolver:
         raise DocumentSourceError(
             f"Unsupported document source {type(source).__name__}"
         )
+
+    def resolve_manual(self, manual: ManualReference) -> ResolvedSectionContent:
+        """
+        Resolve a project manual reference into ordered rendered page images.
+        """
+        return self._resolve_manual_source(ManualDocumentSource(manual))
 
     def resolve_image_path(self, path: Path | str) -> ResolvedDocumentImage:
         """

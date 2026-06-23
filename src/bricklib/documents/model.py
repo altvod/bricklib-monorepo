@@ -627,17 +627,16 @@ class LayeredPageSection(DocumentSection):
 
 
 @dataclasses.dataclass(frozen=True)
-class ImagesSection(DocumentSection):
+class GridDocumentSection(DocumentSection):
     """
-    One document section populated by a stream of source images.
+    Base class for document sections laid out as a paged image grid.
     """
 
-    source: object = None
     layout: object = None
 
     def stretch_policy(self) -> SectionStretchPolicy:
         """
-        Return grid stretching settings for image sections.
+        Return grid stretching settings for grid sections.
         """
         layout_policy = getattr(self.layout, "stretch_policy", None)
         if layout_policy is None:
@@ -646,11 +645,29 @@ class ImagesSection(DocumentSection):
 
     def stretch_layout(self) -> object | None:
         """
-        Return the image layout used for page redistribution.
+        Return the grid layout used for page redistribution.
         """
         if getattr(self.layout, "supports_stretching", False):
             return self.layout
         return None
+
+
+@dataclasses.dataclass(frozen=True)
+class ManualSection(GridDocumentSection):
+    """
+    One document section populated by rendered pages from a project manual.
+    """
+
+    manual: object = None
+
+
+@dataclasses.dataclass(frozen=True)
+class ImagesSection(GridDocumentSection):
+    """
+    One document section populated by passive source images.
+    """
+
+    source: object = None
 
 
 @dataclasses.dataclass(frozen=True)

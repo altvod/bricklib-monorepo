@@ -62,7 +62,7 @@ from bricklib.assets.references import AssetRef, EntityRef, LibraryRef, ProjectR
 from bricklib.cache_paths import project_cache_dir
 from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.documents.configuration import DocumentConfigSchema
-from bricklib.documents.model import ImagesSection, SetInventorySection
+from bricklib.documents.model import ImagesSection, ManualSection, SetInventorySection
 from bricklib.documents.sources import ManualDocumentSource
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
@@ -1743,12 +1743,9 @@ def _clear_document_preview_cache_response(
     manual_ids: list[str] = []
     deleted_compiled_manuals = 0
     for section in document_config.spec.sections:
-        if not isinstance(section, ImagesSection):
+        manual_id = _document_section_manual_id(section)
+        if manual_id is None:
             continue
-        source = section.source
-        if not isinstance(source, ManualDocumentSource):
-            continue
-        manual_id = source.manual.id.value
         manual_ids.append(manual_id)
         compiled_dir = app._compiled_manuals_base_dir(None) / manual_id
         if compiled_dir.exists():
@@ -2348,10 +2345,9 @@ def _document_preview_dependency_signature(
     manual_ids = tuple(
         sorted(
             {
-                section.source.manual.id.value
+                manual_id
                 for section in document_config.spec.sections
-                if isinstance(section, ImagesSection)
-                and isinstance(section.source, ManualDocumentSource)
+                if (manual_id := _document_section_manual_id(section)) is not None
             }
         )
     )
@@ -2397,6 +2393,17 @@ def _document_preview_dependency_signature(
             for set_id in set_ids
         ],
     }
+
+
+def _document_section_manual_id(section: object) -> str | None:
+    if isinstance(section, ManualSection):
+        return section.manual.id.value
+    if isinstance(section, ImagesSection) and isinstance(
+        section.source,
+        ManualDocumentSource,
+    ):
+        return section.source.manual.id.value
+    return None
 
 
 def _manual_definition_for_preview(

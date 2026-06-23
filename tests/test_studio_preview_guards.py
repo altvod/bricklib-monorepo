@@ -56,6 +56,31 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("defaultDocumentInventoryRendering", self.source)
         self.assertIn('["Add set inventory", "set-inventory"]', self.source)
 
+    def test_document_editor_separates_manual_and_image_sources(self) -> None:
+        section_editor_source = _function_source(
+            self.source,
+            "renderDocumentSectionEditor",
+        )
+        image_source_selector_source = _function_source(
+            self.source,
+            "renderDocumentImageSourceTypeSelector",
+        )
+        image_source_editor_source = _function_source(
+            self.source,
+            "renderDocumentSectionSourceEditor",
+        )
+
+        self.assertIn('"manual"', section_editor_source)
+        self.assertIn("renderDocumentManualSectionEditor", self.source)
+        self.assertIn('["Add manual", "manual"]', self.source)
+        self.assertNotIn("renderDocumentImageSourceTypeSelector", section_editor_source)
+        self.assertIn('["image-directory", "image-list"]', image_source_selector_source)
+        self.assertNotIn('"manual"', image_source_selector_source)
+        self.assertIn(
+            "renderDocumentImageSourceTypeSelector",
+            image_source_editor_source,
+        )
+
     def test_document_final_drop_zones_are_only_empty_for_empty_lists(self) -> None:
         section_source = _function_source(self.source, "renderDocumentSectionsEditor")
         layer_source = _function_source(self.source, "renderDocumentLayerList")
