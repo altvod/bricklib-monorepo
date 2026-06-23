@@ -101,6 +101,26 @@ class GridTileSize:
 
 
 @dataclasses.dataclass(frozen=True)
+class AutoTileGridLayout(SectionLayout):
+    """
+    Auto-fit square tiles into the available page content box.
+    """
+
+    tile_size: Distance
+    min_column_gap: Distance | None = None
+    min_row_gap: Distance | None = None
+    outer_gutters: bool = True
+    alignment: GridAlignment = dataclasses.field(default_factory=GridAlignment)
+    section_padding: PhysicalPadding = dataclasses.field(
+        default_factory=PhysicalPadding.zero
+    )
+
+    def __post_init__(self) -> None:
+        if self.tile_size.value <= 0:
+            raise ValueError("Auto tile grid tile size must be positive")
+
+
+@dataclasses.dataclass(frozen=True)
 class GridSectionLayout(SectionLayout):
     """
     Place section images into a fixed page grid.

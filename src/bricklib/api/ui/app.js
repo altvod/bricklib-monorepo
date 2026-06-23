@@ -7848,16 +7848,28 @@ function renderDocumentSectionsEditor(tab, draft) {
     list.appendChild(renderDocumentSectionInsertZone(tab, draft, index));
     list.appendChild(renderDocumentSectionEditor(tab, draft, documentSection, index));
   }
-  list.appendChild(renderDocumentSectionInsertZone(tab, draft, sections.length, true));
+  list.appendChild(
+    renderDocumentSectionInsertZone(
+      tab,
+      draft,
+      sections.length,
+      sections.length === 0,
+    ),
+  );
   list.appendChild(renderDocumentSectionAddBox(tab, draft));
   body.appendChild(list);
   return section;
 }
 
 function renderDocumentSectionEditor(tab, draft, section, index) {
-  const sectionType = section.type === "layered-page" ? "layered-page" : "images";
+  const sectionType = ["layered-page", "set-inventory"].includes(section.type)
+    ? section.type
+    : "images";
+  const expanded = documentSectionExpanded(tab, index);
   const item = makeElement("section", {
-    className: `document-section-editor document-section-${sectionType}`,
+    className: `document-section-editor document-section-${sectionType} ${
+      expanded ? "expanded" : "collapsed"
+    }`,
   });
   setupDocumentSectionDropTarget(item, tab, draft, index);
   const header = makeElement("div", {
@@ -7867,6 +7879,18 @@ function renderDocumentSectionEditor(tab, draft, section, index) {
   handle.classList.add("document-section-drag-handle");
   setupDocumentSectionDragSource(handle, tab, index);
   header.appendChild(handle);
+  const toggle = makeIconButton(
+    expanded ? "minus" : "plus",
+    `${expanded ? "Collapse" : "Expand"} document section`,
+  );
+  toggle.classList.add("document-section-toggle");
+  toggle.addEventListener("click", () => {
+    setDocumentSectionExpanded(tab, index, !expanded);
+    captureEditorLeftScroll(tab);
+    renderEditor();
+    saveEditorWorkspace();
+  });
+  header.appendChild(toggle);
   header.appendChild(
     renderStructuredTextInput("Name", section.name || "", (value) =>
       updateDocumentSection(
@@ -7897,6 +7921,10 @@ function renderDocumentSectionEditor(tab, draft, section, index) {
   header.appendChild(deleteButton);
   item.appendChild(header);
 
+  if (!expanded) {
+    return item;
+  }
+
   const details = makeElement("div", {
     className: `document-section-details document-section-details-${sectionType}`,
   });
@@ -7904,6 +7932,8 @@ function renderDocumentSectionEditor(tab, draft, section, index) {
     details.appendChild(renderDocumentSectionSourceEditor(tab, section, index));
     details.appendChild(renderDocumentGridLayoutEditor(tab, section.layout || {}, index));
     details.appendChild(renderDocumentSectionPaginationEditor(tab, section, index));
+  } else if (section.type === "set-inventory") {
+    details.appendChild(renderDocumentSetInventoryEditor(tab, section, index));
   } else {
     details.appendChild(renderDocumentLayeredPageEditor(tab, section, index));
   }
@@ -7915,7 +7945,7 @@ function renderDocumentSectionEditor(tab, draft, section, index) {
 function renderDocumentSectionTypeSelector(tab, section, index) {
   return renderManualEnumSelect(
     "Type",
-    ["layered-page", "images"],
+    ["layered-page", "images", "set-inventory"],
     section.type || "images",
     (value) =>
       updateDocumentSection(
@@ -7929,6 +7959,395 @@ function renderDocumentSectionTypeSelector(tab, section, index) {
         "Section type updated.",
       ),
   );
+}
+
+function renderDocumentSetInventoryEditor(tab, section, sectionIndex) {
+  const group = makeElement("div", {
+    className: "manual-style-inline-section document-section-inventory-editor",
+  });
+  group.appendChild(makeElement("h4", { text: "Set inventory" }));
+  group.appendChild(
+    renderEditableAssetReference(tab, {
+      assetType: "set",
+      value: section.set_id || "",
+      required: false,
+      placeholder: "Current set",
+      onChange: (assetId) =>
+        updateDocumentSection(
+          tab,
+          sectionIndex,
+          (nextSection) => {
+            nextSection.set_id = assetId || null;
+          },
+          "Inventory set updated.",
+        ),
+    }),
+  );
+  group.appendChild(
+    renderDocumentInventoryLayoutEditor(tab, section.layout || {}, sectionIndex),
+  );
+  group.appendChild(
+    renderDocumentInventoryRenderingEditor(
+      tab,
+      section.rendering || {},
+      sectionIndex,
+    ),
+  );
+  group.appendChild(
+    renderDocumentInventoryTileStyleEditor(
+      tab,
+      section.tile_style || {},
+      sectionIndex,
+    ),
+  );
+  group.appendChild(
+    renderDocumentInventoryCountLabelEditor(
+      tab,
+      section.count_label || {},
+      sectionIndex,
+    ),
+  );
+  return group;
+}
+
+function renderDocumentInventoryRenderingEditor(tab, rendering, sectionIndex) {
+  const group = makeElement("div", {
+    className: "document-inventory-rendering-editor",
+  });
+  group.appendChild(makeElement("h5", { text: "Rendering" }));
+  const controls = makeElement("div", { className: "document-inventory-grid" });
+  controls.appendChild(
+    renderEditableAssetReference(tab, {
+      assetType: "scene-preset",
+      value: rendering.scene_preset_id || "",
+      required: false,
+      placeholder: "Default scene preset",
+      onChange: (assetId) =>
+        updateDocumentSectionPath(
+          tab,
+          sectionIndex,
+          ["rendering", "scene_preset_id"],
+          assetId || null,
+          "Inventory scene preset updated.",
+        ),
+    }),
+  );
+  controls.appendChild(
+    renderDocumentNumberField(
+      tab,
+      sectionIndex,
+      ["rendering", "output", "size", "width_px"],
+      "Output width",
+      rendering.output?.size?.width_px || 256,
+      { min: "1", step: "1" },
+    ),
+  );
+  controls.appendChild(
+    renderDocumentNumberField(
+      tab,
+      sectionIndex,
+      ["rendering", "output", "size", "height_px"],
+      "Output height",
+      rendering.output?.size?.height_px || 256,
+      { min: "1", step: "1" },
+    ),
+  );
+  for (const side of ["top", "right", "bottom", "left"]) {
+    controls.appendChild(
+      renderDocumentNumberField(
+        tab,
+        sectionIndex,
+        ["rendering", "output", "padding", `${side}_px`],
+        `Output padding ${side}`,
+        rendering.output?.padding?.[`${side}_px`] || 12,
+        { min: "0", step: "1" },
+      ),
+    );
+  }
+  controls.appendChild(
+    renderManualRgbaColorEditor(
+      tab,
+      "Preview background",
+      rendering.background || "#FFFFFF00",
+      (color, _status, options = {}) =>
+        updateDocumentSectionPath(
+          tab,
+          sectionIndex,
+          ["rendering", "background"],
+          color,
+          "Preview background updated.",
+          options,
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderDocumentNumberField(
+      tab,
+      sectionIndex,
+      ["rendering", "framing", "margin_ratio"],
+      "Framing margin",
+      rendering.framing?.margin_ratio ?? 0.08,
+      { min: "0", step: "0.01" },
+    ),
+  );
+  group.appendChild(controls);
+  return group;
+}
+
+function renderDocumentInventoryLayoutEditor(tab, layout, sectionIndex) {
+  const group = makeElement("div", {
+    className: "document-inventory-layout-editor",
+  });
+  group.appendChild(makeElement("h5", { text: "Layout" }));
+  const controls = makeElement("div", { className: "document-inventory-grid" });
+  controls.appendChild(
+    renderDocumentDistanceField(
+      tab,
+      sectionIndex,
+      ["layout", "tile_size"],
+      "Tile size",
+      layout.tile_size,
+    ),
+  );
+  controls.appendChild(
+    renderDocumentDistanceField(
+      tab,
+      sectionIndex,
+      ["layout", "min_column_gap"],
+      "Min column gap",
+      layout.min_column_gap,
+    ),
+  );
+  controls.appendChild(
+    renderDocumentDistanceField(
+      tab,
+      sectionIndex,
+      ["layout", "min_row_gap"],
+      "Min row gap",
+      layout.min_row_gap,
+    ),
+  );
+  controls.appendChild(
+    renderDocumentSectionEnumField(
+      tab,
+      sectionIndex,
+      ["layout", "alignment", "horizontal"],
+      "Horizontal",
+      ["left", "center", "right"],
+      layout.alignment?.horizontal || "center",
+    ),
+  );
+  controls.appendChild(
+    renderDocumentSectionEnumField(
+      tab,
+      sectionIndex,
+      ["layout", "alignment", "vertical"],
+      "Vertical",
+      ["top", "center", "bottom"],
+      layout.alignment?.vertical || "top",
+    ),
+  );
+  controls.appendChild(
+    renderStructuredCheckbox(
+      "Outer gutters",
+      layout.outer_gutters !== false,
+      (checked) =>
+        updateDocumentSection(
+          tab,
+          sectionIndex,
+          (nextSection) => {
+            nextSection.layout.outer_gutters = checked;
+          },
+          "Inventory gutters updated.",
+        ),
+    ),
+  );
+  group.appendChild(controls);
+  return group;
+}
+
+function renderDocumentInventoryTileStyleEditor(tab, tileStyle, sectionIndex) {
+  const group = makeElement("div", {
+    className: "document-inventory-tile-style-editor",
+  });
+  const frame = tileStyle.frame || {};
+  const border = frame.border || null;
+  group.appendChild(makeElement("h5", { text: "Tile style" }));
+  const controls = makeElement("div", { className: "document-inventory-grid" });
+  for (const side of ["top", "right", "bottom", "left"]) {
+    controls.appendChild(
+      renderDocumentDistanceField(
+        tab,
+        sectionIndex,
+        ["tile_style", "padding", side],
+        `Padding ${side}`,
+        tileStyle.padding?.[side],
+      ),
+    );
+  }
+  controls.appendChild(
+    renderManualOptionalRgbaColorEditor(
+      tab,
+      "Tile background",
+      frame.background || null,
+      (color, _status, options = {}) =>
+        updateDocumentSectionPath(
+          tab,
+          sectionIndex,
+          ["tile_style", "frame", "background"],
+          color,
+          "Tile background updated.",
+          options,
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderStructuredCheckbox("Border", Boolean(border), (checked) =>
+      updateDocumentSection(
+        tab,
+        sectionIndex,
+        (nextSection) => {
+          nextSection.tile_style.frame.border = checked
+            ? border || defaultDocumentTileBorder()
+            : null;
+        },
+        "Tile border updated.",
+      ),
+    ),
+  );
+  if (border) {
+    controls.appendChild(
+      renderDocumentDistanceField(
+        tab,
+        sectionIndex,
+        ["tile_style", "frame", "border", "width"],
+        "Border width",
+        border.width,
+      ),
+    );
+    controls.appendChild(
+      renderManualRgbaColorEditor(
+        tab,
+        "Border",
+        border.color || "#808080FF",
+        (color, _status, options = {}) =>
+          updateDocumentSectionPath(
+            tab,
+            sectionIndex,
+            ["tile_style", "frame", "border", "color"],
+            color,
+            "Border color updated.",
+            options,
+          ),
+      ),
+    );
+    controls.appendChild(
+      renderDocumentSectionEnumField(
+        tab,
+        sectionIndex,
+        ["tile_style", "frame", "border", "style"],
+        "Line style",
+        ["solid", "dotted", "dashed", "long-dashed", "dash-dot", "dash-dot-dot"],
+        border.style || "solid",
+      ),
+    );
+  }
+  controls.appendChild(
+    renderDocumentSectionEnumField(
+      tab,
+      sectionIndex,
+      ["tile_style", "frame", "corners", "shape"],
+      "Corners",
+      ["square", "rounded", "cut"],
+      frame.corners?.shape || "square",
+    ),
+  );
+  controls.appendChild(
+    renderDocumentDistanceField(
+      tab,
+      sectionIndex,
+      ["tile_style", "frame", "corners", "radius"],
+      "Corner radius",
+      frame.corners?.radius,
+    ),
+  );
+  group.appendChild(controls);
+  return group;
+}
+
+function renderDocumentInventoryCountLabelEditor(tab, countLabel, sectionIndex) {
+  const group = makeElement("div", {
+    className: "document-inventory-count-label-editor",
+  });
+  group.appendChild(makeElement("h5", { text: "Count label" }));
+  const controls = makeElement("div", { className: "document-inventory-grid" });
+  controls.appendChild(
+    renderDocumentSectionEnumField(
+      tab,
+      sectionIndex,
+      ["count_label", "mode"],
+      "Mode",
+      ["none", "always", "only-multiple"],
+      countLabel.mode || "only-multiple",
+    ),
+  );
+  controls.appendChild(
+    renderDocumentTextField(
+      tab,
+      sectionIndex,
+      ["count_label", "template"],
+      "Template",
+      countLabel.template || "x {count}",
+    ),
+  );
+  controls.appendChild(
+    renderDocumentSectionEnumField(
+      tab,
+      sectionIndex,
+      ["count_label", "placement"],
+      "Placement",
+      [
+        "top-left",
+        "top-center",
+        "top-right",
+        "center-left",
+        "center",
+        "center-right",
+        "bottom-left",
+        "bottom-center",
+        "bottom-right",
+      ],
+      countLabel.placement || "bottom-right",
+    ),
+  );
+  controls.appendChild(
+    renderManualRgbaColorEditor(
+      tab,
+      "Label",
+      countLabel.style?.color || "#202020FF",
+      (color, _status, options = {}) =>
+        updateDocumentSectionPath(
+          tab,
+          sectionIndex,
+          ["count_label", "style", "color"],
+          color,
+          "Label color updated.",
+          options,
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderDocumentNumberField(
+      tab,
+      sectionIndex,
+      ["count_label", "style", "font_size_pt"],
+      "Font size",
+      countLabel.style?.font_size_pt || "8",
+      { min: "1", step: "0.5" },
+    ),
+  );
+  group.appendChild(controls);
+  return group;
 }
 
 function renderDocumentImageSourceTypeSelector(tab, section, index) {
@@ -8208,7 +8627,14 @@ function renderDocumentLayerList(tab, layers, sectionIndex) {
     row.appendChild(content);
     box.appendChild(row);
   }
-  box.appendChild(renderDocumentLayerInsertZone(tab, sectionIndex, layers.length, true));
+  box.appendChild(
+    renderDocumentLayerInsertZone(
+      tab,
+      sectionIndex,
+      layers.length,
+      layers.length === 0,
+    ),
+  );
   const actions = makeElement("div", { className: "transformation-step-add-actions" });
   setupDocumentLayerDropTarget(actions, tab, sectionIndex, layers.length);
   actions.appendChild(renderDocumentLayerAddButton(tab, sectionIndex, "text", "Add text"));
@@ -8678,6 +9104,7 @@ function renderDocumentSectionAddBox(tab, draft) {
   for (const [label, sectionType] of [
     ["Add images", "images"],
     ["Add layered page", "layered-page"],
+    ["Add set inventory", "set-inventory"],
   ]) {
     const button = makeElement("button", { className: "transformation-add-button", text: label });
     button.type = "button";
@@ -8695,6 +9122,22 @@ function renderDocumentSectionAddBox(tab, draft) {
   box.appendChild(actions);
   setupDocumentSectionDropTarget(box, tab, draft, documentSections(draft).length);
   return box;
+}
+
+function documentSectionExpanded(tab, sectionIndex) {
+  return collapsibleCompanionSectionExpanded(
+    tab,
+    `document:section:${sectionIndex}`,
+    true,
+  );
+}
+
+function setDocumentSectionExpanded(tab, sectionIndex, expanded) {
+  setCollapsibleCompanionSectionExpanded(
+    tab,
+    `document:section:${sectionIndex}`,
+    expanded,
+  );
 }
 
 function renderDocumentSectionInsertZone(tab, draft, index, isEmpty = false) {
@@ -8897,6 +9340,17 @@ function normalizeDocumentSection(section = {}) {
       layers: documentLayers(section.layers || []),
     };
   }
+  if (section.type === "set-inventory") {
+    return {
+      type: "set-inventory",
+      ...common,
+      set_id: section.set_id || null,
+      layout: defaultDocumentInventoryLayout(section.layout || {}),
+      rendering: defaultDocumentInventoryRendering(section.rendering || {}),
+      tile_style: defaultDocumentInventoryTileStyle(section.tile_style || {}),
+      count_label: defaultDocumentInventoryCountLabel(section.count_label || {}),
+    };
+  }
   return {
     type: "images",
     ...common,
@@ -8916,6 +9370,20 @@ function defaultDocumentSection(type = "images", previous = {}) {
       pagination: previous.pagination || {},
     });
   }
+  if (type === "set-inventory") {
+    return normalizeDocumentSection({
+      name: previous.name || "",
+      type: "set-inventory",
+      set_id: previous.set_id || null,
+      layout: defaultDocumentInventoryLayout(previous.layout || {}),
+      rendering: defaultDocumentInventoryRendering(previous.rendering || {}),
+      tile_style: defaultDocumentInventoryTileStyle(previous.tile_style || {}),
+      count_label: defaultDocumentInventoryCountLabel(previous.count_label || {}),
+      background: previous.background || null,
+      page_numbering: previous.page_numbering || {},
+      pagination: previous.pagination || {},
+    });
+  }
   return normalizeDocumentSection({
     name: previous.name || "",
     type: "images",
@@ -8925,6 +9393,85 @@ function defaultDocumentSection(type = "images", previous = {}) {
     page_numbering: previous.page_numbering || {},
     pagination: previous.pagination || {},
   });
+}
+
+function defaultDocumentInventoryLayout(previous = {}) {
+  return {
+    type: "auto-tile-grid",
+    tile_size: documentDistanceOrDefault(previous.tile_size, "20"),
+    min_column_gap: documentDistanceOrDefault(previous.min_column_gap, "2"),
+    min_row_gap: documentDistanceOrDefault(previous.min_row_gap, "2"),
+    outer_gutters: previous.outer_gutters !== false,
+    alignment: previous.alignment || { horizontal: "center", vertical: "top" },
+    section_padding: previous.section_padding || documentPadding("0"),
+  };
+}
+
+function documentDistanceOrDefault(value, defaultValue) {
+  return value && typeof value === "object" && "value" in value
+    ? value
+    : documentDistance(defaultValue);
+}
+
+function defaultDocumentInventoryRendering(previous = {}) {
+  return {
+    scene_preset_id: previous.scene_preset_id || null,
+    output: {
+      type: "pixel",
+      size: {
+        width_px: previous.output?.size?.width_px || 256,
+        height_px: previous.output?.size?.height_px || 256,
+      },
+      padding: {
+        top_px: previous.output?.padding?.top_px ?? 12,
+        right_px: previous.output?.padding?.right_px ?? 12,
+        bottom_px: previous.output?.padding?.bottom_px ?? 12,
+        left_px: previous.output?.padding?.left_px ?? 12,
+      },
+    },
+    background: previous.background || "#FFFFFF00",
+    framing: previous.framing || {
+      type: "fit",
+      target: { type: "visible-objects" },
+      margin_ratio: 0.08,
+    },
+  };
+}
+
+function defaultDocumentInventoryTileStyle(previous = {}) {
+  return {
+    padding: previous.padding || documentPadding("1"),
+    frame: {
+      background: previous.frame?.background || null,
+      border: previous.frame?.border || defaultDocumentTileBorder(),
+      corners: previous.frame?.corners || {
+        shape: "square",
+        radius: documentDistance("0"),
+      },
+    },
+  };
+}
+
+function defaultDocumentTileBorder() {
+  return {
+    width: documentDistance("0.25"),
+    color: "#808080FF",
+    style: "solid",
+  };
+}
+
+function defaultDocumentInventoryCountLabel(previous = {}) {
+  return {
+    mode: previous.mode || "only-multiple",
+    template: previous.template || "x {count}",
+    placement: previous.placement || "bottom-right",
+    padding: previous.padding || documentPadding("1"),
+    style: previous.style || {
+      color: "#202020FF",
+      font_size_pt: "8",
+      font: { type: "system", family: "system-sans" },
+    },
+  };
 }
 
 function defaultDocumentSectionSource(type, previous = {}) {

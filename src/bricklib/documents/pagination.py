@@ -7,22 +7,29 @@ import math
 from bricklib.colors.model import RgbaColor
 from bricklib.documents.errors import DocumentLayoutError
 from bricklib.documents.layout import (
+    AutoTileGridLayout,
     GridFillMode,
     GridHorizontalAlignment,
     GridSectionLayout,
     GridVerticalAlignment,
     ImageLayerSpec,
+    ImageScaling,
     TextLayerSpec,
 )
 from bricklib.documents.model import (
+    CountLabelMode,
     DocumentPage,
     DocumentSection,
+    DocumentTextAlignment,
     DocumentTextAnchor,
     DocumentTextBoxSize,
+    DocumentTextHorizontalAlignment,
     DocumentTextOffset,
     DocumentTextPlacement,
     DocumentTextStyle,
+    DocumentTextVerticalAlignment,
     ImagesSection,
+    InventoryTileFrame,
     LayeredPageSection,
     PagedDocument,
     PagedDocumentSpec,
@@ -33,6 +40,8 @@ from bricklib.documents.model import (
     PhysicalTextPlacement,
     PlacedImage,
     PlacedText,
+    SetInventorySection,
+    TileLabelPlacement,
     millimeters,
 )
 from bricklib.documents.sources import ResolvedSectionContent
@@ -151,6 +160,14 @@ class DocumentPaginator:
                 resolved_section.content,
                 start_page_index=start_page_index,
             )
+        if isinstance(section, SetInventorySection):
+            return self._paginate_set_inventory_section(
+                spec,
+                section_index,
+                section,
+                resolved_section.content,
+                start_page_index=start_page_index,
+            )
 
         raise DocumentLayoutError(
             f"Unsupported document section {type(section).__name__}"
@@ -200,6 +217,75 @@ class DocumentPaginator:
                     section_page_index=page_index + 1,
                     background=section.background,
                     images=tuple(page_images),
+                )
+            )
+
+        return tuple(pages)
+
+    def _paginate_set_inventory_section(
+        self,
+        spec: PagedDocumentSpec,
+        section_index: int,
+        section: SetInventorySection,
+        content: ResolvedSectionContent,
+        *,
+        start_page_index: int,
+    ) -> tuple[DocumentPage, ...]:
+        if not isinstance(section.layout, AutoTileGridLayout):
+            raise DocumentLayoutError("Set inventory sections require auto tile grids")
+
+        items = content.inventory_items
+        grid = _auto_tile_grid(
+            spec,
+            section.layout,
+            page_index=start_page_index,
+        )
+        page_count = max(1, math.ceil(len(items) / grid.capacity))
+        pages = []
+        for page_offset in range(page_count):
+            page_index = start_page_index + page_offset
+            grid = _auto_tile_grid(spec, section.layout, page_index=page_index)
+            tile_frames = []
+            images = []
+            texts = []
+            for offset in range(grid.capacity):
+                item_index = page_offset * grid.capacity + offset
+                if item_index >= len(items):
+                    break
+                item = items[item_index]
+                tile_box = grid.boxes[offset]
+                tile_frames.append(
+                    InventoryTileFrame(
+                        box=tile_box,
+                        style=section.tile_style.frame,
+                    )
+                )
+                images.append(
+                    PlacedImage(
+                        image=item.image,
+                        box=_inset_box(tile_box, section.tile_style.padding),
+                        scaling=ImageScaling(),
+                    )
+                )
+                label = _inventory_count_label_text(section, item.count)
+                if label is not None:
+                    texts.append(
+                        _inventory_count_label(
+                            section,
+                            tile_box,
+                            label,
+                        )
+                    )
+
+            pages.append(
+                DocumentPage(
+                    index=page_index,
+                    section_index=section_index,
+                    section_page_index=page_offset + 1,
+                    background=section.background,
+                    tile_frames=tuple(tile_frames),
+                    images=tuple(images),
+                    texts=tuple(texts),
                 )
             )
 
@@ -644,6 +730,252 @@ def _split_evenly(
         chunks.append(images[image_index : image_index + chunk_size])
         image_index += chunk_size
     return tuple(chunks)
+
+
+@dataclasses.dataclass(frozen=True)
+class _AutoTileGrid:
+    """
+    Computed auto tile grid for one page.
+    """
+
+    boxes: tuple[PhysicalBox, ...]
+    columns: int
+    rows: int
+
+    @property
+    def capacity(self) -> int:
+        """
+        Return the number of tiles that fit on the page.
+        """
+        return self.columns * self.rows
+
+
+def _auto_tile_grid(
+    spec: PagedDocumentSpec,
+    layout: AutoTileGridLayout,
+    *,
+    page_index: int,
+) -> _AutoTileGrid:
+    content_box = _inset_box(_content_box(spec, page_index), layout.section_padding)
+    tile_size = layout.tile_size
+    min_column_gap = layout.min_column_gap or millimeters("0")
+    min_row_gap = layout.min_row_gap or millimeters("0")
+    columns = _auto_tile_count(content_box.width, tile_size, min_column_gap)
+    rows = _auto_tile_count(content_box.height, tile_size, min_row_gap)
+    if columns <= 0 or rows <= 0:
+        raise DocumentLayoutError("Inventory tile size exceeds page content box")
+
+    column_gap, origin_x = _auto_tile_axis(
+        content_box.x,
+        content_box.width,
+        tile_size,
+        columns,
+        layout.min_column_gap,
+        layout.outer_gutters,
+        layout.alignment.horizontal,
+    )
+    row_gap, origin_y = _auto_tile_axis(
+        content_box.y,
+        content_box.height,
+        tile_size,
+        rows,
+        layout.min_row_gap,
+        layout.outer_gutters,
+        layout.alignment.vertical,
+    )
+    boxes = []
+    for offset in range(columns * rows):
+        row = offset // columns
+        column = offset % columns
+        boxes.append(
+            PhysicalBox(
+                x=_add_signed_distance(
+                    origin_x,
+                    _multiply_distance(
+                        _add_distance(tile_size, column_gap),
+                        column,
+                    ),
+                ),
+                y=_add_signed_distance(
+                    origin_y,
+                    _multiply_distance(
+                        _add_distance(tile_size, row_gap),
+                        row,
+                    ),
+                ),
+                width=tile_size,
+                height=tile_size,
+            )
+        )
+    return _AutoTileGrid(tuple(boxes), columns, rows)
+
+
+def _auto_tile_count(
+    available: Distance,
+    tile_size: Distance,
+    min_gap: Distance,
+) -> int:
+    available_mm = _distance_to_mm(available)
+    tile_mm = _distance_to_mm(tile_size)
+    gap_mm = _distance_to_mm(min_gap)
+    if available_mm < tile_mm:
+        return 0
+    return int((available_mm + gap_mm) // (tile_mm + gap_mm))
+
+
+def _auto_tile_axis(
+    origin: Distance,
+    available: Distance,
+    tile_size: Distance,
+    count: int,
+    min_gap: Distance | None,
+    outer_gutters: bool,
+    alignment,
+) -> tuple[Distance, Distance]:
+    available_mm = _distance_to_mm(available)
+    tile_mm = _distance_to_mm(tile_size)
+    min_gap_mm = _distance_to_mm(min_gap or millimeters("0"))
+    used_tiles_mm = tile_mm * decimal.Decimal(count)
+    remaining_mm = available_mm - used_tiles_mm
+    if remaining_mm < 0:
+        raise DocumentLayoutError("Inventory tile size exceeds page content box")
+
+    if outer_gutters:
+        gap_mm = remaining_mm / decimal.Decimal(count + 1)
+        return _distance_from_mm(gap_mm), _distance_from_mm(
+            _distance_to_mm(origin) + gap_mm
+        )
+
+    if count > 1:
+        gap_mm = max(remaining_mm / decimal.Decimal(count - 1), min_gap_mm)
+        return _distance_from_mm(gap_mm), origin
+
+    box = PhysicalBox(origin, origin, available, available)
+    tile_distance = _distance_from_mm(tile_mm)
+    if isinstance(alignment, GridHorizontalAlignment):
+        return millimeters("0"), _aligned_x(box, tile_distance, alignment)
+    return millimeters("0"), _aligned_y(box, tile_distance, alignment)
+
+
+def _inventory_count_label_text(
+    section: SetInventorySection,
+    count: int,
+) -> str | None:
+    mode = section.count_label.mode
+    if mode == CountLabelMode.NONE:
+        return None
+    if mode == CountLabelMode.ONLY_MULTIPLE and count <= 1:
+        return None
+    if mode not in (CountLabelMode.ALWAYS, CountLabelMode.ONLY_MULTIPLE):
+        raise DocumentLayoutError(f"Unsupported inventory count label mode {mode}")
+    return section.count_label.template.format(count=count)
+
+
+def _inventory_count_label(
+    section: SetInventorySection,
+    tile_box: PhysicalBox,
+    text: str,
+) -> PlacedText:
+    style = section.count_label.style or DocumentTextStyle(
+        RgbaColor(0.0, 0.0, 0.0, 1.0),
+        font_size_pt=decimal.Decimal("8"),
+    )
+    label_box = _tile_label_box(
+        tile_box,
+        section.count_label.placement,
+        section.count_label.padding,
+        _default_text_box_size(style, text),
+    )
+    return PlacedText(
+        text=text,
+        placement=PhysicalTextPlacement(
+            box=label_box,
+            text_alignment=_tile_label_alignment(section.count_label.placement),
+        ),
+        style=style,
+    )
+
+
+def _tile_label_box(
+    tile_box: PhysicalBox,
+    placement: TileLabelPlacement,
+    padding,
+    size: DocumentTextBoxSize,
+) -> PhysicalBox:
+    inner = _inset_box(tile_box, padding)
+    x_factor = _tile_label_horizontal_factor(placement)
+    y_factor = _tile_label_vertical_factor(placement)
+    return PhysicalBox(
+        x=_distance_from_mm(
+            _distance_to_mm(inner.x)
+            + (_distance_to_mm(inner.width) - _distance_to_mm(size.width)) * x_factor
+        ),
+        y=_distance_from_mm(
+            _distance_to_mm(inner.y)
+            + (_distance_to_mm(inner.height) - _distance_to_mm(size.height)) * y_factor
+        ),
+        width=size.width,
+        height=size.height,
+    )
+
+
+def _tile_label_alignment(placement: TileLabelPlacement) -> DocumentTextAlignment:
+    return DocumentTextAlignment(
+        horizontal={
+            TileLabelPlacement.TOP_LEFT: DocumentTextHorizontalAlignment.LEFT,
+            TileLabelPlacement.CENTER_LEFT: DocumentTextHorizontalAlignment.LEFT,
+            TileLabelPlacement.BOTTOM_LEFT: DocumentTextHorizontalAlignment.LEFT,
+            TileLabelPlacement.TOP_CENTER: DocumentTextHorizontalAlignment.CENTER,
+            TileLabelPlacement.CENTER: DocumentTextHorizontalAlignment.CENTER,
+            TileLabelPlacement.BOTTOM_CENTER: DocumentTextHorizontalAlignment.CENTER,
+            TileLabelPlacement.TOP_RIGHT: DocumentTextHorizontalAlignment.RIGHT,
+            TileLabelPlacement.CENTER_RIGHT: DocumentTextHorizontalAlignment.RIGHT,
+            TileLabelPlacement.BOTTOM_RIGHT: DocumentTextHorizontalAlignment.RIGHT,
+        }[placement],
+        vertical={
+            TileLabelPlacement.TOP_LEFT: DocumentTextVerticalAlignment.TOP,
+            TileLabelPlacement.TOP_CENTER: DocumentTextVerticalAlignment.TOP,
+            TileLabelPlacement.TOP_RIGHT: DocumentTextVerticalAlignment.TOP,
+            TileLabelPlacement.CENTER_LEFT: DocumentTextVerticalAlignment.MIDDLE,
+            TileLabelPlacement.CENTER: DocumentTextVerticalAlignment.MIDDLE,
+            TileLabelPlacement.CENTER_RIGHT: DocumentTextVerticalAlignment.MIDDLE,
+            TileLabelPlacement.BOTTOM_LEFT: DocumentTextVerticalAlignment.BOTTOM,
+            TileLabelPlacement.BOTTOM_CENTER: DocumentTextVerticalAlignment.BOTTOM,
+            TileLabelPlacement.BOTTOM_RIGHT: DocumentTextVerticalAlignment.BOTTOM,
+        }[placement],
+    )
+
+
+def _tile_label_horizontal_factor(placement: TileLabelPlacement) -> decimal.Decimal:
+    if placement in (
+        TileLabelPlacement.TOP_LEFT,
+        TileLabelPlacement.CENTER_LEFT,
+        TileLabelPlacement.BOTTOM_LEFT,
+    ):
+        return decimal.Decimal("0")
+    if placement in (
+        TileLabelPlacement.TOP_CENTER,
+        TileLabelPlacement.CENTER,
+        TileLabelPlacement.BOTTOM_CENTER,
+    ):
+        return decimal.Decimal("0.5")
+    return decimal.Decimal("1")
+
+
+def _tile_label_vertical_factor(placement: TileLabelPlacement) -> decimal.Decimal:
+    if placement in (
+        TileLabelPlacement.TOP_LEFT,
+        TileLabelPlacement.TOP_CENTER,
+        TileLabelPlacement.TOP_RIGHT,
+    ):
+        return decimal.Decimal("0")
+    if placement in (
+        TileLabelPlacement.CENTER_LEFT,
+        TileLabelPlacement.CENTER,
+        TileLabelPlacement.CENTER_RIGHT,
+    ):
+        return decimal.Decimal("0.5")
+    return decimal.Decimal("1")
 
 
 def _grid_cell_boxes(

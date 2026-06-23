@@ -28,6 +28,7 @@ from bricklib.documents.model import (
     PagedDocument,
     PhysicalBox,
     RasterImagePolicy,
+    TileCornerShape,
 )
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.rendering.composition.model import FontFile, RasterImage, SystemFont
@@ -114,9 +115,11 @@ class PageImageExporter:
             _color_to_rgba(_background_color(background)),
         )
         self._draw_background_image(canvas, background)
+        draw = self._dependencies.image_draw.Draw(canvas)
+        for tile_frame in page.tile_frames:
+            self._draw_tile_frame(draw, tile_frame, page_setup.resolution.dpi)
         for placed_image in page.images:
             self._draw_image(canvas, placed_image, request)
-        draw = self._dependencies.image_draw.Draw(canvas)
         for text in page.texts:
             self._draw_text(draw, text, page_setup.resolution.dpi)
 
@@ -174,6 +177,49 @@ class PageImageExporter:
                 placed_image.border,
                 request.document.page_setup.resolution.dpi,
             )
+
+    def _draw_tile_frame(self, draw, tile_frame, dpi: int) -> None:
+        box = _box_to_pixels(tile_frame.box, dpi)
+        x, y, width, height = box
+        bounds = (x, y, x + width, y + height)
+        style = tile_frame.style
+        fill = (
+            _color_to_rgba(style.background) if style.background is not None else None
+        )
+        outline = None
+        stroke_width = 1
+        if style.border is not None:
+            outline = _color_to_rgba(style.border.color)
+            stroke_width = max(1, _distance_to_pixels(style.border.width, dpi))
+        radius = _distance_to_pixels(style.corners.radius, dpi)
+        if style.corners.shape == TileCornerShape.ROUNDED:
+            draw.rounded_rectangle(
+                bounds,
+                radius=radius,
+                fill=fill,
+                outline=outline,
+                width=stroke_width,
+            )
+            return
+        if style.corners.shape == TileCornerShape.CUT and radius > 0:
+            points = (
+                (x + radius, y),
+                (x + width - radius, y),
+                (x + width, y + radius),
+                (x + width, y + height - radius),
+                (x + width - radius, y + height),
+                (x + radius, y + height),
+                (x, y + height - radius),
+                (x, y + radius),
+            )
+            draw.polygon(points, fill=fill)
+            if outline is not None:
+                draw.line(points + (points[0],), fill=outline, width=stroke_width)
+            return
+        if fill is not None:
+            draw.rectangle(bounds, fill=fill)
+        if style.border is not None:
+            _draw_image_border(draw, box, style.border, dpi)
 
     def _draw_text(self, draw, placed_text, dpi: int) -> None:
         font = self._load_text_font(
@@ -673,6 +719,14 @@ class PdfDocumentExporter:
                 f"{_pdf_number(bleed_left)} {_pdf_number(bleed_bottom)} cm "
                 f"/{name} Do Q"
             )
+        for tile_frame in page.tile_frames:
+            self._append_tile_frame(
+                content,
+                tile_frame,
+                bleed_left,
+                bleed_bottom,
+                trim_height,
+            )
         for image_index, placed_image in enumerate(page.images, start=1):
             name = f"Im{image_index}"
             xobjects[name] = self._add_image_object(
@@ -780,6 +834,36 @@ class PdfDocumentExporter:
             f"{_pdf_number(x)} {_pdf_number(y)} "
             f"{_pdf_number(width)} {_pdf_number(height)} re S Q"
         )
+
+    def _append_tile_frame(
+        self,
+        content: list[str],
+        tile_frame,
+        offset_x: decimal.Decimal,
+        offset_y: decimal.Decimal,
+        trim_height: decimal.Decimal,
+    ) -> None:
+        box = _box_to_points(tile_frame.box)
+        x = offset_x + box[0]
+        y = offset_y + trim_height - box[1] - box[3]
+        width = box[2]
+        height = box[3]
+        style = tile_frame.style
+        if style.background is not None:
+            content.append(
+                f"q /CS0 cs {_pdf_color(style.background)} scn "
+                f"{_pdf_number(x)} {_pdf_number(y)} "
+                f"{_pdf_number(width)} {_pdf_number(height)} re f Q"
+            )
+        if style.border is not None:
+            self._append_image_border(
+                content,
+                style.border,
+                x,
+                y,
+                width,
+                height,
+            )
 
     def _append_text(
         self,
@@ -1223,6 +1307,8 @@ class DocxDocumentExporter:
             background = page.background or request.document.background
             if isinstance(background, ColorPageBackground):
                 page_runs.append(_docx_background_shape_run(background.color, request))
+            for tile_frame in page.tile_frames:
+                page_runs.append(_docx_tile_frame_run(tile_frame))
             for placed_image in _sort_page_images(page.images):
                 relationship_id = f"rId{relationship_index}"
                 relationship_index += 1
@@ -1488,6 +1574,37 @@ def _docx_background_shape_run(
         f'fillcolor="#{_docx_color(color)}" '
         'style="position:absolute;margin-left:0pt;margin-top:0pt;'
         f"width:{width}pt;height:{height}pt;z-index:-251659264;"
+        "mso-position-horizontal-relative:page;"
+        'mso-position-vertical-relative:page"/>'
+        "</w:pict></w:r>"
+    )
+
+
+def _docx_tile_frame_run(tile_frame) -> str:
+    box = _box_to_points(tile_frame.box)
+    left = _decimal_css(box[0])
+    top = _decimal_css(box[1])
+    width = _decimal_css(box[2])
+    height = _decimal_css(box[3])
+    style = tile_frame.style
+    fill = (
+        f'filled="t" fillcolor="#{_docx_color(style.background)}"'
+        if style.background is not None
+        else 'filled="f"'
+    )
+    if style.border is None:
+        stroke = 'stroked="f"'
+    else:
+        stroke_weight = _decimal_css(_distance_to_points(style.border.width))
+        stroke = (
+            f'stroked="t" strokecolor="#{_docx_color(style.border.color)}" '
+            f'strokeweight="{stroke_weight}pt"'
+        )
+    return (
+        "<w:r><w:pict>"
+        f"<v:rect {fill} {stroke} "
+        f'style="position:absolute;margin-left:{left}pt;margin-top:{top}pt;'
+        f"width:{width}pt;height:{height}pt;z-index:251658240;"
         "mso-position-horizontal-relative:page;"
         'mso-position-vertical-relative:page"/>'
         "</w:pict></w:r>"

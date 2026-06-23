@@ -10,6 +10,7 @@ from bricklib.application.app import (
     BricklibApplication,
     EvaluateFormulaSpec,
     RenderDocumentDraftImagesSpec,
+    _ApplicationInventoryContentResolver,
     _ProjectManualFreshnessChecker,
 )
 from bricklib.application.manuals import (
@@ -28,6 +29,7 @@ from bricklib.application.rendering import (
     RenderEnactmentSpec,
 )
 from bricklib.colors.model import RgbaColor, RgbColor
+from bricklib.documents.model import SetInventoryRendering, SetInventorySection
 from bricklib.documents.sources import ManualReference
 from bricklib.evaluation.quantity import Unit
 from bricklib.formula.formula import Formula
@@ -44,7 +46,7 @@ from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMod
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.backends.trimesh_pyrender.matrix import transformation_to_matrix
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
-from bricklib.rendering.output import ImageSize, PixelRenderOutput
+from bricklib.rendering.output import ImageSize, PixelPadding, PixelRenderOutput
 from bricklib.rendering.renderer import Renderer
 from bricklib.rendering.result import RenderResult
 from bricklib.rendering.scene import RenderRequest
@@ -418,6 +420,34 @@ class BricklibApplicationTest(unittest.TestCase):
 
         self.assertEqual(len(results), 3)
         self.assertEqual(len(self.renderer.requests), 3)
+
+    def test_inventory_preview_rendering_defaults_to_fit_framing(self) -> None:
+        resolver = _ApplicationInventoryContentResolver(self.app)
+
+        options = resolver._preview_render_options(SetInventorySection())
+
+        self.assertIsInstance(options.framing, FitCameraFraming)
+        self.assertIsInstance(options.framing.target, FrameVisibleObjects)
+        self.assertEqual(options.framing.margin_ratio, 0.08)
+
+    def test_inventory_preview_cache_path_includes_rendering_settings(self) -> None:
+        resolver = _ApplicationInventoryContentResolver(self.app)
+        default_options = resolver._preview_render_options(SetInventorySection())
+        wide_options = resolver._preview_render_options(
+            SetInventorySection(
+                rendering=SetInventoryRendering(
+                    output=PixelRenderOutput(
+                        ImageSize(320, 256),
+                        padding=PixelPadding(12, 12, 12, 12),
+                    )
+                )
+            )
+        )
+
+        self.assertNotEqual(
+            resolver._preview_output_file("brick-01-default", default_options),
+            resolver._preview_output_file("brick-01-default", wide_options),
+        )
 
     def _reference(
         self,

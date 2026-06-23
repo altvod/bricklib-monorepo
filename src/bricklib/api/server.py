@@ -62,7 +62,7 @@ from bricklib.assets.references import AssetRef, EntityRef, LibraryRef, ProjectR
 from bricklib.cache_paths import project_cache_dir
 from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.documents.configuration import DocumentConfigSchema
-from bricklib.documents.model import ImagesSection
+from bricklib.documents.model import ImagesSection, SetInventorySection
 from bricklib.documents.sources import ManualDocumentSource
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
@@ -2330,6 +2330,7 @@ def _document_draft_preview_cache_key(
             app,
             DocumentId(asset_ref.id),
             content,
+            current_set_id=current_set_id,
         ),
     }
     encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
@@ -2340,6 +2341,8 @@ def _document_preview_dependency_signature(
     app: BricklibApplication,
     document_id: DocumentId,
     content: str,
+    *,
+    current_set_id: str | None = None,
 ) -> dict[str, object]:
     document_config = _document_config_from_preview_content(document_id, content)
     manual_ids = tuple(
@@ -2349,6 +2352,16 @@ def _document_preview_dependency_signature(
                 for section in document_config.spec.sections
                 if isinstance(section, ImagesSection)
                 and isinstance(section.source, ManualDocumentSource)
+            }
+        )
+    )
+    set_ids = tuple(
+        sorted(
+            {
+                section.set_id or current_set_id
+                for section in document_config.spec.sections
+                if isinstance(section, SetInventorySection)
+                and (section.set_id is not None or current_set_id is not None)
             }
         )
     )
@@ -2373,6 +2386,16 @@ def _document_preview_dependency_signature(
                 key=lambda item: item.id.value,
             )
         ],
+        "sets": [
+            {
+                "id": set_id,
+                "hash": _hash_project_file(
+                    app,
+                    _set_definition_for_preview(app, set_id).root_path / "set.yaml",
+                ),
+            }
+            for set_id in set_ids
+        ],
     }
 
 
@@ -2388,6 +2411,13 @@ def _manual_definition_for_preview(
             if manual.id.value == manual_id:
                 return manual
     raise ValueError(f"Unknown manual {manual_id!r}")
+
+
+def _set_definition_for_preview(app: BricklibApplication, set_id: str):
+    for brick_set in app.registry.sets:
+        if brick_set.id.value == set_id:
+            return brick_set
+    raise ValueError(f"Unknown set {set_id!r}")
 
 
 def _hash_project_file(app: BricklibApplication, path: Path) -> str:

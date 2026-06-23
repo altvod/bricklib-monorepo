@@ -195,6 +195,83 @@ empty space inside the grid slot, the border follows the fitted image rather
 than the full slot. Supported border styles are `solid`, `dotted`, `dashed`,
 `long-dashed`, `dash-dot`, and `dash-dot-dot`.
 
+## Set Inventory Section
+
+Set inventory sections render the materialized bricks used by a set as square
+tiles with count labels. Omit `set_id` for a document stored inside a set to use
+that containing set, or set it explicitly for project-level documents.
+
+Rows and columns are derived from the page content box, `layout.tile_size`,
+`layout.section_padding`, and the minimum gaps. After the grid size is known,
+the remaining page space is distributed evenly. With `outer_gutters: true`, the
+outer gaps and the gaps between tiles share the remaining space.
+
+```yaml
+sections:
+  - name: inventory
+    type: set-inventory
+    set_id: set-001
+    layout:
+      type: auto-tile-grid
+      tile_size: {value: "20", unit: millimeters}
+      min_column_gap: {value: "2", unit: millimeters}
+      min_row_gap: {value: "2", unit: millimeters}
+      outer_gutters: true
+      alignment:
+        horizontal: center
+        vertical: top
+    rendering:
+      scene_preset_id: default-trimetric
+      output:
+        type: pixel
+        size:
+          width_px: 256
+          height_px: 256
+        padding:
+          top_px: 12
+          right_px: 12
+          bottom_px: 12
+          left_px: 12
+      background: "#FFFFFF00"
+      framing:
+        type: fit
+        target:
+          type: visible-objects
+        margin_ratio: 0.08
+    tile_style:
+      padding:
+        top: {value: "1", unit: millimeters}
+        right: {value: "1", unit: millimeters}
+        bottom: {value: "1", unit: millimeters}
+        left: {value: "1", unit: millimeters}
+      frame:
+        background: "#FFFFFFFF"
+        border:
+          width: {value: "0.25", unit: millimeters}
+          color: "#808080FF"
+          style: solid
+        corners:
+          shape: rounded
+          radius: {value: "2", unit: millimeters}
+    count_label:
+      mode: only-multiple
+      template: "x {count}"
+      placement: bottom-right
+      style:
+        color: "#202020FF"
+        font_size_pt: "8"
+```
+
+`count_label.mode` is `none`, `always`, or `only-multiple`. The template must
+contain `{count}`. Supported label placements are the nine tile anchors from
+`top-left` through `bottom-right`.
+
+`rendering` controls the materialized-brick preview images used inside inventory
+tiles. When omitted, the project default scene preset is used with a transparent
+256 by 256 pixel output and fit framing around visible objects. Directional
+cameras require fit framing, so the default `framing` is safe for directional and
+positional camera presets.
+
 ## Layered Page Section
 
 Layered pages are useful for covers and fixed pages. Image layers refer to source

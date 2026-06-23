@@ -7,6 +7,7 @@ import enum
 from bricklib.asset_library.tags import normalize_tags
 from bricklib.colors.model import RgbaColor
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
+from bricklib.ids.asset_library import ScenePresetId
 from bricklib.ids.project import PageFormatId
 from bricklib.rendering.composition.model import (
     DefaultFont,
@@ -14,7 +15,8 @@ from bricklib.rendering.composition.model import (
     RasterImage,
     TextStyle,
 )
-from bricklib.rendering.output import OutputResolution, PhysicalSize
+from bricklib.rendering.framing import CameraFraming
+from bricklib.rendering.output import OutputResolution, PhysicalSize, RenderOutput
 
 
 def millimeters(value: str | int | decimal.Decimal) -> Distance:
@@ -176,6 +178,42 @@ class BorderLineStyle(enum.Enum):
     DASH_DOT_DOT = "dash-dot-dot"
 
 
+class TileCornerShape(enum.Enum):
+    """
+    Corner shape used for document tile frames.
+    """
+
+    SQUARE = "square"
+    ROUNDED = "rounded"
+    CUT = "cut"
+
+
+class CountLabelMode(enum.Enum):
+    """
+    Controls when inventory count labels are shown.
+    """
+
+    NONE = "none"
+    ALWAYS = "always"
+    ONLY_MULTIPLE = "only-multiple"
+
+
+class TileLabelPlacement(enum.Enum):
+    """
+    Tile-relative placement for inventory count labels.
+    """
+
+    TOP_LEFT = "top-left"
+    TOP_CENTER = "top-center"
+    TOP_RIGHT = "top-right"
+    CENTER_LEFT = "center-left"
+    CENTER = "center"
+    CENTER_RIGHT = "center-right"
+    BOTTOM_LEFT = "bottom-left"
+    BOTTOM_CENTER = "bottom-center"
+    BOTTOM_RIGHT = "bottom-right"
+
+
 @dataclasses.dataclass(frozen=True)
 class ImageBorderStyle:
     """
@@ -189,6 +227,80 @@ class ImageBorderStyle:
     def __post_init__(self) -> None:
         if self.width.value <= 0:
             raise ValueError("Image border width must be positive")
+
+
+@dataclasses.dataclass(frozen=True)
+class TileCornerStyle:
+    """
+    Corner styling for document tile frames.
+    """
+
+    shape: TileCornerShape = TileCornerShape.SQUARE
+    radius: Distance = dataclasses.field(default_factory=lambda: millimeters("0"))
+
+    def __post_init__(self) -> None:
+        if self.radius.value < 0:
+            raise ValueError("Tile corner radius cannot be negative")
+
+
+@dataclasses.dataclass(frozen=True)
+class TileFrameStyle:
+    """
+    Frame and background styling for document tiles.
+    """
+
+    border: ImageBorderStyle | None = None
+    corners: TileCornerStyle = dataclasses.field(default_factory=TileCornerStyle)
+    background: RgbaColor | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class InventoryTileStyle:
+    """
+    Visual styling for one set inventory tile.
+    """
+
+    padding: PhysicalPadding = dataclasses.field(default_factory=PhysicalPadding.zero)
+    frame: TileFrameStyle = dataclasses.field(default_factory=TileFrameStyle)
+
+
+@dataclasses.dataclass(frozen=True)
+class InventoryCountLabel:
+    """
+    Count label settings for set inventory tiles.
+    """
+
+    mode: CountLabelMode = CountLabelMode.ONLY_MULTIPLE
+    template: str = "x {count}"
+    style: DocumentTextStyle | None = None
+    placement: TileLabelPlacement = TileLabelPlacement.BOTTOM_RIGHT
+    padding: PhysicalPadding = dataclasses.field(default_factory=PhysicalPadding.zero)
+
+    def __post_init__(self) -> None:
+        if "{count}" not in self.template:
+            raise ValueError("Inventory count label template must contain {count}")
+
+
+@dataclasses.dataclass(frozen=True)
+class SetInventoryRendering:
+    """
+    Rendering settings for set inventory brick preview images.
+    """
+
+    scene_preset_id: ScenePresetId | None = None
+    output: RenderOutput | None = None
+    background: RgbaColor | None = None
+    framing: CameraFraming | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class InventoryTileFrame:
+    """
+    One semantic tile frame placement on a document page.
+    """
+
+    box: PhysicalBox
+    style: TileFrameStyle
 
 
 @dataclasses.dataclass(frozen=True)
@@ -542,6 +654,30 @@ class ImagesSection(DocumentSection):
 
 
 @dataclasses.dataclass(frozen=True)
+class SetInventorySection(DocumentSection):
+    """
+    One document section containing the materialized bricks used by a set.
+    """
+
+    set_id: str | None = None
+    layout: object = None
+    tile_style: InventoryTileStyle = dataclasses.field(
+        default_factory=InventoryTileStyle
+    )
+    count_label: InventoryCountLabel = dataclasses.field(
+        default_factory=InventoryCountLabel
+    )
+    rendering: SetInventoryRendering = dataclasses.field(
+        default_factory=SetInventoryRendering
+    )
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.set_id == "":
+            raise ValueError("Set inventory section set ID cannot be empty")
+
+
+@dataclasses.dataclass(frozen=True)
 class PagedDocumentSpec:
     """
     Configured paged document before source resolution and pagination.
@@ -614,6 +750,7 @@ class DocumentPage:
     section_index: int
     section_page_index: int
     background: PageBackground | None
+    tile_frames: tuple[InventoryTileFrame, ...] = ()
     images: tuple[PlacedImage, ...] = ()
     texts: tuple[PlacedText, ...] = ()
 
@@ -624,6 +761,7 @@ class DocumentPage:
             raise ValueError("Document section index must be positive")
         if self.section_page_index <= 0:
             raise ValueError("Document section page index must be positive")
+        object.__setattr__(self, "tile_frames", tuple(self.tile_frames))
         object.__setattr__(self, "images", tuple(self.images))
         object.__setattr__(self, "texts", tuple(self.texts))
 

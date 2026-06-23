@@ -4,6 +4,7 @@ import dataclasses
 import decimal
 import enum
 import hashlib
+import json
 from collections.abc import Callable
 from pathlib import Path
 
@@ -54,8 +55,8 @@ from bricklib.asset_library.material import (
 from bricklib.asset_library.materialization import SingleMaterial
 from bricklib.asset_library.materialized_brick import MaterializedBrick
 from bricklib.asset_library.model import AssetLibrary
-from bricklib.cache_paths import project_manuals_cache_dir
-from bricklib.colors.model import RgbColor
+from bricklib.cache_paths import project_documents_cache_dir, project_manuals_cache_dir
+from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.converters.assembly_to_rendering import (
     AssemblyRenderSceneBuilder,
     AssemblyRenderSceneSpec,
@@ -84,18 +85,25 @@ from bricklib.documents.export_profiles import (
     resolve_pdf_export_profile,
 )
 from bricklib.documents.layout import ImageLayerSpec
-from bricklib.documents.model import ImagesSection, LayeredPageSection
+from bricklib.documents.model import (
+    ImagesSection,
+    LayeredPageSection,
+    SetInventorySection,
+)
 from bricklib.documents.rendering import BuildPagedDocumentRequest, PagedDocumentBuilder
 from bricklib.documents.sources import (
     DocumentBuildOptions,
     DocumentSourceResolver,
     ImageDirectorySource,
     ImageListSource,
+    InventoryContentResolver,
     ManualCompilationMode,
     ManualCompilerService,
     ManualDocumentSource,
     ManualFreshnessChecker,
     ManualReference,
+    ResolvedInventoryItem,
+    ResolvedSectionContent,
 )
 from bricklib.evaluation.geometry_evaluator import GeometryEvaluator
 from bricklib.evaluation.quantity import Unit
@@ -169,8 +177,12 @@ from bricklib.project.render_request_builder import (
 )
 from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
 from bricklib.rendering.composition.model import RasterImage
+from bricklib.rendering.composition.pillow import (
+    import_pillow_image_composer_dependencies,
+)
+from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
 from bricklib.rendering.materialization import SingleRenderMaterial
-from bricklib.rendering.output import PixelRenderOutput
+from bricklib.rendering.output import ImageSize, PixelPadding, PixelRenderOutput
 from bricklib.rendering.renderer import Renderer
 from bricklib.rendering.scene import (
     RenderObject,
@@ -830,7 +842,14 @@ class BricklibApplication:
                 ),
                 manual_compilation_mode=spec.manual_compilation_mode,
             ),
-        ).build(BuildPagedDocumentRequest(document_config.spec))
+        ).build(
+            BuildPagedDocumentRequest(
+                document_config.spec,
+                current_set_id=(
+                    spec.brick_set_id.value if spec.brick_set_id is not None else None
+                ),
+            )
+        )
         PageImageExporter().export_to_directory(
             PageImageExportRequest(
                 document=document,
@@ -872,7 +891,14 @@ class BricklibApplication:
                 ),
                 manual_compilation_mode=spec.manual_compilation_mode,
             ),
-        ).build(BuildPagedDocumentRequest(resolved_config.spec))
+        ).build(
+            BuildPagedDocumentRequest(
+                resolved_config.spec,
+                current_set_id=(
+                    spec.brick_set_id.value if spec.brick_set_id is not None else None
+                ),
+            )
+        )
         result = PageImageExporter().export(
             PageImageExportRequest(
                 document=document,
@@ -904,7 +930,14 @@ class BricklibApplication:
                 ),
                 manual_compilation_mode=spec.manual_compilation_mode,
             ),
-        ).build(BuildPagedDocumentRequest(document_config.spec))
+        ).build(
+            BuildPagedDocumentRequest(
+                document_config.spec,
+                current_set_id=(
+                    spec.brick_set_id.value if spec.brick_set_id is not None else None
+                ),
+            )
+        )
         document_format, pdf_profile = self._resolve_document_export(spec)
         output_path = _document_render_output_path(
             spec.output_dir,
@@ -967,7 +1000,14 @@ class BricklibApplication:
                 ),
                 manual_compilation_mode=spec.manual_compilation_mode,
             ),
-        ).build(BuildPagedDocumentRequest(document_config.spec))
+        ).build(
+            BuildPagedDocumentRequest(
+                document_config.spec,
+                current_set_id=(
+                    spec.brick_set_id.value if spec.brick_set_id is not None else None
+                ),
+            )
+        )
         DocxDocumentExporter().export_to_file(
             DocxExportRequest(
                 document=document,
@@ -1001,7 +1041,14 @@ class BricklibApplication:
                 ),
                 manual_compilation_mode=spec.manual_compilation_mode,
             ),
-        ).build(BuildPagedDocumentRequest(document_config.spec))
+        ).build(
+            BuildPagedDocumentRequest(
+                document_config.spec,
+                current_set_id=(
+                    spec.brick_set_id.value if spec.brick_set_id is not None else None
+                ),
+            )
+        )
         PdfDocumentExporter().export_to_file(
             PdfExportRequest(
                 document=document,
@@ -1722,7 +1769,8 @@ class BricklibApplication:
                     brick_set_id,
                 ),
                 build_options=build_options,
-            )
+            ),
+            inventory_resolver=_ApplicationInventoryContentResolver(self),
         )
 
     def _validate_document_config_paths(self, spec) -> None:
@@ -2066,6 +2114,62 @@ def _document_render_output_path(
     return output_dir / f"{document_id.value}.{document_format.value}"
 
 
+def _load_raster_image(path: Path) -> RasterImage:
+    dependencies = import_pillow_image_composer_dependencies()
+    image = dependencies.image.open(path)
+    mime_type = "image/jpeg" if image.format == "JPEG" else "image/png"
+    return RasterImage(
+        image=path.read_bytes(),
+        mime_type=mime_type,
+        pixel_size=ImageSize(width_px=image.width, height_px=image.height),
+    )
+
+
+def _default_inventory_preview_output() -> PixelRenderOutput:
+    return PixelRenderOutput(
+        ImageSize(width_px=256, height_px=256),
+        padding=PixelPadding(
+            top_px=12,
+            right_px=12,
+            bottom_px=12,
+            left_px=12,
+        ),
+    )
+
+
+def _inventory_rendering_cache_payload(options: ApplicationRenderOptions):
+    return {
+        "scene_preset_id": options.scene_preset_id.value,
+        "output": _cache_payload_value(options.output),
+        "background": _cache_payload_value(options.background),
+        "framing": _cache_payload_value(options.framing),
+    }
+
+
+def _cache_payload_value(value):
+    if value is None:
+        return None
+    if isinstance(value, enum.Enum):
+        return value.value
+    if isinstance(value, decimal.Decimal):
+        return str(value)
+    if isinstance(value, Path):
+        return str(value)
+    if dataclasses.is_dataclass(value):
+        return {
+            field.name: _cache_payload_value(getattr(value, field.name))
+            for field in dataclasses.fields(value)
+        }
+    if isinstance(value, (tuple, list)):
+        return [_cache_payload_value(item) for item in value]
+    if isinstance(value, dict):
+        return {
+            str(key): _cache_payload_value(item)
+            for key, item in sorted(value.items(), key=lambda entry: str(entry[0]))
+        }
+    return value
+
+
 @dataclasses.dataclass(frozen=True)
 class _ApplicationManualCompilerService(ManualCompilerService):
     """
@@ -2091,6 +2195,111 @@ class _ApplicationManualCompilerService(ManualCompilerService):
                 current_set_id=self.brick_set_id,
             )
         )
+
+
+@dataclasses.dataclass(frozen=True)
+class _ApplicationInventoryContentResolver(InventoryContentResolver):
+    """
+    Resolves set inventory sections through application project services.
+    """
+
+    app: BricklibApplication
+
+    def resolve_inventory(
+        self,
+        section,
+        *,
+        current_set_id: str | None = None,
+    ) -> ResolvedSectionContent:
+        """
+        Resolve one inventory section into rendered materialized brick previews.
+        """
+        if not isinstance(section, SetInventorySection):
+            raise BricklibApplicationError(
+                f"Unsupported inventory section {type(section).__name__}"
+            )
+        set_id = section.set_id or current_set_id
+        if set_id is None:
+            raise BricklibApplicationError(
+                "Set inventory section requires set_id or a current set context"
+            )
+        brick_set = self.app._get_set(BrickSetId(set_id))
+        counts: dict[str, int] = {}
+        ordered_ids: list[str] = []
+        for brick in brick_set.bricks:
+            materialized_brick_id = brick.materialized_brick_id
+            if materialized_brick_id not in counts:
+                ordered_ids.append(materialized_brick_id)
+                counts[materialized_brick_id] = 0
+            counts[materialized_brick_id] += brick.count
+
+        return ResolvedSectionContent(
+            inventory_items=tuple(
+                ResolvedInventoryItem(
+                    materialized_brick_id=materialized_brick_id,
+                    count=counts[materialized_brick_id],
+                    image=self._render_inventory_preview(
+                        section,
+                        materialized_brick_id,
+                    ),
+                    label=materialized_brick_id,
+                )
+                for materialized_brick_id in ordered_ids
+            )
+        )
+
+    def _render_inventory_preview(
+        self,
+        section: SetInventorySection,
+        materialized_brick_id: str,
+    ) -> RasterImage:
+        options = self._preview_render_options(section)
+        output_file = self._preview_output_file(materialized_brick_id, options)
+        if not output_file.is_file():
+            self.app.render_brick(
+                RenderBrickSpec(
+                    materialized_brick_id=materialized_brick_id,
+                    output_file=output_file,
+                    options=options,
+                )
+            )
+        return _load_raster_image(output_file)
+
+    def _preview_render_options(
+        self,
+        section: SetInventorySection,
+    ) -> ApplicationRenderOptions:
+        rendering = section.rendering
+        return ApplicationRenderOptions(
+            scene_preset_id=rendering.scene_preset_id
+            or self.app.get_default_scene_preset_id(),
+            output=rendering.output or _default_inventory_preview_output(),
+            background=rendering.background or RgbaColor(1.0, 1.0, 1.0, 0.0),
+            framing=rendering.framing
+            or FitCameraFraming(
+                target=FrameVisibleObjects(),
+                margin_ratio=0.08,
+            ),
+        )
+
+    def _preview_output_file(
+        self,
+        materialized_brick_id: str,
+        options: ApplicationRenderOptions,
+    ) -> Path:
+        payload = {
+            "version": 2,
+            "materialized_brick_id": materialized_brick_id,
+            "rendering": _inventory_rendering_cache_payload(options),
+        }
+        digest = hashlib.sha256(
+            json.dumps(payload, sort_keys=True).encode("utf-8")
+        ).hexdigest()
+        cache_dir = project_documents_cache_dir(
+            self.app.registry.id.value,
+            cache_root_dir=self.app.project_dir / ".bricklib-cache",
+        )
+        return cache_dir / "inventory-previews" / f"{digest}.png"
 
 
 @dataclasses.dataclass(frozen=True)

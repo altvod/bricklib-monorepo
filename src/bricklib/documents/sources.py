@@ -128,15 +128,35 @@ class ResolvedDocumentImage:
 
 
 @dataclasses.dataclass(frozen=True)
+class ResolvedInventoryItem:
+    """
+    One resolved set inventory item available to an inventory section.
+    """
+
+    materialized_brick_id: str
+    count: int
+    image: RasterImage
+    label: str | None = None
+
+    def __post_init__(self) -> None:
+        if not self.materialized_brick_id:
+            raise ValueError("Inventory item materialized brick ID cannot be empty")
+        if self.count <= 0:
+            raise ValueError("Inventory item count must be positive")
+
+
+@dataclasses.dataclass(frozen=True)
 class ResolvedSectionContent:
     """
-    Resolved ordered image content for one section.
+    Resolved ordered content for one section.
     """
 
     images: tuple[ResolvedDocumentImage, ...] = ()
+    inventory_items: tuple[ResolvedInventoryItem, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "images", tuple(self.images))
+        object.__setattr__(self, "inventory_items", tuple(self.inventory_items))
 
 
 class ManualCompilerService(abc.ABC):
@@ -212,6 +232,23 @@ class SourceHashFreshnessChecker(ManualFreshnessChecker):
             return False
 
         return source.hash == _hash_file(source_path)
+
+
+class InventoryContentResolver(abc.ABC):
+    """
+    Base class for resolving set inventory document content.
+    """
+
+    @abc.abstractmethod
+    def resolve_inventory(
+        self,
+        section,
+        *,
+        current_set_id: str | None = None,
+    ) -> ResolvedSectionContent:
+        """
+        Resolve an inventory section into ordered inventory items.
+        """
 
 
 @dataclasses.dataclass(frozen=True)

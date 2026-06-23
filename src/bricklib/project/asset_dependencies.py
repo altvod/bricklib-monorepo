@@ -14,7 +14,7 @@ from bricklib.asset_library.dependencies import (
 from bricklib.assets.catalog import ProjectAssetCatalog
 from bricklib.assets.references import AssetRef, LibraryRef, ProjectRef
 from bricklib.documents.configuration import DocumentConfigLoader
-from bricklib.documents.model import ImagesSection
+from bricklib.documents.model import ImagesSection, SetInventorySection
 from bricklib.documents.sources import ManualDocumentSource
 from bricklib.evaluation.nodes import FormulaSourceSpan
 from bricklib.manual.dsl.ast import (
@@ -562,25 +562,59 @@ def _document_occurrences(
         )
 
     for index, section in enumerate(config.spec.sections):
-        if not isinstance(section, ImagesSection):
-            continue
-        section_source = section.source
-        if not isinstance(section_source, ManualDocumentSource):
-            continue
-        manual_id = section_source.manual.id.value
-        occurrences.append(
-            ProjectReferenceOccurrence(
-                source=source,
-                target=_project_node(project, "manual", manual_id),
-                field_path=f"spec.sections[{index}].source.manual.id",
-                raw_value=manual_id,
-                resolved=_project_asset_exists(project, "manual", manual_id),
-                message=None
-                if _project_asset_exists(project, "manual", manual_id)
-                else f"Unknown manual {manual_id!r}",
+        if isinstance(section, ImagesSection):
+            section_source = section.source
+            if not isinstance(section_source, ManualDocumentSource):
+                continue
+            manual_id = section_source.manual.id.value
+            occurrences.append(
+                ProjectReferenceOccurrence(
+                    source=source,
+                    target=_project_node(project, "manual", manual_id),
+                    field_path=f"spec.sections[{index}].source.manual.id",
+                    raw_value=manual_id,
+                    resolved=_project_asset_exists(project, "manual", manual_id),
+                    message=None
+                    if _project_asset_exists(project, "manual", manual_id)
+                    else f"Unknown manual {manual_id!r}",
+                )
             )
-        )
+            continue
+        if isinstance(section, SetInventorySection):
+            set_id = section.set_id or _owning_set_id(project, document)
+            if set_id is None:
+                occurrences.append(
+                    ProjectReferenceOccurrence(
+                        source=source,
+                        target=_project_node(project, "set", ""),
+                        field_path=f"spec.sections[{index}].set_id",
+                        raw_value="current",
+                        resolved=False,
+                        message="Current set inventory has no owning set",
+                    )
+                )
+                continue
+            occurrences.append(
+                ProjectReferenceOccurrence(
+                    source=source,
+                    target=_project_node(project, "set", set_id),
+                    field_path=f"spec.sections[{index}].set_id",
+                    raw_value=section.set_id or "current",
+                    resolved=_project_asset_exists(project, "set", set_id),
+                    message=None
+                    if _project_asset_exists(project, "set", set_id)
+                    else f"Unknown set {set_id!r}",
+                )
+            )
     return tuple(occurrences)
+
+
+def _owning_set_id(project: Project, document: DocumentDefinition) -> str | None:
+    for set_ in project.sets:
+        for set_document in set_.documents:
+            if set_document.id == document.id and set_document.path == document.path:
+                return set_.id.value
+    return None
 
 
 def _manual_style_occurrences(

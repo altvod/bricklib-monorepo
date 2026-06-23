@@ -18,6 +18,7 @@ from bricklib.documents.export_profiles import (
     ResolvedPdfOutputIntent,
 )
 from bricklib.documents.layout import (
+    AutoTileGridLayout,
     GridAlignment,
     GridFillMode,
     GridHorizontalAlignment,
@@ -30,6 +31,7 @@ from bricklib.documents.layout import (
 )
 from bricklib.documents.model import (
     BorderLineStyle,
+    CountLabelMode,
     DocumentTextAlignment,
     DocumentTextAnchor,
     DocumentTextBoxSize,
@@ -40,6 +42,7 @@ from bricklib.documents.model import (
     DocumentTextVerticalAlignment,
     ImageBorderStyle,
     ImagesSection,
+    InventoryCountLabel,
     LayeredPageSection,
     MissingPhysicalSizeMode,
     PageCountPolicy,
@@ -53,11 +56,14 @@ from bricklib.documents.model import (
     RasterImagePolicy,
     SectionPagination,
     SectionStretchPolicy,
+    SetInventorySection,
+    TileLabelPlacement,
     millimeters,
 )
 from bricklib.documents.pagination import DocumentPaginator, ResolvedDocumentSection
 from bricklib.documents.sources import (
     ResolvedDocumentImage,
+    ResolvedInventoryItem,
     ResolvedSectionContent,
 )
 from bricklib.rendering.composition.model import RasterImage
@@ -105,6 +111,98 @@ class DocumentPaginationTest(unittest.TestCase):
         document = _paginate(spec, [_content(1)])
 
         self.assertEqual(document.pages[0].images[0].border, border)
+
+    def test_inventory_grid_derives_rows_columns_and_even_outer_gutters(self) -> None:
+        spec = _document_spec(
+            page_setup=PageSetup(
+                trim_size=PhysicalSize(millimeters("100"), millimeters("70")),
+                resolution=OutputResolution(100),
+                margins=PhysicalPadding.zero(),
+            ),
+            sections=(
+                SetInventorySection(
+                    layout=AutoTileGridLayout(
+                        tile_size=millimeters("20"),
+                        min_column_gap=millimeters("2"),
+                        min_row_gap=millimeters("2"),
+                        outer_gutters=True,
+                    )
+                ),
+            ),
+        )
+
+        document = _paginate(spec, [_inventory_content(7)])
+
+        self.assertEqual(len(document.pages), 1)
+        page = document.pages[0]
+        self.assertEqual(len(page.tile_frames), 7)
+        self.assertEqual(len(page.images), 7)
+        self.assertEqual(str(page.tile_frames[0].box.x.value), "4")
+        self.assertEqual(str(page.tile_frames[1].box.x.value), "28")
+        self.assertEqual(str(page.tile_frames[0].box.y.value), "2.5")
+        self.assertEqual(str(page.tile_frames[4].box.y.value), "25.0")
+
+    def test_inventory_grid_paginates_from_derived_capacity(self) -> None:
+        spec = _document_spec(
+            page_setup=PageSetup(
+                trim_size=PhysicalSize(millimeters("50"), millimeters("50")),
+                resolution=OutputResolution(100),
+                margins=PhysicalPadding.zero(),
+            ),
+            sections=(
+                SetInventorySection(
+                    layout=AutoTileGridLayout(
+                        tile_size=millimeters("20"),
+                        min_column_gap=millimeters("2"),
+                        min_row_gap=millimeters("2"),
+                    )
+                ),
+            ),
+        )
+
+        document = _paginate(spec, [_inventory_content(5)])
+
+        self.assertEqual(len(document.pages), 2)
+        self.assertEqual([len(page.images) for page in document.pages], [4, 1])
+        self.assertEqual(
+            document.pages[0].tile_frames[0].box,
+            document.pages[1].tile_frames[0].box,
+        )
+
+    def test_inventory_count_labels_follow_mode(self) -> None:
+        spec = _document_spec(
+            sections=(
+                SetInventorySection(
+                    layout=AutoTileGridLayout(tile_size=millimeters("10")),
+                    count_label=InventoryCountLabel(
+                        mode=CountLabelMode.ONLY_MULTIPLE,
+                        placement=TileLabelPlacement.BOTTOM_RIGHT,
+                    ),
+                ),
+            ),
+        )
+
+        document = _paginate(
+            spec,
+            [_inventory_content_from_counts((1, 2, 3))],
+        )
+
+        self.assertEqual(
+            [text.text for text in document.pages[0].texts],
+            ["x 2", "x 3"],
+        )
+
+    def test_inventory_grid_rejects_tile_larger_than_content_box(self) -> None:
+        spec = _document_spec(
+            sections=(
+                SetInventorySection(
+                    layout=AutoTileGridLayout(tile_size=millimeters("40")),
+                ),
+            ),
+        )
+
+        with self.assertRaisesRegex(DocumentLayoutError, "tile size exceeds"):
+            _paginate(spec, [_inventory_content(1)])
 
     def test_multiple_of_policy_redistributes_stretchable_grid_pages(self) -> None:
         spec = _document_spec(
@@ -521,6 +619,23 @@ def _content(
         tuple(
             ResolvedDocumentImage(_raster_image(size), label=f"image-{index}")
             for index in range(count)
+        )
+    )
+
+
+def _inventory_content(count: int) -> ResolvedSectionContent:
+    return _inventory_content_from_counts(tuple(1 for _ in range(count)))
+
+
+def _inventory_content_from_counts(counts: tuple[int, ...]) -> ResolvedSectionContent:
+    return ResolvedSectionContent(
+        inventory_items=tuple(
+            ResolvedInventoryItem(
+                materialized_brick_id=f"brick-{index}",
+                count=count,
+                image=_raster_image(ImageSize(20, 20)),
+            )
+            for index, count in enumerate(counts, start=1)
         )
     )
 

@@ -8,9 +8,15 @@ from bricklib.documents.model import (
     LayeredPageSection,
     PagedDocument,
     PagedDocumentSpec,
+    SetInventorySection,
 )
 from bricklib.documents.pagination import DocumentPaginator, ResolvedDocumentSection
-from bricklib.documents.sources import DocumentSourceResolver, ResolvedSectionContent
+from bricklib.documents.sources import (
+    DocumentSourceError,
+    DocumentSourceResolver,
+    InventoryContentResolver,
+    ResolvedSectionContent,
+)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -20,6 +26,7 @@ class BuildPagedDocumentRequest:
     """
 
     spec: PagedDocumentSpec
+    current_set_id: str | None = None
 
 
 class PagedDocumentBuilder:
@@ -30,9 +37,11 @@ class PagedDocumentBuilder:
     def __init__(
         self,
         source_resolver: DocumentSourceResolver,
+        inventory_resolver: InventoryContentResolver | None = None,
         paginator: DocumentPaginator | None = None,
     ) -> None:
         self._source_resolver = source_resolver
+        self._inventory_resolver = inventory_resolver
         self._paginator = paginator or DocumentPaginator()
 
     def build(self, request: BuildPagedDocumentRequest) -> PagedDocument:
@@ -50,6 +59,15 @@ class PagedDocumentBuilder:
                         for layer in section.layers
                         if isinstance(layer, ImageLayerSpec)
                     )
+                )
+            elif isinstance(section, SetInventorySection):
+                if self._inventory_resolver is None:
+                    raise DocumentSourceError(
+                        "Set inventory sections require an inventory resolver"
+                    )
+                content = self._inventory_resolver.resolve_inventory(
+                    section,
+                    current_set_id=request.current_set_id,
                 )
             else:
                 raise TypeError(

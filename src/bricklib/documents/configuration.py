@@ -9,6 +9,7 @@ from marshmallow import Schema, ValidationError, fields, post_load, validate
 
 from bricklib.asset_library.tags import normalize_tags
 from bricklib.documents.layout import (
+    AutoTileGridLayout,
     DocumentLayer,
     GridAlignment,
     GridFillMode,
@@ -24,6 +25,7 @@ from bricklib.documents.layout import (
 from bricklib.documents.model import (
     BorderLineStyle,
     ColorPageBackground,
+    CountLabelMode,
     DocumentTextAlignment,
     DocumentTextAnchor,
     DocumentTextBoxSize,
@@ -34,6 +36,8 @@ from bricklib.documents.model import (
     DocumentTextVerticalAlignment,
     ImageBorderStyle,
     ImagesSection,
+    InventoryCountLabel,
+    InventoryTileStyle,
     LayeredPageSection,
     MissingPhysicalSizeMode,
     PageBackground,
@@ -53,6 +57,12 @@ from bricklib.documents.model import (
     RasterImagePolicy,
     SectionPagination,
     SectionStretchPolicy,
+    SetInventoryRendering,
+    SetInventorySection,
+    TileCornerShape,
+    TileCornerStyle,
+    TileFrameStyle,
+    TileLabelPlacement,
 )
 from bricklib.documents.sources import (
     DocumentContentSource,
@@ -70,11 +80,14 @@ from bricklib.serialization.schemas.ids import (
     DocumentIdSchema,
     ManualIdSchema,
     PageFormatIdSchema,
+    ScenePresetIdSchema,
 )
 from bricklib.serialization.schemas.quantity import DistanceSchema
 from bricklib.serialization.schemas.rendering import (
+    CameraFramingSchema,
     OutputResolutionSchema,
     PhysicalSizeSchema,
+    RenderOutputSchema,
 )
 from bricklib.serialization.schemas.tags import TagsField
 
@@ -412,6 +425,124 @@ class ImageBorderStyleSchema(DataclassSchema):
     )
 
 
+class TileCornerStyleSchema(DataclassSchema):
+    """
+    Marshmallow schema for document tile corner styles.
+    """
+
+    dataclass_type = TileCornerStyle
+
+    shape = fields.Enum(
+        TileCornerShape,
+        by_value=True,
+        required=False,
+        load_default=TileCornerShape.SQUARE,
+    )
+    radius = fields.Nested(
+        DistanceSchema,
+        required=False,
+        load_default=lambda: TileCornerStyle().radius,
+    )
+
+
+class TileFrameStyleSchema(DataclassSchema):
+    """
+    Marshmallow schema for document tile frame styles.
+    """
+
+    dataclass_type = TileFrameStyle
+
+    border = fields.Nested(
+        ImageBorderStyleSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    corners = fields.Nested(
+        TileCornerStyleSchema,
+        required=False,
+        load_default=TileCornerStyle,
+    )
+    background = RgbaColorSchema(
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+
+
+class InventoryTileStyleSchema(DataclassSchema):
+    """
+    Marshmallow schema for set inventory tile styles.
+    """
+
+    dataclass_type = InventoryTileStyle
+
+    padding = fields.Nested(
+        PhysicalPaddingSchema,
+        required=False,
+        load_default=PhysicalPadding.zero,
+    )
+    frame = fields.Nested(
+        TileFrameStyleSchema,
+        required=False,
+        load_default=TileFrameStyle,
+    )
+
+
+class InventoryCountLabelSchema(DataclassSchema):
+    """
+    Marshmallow schema for set inventory count labels.
+    """
+
+    dataclass_type = InventoryCountLabel
+
+    mode = fields.Enum(
+        CountLabelMode,
+        by_value=True,
+        required=False,
+        load_default=CountLabelMode.ONLY_MULTIPLE,
+    )
+    template = fields.String(required=False, load_default="x {count}")
+    style = fields.Nested(
+        DocumentTextStyleSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    placement = fields.Enum(
+        TileLabelPlacement,
+        by_value=True,
+        required=False,
+        load_default=TileLabelPlacement.BOTTOM_RIGHT,
+    )
+    padding = fields.Nested(
+        PhysicalPaddingSchema,
+        required=False,
+        load_default=PhysicalPadding.zero,
+    )
+
+
+class SetInventoryRenderingSchema(DataclassSchema):
+    """
+    Marshmallow schema for set inventory brick preview rendering settings.
+    """
+
+    dataclass_type = SetInventoryRendering
+
+    scene_preset_id = ScenePresetIdSchema(
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    output = RenderOutputSchema(required=False, allow_none=True, load_default=None)
+    background = RgbaColorSchema(
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    framing = CameraFramingSchema(required=False, allow_none=True, load_default=None)
+
+
 class PageCountPolicySchema(DataclassSchema):
     """
     Marshmallow schema for page count policy.
@@ -666,6 +797,40 @@ class GridSectionLayoutSchema(TaggedDataclassSchema):
         load_default=None,
     )
     cell_padding = fields.Nested(
+        PhysicalPaddingSchema,
+        required=False,
+        load_default=PhysicalPadding.zero,
+    )
+
+
+class AutoTileGridLayoutSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for auto-fit square tile grid layouts.
+    """
+
+    dataclass_type = AutoTileGridLayout
+
+    type = fields.Constant("auto-tile-grid", dump_only=True)
+    tile_size = fields.Nested(DistanceSchema, required=True)
+    min_column_gap = fields.Nested(
+        DistanceSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    min_row_gap = fields.Nested(
+        DistanceSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    outer_gutters = fields.Boolean(required=False, load_default=True)
+    alignment = fields.Nested(
+        GridAlignmentSchema,
+        required=False,
+        load_default=GridAlignment,
+    )
+    section_padding = fields.Nested(
         PhysicalPaddingSchema,
         required=False,
         load_default=PhysicalPadding.zero,
@@ -946,6 +1111,37 @@ class ImagesSectionSchema(_DocumentSectionCommonSchema):
     layout = GridLayoutSchema(required=True)
 
 
+class SetInventorySectionSchema(_DocumentSectionCommonSchema):
+    """
+    Marshmallow schema for set inventory document sections.
+    """
+
+    dataclass_type = SetInventorySection
+
+    type = fields.Constant("set-inventory", dump_only=True)
+    set_id = fields.String(
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    layout = fields.Nested(AutoTileGridLayoutSchema, required=True)
+    tile_style = fields.Nested(
+        InventoryTileStyleSchema,
+        required=False,
+        load_default=InventoryTileStyle,
+    )
+    count_label = fields.Nested(
+        InventoryCountLabelSchema,
+        required=False,
+        load_default=InventoryCountLabel,
+    )
+    rendering = fields.Nested(
+        SetInventoryRenderingSchema,
+        required=False,
+        load_default=SetInventoryRendering,
+    )
+
+
 class DocumentSectionSchema(fields.Field):
     """
     Polymorphic field for document sections.
@@ -954,10 +1150,12 @@ class DocumentSectionSchema(fields.Field):
     _dump_schemas = {
         LayeredPageSection: LayeredPageSectionSchema,
         ImagesSection: ImagesSectionSchema,
+        SetInventorySection: SetInventorySectionSchema,
     }
     _load_schemas = {
         "layered-page": LayeredPageSectionSchema,
         "images": ImagesSectionSchema,
+        "set-inventory": SetInventorySectionSchema,
     }
 
     def _serialize(self, value: Any, attr: str, obj: Any, **kwargs) -> Any:
@@ -972,7 +1170,7 @@ class DocumentSectionSchema(fields.Field):
         attr: str | None,
         data: Any,
         **kwargs: Any,
-    ) -> LayeredPageSection | ImagesSection:
+    ) -> LayeredPageSection | ImagesSection | SetInventorySection:
         if not isinstance(value, dict):
             raise ValidationError("Expected document section object")
         try:

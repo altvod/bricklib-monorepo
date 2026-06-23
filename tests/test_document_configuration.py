@@ -13,6 +13,7 @@ from bricklib.documents.export_profiles import (
     PdfDocumentExportProfile,
 )
 from bricklib.documents.layout import (
+    AutoTileGridLayout,
     GridFillMode,
     GridHorizontalAlignment,
     GridSectionLayout,
@@ -21,15 +22,21 @@ from bricklib.documents.layout import (
 )
 from bricklib.documents.model import (
     BorderLineStyle,
+    CountLabelMode,
     DocumentTextAnchor,
     DocumentTextHorizontalAlignment,
     DocumentTextVerticalAlignment,
     ImagesSection,
     LayeredPageSection,
+    SetInventorySection,
+    TileCornerShape,
+    TileLabelPlacement,
 )
 from bricklib.documents.sources import ManualDocumentSource
 from bricklib.ids.project import DocumentId, ManualId, PageFormatId
 from bricklib.rendering.composition.model import SystemFont
+from bricklib.rendering.framing import FitCameraFraming
+from bricklib.rendering.output import PixelRenderOutput
 
 
 class DocumentConfigLoaderTest(unittest.TestCase):
@@ -150,6 +157,98 @@ class DocumentConfigLoaderTest(unittest.TestCase):
         self.assertEqual(section.layout.tile_border.style, BorderLineStyle.DASHED)
         self.assertEqual(str(section.layout.tile_border.width.value), "0.5")
         self.assertAlmostEqual(section.layout.tile_border.color.red, 160 / 255)
+
+    def test_loads_set_inventory_section_configuration(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "document.yaml"
+            path.write_text(
+                textwrap.dedent(
+                    """
+                    id: inventory-book
+                    spec:
+                      page_setup:
+                        trim_size:
+                          width: {value: "100", unit: millimeters}
+                          height: {value: "80", unit: millimeters}
+                        resolution:
+                          dpi: 300
+                      sections:
+                        - name: inventory
+                          type: set-inventory
+                          set_id: set-001
+                          layout:
+                            type: auto-tile-grid
+                            tile_size: {value: "20", unit: millimeters}
+                            min_column_gap: {value: "2", unit: millimeters}
+                            min_row_gap: {value: "3", unit: millimeters}
+                            outer_gutters: true
+                          rendering:
+                            scene_preset_id: default-trimetric
+                            output:
+                              type: pixel
+                              size:
+                                width_px: 300
+                                height_px: 300
+                              padding:
+                                top_px: 10
+                                right_px: 10
+                                bottom_px: 10
+                                left_px: 10
+                            background: "#FFFFFF00"
+                            framing:
+                              type: fit
+                              target:
+                                type: visible-objects
+                              margin_ratio: 0.08
+                          tile_style:
+                            padding:
+                              top: {value: "1", unit: millimeters}
+                              right: {value: "1", unit: millimeters}
+                              bottom: {value: "2", unit: millimeters}
+                              left: {value: "1", unit: millimeters}
+                            frame:
+                              background: "#FFFFFFFF"
+                              border:
+                                width: {value: "0.25", unit: millimeters}
+                                color: "#808080FF"
+                                style: dashed
+                              corners:
+                                shape: rounded
+                                radius: {value: "2", unit: millimeters}
+                          count_label:
+                            mode: always
+                            template: "x {count}"
+                            placement: bottom-right
+                            style:
+                              color: "#000000FF"
+                              font_size_pt: "8"
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+
+            config = DocumentConfigLoader().load(path)
+
+        section = config.spec.sections[0]
+        self.assertIsInstance(section, SetInventorySection)
+        self.assertEqual(section.set_id, "set-001")
+        self.assertIsInstance(section.layout, AutoTileGridLayout)
+        self.assertEqual(str(section.layout.tile_size.value), "20")
+        self.assertEqual(section.count_label.mode, CountLabelMode.ALWAYS)
+        self.assertEqual(
+            section.count_label.placement,
+            TileLabelPlacement.BOTTOM_RIGHT,
+        )
+        self.assertEqual(section.rendering.scene_preset_id.value, "default-trimetric")
+        self.assertIsInstance(section.rendering.output, PixelRenderOutput)
+        self.assertEqual(section.rendering.output.size.width_px, 300)
+        self.assertIsInstance(section.rendering.framing, FitCameraFraming)
+        self.assertEqual(section.tile_style.frame.border.style, BorderLineStyle.DASHED)
+        self.assertEqual(
+            section.tile_style.frame.corners.shape,
+            TileCornerShape.ROUNDED,
+        )
 
     def test_loads_page_format_configuration(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:

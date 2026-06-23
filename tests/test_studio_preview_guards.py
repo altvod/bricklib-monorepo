@@ -48,6 +48,33 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("bamsInspectionRequestId", function_source)
         self.assertIn("resetBamsStepPreviewQueue()", function_source)
 
+    def test_document_editor_supports_set_inventory_sections(self) -> None:
+        self.assertIn('"set-inventory"', self.source)
+        self.assertIn("renderDocumentSetInventoryEditor", self.source)
+        self.assertIn("renderDocumentInventoryRenderingEditor", self.source)
+        self.assertIn("defaultDocumentInventoryLayout", self.source)
+        self.assertIn("defaultDocumentInventoryRendering", self.source)
+        self.assertIn('["Add set inventory", "set-inventory"]', self.source)
+
+    def test_document_final_drop_zones_are_only_empty_for_empty_lists(self) -> None:
+        section_source = _function_source(self.source, "renderDocumentSectionsEditor")
+        layer_source = _function_source(self.source, "renderDocumentLayerList")
+
+        self.assertIn("sections.length === 0", section_source)
+        self.assertIn("layers.length === 0", layer_source)
+        self.assertNotIn("sections.length, true", section_source)
+        self.assertNotIn("layers.length, true", layer_source)
+
+    def test_document_sections_are_collapsible(self) -> None:
+        section_editor_source = _function_source(
+            self.source,
+            "renderDocumentSectionEditor",
+        )
+
+        self.assertIn("documentSectionExpanded", section_editor_source)
+        self.assertIn("document-section-toggle", section_editor_source)
+        self.assertIn("setDocumentSectionExpanded", self.source)
+
 
 def _function_source(source: str, function_name: str) -> str:
     marker = f"function {function_name}"
