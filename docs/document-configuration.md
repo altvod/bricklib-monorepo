@@ -120,26 +120,25 @@ Raster image exports use `resolution.dpi` to convert physical pages into pixel
 images. Inline `page_setup.margins` accepts either the old direct padding shape
 or the new `default`/`odd`/`even` policy shape.
 
-## Sources
+## Section Types
 
-Supported section sources:
+Supported section types:
 
-- `manual`: references a BAMS manual script by project-relative path.
-- `compiled-manual`: references an already compiled manual bundle.
-- `image-directory`: uses image files from one project-relative directory.
 - `manual`: renders a project manual into paged grid images.
-- `images`: lays out passive image sources such as directories or explicit
+- `gallery`: lays out passive image sources such as directories or explicit
   image lists.
 - `layered-page`: creates fixed pages from document-native text and image
   layers.
 - `set-inventory`: renders the materialized bricks used by a set.
 
-Manual sources are portable references. They contain manual IDs, not source file
-paths, compiled output directories, or compilation policy.
+Manual sections are portable references. They contain manual IDs, not source
+file paths, compiled output directories, or compilation policy. Gallery
+sections use a nested `source` with `type: image-directory` or
+`type: image-list`.
 
 ## Manual Grid Section
 
-Manual sources reference BAMS scripts by the ID declared inside the `.bams` file.
+Manual sections reference BAMS scripts by the ID declared inside the `.bams` file.
 The compiled manual cache location is not stored here.
 
 ```yaml
@@ -148,6 +147,8 @@ sections:
     type: manual
     manual:
       id: set-001-three-block-line
+    manual_style:
+      id: default-manual
     layout:
       type: grid
       columns: 2
@@ -196,6 +197,28 @@ empty space inside the grid slot, the border follows the fitted image rather
 than the full slot. Supported border styles are `solid`, `dotted`, `dashed`,
 `long-dashed`, `dash-dot`, and `dash-dot-dot`.
 
+## Gallery Grid Section
+
+Gallery sections lay out passive image sources with the same grid layout fields
+used by manual sections.
+
+```yaml
+sections:
+  - name: reference-images
+    type: gallery
+    source:
+      type: image-list
+      paths:
+        - images/reference-1.png
+        - images/reference-2.png
+    layout:
+      type: grid
+      columns: 2
+      rows: 2
+      image_scaling:
+        mode: fit
+```
+
 ## Set Inventory Section
 
 Set inventory sections render the materialized bricks used by a set as square
@@ -228,11 +251,6 @@ sections:
         size:
           width_px: 256
           height_px: 256
-        padding:
-          top_px: 12
-          right_px: 12
-          bottom_px: 12
-          left_px: 12
       background: "#FFFFFF00"
       framing:
         type: fit
@@ -240,13 +258,10 @@ sections:
           type: visible-objects
         margin_ratio: 0.08
     tile_style:
-      padding:
-        top: {value: "1", unit: millimeters}
-        right: {value: "1", unit: millimeters}
-        bottom: {value: "1", unit: millimeters}
-        left: {value: "1", unit: millimeters}
+      spacing:
+        horizontal: {value: "1", unit: millimeters}
+        vertical: {value: "1", unit: millimeters}
       frame:
-        background: "#FFFFFFFF"
         border:
           width: {value: "0.25", unit: millimeters}
           color: "#808080FF"
@@ -257,57 +272,61 @@ sections:
     count_label:
       mode: only-multiple
       template: "x {count}"
-      placement: bottom-right
+      placement:
+        anchor: bottom-right
+        offset_x: {value: "-1", unit: millimeters}
+        offset_y: {value: "-1", unit: millimeters}
       style:
         color: "#202020FF"
         font_size_pt: "8"
 ```
 
-`count_label.mode` is `none`, `always`, or `only-multiple`. The template must
-contain `{count}`. Supported label placements are the nine tile anchors from
-`top-left` through `bottom-right`.
+`tile_style.spacing` insets the visible tile frame inside each allocated tile
+slot. `layout.min_column_gap` and `layout.min_row_gap` control spacing between
+those slots. `count_label.mode` is `none`, `always`, or `only-multiple`. The
+template must contain `{count}`. Supported label placements are the nine tile
+anchors from `top-left` through `bottom-right`. `count_label.placement.offset_x`
+and `offset_y` move the anchored label by physical page distances.
 
 `rendering` controls the materialized-brick preview images used inside inventory
 tiles. When omitted, the project default scene preset is used with a transparent
-256 by 256 pixel output and fit framing around visible objects. Directional
-cameras require fit framing, so the default `framing` is safe for directional and
-positional camera presets.
+256 by 256 pixel output and fit framing around visible objects. Breathing room
+inside the rendered preview comes from `framing.margin_ratio`, not output pixel
+padding. Directional cameras require fit framing, so the default `framing` is
+safe for directional and positional camera presets.
 
 ## Layered Page Section
 
-Layered pages are useful for covers and fixed pages. Image layers refer to source
-images by zero-based index. Text layers are positioned independently.
+Layered pages are useful for covers and fixed pages. Image layers refer to
+project-relative image paths. Text layers are positioned independently.
 
 ```yaml
 sections:
   - name: cover
-    source:
-      type: fixed-image
-      path: images/cover.png
-    layout:
-      type: layered-page
-      layers:
-        - image_index: 0
-          box:
+    type: layered-page
+    layers:
+      - type: image
+        path: images/cover.png
+        box:
+          x: {value: "0", unit: millimeters}
+          y: {value: "0", unit: millimeters}
+          width: {value: "210", unit: millimeters}
+          height: {value: "297", unit: millimeters}
+        image_scaling:
+          mode: fit
+      - type: text
+        text: "Example Build"
+        placement:
+          anchor: top-center
+          offset:
             x: {value: "0", unit: millimeters}
-            y: {value: "0", unit: millimeters}
-            width: {value: "210", unit: millimeters}
-            height: {value: "297", unit: millimeters}
-          image_scaling:
-            mode: fit
-      text-layers:
-        - text: "Example Build"
-          placement:
-            anchor: top-center
-            offset:
-              x: {value: "0", unit: millimeters}
-              y: {value: "240", unit: millimeters}
-            box:
-              width: {value: "170", unit: millimeters}
-              height: {value: "20", unit: millimeters}
-            text_alignment:
-              horizontal: center
-              vertical: middle
+            y: {value: "240", unit: millimeters}
+          box:
+            width: {value: "170", unit: millimeters}
+            height: {value: "20", unit: millimeters}
+          text_alignment:
+            horizontal: center
+            vertical: middle
           style:
             color: "#202020FF"
             font_size_pt: "28"
@@ -318,8 +337,7 @@ sections:
 ```
 
 Layered sections render one page per section. They can combine image layers and
-text layers; image layers still refer to the section source images by
-zero-based `image_index`.
+text layers; image layers refer to project-relative image paths.
 
 Text placement anchors are page-relative and position the text box. Supported
 anchors are `top-left`, `top-center`, `top-right`, `center-left`, `center`,
@@ -460,7 +478,7 @@ brickcli project --project-dir example/project document render instruction-book 
 
 Supported modes are:
 
-- `compile-only`: compile document manual sources and stop before export.
+- `compile-only`: compile document manual sections and stop before export.
 - `require-compiled`: use existing compiled bundles and fail if they are
   missing or stale.
 - `compile-if-stale`: compile missing or stale bundles, then export.

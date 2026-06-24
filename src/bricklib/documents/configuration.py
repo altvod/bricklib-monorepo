@@ -5,7 +5,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from marshmallow import Schema, ValidationError, fields, post_load, validate
+from marshmallow import Schema, ValidationError, fields, post_load, pre_load, validate
 
 from bricklib.asset_library.tags import normalize_tags
 from bricklib.documents.layout import (
@@ -34,9 +34,10 @@ from bricklib.documents.model import (
     DocumentTextPlacement,
     DocumentTextStyle,
     DocumentTextVerticalAlignment,
+    GallerySection,
     ImageBorderStyle,
-    ImagesSection,
     InventoryCountLabel,
+    InventoryCountLabelPlacement,
     InventoryTileStyle,
     LayeredPageSection,
     ManualSection,
@@ -53,6 +54,7 @@ from bricklib.documents.model import (
     PageNumberVisibility,
     PageNumberVisibilityMode,
     PageSetup,
+    PhysicalAxisSpacing,
     PhysicalBox,
     PhysicalPadding,
     RasterImagePolicy,
@@ -69,8 +71,8 @@ from bricklib.documents.sources import (
     DocumentContentSource,
     ImageDirectorySource,
     ImageListSource,
-    ManualDocumentSource,
     ManualReference,
+    ManualStyleReference,
 )
 from bricklib.ids.project import DocumentId
 from bricklib.rendering.composition.model import DefaultFont
@@ -80,6 +82,7 @@ from bricklib.serialization.schemas.composition import FontSelectorSchema
 from bricklib.serialization.schemas.ids import (
     DocumentIdSchema,
     ManualIdSchema,
+    ManualStyleIdSchema,
     PageFormatIdSchema,
     ScenePresetIdSchema,
 )
@@ -153,6 +156,17 @@ class PhysicalPaddingSchema(DataclassSchema):
     left = fields.Nested(DistanceSchema, required=True)
 
 
+class PhysicalAxisSpacingSchema(DataclassSchema):
+    """
+    Marshmallow schema for horizontal/vertical physical spacing.
+    """
+
+    dataclass_type = PhysicalAxisSpacing
+
+    horizontal = fields.Nested(DistanceSchema, required=True)
+    vertical = fields.Nested(DistanceSchema, required=True)
+
+
 class PageMarginPolicySchema(DataclassSchema):
     """
     Marshmallow schema for page margin policies.
@@ -196,6 +210,18 @@ class PageMarginPolicyField(fields.Field):
         if {"top", "right", "bottom", "left"}.issubset(value.keys()):
             return PageMarginPolicy(default=PhysicalPaddingSchema().load(value))
         return PageMarginPolicySchema().load(value)
+
+
+def _max_distance(left, right):
+    if _distance_to_millimeters(left) >= _distance_to_millimeters(right):
+        return left
+    return right
+
+
+def _distance_to_millimeters(distance) -> Any:
+    if distance.unit.name == "METERS":
+        return distance.value * 1000
+    return distance.value
 
 
 class PhysicalBoxSchema(DataclassSchema):
@@ -464,30 +490,55 @@ class TileFrameStyleSchema(DataclassSchema):
         required=False,
         load_default=TileCornerStyle,
     )
-    background = RgbaColorSchema(
-        required=False,
-        allow_none=True,
-        load_default=None,
-    )
 
 
-class InventoryTileStyleSchema(DataclassSchema):
+class InventoryTileStyleSchema(Schema):
     """
     Marshmallow schema for set inventory tile styles.
     """
 
-    dataclass_type = InventoryTileStyle
-
-    padding = fields.Nested(
-        PhysicalPaddingSchema,
+    spacing = fields.Nested(
+        PhysicalAxisSpacingSchema,
         required=False,
-        load_default=PhysicalPadding.zero,
+        load_default=PhysicalAxisSpacing.zero,
     )
+    padding = fields.Nested(PhysicalPaddingSchema, required=False, load_only=True)
     frame = fields.Nested(
         TileFrameStyleSchema,
         required=False,
         load_default=TileFrameStyle,
     )
+
+    @pre_load
+    def migrate_legacy_padding(
+        self,
+        data: dict[str, Any],
+        **_: Any,
+    ) -> dict[str, Any]:
+        """
+        Convert old four-sided tile padding into horizontal/vertical spacing.
+        """
+        if not isinstance(data, dict):
+            return data
+        if "spacing" in data or "padding" not in data:
+            return data
+        padding = PhysicalPaddingSchema().load(data["padding"])
+        migrated = dict(data)
+        migrated["spacing"] = PhysicalAxisSpacingSchema().dump(
+            PhysicalAxisSpacing(
+                horizontal=_max_distance(padding.left, padding.right),
+                vertical=_max_distance(padding.top, padding.bottom),
+            )
+        )
+        return migrated
+
+    @post_load
+    def make_tile_style(self, data: dict[str, Any], **_: Any) -> InventoryTileStyle:
+        """
+        Create an inventory tile style.
+        """
+        data.pop("padding", None)
+        return InventoryTileStyle(**data)
 
 
 class InventoryCountLabelSchema(DataclassSchema):
@@ -510,16 +561,35 @@ class InventoryCountLabelSchema(DataclassSchema):
         allow_none=True,
         load_default=None,
     )
-    placement = fields.Enum(
+    placement = fields.Nested(
+        lambda: InventoryCountLabelPlacementSchema(),
+        required=False,
+        load_default=InventoryCountLabelPlacement,
+    )
+
+
+class InventoryCountLabelPlacementSchema(DataclassSchema):
+    """
+    Marshmallow schema for set inventory count label placement.
+    """
+
+    dataclass_type = InventoryCountLabelPlacement
+
+    anchor = fields.Enum(
         TileLabelPlacement,
         by_value=True,
         required=False,
         load_default=TileLabelPlacement.BOTTOM_RIGHT,
     )
-    padding = fields.Nested(
-        PhysicalPaddingSchema,
+    offset_x = fields.Nested(
+        DistanceSchema,
         required=False,
-        load_default=PhysicalPadding.zero,
+        load_default=lambda: InventoryCountLabelPlacement().offset_x,
+    )
+    offset_y = fields.Nested(
+        DistanceSchema,
+        required=False,
+        load_default=lambda: InventoryCountLabelPlacement().offset_y,
     )
 
 
@@ -620,20 +690,19 @@ class ManualReferenceSchema(DataclassSchema):
     id = ManualIdSchema(required=True)
 
 
-class ManualDocumentSourceSchema(TaggedDataclassSchema):
+class ManualStyleReferenceSchema(DataclassSchema):
     """
-    Marshmallow schema for manual document sources.
+    Marshmallow schema for project-local manual style references.
     """
 
-    dataclass_type = ManualDocumentSource
+    dataclass_type = ManualStyleReference
 
-    type = fields.Constant("manual", dump_only=True)
-    manual = fields.Nested(ManualReferenceSchema, required=True)
+    id = ManualStyleIdSchema(required=True)
 
 
 class ImageDirectorySourceSchema(TaggedDataclassSchema):
     """
-    Marshmallow schema for image directory document sources.
+    Marshmallow schema for image directory gallery sources.
     """
 
     dataclass_type = ImageDirectorySource
@@ -644,7 +713,7 @@ class ImageDirectorySourceSchema(TaggedDataclassSchema):
 
 class ImageListSourceSchema(TaggedDataclassSchema):
     """
-    Marshmallow schema for image list document sources.
+    Marshmallow schema for image list gallery sources.
     """
 
     dataclass_type = ImageListSource
@@ -655,16 +724,14 @@ class ImageListSourceSchema(TaggedDataclassSchema):
 
 class DocumentContentSourceSchema(fields.Field):
     """
-    Polymorphic field for document content sources.
+    Polymorphic field for gallery content sources.
     """
 
     _dump_schemas: dict[type[DocumentContentSource], type[Schema]] = {
-        ManualDocumentSource: ManualDocumentSourceSchema,
         ImageDirectorySource: ImageDirectorySourceSchema,
         ImageListSource: ImageListSourceSchema,
     }
     _load_schemas = {
-        "manual": ManualDocumentSourceSchema,
         "image-directory": ImageDirectorySourceSchema,
         "image-list": ImageListSourceSchema,
     }
@@ -914,7 +981,7 @@ class DocumentLayerSchema(fields.Field):
 
 class GridLayoutSchema(fields.Field):
     """
-    Polymorphic field for image section layouts.
+    Polymorphic field for grid-based document section layouts.
     """
 
     _dump_schemas = {
@@ -1100,14 +1167,14 @@ class LayeredPageSectionSchema(_DocumentSectionCommonSchema):
     )
 
 
-class ImagesSectionSchema(_DocumentSectionCommonSchema):
+class GallerySectionSchema(_DocumentSectionCommonSchema):
     """
-    Marshmallow schema for a document section backed by passive source images.
+    Marshmallow schema for a gallery document section.
     """
 
-    dataclass_type = ImagesSection
+    dataclass_type = GallerySection
 
-    type = fields.Constant("images", dump_only=True)
+    type = fields.Constant("gallery", dump_only=True)
     source = DocumentContentSourceSchema(required=True)
     layout = GridLayoutSchema(required=True)
 
@@ -1121,6 +1188,12 @@ class ManualSectionSchema(_DocumentSectionCommonSchema):
 
     type = fields.Constant("manual", dump_only=True)
     manual = fields.Nested(ManualReferenceSchema, required=True)
+    manual_style = fields.Nested(
+        ManualStyleReferenceSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
     layout = GridLayoutSchema(required=True)
 
 
@@ -1163,13 +1236,13 @@ class DocumentSectionSchema(fields.Field):
     _dump_schemas = {
         LayeredPageSection: LayeredPageSectionSchema,
         ManualSection: ManualSectionSchema,
-        ImagesSection: ImagesSectionSchema,
+        GallerySection: GallerySectionSchema,
         SetInventorySection: SetInventorySectionSchema,
     }
     _load_schemas = {
         "layered-page": LayeredPageSectionSchema,
         "manual": ManualSectionSchema,
-        "images": ImagesSectionSchema,
+        "gallery": GallerySectionSchema,
         "set-inventory": SetInventorySectionSchema,
     }
 
@@ -1185,14 +1258,9 @@ class DocumentSectionSchema(fields.Field):
         attr: str | None,
         data: Any,
         **kwargs: Any,
-    ) -> LayeredPageSection | ManualSection | ImagesSection | SetInventorySection:
+    ) -> LayeredPageSection | ManualSection | GallerySection | SetInventorySection:
         if not isinstance(value, dict):
             raise ValidationError("Expected document section object")
-        if (
-            value.get("type") == "images"
-            and value.get("source", {}).get("type") == "manual"
-        ):
-            return ManualSectionSchema().load(_legacy_manual_section_data(value))
         try:
             schema_type = self._load_schemas[value.get("type")]
         except KeyError:
@@ -1200,14 +1268,6 @@ class DocumentSectionSchema(fields.Field):
                 f"Unsupported document section type {value.get('type')!r}"
             ) from None
         return schema_type().load(value)
-
-
-def _legacy_manual_section_data(value: dict[str, Any]) -> dict[str, Any]:
-    section = dict(value)
-    source = section.pop("source")
-    section["type"] = "manual"
-    section["manual"] = source["manual"]
-    return section
 
 
 class PagedDocumentSpecSchema(Schema):

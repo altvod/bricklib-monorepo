@@ -541,8 +541,7 @@ brickcli project --project-dir example/project document validate instruction-boo
 
 ### `document compile-manuals`
 
-Compiles manual sources referenced by one document, without exporting the
-document.
+Compiles manuals referenced by one document, without exporting the document.
 
 ```text
 brickcli project document compile-manuals DOCUMENT_ID [--set SET_ID] [build options]

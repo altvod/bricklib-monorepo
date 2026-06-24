@@ -86,8 +86,9 @@ from bricklib.documents.export_profiles import (
 )
 from bricklib.documents.layout import ImageLayerSpec
 from bricklib.documents.model import (
-    ImagesSection,
+    GallerySection,
     LayeredPageSection,
+    ManualSection,
     SetInventorySection,
 )
 from bricklib.documents.rendering import BuildPagedDocumentRequest, PagedDocumentBuilder
@@ -99,9 +100,9 @@ from bricklib.documents.sources import (
     InventoryContentResolver,
     ManualCompilationMode,
     ManualCompilerService,
-    ManualDocumentSource,
     ManualFreshnessChecker,
     ManualReference,
+    ManualStyleReference,
     ResolvedInventoryItem,
     ResolvedSectionContent,
 )
@@ -182,7 +183,7 @@ from bricklib.rendering.composition.pillow import (
 )
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
 from bricklib.rendering.materialization import SingleRenderMaterial
-from bricklib.rendering.output import ImageSize, PixelPadding, PixelRenderOutput
+from bricklib.rendering.output import ImageSize, PixelRenderOutput
 from bricklib.rendering.renderer import Renderer
 from bricklib.rendering.scene import (
     RenderObject,
@@ -430,7 +431,7 @@ class DocumentPdfExportResult:
 @dataclasses.dataclass(frozen=True)
 class CompileDocumentManualsSpec:
     """
-    Request to compile manual sources used by one configured document.
+    Request to compile manuals used by one configured document.
     """
 
     document_id: DocumentId
@@ -444,7 +445,7 @@ class CompileDocumentManualsSpec:
 @dataclasses.dataclass(frozen=True)
 class CompileDocumentManualsResult:
     """
-    Summary of compiling manual sources for a configured document.
+    Summary of compiling manuals for a configured document.
     """
 
     document_id: DocumentId
@@ -795,7 +796,7 @@ class BricklibApplication:
         spec: CompileDocumentManualsSpec,
     ) -> CompileDocumentManualsResult:
         """
-        Compile manual sources referenced by one configured document.
+        Compile manuals referenced by one configured document.
         """
         definition = self._get_document_definition(
             spec.document_id,
@@ -804,19 +805,17 @@ class BricklibApplication:
         document_config = self._load_document_config(definition)
         compiler = _ApplicationManualCompilerService(self, spec.brick_set_id)
         for section in document_config.spec.sections:
-            if isinstance(section, ImagesSection) and isinstance(
-                section.source,
-                ManualDocumentSource,
-            ):
-                source = section.source
+            if isinstance(section, ManualSection):
                 output_dir = _compiled_manual_output_dir(
                     self._compiled_manuals_base_dir(spec.compiled_manuals_base_dir),
-                    source.manual,
+                    section.manual,
                 )
                 compiler.compile_manual(
-                    source.manual,
+                    section.manual,
                     output_dir,
+                    manual_style=section.manual_style,
                 )
+                continue
         return CompileDocumentManualsResult(
             document_id=document_config.id,
             source_file=definition.path,
@@ -1781,17 +1780,11 @@ class BricklibApplication:
                         self._resolve_safe_project_file(layer.path).read_bytes()
                 continue
 
-            if not isinstance(section, ImagesSection):
+            if not isinstance(section, GallerySection):
                 continue
 
             source = section.source
-            if isinstance(source, ManualDocumentSource):
-                manual = self._get_manual_definition(source.manual.id)
-                path = self._resolve_project_file(manual.path)
-                executable_manual_document(
-                    LarkManualDslParser().parse(path.read_text())
-                )
-            elif isinstance(source, ImageDirectorySource):
+            if isinstance(source, ImageDirectorySource):
                 path = self._resolve_safe_project_file(source.path)
                 if not path.is_dir():
                     raise BricklibApplicationError(f"Image directory not found: {path}")
@@ -2126,15 +2119,7 @@ def _load_raster_image(path: Path) -> RasterImage:
 
 
 def _default_inventory_preview_output() -> PixelRenderOutput:
-    return PixelRenderOutput(
-        ImageSize(width_px=256, height_px=256),
-        padding=PixelPadding(
-            top_px=12,
-            right_px=12,
-            bottom_px=12,
-            left_px=12,
-        ),
-    )
+    return PixelRenderOutput(ImageSize(width_px=256, height_px=256))
 
 
 def _inventory_rendering_cache_payload(options: ApplicationRenderOptions):
@@ -2179,7 +2164,13 @@ class _ApplicationManualCompilerService(ManualCompilerService):
     app: BricklibApplication
     brick_set_id: BrickSetId | None = None
 
-    def compile_manual(self, reference: ManualReference, output_dir: Path) -> None:
+    def compile_manual(
+        self,
+        reference: ManualReference,
+        output_dir: Path,
+        *,
+        manual_style: ManualStyleReference | None = None,
+    ) -> None:
         """
         Compile the referenced manual through the application service.
         """
@@ -2187,6 +2178,7 @@ class _ApplicationManualCompilerService(ManualCompilerService):
             CompileManualSpec(
                 manual_id=reference.id,
                 output_dir=output_dir,
+                manual_style_id=(manual_style.id if manual_style is not None else None),
                 brick_reference_mode=(
                     ManualBrickReferenceMode.SET
                     if self.brick_set_id is not None
@@ -2315,12 +2307,14 @@ class _ProjectManualFreshnessChecker(ManualFreshnessChecker):
         self,
         reference: ManualReference,
         manifest: CompiledManualManifest,
+        *,
+        manual_style: ManualStyleReference | None = None,
     ) -> bool:
         """
         Return whether source and project dependency metadata still match.
         """
         try:
-            expected = self._expected_build_info(reference)
+            expected = self._expected_build_info(reference, manual_style=manual_style)
         except Exception:
             return False
 
@@ -2334,6 +2328,8 @@ class _ProjectManualFreshnessChecker(ManualFreshnessChecker):
     def _expected_build_info(
         self,
         reference: ManualReference,
+        *,
+        manual_style: ManualStyleReference | None = None,
     ) -> CompiledManualBuildInfo:
         manual = self.app._get_manual_definition(reference.id)
         current_set_id = _effective_manual_set_id(manual, self.brick_set_id)
@@ -2341,6 +2337,7 @@ class _ProjectManualFreshnessChecker(ManualFreshnessChecker):
         source = source_file.read_text()
         document = LarkManualDslParser().parse(source)
         interpreter = self.app._make_manual_interpreter(
+            manual_style.id if manual_style is not None else None,
             mode=(
                 ManualBrickReferenceMode.SET
                 if current_set_id is not None
@@ -2353,6 +2350,7 @@ class _ProjectManualFreshnessChecker(ManualFreshnessChecker):
             source_file,
             manual.id,
             plan,
+            manual_style_id=(manual_style.id if manual_style is not None else None),
             current_set_id=current_set_id,
         )
 

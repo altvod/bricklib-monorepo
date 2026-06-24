@@ -414,7 +414,7 @@ class BricklibCli:
         manual_compilation_mode: ManualCompilationMode | None = None,
     ) -> int:
         """
-        Compile manual sources used by one configured document.
+        Compile manuals used by one configured document.
         """
         result = self._app.compile_document_manuals(
             CompileDocumentManualsSpec(
@@ -899,7 +899,7 @@ def _build_parser() -> _ArgumentParser:
 
     document_compile_parser = document_subparsers.add_parser(
         "compile-manuals",
-        help="compile manual sources used by one configured document",
+        help="compile manuals used by one configured document",
     )
     document_compile_parser.add_argument("document_id", type=DocumentId)
     document_compile_parser.add_argument("--set", dest="brick_set_id", type=BrickSetId)
@@ -976,7 +976,7 @@ def _add_document_build_arguments(parser: argparse.ArgumentParser) -> None:
         "--manual-compilation",
         type=_enum_value_parser(ManualCompilationMode),
         metavar=_enum_value_metavar(ManualCompilationMode),
-        help="manual compilation behavior for document manual sources",
+        help="manual compilation behavior for document manual sections",
     )
 
 

@@ -32,6 +32,25 @@ class StudioPreviewGuardTests(unittest.TestCase):
             function_source.index('sendJson("/api/previews/document/draft"'),
         )
 
+    def test_preview_image_urls_use_refreshable_seed(self) -> None:
+        helper_source = _function_source(self.source, "previewImageUrl")
+        settings_source = _function_source(self.source, "bindEvents")
+        markup = (
+            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "index.html"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("preview_seed", helper_source)
+        self.assertIn("state.imageUrlSeed", helper_source)
+        self.assertIn("refreshPreviewImageSeed", self.source)
+        self.assertIn("refreshPreviewImages", settings_source)
+        self.assertIn('id="refresh-preview-images"', markup)
+        self.assertNotIn("image.src = previewState.previewUrl", self.source)
+        self.assertNotIn("image.src = page.preview_url", self.source)
+        self.assertIn(
+            "image.src = previewImageUrl(previewState.previewUrl)", self.source
+        )
+        self.assertIn("image.src = previewImageUrl(page.preview_url)", self.source)
+
     def test_bams_inspection_and_preview_queue_wait_for_source(self) -> None:
         for function_name in (
             "ensureBamsStepInspection",
@@ -49,14 +68,58 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("resetBamsStepPreviewQueue()", function_source)
 
     def test_document_editor_supports_set_inventory_sections(self) -> None:
+        inventory_rendering_source = _function_source(
+            self.source,
+            "renderDocumentInventoryRenderingEditor",
+        )
+        inventory_tile_style_source = _function_source(
+            self.source,
+            "renderDocumentInventoryTileStyleEditor",
+        )
+        inventory_count_label_source = _function_source(
+            self.source,
+            "renderDocumentInventoryCountLabelEditor",
+        )
+
         self.assertIn('"set-inventory"', self.source)
         self.assertIn("renderDocumentSetInventoryEditor", self.source)
         self.assertIn("renderDocumentInventoryRenderingEditor", self.source)
         self.assertIn("defaultDocumentInventoryLayout", self.source)
         self.assertIn("defaultDocumentInventoryRendering", self.source)
         self.assertIn('["Add set inventory", "set-inventory"]', self.source)
+        self.assertNotIn("Output padding", inventory_rendering_source)
+        self.assertIn("Framing margin", inventory_rendering_source)
+        self.assertIn("Spacing horizontal", inventory_tile_style_source)
+        self.assertIn("Spacing vertical", inventory_tile_style_source)
+        self.assertNotIn("Tile background", inventory_tile_style_source)
+        self.assertNotIn("Padding top", inventory_tile_style_source)
+        self.assertNotIn("Padding right", inventory_tile_style_source)
+        self.assertNotIn("Padding bottom", inventory_tile_style_source)
+        self.assertNotIn("Padding left", inventory_tile_style_source)
+        self.assertIn('!== "square"', inventory_tile_style_source)
+        self.assertIn(
+            '["count_label", "placement", "anchor"]', inventory_count_label_source
+        )
+        self.assertIn(
+            '["count_label", "placement", "offset_x"]', inventory_count_label_source
+        )
+        self.assertIn(
+            '["count_label", "placement", "offset_y"]', inventory_count_label_source
+        )
+        self.assertIn('"top-center"', inventory_count_label_source)
+        self.assertIn('"center-right"', inventory_count_label_source)
 
-    def test_document_editor_separates_manual_and_image_sources(self) -> None:
+    def test_manual_count_label_editor_supports_all_text_anchors(self) -> None:
+        function_source = _function_source(
+            self.source, "renderManualTextPlacementEditor"
+        )
+
+        self.assertIn('"top-center"', function_source)
+        self.assertIn('"center-left"', function_source)
+        self.assertIn('"center-right"', function_source)
+        self.assertIn('"bottom-center"', function_source)
+
+    def test_document_editor_separates_manual_and_gallery_sources(self) -> None:
         section_editor_source = _function_source(
             self.source,
             "renderDocumentSectionEditor",
@@ -65,21 +128,67 @@ class StudioPreviewGuardTests(unittest.TestCase):
             self.source,
             "renderDocumentImageSourceTypeSelector",
         )
-        image_source_editor_source = _function_source(
+        gallery_source_editor_source = _function_source(
             self.source,
-            "renderDocumentSectionSourceEditor",
+            "renderDocumentGallerySourceEditor",
+        )
+        manual_section_editor_source = _function_source(
+            self.source,
+            "renderDocumentManualSectionEditor",
         )
 
         self.assertIn('"manual"', section_editor_source)
+        self.assertIn('"gallery"', section_editor_source)
         self.assertIn("renderDocumentManualSectionEditor", self.source)
         self.assertIn('["Add manual", "manual"]', self.source)
+        self.assertIn('["Add gallery", "gallery"]', self.source)
         self.assertNotIn("renderDocumentImageSourceTypeSelector", section_editor_source)
+        self.assertIn('text: "Manual"', manual_section_editor_source)
+        self.assertIn('assetType: "manual-style"', manual_section_editor_source)
+        self.assertIn("manual_style", manual_section_editor_source)
         self.assertIn('["image-directory", "image-list"]', image_source_selector_source)
         self.assertNotIn('"manual"', image_source_selector_source)
         self.assertIn(
             "renderDocumentImageSourceTypeSelector",
-            image_source_editor_source,
+            gallery_source_editor_source,
         )
+
+    def test_document_grid_sections_have_matching_layout_css(self) -> None:
+        style_source = (
+            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn(".document-section-header-gallery", style_source)
+        self.assertIn(".document-section-details-gallery", style_source)
+        self.assertIn(
+            ".document-section-details-gallery > .document-section-source-editor",
+            style_source,
+        )
+        self.assertIn(
+            ".document-section-details-gallery > .document-section-grid-layout-editor",
+            style_source,
+        )
+        self.assertNotIn(".document-section-header-images", style_source)
+        self.assertNotIn(".document-section-details-images", style_source)
+        self.assertIn(".document-section-header-manual", style_source)
+        self.assertIn(".document-section-details-manual", style_source)
+        self.assertIn(
+            ".document-section-details-manual > .document-section-source-editor",
+            style_source,
+        )
+        self.assertIn(
+            ".document-section-details-manual > .document-section-grid-layout-editor",
+            style_source,
+        )
+
+    def test_document_stretch_pagination_is_compact(self) -> None:
+        function_source = _function_source(
+            self.source,
+            "renderDocumentSectionPaginationEditor",
+        )
+
+        self.assertIn("document-section-stretch-row", function_source)
+        self.assertNotIn('className: "manual-style-inline-section"', function_source)
 
     def test_document_final_drop_zones_are_only_empty_for_empty_lists(self) -> None:
         section_source = _function_source(self.source, "renderDocumentSectionsEditor")

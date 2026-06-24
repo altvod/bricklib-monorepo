@@ -31,12 +31,18 @@ from bricklib.documents.model import (
     TileCornerShape,
 )
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
-from bricklib.rendering.composition.model import FontFile, RasterImage, SystemFont
+from bricklib.rendering.composition.model import (
+    CornerShape,
+    FontFile,
+    RasterImage,
+    SystemFont,
+)
 from bricklib.rendering.composition.pillow import (
     _matching_system_font_paths,
+    apply_image_layer_corner_mask,
     import_pillow_image_composer_dependencies,
 )
-from bricklib.rendering.output import ImageSize
+from bricklib.rendering.output import ImageSize, PhysicalSize
 
 _PNG_MIME_TYPE = "image/png"
 _PDF_MIME_TYPE = "application/pdf"
@@ -116,10 +122,10 @@ class PageImageExporter:
         )
         self._draw_background_image(canvas, background)
         draw = self._dependencies.image_draw.Draw(canvas)
-        for tile_frame in page.tile_frames:
-            self._draw_tile_frame(draw, tile_frame, page_setup.resolution.dpi)
         for placed_image in page.images:
             self._draw_image(canvas, placed_image, request)
+        for tile_frame in page.tile_frames:
+            self._draw_tile_frame(canvas, tile_frame, page_setup.resolution.dpi)
         for text in page.texts:
             self._draw_text(draw, text, page_setup.resolution.dpi)
 
@@ -149,6 +155,9 @@ class PageImageExporter:
         placed_image,
         request: PageImageExportRequest,
     ) -> None:
+        if placed_image.clip_frame is not None:
+            self._draw_clipped_image(canvas, placed_image, request)
+            return
         image = self._load_image(placed_image.image)
         box_px = _box_to_pixels(
             placed_image.box,
@@ -178,48 +187,58 @@ class PageImageExporter:
                 request.document.page_setup.resolution.dpi,
             )
 
-    def _draw_tile_frame(self, draw, tile_frame, dpi: int) -> None:
+    def _draw_clipped_image(
+        self,
+        canvas,
+        placed_image,
+        request: PageImageExportRequest,
+    ) -> None:
+        dpi = request.document.page_setup.resolution.dpi
+        box_px = _box_to_pixels(placed_image.box, dpi)
+        tile = _clipped_placed_image_pillow(
+            self._dependencies,
+            placed_image,
+            request.document,
+            request.raster_image_policy,
+        )
+        if placed_image.opacity < 1.0:
+            tile = _apply_opacity(tile, placed_image.opacity)
+        canvas.alpha_composite(tile, (box_px[0], box_px[1]))
+
+    def _draw_tile_frame(self, canvas, tile_frame, dpi: int) -> None:
         box = _box_to_pixels(tile_frame.box, dpi)
         x, y, width, height = box
         bounds = (x, y, x + width, y + height)
         style = tile_frame.style
-        fill = (
-            _color_to_rgba(style.background) if style.background is not None else None
-        )
-        outline = None
-        stroke_width = 1
-        if style.border is not None:
-            outline = _color_to_rgba(style.border.color)
-            stroke_width = max(1, _distance_to_pixels(style.border.width, dpi))
+        if style.border is None:
+            return
+        overlay = self._dependencies.image.new("RGBA", canvas.size, (0, 0, 0, 0))
+        draw = self._dependencies.image_draw.Draw(overlay)
+        outline = _color_to_rgba(style.border.color)
+        stroke_width = max(1, _distance_to_pixels(style.border.width, dpi))
         radius = _distance_to_pixels(style.corners.radius, dpi)
         if style.corners.shape == TileCornerShape.ROUNDED:
             draw.rounded_rectangle(
                 bounds,
                 radius=radius,
-                fill=fill,
                 outline=outline,
                 width=stroke_width,
             )
+            canvas.alpha_composite(overlay)
             return
         if style.corners.shape == TileCornerShape.CUT and radius > 0:
-            points = (
-                (x + radius, y),
-                (x + width - radius, y),
-                (x + width, y + radius),
-                (x + width, y + height - radius),
-                (x + width - radius, y + height),
-                (x + radius, y + height),
-                (x, y + height - radius),
-                (x, y + radius),
+            points = _cut_corner_points(x, y, width, height, radius)
+            _draw_polygon_border(
+                draw,
+                points,
+                style.border.style,
+                outline,
+                stroke_width,
             )
-            draw.polygon(points, fill=fill)
-            if outline is not None:
-                draw.line(points + (points[0],), fill=outline, width=stroke_width)
+            canvas.alpha_composite(overlay)
             return
-        if fill is not None:
-            draw.rectangle(bounds, fill=fill)
-        if style.border is not None:
-            _draw_image_border(draw, box, style.border, dpi)
+        _draw_image_border(draw, box, style.border, dpi)
+        canvas.alpha_composite(overlay)
 
     def _draw_text(self, draw, placed_text, dpi: int) -> None:
         font = self._load_text_font(
@@ -411,6 +430,49 @@ def _draw_dashed_line(
         draw_segment = not draw_segment
 
 
+def _draw_polygon_border(
+    draw,
+    points: tuple[tuple[int, int], ...],
+    style: BorderLineStyle,
+    color,
+    line_width: int,
+) -> None:
+    pattern = _border_dash_pattern_pixels(style, line_width)
+    closed_points = points + (points[0],)
+    if pattern is None:
+        draw.line(closed_points, fill=color, width=line_width)
+        return
+    for start, end in zip(closed_points, closed_points[1:], strict=True):
+        _draw_dashed_line(draw, start, end, pattern, color, line_width)
+
+
+def _cut_corner_points(
+    x: int,
+    y: int,
+    width: int,
+    height: int,
+    radius: int,
+) -> tuple[tuple[int, int], ...]:
+    return (
+        (x + radius, y),
+        (x + width - radius - 1, y),
+        (x + width - 1, y + radius),
+        (x + width - 1, y + height - radius - 1),
+        (x + width - radius - 1, y + height - 1),
+        (x + radius, y + height - 1),
+        (x, y + height - radius - 1),
+        (x, y + radius),
+    )
+
+
+def _composition_corner_shape(shape: TileCornerShape) -> CornerShape:
+    if shape == TileCornerShape.ROUNDED:
+        return CornerShape.ROUNDED
+    if shape == TileCornerShape.CUT:
+        return CornerShape.CUT
+    return CornerShape.SQUARE
+
+
 def _border_dash_pattern_pixels(
     style: BorderLineStyle,
     line_width: int,
@@ -509,6 +571,97 @@ def _encode_png(image) -> bytes:
     output = io.BytesIO()
     image.save(output, format="PNG")
     return output.getvalue()
+
+
+def _clipped_placed_image_raster(
+    dependencies,
+    placed_image,
+    document: PagedDocument,
+    raster_image_policy: RasterImagePolicy,
+) -> RasterImage:
+    tile = _clipped_placed_image_pillow(
+        dependencies,
+        placed_image,
+        document,
+        raster_image_policy,
+    )
+    return RasterImage(
+        image=_encode_png(tile),
+        mime_type=_PNG_MIME_TYPE,
+        pixel_size=ImageSize(tile.width, tile.height),
+        physical_size=PhysicalSize(placed_image.box.width, placed_image.box.height),
+        resolution=document.page_setup.resolution,
+    )
+
+
+def _exportable_placed_image(
+    dependencies,
+    placed_image,
+    document: PagedDocument,
+    raster_image_policy: RasterImagePolicy,
+):
+    if placed_image.clip_frame is None:
+        return placed_image
+    return dataclasses.replace(
+        placed_image,
+        image=_clipped_placed_image_raster(
+            dependencies,
+            placed_image,
+            document,
+            raster_image_policy,
+        ),
+        scaling=ImageScaling(),
+        clip_frame=None,
+    )
+
+
+def _clipped_placed_image_pillow(
+    dependencies,
+    placed_image,
+    document: PagedDocument,
+    raster_image_policy: RasterImagePolicy,
+):
+    box_px = _box_to_pixels(placed_image.box, document.page_setup.resolution.dpi)
+    image = _load_pillow_raster_image(dependencies, placed_image.image)
+    target_size = _target_image_size(
+        placed_image.image,
+        placed_image.scaling,
+        box_px,
+        PageImageExportRequest(document, raster_image_policy),
+    )
+    image = image.resize(
+        target_size,
+        resample=dependencies.image.Resampling.LANCZOS,
+    )
+    tile = dependencies.image.new(
+        "RGBA",
+        (box_px[2], box_px[3]),
+        (0, 0, 0, 0),
+    )
+    x = (box_px[2] - target_size[0]) // 2
+    y = (box_px[3] - target_size[1]) // 2
+    tile.paste(image, (x, y), image)
+    style = placed_image.clip_frame
+    radius = _distance_to_pixels(
+        style.corners.radius,
+        document.page_setup.resolution.dpi,
+    )
+    return apply_image_layer_corner_mask(
+        dependencies,
+        tile,
+        _composition_corner_shape(style.corners.shape),
+        radius,
+    )
+
+
+def _load_pillow_raster_image(dependencies, raster_image: RasterImage):
+    image = dependencies.image.open(io.BytesIO(raster_image.image)).convert("RGBA")
+    if image.size != (
+        raster_image.pixel_size.width_px,
+        raster_image.pixel_size.height_px,
+    ):
+        raise DocumentExportError("Raster image bytes do not match declared pixel size")
+    return image
 
 
 @dataclasses.dataclass(frozen=True)
@@ -698,6 +851,7 @@ class PdfDocumentExporter:
         media_height = trim_height + bleed_top + bleed_bottom
         content = []
         xobjects = {}
+        graphics_states: dict[float, str] = {}
         background = page.background or request.document.background
         self._append_background(
             content,
@@ -719,6 +873,28 @@ class PdfDocumentExporter:
                 f"{_pdf_number(bleed_left)} {_pdf_number(bleed_bottom)} cm "
                 f"/{name} Do Q"
             )
+        for image_index, placed_image in enumerate(page.images, start=1):
+            name = f"Im{image_index}"
+            export_image = _exportable_placed_image(
+                self._dependencies,
+                placed_image,
+                request.document,
+                request.raster_image_policy,
+            )
+            xobjects[name] = self._add_image_object(
+                builder,
+                export_image.image,
+                srgb_profile_id,
+            )
+            self._append_image(
+                content,
+                name,
+                export_image,
+                request,
+                bleed_left,
+                bleed_bottom,
+                graphics_states,
+            )
         for tile_frame in page.tile_frames:
             self._append_tile_frame(
                 content,
@@ -726,28 +902,23 @@ class PdfDocumentExporter:
                 bleed_left,
                 bleed_bottom,
                 trim_height,
-            )
-        for image_index, placed_image in enumerate(page.images, start=1):
-            name = f"Im{image_index}"
-            xobjects[name] = self._add_image_object(
-                builder,
-                placed_image.image,
-                srgb_profile_id,
-            )
-            self._append_image(
-                content,
-                name,
-                placed_image,
-                request,
-                bleed_left,
-                bleed_bottom,
+                graphics_states,
             )
         for text in page.texts:
             self._append_text(content, text, bleed_left, bleed_bottom, trim_height)
 
         content_stream = "\n".join(content).encode("latin-1")
         content_id = builder.add_stream(content_stream)
-        resources = _page_resources(font_ids, xobjects, srgb_profile_id)
+        extgstates = {
+            name: builder.add_object(
+                (
+                    f"<< /Type /ExtGState /CA "
+                    f"{_pdf_number(decimal.Decimal(str(alpha)))} >>"
+                ).encode("ascii")
+            )
+            for alpha, name in graphics_states.items()
+        }
+        resources = _page_resources(font_ids, xobjects, srgb_profile_id, extgstates)
         page_id = builder.reserve_object()
         builder.replace_object(
             page_id,
@@ -788,6 +959,7 @@ class PdfDocumentExporter:
         request: PdfExportRequest,
         offset_x: decimal.Decimal,
         offset_y: decimal.Decimal,
+        graphics_states: dict[float, str],
     ) -> None:
         box = _box_to_points(placed_image.box)
         target_width, target_height = _target_image_size_points(
@@ -815,6 +987,7 @@ class PdfDocumentExporter:
                 y,
                 target_width,
                 target_height,
+                graphics_states,
             )
 
     def _append_image_border(
@@ -825,10 +998,17 @@ class PdfDocumentExporter:
         y: decimal.Decimal,
         width: decimal.Decimal,
         height: decimal.Decimal,
+        graphics_states: dict[float, str],
     ) -> None:
         line_width = _distance_to_points(border.width)
+        alpha = ""
+        if border.color.alpha < 1.0:
+            alpha = (
+                f"/{_pdf_graphics_state_name(graphics_states, border.color.alpha)} gs "
+            )
         content.append(
             f"q {_pdf_number(line_width)} w "
+            f"{alpha}"
             f"/CS0 CS {_pdf_color(border.color)} SCN "
             f"{_pdf_dash_pattern(border.style, line_width)} "
             f"{_pdf_number(x)} {_pdf_number(y)} "
@@ -842,6 +1022,7 @@ class PdfDocumentExporter:
         offset_x: decimal.Decimal,
         offset_y: decimal.Decimal,
         trim_height: decimal.Decimal,
+        graphics_states: dict[float, str],
     ) -> None:
         box = _box_to_points(tile_frame.box)
         x = offset_x + box[0]
@@ -849,12 +1030,6 @@ class PdfDocumentExporter:
         width = box[2]
         height = box[3]
         style = tile_frame.style
-        if style.background is not None:
-            content.append(
-                f"q /CS0 cs {_pdf_color(style.background)} scn "
-                f"{_pdf_number(x)} {_pdf_number(y)} "
-                f"{_pdf_number(width)} {_pdf_number(height)} re f Q"
-            )
         if style.border is not None:
             self._append_image_border(
                 content,
@@ -863,6 +1038,7 @@ class PdfDocumentExporter:
                 y,
                 width,
                 height,
+                graphics_states,
             )
 
     def _append_text(
@@ -911,7 +1087,7 @@ class PdfDocumentExporter:
         srgb_profile_id: int,
     ) -> int:
         image = self._dependencies.image.open(io.BytesIO(raster_image.image)).convert(
-            "RGB"
+            "RGBA"
         )
         if image.size != (
             raster_image.pixel_size.width_px,
@@ -920,18 +1096,34 @@ class PdfDocumentExporter:
             raise DocumentExportError(
                 "Raster image bytes do not match declared pixel size"
             )
+        smask_id = None
+        if image.getextrema()[3] != (255, 255):
+            smask_id = self._add_pillow_image_object(
+                builder,
+                image.getchannel("A"),
+                color_space="/DeviceGray",
+            )
         return self._add_pillow_image_object(
             builder,
-            image,
+            image.convert("RGB"),
             color_space=f"[/ICCBased {srgb_profile_id} 0 R]",
+            smask_id=smask_id,
         )
 
-    def _add_pillow_image_object(self, builder, image, color_space: str) -> int:
+    def _add_pillow_image_object(
+        self,
+        builder,
+        image,
+        color_space: str,
+        smask_id: int | None = None,
+    ) -> int:
         compressed = zlib.compress(image.tobytes())
+        smask_entry = f"/SMask {smask_id} 0 R " if smask_id is not None else ""
         dictionary = (
             f"<< /Type /XObject /Subtype /Image /Width {image.width} "
             f"/Height {image.height} /ColorSpace {color_space} "
             f"/BitsPerComponent 8 /Filter /FlateDecode "
+            f"{smask_entry}"
             f"/Length {len(compressed)} >>"
         ).encode("ascii")
         return builder.add_stream(compressed, dictionary=dictionary)
@@ -1030,15 +1222,24 @@ def _page_resources(
     font_ids: dict[str, int],
     xobjects: dict[str, int],
     srgb_profile_id: int,
+    extgstates: dict[str, int] | None = None,
 ) -> str:
+    extgstates = extgstates or {}
     font_entries = " ".join(
         f"/{name} {object_id} 0 R" for name, object_id in font_ids.items()
     )
     xobject_entries = " ".join(
         f"/{name} {object_id} 0 R" for name, object_id in xobjects.items()
     )
+    extgstate_entries = " ".join(
+        f"/{name} {object_id} 0 R" for name, object_id in extgstates.items()
+    )
+    extgstate_resources = (
+        f"/ExtGState << {extgstate_entries} >> " if extgstate_entries else ""
+    )
     return (
         f"<< /Font << {font_entries} >> /XObject << {xobject_entries} >> "
+        f"{extgstate_resources}"
         f"/ColorSpace << /CS0 [/ICCBased {srgb_profile_id} 0 R] >> >>"
     )
 
@@ -1119,6 +1320,12 @@ def _pdf_color(color: RgbaColor) -> str:
         f"{_pdf_number(decimal.Decimal(str(color.green)))} "
         f"{_pdf_number(decimal.Decimal(str(color.blue)))}"
     )
+
+
+def _pdf_graphics_state_name(graphics_states: dict[float, str], alpha: float) -> str:
+    if alpha not in graphics_states:
+        graphics_states[alpha] = f"GS{len(graphics_states) + 1}"
+    return graphics_states[alpha]
 
 
 def _pdf_number(value: decimal.Decimal) -> str:
@@ -1307,16 +1514,20 @@ class DocxDocumentExporter:
             background = page.background or request.document.background
             if isinstance(background, ColorPageBackground):
                 page_runs.append(_docx_background_shape_run(background.color, request))
-            for tile_frame in page.tile_frames:
-                page_runs.append(_docx_tile_frame_run(tile_frame))
             for placed_image in _sort_page_images(page.images):
+                export_image = _exportable_placed_image(
+                    self._dependencies,
+                    placed_image,
+                    request.document,
+                    request.raster_image_policy,
+                )
                 relationship_id = f"rId{relationship_index}"
                 relationship_index += 1
                 image_doc_pr_id = media_index
                 image_part = self._add_image_part(
                     package,
                     media_index,
-                    placed_image.image,
+                    export_image.image,
                 )
                 media_index += 1
                 package.relationships.append(
@@ -1330,7 +1541,7 @@ class DocxDocumentExporter:
                     )
                 )
                 left_emu, top_emu, width_emu, height_emu = _image_frame_emu(
-                    placed_image,
+                    export_image,
                     request,
                 )
                 page_runs.append(
@@ -1342,9 +1553,11 @@ class DocxDocumentExporter:
                         top_emu,
                         width_emu,
                         height_emu,
-                        placed_image.border,
+                        export_image.border,
                     )
                 )
+            for tile_frame in page.tile_frames:
+                page_runs.append(_docx_tile_frame_run(tile_frame))
             for text in page.texts:
                 page_runs.append(_docx_text_box_run(text))
             body_parts.append(
@@ -1587,26 +1800,24 @@ def _docx_tile_frame_run(tile_frame) -> str:
     width = _decimal_css(box[2])
     height = _decimal_css(box[3])
     style = tile_frame.style
-    fill = (
-        f'filled="t" fillcolor="#{_docx_color(style.background)}"'
-        if style.background is not None
-        else 'filled="f"'
-    )
+    fill = 'filled="f"'
     if style.border is None:
         stroke = 'stroked="f"'
+        stroke_child = ""
     else:
         stroke_weight = _decimal_css(_distance_to_points(style.border.width))
         stroke = (
             f'stroked="t" strokecolor="#{_docx_color(style.border.color)}" '
             f'strokeweight="{stroke_weight}pt"'
         )
+        stroke_child = _docx_vml_stroke_opacity(style.border.color)
     return (
         "<w:r><w:pict>"
         f"<v:rect {fill} {stroke} "
         f'style="position:absolute;margin-left:{left}pt;margin-top:{top}pt;'
         f"width:{width}pt;height:{height}pt;z-index:251658240;"
         "mso-position-horizontal-relative:page;"
-        'mso-position-vertical-relative:page"/>'
+        f'mso-position-vertical-relative:page">{stroke_child}</v:rect>'
         "</w:pict></w:r>"
     )
 
@@ -1757,14 +1968,36 @@ def _docx_color(color: RgbaColor) -> str:
     )
 
 
+def _docx_alpha(color: RgbaColor) -> str:
+    return str(
+        int(
+            (
+                decimal.Decimal(str(color.alpha)) * decimal.Decimal("100000")
+            ).to_integral_value()
+        )
+    )
+
+
+def _docx_vml_stroke_opacity(color: RgbaColor) -> str:
+    if color.alpha >= 1.0:
+        return ""
+    opacity = decimal.Decimal(str(color.alpha)) * decimal.Decimal("100")
+    return f'<v:stroke opacity="{_pdf_number(opacity)}%"/>'
+
+
 def _docx_picture_border(border) -> str:
     if border is None:
         return ""
     width = _points_to_emu(_distance_to_points(border.width))
+    alpha = (
+        f'<a:alpha val="{_docx_alpha(border.color)}"/>'
+        if border.color.alpha < 1.0
+        else ""
+    )
     return (
         f'<a:ln w="{width}">'
         "<a:solidFill>"
-        f'<a:srgbClr val="{_docx_color(border.color)}"/>'
+        f'<a:srgbClr val="{_docx_color(border.color)}">{alpha}</a:srgbClr>'
         "</a:solidFill>"
         f'<a:prstDash val="{_docx_dash_style(border.style)}"/>'
         "</a:ln>"

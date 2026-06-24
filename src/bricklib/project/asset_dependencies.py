@@ -14,8 +14,7 @@ from bricklib.asset_library.dependencies import (
 from bricklib.assets.catalog import ProjectAssetCatalog
 from bricklib.assets.references import AssetRef, LibraryRef, ProjectRef
 from bricklib.documents.configuration import DocumentConfigLoader
-from bricklib.documents.model import ImagesSection, ManualSection, SetInventorySection
-from bricklib.documents.sources import ManualDocumentSource
+from bricklib.documents.model import ManualSection, SetInventorySection
 from bricklib.evaluation.nodes import FormulaSourceSpan
 from bricklib.manual.dsl.ast import (
     FunctionArgument,
@@ -576,24 +575,32 @@ def _document_occurrences(
                     else f"Unknown manual {manual_id!r}",
                 )
             )
-            continue
-        if isinstance(section, ImagesSection):
-            section_source = section.source
-            if not isinstance(section_source, ManualDocumentSource):
-                continue
-            manual_id = section_source.manual.id.value
-            occurrences.append(
-                ProjectReferenceOccurrence(
-                    source=source,
-                    target=_project_node(project, "manual", manual_id),
-                    field_path=f"spec.sections[{index}].source.manual.id",
-                    raw_value=manual_id,
-                    resolved=_project_asset_exists(project, "manual", manual_id),
-                    message=None
-                    if _project_asset_exists(project, "manual", manual_id)
-                    else f"Unknown manual {manual_id!r}",
+            if section.manual_style is not None:
+                manual_style_id = section.manual_style.id.value
+                occurrences.append(
+                    ProjectReferenceOccurrence(
+                        source=source,
+                        target=_project_node(
+                            project,
+                            "manual-style",
+                            manual_style_id,
+                        ),
+                        field_path=f"spec.sections[{index}].manual_style.id",
+                        raw_value=manual_style_id,
+                        resolved=_project_asset_exists(
+                            project,
+                            "manual-style",
+                            manual_style_id,
+                        ),
+                        message=None
+                        if _project_asset_exists(
+                            project,
+                            "manual-style",
+                            manual_style_id,
+                        )
+                        else f"Unknown manual style {manual_style_id!r}",
+                    )
                 )
-            )
             continue
         if isinstance(section, SetInventorySection):
             set_id = section.set_id or _owning_set_id(project, document)

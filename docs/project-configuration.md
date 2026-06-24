@@ -233,6 +233,8 @@ spec:
       type: manual
       manual:
         id: three-block-line
+      manual_style:
+        id: default-manual
       layout:
         type: grid
         columns: 2
@@ -242,12 +244,12 @@ spec:
         require_aspect_match: false
 ```
 
-Supported document sources currently include manual scripts, compiled manual
-bundles, image directories, explicit image lists, fixed images, and empty
-sections. Manual sources are referenced by manual asset ID. Compiled manual
-cache directories and compilation behavior are command inputs, not portable
-project configuration. Supported layouts currently include fixed grids and
-layered pages.
+Supported document section types include manual sections, gallery sections,
+layered pages, and set inventory sections. Manual sections are referenced by
+manual asset ID. Gallery sections read passive image sources such as image
+directories and explicit image lists. Compiled manual cache directories and
+compilation behavior are command inputs, not portable project configuration.
+Supported layouts currently include fixed grids and layered pages.
 
 ## Variables
 

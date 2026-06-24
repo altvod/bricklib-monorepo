@@ -11,6 +11,7 @@ from bricklib.application.app import (
     EvaluateFormulaSpec,
     RenderDocumentDraftImagesSpec,
     _ApplicationInventoryContentResolver,
+    _ApplicationManualCompilerService,
     _ProjectManualFreshnessChecker,
 )
 from bricklib.application.manuals import (
@@ -30,7 +31,7 @@ from bricklib.application.rendering import (
 )
 from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.documents.model import SetInventoryRendering, SetInventorySection
-from bricklib.documents.sources import ManualReference
+from bricklib.documents.sources import ManualReference, ManualStyleReference
 from bricklib.evaluation.quantity import Unit
 from bricklib.formula.formula import Formula
 from bricklib.ids.asset_library import (
@@ -38,7 +39,7 @@ from bricklib.ids.asset_library import (
     MaterializedBrickId,
     ScenePresetId,
 )
-from bricklib.ids.project import BrickSetId, DocumentId, ManualId
+from bricklib.ids.project import BrickSetId, DocumentId, ManualId, ManualStyleId
 from bricklib.manual.compilation.filesystem import FileSystemCompiledManualStore
 from bricklib.manual.compilation.model import CompiledManualDependencyInfo
 from bricklib.manual.compilation.store import LoadCompiledManualManifestRequest
@@ -298,6 +299,20 @@ class BricklibApplicationTest(unittest.TestCase):
         self.assertTrue(checker.is_fresh(reference, manifest))
         self.assertFalse(checker.is_fresh(reference, stale_manifest))
 
+    def test_document_manual_compiler_service_passes_manual_style(self) -> None:
+        app = _RecordingCompileManualApplication()
+        service = _ApplicationManualCompilerService(app)
+
+        service.compile_manual(
+            ManualReference("build"),
+            Path("out"),
+            manual_style=ManualStyleReference("default-manual"),
+        )
+
+        self.assertEqual(app.spec.manual_id, ManualId("build"))
+        self.assertEqual(app.spec.output_dir, Path("out"))
+        self.assertEqual(app.spec.manual_style_id, ManualStyleId("default-manual"))
+
     def test_render_brick_writes_renderer_result(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             output_file = Path(temp_dir) / "brick.png"
@@ -429,6 +444,7 @@ class BricklibApplicationTest(unittest.TestCase):
         self.assertIsInstance(options.framing, FitCameraFraming)
         self.assertIsInstance(options.framing.target, FrameVisibleObjects)
         self.assertEqual(options.framing.margin_ratio, 0.08)
+        self.assertEqual(options.output.resolve().pixel_padding, PixelPadding.zero())
 
     def test_inventory_preview_cache_path_includes_rendering_settings(self) -> None:
         resolver = _ApplicationInventoryContentResolver(self.app)
@@ -436,10 +452,7 @@ class BricklibApplicationTest(unittest.TestCase):
         wide_options = resolver._preview_render_options(
             SetInventorySection(
                 rendering=SetInventoryRendering(
-                    output=PixelRenderOutput(
-                        ImageSize(320, 256),
-                        padding=PixelPadding(12, 12, 12, 12),
-                    )
+                    output=PixelRenderOutput(ImageSize(320, 256))
                 )
             )
         )
@@ -492,6 +505,14 @@ class FakeRenderer(Renderer):
             physical_size=resolved_output.physical_size,
             resolution=resolved_output.resolution,
         )
+
+
+class _RecordingCompileManualApplication:
+    def __init__(self) -> None:
+        self.spec: CompileManualSpec | None = None
+
+    def compile_manual(self, spec: CompileManualSpec):
+        self.spec = spec
 
 
 _SET_MANUAL_PATH = Path("sets/set-001-basic-bricks/manuals/three-block-line.bams")

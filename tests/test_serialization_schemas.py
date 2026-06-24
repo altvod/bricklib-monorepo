@@ -87,6 +87,7 @@ from bricklib.rendering.composition.model import (
     BorderLineStyle,
     BottomRightImageAnchor,
     BottomRightTextAnchor,
+    CenterRightTextAnchor,
     CornerShape,
     FontSlant,
     FontWeight,
@@ -97,6 +98,7 @@ from bricklib.rendering.composition.model import (
     SystemFont,
     TextPlacement,
     TextStyle,
+    TopCenterTextAnchor,
 )
 from bricklib.rendering.output import (
     ImageSize,
@@ -127,6 +129,7 @@ from bricklib.serialization.schemas import (
     VariableDefinitionSchema,
 )
 from bricklib.serialization.schemas.color import RgbaColorSchema, RgbColorSchema
+from bricklib.serialization.schemas.composition import TextPlacementSchema
 from bricklib.serialization.schemas.rendering import (
     PhysicalPaddingSchema,
     PhysicalSizeSchema,
@@ -134,6 +137,21 @@ from bricklib.serialization.schemas.rendering import (
 
 
 class SerializationSchemaTest(unittest.TestCase):
+    def test_text_placement_schema_supports_edge_center_anchors(self) -> None:
+        schema = TextPlacementSchema()
+
+        top_center = schema.dump(
+            TextPlacement(anchor=TopCenterTextAnchor(), offset_x_px=2, offset_y_px=3)
+        )
+        center_right = schema.load(
+            {"anchor": "center-right", "offset_x_px": -4, "offset_y_px": 5}
+        )
+
+        self.assertEqual(top_center["anchor"], "top-center")
+        self.assertIsInstance(center_right.anchor, CenterRightTextAnchor)
+        self.assertEqual(center_right.offset_x_px, -4)
+        self.assertEqual(center_right.offset_y_px, 5)
+
     def setUp(self) -> None:
         self.material_id = MaterialId("mat-red")
         self.geometry_id = BrickGeometryId("brick-2x4")

@@ -3,6 +3,8 @@ import textwrap
 import unittest
 from pathlib import Path
 
+from marshmallow import ValidationError
+
 from bricklib.documents.configuration import (
     DocumentConfigLoader,
     DocumentConfigSchema,
@@ -33,7 +35,7 @@ from bricklib.documents.model import (
     TileCornerShape,
     TileLabelPlacement,
 )
-from bricklib.ids.project import DocumentId, ManualId, PageFormatId
+from bricklib.ids.project import DocumentId, ManualId, ManualStyleId, PageFormatId
 from bricklib.rendering.composition.model import SystemFont
 from bricklib.rendering.framing import FitCameraFraming
 from bricklib.rendering.output import PixelRenderOutput
@@ -105,6 +107,8 @@ class DocumentConfigLoaderTest(unittest.TestCase):
                           type: manual
                           manual:
                             id: build
+                          manual_style:
+                            id: default-manual
                           layout:
                             type: grid
                             columns: 2
@@ -136,9 +140,14 @@ class DocumentConfigLoaderTest(unittest.TestCase):
         section = config.spec.sections[0]
         self.assertIsInstance(section, ManualSection)
         self.assertEqual(section.manual.id, ManualId("build"))
+        self.assertEqual(section.manual_style.id, ManualStyleId("default-manual"))
         dumped_section = DocumentConfigSchema().dump(config)["spec"]["sections"][0]
         self.assertEqual(dumped_section["type"], "manual")
         self.assertNotIn("source", dumped_section)
+        self.assertEqual(
+            dumped_section["manual_style"],
+            {"id": "default-manual"},
+        )
         self.assertIsInstance(section.layout, GridSectionLayout)
         self.assertEqual(section.layout.columns, 2)
         self.assertEqual(section.layout.rows, 2)
@@ -158,7 +167,7 @@ class DocumentConfigLoaderTest(unittest.TestCase):
         self.assertEqual(str(section.layout.tile_border.width.value), "0.5")
         self.assertAlmostEqual(section.layout.tile_border.color.red, 160 / 255)
 
-    def test_loads_legacy_manual_image_section_as_manual_section(self) -> None:
+    def test_gallery_section_rejects_manual_source(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             path = Path(temporary_directory) / "document.yaml"
             path.write_text(
@@ -174,7 +183,7 @@ class DocumentConfigLoaderTest(unittest.TestCase):
                           dpi: 300
                       sections:
                         - name: build
-                          type: images
+                          type: gallery
                           source:
                             type: manual
                             manual:
@@ -189,11 +198,8 @@ class DocumentConfigLoaderTest(unittest.TestCase):
                 encoding="utf-8",
             )
 
-            config = DocumentConfigLoader().load(path)
-
-        section = config.spec.sections[0]
-        self.assertIsInstance(section, ManualSection)
-        self.assertEqual(section.manual.id, ManualId("build"))
+            with self.assertRaises(ValidationError):
+                DocumentConfigLoader().load(path)
 
     def test_loads_set_inventory_section_configuration(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -226,11 +232,6 @@ class DocumentConfigLoaderTest(unittest.TestCase):
                               size:
                                 width_px: 300
                                 height_px: 300
-                              padding:
-                                top_px: 10
-                                right_px: 10
-                                bottom_px: 10
-                                left_px: 10
                             background: "#FFFFFF00"
                             framing:
                               type: fit
@@ -238,13 +239,10 @@ class DocumentConfigLoaderTest(unittest.TestCase):
                                 type: visible-objects
                               margin_ratio: 0.08
                           tile_style:
-                            padding:
-                              top: {value: "1", unit: millimeters}
-                              right: {value: "1", unit: millimeters}
-                              bottom: {value: "2", unit: millimeters}
-                              left: {value: "1", unit: millimeters}
+                            spacing:
+                              horizontal: {value: "1", unit: millimeters}
+                              vertical: {value: "2", unit: millimeters}
                             frame:
-                              background: "#FFFFFFFF"
                               border:
                                 width: {value: "0.25", unit: millimeters}
                                 color: "#808080FF"
@@ -255,7 +253,10 @@ class DocumentConfigLoaderTest(unittest.TestCase):
                           count_label:
                             mode: always
                             template: "x {count}"
-                            placement: bottom-right
+                            placement:
+                              anchor: bottom-right
+                              offset_x: {value: "-1", unit: millimeters}
+                              offset_y: {value: "-2", unit: millimeters}
                             style:
                               color: "#000000FF"
                               font_size_pt: "8"
@@ -274,18 +275,66 @@ class DocumentConfigLoaderTest(unittest.TestCase):
         self.assertEqual(str(section.layout.tile_size.value), "20")
         self.assertEqual(section.count_label.mode, CountLabelMode.ALWAYS)
         self.assertEqual(
-            section.count_label.placement,
+            section.count_label.placement.anchor,
             TileLabelPlacement.BOTTOM_RIGHT,
         )
+        self.assertEqual(str(section.count_label.placement.offset_x.value), "-1")
+        self.assertEqual(str(section.count_label.placement.offset_y.value), "-2")
         self.assertEqual(section.rendering.scene_preset_id.value, "default-trimetric")
         self.assertIsInstance(section.rendering.output, PixelRenderOutput)
         self.assertEqual(section.rendering.output.size.width_px, 300)
         self.assertIsInstance(section.rendering.framing, FitCameraFraming)
+        self.assertEqual(str(section.tile_style.spacing.horizontal.value), "1")
+        self.assertEqual(str(section.tile_style.spacing.vertical.value), "2")
         self.assertEqual(section.tile_style.frame.border.style, BorderLineStyle.DASHED)
         self.assertEqual(
             section.tile_style.frame.corners.shape,
             TileCornerShape.ROUNDED,
         )
+
+    def test_loads_legacy_inventory_tile_padding_as_spacing(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "document.yaml"
+            path.write_text(
+                textwrap.dedent(
+                    """
+                    id: inventory-book
+                    spec:
+                      page_setup:
+                        trim_size:
+                          width: {value: "100", unit: millimeters}
+                          height: {value: "80", unit: millimeters}
+                        resolution:
+                          dpi: 300
+                      sections:
+                        - type: set-inventory
+                          layout:
+                            type: auto-tile-grid
+                            tile_size: {value: "20", unit: millimeters}
+                          tile_style:
+                            padding:
+                              top: {value: "1", unit: millimeters}
+                              right: {value: "3", unit: millimeters}
+                              bottom: {value: "2", unit: millimeters}
+                              left: {value: "1", unit: millimeters}
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+
+            config = DocumentConfigLoader().load(path)
+
+        section = config.spec.sections[0]
+        self.assertIsInstance(section, SetInventorySection)
+        self.assertEqual(str(section.tile_style.spacing.horizontal.value), "3")
+        self.assertEqual(str(section.tile_style.spacing.vertical.value), "2")
+        dumped_section = DocumentConfigSchema().dump(config)["spec"]["sections"][0]
+        self.assertEqual(
+            dumped_section["tile_style"]["spacing"]["horizontal"]["value"],
+            "3",
+        )
+        self.assertNotIn("padding", dumped_section["tile_style"])
 
     def test_loads_page_format_configuration(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -334,7 +383,7 @@ class DocumentConfigLoaderTest(unittest.TestCase):
                     spec:
                       page_format: a5-landscape
                       sections:
-                        - type: images
+                        - type: gallery
                           source:
                             type: image-list
                             paths:
@@ -442,8 +491,10 @@ class DocumentConfigLoaderTest(unittest.TestCase):
 
         config = DocumentConfigLoader().load(path)
 
-        self.assertEqual(len(config.spec.sections), 2)
+        self.assertEqual(len(config.spec.sections), 3)
         self.assertEqual(config.spec.sections[0].name, "cover")
         self.assertIsInstance(config.spec.sections[0], LayeredPageSection)
-        self.assertEqual(config.spec.sections[1].name, "build")
-        self.assertIsInstance(config.spec.sections[1], ManualSection)
+        self.assertEqual(config.spec.sections[1].name, "inventory")
+        self.assertIsInstance(config.spec.sections[1], SetInventorySection)
+        self.assertEqual(config.spec.sections[2].name, "build")
+        self.assertIsInstance(config.spec.sections[2], ManualSection)

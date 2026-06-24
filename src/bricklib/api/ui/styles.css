@@ -2922,12 +2922,16 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   min-width: 0;
 }
 
-.document-section-header-images {
+.document-section-header-gallery {
   grid-template-columns:
     auto auto minmax(150px, 1fr) minmax(150px, 0.7fr) minmax(150px, 0.7fr) auto;
 }
 
 .document-section-header-layered-page {
+  grid-template-columns: auto auto minmax(190px, 1fr) minmax(150px, 0.56fr) auto;
+}
+
+.document-section-header-manual {
   grid-template-columns: auto auto minmax(190px, 1fr) minmax(150px, 0.56fr) auto;
 }
 
@@ -2947,7 +2951,7 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   min-width: 0;
 }
 
-.document-section-details-images {
+.document-section-details-gallery {
   grid-template-columns: minmax(210px, 0.72fr) minmax(300px, 1.28fr);
   grid-template-areas:
     "source grid"
@@ -2955,19 +2959,43 @@ input[type="range"]:focus-visible::-moz-range-thumb {
     "numbering numbering";
 }
 
-.document-section-details-images > .document-section-source-editor {
+.document-section-details-gallery > .document-section-source-editor {
   grid-area: source;
 }
 
-.document-section-details-images > .document-section-grid-layout-editor {
+.document-section-details-gallery > .document-section-grid-layout-editor {
   grid-area: grid;
 }
 
-.document-section-details-images > .document-section-stretch-editor {
+.document-section-details-gallery > .document-section-stretch-editor {
   grid-area: stretch;
 }
 
-.document-section-details-images > .document-section-page-numbering-editor {
+.document-section-details-gallery > .document-section-page-numbering-editor {
+  grid-area: numbering;
+}
+
+.document-section-details-manual {
+  grid-template-columns: minmax(210px, 0.72fr) minmax(300px, 1.28fr);
+  grid-template-areas:
+    "source grid"
+    "stretch grid"
+    "numbering numbering";
+}
+
+.document-section-details-manual > .document-section-source-editor {
+  grid-area: source;
+}
+
+.document-section-details-manual > .document-section-grid-layout-editor {
+  grid-area: grid;
+}
+
+.document-section-details-manual > .document-section-stretch-editor {
+  grid-area: stretch;
+}
+
+.document-section-details-manual > .document-section-page-numbering-editor {
   grid-area: numbering;
 }
 
@@ -2983,6 +3011,18 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   display: grid;
   gap: 10px;
   min-width: 0;
+}
+
+.document-section-stretch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.document-section-stretch-row > .structured-field {
+  max-width: 128px;
 }
 
 .document-inventory-layout-editor,
@@ -3156,14 +3196,17 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 @media (max-width: 1120px) {
   .document-layer-content-text,
   .document-layer-content-image,
-  .document-section-header-images,
+  .document-section-header-gallery,
   .document-section-header-layered-page,
+  .document-section-header-manual,
   .document-section-header-set-inventory,
-  .document-section-details-images {
+  .document-section-details-gallery,
+  .document-section-details-manual {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .document-section-details-images {
+  .document-section-details-gallery,
+  .document-section-details-manual {
     grid-template-areas:
       "source"
       "grid"

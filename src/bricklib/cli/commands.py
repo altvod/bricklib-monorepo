@@ -336,7 +336,7 @@ class DocumentValidateCommand(CliCommand):
 @dataclasses.dataclass(frozen=True)
 class DocumentCompileManualsCommand(CliCommand):
     """
-    Parsed CLI command for compiling manual sources used by one document.
+    Parsed CLI command for compiling manuals used by one document.
     """
 
     document_id: DocumentId
@@ -348,7 +348,7 @@ class DocumentCompileManualsCommand(CliCommand):
 
     def invoke(self, tool: BricklibCli) -> int:
         """
-        Compile manual sources for one configured document.
+        Compile manuals for one configured document.
         """
         return tool.compile_document_manuals(
             self.document_id,

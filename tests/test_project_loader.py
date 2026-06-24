@@ -351,7 +351,7 @@ class ProjectLoaderTest(unittest.TestCase):
                 resolution:
                   dpi: 300
               sections:
-                - type: images
+                - type: gallery
                   source:
                     type: image-list
                     paths:
@@ -385,7 +385,7 @@ class ProjectLoaderTest(unittest.TestCase):
                 resolution:
                   dpi: 300
               sections:
-                - type: images
+                - type: gallery
                   source:
                     type: image-list
                     paths:

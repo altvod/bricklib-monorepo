@@ -4,7 +4,7 @@ import dataclasses
 
 from bricklib.documents.layout import ImageLayerSpec
 from bricklib.documents.model import (
-    ImagesSection,
+    GallerySection,
     LayeredPageSection,
     ManualSection,
     PagedDocument,
@@ -47,13 +47,16 @@ class PagedDocumentBuilder:
 
     def build(self, request: BuildPagedDocumentRequest) -> PagedDocument:
         """
-        Resolve all section sources and paginate the document.
+        Resolve all section content and paginate the document.
         """
         resolved_sections = []
         for section in request.spec.sections:
             if isinstance(section, ManualSection):
-                content = self._source_resolver.resolve_manual(section.manual)
-            elif isinstance(section, ImagesSection):
+                content = self._source_resolver.resolve_manual(
+                    section.manual,
+                    manual_style=section.manual_style,
+                )
+            elif isinstance(section, GallerySection):
                 content = self._source_resolver.resolve(section.source)
             elif isinstance(section, LayeredPageSection):
                 content = ResolvedSectionContent(

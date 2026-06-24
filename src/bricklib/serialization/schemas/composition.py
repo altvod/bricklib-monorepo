@@ -6,11 +6,14 @@ from marshmallow import Schema, ValidationError, fields, validate
 
 from bricklib.rendering.composition.model import (
     BorderLineStyle,
+    BottomCenterTextAnchor,
     BottomLeftImageAnchor,
     BottomLeftTextAnchor,
     BottomRightImageAnchor,
     BottomRightTextAnchor,
     CenterImageAnchor,
+    CenterLeftTextAnchor,
+    CenterRightTextAnchor,
     CenterTextAnchor,
     CornerShape,
     DefaultFont,
@@ -27,6 +30,7 @@ from bricklib.rendering.composition.model import (
     TextAnchor,
     TextPlacement,
     TextStyle,
+    TopCenterTextAnchor,
     TopLeftImageAnchor,
     TopLeftTextAnchor,
     TopRightImageAnchor,
@@ -43,17 +47,25 @@ class TextAnchorSchema(fields.Field):
 
     _dump_values: dict[type[TextAnchor], str] = {
         TopLeftTextAnchor: "top-left",
+        TopCenterTextAnchor: "top-center",
         TopRightTextAnchor: "top-right",
-        BottomLeftTextAnchor: "bottom-left",
-        BottomRightTextAnchor: "bottom-right",
+        CenterLeftTextAnchor: "center-left",
         CenterTextAnchor: "center",
+        CenterRightTextAnchor: "center-right",
+        BottomLeftTextAnchor: "bottom-left",
+        BottomCenterTextAnchor: "bottom-center",
+        BottomRightTextAnchor: "bottom-right",
     }
     _load_types = {
         "top-left": TopLeftTextAnchor,
+        "top-center": TopCenterTextAnchor,
         "top-right": TopRightTextAnchor,
-        "bottom-left": BottomLeftTextAnchor,
-        "bottom-right": BottomRightTextAnchor,
+        "center-left": CenterLeftTextAnchor,
         "center": CenterTextAnchor,
+        "center-right": CenterRightTextAnchor,
+        "bottom-left": BottomLeftTextAnchor,
+        "bottom-center": BottomCenterTextAnchor,
+        "bottom-right": BottomRightTextAnchor,
     }
 
     def _serialize(

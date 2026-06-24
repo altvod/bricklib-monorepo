@@ -13,12 +13,15 @@ from bricklib.colors.model import RgbaColor
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
     BorderLineStyle,
+    BottomCenterTextAnchor,
     BottomLeftImageAnchor,
     BottomLeftTextAnchor,
     BottomRightImageAnchor,
     BottomRightTextAnchor,
     CanvasSpec,
     CenterImageAnchor,
+    CenterLeftTextAnchor,
+    CenterRightTextAnchor,
     CenterTextAnchor,
     CollageContentFitMode,
     CollageLayout,
@@ -42,6 +45,7 @@ from bricklib.rendering.composition.model import (
     TextAnnotation,
     TextPlacement,
     TextStyle,
+    TopCenterTextAnchor,
     TopLeftImageAnchor,
     TopLeftTextAnchor,
     TopRightImageAnchor,
@@ -532,6 +536,18 @@ def _apply_corner_mask(dependencies, image, shape: CornerShape, size_px: int):
     return masked
 
 
+def apply_image_layer_corner_mask(
+    dependencies,
+    image,
+    shape: CornerShape,
+    size_px: int,
+):
+    """
+    Apply the same non-square corner alpha mask used by framed image layers.
+    """
+    return _apply_corner_mask(dependencies, image, shape, size_px)
+
+
 def _draw_layer_border(dependencies, image, frame: ImageLayerFrame):
     border = frame.border
     if border is None or border.thickness_px <= 0:
@@ -883,11 +899,23 @@ def _resolve_position(
     if isinstance(anchor, TopLeftImageAnchor | TopLeftTextAnchor):
         x_px = origin_x
         y_px = origin_y
+    elif isinstance(anchor, TopCenterTextAnchor):
+        x_px = origin_x + (container_width - object_width) // 2
+        y_px = origin_y
     elif isinstance(anchor, TopRightImageAnchor | TopRightTextAnchor):
         x_px = origin_x + container_width - object_width
         y_px = origin_y
+    elif isinstance(anchor, CenterLeftTextAnchor):
+        x_px = origin_x
+        y_px = origin_y + (container_height - object_height) // 2
+    elif isinstance(anchor, CenterRightTextAnchor):
+        x_px = origin_x + container_width - object_width
+        y_px = origin_y + (container_height - object_height) // 2
     elif isinstance(anchor, BottomLeftImageAnchor | BottomLeftTextAnchor):
         x_px = origin_x
+        y_px = origin_y + container_height - object_height
+    elif isinstance(anchor, BottomCenterTextAnchor):
+        x_px = origin_x + (container_width - object_width) // 2
         y_px = origin_y + container_height - object_height
     elif isinstance(anchor, BottomRightImageAnchor | BottomRightTextAnchor):
         x_px = origin_x + container_width - object_width

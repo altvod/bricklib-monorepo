@@ -2250,6 +2250,51 @@ class BricklibApiServerTest(unittest.TestCase):
 
             self.assertNotEqual(after, before)
 
+    def test_document_draft_preview_cache_key_uses_renderer_version(self) -> None:
+        self.assertGreaterEqual(api_server._DOCUMENT_DRAFT_PREVIEW_CACHE_VERSION, 2)
+
+    def test_document_draft_preview_cache_key_includes_manual_style(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            example_copy = Path(temporary_dir) / "example"
+            shutil.copytree(self.project_path.parent, example_copy)
+            project_copy = example_copy / "project"
+            registry = ProjectLoader().load_project(str(project_copy))
+            app = BricklibApplication(project_copy, registry)
+            content = (
+                project_copy
+                / "sets"
+                / "set-001-basic-bricks"
+                / "documents"
+                / "instruction-book.yaml"
+            ).read_text(encoding="utf-8")
+            asset_ref = api_server._asset_ref_from_payload(
+                _project_asset_ref(
+                    "example-project",
+                    "document",
+                    "instruction-book",
+                )
+            )
+
+            before = api_server._document_draft_preview_cache_key(
+                app,
+                asset_ref=asset_ref,
+                content=content,
+                current_set_id="set-001",
+            )
+            manual_style_file = project_copy / "manual-styles" / "default-manual.yaml"
+            manual_style_file.write_text(
+                f"{manual_style_file.read_text(encoding='utf-8')}\n# cache bust\n",
+                encoding="utf-8",
+            )
+            after = api_server._document_draft_preview_cache_key(
+                app,
+                asset_ref=asset_ref,
+                content=content,
+                current_set_id="set-001",
+            )
+
+            self.assertNotEqual(after, before)
+
     def test_clear_document_cache_deletes_matching_preview_and_manual_cache(
         self,
     ) -> None:

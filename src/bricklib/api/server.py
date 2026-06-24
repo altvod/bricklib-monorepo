@@ -62,8 +62,7 @@ from bricklib.assets.references import AssetRef, EntityRef, LibraryRef, ProjectR
 from bricklib.cache_paths import project_cache_dir
 from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.documents.configuration import DocumentConfigSchema
-from bricklib.documents.model import ImagesSection, ManualSection, SetInventorySection
-from bricklib.documents.sources import ManualDocumentSource
+from bricklib.documents.model import ManualSection, SetInventorySection
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.quantity import (
@@ -165,6 +164,7 @@ _GENERATED_OBJECT_PREVIEW_ASSET_TYPES = frozenset(
 )
 _DEFAULT_GENERATED_OBJECT_SHAPE = GeneratedRegularObjectType.CUBE
 _DEFAULT_GENERATED_OBJECT_SIZE_MM = 20.0
+_DOCUMENT_DRAFT_PREVIEW_CACHE_VERSION = 2
 
 
 @dataclasses.dataclass(frozen=True)
@@ -2318,7 +2318,7 @@ def _document_draft_preview_cache_key(
     current_set_id: str | None,
 ) -> str:
     payload = {
-        "version": 1,
+        "version": _DOCUMENT_DRAFT_PREVIEW_CACHE_VERSION,
         "project_id": app.registry.id.value,
         "asset_ref": _asset_ref_response(asset_ref),
         "content_hash": hashlib.sha256(content.encode("utf-8")).hexdigest(),
@@ -2361,6 +2361,10 @@ def _document_preview_dependency_signature(
             }
         )
     )
+    manual_style_ids = _document_section_manual_style_ids(
+        app,
+        document_config.spec.sections,
+    )
     return {
         "manuals": [
             {
@@ -2378,7 +2382,11 @@ def _document_preview_dependency_signature(
                 "hash": _hash_project_file(app, manual_style.path),
             }
             for manual_style in sorted(
-                app.registry.manual_styles,
+                (
+                    manual_style
+                    for manual_style in app.registry.manual_styles
+                    if manual_style.id.value in manual_style_ids
+                ),
                 key=lambda item: item.id.value,
             )
         ],
@@ -2398,12 +2406,31 @@ def _document_preview_dependency_signature(
 def _document_section_manual_id(section: object) -> str | None:
     if isinstance(section, ManualSection):
         return section.manual.id.value
-    if isinstance(section, ImagesSection) and isinstance(
-        section.source,
-        ManualDocumentSource,
-    ):
-        return section.source.manual.id.value
     return None
+
+
+def _document_section_manual_style_id(
+    app: BricklibApplication,
+    section: object,
+) -> str | None:
+    if isinstance(section, ManualSection):
+        if section.manual_style is not None:
+            return section.manual_style.id.value
+        if app.registry.manual_styles:
+            return app.registry.manual_styles[0].id.value
+    return None
+
+
+def _document_section_manual_style_ids(
+    app: BricklibApplication,
+    sections: tuple[object, ...],
+) -> tuple[str, ...]:
+    manual_style_ids = set()
+    for section in sections:
+        manual_style_id = _document_section_manual_style_id(app, section)
+        if manual_style_id is not None:
+            manual_style_ids.add(manual_style_id)
+    return tuple(sorted(manual_style_ids))
 
 
 def _manual_definition_for_preview(

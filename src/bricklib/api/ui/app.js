@@ -102,6 +102,7 @@ const state = {
   documentPreviewStates: {},
   documentPreviewGeneration: 0,
   documentCacheClearingKeys: new Set(),
+  imageUrlSeed: null,
   assets: [],
   allBrowserItems: [],
   openTabs: [],
@@ -149,6 +150,7 @@ const brickGeometryPreviewColorStorageKey = "bricklib-brick-geometry-preview-col
 const bamsAutoRefreshStorageKey = "bricklib-bams-step-auto-refresh";
 const previewViewControlsStorageKey = "bricklib-preview-view-controls";
 const generatedObjectSizeStorageKey = "bricklib-generated-object-size";
+const imageUrlSeedStorageKey = "bricklib-image-url-seed";
 const assetDragMimeType = "application/x-bricklib-asset-ref";
 const transformationStepDragMimeType = "application/x-bricklib-transformation-step";
 const connectionPortPlacementDragMimeType =
@@ -347,6 +349,7 @@ const elements = {
   previewViewControls: document.querySelector("#preview-view-controls"),
   generatedObjectSize: document.querySelector("#generated-object-size"),
   previewCacheWarning: document.querySelector("#preview-cache-warning"),
+  refreshPreviewImages: document.querySelector("#refresh-preview-images"),
   clearPreviewCache: document.querySelector("#clear-preview-cache"),
   clearAllCaches: document.querySelector("#clear-all-caches"),
   cacheClearStatus: document.querySelector("#cache-clear-status"),
@@ -1209,6 +1212,37 @@ function refreshPreviewCacheVariant() {
   refreshAllBamsStepPreviews();
 }
 
+function restoreImageUrlSeed() {
+  const stored = localStorage.getItem(imageUrlSeedStorageKey);
+  state.imageUrlSeed = stored || newImageUrlSeed();
+  localStorage.setItem(imageUrlSeedStorageKey, state.imageUrlSeed);
+}
+
+function newImageUrlSeed() {
+  return `${Date.now()}-${Math.random().toString(36).slice(2)}`;
+}
+
+function previewImageUrl(url) {
+  if (!url) {
+    return url;
+  }
+  const separator = url.includes("?") ? "&" : "?";
+  return `${url}${separator}preview_seed=${encodeURIComponent(state.imageUrlSeed || "")}`;
+}
+
+function refreshPreviewImageSeed() {
+  state.imageUrlSeed = newImageUrlSeed();
+  localStorage.setItem(imageUrlSeedStorageKey, state.imageUrlSeed);
+  state.previewGeneration += 1;
+  state.bamsStepPreviewGeneration += 1;
+  state.documentPreviewGeneration += 1;
+  renderEditor();
+  refreshAllAssetPreviews();
+  enqueueVisibleAssetPreviews();
+  refreshAllBamsStepPreviews();
+  elements.cacheClearStatus.textContent = "Preview image URLs refreshed.";
+}
+
 async function clearPreviewCache() {
   elements.clearPreviewCache.disabled = true;
   elements.cacheClearStatus.textContent = "Clearing preview cache...";
@@ -1541,7 +1575,7 @@ function renderAssetPreview(asset, container, options = previewOptionsForElement
       return;
     }
     const image = makeElement("img", { className: "asset-preview-image" });
-    image.src = previewState.previewUrl;
+    image.src = previewImageUrl(previewState.previewUrl);
     image.alt = "";
     container.appendChild(image);
     appendPreviewOverlayControls(asset, container, options);
@@ -1585,7 +1619,7 @@ function renderConnectionAssetCardPreview(asset, previewState, container, option
   const image = makeElement("img", {
     className: "connection-asset-preview-image",
   });
-  image.src = previewState.previewUrl;
+  image.src = previewImageUrl(previewState.previewUrl);
   image.alt = "";
   imageFrame.appendChild(image);
   content.appendChild(imageFrame);
@@ -5174,7 +5208,7 @@ function renderDocumentPagePreviewModal(modalState) {
   const image = makeElement("img", {
     className: "document-preview-modal-image",
   });
-  image.src = page.preview_url;
+  image.src = previewImageUrl(page.preview_url);
   image.alt = `Page ${page.page_number || ""}`;
   if (page.width_px && page.height_px) {
     image.width = page.width_px;
@@ -5840,7 +5874,7 @@ function renderDocumentPreviewPage(tab, page, previewKey, pageIndex) {
   const item = makeElement("figure", { className: "document-preview-page" });
   const frame = makeElement("div", { className: "document-preview-page-frame" });
   const image = makeElement("img", { className: "document-preview-page-image" });
-  image.src = page.preview_url;
+  image.src = previewImageUrl(page.preview_url);
   image.alt = `Page ${page.page_number}`;
   if (page.width_px && page.height_px) {
     image.style.aspectRatio = `${page.width_px} / ${page.height_px}`;
@@ -7862,9 +7896,9 @@ function renderDocumentSectionsEditor(tab, draft) {
 }
 
 function renderDocumentSectionEditor(tab, draft, section, index) {
-  const sectionType = ["layered-page", "manual", "set-inventory"].includes(section.type)
+  const sectionType = ["gallery", "layered-page", "manual", "set-inventory"].includes(section.type)
     ? section.type
-    : "images";
+    : "gallery";
   const expanded = documentSectionExpanded(tab, index);
   const item = makeElement("section", {
     className: `document-section-editor document-section-${sectionType} ${
@@ -7929,8 +7963,8 @@ function renderDocumentSectionEditor(tab, draft, section, index) {
     details.appendChild(renderDocumentManualSectionEditor(tab, section, index));
     details.appendChild(renderDocumentGridLayoutEditor(tab, section.layout || {}, index));
     details.appendChild(renderDocumentSectionPaginationEditor(tab, section, index));
-  } else if (section.type === "images") {
-    details.appendChild(renderDocumentSectionSourceEditor(tab, section, index));
+  } else if (section.type === "gallery") {
+    details.appendChild(renderDocumentGallerySourceEditor(tab, section, index));
     details.appendChild(renderDocumentGridLayoutEditor(tab, section.layout || {}, index));
     details.appendChild(renderDocumentSectionPaginationEditor(tab, section, index));
   } else if (section.type === "set-inventory") {
@@ -7946,8 +7980,8 @@ function renderDocumentSectionEditor(tab, draft, section, index) {
 function renderDocumentSectionTypeSelector(tab, section, index) {
   return renderManualEnumSelect(
     "Type",
-    ["manual", "images", "layered-page", "set-inventory"],
-    section.type || "images",
+    ["manual", "gallery", "layered-page", "set-inventory"],
+    section.type || "gallery",
     (value) =>
       updateDocumentSection(
         tab,
@@ -8053,18 +8087,6 @@ function renderDocumentInventoryRenderingEditor(tab, rendering, sectionIndex) {
       { min: "1", step: "1" },
     ),
   );
-  for (const side of ["top", "right", "bottom", "left"]) {
-    controls.appendChild(
-      renderDocumentNumberField(
-        tab,
-        sectionIndex,
-        ["rendering", "output", "padding", `${side}_px`],
-        `Output padding ${side}`,
-        rendering.output?.padding?.[`${side}_px`] || 12,
-        { min: "0", step: "1" },
-      ),
-    );
-  }
   controls.appendChild(
     renderManualRgbaColorEditor(
       tab,
@@ -8175,31 +8197,22 @@ function renderDocumentInventoryTileStyleEditor(tab, tileStyle, sectionIndex) {
   const border = frame.border || null;
   group.appendChild(makeElement("h5", { text: "Tile style" }));
   const controls = makeElement("div", { className: "document-inventory-grid" });
-  for (const side of ["top", "right", "bottom", "left"]) {
-    controls.appendChild(
-      renderDocumentDistanceField(
-        tab,
-        sectionIndex,
-        ["tile_style", "padding", side],
-        `Padding ${side}`,
-        tileStyle.padding?.[side],
-      ),
-    );
-  }
   controls.appendChild(
-    renderManualOptionalRgbaColorEditor(
+    renderDocumentDistanceField(
       tab,
-      "Tile background",
-      frame.background || null,
-      (color, _status, options = {}) =>
-        updateDocumentSectionPath(
-          tab,
-          sectionIndex,
-          ["tile_style", "frame", "background"],
-          color,
-          "Tile background updated.",
-          options,
-        ),
+      sectionIndex,
+      ["tile_style", "spacing", "horizontal"],
+      "Spacing horizontal",
+      tileStyle.spacing?.horizontal,
+    ),
+  );
+  controls.appendChild(
+    renderDocumentDistanceField(
+      tab,
+      sectionIndex,
+      ["tile_style", "spacing", "vertical"],
+      "Spacing vertical",
+      tileStyle.spacing?.vertical,
     ),
   );
   controls.appendChild(
@@ -8263,15 +8276,17 @@ function renderDocumentInventoryTileStyleEditor(tab, tileStyle, sectionIndex) {
       frame.corners?.shape || "square",
     ),
   );
-  controls.appendChild(
-    renderDocumentDistanceField(
-      tab,
-      sectionIndex,
-      ["tile_style", "frame", "corners", "radius"],
-      "Corner radius",
-      frame.corners?.radius,
-    ),
-  );
+  if ((frame.corners?.shape || "square") !== "square") {
+    controls.appendChild(
+      renderDocumentDistanceField(
+        tab,
+        sectionIndex,
+        ["tile_style", "frame", "corners", "radius"],
+        "Corner radius",
+        frame.corners?.radius,
+      ),
+    );
+  }
   group.appendChild(controls);
   return group;
 }
@@ -8305,8 +8320,8 @@ function renderDocumentInventoryCountLabelEditor(tab, countLabel, sectionIndex) 
     renderDocumentSectionEnumField(
       tab,
       sectionIndex,
-      ["count_label", "placement"],
-      "Placement",
+      ["count_label", "placement", "anchor"],
+      "Anchor",
       [
         "top-left",
         "top-center",
@@ -8318,7 +8333,25 @@ function renderDocumentInventoryCountLabelEditor(tab, countLabel, sectionIndex) 
         "bottom-center",
         "bottom-right",
       ],
-      countLabel.placement || "bottom-right",
+      countLabel.placement?.anchor || "bottom-right",
+    ),
+  );
+  controls.appendChild(
+    renderDocumentDistanceField(
+      tab,
+      sectionIndex,
+      ["count_label", "placement", "offset_x"],
+      "Offset X",
+      countLabel.placement?.offset_x,
+    ),
+  );
+  controls.appendChild(
+    renderDocumentDistanceField(
+      tab,
+      sectionIndex,
+      ["count_label", "placement", "offset_y"],
+      "Offset Y",
+      countLabel.placement?.offset_y,
     ),
   );
   controls.appendChild(
@@ -8355,7 +8388,7 @@ function renderDocumentManualSectionEditor(tab, section, index) {
   const group = makeElement("div", {
     className: "manual-style-inline-section document-section-source-editor",
   });
-  group.appendChild(makeElement("h4", { text: "Source" }));
+  group.appendChild(makeElement("h4", { text: "Manual" }));
   group.appendChild(
     renderEditableAssetReference(tab, {
       assetType: "manual",
@@ -8370,6 +8403,23 @@ function renderDocumentManualSectionEditor(tab, section, index) {
             nextSection.manual = { id: assetId };
           },
           "Section manual source updated.",
+        ),
+    }),
+  );
+  group.appendChild(
+    renderEditableAssetReference(tab, {
+      assetType: "manual-style",
+      value: section.manual_style?.id || "",
+      required: false,
+      placeholder: "Default manual style",
+      onChange: (assetId) =>
+        updateDocumentSection(
+          tab,
+          index,
+          (nextSection) => {
+            nextSection.manual_style = assetId ? { id: assetId } : null;
+          },
+          "Section manual style updated.",
         ),
     }),
   );
@@ -8393,12 +8443,12 @@ function renderDocumentImageSourceTypeSelector(tab, section, index) {
   );
 }
 
-function renderDocumentSectionSourceEditor(tab, section, index) {
+function renderDocumentGallerySourceEditor(tab, section, index) {
   const source = section.source || { type: "image-directory", path: "" };
   const group = makeElement("div", {
     className: "manual-style-inline-section document-section-source-editor",
   });
-  group.appendChild(makeElement("h4", { text: "Source" }));
+  group.appendChild(makeElement("h4", { text: "Gallery source" }));
   group.appendChild(renderDocumentImageSourceTypeSelector(tab, section, index));
   if (source.type === "image-list") {
     group.appendChild(renderDocumentImageListEditor(tab, source.paths || [], index));
@@ -9010,7 +9060,8 @@ function renderDocumentSectionPaginationEditor(tab, section, index) {
   const wrapper = makeElement("div", {
     className: "manual-style-optional-section document-section-stretch-editor",
   });
-  wrapper.appendChild(
+  const row = makeElement("div", { className: "document-section-stretch-row" });
+  row.appendChild(
     renderStructuredCheckbox("Stretch pagination", Boolean(stretch.enabled), (checked) =>
       updateDocumentSection(
         tab,
@@ -9024,26 +9075,24 @@ function renderDocumentSectionPaginationEditor(tab, section, index) {
       ),
     ),
   );
-  if (!stretch.enabled) {
-    return wrapper;
-  }
-  const group = makeElement("div", { className: "manual-style-inline-section" });
-  group.appendChild(
-    renderStructuredNumberInput("Weight", stretch.weight || 1, { min: "1", step: "1" }, (value) =>
-      updateDocumentSection(
-        tab,
-        index,
-        (nextSection) => {
-          nextSection.pagination ||= {};
-          nextSection.pagination.stretch ||= {};
-          nextSection.pagination.stretch.weight = value;
-        },
-        "Stretch weight updated.",
-        { rerender: false },
+  if (stretch.enabled) {
+    row.appendChild(
+      renderStructuredNumberInput("Weight", stretch.weight || 1, { min: "1", step: "1" }, (value) =>
+        updateDocumentSection(
+          tab,
+          index,
+          (nextSection) => {
+            nextSection.pagination ||= {};
+            nextSection.pagination.stretch ||= {};
+            nextSection.pagination.stretch.weight = value;
+          },
+          "Stretch weight updated.",
+          { rerender: false },
+        ),
       ),
-    ),
-  );
-  wrapper.appendChild(group);
+    );
+  }
+  wrapper.appendChild(row);
   return wrapper;
 }
 
@@ -9112,7 +9161,7 @@ function renderDocumentSectionAddBox(tab, draft) {
   const actions = makeElement("div", { className: "transformation-step-add-actions" });
   for (const [label, sectionType] of [
     ["Add manual", "manual"],
-    ["Add images", "images"],
+    ["Add gallery", "gallery"],
     ["Add layered page", "layered-page"],
     ["Add set inventory", "set-inventory"],
   ]) {
@@ -9331,20 +9380,12 @@ function normalizeDocumentDraft(draft = {}) {
 function documentSections(draft) {
   const sections = draft?.spec?.sections;
   if (!Array.isArray(sections) || sections.length === 0) {
-    return [defaultDocumentSection("images")];
+    return [defaultDocumentSection("gallery")];
   }
   return sections.map((section) => normalizeDocumentSection(section));
 }
 
 function normalizeDocumentSection(section = {}) {
-  if (section.type === "images" && section.source?.type === "manual") {
-    return normalizeDocumentSection({
-      ...section,
-      type: "manual",
-      manual: section.source.manual,
-      source: undefined,
-    });
-  }
   const common = {
     name: section.name || null,
     background: section.background || null,
@@ -9363,6 +9404,7 @@ function normalizeDocumentSection(section = {}) {
       type: "manual",
       ...common,
       manual: section.manual || { id: "" },
+      manual_style: section.manual_style || null,
       layout: defaultDocumentSectionLayout(section.layout || {}),
     };
   }
@@ -9378,7 +9420,7 @@ function normalizeDocumentSection(section = {}) {
     };
   }
   return {
-    type: "images",
+    type: "gallery",
     ...common,
     source: defaultDocumentSectionSource(
       section.source?.type || "image-directory",
@@ -9388,7 +9430,7 @@ function normalizeDocumentSection(section = {}) {
   };
 }
 
-function defaultDocumentSection(type = "images", previous = {}) {
+function defaultDocumentSection(type = "gallery", previous = {}) {
   if (type === "layered-page") {
     return normalizeDocumentSection({
       name: previous.name || "",
@@ -9418,6 +9460,7 @@ function defaultDocumentSection(type = "images", previous = {}) {
       name: previous.name || "",
       type: "manual",
       manual: previous.manual || previous.source?.manual || { id: "" },
+      manual_style: previous.manual_style || null,
       layout: defaultDocumentSectionLayout(previous.layout || {}),
       background: previous.background || null,
       page_numbering: previous.page_numbering || {},
@@ -9426,7 +9469,7 @@ function defaultDocumentSection(type = "images", previous = {}) {
   }
   return normalizeDocumentSection({
     name: previous.name || "",
-    type: "images",
+    type: "gallery",
     source: defaultDocumentSectionSource(
       previous.source?.type || "image-directory",
       previous.source,
@@ -9465,12 +9508,6 @@ function defaultDocumentInventoryRendering(previous = {}) {
         width_px: previous.output?.size?.width_px || 256,
         height_px: previous.output?.size?.height_px || 256,
       },
-      padding: {
-        top_px: previous.output?.padding?.top_px ?? 12,
-        right_px: previous.output?.padding?.right_px ?? 12,
-        bottom_px: previous.output?.padding?.bottom_px ?? 12,
-        left_px: previous.output?.padding?.left_px ?? 12,
-      },
     },
     background: previous.background || "#FFFFFF00",
     framing: previous.framing || {
@@ -9483,9 +9520,8 @@ function defaultDocumentInventoryRendering(previous = {}) {
 
 function defaultDocumentInventoryTileStyle(previous = {}) {
   return {
-    padding: previous.padding || documentPadding("1"),
+    spacing: defaultDocumentTileSpacing(previous.spacing, previous.padding),
     frame: {
-      background: previous.frame?.background || null,
       border: previous.frame?.border || defaultDocumentTileBorder(),
       corners: previous.frame?.corners || {
         shape: "square",
@@ -9493,6 +9529,42 @@ function defaultDocumentInventoryTileStyle(previous = {}) {
       },
     },
   };
+}
+
+function defaultDocumentTileSpacing(spacing = null, legacyPadding = null) {
+  if (spacing) {
+    return {
+      horizontal: documentDistanceOrDefault(spacing.horizontal, "1"),
+      vertical: documentDistanceOrDefault(spacing.vertical, "1"),
+    };
+  }
+  if (legacyPadding) {
+    return {
+      horizontal: documentMaxDistance(
+        legacyPadding.left,
+        legacyPadding.right,
+        "1",
+      ),
+      vertical: documentMaxDistance(
+        legacyPadding.top,
+        legacyPadding.bottom,
+        "1",
+      ),
+    };
+  }
+  return {
+    horizontal: documentDistance("1"),
+    vertical: documentDistance("1"),
+  };
+}
+
+function documentMaxDistance(first, second, defaultValue) {
+  const left = documentDistanceOrDefault(first, defaultValue);
+  const right = documentDistanceOrDefault(second, defaultValue);
+  if (left.unit === right.unit && Number(left.value) < Number(right.value)) {
+    return right;
+  }
+  return left;
 }
 
 function defaultDocumentTileBorder() {
@@ -9507,13 +9579,20 @@ function defaultDocumentInventoryCountLabel(previous = {}) {
   return {
     mode: previous.mode || "only-multiple",
     template: previous.template || "x {count}",
-    placement: previous.placement || "bottom-right",
-    padding: previous.padding || documentPadding("1"),
+    placement: defaultDocumentInventoryCountLabelPlacement(previous.placement || {}),
     style: previous.style || {
       color: "#202020FF",
       font_size_pt: "8",
       font: { type: "system", family: "system-sans" },
     },
+  };
+}
+
+function defaultDocumentInventoryCountLabelPlacement(previous = {}) {
+  return {
+    anchor: previous.anchor || "bottom-right",
+    offset_x: previous.offset_x || documentDistance("-1"),
+    offset_y: previous.offset_y || documentDistance("-1"),
   };
 }
 
@@ -11363,7 +11442,17 @@ function renderManualTextPlacementEditor(placement, onChange) {
   const controls = makeElement("div", { className: "manual-style-grid" });
   controls.appendChild(renderManualEnumSelect(
     "Anchor",
-    ["top-left", "top-right", "bottom-left", "bottom-right", "center"],
+    [
+      "top-left",
+      "top-center",
+      "top-right",
+      "center-left",
+      "center",
+      "center-right",
+      "bottom-left",
+      "bottom-center",
+      "bottom-right",
+    ],
     normalized.anchor,
     (value) => onChange({ ...normalized, anchor: value }, "Text anchor updated.", { rerender: false }),
   ));
@@ -14901,8 +14990,12 @@ function normalizeManualImagePlacement(value = {}) {
   value ||= {};
   const anchor = [
     "top-left",
+    "top-center",
     "top-right",
+    "center-left",
+    "center-right",
     "bottom-left",
+    "bottom-center",
     "bottom-right",
     "center",
   ].includes(value.anchor)
@@ -19228,7 +19321,7 @@ function renderBamsStepPreviewElement(tab, step, preview) {
   preview.dataset.previewStatus = previewState.status || "pending";
   if (previewState.status === "ready" && previewState.previewUrl) {
     const image = makeElement("img", { className: "bams-step-preview-image" });
-    image.src = previewState.previewUrl;
+    image.src = previewImageUrl(previewState.previewUrl);
     image.alt = `${step.label} preview`;
     preview.appendChild(image);
     return preview;
@@ -20706,6 +20799,7 @@ function bindEvents() {
       refreshPreviews: true,
     });
   });
+  elements.refreshPreviewImages.addEventListener("click", refreshPreviewImageSeed);
   elements.clearPreviewCache.addEventListener("click", () =>
     clearPreviewCache().catch(showError),
   );
@@ -20784,6 +20878,7 @@ async function start() {
   restoreBrickGeometryPreviewColor();
   restoreGeneratedObjectSize();
   restorePreviewViewControlsEnabled();
+  restoreImageUrlSeed();
   restoreTreeExpansion();
   bindEvents();
   attachPanelScroller(

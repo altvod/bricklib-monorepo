@@ -68,6 +68,8 @@ spec:
     type: manual
     manual:
       id: set-001-three-block-line
+    manual_style:
+      id: default-manual
     layout:
       type: grid
       columns: 2

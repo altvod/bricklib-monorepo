@@ -290,14 +290,15 @@ document layouts without rerendering the 3D scene.
 ## Document Generation
 
 The document layer is implemented under `bricklib.documents`. It is a structured
-layout layer over compiled manual image bundles and other image sources. It does
-not flatten every page into a single bitmap as its internal representation.
+layout layer over first-class manual sections, gallery image sources, layered
+pages, and generated inventory sections. It does not flatten every page into a
+single bitmap as its internal representation.
 
 Document generation is split into three responsibilities:
 
-- content source resolution loads images from manual references, existing
-  compiled-manual bundles, image directories, explicit image lists, fixed images,
-  or empty sections;
+- section content resolution loads rendered manual pages, gallery image
+  directories, explicit image lists, layered-page images, and generated
+  inventory items;
 - pagination turns resolved section content into semantic pages with placed
   image and text items;
 - exporters write those pages to a concrete target such as page images, DOCX, or
@@ -311,7 +312,7 @@ format's own primitives where possible. For example, DOCX and PDF exporters
 should insert manual step images as separate placed images rather than importing
 each whole page as a screenshot.
 
-Manual document sources reference manual assets by ID. A document build receives
+Manual document sections reference manual assets by ID. A document build receives
 the compiled-manual cache base directory and compilation mode as runtime inputs.
 When no cache base is provided, application commands use
 `~/.bricklib/cache/projects/<project-id>/manuals`. Each manual's bundle directory is

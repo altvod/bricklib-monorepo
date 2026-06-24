@@ -5,6 +5,7 @@ from bricklib.colors.model import RgbaColor
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
     BorderLineStyle,
+    BottomCenterTextAnchor,
     BottomRightTextAnchor,
     CanvasSpec,
     CollageContentFitMode,
@@ -339,6 +340,37 @@ class ImageComposerTest(unittest.TestCase):
         self.assertGreater(len(dark_pixels), 0)
         self.assertGreater(min(x for x, _ in dark_pixels), 20)
         self.assertGreater(min(y for _, y in dark_pixels), 15)
+
+    def test_composes_tile_label_with_edge_center_anchor(self) -> None:
+        white = self._solid_raster(60, 40, (255, 255, 255, 255))
+
+        result = self.composer.compose_collage(
+            ImageCollageRequest(
+                tiles=(
+                    ImageTile(
+                        image=white,
+                        label="x",
+                        label_placement=TextPlacement(
+                            anchor=BottomCenterTextAnchor(),
+                            offset_x_px=0,
+                            offset_y_px=-4,
+                        ),
+                    ),
+                ),
+                layout=GridCollageLayout(columns=1),
+                background=RgbaColor(1.0, 1.0, 1.0),
+                tile_label_style=TextStyle(
+                    color=RgbaColor(0.0, 0.0, 0.0),
+                    font_size_px=16,
+                ),
+            )
+        )
+
+        dark_pixels = self._dark_pixels(self._open_rgba(result.image))
+        self.assertGreater(len(dark_pixels), 0)
+        self.assertGreater(min(x for x, _ in dark_pixels), 20)
+        self.assertLess(max(x for x, _ in dark_pixels), 40)
+        self.assertGreater(min(y for _, y in dark_pixels), 20)
 
     def test_validates_inputs_and_declared_raster_size(self) -> None:
         raster = self._solid_raster(10, 10, (255, 0, 0, 255))

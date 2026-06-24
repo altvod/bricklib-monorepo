@@ -111,9 +111,37 @@ class TopLeftTextAnchor(TextAnchor):
 
 
 @dataclasses.dataclass(frozen=True)
+class TopCenterTextAnchor(TextAnchor):
+    """
+    Anchor text to a container's top edge center.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
 class TopRightTextAnchor(TextAnchor):
     """
     Anchor text to a container's top-right corner.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class CenterLeftTextAnchor(TextAnchor):
+    """
+    Anchor text to a container's left edge center.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class CenterTextAnchor(TextAnchor):
+    """
+    Anchor text to a container's center.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class CenterRightTextAnchor(TextAnchor):
+    """
+    Anchor text to a container's right edge center.
     """
 
 
@@ -125,16 +153,16 @@ class BottomLeftTextAnchor(TextAnchor):
 
 
 @dataclasses.dataclass(frozen=True)
-class BottomRightTextAnchor(TextAnchor):
+class BottomCenterTextAnchor(TextAnchor):
     """
-    Anchor text to a container's bottom-right corner.
+    Anchor text to a container's bottom edge center.
     """
 
 
 @dataclasses.dataclass(frozen=True)
-class CenterTextAnchor(TextAnchor):
+class BottomRightTextAnchor(TextAnchor):
     """
-    Anchor text to a container's center.
+    Anchor text to a container's bottom-right corner.
     """
 
 

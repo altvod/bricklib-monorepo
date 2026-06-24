@@ -77,13 +77,20 @@ class AssetDependencyIndexTest(unittest.TestCase):
             "manual",
             "set-001-three-block-line",
         )
+        manual_style = project_asset_node(
+            "example-project",
+            "manual-style",
+            "default-manual",
+        )
 
         dependencies = set(project.dependency_index.direct_dependencies(document))
 
         self.assertIn(page_format, dependencies)
         self.assertIn(manual, dependencies)
+        self.assertIn(manual_style, dependencies)
         self.assertIn(document, project.dependency_index.direct_used_by(page_format))
         self.assertIn(document, project.dependency_index.direct_used_by(manual))
+        self.assertIn(document, project.dependency_index.direct_used_by(manual_style))
 
 
 if __name__ == "__main__":

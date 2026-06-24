@@ -8,7 +8,7 @@ from collections.abc import Callable
 from pathlib import Path
 
 from bricklib.documents.errors import DocumentSourceError
-from bricklib.ids.project import ManualId
+from bricklib.ids.project import ManualId, ManualStyleId
 from bricklib.manual.compilation.filesystem import FileSystemCompiledManualStore
 from bricklib.manual.compilation.model import CompiledManualManifest
 from bricklib.manual.compilation.store import (
@@ -39,6 +39,22 @@ class ManualReference:
         object.__setattr__(self, "id", manual_id)
 
 
+@dataclasses.dataclass(frozen=True)
+class ManualStyleReference:
+    """
+    Project-local reference to a manual visual style.
+    """
+
+    id: ManualStyleId | str
+
+    def __post_init__(self) -> None:
+        if isinstance(self.id, ManualStyleId):
+            manual_style_id = self.id
+        else:
+            manual_style_id = ManualStyleId(self.id)
+        object.__setattr__(self, "id", manual_style_id)
+
+
 class ManualCompilationMode(enum.Enum):
     """
     Controls how document generation interacts with manual compilation.
@@ -53,7 +69,7 @@ class ManualCompilationMode(enum.Enum):
 @dataclasses.dataclass(frozen=True)
 class DocumentBuildOptions:
     """
-    Runtime options for resolving document sources during build/export.
+    Runtime options for resolving document section content during build/export.
     """
 
     compiled_manuals_base_dir: Path | str
@@ -79,15 +95,6 @@ class DocumentContentSource(abc.ABC):
         """
         Initialize a document content source.
         """
-
-
-@dataclasses.dataclass(frozen=True)
-class ManualDocumentSource(DocumentContentSource):
-    """
-    Document source backed by a project manual script.
-    """
-
-    manual: ManualReference
 
 
 @dataclasses.dataclass(frozen=True)
@@ -165,7 +172,13 @@ class ManualCompilerService(abc.ABC):
     """
 
     @abc.abstractmethod
-    def compile_manual(self, reference: ManualReference, output_dir: Path) -> None:
+    def compile_manual(
+        self,
+        reference: ManualReference,
+        output_dir: Path,
+        *,
+        manual_style: ManualStyleReference | None = None,
+    ) -> None:
         """
         Compile the referenced manual into the given output directory.
         """
@@ -181,6 +194,8 @@ class ManualFreshnessChecker(abc.ABC):
         self,
         reference: ManualReference,
         manifest: CompiledManualManifest,
+        *,
+        manual_style: ManualStyleReference | None = None,
     ) -> bool:
         """
         Return whether a compiled manual manifest is fresh for the reference.
@@ -196,6 +211,8 @@ class SourcePathFreshnessChecker(ManualFreshnessChecker):
         self,
         reference: ManualReference,
         manifest: CompiledManualManifest,
+        *,
+        manual_style: ManualStyleReference | None = None,
     ) -> bool:
         """
         Return whether manifest source metadata points at the same manual path.
@@ -219,6 +236,8 @@ class SourceHashFreshnessChecker(ManualFreshnessChecker):
         self,
         reference: ManualReference,
         manifest: CompiledManualManifest,
+        *,
+        manual_style: ManualStyleReference | None = None,
     ) -> bool:
         """
         Return whether manifest source metadata matches the current source file.
@@ -274,8 +293,6 @@ class DocumentSourceResolver:
         """
         Resolve a content source into ordered document images.
         """
-        if isinstance(source, ManualDocumentSource):
-            return self.resolve_manual(source.manual)
         if isinstance(source, ImageDirectorySource):
             return self._resolve_image_directory(source)
         if isinstance(source, ImageListSource):
@@ -285,11 +302,16 @@ class DocumentSourceResolver:
             f"Unsupported document source {type(source).__name__}"
         )
 
-    def resolve_manual(self, manual: ManualReference) -> ResolvedSectionContent:
+    def resolve_manual(
+        self,
+        manual: ManualReference,
+        *,
+        manual_style: ManualStyleReference | None = None,
+    ) -> ResolvedSectionContent:
         """
         Resolve a project manual reference into ordered rendered page images.
         """
-        return self._resolve_manual_source(ManualDocumentSource(manual))
+        return self._resolve_manual(manual, manual_style=manual_style)
 
     def resolve_image_path(self, path: Path | str) -> ResolvedDocumentImage:
         """
@@ -303,16 +325,18 @@ class DocumentSourceResolver:
             label=resolved_path.stem,
         )
 
-    def _resolve_manual_source(
+    def _resolve_manual(
         self,
-        source: ManualDocumentSource,
+        manual: ManualReference,
+        *,
+        manual_style: ManualStyleReference | None = None,
     ) -> ResolvedSectionContent:
         if self.build_options is None:
-            raise DocumentSourceError("Manual document sources require build options")
+            raise DocumentSourceError("Manual document sections require build options")
 
         output_dir = _compiled_manual_output_dir(
             self.build_options.compiled_manuals_base_dir,
-            source.manual,
+            manual,
         )
         store = self.compiled_store_factory(output_dir)
         manifest = self._load_manifest_if_present(store)
@@ -322,24 +346,28 @@ class DocumentSourceResolver:
         if mode == ManualCompilationMode.REQUIRE_COMPILED:
             if manifest is None:
                 raise DocumentSourceError(
-                    f"Manual {source.manual.id.value} is not compiled at {output_dir}"
+                    f"Manual {manual.id.value} is not compiled at {output_dir}"
                 )
-            if not self.freshness_checker.is_fresh(source.manual, manifest):
+            if not self.freshness_checker.is_fresh(
+                manual,
+                manifest,
+                manual_style=manual_style,
+            ):
                 raise DocumentSourceError(
-                    f"Compiled manual {output_dir} is stale for "
-                    f"{source.manual.id.value}"
+                    f"Compiled manual {output_dir} is stale for {manual.id.value}"
                 )
         elif mode == ManualCompilationMode.COMPILE_ONLY:
-            self._compile_manual(source.manual, output_dir)
+            self._compile_manual(manual, output_dir, manual_style=manual_style)
             return ResolvedSectionContent()
         elif mode == ManualCompilationMode.COMPILE_IF_STALE:
             should_compile = manifest is None or not self.freshness_checker.is_fresh(
-                source.manual,
+                manual,
                 manifest,
+                manual_style=manual_style,
             )
 
         if should_compile:
-            self._compile_manual(source.manual, output_dir)
+            self._compile_manual(manual, output_dir, manual_style=manual_style)
             manifest = store.load_manifest(LoadCompiledManualManifestRequest())
 
         if manifest is None:
@@ -386,10 +414,20 @@ class DocumentSourceResolver:
             images.append(self.resolve_image_path(path))
         return ResolvedSectionContent(tuple(images))
 
-    def _compile_manual(self, reference: ManualReference, output_dir: Path) -> None:
+    def _compile_manual(
+        self,
+        reference: ManualReference,
+        output_dir: Path,
+        *,
+        manual_style: ManualStyleReference | None = None,
+    ) -> None:
         if self.manual_compiler is None:
             raise DocumentSourceError("Manual compilation requires a compiler service")
-        self.manual_compiler.compile_manual(reference, output_dir)
+        self.manual_compiler.compile_manual(
+            reference,
+            output_dir,
+            manual_style=manual_style,
+        )
 
     def _load_manifest_if_present(
         self,

@@ -47,6 +47,28 @@ class PhysicalPadding:
 
 
 @dataclasses.dataclass(frozen=True)
+class PhysicalAxisSpacing:
+    """
+    Symmetric physical spacing around an item on horizontal and vertical axes.
+    """
+
+    horizontal: Distance
+    vertical: Distance
+
+    def __post_init__(self) -> None:
+        if self.horizontal.value < 0 or self.vertical.value < 0:
+            raise ValueError("Physical axis spacing cannot be negative")
+
+    @classmethod
+    def zero(cls) -> PhysicalAxisSpacing:
+        """
+        Create zero physical axis spacing.
+        """
+        zero = millimeters("0")
+        return cls(zero, zero)
+
+
+@dataclasses.dataclass(frozen=True)
 class PhysicalBox:
     """
     Physical rectangle on a document page.
@@ -215,6 +237,17 @@ class TileLabelPlacement(enum.Enum):
 
 
 @dataclasses.dataclass(frozen=True)
+class InventoryCountLabelPlacement:
+    """
+    Anchor and physical offsets for set inventory count labels.
+    """
+
+    anchor: TileLabelPlacement = TileLabelPlacement.BOTTOM_RIGHT
+    offset_x: Distance = dataclasses.field(default_factory=lambda: millimeters("-1"))
+    offset_y: Distance = dataclasses.field(default_factory=lambda: millimeters("-1"))
+
+
+@dataclasses.dataclass(frozen=True)
 class ImageBorderStyle:
     """
     Border drawn around a displayed document image.
@@ -246,12 +279,11 @@ class TileCornerStyle:
 @dataclasses.dataclass(frozen=True)
 class TileFrameStyle:
     """
-    Frame and background styling for document tiles.
+    Frame styling for document tiles.
     """
 
     border: ImageBorderStyle | None = None
     corners: TileCornerStyle = dataclasses.field(default_factory=TileCornerStyle)
-    background: RgbaColor | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -260,7 +292,9 @@ class InventoryTileStyle:
     Visual styling for one set inventory tile.
     """
 
-    padding: PhysicalPadding = dataclasses.field(default_factory=PhysicalPadding.zero)
+    spacing: PhysicalAxisSpacing = dataclasses.field(
+        default_factory=PhysicalAxisSpacing.zero
+    )
     frame: TileFrameStyle = dataclasses.field(default_factory=TileFrameStyle)
 
 
@@ -273,8 +307,9 @@ class InventoryCountLabel:
     mode: CountLabelMode = CountLabelMode.ONLY_MULTIPLE
     template: str = "x {count}"
     style: DocumentTextStyle | None = None
-    placement: TileLabelPlacement = TileLabelPlacement.BOTTOM_RIGHT
-    padding: PhysicalPadding = dataclasses.field(default_factory=PhysicalPadding.zero)
+    placement: InventoryCountLabelPlacement = dataclasses.field(
+        default_factory=InventoryCountLabelPlacement
+    )
 
     def __post_init__(self) -> None:
         if "{count}" not in self.template:
@@ -659,12 +694,13 @@ class ManualSection(GridDocumentSection):
     """
 
     manual: object = None
+    manual_style: object = None
 
 
 @dataclasses.dataclass(frozen=True)
-class ImagesSection(GridDocumentSection):
+class GallerySection(GridDocumentSection):
     """
-    One document section populated by passive source images.
+    One document section populated by passive gallery source images.
     """
 
     source: object = None
@@ -736,6 +772,7 @@ class PlacedImage:
     scaling: object
     opacity: float = 1.0
     border: ImageBorderStyle | None = None
+    clip_frame: TileFrameStyle | None = None
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.opacity <= 1.0:

@@ -28,8 +28,8 @@ from bricklib.documents.model import (
     DocumentTextPlacement,
     DocumentTextStyle,
     DocumentTextVerticalAlignment,
+    GallerySection,
     GridDocumentSection,
-    ImagesSection,
     InventoryTileFrame,
     LayeredPageSection,
     ManualSection,
@@ -39,6 +39,7 @@ from bricklib.documents.model import (
     PageNumberStyle,
     PageNumberVisibilityMode,
     PhysicalBox,
+    PhysicalPadding,
     PhysicalTextPlacement,
     PlacedImage,
     PlacedText,
@@ -145,7 +146,7 @@ class DocumentPaginator:
         start_page_index: int,
     ) -> tuple[DocumentPage, ...]:
         section = resolved_section.section
-        if isinstance(section, ImagesSection | ManualSection):
+        if isinstance(section, GallerySection | ManualSection):
             return self._paginate_grid_section(
                 spec,
                 section_index,
@@ -256,17 +257,22 @@ class DocumentPaginator:
                     break
                 item = items[item_index]
                 tile_box = grid.boxes[offset]
+                frame_box = _inset_box(
+                    tile_box,
+                    _tile_spacing_padding(section.tile_style.spacing),
+                )
                 tile_frames.append(
                     InventoryTileFrame(
-                        box=tile_box,
+                        box=frame_box,
                         style=section.tile_style.frame,
                     )
                 )
                 images.append(
                     PlacedImage(
                         image=item.image,
-                        box=_inset_box(tile_box, section.tile_style.padding),
+                        box=frame_box,
                         scaling=ImageScaling(),
+                        clip_frame=section.tile_style.frame,
                     )
                 )
                 label = _inventory_count_label_text(section, item.count)
@@ -274,7 +280,7 @@ class DocumentPaginator:
                     texts.append(
                         _inventory_count_label(
                             section,
-                            tile_box,
+                            frame_box,
                             label,
                         )
                     )
@@ -884,15 +890,16 @@ def _inventory_count_label(
     )
     label_box = _tile_label_box(
         tile_box,
-        section.count_label.placement,
-        section.count_label.padding,
+        section.count_label.placement.anchor,
+        section.count_label.placement.offset_x,
+        section.count_label.placement.offset_y,
         _default_text_box_size(style, text),
     )
     return PlacedText(
         text=text,
         placement=PhysicalTextPlacement(
             box=label_box,
-            text_alignment=_tile_label_alignment(section.count_label.placement),
+            text_alignment=_tile_label_alignment(section.count_label.placement.anchor),
         ),
         style=style,
     )
@@ -901,23 +908,35 @@ def _inventory_count_label(
 def _tile_label_box(
     tile_box: PhysicalBox,
     placement: TileLabelPlacement,
-    padding,
+    offset_x,
+    offset_y,
     size: DocumentTextBoxSize,
 ) -> PhysicalBox:
-    inner = _inset_box(tile_box, padding)
     x_factor = _tile_label_horizontal_factor(placement)
     y_factor = _tile_label_vertical_factor(placement)
     return PhysicalBox(
         x=_distance_from_mm(
-            _distance_to_mm(inner.x)
-            + (_distance_to_mm(inner.width) - _distance_to_mm(size.width)) * x_factor
+            _distance_to_mm(tile_box.x)
+            + (_distance_to_mm(tile_box.width) - _distance_to_mm(size.width)) * x_factor
+            + _distance_to_mm(offset_x)
         ),
         y=_distance_from_mm(
-            _distance_to_mm(inner.y)
-            + (_distance_to_mm(inner.height) - _distance_to_mm(size.height)) * y_factor
+            _distance_to_mm(tile_box.y)
+            + (_distance_to_mm(tile_box.height) - _distance_to_mm(size.height))
+            * y_factor
+            + _distance_to_mm(offset_y)
         ),
         width=size.width,
         height=size.height,
+    )
+
+
+def _tile_spacing_padding(spacing) -> PhysicalPadding:
+    return PhysicalPadding(
+        top=spacing.vertical,
+        right=spacing.horizontal,
+        bottom=spacing.vertical,
+        left=spacing.horizontal,
     )
 
 

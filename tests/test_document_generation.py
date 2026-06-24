@@ -1,3 +1,4 @@
+import dataclasses
 import io
 import unittest
 from zipfile import ZipFile
@@ -31,6 +32,7 @@ from bricklib.documents.layout import (
 )
 from bricklib.documents.model import (
     BorderLineStyle,
+    ColorPageBackground,
     CountLabelMode,
     DocumentTextAlignment,
     DocumentTextAnchor,
@@ -40,9 +42,12 @@ from bricklib.documents.model import (
     DocumentTextPlacement,
     DocumentTextStyle,
     DocumentTextVerticalAlignment,
+    GallerySection,
     ImageBorderStyle,
-    ImagesSection,
     InventoryCountLabel,
+    InventoryCountLabelPlacement,
+    InventoryTileFrame,
+    InventoryTileStyle,
     LayeredPageSection,
     ManualSection,
     MissingPhysicalSizeMode,
@@ -53,11 +58,15 @@ from bricklib.documents.model import (
     PageNumberVisibility,
     PageNumberVisibilityMode,
     PageSetup,
+    PhysicalAxisSpacing,
     PhysicalPadding,
     RasterImagePolicy,
     SectionPagination,
     SectionStretchPolicy,
     SetInventorySection,
+    TileCornerShape,
+    TileCornerStyle,
+    TileFrameStyle,
     TileLabelPlacement,
     millimeters,
 )
@@ -65,6 +74,7 @@ from bricklib.documents.pagination import DocumentPaginator, ResolvedDocumentSec
 from bricklib.documents.rendering import BuildPagedDocumentRequest, PagedDocumentBuilder
 from bricklib.documents.sources import (
     ManualReference,
+    ManualStyleReference,
     ResolvedDocumentImage,
     ResolvedInventoryItem,
     ResolvedSectionContent,
@@ -84,6 +94,7 @@ class DocumentPaginationTest(unittest.TestCase):
             sections=(
                 ManualSection(
                     manual=ManualReference("build"),
+                    manual_style=ManualStyleReference("default-manual"),
                     layout=GridSectionLayout(columns=1, rows=1),
                 ),
             )
@@ -93,12 +104,13 @@ class DocumentPaginationTest(unittest.TestCase):
 
         self.assertEqual(len(document.pages), 1)
         self.assertEqual(resolver.manual_ids, ["build"])
+        self.assertEqual(resolver.manual_style_ids, ["default-manual"])
         self.assertEqual(resolver.generic_sources, [])
 
     def test_grid_pagination_spreads_images_across_pages(self) -> None:
         spec = _document_spec(
             sections=(
-                ImagesSection(
+                GallerySection(
                     source=_image_source(),
                     layout=GridSectionLayout(columns=2, rows=2),
                 ),
@@ -118,7 +130,7 @@ class DocumentPaginationTest(unittest.TestCase):
         )
         spec = _document_spec(
             sections=(
-                ImagesSection(
+                GallerySection(
                     source=_image_source(),
                     layout=GridSectionLayout(
                         columns=1,
@@ -163,6 +175,39 @@ class DocumentPaginationTest(unittest.TestCase):
         self.assertEqual(str(page.tile_frames[0].box.y.value), "2.5")
         self.assertEqual(str(page.tile_frames[4].box.y.value), "25.0")
 
+    def test_inventory_tile_spacing_insets_frame_not_image_inside_frame(self) -> None:
+        spec = _document_spec(
+            page_setup=PageSetup(
+                trim_size=PhysicalSize(millimeters("50"), millimeters("50")),
+                resolution=OutputResolution(100),
+                margins=PhysicalPadding.zero(),
+            ),
+            sections=(
+                SetInventorySection(
+                    layout=AutoTileGridLayout(
+                        tile_size=millimeters("20"),
+                        outer_gutters=False,
+                    ),
+                    tile_style=InventoryTileStyle(
+                        spacing=PhysicalAxisSpacing(
+                            horizontal=millimeters("2"),
+                            vertical=millimeters("3"),
+                        )
+                    ),
+                ),
+            ),
+        )
+
+        document = _paginate(spec, [_inventory_content(1)])
+        frame_box = document.pages[0].tile_frames[0].box
+        image_box = document.pages[0].images[0].box
+
+        self.assertEqual(frame_box, image_box)
+        self.assertEqual(str(frame_box.x.value), "2")
+        self.assertEqual(str(frame_box.y.value), "3")
+        self.assertEqual(str(frame_box.width.value), "16")
+        self.assertEqual(str(frame_box.height.value), "14")
+
     def test_inventory_grid_paginates_from_derived_capacity(self) -> None:
         spec = _document_spec(
             page_setup=PageSetup(
@@ -197,7 +242,9 @@ class DocumentPaginationTest(unittest.TestCase):
                     layout=AutoTileGridLayout(tile_size=millimeters("10")),
                     count_label=InventoryCountLabel(
                         mode=CountLabelMode.ONLY_MULTIPLE,
-                        placement=TileLabelPlacement.BOTTOM_RIGHT,
+                        placement=InventoryCountLabelPlacement(
+                            anchor=TileLabelPlacement.BOTTOM_RIGHT
+                        ),
                     ),
                 ),
             ),
@@ -212,6 +259,41 @@ class DocumentPaginationTest(unittest.TestCase):
             [text.text for text in document.pages[0].texts],
             ["x 2", "x 3"],
         )
+
+    def test_inventory_count_label_uses_anchor_and_physical_offsets(self) -> None:
+        spec = _document_spec(
+            page_setup=PageSetup(
+                trim_size=PhysicalSize(millimeters("30"), millimeters("30")),
+                resolution=OutputResolution(100),
+                margins=PhysicalPadding.zero(),
+            ),
+            sections=(
+                SetInventorySection(
+                    layout=AutoTileGridLayout(
+                        tile_size=millimeters("20"),
+                        outer_gutters=False,
+                    ),
+                    count_label=InventoryCountLabel(
+                        mode=CountLabelMode.ALWAYS,
+                        placement=InventoryCountLabelPlacement(
+                            anchor=TileLabelPlacement.TOP_CENTER,
+                            offset_x=millimeters("2"),
+                            offset_y=millimeters("3"),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        document = _paginate(spec, [_inventory_content_from_counts((4,))])
+
+        label_box = document.pages[0].texts[0].placement.box
+        frame_box = document.pages[0].tile_frames[0].box
+        self.assertEqual(
+            label_box.y.value - frame_box.y.value,
+            millimeters("3").value,
+        )
+        self.assertGreater(label_box.x.value, frame_box.x.value)
 
     def test_inventory_grid_rejects_tile_larger_than_content_box(self) -> None:
         spec = _document_spec(
@@ -229,7 +311,7 @@ class DocumentPaginationTest(unittest.TestCase):
         spec = _document_spec(
             page_count_policy=PageCountPolicy(multiple_of=4),
             sections=(
-                ImagesSection(
+                GallerySection(
                     source=_image_source(),
                     layout=GridSectionLayout(columns=2, rows=2),
                     pagination=SectionPagination(
@@ -248,7 +330,7 @@ class DocumentPaginationTest(unittest.TestCase):
         spec = _document_spec(
             page_count_policy=PageCountPolicy(multiple_of=4),
             sections=(
-                ImagesSection(
+                GallerySection(
                     source=_image_source(),
                     layout=GridSectionLayout(columns=1, rows=1),
                     page_numbering=PageNumbering(
@@ -272,7 +354,7 @@ class DocumentPaginationTest(unittest.TestCase):
     def test_require_aspect_match_rejects_mismatched_image(self) -> None:
         spec = _document_spec(
             sections=(
-                ImagesSection(
+                GallerySection(
                     source=_image_source(),
                     layout=GridSectionLayout(
                         columns=1,
@@ -333,7 +415,7 @@ class DocumentPaginationTest(unittest.TestCase):
     ) -> None:
         spec = _document_spec(
             sections=(
-                ImagesSection(
+                GallerySection(
                     source=_image_source(),
                     layout=GridSectionLayout(
                         columns=2,
@@ -358,7 +440,7 @@ class DocumentPaginationTest(unittest.TestCase):
     def test_sticky_grid_alignment_controls_extra_space(self) -> None:
         spec = _document_spec(
             sections=(
-                ImagesSection(
+                GallerySection(
                     source=_image_source(),
                     layout=GridSectionLayout(
                         columns=2,
@@ -405,7 +487,7 @@ class DocumentPaginationTest(unittest.TestCase):
                 ),
             ),
             sections=(
-                ImagesSection(
+                GallerySection(
                     source=_image_source(),
                     layout=GridSectionLayout(columns=1, rows=1),
                 ),
@@ -430,7 +512,7 @@ class DocumentExportTest(unittest.TestCase):
     def test_page_image_export_draws_tile_border(self) -> None:
         spec = _document_spec(
             sections=(
-                ImagesSection(
+                GallerySection(
                     source=_image_source(),
                     layout=GridSectionLayout(
                         columns=1,
@@ -453,10 +535,117 @@ class DocumentExportTest(unittest.TestCase):
         )
         self.assertEqual(image.getpixel((1, 1)), (0, 0, 0, 255))
 
+    def test_page_image_export_draws_inventory_tile_border_above_image(self) -> None:
+        spec = _document_spec(
+            sections=(
+                SetInventorySection(
+                    layout=AutoTileGridLayout(
+                        tile_size=millimeters("20"),
+                        outer_gutters=False,
+                    ),
+                    tile_style=InventoryTileStyle(
+                        frame=TileFrameStyle(
+                            border=ImageBorderStyle(
+                                width=millimeters("1"),
+                                color=RgbaColor(0.0, 0.0, 0.0),
+                            )
+                        )
+                    ),
+                ),
+            )
+        )
+        document = _paginate(spec, [_inventory_content(1)])
+
+        result = PageImageExporter().export(PageImageExportRequest(document))
+
+        dependencies = import_pillow_image_composer_dependencies()
+        image = dependencies.image.open(io.BytesIO(result.pages[0].image)).convert(
+            "RGBA"
+        )
+        self.assertEqual(image.getpixel((12, 12)), (0, 0, 0, 255))
+
+    def test_page_image_export_applies_alpha_to_non_square_inventory_border(
+        self,
+    ) -> None:
+        for shape in (TileCornerShape.ROUNDED, TileCornerShape.CUT):
+            with self.subTest(shape=shape):
+                spec = _document_spec(
+                    sections=(
+                        SetInventorySection(
+                            layout=AutoTileGridLayout(
+                                tile_size=millimeters("20"),
+                                outer_gutters=False,
+                            ),
+                            tile_style=InventoryTileStyle(
+                                frame=TileFrameStyle(
+                                    border=ImageBorderStyle(
+                                        width=millimeters("1"),
+                                        color=RgbaColor(0.0, 0.0, 0.0, 0.5),
+                                    ),
+                                    corners=TileCornerStyle(
+                                        shape=shape,
+                                        radius=millimeters("3"),
+                                    ),
+                                )
+                            ),
+                        ),
+                    )
+                )
+                document = _paginate(spec, [_inventory_content(1)])
+
+                result = PageImageExporter().export(PageImageExportRequest(document))
+
+                dependencies = import_pillow_image_composer_dependencies()
+                image = dependencies.image.open(
+                    io.BytesIO(result.pages[0].image)
+                ).convert("RGBA")
+                sample_y = 11 if shape == TileCornerShape.ROUNDED else 10
+                red, green, blue, alpha = image.getpixel((39, sample_y))
+                self.assertEqual(alpha, 255)
+                self.assertTrue(100 <= red <= 180)
+                self.assertEqual(red, green)
+                self.assertEqual(green, blue)
+
+    def test_page_image_export_clips_inventory_content_to_non_square_corners(
+        self,
+    ) -> None:
+        for shape in (TileCornerShape.ROUNDED, TileCornerShape.CUT):
+            with self.subTest(shape=shape):
+                spec = _document_spec(
+                    sections=(
+                        SetInventorySection(
+                            layout=AutoTileGridLayout(
+                                tile_size=millimeters("20"),
+                                outer_gutters=False,
+                            ),
+                            tile_style=InventoryTileStyle(
+                                frame=TileFrameStyle(
+                                    corners=TileCornerStyle(
+                                        shape=shape,
+                                        radius=millimeters("3"),
+                                    ),
+                                )
+                            ),
+                        ),
+                    )
+                )
+                document = dataclasses.replace(
+                    _paginate(spec, [_inventory_content(1)]),
+                    background=ColorPageBackground(RgbaColor(0.0, 0.0, 1.0)),
+                )
+
+                result = PageImageExporter().export(PageImageExportRequest(document))
+
+                dependencies = import_pillow_image_composer_dependencies()
+                image = dependencies.image.open(
+                    io.BytesIO(result.pages[0].image)
+                ).convert("RGBA")
+                self.assertEqual(image.getpixel((11, 11)), (0, 0, 255, 255))
+
     def test_actual_size_requires_physical_metadata_when_policy_fails(self) -> None:
         spec = _document_spec(
             sections=(
-                ImagesSection(
+                GallerySection(
                     source=_image_source(),
                     layout=GridSectionLayout(
                         columns=1,
@@ -479,7 +668,7 @@ class DocumentExportTest(unittest.TestCase):
     def test_pdf_export_writes_images_as_xobjects(self) -> None:
         spec = _document_spec(
             sections=(
-                ImagesSection(
+                GallerySection(
                     source=_image_source(),
                     layout=GridSectionLayout(
                         columns=1,
@@ -533,7 +722,7 @@ class DocumentExportTest(unittest.TestCase):
     def test_docx_export_writes_separate_image_parts(self) -> None:
         spec = _document_spec(
             sections=(
-                ImagesSection(
+                GallerySection(
                     source=_image_source(),
                     layout=GridSectionLayout(
                         columns=2,
@@ -570,10 +759,57 @@ class DocumentExportTest(unittest.TestCase):
         self.assertIn(b"mso-position-horizontal-relative:page", document_xml)
         self.assertIn(b"relationships/image", relationships_xml)
 
+    def test_docx_export_preserves_border_alpha(self) -> None:
+        spec = _document_spec(
+            sections=(
+                GallerySection(
+                    source=_image_source(),
+                    layout=GridSectionLayout(columns=1, rows=1),
+                ),
+            )
+        )
+        document = _paginate(spec, [_content(1)])
+        document = dataclasses.replace(
+            document,
+            pages=(
+                dataclasses.replace(
+                    document.pages[0],
+                    images=(
+                        dataclasses.replace(
+                            document.pages[0].images[0],
+                            border=ImageBorderStyle(
+                                width=millimeters("1"),
+                                color=RgbaColor(0.0, 0.0, 0.0, 0.5),
+                            ),
+                        ),
+                    ),
+                    tile_frames=(
+                        InventoryTileFrame(
+                            box=document.pages[0].images[0].box,
+                            style=TileFrameStyle(
+                                border=ImageBorderStyle(
+                                    width=millimeters("1"),
+                                    color=RgbaColor(0.0, 0.0, 0.0, 0.5),
+                                )
+                            ),
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        result = DocxDocumentExporter().export(DocxExportRequest(document))
+
+        with ZipFile(io.BytesIO(result.document)) as archive:
+            document_xml = archive.read("word/document.xml")
+
+        self.assertIn(b'<a:alpha val="50000"/>', document_xml)
+        self.assertIn(b'<v:stroke opacity="50%"/>', document_xml)
+
     def test_docx_export_uses_page_breaks_only_between_pages(self) -> None:
         spec = _document_spec(
             sections=(
-                ImagesSection(
+                GallerySection(
                     source=_image_source(),
                     layout=GridSectionLayout(columns=1, rows=1),
                 ),
@@ -607,7 +843,7 @@ def _document_spec(
         ),
         sections=sections
         or (
-            ImagesSection(
+            GallerySection(
                 source=_image_source(),
                 layout=GridSectionLayout(columns=1, rows=1),
             ),
@@ -624,10 +860,19 @@ class _RecordingSourceResolver:
     def __init__(self, content: ResolvedSectionContent) -> None:
         self.content = content
         self.manual_ids: list[str] = []
+        self.manual_style_ids: list[str | None] = []
         self.generic_sources: list[object] = []
 
-    def resolve_manual(self, manual: ManualReference) -> ResolvedSectionContent:
+    def resolve_manual(
+        self,
+        manual: ManualReference,
+        *,
+        manual_style: ManualStyleReference | None = None,
+    ) -> ResolvedSectionContent:
         self.manual_ids.append(manual.id.value)
+        self.manual_style_ids.append(
+            manual_style.id.value if manual_style is not None else None
+        )
         return self.content
 
     def resolve(self, source: object) -> ResolvedSectionContent:
