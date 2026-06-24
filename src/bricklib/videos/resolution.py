@@ -1,0 +1,445 @@
+from __future__ import annotations
+
+import abc
+import dataclasses
+from pathlib import Path
+
+from bricklib.converters.asset_library_to_manual_rendering import (
+    ProjectManualStyleResolver,
+)
+from bricklib.evaluation.formula_evaluator import FormulaEvaluator
+from bricklib.ids.project import (
+    ManualAnimationStyleId,
+    ManualId,
+    ManualStyleId,
+    VideoExportProfileId,
+    VideoId,
+)
+from bricklib.manual.animation.loaders import ManualAnimationStyleLoader
+from bricklib.manual.animation.resolution import (
+    ManualAnimationTimelineRequest,
+    ManualAnimationTimelineResolver,
+)
+from bricklib.manual.animation.style import ManualAnimationStyle
+from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
+from bricklib.manual.interpreter.brick_references import (
+    ManualBrickReferenceMode,
+    ManualBrickReferenceResolver,
+    ManualSetBrickReferences,
+)
+from bricklib.manual.interpreter.interpreter import ManualDslInterpreter
+from bricklib.manual.plan.model import ManualPlan, ManualPlanStep
+from bricklib.project.asset_resolver import ProjectAssetResolver
+from bricklib.project.formula_evaluator import ProjectFormulaEvaluator
+from bricklib.project.model.project import (
+    ManualDefinition,
+    Project,
+    VideoDefinition,
+)
+from bricklib.videos.export_profiles import VideoExportProfile
+from bricklib.videos.loaders import VideoConfigLoader, VideoExportProfileLoader
+from bricklib.videos.model import (
+    HoldClip,
+    ImageClip,
+    ManualAnimationClip,
+    TextClip,
+    Video,
+    VideoClip,
+)
+from bricklib.videos.timeline import (
+    HoldTimelineEvent,
+    ImageTimelineEvent,
+    TextTimelineEvent,
+    TimelineClip,
+    TimelineEvent,
+    VideoTimeline,
+)
+
+_DEFAULT_MANUAL_ANIMATION_STYLE_ID = ManualAnimationStyleId("__default__")
+
+
+class VideoResolutionError(Exception):
+    """
+    Raised when a project video cannot be resolved into a timeline.
+    """
+
+
+class ResolvedVideoClip(abc.ABC):
+    """
+    Base class for one clip after project references have been resolved.
+    """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize a resolved video clip.
+        """
+
+
+@dataclasses.dataclass(frozen=True)
+class ResolvedManualAnimationClip(ResolvedVideoClip):
+    """
+    Manual animation clip with its source manual plan and timeline events.
+    """
+
+    source: ManualAnimationClip
+    manual_id: ManualId
+    plan: ManualPlan
+    steps: tuple[ManualPlanStep, ...]
+    animation_style: ManualAnimationStyle
+    manual_style_id: ManualStyleId | None
+    events: tuple[TimelineEvent, ...]
+    duration_seconds: float
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "steps", tuple(self.steps))
+        object.__setattr__(self, "events", tuple(self.events))
+        if self.duration_seconds < 0:
+            raise ValueError("Resolved manual animation duration cannot be negative")
+
+
+@dataclasses.dataclass(frozen=True)
+class ResolvedImageClip(ResolvedVideoClip):
+    """
+    Static image clip with a project-resolved source path.
+    """
+
+    source: ImageClip
+    path: Path
+    duration_seconds: float
+
+    def __post_init__(self) -> None:
+        if self.duration_seconds <= 0:
+            raise ValueError("Resolved image clip duration must be positive")
+
+
+@dataclasses.dataclass(frozen=True)
+class ResolvedTextClip(ResolvedVideoClip):
+    """
+    Static text clip ready to be placed on a timeline.
+    """
+
+    source: TextClip
+    duration_seconds: float
+
+    def __post_init__(self) -> None:
+        if self.duration_seconds <= 0:
+            raise ValueError("Resolved text clip duration must be positive")
+
+
+@dataclasses.dataclass(frozen=True)
+class ResolvedHoldClip(ResolvedVideoClip):
+    """
+    Hold clip ready to be placed on a timeline.
+    """
+
+    source: HoldClip
+    duration_seconds: float
+
+    def __post_init__(self) -> None:
+        if self.duration_seconds <= 0:
+            raise ValueError("Resolved hold clip duration must be positive")
+
+
+@dataclasses.dataclass(frozen=True)
+class ResolvedVideo:
+    """
+    Project video with all reusable project references resolved.
+    """
+
+    video: Video
+    export_profile: VideoExportProfile
+    clips: tuple[ResolvedVideoClip, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "clips", tuple(self.clips))
+
+
+class ProjectVideoResolver:
+    """
+    Resolves project video assets into renderer-independent video timelines.
+    """
+
+    def __init__(
+        self,
+        project_dir: str | Path,
+        registry: Project,
+        *,
+        formula_evaluator: FormulaEvaluator | None = None,
+    ) -> None:
+        self.project_dir = Path(project_dir).expanduser().resolve()
+        self.registry = registry
+        self._formula_evaluator = formula_evaluator or ProjectFormulaEvaluator(
+            list(registry.asset_library.variable_definitions)
+        )
+
+    def resolve_video(self, video_id: VideoId) -> ResolvedVideo:
+        """
+        Resolve a project video asset without assembling absolute clip positions.
+        """
+        video = self._load_video(video_id)
+        export_profile = self._load_video_export_profile(video.export_profile_id)
+        clips = tuple(
+            self._resolve_clip(index, clip) for index, clip in enumerate(video.clips)
+        )
+        return ResolvedVideo(video=video, export_profile=export_profile, clips=clips)
+
+    def resolve_timeline(self, video_id: VideoId) -> VideoTimeline:
+        """
+        Resolve a project video asset into an ordered timeline.
+        """
+        return self._assemble_timeline(self.resolve_video(video_id))
+
+    def _resolve_clip(
+        self,
+        clip_index: int,
+        clip: VideoClip,
+    ) -> ResolvedVideoClip:
+        if isinstance(clip, ManualAnimationClip):
+            return self._resolve_manual_clip(clip_index, clip)
+        if isinstance(clip, ImageClip):
+            return ResolvedImageClip(
+                source=clip,
+                path=self._resolve_project_file(clip.path),
+                duration_seconds=clip.duration_seconds,
+            )
+        if isinstance(clip, TextClip):
+            return ResolvedTextClip(source=clip, duration_seconds=clip.duration_seconds)
+        if isinstance(clip, HoldClip):
+            return ResolvedHoldClip(source=clip, duration_seconds=clip.duration_seconds)
+        raise VideoResolutionError(f"Unsupported video clip {type(clip).__name__}")
+
+    def _resolve_manual_clip(
+        self,
+        clip_index: int,
+        clip: ManualAnimationClip,
+    ) -> ResolvedManualAnimationClip:
+        manual = self._get_manual_definition(clip.manual_id)
+        animation_style = self._load_manual_animation_style(clip.animation_style_id)
+        manual_style_id = clip.manual_style_id or animation_style.manual_style_id
+        plan = self._compile_manual_plan(manual, manual_style_id)
+        selected_steps = _filter_manual_steps(
+            plan.steps,
+            include_tags=clip.include_tags,
+            exclude_tags=clip.exclude_tags,
+        )
+        timeline_plan = ManualAnimationTimelineResolver().resolve(
+            ManualAnimationTimelineRequest(
+                steps=selected_steps,
+                style=animation_style,
+            )
+        )
+        return ResolvedManualAnimationClip(
+            source=clip,
+            manual_id=manual.id,
+            manual_style_id=manual_style_id,
+            plan=plan,
+            steps=selected_steps,
+            animation_style=animation_style,
+            events=timeline_plan.events,
+            duration_seconds=timeline_plan.duration_seconds,
+        )
+
+    def _assemble_timeline(self, resolved: ResolvedVideo) -> VideoTimeline:
+        clips: list[TimelineClip] = []
+        start = 0.0
+        for index, clip in enumerate(resolved.clips):
+            events, duration = _timeline_events_for_clip(clip)
+            clips.append(
+                TimelineClip(
+                    clip_index=index,
+                    start_seconds=start,
+                    duration_seconds=duration,
+                    name=getattr(clip.source, "name", None),
+                    events=events,
+                )
+            )
+            start += duration
+        return VideoTimeline(
+            video_id=resolved.video.id,
+            canvas=resolved.video.canvas,
+            export_profile=resolved.export_profile,
+            clips=tuple(clips),
+        )
+
+    def _compile_manual_plan(
+        self,
+        manual: ManualDefinition,
+        manual_style_id: ManualStyleId | None,
+    ) -> ManualPlan:
+        source = self._resolve_project_file(manual.path).read_text(encoding="utf-8")
+        document = LarkManualDslParser().parse(source)
+        interpreter = ManualDslInterpreter(
+            formula_evaluator=self._formula_evaluator,
+            brick_reference_resolver=self._manual_brick_reference_resolver(manual),
+            **self._manual_plan_settings_kwargs(manual_style_id),
+        )
+        return interpreter.interpret(document)
+
+    def _manual_plan_settings_kwargs(
+        self,
+        manual_style_id: ManualStyleId | None,
+    ) -> dict[str, object]:
+        if manual_style_id is None and not self.registry.manual_styles:
+            return {}
+        return {
+            "settings": ProjectManualStyleResolver(
+                self.registry,
+                self.project_dir,
+            )
+            .resolve(manual_style_id)
+            .plan_settings
+        }
+
+    def _manual_brick_reference_resolver(
+        self,
+        manual: ManualDefinition,
+    ) -> ManualBrickReferenceResolver:
+        current_set_id = (
+            manual.owner_set_id.value if manual.owner_set_id is not None else None
+        )
+        return ManualBrickReferenceResolver(
+            asset_resolver=ProjectAssetResolver(self.registry),
+            mode=ManualBrickReferenceMode.SET
+            if current_set_id is not None
+            else ManualBrickReferenceMode.GLOBAL,
+            current_set_id=current_set_id,
+            sets={
+                set_.id.value: ManualSetBrickReferences(
+                    set_id=set_.id.value,
+                    aliases={
+                        brick.alias.value: brick.materialized_brick_id
+                        for brick in set_.bricks
+                    },
+                )
+                for set_ in self.registry.sets
+            },
+        )
+
+    def _load_video(self, video_id: VideoId) -> Video:
+        definition = self._get_video_definition(video_id)
+        video = VideoConfigLoader().load(self._resolve_project_file(definition.path))
+        if video.id != definition.id:
+            raise VideoResolutionError(
+                f"Video file {definition.path} declares ID "
+                f"{video.id.value!r}, expected {definition.id.value!r}"
+            )
+        return video
+
+    def _load_video_export_profile(
+        self,
+        profile_id: VideoExportProfileId,
+    ) -> VideoExportProfile:
+        for profile in self.registry.video_export_profiles:
+            if profile.id == profile_id:
+                loaded = VideoExportProfileLoader().load(
+                    self._resolve_project_file(profile.path)
+                )
+                if loaded.id != profile.id:
+                    raise VideoResolutionError(
+                        f"Video export-profile file {profile.path} declares ID "
+                        f"{loaded.id.value!r}, expected {profile.id.value!r}"
+                    )
+                return loaded
+        raise VideoResolutionError(f"Unknown video export profile {profile_id.value!r}")
+
+    def _load_manual_animation_style(
+        self,
+        style_id: ManualAnimationStyleId | None,
+    ) -> ManualAnimationStyle:
+        if style_id is None:
+            return ManualAnimationStyle(id=_DEFAULT_MANUAL_ANIMATION_STYLE_ID)
+        for style in self.registry.manual_animation_styles:
+            if style.id == style_id:
+                loaded = ManualAnimationStyleLoader().load(
+                    self._resolve_project_file(style.path)
+                )
+                if loaded.id != style.id:
+                    raise VideoResolutionError(
+                        f"Manual animation style file {style.path} declares ID "
+                        f"{loaded.id.value!r}, expected {style.id.value!r}"
+                    )
+                return loaded
+        raise VideoResolutionError(f"Unknown manual animation style {style_id.value!r}")
+
+    def _get_manual_definition(self, manual_id: ManualId) -> ManualDefinition:
+        for manual in self.registry.manuals:
+            if manual.id == manual_id:
+                return manual
+        for set_ in self.registry.sets:
+            for manual in set_.manuals:
+                if manual.id == manual_id:
+                    return manual
+        raise VideoResolutionError(f"Unknown manual {manual_id.value!r}")
+
+    def _get_video_definition(self, video_id: VideoId) -> VideoDefinition:
+        for video in self.registry.videos:
+            if video.id == video_id:
+                return video
+        raise VideoResolutionError(f"Unknown video {video_id.value!r}")
+
+    def _resolve_project_file(self, path: Path | str) -> Path:
+        path = Path(path)
+        if path.is_absolute():
+            return path
+        return self.project_dir / path
+
+
+def _timeline_events_for_clip(
+    clip: ResolvedVideoClip,
+) -> tuple[tuple[TimelineEvent, ...], float]:
+    if isinstance(clip, ResolvedManualAnimationClip):
+        return clip.events, clip.duration_seconds
+    if isinstance(clip, ResolvedImageClip):
+        return (
+            (
+                ImageTimelineEvent(
+                    offset_seconds=0.0,
+                    duration_seconds=clip.duration_seconds,
+                    path=clip.path,
+                ),
+            ),
+            clip.duration_seconds,
+        )
+    if isinstance(clip, ResolvedTextClip):
+        return (
+            (
+                TextTimelineEvent(
+                    offset_seconds=0.0,
+                    duration_seconds=clip.duration_seconds,
+                    text=clip.source.text,
+                    style=clip.source.style,
+                ),
+            ),
+            clip.duration_seconds,
+        )
+    if isinstance(clip, ResolvedHoldClip):
+        return (
+            (
+                HoldTimelineEvent(
+                    offset_seconds=0.0,
+                    duration_seconds=clip.duration_seconds,
+                ),
+            ),
+            clip.duration_seconds,
+        )
+    raise VideoResolutionError(f"Unsupported resolved clip {type(clip).__name__}")
+
+
+def _filter_manual_steps(
+    steps: tuple[ManualPlanStep, ...],
+    *,
+    include_tags: tuple[str, ...],
+    exclude_tags: tuple[str, ...],
+) -> tuple[ManualPlanStep, ...]:
+    result: list[ManualPlanStep] = []
+    include_tags = tuple(include_tags)
+    exclude_tags = tuple(exclude_tags)
+    for step in steps:
+        step_tags = set(step.tags)
+        if include_tags and not step_tags.intersection(include_tags):
+            continue
+        if exclude_tags and step_tags.intersection(exclude_tags):
+            continue
+        result.append(step)
+    return tuple(result)

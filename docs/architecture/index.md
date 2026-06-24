@@ -112,8 +112,9 @@ Project videos, video export profiles, and manual animation styles are
 project-level assets. They are loaded and indexed like documents and manual
 styles: video assets reference manuals, manual styles, manual animation styles,
 and video export profiles, while manual animation styles may inherit a manual
-style. The rendering-facing video timeline, frame composition, and encoding
-layers are intentionally separate from these source DTOs.
+style. Video resolution compiles manual clips into manual plans and produces a
+renderer-independent semantic timeline. Frame composition, rendering, and
+encoding layers remain separate from these source and timeline DTOs.
 
 ## Formula And Evaluation
 

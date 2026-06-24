@@ -2,7 +2,8 @@
 
 Project videos are YAML assets that describe a composed video timeline. The
 current implementation loads and indexes video configuration, reusable video
-export profiles, and reusable manual animation styles. Rendering, frame
+export profiles, and reusable manual animation styles. It can also resolve a
+video into a renderer-independent semantic timeline. Rendering, frame
 composition, and video encoding are planned as later layers.
 
 ## Asset Directories
@@ -111,5 +112,16 @@ tag_overrides:
         duration_seconds: 1.0
 ```
 
-Tag overrides use manual step tags and are applied by future animation
-resolution logic.
+Tag overrides use manual step tags and are applied during timeline resolution.
+
+## Timeline Resolution
+
+Video resolution compiles manual clips into BAMS `ManualPlan` objects, applies
+manual animation style defaults and tag overrides, filters steps by
+`include_tags` and `exclude_tags`, and produces semantic timeline events. These
+events describe manual actions, buffer popups, camera transitions, overlay text,
+static images, text cards, and holds without rendering pixels.
+
+The timeline layer is intentionally renderer-independent. Later frame planning
+can sample these events at the selected export profile frame rate and turn them
+into renderer and compositor requests.

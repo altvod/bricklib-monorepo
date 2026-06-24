@@ -1,0 +1,210 @@
+import shutil
+import tempfile
+import textwrap
+import unittest
+from pathlib import Path
+
+from bricklib.application.app import BricklibApplication
+from bricklib.ids.project import VideoId
+from bricklib.project.project_loader import ProjectLoader
+from bricklib.videos.resolution import (
+    ProjectVideoResolver,
+    ResolvedManualAnimationClip,
+)
+from bricklib.videos.timeline import (
+    ManualActionTimelineEvent,
+    ManualAnimationActionKind,
+    OverlayTextTimelineEvent,
+    TextTimelineEvent,
+)
+
+
+class VideoResolutionTest(unittest.TestCase):
+    def test_project_validation_resolves_video_timelines(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            project_path = _copy_example_project(Path(temporary_directory))
+            _write_video_foundation_assets(project_path)
+            _write(
+                project_path / "videos" / "guide.yaml",
+                """
+                id: guide
+                export_profile: h264-1080p
+                clips:
+                  - type: manual
+                    manual: three-block-line
+                    manual_style: default-manual
+                    animation_style: motion
+                """,
+            )
+            registry = ProjectLoader().load_project(project_path)
+            app = BricklibApplication(project_path, registry)
+
+            result = app.validate_project()
+
+        self.assertEqual(result.videos, 1)
+        self.assertEqual(result.video_export_profiles, 1)
+        self.assertEqual(result.manual_animation_styles, 1)
+
+    def test_resolves_example_manual_clip_to_semantic_timeline(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            project_path = _copy_example_project(Path(temporary_directory))
+            _write_video_foundation_assets(project_path)
+            _write(
+                project_path / "videos" / "guide.yaml",
+                """
+                id: guide
+                export_profile: h264-1080p
+                clips:
+                  - type: manual
+                    manual: three-block-line
+                    manual_style: default-manual
+                    animation_style: motion
+                  - type: text
+                    text: Done
+                    duration_seconds: 1.25
+                """,
+            )
+            registry = ProjectLoader().load_project(project_path)
+
+            timeline = ProjectVideoResolver(project_path, registry).resolve_timeline(
+                VideoId("guide")
+            )
+
+        self.assertEqual(timeline.video_id, VideoId("guide"))
+        self.assertEqual(len(timeline.clips), 2)
+        manual_clip = timeline.clips[0]
+        text_clip = timeline.clips[1]
+        self.assertGreater(manual_clip.duration_seconds, 0)
+        self.assertEqual(text_clip.start_seconds, manual_clip.duration_seconds)
+        self.assertIsInstance(text_clip.events[0], TextTimelineEvent)
+        action_kinds = {
+            event.kind
+            for event in manual_clip.events
+            if isinstance(event, ManualActionTimelineEvent)
+        }
+        self.assertIn(ManualAnimationActionKind.DIRECT_CONNECTION, action_kinds)
+        self.assertIn(ManualAnimationActionKind.ENACTMENT_START, action_kinds)
+        self.assertIn(ManualAnimationActionKind.ENACTMENT_CONTINUE, action_kinds)
+        self.assertIn(ManualAnimationActionKind.SUBASSEMBLY_REPETITION, action_kinds)
+        overlay_texts = [
+            event.text
+            for event in manual_clip.events
+            if isinstance(event, OverlayTextTimelineEvent)
+        ]
+        self.assertIn("x 3", overlay_texts)
+        self.assertAlmostEqual(
+            timeline.duration_seconds,
+            manual_clip.duration_seconds + 1.25,
+        )
+
+    def test_manual_clip_filters_steps_and_applies_tag_style_overrides(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            project_path = _copy_example_project(Path(temporary_directory))
+            _write_video_foundation_assets(project_path)
+            _write(
+                project_path / "manuals" / "tagged-connection.bams",
+                """
+                id = $$tagged-connection
+
+                parts = step {
+                    block = allocate($$brick-01-default)
+                    connector = allocate($$brick-02-default)
+                }
+
+                slow_connection = step {
+                    tag('slow')
+                    subassembly = new_subassembly(parts.block)
+                    connector = connect(
+                        parts.block@right,
+                        parts.connector@bottom,
+                    ).moving
+                }
+                """,
+            )
+            _write(
+                project_path / "videos" / "tagged-guide.yaml",
+                """
+                id: tagged-guide
+                export_profile: h264-1080p
+                clips:
+                  - type: manual
+                    manual: tagged-connection
+                    animation_style: motion
+                    include_tags: [slow]
+                """,
+            )
+            registry = ProjectLoader().load_project(project_path)
+            resolver = ProjectVideoResolver(project_path, registry)
+
+            resolved = resolver.resolve_video(VideoId("tagged-guide"))
+            timeline = resolver.resolve_timeline(VideoId("tagged-guide"))
+
+        manual_resolution = resolved.clips[0]
+        self.assertIsInstance(manual_resolution, ResolvedManualAnimationClip)
+        self.assertEqual(
+            [step.name for step in manual_resolution.steps], ["slow_connection"]
+        )
+        direct_events = [
+            event
+            for event in timeline.clips[0].events
+            if isinstance(event, ManualActionTimelineEvent)
+            and event.kind == ManualAnimationActionKind.DIRECT_CONNECTION
+        ]
+        self.assertEqual(len(direct_events), 1)
+        self.assertEqual(direct_events[0].duration_seconds, 2.0)
+
+
+def _copy_example_project(temporary_directory: Path) -> Path:
+    source = Path(__file__).resolve().parents[1] / "example"
+    target = temporary_directory / "example"
+    shutil.copytree(source, target)
+    return target / "project"
+
+
+def _write_video_foundation_assets(project_path: Path) -> None:
+    (project_path / "video-export-profiles").mkdir(exist_ok=True)
+    (project_path / "manual-animation-styles").mkdir(exist_ok=True)
+    (project_path / "videos").mkdir(exist_ok=True)
+    _write(
+        project_path / "video-export-profiles" / "h264-1080p.yaml",
+        """
+        id: h264-1080p
+        frame_size:
+          type: height
+          height_px: 1080
+        frame_rate: 30
+        container: mp4
+        codec: h264
+        """,
+    )
+    _write(
+        project_path / "manual-animation-styles" / "motion.yaml",
+        """
+        id: motion
+        manual_style: default-manual
+        connections:
+          direct:
+            timing:
+              duration_seconds: 0.5
+              easing: ease-out
+          enacted:
+            timing:
+              duration_seconds: 1.25
+              easing: ease-in-out
+        tag_overrides:
+          slow:
+            connections:
+              direct:
+                timing:
+                  duration_seconds: 2.0
+                  easing: ease-in-out
+        """,
+    )
+
+
+def _write(path: Path, content: str) -> None:
+    path.write_text(textwrap.dedent(content).strip() + "\n", encoding="utf-8")
+
+
+if __name__ == "__main__":
+    unittest.main()
