@@ -233,8 +233,11 @@ class BricklibCli:
             f"{result.scene_presets} scene presets, "
             f"{result.transform_templates} transform templates, "
             f"{result.manual_styles} manual styles, "
+            f"{result.manual_animation_styles} manual animation styles, "
             f"{result.page_formats} page formats, "
             f"{result.document_export_profiles} document export profiles, "
+            f"{result.video_export_profiles} video export profiles, "
+            f"{result.videos} videos, "
             f"{result.documents} documents.\n"
         )
         return 0

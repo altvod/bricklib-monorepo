@@ -13,6 +13,8 @@ The project is early-stage, but the current toolkit already includes:
   connection enactments.
 - Rendering interfaces plus a `trimesh` + `pyrender` backend.
 - BAMS manual scripts for step-by-step assembly instructions.
+- Project video source assets, video export profiles, and manual animation
+  style configuration.
 - A `brickcli` command-line tool for validating projects and sets, rendering
   images, compiling manuals, and running the HTTP API server.
 
@@ -24,6 +26,7 @@ Start with the [documentation index](docs/index.md).
 - [Formula syntax](docs/formula.md)
 - [Rendering concepts](docs/rendering.md)
 - [BAMS manual scripts](docs/bams.md)
+- [Video configuration](docs/video.md)
 - [Command-line interface](docs/cli.md)
 - [Architecture](docs/architecture/index.md)
 

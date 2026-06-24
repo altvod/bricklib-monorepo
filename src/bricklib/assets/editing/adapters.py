@@ -37,6 +37,8 @@ from bricklib.serialization.schemas import (
     TransformTemplateSchema,
     VariableDefinitionSchema,
 )
+from bricklib.serialization.schemas.manual_animation import ManualAnimationStyleSchema
+from bricklib.serialization.schemas.video import VideoExportProfileSchema, VideoSchema
 
 
 class EditableAssetAdapter(abc.ABC):
@@ -442,6 +444,9 @@ _SCHEMAS_BY_KIND: dict[str, type[Schema]] = {
     "set": BrickSetFileSchema,
     "document": DocumentConfigSchema,
     "manual-style": ManualStyleSchema,
+    "manual-animation-style": ManualAnimationStyleSchema,
     "page-format": PageFormatSchema,
     "document-export-profile": DocumentExportProfileSchema,
+    "video": VideoSchema,
+    "video-export-profile": VideoExportProfileSchema,
 }

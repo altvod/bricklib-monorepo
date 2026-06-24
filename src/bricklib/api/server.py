@@ -3896,10 +3896,13 @@ def _project_counts(project: Project) -> dict[str, int]:
         "transform_templates": len(project.asset_library.transform_templates),
         "variables": len(project.asset_library.variable_definitions),
         "manual_styles": len(project.manual_styles),
+        "manual_animation_styles": len(project.manual_animation_styles),
         "page_formats": len(project.page_formats),
         "document_export_profiles": len(project.document_export_profiles),
+        "video_export_profiles": len(project.video_export_profiles),
         "manuals": len(_project_manuals(project)),
         "documents": len(_project_documents(project)),
+        "videos": len(project.videos),
         "sets": len(project.sets),
     }
 
@@ -3956,6 +3959,16 @@ def _project_tree_response(project: Project) -> dict[str, object]:
                     ),
                     _definition_group(
                         project.id.value,
+                        "video-export-profile",
+                        project.video_export_profiles,
+                    ),
+                    _definition_group(
+                        project.id.value,
+                        "manual-animation-style",
+                        project.manual_animation_styles,
+                    ),
+                    _definition_group(
+                        project.id.value,
                         "manual",
                         project.manuals,
                     ),
@@ -3963,6 +3976,11 @@ def _project_tree_response(project: Project) -> dict[str, object]:
                         project.id.value,
                         "document",
                         project.documents,
+                    ),
+                    _definition_group(
+                        project.id.value,
+                        "video",
+                        project.videos,
                     ),
                     _set_definition_group(project.id.value, project.sets),
                 ],

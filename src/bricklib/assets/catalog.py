@@ -108,6 +108,24 @@ class ProjectAssetCatalog(AssetCatalog):
         )
         result.extend(
             Asset(
+                ref=AssetRef(project_ref, "video-export-profile", item.id.value),
+                source_path=item.path,
+                value=item,
+                structural_parent=project_ref,
+            )
+            for item in self.project.video_export_profiles
+        )
+        result.extend(
+            Asset(
+                ref=AssetRef(project_ref, "manual-animation-style", item.id.value),
+                source_path=item.path,
+                value=item,
+                structural_parent=project_ref,
+            )
+            for item in self.project.manual_animation_styles
+        )
+        result.extend(
+            Asset(
                 ref=AssetRef(project_ref, "manual", item.id.value),
                 source_path=item.path,
                 value=item,
@@ -126,6 +144,15 @@ class ProjectAssetCatalog(AssetCatalog):
                 structural_parent=project_ref,
             )
             for item in self.project.documents
+        )
+        result.extend(
+            Asset(
+                ref=AssetRef(project_ref, "video", item.id.value),
+                source_path=item.path,
+                value=item,
+                structural_parent=project_ref,
+            )
+            for item in self.project.videos
         )
         for set_ in self.project.sets:
             set_ref = AssetRef(project_ref, "set", set_.id.value)

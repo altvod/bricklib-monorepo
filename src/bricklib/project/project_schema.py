@@ -22,11 +22,14 @@ from bricklib.project.model.project import (
     BrickSet,
     DocumentDefinition,
     DocumentExportProfileDefinition,
+    ManualAnimationStyleDefinition,
     ManualDefinition,
     ManualStyleDefinition,
     PageFormatDefinition,
     Project,
     ProjectAssetLibrary,
+    VideoDefinition,
+    VideoExportProfileDefinition,
 )
 from bricklib.serialization.schemas import ManualStyleSchema, ProjectIdSchema
 from bricklib.serialization.schemas.ids import (
@@ -37,7 +40,12 @@ from bricklib.serialization.schemas.ids import (
     DocumentIdSchema,
     PageFormatIdSchema,
 )
+from bricklib.serialization.schemas.manual_animation import ManualAnimationStyleSchema
 from bricklib.serialization.schemas.tags import TagsField
+from bricklib.serialization.schemas.video import (
+    VideoDefinitionFileSchema,
+    VideoExportProfileDefinitionFileSchema,
+)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -233,6 +241,28 @@ class ManualStyleDefinitionFile(NodeField):
         return ManualStyleDefinition(style=style, path=path)
 
 
+class ManualAnimationStyleDefinitionFile(NodeField):
+    """
+    Field loading one manual animation style YAML file as catalog metadata.
+    """
+
+    def load(self, context: LoadContext) -> ManualAnimationStyleDefinition:
+        """
+        Return the manual animation style represented by the current YAML file.
+        """
+        path = self._resolve_path(context)
+        context.fs.require_file(path)
+        if path.suffix not in (".yaml", ".yml"):
+            raise ValueError(
+                f"Manual animation style files must use YAML extensions: {path}"
+            )
+
+        style = ManualAnimationStyleSchema().load(
+            YamlReader().read(context.fs.read_file(path))
+        )
+        return ManualAnimationStyleDefinition(style=style, path=path)
+
+
 class PageFormatDefinitionFile(NodeField):
     """
     fschema field loading one page format YAML file as a catalog definition.
@@ -311,6 +341,50 @@ class DocumentExportProfileDefinitionFileSchema(MarshmallowSchema):
     tags = TagsField(load_default=tuple, dump_default=tuple)
 
 
+class VideoExportProfileDefinitionFile(NodeField):
+    """
+    Field loading video export-profile YAML catalog metadata.
+    """
+
+    def load(self, context: LoadContext) -> VideoExportProfileDefinition:
+        path = self._resolve_path(context)
+        context.fs.require_file(path)
+        if path.suffix not in (".yaml", ".yml"):
+            raise ValueError(
+                f"Video export-profile files must use YAML extensions: {path}"
+            )
+        data = VideoExportProfileDefinitionFileSchema().load(
+            YamlReader().read(context.fs.read_file(path))
+        )
+        return VideoExportProfileDefinition(
+            id=data["id"],
+            path=path,
+            description=data["description"],
+            tags=data["tags"],
+        )
+
+
+class VideoDefinitionFile(NodeField):
+    """
+    Field loading video YAML catalog metadata.
+    """
+
+    def load(self, context: LoadContext) -> VideoDefinition:
+        path = self._resolve_path(context)
+        context.fs.require_file(path)
+        if path.suffix not in (".yaml", ".yml"):
+            raise ValueError(f"Video files must use YAML extensions: {path}")
+        data = VideoDefinitionFileSchema().load(
+            YamlReader().read(context.fs.read_file(path))
+        )
+        return VideoDefinition(
+            id=data["id"],
+            path=path,
+            description=data["description"],
+            tags=data["tags"],
+        )
+
+
 class OptionalListDirectory(ListDirectory):
     """
     fschema ListDirectory variant that treats a missing directory as empty.
@@ -377,8 +451,17 @@ class ProjectFSchema(Schema):
         DocumentExportProfileDefinitionFile(),
         fs_name="document-export-profiles",
     )
+    video_export_profiles = OptionalListDirectory(
+        VideoExportProfileDefinitionFile(),
+        fs_name="video-export-profiles",
+    )
+    manual_animation_styles = OptionalListDirectory(
+        ManualAnimationStyleDefinitionFile(),
+        fs_name="manual-animation-styles",
+    )
     manuals = OptionalListDirectory(ManualDefinitionFile(), fs_name="manuals")
     documents = OptionalListDirectory(DocumentDefinitionFile(), fs_name="documents")
+    videos = OptionalListDirectory(VideoDefinitionFile(), fs_name="videos")
     sets = OptionalListDirectory(
         SchematizedDirectory(BrickSetDirectoryFSchema()),
         fs_name="sets",
@@ -395,8 +478,11 @@ class ProjectFSchema(Schema):
             manual_styles=tuple(data["manual_styles"]),
             page_formats=tuple(data["page_formats"]),
             document_export_profiles=tuple(data["document_export_profiles"]),
+            video_export_profiles=tuple(data["video_export_profiles"]),
+            manual_animation_styles=tuple(data["manual_animation_styles"]),
             manuals=tuple(data["manuals"]),
             documents=tuple(data["documents"]),
+            videos=tuple(data["videos"]),
             sets=tuple(data["sets"]),
             root_path=data["root_path"],
         )

@@ -7,10 +7,13 @@ from bricklib.project.model.project import (
     BrickSet,
     DocumentDefinition,
     DocumentExportProfileDefinition,
+    ManualAnimationStyleDefinition,
     ManualDefinition,
     ManualStyleDefinition,
     PageFormatDefinition,
     Project,
+    VideoDefinition,
+    VideoExportProfileDefinition,
 )
 from bricklib.project.project_schema import ProjectFSchema
 
@@ -49,12 +52,23 @@ def _project_with_relative_paths(project: Project, project_root: Path) -> Projec
             _document_export_profile_with_relative_path(item, project_root)
             for item in project.document_export_profiles
         ),
+        video_export_profiles=tuple(
+            _video_export_profile_with_relative_path(item, project_root)
+            for item in project.video_export_profiles
+        ),
+        manual_animation_styles=tuple(
+            _manual_animation_style_with_relative_path(item, project_root)
+            for item in project.manual_animation_styles
+        ),
         manuals=tuple(
             _manual_with_relative_path(item, project_root) for item in project.manuals
         ),
         documents=tuple(
             _document_with_relative_path(item, project_root)
             for item in project.documents
+        ),
+        videos=tuple(
+            _video_with_relative_path(item, project_root) for item in project.videos
         ),
         sets=tuple(
             _set_with_relative_paths(item, project_root) for item in project.sets
@@ -111,6 +125,16 @@ def _manual_style_with_relative_path(
     )
 
 
+def _manual_animation_style_with_relative_path(
+    manual_animation_style: ManualAnimationStyleDefinition,
+    project_root: Path,
+) -> ManualAnimationStyleDefinition:
+    return dataclasses.replace(
+        manual_animation_style,
+        path=_relative_to_project(manual_animation_style.path, project_root),
+    )
+
+
 def _page_format_with_relative_path(
     page_format: PageFormatDefinition,
     project_root: Path,
@@ -128,6 +152,26 @@ def _document_export_profile_with_relative_path(
     return dataclasses.replace(
         profile,
         path=_relative_to_project(profile.path, project_root),
+    )
+
+
+def _video_export_profile_with_relative_path(
+    profile: VideoExportProfileDefinition,
+    project_root: Path,
+) -> VideoExportProfileDefinition:
+    return dataclasses.replace(
+        profile,
+        path=_relative_to_project(profile.path, project_root),
+    )
+
+
+def _video_with_relative_path(
+    video: VideoDefinition,
+    project_root: Path,
+) -> VideoDefinition:
+    return dataclasses.replace(
+        video,
+        path=_relative_to_project(video.path, project_root),
     )
 
 

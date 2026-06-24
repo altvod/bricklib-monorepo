@@ -126,9 +126,13 @@ from bricklib.ids.project import (
     BrickSetId,
     DocumentExportProfileId,
     DocumentId,
+    ManualAnimationStyleId,
     ManualId,
     ManualStyleId,
+    VideoExportProfileId,
+    VideoId,
 )
+from bricklib.manual.animation.loaders import ManualAnimationStyleLoader
 from bricklib.manual.compilation.compiler import (
     ManualCompiler,
     ManualDocumentCompilationRequest,
@@ -192,6 +196,8 @@ from bricklib.rendering.scene import (
     RenderStyle,
     Transparent,
 )
+from bricklib.videos.loaders import VideoConfigLoader, VideoExportProfileLoader
+from bricklib.videos.model import ManualAnimationClip
 
 _MAIN_SUBASSEMBLY_ID = SubassemblyId("main")
 _BRICK_INSTANCE_ID = BrickInstanceId("brick")
@@ -235,10 +241,13 @@ class ProjectValidationResult:
     scene_presets: int
     transform_templates: int
     manual_styles: int
+    manual_animation_styles: int
     page_formats: int
     document_export_profiles: int
+    video_export_profiles: int
     manuals: int
     documents: int
+    videos: int
     sets: int
     variable_definitions: int
 
@@ -525,12 +534,18 @@ class BricklibApplication:
         )
         for manual_style in self.registry.manual_styles:
             manual_style_resolver.resolve(manual_style.id)
+        for manual_animation_style in self.registry.manual_animation_styles:
+            self._load_manual_animation_style(manual_animation_style.id)
         for page_format in self.registry.page_formats:
             self._load_page_format(page_format.id)
         for export_profile in self.registry.document_export_profiles:
             profile = self._load_document_export_profile(export_profile.id)
             if isinstance(profile, PdfDocumentExportProfile):
                 resolve_pdf_export_profile(profile, self.project_dir)
+        for export_profile in self.registry.video_export_profiles:
+            self._load_video_export_profile(export_profile.id)
+        for video in self.registry.videos:
+            self._load_video(video.id)
 
         instantiator = ProjectBrickInstantiator(self.registry)
         validation_index = 0
@@ -560,10 +575,13 @@ class BricklibApplication:
             scene_presets=len(asset_library.scene_presets),
             transform_templates=len(asset_library.transform_templates),
             manual_styles=len(self.registry.manual_styles),
+            manual_animation_styles=len(self.registry.manual_animation_styles),
             page_formats=len(self.registry.page_formats),
             document_export_profiles=len(self.registry.document_export_profiles),
+            video_export_profiles=len(self.registry.video_export_profiles),
             manuals=len(self.registry.manuals),
             documents=len(self.registry.documents),
+            videos=len(self.registry.videos),
             sets=len(self.registry.sets),
             variable_definitions=len(asset_library.variable_definitions),
         )
@@ -1693,6 +1711,41 @@ class BricklibApplication:
                     return manual
         raise BricklibApplicationError(f"Unknown manual {manual_id.value!r}")
 
+    def _get_manual_style_definition(self, manual_style_id: ManualStyleId):
+        for manual_style in self.registry.manual_styles:
+            if manual_style.id == manual_style_id:
+                return manual_style
+        raise BricklibApplicationError(
+            f"Unknown manual style {manual_style_id.value!r}"
+        )
+
+    def _load_manual_animation_style(
+        self,
+        style_id: ManualAnimationStyleId,
+    ):
+        definition = self._get_manual_animation_style_definition(style_id)
+        source_file = self._resolve_project_file(definition.path)
+        style = ManualAnimationStyleLoader().load(source_file)
+        if style.id != definition.id:
+            raise BricklibApplicationError(
+                f"Manual animation style file {definition.path} declares ID "
+                f"{style.id.value!r}, expected {definition.id.value!r}"
+            )
+        if style.manual_style_id is not None:
+            self._get_manual_style_definition(style.manual_style_id)
+        return style
+
+    def _get_manual_animation_style_definition(
+        self,
+        style_id: ManualAnimationStyleId,
+    ):
+        for style in self.registry.manual_animation_styles:
+            if style.id == style_id:
+                return style
+        raise BricklibApplicationError(
+            f"Unknown manual animation style {style_id.value!r}"
+        )
+
     def _get_document_definition(
         self,
         document_id: DocumentId,
@@ -1848,6 +1901,57 @@ class BricklibApplication:
         raise BricklibApplicationError(
             f"Unknown document export profile {profile_id.value!r}"
         )
+
+    def _load_video_export_profile(
+        self,
+        profile_id: VideoExportProfileId,
+    ):
+        definition = self._get_video_export_profile_definition(profile_id)
+        source_file = self._resolve_project_file(definition.path)
+        profile = VideoExportProfileLoader().load(source_file)
+        if profile.id != definition.id:
+            raise BricklibApplicationError(
+                f"Video export-profile file {definition.path} declares ID "
+                f"{profile.id.value!r}, expected {definition.id.value!r}"
+            )
+        return profile
+
+    def _get_video_export_profile_definition(
+        self,
+        profile_id: VideoExportProfileId,
+    ):
+        for profile in self.registry.video_export_profiles:
+            if profile.id == profile_id:
+                return profile
+        raise BricklibApplicationError(
+            f"Unknown video export profile {profile_id.value!r}"
+        )
+
+    def _load_video(self, video_id: VideoId):
+        definition = self._get_video_definition(video_id)
+        source_file = self._resolve_project_file(definition.path)
+        video = VideoConfigLoader().load(source_file)
+        if video.id != definition.id:
+            raise BricklibApplicationError(
+                f"Video file {definition.path} declares ID "
+                f"{video.id.value!r}, expected {definition.id.value!r}"
+            )
+        self._get_video_export_profile_definition(video.export_profile_id)
+        for clip in video.clips:
+            if not isinstance(clip, ManualAnimationClip):
+                continue
+            self._get_manual_definition(clip.manual_id)
+            if clip.manual_style_id is not None:
+                self._get_manual_style_definition(clip.manual_style_id)
+            if clip.animation_style_id is not None:
+                self._get_manual_animation_style_definition(clip.animation_style_id)
+        return video
+
+    def _get_video_definition(self, video_id: VideoId):
+        for video in self.registry.videos:
+            if video.id == video_id:
+                return video
+        raise BricklibApplicationError(f"Unknown video {video_id.value!r}")
 
     def _make_paged_document_builder(
         self,

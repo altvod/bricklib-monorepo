@@ -12,10 +12,14 @@ from bricklib.ids.project import (
     BrickSetId,
     DocumentExportProfileId,
     DocumentId,
+    ManualAnimationStyleId,
     ManualId,
     PageFormatId,
     ProjectId,
+    VideoExportProfileId,
+    VideoId,
 )
+from bricklib.manual.animation.style import ManualAnimationStyle
 from bricklib.project.manual_style import ManualStyle
 
 if TYPE_CHECKING:
@@ -134,6 +138,37 @@ class ManualStyleDefinition:
 
 
 @dataclasses.dataclass(frozen=True)
+class ManualAnimationStyleDefinition:
+    """
+    Reusable manual animation style discovered in a project.
+    """
+
+    style: ManualAnimationStyle
+    path: Path
+
+    @property
+    def id(self) -> ManualAnimationStyleId:
+        """
+        Return the manual animation style ID.
+        """
+        return self.style.id
+
+    @property
+    def tags(self) -> tuple[str, ...]:
+        """
+        Return metadata tags for the manual animation style.
+        """
+        return self.style.tags
+
+    @property
+    def manual_style_id(self):
+        """
+        Return the inherited manual style ID, if configured.
+        """
+        return self.style.manual_style_id
+
+
+@dataclasses.dataclass(frozen=True)
 class PageFormatDefinition:
     """
     Reusable page format discovered in a project.
@@ -155,6 +190,36 @@ class DocumentExportProfileDefinition:
     """
 
     id: DocumentExportProfileId
+    path: Path
+    description: str | None = None
+    tags: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "tags", normalize_tags(self.tags))
+
+
+@dataclasses.dataclass(frozen=True)
+class VideoExportProfileDefinition:
+    """
+    Reusable video export profile discovered in a project.
+    """
+
+    id: VideoExportProfileId
+    path: Path
+    description: str | None = None
+    tags: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "tags", normalize_tags(self.tags))
+
+
+@dataclasses.dataclass(frozen=True)
+class VideoDefinition:
+    """
+    Video composition discovered in a project.
+    """
+
+    id: VideoId
     path: Path
     description: str | None = None
     tags: tuple[str, ...] = ()
@@ -235,8 +300,15 @@ class Project:
     document_export_profiles: tuple[DocumentExportProfileDefinition, ...] = (
         dataclasses.field(default_factory=tuple)
     )
+    video_export_profiles: tuple[VideoExportProfileDefinition, ...] = dataclasses.field(
+        default_factory=tuple
+    )
+    manual_animation_styles: tuple[ManualAnimationStyleDefinition, ...] = (
+        dataclasses.field(default_factory=tuple)
+    )
     manuals: tuple[ManualDefinition, ...] = dataclasses.field(default_factory=tuple)
     documents: tuple[DocumentDefinition, ...] = dataclasses.field(default_factory=tuple)
+    videos: tuple[VideoDefinition, ...] = dataclasses.field(default_factory=tuple)
     sets: tuple[BrickSet, ...] = dataclasses.field(default_factory=tuple)
     root_path: Path = Path(".")
     description: str | None = None
@@ -255,8 +327,19 @@ class Project:
             "document_export_profiles",
             tuple(self.document_export_profiles),
         )
+        object.__setattr__(
+            self,
+            "video_export_profiles",
+            tuple(self.video_export_profiles),
+        )
+        object.__setattr__(
+            self,
+            "manual_animation_styles",
+            tuple(self.manual_animation_styles),
+        )
         object.__setattr__(self, "manuals", tuple(self.manuals))
         object.__setattr__(self, "documents", tuple(self.documents))
+        object.__setattr__(self, "videos", tuple(self.videos))
         object.__setattr__(self, "sets", tuple(self.sets))
         _ensure_unique_values(
             [reference.id.value for reference in self.library_references],
@@ -282,6 +365,18 @@ class Project:
         _ensure_unique_values(
             [profile.id.value for profile in self.document_export_profiles],
             "document export-profile ID",
+        )
+        _ensure_unique_values(
+            [profile.id.value for profile in self.video_export_profiles],
+            "video export-profile ID",
+        )
+        _ensure_unique_values(
+            [style.id.value for style in self.manual_animation_styles],
+            "manual animation style ID",
+        )
+        _ensure_unique_values(
+            [video.id.value for video in self.videos],
+            "video ID",
         )
         _ensure_unique_values(
             [

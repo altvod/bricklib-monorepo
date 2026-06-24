@@ -16,6 +16,7 @@ from bricklib.assets.references import AssetRef, LibraryRef, ProjectRef
 from bricklib.documents.configuration import DocumentConfigLoader
 from bricklib.documents.model import ManualSection, SetInventorySection
 from bricklib.evaluation.nodes import FormulaSourceSpan
+from bricklib.manual.animation.style import ManualAnimationStyle
 from bricklib.manual.dsl.ast import (
     FunctionArgument,
     IdReferenceExpression,
@@ -32,13 +33,17 @@ from bricklib.project.asset_resolver import (
     ProjectAssetResolutionError,
     ProjectAssetResolver,
 )
+from bricklib.videos.loaders import VideoConfigLoader
+from bricklib.videos.model import ManualAnimationClip
 
 if TYPE_CHECKING:
     from bricklib.project.model.project import (
         DocumentDefinition,
+        ManualAnimationStyleDefinition,
         ManualDefinition,
         ManualStyleDefinition,
         Project,
+        VideoDefinition,
     )
 
 
@@ -270,6 +275,12 @@ def _project_asset_occurrences(
         occurrences.extend(_document_occurrences(project, document))
     for manual_style in project.manual_styles:
         occurrences.extend(_manual_style_occurrences(project, manual_style))
+    for manual_animation_style in project.manual_animation_styles:
+        occurrences.extend(
+            _manual_animation_style_occurrences(project, manual_animation_style)
+        )
+    for video in project.videos:
+        occurrences.extend(_video_occurrences(project, video))
     for set_ in project.sets:
         source = _project_node(project, "set", set_.id.value)
         for index, brick in enumerate(set_.bricks):
@@ -674,6 +685,117 @@ def _manual_style_occurrences(
             )
         )
     return tuple(occurrences)
+
+
+def _manual_animation_style_occurrences(
+    project: Project,
+    manual_animation_style: ManualAnimationStyleDefinition,
+) -> tuple[ProjectReferenceOccurrence, ...]:
+    source = _project_node(
+        project,
+        "manual-animation-style",
+        manual_animation_style.id.value,
+    )
+    return _manual_animation_style_reference_occurrences(
+        project,
+        source,
+        manual_animation_style.style,
+    )
+
+
+def _manual_animation_style_reference_occurrences(
+    project: Project,
+    source: AssetRef,
+    style: ManualAnimationStyle,
+) -> tuple[ProjectReferenceOccurrence, ...]:
+    if style.manual_style_id is None:
+        return ()
+
+    manual_style_id = style.manual_style_id.value
+    return (
+        _project_asset_id_occurrence(
+            project,
+            source,
+            "manual-style",
+            manual_style_id,
+            field_path="manual_style",
+        ),
+    )
+
+
+def _video_occurrences(
+    project: Project,
+    video: VideoDefinition,
+) -> tuple[ProjectReferenceOccurrence, ...]:
+    source = _project_node(project, "video", video.id.value)
+    try:
+        config = VideoConfigLoader().load(video.path)
+    except Exception:
+        return ()
+
+    export_profile_id = config.export_profile_id.value
+    occurrences: list[ProjectReferenceOccurrence] = [
+        _project_asset_id_occurrence(
+            project,
+            source,
+            "video-export-profile",
+            export_profile_id,
+            field_path="export_profile",
+        )
+    ]
+    for index, clip in enumerate(config.clips):
+        if not isinstance(clip, ManualAnimationClip):
+            continue
+
+        occurrences.append(
+            _project_asset_id_occurrence(
+                project,
+                source,
+                "manual",
+                clip.manual_id.value,
+                field_path=f"clips[{index}].manual",
+            )
+        )
+        if clip.manual_style_id is not None:
+            occurrences.append(
+                _project_asset_id_occurrence(
+                    project,
+                    source,
+                    "manual-style",
+                    clip.manual_style_id.value,
+                    field_path=f"clips[{index}].manual_style",
+                )
+            )
+        if clip.animation_style_id is not None:
+            occurrences.append(
+                _project_asset_id_occurrence(
+                    project,
+                    source,
+                    "manual-animation-style",
+                    clip.animation_style_id.value,
+                    field_path=f"clips[{index}].animation_style",
+                )
+            )
+    return tuple(occurrences)
+
+
+def _project_asset_id_occurrence(
+    project: Project,
+    source: AssetRef,
+    kind: str,
+    asset_id: str,
+    *,
+    field_path: str,
+) -> ProjectReferenceOccurrence:
+    exists = _project_asset_exists(project, kind, asset_id)
+    return ProjectReferenceOccurrence(
+        source=source,
+        target=_project_node(project, kind, asset_id),
+        field_path=field_path,
+        raw_value=asset_id,
+        resolved=exists,
+        message=None if exists else f"Unknown {kind} {asset_id!r}",
+    )
 
 
 def _library_asset_occurrence(

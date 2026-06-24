@@ -48,6 +48,7 @@ from bricklib.serialization.schemas.ids import (
     DocumentIdSchema,
     ItemIdSchema,
     LightingPresetIdSchema,
+    ManualAnimationStyleIdSchema,
     ManualStyleIdSchema,
     MaterialIdSchema,
     MaterializedBrickIdSchema,
@@ -56,6 +57,8 @@ from bricklib.serialization.schemas.ids import (
     ScenePresetIdSchema,
     TransformTemplateIdSchema,
     VariableDefinitionIdSchema,
+    VideoExportProfileIdSchema,
+    VideoIdSchema,
 )
 from bricklib.serialization.schemas.manual import (
     GridManualBufferLayoutSchema,
@@ -194,6 +197,7 @@ __all__ = [
     "LightingPresetIdSchema",
     "LightingPresetSchema",
     "ManualSubassemblyStyleSchema",
+    "ManualAnimationStyleIdSchema",
     "ManualCountLabelSchema",
     "ManualEnvironmentOverrideSchema",
     "ManualFloorEnvironmentOverrideSchema",
@@ -257,4 +261,6 @@ __all__ = [
     "VariableDefinitionIdSchema",
     "VariableDefinitionSchema",
     "VerticalManualBufferLayoutSchema",
+    "VideoExportProfileIdSchema",
+    "VideoIdSchema",
 ]

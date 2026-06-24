@@ -22,7 +22,16 @@ from bricklib.asset_library.rendering import (
 )
 from bricklib.formula.formula import Formula
 from bricklib.ids.asset_library import TransformTemplateId
-from bricklib.ids.project import DocumentExportProfileId, DocumentId, PageFormatId
+from bricklib.ids.project import (
+    DocumentExportProfileId,
+    DocumentId,
+    ManualAnimationStyleId,
+    ManualId,
+    PageFormatId,
+    VideoExportProfileId,
+    VideoId,
+)
+from bricklib.project.asset_dependencies import project_asset_node
 from bricklib.project.manual_style import ManualCountLabelMode, ManualStyleId
 from bricklib.project.model.project import Project
 from bricklib.project.project_loader import ProjectLoader
@@ -96,9 +105,37 @@ class ProjectLoaderTest(unittest.TestCase):
             registry.document_export_profiles[0].id,
             DocumentExportProfileId("screen-pdf"),
         )
+        self.assertEqual(
+            registry.video_export_profiles[0].id,
+            VideoExportProfileId("h264-1080p"),
+        )
+        self.assertEqual(
+            registry.manual_animation_styles[0].id,
+            ManualAnimationStyleId("motion"),
+        )
+        self.assertEqual(registry.manuals[0].id, ManualId("build"))
+        self.assertEqual(registry.videos[0].id, VideoId("build-video"))
         self.assertEqual(registry.sets[0].slug, "basic")
         self.assertEqual(registry.sets[0].bricks[0].count, 2)
         self.assertEqual(registry.sets[0].documents[0].id, DocumentId("set-book"))
+        video = project_asset_node("test-project", "video", "build-video")
+        dependencies = set(registry.dependency_index.direct_dependencies(video))
+        self.assertIn(
+            project_asset_node("test-project", "video-export-profile", "h264-1080p"),
+            dependencies,
+        )
+        self.assertIn(
+            project_asset_node("test-project", "manual", "build"),
+            dependencies,
+        )
+        self.assertIn(
+            project_asset_node("test-project", "manual-style", "manual"),
+            dependencies,
+        )
+        self.assertIn(
+            project_asset_node("test-project", "manual-animation-style", "motion"),
+            dependencies,
+        )
 
     def test_rejects_duplicate_document_id_across_project_and_set(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -144,9 +181,13 @@ class ProjectLoaderTest(unittest.TestCase):
             (library_path / directory).mkdir(parents=True)
 
         (project_path / "manual-styles").mkdir()
+        (project_path / "manual-animation-styles").mkdir()
         (project_path / "page-formats").mkdir()
         (project_path / "document-export-profiles").mkdir()
+        (project_path / "video-export-profiles").mkdir()
+        (project_path / "manuals").mkdir()
         (project_path / "documents").mkdir()
+        (project_path / "videos").mkdir()
         (project_path / "sets" / "basic" / "documents").mkdir(parents=True)
 
         self._write(
@@ -333,10 +374,58 @@ class ProjectLoaderTest(unittest.TestCase):
             """,
         )
         self._write(
+            project_path / "video-export-profiles" / "h264-1080p.yaml",
+            """
+            id: h264-1080p
+            frame_size:
+              type: height
+              height_px: 1080
+            frame_rate: 30
+            container: mp4
+            codec: h264
+            """,
+        )
+        self._write(
+            project_path / "manual-animation-styles" / "motion.yaml",
+            """
+            id: motion
+            manual_style: manual
+            connections:
+              direct:
+                timing:
+                  duration_seconds: 0.5
+                  easing: ease-out
+              enacted:
+                timing:
+                  duration_seconds: 1.2
+                  easing: ease-in-out
+            camera:
+              mode: reposition
+              timing:
+                duration_seconds: 0.6
+            tag_overrides:
+              delicate:
+                camera:
+                  mode: dissolve
+                  timing:
+                    duration_seconds: 1.0
+            """,
+        )
+        self._write(
             library_path / "variables" / "height.yaml",
             """
             id: height
             value: 9.6 mm
+            """,
+        )
+        self._write(
+            project_path / "manuals" / "build.bams",
+            """
+            id = $$build
+
+            parts = step {
+                block = allocate($$red-brick)
+            }
             """,
         )
         self._write(
@@ -360,6 +449,23 @@ class ProjectLoaderTest(unittest.TestCase):
                     type: grid
                     columns: 1
                     rows: 1
+            """,
+        )
+        self._write(
+            project_path / "videos" / "build-video.yaml",
+            """
+            id: build-video
+            export_profile: h264-1080p
+            canvas:
+              aspect_ratio: "16:9"
+            clips:
+              - type: manual
+                manual: build
+                manual_style: manual
+                animation_style: motion
+              - type: text
+                text: Finished
+                duration_seconds: 1.5
             """,
         )
         self._write(

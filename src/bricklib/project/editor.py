@@ -1191,6 +1191,18 @@ def _project_file_path(
             project.document_export_profiles,
             reference.id,
         )
+    elif reference.kind == "video-export-profile":
+        relative_path = _definition_path(
+            project.video_export_profiles,
+            reference.id,
+        )
+    elif reference.kind == "manual-animation-style":
+        relative_path = _definition_path(
+            project.manual_animation_styles,
+            reference.id,
+        )
+    elif reference.kind == "video":
+        relative_path = _definition_path(project.videos, reference.id)
     elif reference.kind == "set":
         for item in project.sets:
             if item.id.value == reference.id:

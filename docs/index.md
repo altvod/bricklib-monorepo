@@ -54,6 +54,8 @@ geometry matters as much as the rendered image:
   settings for compiled manual images.
 - [Document configuration](document-configuration.md): paged document YAML,
   sections, layouts, and document export commands.
+- [Video configuration](video.md): project video assets, video export profiles,
+  and manual animation styles.
 - [Command-line interface](cli.md): `brickcli` commands, arguments, and examples.
 - [Architecture](architecture/index.md): internal component boundaries and data
   flow for contributors and advanced users.
@@ -70,7 +72,9 @@ geometry matters as much as the rendered image:
    manual images.
 6. Read [Document configuration](document-configuration.md) when assembling
    manual images into instruction books.
-7. Use [Command-line interface](cli.md) when validating a project or rendering
+7. Read [Video configuration](video.md) when defining video source assets and
+   reusable video export profiles.
+8. Use [Command-line interface](cli.md) when validating a project or rendering
    images from the shell.
 
 For contributor-oriented internals, read [Architecture](architecture/index.md)

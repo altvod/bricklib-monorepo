@@ -49,10 +49,16 @@ example/
       a5-landscape-booklet.yaml
     document-export-profiles/
       screen-pdf.yaml
+    video-export-profiles/
+      h264-1080p.yaml
+    manual-animation-styles/
+      default-motion.yaml
     manuals/
       three-block-line.bams
     documents/
       instruction-book.yaml
+    videos/
+      build-guide.yaml
     sets/
       set-001-basic-bricks/
         set.yaml
@@ -97,7 +103,9 @@ Project-level manuals live in `manuals/`. Project-level document configurations
 live in `documents/`. Project-level manual styles live in `manual-styles/`.
 Reusable page formats live in `page-formats/`. Sets live in `sets/`, with one
 folder per set. Reusable format-specific document export settings live in
-`document-export-profiles/`.
+`document-export-profiles/`. Video compositions live in `videos/`, reusable
+video export settings live in `video-export-profiles/`, and reusable manual
+animation styles live in `manual-animation-styles/`.
 A set folder's name is only a storage path; the set ID comes
 from `set.yaml`, so folders may use human-friendly names such as
 `set-001-skyscraper`.
@@ -137,8 +145,10 @@ Optional project-level configuration:
 | --- | --- |
 | `cli.yaml` | CLI defaults and named CLI render presets. |
 | `manual-styles/` | Reusable visual styles for compiled manual images. |
+| `manual-animation-styles/` | Reusable motion and overlay styles for manual-derived video clips. |
 | `page-formats/` | Reusable physical page sizes, margins, bleed, safe area, and document DPI. |
 | `document-export-profiles/` | Reusable format-specific document export settings. |
+| `video-export-profiles/` | Reusable technical video export settings such as frame size, frame rate, container, and codec. |
 
 Optional manual source files:
 
@@ -151,6 +161,7 @@ Optional document configuration files:
 | Path | Contents |
 | --- | --- |
 | `documents/` | YAML document configurations with document IDs and paged layout settings. |
+| `videos/` | YAML video compositions with video IDs and ordered clip settings. |
 
 ## Brick Sets
 

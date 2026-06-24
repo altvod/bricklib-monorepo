@@ -19,10 +19,13 @@ from bricklib.ids.project import (
     BrickSetId,
     DocumentExportProfileId,
     DocumentId,
+    ManualAnimationStyleId,
     ManualId,
     ManualStyleId,
     PageFormatId,
     ProjectId,
+    VideoExportProfileId,
+    VideoId,
 )
 
 
@@ -148,6 +151,14 @@ class ManualStyleIdSchema(ItemIdSchema):
     dataclass_type = ManualStyleId
 
 
+class ManualAnimationStyleIdSchema(ItemIdSchema):
+    """
+    Marshmallow field for manual animation style IDs.
+    """
+
+    dataclass_type = ManualAnimationStyleId
+
+
 class ManualIdSchema(ItemIdSchema):
     """
     Marshmallow field for manual IDs.
@@ -194,6 +205,22 @@ class DocumentExportProfileIdSchema(ItemIdSchema):
     """
 
     dataclass_type = DocumentExportProfileId
+
+
+class VideoIdSchema(ItemIdSchema):
+    """
+    Marshmallow field for video IDs.
+    """
+
+    dataclass_type = VideoId
+
+
+class VideoExportProfileIdSchema(ItemIdSchema):
+    """
+    Marshmallow field for reusable video export-profile IDs.
+    """
+
+    dataclass_type = VideoExportProfileId
 
 
 class BrickSetIdSchema(ItemIdSchema):

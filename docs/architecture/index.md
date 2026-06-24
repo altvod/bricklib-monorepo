@@ -21,6 +21,7 @@ flowchart TD
     manual["Manual plan processor"]
     bams["BAMS parser and interpreter"]
     compiled["Compiled manual bundle"]
+    video["Video source assets"]
     cli["CLI adapter"]
     api["HTTP API adapter"]
     app["Application services"]
@@ -40,6 +41,8 @@ flowchart TD
     manual --> assembly
     manual --> rendering
     manual --> compiled
+    manual --> video
+    video --> rendering
 ```
 
 ## Application Adapters
@@ -104,6 +107,13 @@ Asset-library and project objects describe user data. They should not own
 runtime state, renderer objects, or loaded 3D resources. Cross-boundary code
 should use explicit resolvers or converters, such as asset resolvers,
 instantiators, and style resolvers.
+
+Project videos, video export profiles, and manual animation styles are
+project-level assets. They are loaded and indexed like documents and manual
+styles: video assets reference manuals, manual styles, manual animation styles,
+and video export profiles, while manual animation styles may inherit a manual
+style. The rendering-facing video timeline, frame composition, and encoding
+layers are intentionally separate from these source DTOs.
 
 ## Formula And Evaluation
 

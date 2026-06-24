@@ -13,6 +13,13 @@ class ManualStyleId(ItemId):
 
 
 @dataclasses.dataclass(frozen=True)
+class ManualAnimationStyleId(ItemId):
+    """
+    Identifies a reusable manual animation style.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
 class ManualId(ItemId):
     """
     Identifies a BAMS manual script.
@@ -51,6 +58,20 @@ class PageFormatId(ItemId):
 class DocumentExportProfileId(ItemId):
     """
     Identifies a reusable project document export profile.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class VideoId(ItemId):
+    """
+    Identifies a project video composition.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class VideoExportProfileId(ItemId):
+    """
+    Identifies a reusable project video export profile.
     """
 
 
