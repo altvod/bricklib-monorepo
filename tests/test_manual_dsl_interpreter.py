@@ -272,6 +272,58 @@ class ManualDslInterpreterTest(unittest.TestCase):
                 """
             )
 
+    def test_interprets_manual_step_tags(self) -> None:
+        plan = self._interpret(
+            """
+            step {
+                tag('full_page')
+                tag('important')
+                block = allocate($$brick-03-two-color)
+            }
+            """
+        )
+
+        self.assertEqual(plan.steps[0].tags, ("full_page", "important"))
+
+    def test_tag_requires_single_string_argument(self) -> None:
+        with self.assertRaises(InvalidManualDslValueError):
+            self._interpret(
+                """
+                step {
+                    tag("full_page")
+                }
+                """
+            )
+
+        with self.assertRaises(InvalidManualDslCallError):
+            self._interpret(
+                """
+                step {
+                    tag(name='full_page')
+                }
+                """
+            )
+
+        with self.assertRaises(InvalidManualDslCallError):
+            self._interpret(
+                """
+                step {
+                    saved = tag('full_page')
+                }
+                """
+            )
+
+    def test_duplicate_step_tags_are_rejected(self) -> None:
+        with self.assertRaisesRegex(InvalidManualDslValueError, "Duplicate"):
+            self._interpret(
+                """
+                step {
+                    tag('important')
+                    tag('important')
+                }
+                """
+            )
+
     def test_interprets_multi_connect_block_with_local_aliases(self) -> None:
         plan = self._interpret(
             """

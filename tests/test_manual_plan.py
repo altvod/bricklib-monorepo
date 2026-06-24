@@ -72,11 +72,13 @@ class ManualPlanModelTest(unittest.TestCase):
         step = ManualPlanStep(
             name="prepare",
             actions=[AllocateBrickAction(brick)],
+            tags=["full_page"],
         )
         plan = ManualPlan(steps=[step])
 
         self.assertEqual(plan.steps, (step,))
         self.assertEqual(step.actions[0].brick, brick)
+        self.assertEqual(step.tags, ("full_page",))
 
         with self.assertRaises(ValueError):
             ManualPlanStep(name="")
@@ -107,6 +109,7 @@ class ManualPlanRunnerTest(unittest.TestCase):
                     render_overrides=StepOutputRenderOverrides(
                         subassembly=SubassemblyOutputRenderOverrides(output=step_output)
                     ),
+                    tags=("important",),
                 ),
             ),
         )
@@ -122,6 +125,7 @@ class ManualPlanRunnerTest(unittest.TestCase):
             ],
         )
         self.assertEqual(result.steps[0].step_name, "prepare")
+        self.assertEqual(result.steps[0].tags, ("important",))
         self.assertEqual(result.steps[0].image.image, b"manual-step")
         self.assertEqual(len(output_renderer.requests), 1)
         self.assertEqual(

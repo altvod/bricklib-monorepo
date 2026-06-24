@@ -122,6 +122,7 @@ class ManualCompiler:
                         image=None
                         if output_kind == StepOutputKind.NO_OUTPUT
                         else step_result.image,
+                        tags=step_result.tags,
                     )
                 )
             manifest = session.finish()

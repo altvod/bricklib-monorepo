@@ -1,6 +1,8 @@
 import dataclasses
 import io
+import tempfile
 import unittest
+from pathlib import Path
 from zipfile import ZipFile
 
 from bricklib.colors.model import RgbaColor
@@ -72,11 +74,24 @@ from bricklib.documents.model import (
 from bricklib.documents.pagination import DocumentPaginator, ResolvedDocumentSection
 from bricklib.documents.rendering import BuildPagedDocumentRequest, PagedDocumentBuilder
 from bricklib.documents.sources import (
+    DocumentBuildOptions,
+    DocumentSourceResolver,
+    ManualCompilationMode,
     ManualReference,
     ManualStyleReference,
     ResolvedDocumentImage,
     ResolvedInventoryItem,
     ResolvedSectionContent,
+)
+from bricklib.manual.compilation.filesystem import FileSystemCompiledManualStore
+from bricklib.manual.compilation.model import (
+    CompiledManualBuildInfo,
+    CompiledManualSourceInfo,
+    StepOutputKind,
+)
+from bricklib.manual.compilation.store import (
+    BeginCompiledManualWriteRequest,
+    WriteCompiledManualStepRequest,
 )
 from bricklib.rendering.composition.model import RasterImage
 from bricklib.rendering.composition.pillow import (
@@ -105,6 +120,47 @@ class DocumentPaginationTest(unittest.TestCase):
         self.assertEqual(resolver.manual_ids, ["build"])
         self.assertEqual(resolver.manual_style_ids, ["default-manual"])
         self.assertEqual(resolver.generic_sources, [])
+
+    def test_document_source_resolver_preserves_compiled_manual_step_tags(
+        self,
+    ) -> None:
+        image = _raster_image(ImageSize(20, 20))
+        with tempfile.TemporaryDirectory() as directory:
+            base_dir = Path(directory)
+            store = FileSystemCompiledManualStore(base_dir / "build")
+            session = store.begin_write(
+                BeginCompiledManualWriteRequest(
+                    CompiledManualBuildInfo(
+                        source=CompiledManualSourceInfo(
+                            manual_id="build",
+                            path="manuals/build.bams",
+                            hash="source-hash",
+                        )
+                    )
+                )
+            )
+            session.write_step(
+                WriteCompiledManualStepRequest(
+                    index=1,
+                    step_name="prepare",
+                    output_kind=StepOutputKind.SUBASSEMBLY,
+                    visible=True,
+                    image=image,
+                    tags=("full_page", "important"),
+                )
+            )
+            session.finish()
+
+            content = DocumentSourceResolver(
+                project_dir=base_dir,
+                build_options=DocumentBuildOptions(
+                    compiled_manuals_base_dir=base_dir,
+                    manual_compilation_mode=ManualCompilationMode.REQUIRE_COMPILED,
+                ),
+            ).resolve_manual(ManualReference("build"))
+
+        self.assertEqual(content.images[0].label, "prepare")
+        self.assertEqual(content.images[0].tags, ("full_page", "important"))
 
     def test_grid_pagination_spreads_images_across_pages(self) -> None:
         spec = _document_spec(

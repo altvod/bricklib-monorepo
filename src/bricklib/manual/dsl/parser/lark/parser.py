@@ -31,6 +31,7 @@ from bricklib.manual.dsl.ast import (
     SpecialReferenceExpression,
     Statement,
     StepBlock,
+    StringLiteralExpression,
     SubassemblyBindingsStatement,
     VariableReferenceExpression,
 )
@@ -248,6 +249,12 @@ class _ManualDslTransformer(Transformer):
         """
         return FormulaLiteralExpression(_unquote_escaped_string(str(children[0])))
 
+    def string_literal(self, children: list[Token]) -> StringLiteralExpression:
+        """
+        Transform a single-quoted string literal.
+        """
+        return StringLiteralExpression(_unquote_escaped_string(str(children[0])))
+
     def integer_literal(self, children: list[Token]) -> IntegerLiteralExpression:
         """
         Transform an integer literal expression.
@@ -346,7 +353,7 @@ def _normalize_statement_separators(source: str) -> tuple[str, tuple[int | None,
     position_map: list[int | None] = []
     parenthesis_depth = 0
     bracket_depth = 0
-    in_string = False
+    string_quote: str | None = None
     escaped = False
     last_significant: str | None = None
     line_has_code = False
@@ -355,15 +362,15 @@ def _normalize_statement_separators(source: str) -> tuple[str, tuple[int | None,
     while index < len(source):
         character = source[index]
 
-        if in_string:
+        if string_quote is not None:
             result.append(character)
             position_map.append(index)
             if escaped:
                 escaped = False
             elif character == "\\":
                 escaped = True
-            elif character == '"':
-                in_string = False
+            elif character == string_quote:
+                string_quote = None
             index += 1
             continue
 
@@ -395,8 +402,8 @@ def _normalize_statement_separators(source: str) -> tuple[str, tuple[int | None,
         result.append(character)
         position_map.append(index)
 
-        if character == '"':
-            in_string = True
+        if character in {"'", '"'}:
+            string_quote = character
             line_has_code = True
             last_significant = character
         elif not character.isspace():

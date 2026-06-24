@@ -3,6 +3,7 @@ from __future__ import annotations
 import dataclasses
 
 from bricklib.manual.output import ManualPlanProcessorStepResult
+from bricklib.manual.tags import normalize_step_tags
 from bricklib.rendering.composition.model import RasterImage
 
 
@@ -15,10 +16,12 @@ class ManualPlanStepResult:
     step_name: str
     processor_result: ManualPlanProcessorStepResult
     image: RasterImage | None = None
+    tags: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.step_name:
             raise ValueError("Manual plan step result name cannot be empty")
+        object.__setattr__(self, "tags", normalize_step_tags(self.tags))
 
 
 @dataclasses.dataclass(frozen=True)

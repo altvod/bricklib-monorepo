@@ -16,6 +16,7 @@ from bricklib.manual.compilation.store import (
     LoadCompiledManualManifestRequest,
     LoadCompiledStepImageRequest,
 )
+from bricklib.manual.tags import normalize_step_tags
 from bricklib.rendering.composition.model import RasterImage
 from bricklib.rendering.composition.pillow import (
     import_pillow_image_composer_dependencies,
@@ -132,6 +133,10 @@ class ResolvedDocumentImage:
 
     image: RasterImage
     label: str | None = None
+    tags: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "tags", normalize_step_tags(self.tags))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -386,7 +391,13 @@ class DocumentSourceResolver:
             if not step.visible or step.image is None:
                 continue
             image = store.load_step_image(LoadCompiledStepImageRequest(step.image))
-            images.append(ResolvedDocumentImage(image=image, label=step.name))
+            images.append(
+                ResolvedDocumentImage(
+                    image=image,
+                    label=step.name,
+                    tags=step.tags,
+                )
+            )
 
         return ResolvedSectionContent(tuple(images))
 

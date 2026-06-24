@@ -44,6 +44,7 @@ from bricklib.manual.dsl.ast import (
     SpecialReferenceExpression,
     Statement,
     StepBlock,
+    StringLiteralExpression,
     SubassemblyBindingsStatement,
     VariableReferenceExpression,
 )
@@ -90,6 +91,7 @@ from bricklib.manual.interpreter.values import (
     RotationSequenceValue,
     StepSequenceValue,
     StepValue,
+    StringValue,
     SubassemblySequenceValue,
     SubassemblyValue,
     TransformationValue,
@@ -118,6 +120,7 @@ from bricklib.manual.plan.output import (
 )
 from bricklib.manual.plan.settings import ManualPlanSettings
 from bricklib.manual.requests import ConnectionItemRequest
+from bricklib.manual.tags import normalize_step_tags
 from bricklib.models.asset_reference import MaterializedBrickAssetReference
 
 
@@ -221,6 +224,7 @@ class ManualDslInterpreter:
             name=step_name,
             actions=tuple(frame.actions),
             output=frame.output_spec(self.settings.allow_complex_step_results),
+            tags=tuple(frame.tags),
         )
 
     def _interpret_statement(
@@ -322,6 +326,9 @@ class ManualDslInterpreter:
         if isinstance(expression, FormulaLiteralExpression):
             return FormulaValue(Formula(expression.source))
 
+        if isinstance(expression, StringLiteralExpression):
+            return StringValue(expression.value)
+
         if isinstance(expression, IntegerLiteralExpression):
             return IntegerValue(expression.value)
 
@@ -375,6 +382,11 @@ class ManualDslInterpreter:
             return self._evaluate_next(call, frame, state)
 
         positional, keywords = self._evaluate_arguments(call, frame, state)
+
+        if call.name == "tag":
+            if assignment_target is not None:
+                raise InvalidManualDslCallError("tag cannot be assigned to a variable")
+            return self._evaluate_tag(call.name, positional, keywords, frame)
 
         if call.name == "allocate":
             return self._evaluate_allocate(
@@ -478,6 +490,27 @@ class ManualDslInterpreter:
         raise UnknownManualDslFunctionError(
             f"Unknown manual DSL function {call.name!r}"
         )
+
+    def _evaluate_tag(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+        frame: _StepFrame,
+    ) -> NoValue:
+        self._require_no_keywords(function_name, keywords)
+        self._require_argument_count(function_name, positional, keywords, 1)
+        value = positional[0]
+        if not isinstance(value, StringValue):
+            raise InvalidManualDslValueError(
+                f"{function_name} expects a string, got {type(value).__name__}"
+            )
+
+        tag = normalize_step_tags((value.value,))[0]
+        if tag in frame.tags:
+            raise InvalidManualDslValueError(f"Duplicate manual step tag {tag!r}")
+        frame.tags.append(tag)
+        return NoValue()
 
     def _evaluate_allocate(
         self,
@@ -1518,6 +1551,7 @@ class _StepFrame:
     connection_output: SubassemblyManualStepOutputSpec | None = None
     buffer_output: BufferManualStepOutputSpec | None = None
     repetition_output: SubassemblyRepetitionManualStepOutputSpec | None = None
+    tags: list[str] = dataclasses.field(default_factory=list)
 
     @property
     def feature_names(self) -> tuple[str, ...]:

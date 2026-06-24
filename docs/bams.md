@@ -135,6 +135,22 @@ turn = rotate(
 
 Formula variables still use bracket syntax, for example `[block_size]`.
 
+### Strings
+
+Single-quoted strings are plain text values used by BAMS functions that need
+metadata rather than formulas.
+
+```bams
+step {
+    tag('full_page')
+    tag('important')
+}
+```
+
+Manual step tags are attached to the current step. They are separate from
+asset-level tags and do not participate in asset tag clouds, asset filtering, or
+asset metadata editing.
+
 ### Integers
 
 Integers are used for counts, indexes, and discrete rotations:

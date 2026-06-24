@@ -6,6 +6,7 @@ from bricklib.manual.plan.actions import ManualStepAction
 from bricklib.manual.plan.output import ManualStepOutputSpec, NoManualStepOutputSpec
 from bricklib.manual.plan.settings import ManualPlanSettings
 from bricklib.manual.rendering.request import StepOutputRenderOverrides
+from bricklib.manual.tags import normalize_step_tags
 
 
 @dataclasses.dataclass(frozen=True)
@@ -20,12 +21,14 @@ class ManualPlanStep:
         default_factory=NoManualStepOutputSpec
     )
     render_overrides: StepOutputRenderOverrides | None = None
+    tags: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.name:
             raise ValueError("Manual plan step name cannot be empty")
 
         object.__setattr__(self, "actions", tuple(self.actions))
+        object.__setattr__(self, "tags", normalize_step_tags(self.tags))
 
 
 @dataclasses.dataclass(frozen=True)

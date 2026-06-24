@@ -11,6 +11,7 @@ ID_REFERENCE: "$$" /[A-Za-z0-9_:-]+(\.[A-Za-z0-9_:-]+)?/
 SET_ALIAS_REFERENCE: "$" /[A-Za-z0-9_:-]+\.[A-Za-z0-9_:-]+/
 LOCAL_ALIAS_REFERENCE: "$" /[A-Za-z0-9_:-]+/
 PORT_NAME: /[A-Za-z_][A-Za-z0-9_-]*/
+SINGLE_QUOTED_STRING: /'([^'\\]|\\.)*'/
 
 start: document_item (";"? document_item)* ";"?
 
@@ -44,6 +45,7 @@ binding_list: assignment (";" assignment)* ";"?
         | multi_connection_block
         | special_reference
         | reference
+        | string_literal
         | formula_literal
         | integer_literal
         | IDENTIFIER -> variable_reference
@@ -60,5 +62,6 @@ special_reference: "." IDENTIFIER
 reference: ID_REFERENCE -> id_reference
          | SET_ALIAS_REFERENCE -> set_alias_reference
          | LOCAL_ALIAS_REFERENCE -> local_alias_reference
+string_literal: SINGLE_QUOTED_STRING
 formula_literal: ESCAPED_STRING
 integer_literal: SIGNED_INT

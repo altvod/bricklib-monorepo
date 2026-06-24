@@ -177,6 +177,7 @@ def step_to_data(step: CompiledManualStep) -> dict[str, Any]:
         "name": step.name,
         "output_kind": step.output_kind.value,
         "visible": step.visible,
+        "tags": list(step.tags),
         "image": image_ref_to_data(step.image) if step.image is not None else None,
     }
 
@@ -192,6 +193,7 @@ def step_from_data(data: dict[str, Any]) -> CompiledManualStep:
         output_kind=StepOutputKind(str(data["output_kind"])),
         visible=bool(data["visible"]),
         image=image_ref_from_data(image_data) if image_data is not None else None,
+        tags=tuple(str(tag) for tag in data.get("tags", ())),
     )
 
 

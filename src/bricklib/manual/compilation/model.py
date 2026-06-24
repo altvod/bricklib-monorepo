@@ -3,10 +3,11 @@ from __future__ import annotations
 import dataclasses
 import enum
 
+from bricklib.manual.tags import normalize_step_tags
 from bricklib.rendering.composition.model import RasterImage
 from bricklib.rendering.output import ImageSize, OutputResolution, PhysicalSize
 
-COMPILED_MANUAL_SCHEMA_VERSION = 2
+COMPILED_MANUAL_SCHEMA_VERSION = 3
 DEFAULT_MANUAL_MANIFEST_FILENAME = "manual-manifest.yaml"
 
 
@@ -75,6 +76,7 @@ class CompiledManualStep:
     output_kind: StepOutputKind
     visible: bool
     image: CompiledStepImageRef | None = None
+    tags: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.index <= 0:
@@ -83,6 +85,7 @@ class CompiledManualStep:
             raise ValueError("Compiled manual step name cannot be empty")
         if self.output_kind == StepOutputKind.NO_OUTPUT and self.image is not None:
             raise ValueError("No-output compiled manual steps cannot reference images")
+        object.__setattr__(self, "tags", normalize_step_tags(self.tags))
 
 
 @dataclasses.dataclass(frozen=True)

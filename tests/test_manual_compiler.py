@@ -61,6 +61,7 @@ class ManualCompilerTest(unittest.TestCase):
                             mime_type="image/png",
                             pixel_size=ImageSize(100, 80),
                         ),
+                        tags=("full_page",),
                     ),
                     ManualPlanStepResult(
                         step_name="hidden",
@@ -102,6 +103,7 @@ class ManualCompilerTest(unittest.TestCase):
                 result.manifest.steps[0].image.path,
                 "images/0001-parts.png",
             )
+            self.assertEqual(result.manifest.steps[0].tags, ("full_page",))
             self.assertEqual(
                 result.manifest.steps[1].output_kind,
                 StepOutputKind.NO_OUTPUT,

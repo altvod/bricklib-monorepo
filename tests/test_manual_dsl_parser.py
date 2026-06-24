@@ -17,6 +17,7 @@ from bricklib.manual.dsl.ast import (
     PositionalArgument,
     SetAliasReferenceExpression,
     SpecialReferenceExpression,
+    StringLiteralExpression,
     SubassemblyBindingsStatement,
     VariableReferenceExpression,
 )
@@ -228,6 +229,35 @@ class LarkManualDslParserTest(unittest.TestCase):
                     )
                 ),
             ),
+        )
+
+    def test_parse_single_quoted_strings_separately_from_formulas(self) -> None:
+        document = self.parser.parse(
+            """
+            step {
+                tag('full_page')
+                move = translate(dx="0 mm")
+            }
+            """
+        )
+
+        tag_statement = document.steps[0].statements[0]
+        self.assertEqual(
+            tag_statement,
+            ExpressionStatement(
+                FunctionCallExpression(
+                    name="tag",
+                    arguments=(
+                        PositionalArgument(StringLiteralExpression("full_page")),
+                    ),
+                )
+            ),
+        )
+        move_statement = document.steps[0].statements[1]
+        self.assertIsInstance(move_statement, AssignmentStatement)
+        self.assertEqual(
+            move_statement.value.arguments[0],
+            KeywordArgument("dx", FormulaLiteralExpression("0 mm")),
         )
 
     def test_parse_global_alias_and_subassembly_bindings(self) -> None:

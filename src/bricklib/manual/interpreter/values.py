@@ -56,6 +56,15 @@ class FormulaValue(ManualDslValue):
 
 
 @dataclasses.dataclass(frozen=True)
+class StringValue(ManualDslValue):
+    """
+    Runtime value holding manual DSL string text.
+    """
+
+    value: str
+
+
+@dataclasses.dataclass(frozen=True)
 class IntegerValue(ManualDslValue):
     """
     Runtime value holding an integer literal.

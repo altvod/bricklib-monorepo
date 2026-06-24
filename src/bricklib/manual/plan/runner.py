@@ -125,6 +125,7 @@ class ManualPlanRunner:
                 step_name=step.name,
                 processor_result=processor_result,
                 image=image,
+                tags=step.tags,
             )
         except ManualPlanExecutionError:
             raise

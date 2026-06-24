@@ -31,7 +31,7 @@ from bricklib.rendering.output import ImageSize, OutputResolution
 
 class CompiledManualModelTest(unittest.TestCase):
     def test_manifest_constants_describe_current_bundle_format(self) -> None:
-        self.assertEqual(COMPILED_MANUAL_SCHEMA_VERSION, 2)
+        self.assertEqual(COMPILED_MANUAL_SCHEMA_VERSION, 3)
         self.assertEqual(DEFAULT_MANUAL_MANIFEST_FILENAME, "manual-manifest.yaml")
 
     def test_image_metadata_can_be_copied_from_raster_image(self) -> None:
@@ -62,6 +62,7 @@ class CompiledManualModelTest(unittest.TestCase):
             output_kind=StepOutputKind.SUBASSEMBLY,
             visible=True,
             image=image_ref,
+            tags=("full_page",),
         )
         manifest = CompiledManualManifest(
             steps=[step],
@@ -69,6 +70,7 @@ class CompiledManualModelTest(unittest.TestCase):
         )
 
         self.assertEqual(manifest.steps, (step,))
+        self.assertEqual(manifest.steps[0].tags, ("full_page",))
         self.assertEqual(manifest.build_info.source_name, "manual.bams")
 
         with self.assertRaises(ValueError):
@@ -113,6 +115,7 @@ class CompiledManualModelTest(unittest.TestCase):
                     name="step_1",
                     output_kind=StepOutputKind.SUBASSEMBLY,
                     visible=True,
+                    tags=("full_page", "important"),
                     image=CompiledStepImageRef(
                         path="images/0001-step_1.png",
                         metadata=CompiledStepImageMetadata(
@@ -132,12 +135,32 @@ class CompiledManualModelTest(unittest.TestCase):
 
         source = dump_manifest_yaml(manifest)
 
-        self.assertIn("schema_version: 2", source)
+        self.assertIn("schema_version: 3", source)
         self.assertIn("source_name: example/manual.bams", source)
         self.assertIn("output_kind: subassembly", source)
+        self.assertIn("tags:", source)
+        self.assertIn("- full_page", source)
         self.assertIn("path: images/0001-step_1.png", source)
         self.assertIn("image: null", source)
         self.assertEqual(load_manifest_yaml(source), manifest)
+
+        self.assertEqual(
+            load_manifest_yaml(
+                """
+schema_version: 2
+build_info: {}
+steps:
+  - index: 1
+    name: first
+    output_kind: subassembly
+    visible: true
+    image: null
+"""
+            )
+            .steps[0]
+            .tags,
+            (),
+        )
 
         with self.assertRaises(ValueError):
             WriteCompiledManualStepRequest(
@@ -194,6 +217,7 @@ class CompiledManualStoreTest(unittest.TestCase):
             output_kind=StepOutputKind.SUBASSEMBLY,
             visible=True,
             image=image,
+            tags=("important",),
         )
         image_ref = CompiledStepImageRef(
             path="images/0001-step-1.png",
@@ -202,6 +226,7 @@ class CompiledManualStoreTest(unittest.TestCase):
 
         self.assertEqual(BeginCompiledManualWriteRequest().build_info.source_name, None)
         self.assertEqual(write_request.image, image)
+        self.assertEqual(write_request.tags, ("important",))
         self.assertIsInstance(
             LoadCompiledManualManifestRequest(),
             LoadCompiledManualManifestRequest,
@@ -230,6 +255,7 @@ class CompiledManualStoreTest(unittest.TestCase):
                     output_kind=StepOutputKind.SUBASSEMBLY,
                     visible=True,
                     image=image,
+                    tags=("full_page",),
                 )
             )
             hidden_step = session.write_step(
@@ -243,6 +269,7 @@ class CompiledManualStoreTest(unittest.TestCase):
             manifest = session.finish()
 
             self.assertEqual(image_step.image.path, "images/0001-step-1.png")
+            self.assertEqual(image_step.tags, ("full_page",))
             self.assertIsNone(hidden_step.image)
             self.assertEqual(manifest.steps, (image_step, hidden_step))
             self.assertTrue(

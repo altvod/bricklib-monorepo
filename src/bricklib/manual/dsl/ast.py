@@ -220,6 +220,15 @@ class FormulaLiteralExpression(Expression):
 
 
 @dataclasses.dataclass(frozen=True)
+class StringLiteralExpression(Expression):
+    """
+    Expression holding raw string text from a single-quoted DSL literal.
+    """
+
+    value: str
+
+
+@dataclasses.dataclass(frozen=True)
 class IntegerLiteralExpression(Expression):
     """
     Expression holding an integer literal.

@@ -10,6 +10,7 @@ from bricklib.manual.compilation.model import (
     CompiledStepImageRef,
     StepOutputKind,
 )
+from bricklib.manual.tags import normalize_step_tags
 from bricklib.rendering.composition.model import RasterImage
 
 
@@ -35,6 +36,7 @@ class WriteCompiledManualStepRequest:
     output_kind: StepOutputKind
     visible: bool
     image: RasterImage | None = None
+    tags: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if self.index <= 0:
@@ -43,6 +45,7 @@ class WriteCompiledManualStepRequest:
             raise ValueError("Compiled manual step name cannot be empty")
         if self.output_kind == StepOutputKind.NO_OUTPUT and self.image is not None:
             raise ValueError("No-output compiled manual steps cannot write images")
+        object.__setattr__(self, "tags", normalize_step_tags(self.tags))
 
 
 @dataclasses.dataclass(frozen=True)

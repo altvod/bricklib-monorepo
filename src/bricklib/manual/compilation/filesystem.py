@@ -122,6 +122,7 @@ class _FileSystemCompiledManualWriteSession(CompiledManualWriteSession):
             output_kind=request.output_kind,
             visible=request.visible,
             image=image_ref,
+            tags=request.tags,
         )
         self._steps.append(step)
         return step
