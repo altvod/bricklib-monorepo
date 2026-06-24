@@ -182,6 +182,73 @@ class ImageComposerTest(unittest.TestCase):
         )
         self.assertEqual(image.getpixel((30, 25)), (255, 0, 0, 255))
 
+    def test_composes_collage_tile_frame(self) -> None:
+        red = self._solid_raster(20, 20, (255, 0, 0, 255))
+
+        result = self.composer.compose_collage(
+            ImageCollageRequest(
+                tiles=(
+                    ImageTile(
+                        image=red,
+                        frame=ImageLayerFrame(
+                            border=ImageLayerBorder(
+                                thickness_px=2,
+                                color=RgbaColor(0.0, 0.0, 1.0),
+                            ),
+                            corners=ImageLayerCorners(
+                                shape=CornerShape.CUT,
+                                size_px=6,
+                            ),
+                        ),
+                    ),
+                ),
+                layout=GridCollageLayout(columns=1),
+                background=RgbaColor(1.0, 1.0, 1.0),
+            )
+        )
+
+        image = self._open_rgba(result.image)
+        self.assertEqual(image.getpixel((0, 0)), (255, 255, 255, 255))
+        self.assertEqual(image.getpixel((8, 0)), (0, 0, 255, 255))
+        self.assertEqual(image.getpixel((10, 10)), (255, 0, 0, 255))
+
+    def test_composes_extended_layer_border_line_styles(self) -> None:
+        red = self._solid_raster(80, 20, (255, 0, 0, 255))
+
+        for style in (
+            BorderLineStyle.LONG_DASHED,
+            BorderLineStyle.DASH_DOT,
+            BorderLineStyle.DASH_DOT_DOT,
+        ):
+            with self.subTest(style=style):
+                result = self.composer.compose(
+                    ImageCompositionRequest(
+                        canvas=CanvasSpec(
+                            size=ImageSize(80, 20),
+                            background=RgbaColor(1.0, 1.0, 1.0),
+                        ),
+                        layers=(
+                            ImageLayer(
+                                image=red,
+                                frame=ImageLayerFrame(
+                                    border=ImageLayerBorder(
+                                        thickness_px=2,
+                                        color=RgbaColor(0.0, 0.0, 1.0),
+                                        style=style,
+                                    )
+                                ),
+                            ),
+                        ),
+                    )
+                )
+
+                image = self._open_rgba(result.image)
+                top_border = [
+                    image.getpixel((x_px, 0)) for x_px in range(4, image.width - 4)
+                ]
+                self.assertIn((0, 0, 255, 255), top_border)
+                self.assertIn((255, 0, 0, 255), top_border)
+
     def test_composes_text_with_anchor_and_offset(self) -> None:
         result = self.composer.compose(
             ImageCompositionRequest(

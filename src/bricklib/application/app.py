@@ -325,6 +325,22 @@ class RenderDocumentDraftImagesSpec:
 
 
 @dataclasses.dataclass(frozen=True)
+class ExportDocumentDraftSpec:
+    """
+    Request to export an unsaved document configuration as one file.
+    """
+
+    document_id: DocumentId
+    content: str
+    document_format: DocumentOutputFormat
+    brick_set_id: BrickSetId | None = None
+    compiled_manuals_base_dir: Path | None = None
+    manual_compilation_mode: ManualCompilationMode = (
+        ManualCompilationMode.COMPILE_IF_STALE
+    )
+
+
+@dataclasses.dataclass(frozen=True)
 class DocumentDraftImagesRenderResult:
     """
     Rasterized page images for an unsaved document configuration.
@@ -335,6 +351,20 @@ class DocumentDraftImagesRenderResult:
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "pages", tuple(self.pages))
+
+
+@dataclasses.dataclass(frozen=True)
+class DocumentDraftExportResult:
+    """
+    Exported single-file bytes for an unsaved document configuration.
+    """
+
+    document_id: DocumentId
+    document: bytes
+    document_format: DocumentOutputFormat
+    mime_type: str
+    filename: str
+    page_count: int
 
 
 class DocumentOutputFormat(enum.Enum):
@@ -869,34 +899,12 @@ class BricklibApplication:
         """
         Render an unsaved document configuration into page PNG images.
         """
-        data = yaml.safe_load(spec.content)
-        if not isinstance(data, dict):
-            raise BricklibApplicationError("Document YAML must contain a mapping")
-        document_config = DocumentConfigSchema().load(data)
-        if document_config.id != spec.document_id:
-            raise BricklibApplicationError(
-                f"Document draft declares ID {document_config.id.value!r}, "
-                f"expected {spec.document_id.value!r}"
-            )
-        resolved_config = dataclasses.replace(
-            document_config,
-            spec=self._resolve_document_page_setup(document_config.spec),
-        )
-        document = self._make_paged_document_builder(
-            spec.brick_set_id,
-            build_options=DocumentBuildOptions(
-                compiled_manuals_base_dir=self._compiled_manuals_base_dir(
-                    spec.compiled_manuals_base_dir
-                ),
-                manual_compilation_mode=spec.manual_compilation_mode,
-            ),
-        ).build(
-            BuildPagedDocumentRequest(
-                resolved_config.spec,
-                current_set_id=(
-                    spec.brick_set_id.value if spec.brick_set_id is not None else None
-                ),
-            )
+        document_config, resolved_config, document = self._build_document_draft(
+            document_id=spec.document_id,
+            content=spec.content,
+            brick_set_id=spec.brick_set_id,
+            compiled_manuals_base_dir=spec.compiled_manuals_base_dir,
+            manual_compilation_mode=spec.manual_compilation_mode,
         )
         result = PageImageExporter().export(
             PageImageExportRequest(
@@ -907,6 +915,52 @@ class BricklibApplication:
         return DocumentDraftImagesRenderResult(
             document_id=document_config.id,
             pages=result.pages,
+        )
+
+    def export_document_draft(
+        self,
+        spec: ExportDocumentDraftSpec,
+    ) -> DocumentDraftExportResult:
+        """
+        Export an unsaved document configuration as a single-file artifact.
+        """
+        if spec.document_format == DocumentOutputFormat.IMAGES:
+            raise BricklibApplicationError(
+                "Draft file export only supports single-file document formats"
+            )
+        document_config, resolved_config, document = self._build_document_draft(
+            document_id=spec.document_id,
+            content=spec.content,
+            brick_set_id=spec.brick_set_id,
+            compiled_manuals_base_dir=spec.compiled_manuals_base_dir,
+            manual_compilation_mode=spec.manual_compilation_mode,
+        )
+        if spec.document_format == DocumentOutputFormat.DOCX:
+            result = DocxDocumentExporter().export(
+                DocxExportRequest(
+                    document=document,
+                    raster_image_policy=resolved_config.spec.raster_image_policy,
+                )
+            )
+        elif spec.document_format == DocumentOutputFormat.PDF:
+            result = PdfDocumentExporter().export(
+                PdfExportRequest(
+                    document=document,
+                    raster_image_policy=resolved_config.spec.raster_image_policy,
+                    profile=ResolvedPdfExportProfile(),
+                )
+            )
+        else:
+            raise BricklibApplicationError(
+                f"Unsupported document output format {spec.document_format.value!r}"
+            )
+        return DocumentDraftExportResult(
+            document_id=document_config.id,
+            document=result.document,
+            document_format=spec.document_format,
+            mime_type=result.mime_type,
+            filename=f"{document_config.id.value}.{spec.document_format.value}",
+            page_count=len(document.pages),
         )
 
     def render_document(
@@ -1671,6 +1725,50 @@ class BricklibApplication:
             document_config,
             spec=self._resolve_document_page_setup(document_config.spec),
         )
+
+    def _load_document_draft_config(self, document_id: DocumentId, content: str):
+        data = yaml.safe_load(content)
+        if not isinstance(data, dict):
+            raise BricklibApplicationError("Document YAML must contain a mapping")
+        document_config = DocumentConfigSchema().load(data)
+        if document_config.id != document_id:
+            raise BricklibApplicationError(
+                f"Document draft declares ID {document_config.id.value!r}, "
+                f"expected {document_id.value!r}"
+            )
+        return document_config
+
+    def _build_document_draft(
+        self,
+        *,
+        document_id: DocumentId,
+        content: str,
+        brick_set_id: BrickSetId | None,
+        compiled_manuals_base_dir: Path | None,
+        manual_compilation_mode: ManualCompilationMode,
+    ):
+        document_config = self._load_document_draft_config(document_id, content)
+        resolved_config = dataclasses.replace(
+            document_config,
+            spec=self._resolve_document_page_setup(document_config.spec),
+        )
+        document = self._make_paged_document_builder(
+            brick_set_id,
+            build_options=DocumentBuildOptions(
+                compiled_manuals_base_dir=self._compiled_manuals_base_dir(
+                    compiled_manuals_base_dir
+                ),
+                manual_compilation_mode=manual_compilation_mode,
+            ),
+        ).build(
+            BuildPagedDocumentRequest(
+                resolved_config.spec,
+                current_set_id=(
+                    brick_set_id.value if brick_set_id is not None else None
+                ),
+            )
+        )
+        return document_config, resolved_config, document
 
     def _resolve_document_page_setup(self, spec):
         if spec.page_setup is not None:

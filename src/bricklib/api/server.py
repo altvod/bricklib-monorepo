@@ -18,10 +18,17 @@ from urllib.parse import parse_qs, unquote, urlparse
 
 import yaml
 
+from bricklib.api.operations import (
+    OperationArtifact,
+    OperationManager,
+    OperationSnapshot,
+)
 from bricklib.application.app import (
     BricklibApplication,
     BricklibApplicationError,
+    DocumentOutputFormat,
     EvaluateFormulaSpec,
+    ExportDocumentDraftSpec,
     RenderDocumentDraftImagesSpec,
 )
 from bricklib.application.manual_inspection import (
@@ -217,6 +224,7 @@ class BricklibHttpServer(ThreadingHTTPServer):
 
     app: BricklibApplication
     config: BricklibServerConfig
+    operation_manager: OperationManager
 
     def __init__(
         self,
@@ -227,6 +235,7 @@ class BricklibHttpServer(ThreadingHTTPServer):
         super().__init__(server_address, _BricklibRequestHandler)
         self.app = app
         self.config = config
+        self.operation_manager = OperationManager(_operation_artifact_dir(app, config))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -256,9 +265,11 @@ class BricklibApiRouter:
         self,
         app: BricklibApplication,
         config: BricklibServerConfig,
+        operation_manager: OperationManager | None = None,
     ) -> None:
         self._app = app
         self._config = config
+        self._operation_manager = operation_manager or OperationManager()
 
     def handle_get(self, raw_path: str) -> BricklibApiResponse:
         """
@@ -284,6 +295,8 @@ class BricklibApiRouter:
                 )
             if parsed.path.startswith("/api/previews/cache/"):
                 return self._preview_cache_response(self._config, parsed.path)
+            if parsed.path.startswith("/api/operations/"):
+                return _operation_get_response(self._operation_manager, parsed.path)
             if parsed.path == "/api/libraries/assets":
                 return _json_response(
                     _library_assets_response(
@@ -338,6 +351,8 @@ class BricklibApiRouter:
             if self._config.serve_ui:
                 return self._ui_asset_response(parsed.path)
             return _error_response(HTTPStatus.NOT_FOUND, "Not found")
+        except KeyError as exc:
+            return _error_response(HTTPStatus.NOT_FOUND, str(exc))
         except ProjectLibraryError as exc:
             return _error_response(HTTPStatus.BAD_REQUEST, str(exc))
         except ValueError as exc:
@@ -381,6 +396,14 @@ class BricklibApiRouter:
                     _clear_document_preview_cache_response(
                         self._app,
                         self._config,
+                        body,
+                    )
+                )
+            if parsed.path == "/api/operations":
+                return _json_response(
+                    _start_operation_response(
+                        self._app,
+                        self._operation_manager,
                         body,
                     )
                 )
@@ -527,6 +550,8 @@ class BricklibApiRouter:
             if parsed.path == "/api/manuals/inspect":
                 return _json_response(_manual_inspection_response(self._app, body))
             return _error_response(HTTPStatus.NOT_FOUND, "Not found")
+        except KeyError as exc:
+            return _error_response(HTTPStatus.NOT_FOUND, str(exc))
         except ProjectLibraryError as exc:
             return _error_response(HTTPStatus.BAD_REQUEST, str(exc))
         except ValueError as exc:
@@ -615,6 +640,7 @@ class _BricklibRequestHandler(BaseHTTPRequestHandler):
         response = BricklibApiRouter(
             self.server.app,
             self.server.config,
+            self.server.operation_manager,
         ).handle_get(self.path)
         self._write_response(response)
 
@@ -627,6 +653,7 @@ class _BricklibRequestHandler(BaseHTTPRequestHandler):
         response = BricklibApiRouter(
             self.server.app,
             self.server.config,
+            self.server.operation_manager,
         ).handle_post(self.path, body)
         self._write_response(response)
 
@@ -1640,6 +1667,157 @@ def _manual_steps_preview_endpoint_response(
     }
 
 
+def _start_operation_response(
+    app: BricklibApplication,
+    operation_manager: OperationManager,
+    body: bytes,
+) -> dict[str, object]:
+    payload = _json_request(body)
+    operation_type = _required_string(payload, "type")
+    if operation_type == "file-export":
+        return _start_file_export_operation(app, operation_manager, payload)
+    raise ValueError(f"Unsupported operation type {operation_type!r}")
+
+
+def _start_file_export_operation(
+    app: BricklibApplication,
+    operation_manager: OperationManager,
+    payload: dict[str, object],
+) -> dict[str, object]:
+    export_payload = payload.get("export")
+    if not isinstance(export_payload, dict):
+        raise ValueError("Expected object field 'export'")
+    export_kind = _required_string(export_payload, "kind")
+    if export_kind == "document-draft":
+        return _start_document_draft_export_operation(
+            app,
+            operation_manager,
+            export_payload,
+        )
+    raise ValueError(f"Unsupported file export kind {export_kind!r}")
+
+
+def _start_document_draft_export_operation(
+    app: BricklibApplication,
+    operation_manager: OperationManager,
+    payload: dict[str, object],
+) -> dict[str, object]:
+    asset_ref_payload = payload.get("asset_ref")
+    if not isinstance(asset_ref_payload, dict):
+        raise ValueError("Expected object field 'asset_ref'")
+    asset_ref = _asset_ref_from_payload(asset_ref_payload)
+    if not isinstance(asset_ref.owner, ProjectRef) or asset_ref.kind != "document":
+        raise ValueError(
+            "Document draft export is only supported for project documents"
+        )
+    context = _asset_operation_context(app, asset_ref)
+    content = payload.get("updated_content", payload.get("content"))
+    if not isinstance(content, str):
+        raise ValueError("Expected string field 'updated_content'")
+    document_format = _single_file_document_output_format(
+        _required_string(payload, "format")
+    )
+    current_set_id = (
+        context.effective_set_id.value if context.effective_set_id is not None else None
+    )
+
+    def export_document(operation_dir: Path) -> OperationArtifact:
+        result = app.export_document_draft(
+            ExportDocumentDraftSpec(
+                document_id=DocumentId(asset_ref.id),
+                content=content,
+                document_format=document_format,
+                brick_set_id=(
+                    BrickSetId(current_set_id) if current_set_id is not None else None
+                ),
+            )
+        )
+        artifact_path = operation_dir / result.filename
+        artifact_path.write_bytes(result.document)
+        return OperationArtifact(
+            filename=result.filename,
+            mime_type=result.mime_type,
+            path=artifact_path,
+        )
+
+    snapshot = operation_manager.start(
+        "file-export",
+        f"Exporting {document_format.value.upper()}",
+        export_document,
+    )
+    return _operation_snapshot_response(snapshot)
+
+
+def _single_file_document_output_format(value: str) -> DocumentOutputFormat:
+    try:
+        document_format = DocumentOutputFormat(value)
+    except ValueError:
+        raise ValueError(f"Unsupported document output format {value!r}") from None
+    if document_format == DocumentOutputFormat.IMAGES:
+        raise ValueError("File export only supports single-file document formats")
+    return document_format
+
+
+def _operation_get_response(
+    operation_manager: OperationManager,
+    path: str,
+) -> BricklibApiResponse:
+    parts = path.removeprefix("/api/operations/").split("/")
+    if len(parts) == 1 and parts[0]:
+        return _json_response(
+            _operation_snapshot_response(operation_manager.get(parts[0]))
+        )
+    if len(parts) == 2 and parts[0] and parts[1] == "artifact":
+        return _operation_artifact_response(operation_manager.artifact(parts[0]))
+    return _error_response(HTTPStatus.NOT_FOUND, "Not found")
+
+
+def _operation_snapshot_response(snapshot: OperationSnapshot) -> dict[str, object]:
+    response: dict[str, object] = {
+        "operation_id": snapshot.operation_id,
+        "type": snapshot.operation_type,
+        "status": snapshot.status.value,
+        "label": snapshot.label,
+        "created_at": snapshot.created_at,
+        "started_at": snapshot.started_at,
+        "finished_at": snapshot.finished_at,
+    }
+    if snapshot.error is not None:
+        response["error"] = snapshot.error
+    if snapshot.artifact is not None:
+        response["artifact"] = {
+            "filename": snapshot.artifact.filename,
+            "mime_type": snapshot.artifact.mime_type,
+            "artifact_url": f"/api/operations/{snapshot.operation_id}/artifact",
+        }
+    return response
+
+
+def _operation_artifact_response(artifact: OperationArtifact) -> BricklibApiResponse:
+    if not artifact.path.is_file():
+        raise ValueError(f"Operation artifact {artifact.filename!r} does not exist")
+    return BricklibApiResponse(
+        status=HTTPStatus.OK,
+        content_type=artifact.mime_type,
+        body=artifact.path.read_bytes(),
+        headers={
+            "Content-Disposition": (
+                f'attachment; filename="{_attachment_filename(artifact.filename)}"'
+            )
+        },
+    )
+
+
+def _attachment_filename(filename: str) -> str:
+    return (
+        Path(filename)
+        .name.replace("\\", "_")
+        .replace('"', "'")
+        .replace("\r", "")
+        .replace("\n", "")
+    )
+
+
 def _document_draft_preview_response(
     app: BricklibApplication,
     config: BricklibServerConfig,
@@ -2624,6 +2802,13 @@ def _project_cache_dir(
     config: BricklibServerConfig,
 ) -> Path:
     return project_cache_dir(app.registry.id.value, config.cache_root_dir)
+
+
+def _operation_artifact_dir(
+    app: BricklibApplication,
+    config: BricklibServerConfig,
+) -> Path:
+    return _project_cache_dir(app, config) / "operations"
 
 
 def _count_files(path: Path) -> int:

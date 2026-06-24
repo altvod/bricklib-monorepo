@@ -4,6 +4,7 @@ import json
 import shutil
 import tempfile
 import textwrap
+import time
 import unittest
 from http import HTTPStatus
 from pathlib import Path
@@ -14,7 +15,9 @@ from bricklib.api.config import BricklibServerDefaultsLoader
 from bricklib.api.server import BricklibApiRouter, BricklibServerConfig
 from bricklib.application.app import (
     BricklibApplication,
+    DocumentDraftExportResult,
     DocumentDraftImagesRenderResult,
+    DocumentOutputFormat,
 )
 from bricklib.application.rendering import RenderFileResult
 from bricklib.ids.asset_library import ScenePresetId
@@ -2200,6 +2203,167 @@ class BricklibApiServerTest(unittest.TestCase):
             self.assertEqual(image.content_type, "image/png")
             self.assertEqual(image.body, b"document-preview-1")
 
+    def test_file_export_operation_exports_document_draft_pdf_artifact(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            app = FakePreviewApplication(self.app)
+            router = _router(app, cache_root_dir=Path(temporary_dir) / "cache")
+            content = (
+                self.project_path
+                / "sets"
+                / "set-001-basic-bricks"
+                / "documents"
+                / "instruction-book.yaml"
+            ).read_text(encoding="utf-8")
+
+            operation = _post_json(
+                router,
+                "/api/operations",
+                {
+                    "type": "file-export",
+                    "export": {
+                        "kind": "document-draft",
+                        "asset_ref": _project_asset_ref(
+                            "example-project",
+                            "document",
+                            "instruction-book",
+                        ),
+                        "updated_content": content,
+                        "format": "pdf",
+                    },
+                },
+            )
+            status = _wait_for_operation(router, operation["operation_id"])
+
+            self.assertEqual(status["status"], "succeeded")
+            self.assertEqual(status["type"], "file-export")
+            self.assertEqual(status["artifact"]["filename"], "instruction-book.pdf")
+            self.assertEqual(
+                status["artifact"]["artifact_url"],
+                f"/api/operations/{operation['operation_id']}/artifact",
+            )
+            artifact = router.handle_get(status["artifact"]["artifact_url"])
+            self.assertEqual(artifact.status, HTTPStatus.OK)
+            self.assertEqual(artifact.content_type, "application/pdf")
+            self.assertEqual(
+                artifact.headers["Content-Disposition"],
+                'attachment; filename="instruction-book.pdf"',
+            )
+            self.assertEqual(artifact.body, b"document-draft-pdf")
+            self.assertEqual(app.exported_document_drafts, ["instruction-book"])
+            self.assertEqual(app.exported_document_draft_formats, ["pdf"])
+
+    def test_file_export_operation_exports_document_draft_docx_artifact(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            app = FakePreviewApplication(self.app)
+            router = _router(app, cache_root_dir=Path(temporary_dir) / "cache")
+            content = (
+                self.project_path
+                / "sets"
+                / "set-001-basic-bricks"
+                / "documents"
+                / "instruction-book.yaml"
+            ).read_text(encoding="utf-8")
+
+            operation = _post_json(
+                router,
+                "/api/operations",
+                {
+                    "type": "file-export",
+                    "export": {
+                        "kind": "document-draft",
+                        "asset_ref": _project_asset_ref(
+                            "example-project",
+                            "document",
+                            "instruction-book",
+                        ),
+                        "updated_content": content,
+                        "format": "docx",
+                    },
+                },
+            )
+            status = _wait_for_operation(router, operation["operation_id"])
+
+            self.assertEqual(status["status"], "succeeded")
+            artifact = router.handle_get(status["artifact"]["artifact_url"])
+            self.assertEqual(
+                artifact.content_type,
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            )
+            self.assertEqual(artifact.body, b"document-draft-docx")
+            self.assertEqual(app.exported_document_draft_formats, ["docx"])
+
+    def test_file_export_operation_rejects_multi_file_images_format(self) -> None:
+        app = FakePreviewApplication(self.app)
+        router = _router(app)
+        content = (
+            self.project_path
+            / "sets"
+            / "set-001-basic-bricks"
+            / "documents"
+            / "instruction-book.yaml"
+        ).read_text(encoding="utf-8")
+
+        response = router.handle_post(
+            "/api/operations",
+            json.dumps(
+                {
+                    "type": "file-export",
+                    "export": {
+                        "kind": "document-draft",
+                        "asset_ref": _project_asset_ref(
+                            "example-project",
+                            "document",
+                            "instruction-book",
+                        ),
+                        "updated_content": content,
+                        "format": "images",
+                    },
+                }
+            ).encode("utf-8"),
+        )
+
+        self.assertEqual(response.status, HTTPStatus.BAD_REQUEST)
+        self.assertIn("single-file document formats", response.json()["error"])
+
+    def test_file_export_operation_records_failed_status(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            app = FakePreviewApplication(self.app)
+            app.fail_document_export = True
+            router = _router(app, cache_root_dir=Path(temporary_dir) / "cache")
+            content = (
+                self.project_path
+                / "sets"
+                / "set-001-basic-bricks"
+                / "documents"
+                / "instruction-book.yaml"
+            ).read_text(encoding="utf-8")
+
+            operation = _post_json(
+                router,
+                "/api/operations",
+                {
+                    "type": "file-export",
+                    "export": {
+                        "kind": "document-draft",
+                        "asset_ref": _project_asset_ref(
+                            "example-project",
+                            "document",
+                            "instruction-book",
+                        ),
+                        "updated_content": content,
+                        "format": "pdf",
+                    },
+                },
+            )
+            status = _wait_for_operation(router, operation["operation_id"])
+
+            self.assertEqual(status["status"], "failed")
+            self.assertIn("deterministic export failure", status["error"])
+            artifact = router.handle_get(
+                f"/api/operations/{operation['operation_id']}/artifact"
+            )
+            self.assertEqual(artifact.status, HTTPStatus.BAD_REQUEST)
+
     def test_document_draft_preview_cache_key_includes_referenced_manual(
         self,
     ) -> None:
@@ -2572,6 +2736,18 @@ def _post_json(
     return response.json()
 
 
+def _wait_for_operation(
+    router: BricklibApiRouter,
+    operation_id: str,
+):
+    for _ in range(100):
+        payload = router.handle_get(f"/api/operations/{operation_id}").json()
+        if payload["status"] in {"succeeded", "failed"}:
+            return payload
+        time.sleep(0.01)
+    raise AssertionError(f"Operation {operation_id} did not finish")
+
+
 def _asset_ref(library_id: str, asset_type: str, asset_id: str) -> dict:
     return {
         "owner": {"type": "library", "id": library_id},
@@ -2706,6 +2882,9 @@ class FakePreviewApplication:
         self.rendered_manual_step_set_ids: list[str | None] = []
         self.rendered_document_drafts: list[str] = []
         self.rendered_document_draft_set_ids: list[str | None] = []
+        self.exported_document_drafts: list[str] = []
+        self.exported_document_draft_formats: list[str] = []
+        self.fail_document_export = False
         self.inspected_geometries: list[tuple[str, str]] = []
 
     def _compiled_manuals_base_dir(self, override):
@@ -2840,6 +3019,31 @@ class FakePreviewApplication:
                     pixel_size=ImageSize(320, 180),
                 ),
             ),
+        )
+
+    def export_document_draft(self, spec):
+        """
+        Return deterministic exported document bytes.
+        """
+        if self.fail_document_export:
+            raise ValueError("deterministic export failure")
+        self.exported_document_drafts.append(spec.document_id.value)
+        self.exported_document_draft_formats.append(spec.document_format.value)
+        mime_type = (
+            "application/pdf"
+            if spec.document_format == DocumentOutputFormat.PDF
+            else (
+                "application/vnd.openxmlformats-officedocument."
+                "wordprocessingml.document"
+            )
+        )
+        return DocumentDraftExportResult(
+            document_id=spec.document_id,
+            document=f"document-draft-{spec.document_format.value}".encode(),
+            document_format=spec.document_format,
+            mime_type=mime_type,
+            filename=f"{spec.document_id.value}.{spec.document_format.value}",
+            page_count=2,
         )
 
     def inspect_brick_geometry_parts(self, library_id, brick_geometry_id):

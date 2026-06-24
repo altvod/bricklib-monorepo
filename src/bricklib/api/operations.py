@@ -1,0 +1,185 @@
+from __future__ import annotations
+
+import dataclasses
+import enum
+import tempfile
+import threading
+import time
+import uuid
+from collections.abc import Callable
+from concurrent.futures import ThreadPoolExecutor
+from pathlib import Path
+
+
+class OperationStatus(enum.Enum):
+    """
+    Lifecycle state for one background API operation.
+    """
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
+@dataclasses.dataclass(frozen=True)
+class OperationArtifact:
+    """
+    File artifact produced by a completed operation.
+    """
+
+    filename: str
+    mime_type: str
+    path: Path
+
+
+@dataclasses.dataclass(frozen=True)
+class OperationSnapshot:
+    """
+    Immutable status snapshot returned to API clients.
+    """
+
+    operation_id: str
+    operation_type: str
+    status: OperationStatus
+    label: str
+    created_at: float
+    started_at: float | None = None
+    finished_at: float | None = None
+    error: str | None = None
+    artifact: OperationArtifact | None = None
+
+
+@dataclasses.dataclass
+class _OperationState:
+    operation_id: str
+    operation_type: str
+    label: str
+    created_at: float
+    status: OperationStatus = OperationStatus.QUEUED
+    started_at: float | None = None
+    finished_at: float | None = None
+    error: str | None = None
+    artifact: OperationArtifact | None = None
+
+    def snapshot(self) -> OperationSnapshot:
+        """
+        Return an immutable copy of the current operation state.
+        """
+        return OperationSnapshot(
+            operation_id=self.operation_id,
+            operation_type=self.operation_type,
+            status=self.status,
+            label=self.label,
+            created_at=self.created_at,
+            started_at=self.started_at,
+            finished_at=self.finished_at,
+            error=self.error,
+            artifact=self.artifact,
+        )
+
+
+class OperationManager:
+    """
+    Runs background operations and stores their file artifacts.
+    """
+
+    def __init__(
+        self,
+        artifact_dir: Path | str | None = None,
+        *,
+        max_workers: int = 2,
+    ) -> None:
+        self._artifact_dir = Path(artifact_dir) if artifact_dir is not None else None
+        if self._artifact_dir is None:
+            self._artifact_dir = Path(tempfile.mkdtemp(prefix="bricklib-operations-"))
+        self._executor = ThreadPoolExecutor(
+            max_workers=max_workers,
+            thread_name_prefix="bricklib-operation",
+        )
+        self._lock = threading.Lock()
+        self._operations: dict[str, _OperationState] = {}
+
+    def start(
+        self,
+        operation_type: str,
+        label: str,
+        worker: Callable[[Path], OperationArtifact],
+    ) -> OperationSnapshot:
+        """
+        Queue one background operation and return its initial status.
+        """
+        operation_id = uuid.uuid4().hex
+        state = _OperationState(
+            operation_id=operation_id,
+            operation_type=operation_type,
+            label=label,
+            created_at=time.time(),
+        )
+        with self._lock:
+            self._operations[operation_id] = state
+        operation_dir = self._artifact_dir / operation_id
+        self._executor.submit(self._run, operation_id, operation_dir, worker)
+        return state.snapshot()
+
+    def get(self, operation_id: str) -> OperationSnapshot:
+        """
+        Return the current status for one operation.
+        """
+        with self._lock:
+            return self._require_state(operation_id).snapshot()
+
+    def artifact(self, operation_id: str) -> OperationArtifact:
+        """
+        Return the file artifact for a completed operation.
+        """
+        with self._lock:
+            snapshot = self._require_state(operation_id).snapshot()
+        if snapshot.status != OperationStatus.SUCCEEDED or snapshot.artifact is None:
+            raise ValueError(f"Operation {operation_id!r} has no completed artifact")
+        return snapshot.artifact
+
+    def _run(
+        self,
+        operation_id: str,
+        operation_dir: Path,
+        worker: Callable[[Path], OperationArtifact],
+    ) -> None:
+        self._mark_running(operation_id)
+        try:
+            operation_dir.mkdir(parents=True, exist_ok=True)
+            artifact = worker(operation_dir)
+        except Exception as exc:
+            self._mark_failed(operation_id, str(exc))
+            return
+        self._mark_succeeded(operation_id, artifact)
+
+    def _mark_running(self, operation_id: str) -> None:
+        with self._lock:
+            state = self._require_state(operation_id)
+            state.status = OperationStatus.RUNNING
+            state.started_at = time.time()
+
+    def _mark_succeeded(
+        self,
+        operation_id: str,
+        artifact: OperationArtifact,
+    ) -> None:
+        with self._lock:
+            state = self._require_state(operation_id)
+            state.status = OperationStatus.SUCCEEDED
+            state.finished_at = time.time()
+            state.artifact = artifact
+
+    def _mark_failed(self, operation_id: str, error: str) -> None:
+        with self._lock:
+            state = self._require_state(operation_id)
+            state.status = OperationStatus.FAILED
+            state.finished_at = time.time()
+            state.error = error or "Operation failed"
+
+    def _require_state(self, operation_id: str) -> _OperationState:
+        try:
+            return self._operations[operation_id]
+        except KeyError:
+            raise KeyError(f"Unknown operation {operation_id!r}") from None

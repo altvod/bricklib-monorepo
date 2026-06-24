@@ -17,20 +17,15 @@ from bricklib.documents.layout import (
     TextLayerSpec,
 )
 from bricklib.documents.model import (
-    CountLabelMode,
     DocumentPage,
     DocumentSection,
-    DocumentTextAlignment,
     DocumentTextAnchor,
     DocumentTextBoxSize,
-    DocumentTextHorizontalAlignment,
     DocumentTextOffset,
     DocumentTextPlacement,
     DocumentTextStyle,
-    DocumentTextVerticalAlignment,
     GallerySection,
     GridDocumentSection,
-    InventoryTileFrame,
     LayeredPageSection,
     ManualSection,
     PagedDocument,
@@ -44,7 +39,6 @@ from bricklib.documents.model import (
     PlacedImage,
     PlacedText,
     SetInventorySection,
-    TileLabelPlacement,
     millimeters,
 )
 from bricklib.documents.sources import ResolvedSectionContent
@@ -248,9 +242,7 @@ class DocumentPaginator:
         for page_offset in range(page_count):
             page_index = start_page_index + page_offset
             grid = _auto_tile_grid(spec, section.layout, page_index=page_index)
-            tile_frames = []
             images = []
-            texts = []
             for offset in range(grid.capacity):
                 item_index = page_offset * grid.capacity + offset
                 if item_index >= len(items):
@@ -261,29 +253,13 @@ class DocumentPaginator:
                     tile_box,
                     _tile_spacing_padding(section.tile_style.spacing),
                 )
-                tile_frames.append(
-                    InventoryTileFrame(
-                        box=frame_box,
-                        style=section.tile_style.frame,
-                    )
-                )
                 images.append(
                     PlacedImage(
                         image=item.image,
                         box=frame_box,
                         scaling=ImageScaling(),
-                        clip_frame=section.tile_style.frame,
                     )
                 )
-                label = _inventory_count_label_text(section, item.count)
-                if label is not None:
-                    texts.append(
-                        _inventory_count_label(
-                            section,
-                            frame_box,
-                            label,
-                        )
-                    )
 
             pages.append(
                 DocumentPage(
@@ -291,9 +267,7 @@ class DocumentPaginator:
                     section_index=section_index,
                     section_page_index=page_offset + 1,
                     background=section.background,
-                    tile_frames=tuple(tile_frames),
                     images=tuple(images),
-                    texts=tuple(texts),
                 )
             )
 
@@ -865,72 +839,6 @@ def _auto_tile_axis(
     return millimeters("0"), _aligned_y(box, tile_distance, alignment)
 
 
-def _inventory_count_label_text(
-    section: SetInventorySection,
-    count: int,
-) -> str | None:
-    mode = section.count_label.mode
-    if mode == CountLabelMode.NONE:
-        return None
-    if mode == CountLabelMode.ONLY_MULTIPLE and count <= 1:
-        return None
-    if mode not in (CountLabelMode.ALWAYS, CountLabelMode.ONLY_MULTIPLE):
-        raise DocumentLayoutError(f"Unsupported inventory count label mode {mode}")
-    return section.count_label.template.format(count=count)
-
-
-def _inventory_count_label(
-    section: SetInventorySection,
-    tile_box: PhysicalBox,
-    text: str,
-) -> PlacedText:
-    style = section.count_label.style or DocumentTextStyle(
-        RgbaColor(0.0, 0.0, 0.0, 1.0),
-        font_size_pt=decimal.Decimal("8"),
-    )
-    label_box = _tile_label_box(
-        tile_box,
-        section.count_label.placement.anchor,
-        section.count_label.placement.offset_x,
-        section.count_label.placement.offset_y,
-        _default_text_box_size(style, text),
-    )
-    return PlacedText(
-        text=text,
-        placement=PhysicalTextPlacement(
-            box=label_box,
-            text_alignment=_tile_label_alignment(section.count_label.placement.anchor),
-        ),
-        style=style,
-    )
-
-
-def _tile_label_box(
-    tile_box: PhysicalBox,
-    placement: TileLabelPlacement,
-    offset_x,
-    offset_y,
-    size: DocumentTextBoxSize,
-) -> PhysicalBox:
-    x_factor = _tile_label_horizontal_factor(placement)
-    y_factor = _tile_label_vertical_factor(placement)
-    return PhysicalBox(
-        x=_distance_from_mm(
-            _distance_to_mm(tile_box.x)
-            + (_distance_to_mm(tile_box.width) - _distance_to_mm(size.width)) * x_factor
-            + _distance_to_mm(offset_x)
-        ),
-        y=_distance_from_mm(
-            _distance_to_mm(tile_box.y)
-            + (_distance_to_mm(tile_box.height) - _distance_to_mm(size.height))
-            * y_factor
-            + _distance_to_mm(offset_y)
-        ),
-        width=size.width,
-        height=size.height,
-    )
-
-
 def _tile_spacing_padding(spacing) -> PhysicalPadding:
     return PhysicalPadding(
         top=spacing.vertical,
@@ -938,65 +846,6 @@ def _tile_spacing_padding(spacing) -> PhysicalPadding:
         bottom=spacing.vertical,
         left=spacing.horizontal,
     )
-
-
-def _tile_label_alignment(placement: TileLabelPlacement) -> DocumentTextAlignment:
-    return DocumentTextAlignment(
-        horizontal={
-            TileLabelPlacement.TOP_LEFT: DocumentTextHorizontalAlignment.LEFT,
-            TileLabelPlacement.CENTER_LEFT: DocumentTextHorizontalAlignment.LEFT,
-            TileLabelPlacement.BOTTOM_LEFT: DocumentTextHorizontalAlignment.LEFT,
-            TileLabelPlacement.TOP_CENTER: DocumentTextHorizontalAlignment.CENTER,
-            TileLabelPlacement.CENTER: DocumentTextHorizontalAlignment.CENTER,
-            TileLabelPlacement.BOTTOM_CENTER: DocumentTextHorizontalAlignment.CENTER,
-            TileLabelPlacement.TOP_RIGHT: DocumentTextHorizontalAlignment.RIGHT,
-            TileLabelPlacement.CENTER_RIGHT: DocumentTextHorizontalAlignment.RIGHT,
-            TileLabelPlacement.BOTTOM_RIGHT: DocumentTextHorizontalAlignment.RIGHT,
-        }[placement],
-        vertical={
-            TileLabelPlacement.TOP_LEFT: DocumentTextVerticalAlignment.TOP,
-            TileLabelPlacement.TOP_CENTER: DocumentTextVerticalAlignment.TOP,
-            TileLabelPlacement.TOP_RIGHT: DocumentTextVerticalAlignment.TOP,
-            TileLabelPlacement.CENTER_LEFT: DocumentTextVerticalAlignment.MIDDLE,
-            TileLabelPlacement.CENTER: DocumentTextVerticalAlignment.MIDDLE,
-            TileLabelPlacement.CENTER_RIGHT: DocumentTextVerticalAlignment.MIDDLE,
-            TileLabelPlacement.BOTTOM_LEFT: DocumentTextVerticalAlignment.BOTTOM,
-            TileLabelPlacement.BOTTOM_CENTER: DocumentTextVerticalAlignment.BOTTOM,
-            TileLabelPlacement.BOTTOM_RIGHT: DocumentTextVerticalAlignment.BOTTOM,
-        }[placement],
-    )
-
-
-def _tile_label_horizontal_factor(placement: TileLabelPlacement) -> decimal.Decimal:
-    if placement in (
-        TileLabelPlacement.TOP_LEFT,
-        TileLabelPlacement.CENTER_LEFT,
-        TileLabelPlacement.BOTTOM_LEFT,
-    ):
-        return decimal.Decimal("0")
-    if placement in (
-        TileLabelPlacement.TOP_CENTER,
-        TileLabelPlacement.CENTER,
-        TileLabelPlacement.BOTTOM_CENTER,
-    ):
-        return decimal.Decimal("0.5")
-    return decimal.Decimal("1")
-
-
-def _tile_label_vertical_factor(placement: TileLabelPlacement) -> decimal.Decimal:
-    if placement in (
-        TileLabelPlacement.TOP_LEFT,
-        TileLabelPlacement.TOP_CENTER,
-        TileLabelPlacement.TOP_RIGHT,
-    ):
-        return decimal.Decimal("0")
-    if placement in (
-        TileLabelPlacement.CENTER_LEFT,
-        TileLabelPlacement.CENTER,
-        TileLabelPlacement.CENTER_RIGHT,
-    ):
-        return decimal.Decimal("0.5")
-    return decimal.Decimal("1")
 
 
 def _grid_cell_boxes(

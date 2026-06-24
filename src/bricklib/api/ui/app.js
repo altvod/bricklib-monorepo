@@ -379,6 +379,42 @@ async function sendJson(url, payload) {
   return responsePayload;
 }
 
+function startOperation(payload) {
+  return sendJson("/api/operations", payload);
+}
+
+function loadOperation(operationId) {
+  return loadJson(`/api/operations/${encodeURIComponent(operationId)}`);
+}
+
+async function downloadOperationArtifact(operationId) {
+  const response = await fetch(
+    `/api/operations/${encodeURIComponent(operationId)}/artifact`,
+  );
+  if (!response.ok) {
+    const payload = await response.json().catch(() => ({}));
+    throw new Error(payload.error || `Request failed: ${response.status}`);
+  }
+  const blob = await response.blob();
+  const filename = filenameFromContentDisposition(
+    response.headers.get("Content-Disposition"),
+    "export",
+  );
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement("a");
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
+}
+
+function filenameFromContentDisposition(header, fallback) {
+  const match = /filename="([^"]+)"/.exec(header || "");
+  return match ? match[1] : fallback;
+}
+
 async function loadPreviewCapabilities() {
   try {
     const payload = await loadJson("/api/previews/capabilities");
@@ -3547,7 +3583,10 @@ function previewModesForTab(tab) {
     case "variable":
       return [["value", "Value"]];
     case "document":
-      return [["pages", "Pages"]];
+      return [
+        ["pages", "Pages"],
+        ["export", "Export"],
+      ];
     case "set":
       return [["inventory", "Inventory"]];
     case "camera-preset":
@@ -5634,6 +5673,9 @@ function renderPreviewModeContent(tab, mode) {
   if (mode === "pages") {
     return renderDocumentPreviewPane(tab);
   }
+  if (mode === "export") {
+    return renderDocumentExportPane(tab);
+  }
   if (mode === "inventory") {
     return renderSetInventoryPreviewPane(tab);
   }
@@ -5868,6 +5910,214 @@ function renderDocumentPreviewActions(tab, snapshot, key) {
   });
   actions.appendChild(clear);
   return actions;
+}
+
+function renderDocumentExportPane(tab) {
+  const pane = makeElement("div", { className: "document-export-pane" });
+  if (!tabSourceReady(tab)) {
+    const status = makeElement("div", { className: "document-preview-status" });
+    status.appendChild(makeElement("span", { className: "preview-spinner" }));
+    status.appendChild(makeElement("span", { text: "Loading source..." }));
+    pane.appendChild(status);
+    return pane;
+  }
+  const exportState = documentExportState(tab);
+  const running = ["queued", "running", "starting"].includes(exportState.status);
+  const controls = makeElement("div", { className: "document-export-controls" });
+  const formatField = makeElement("label", { className: "structured-field" });
+  formatField.appendChild(makeElement("span", { text: "Document type" }));
+  const formatSelect = makeElement("select", {
+    className: "structured-select document-export-format-select",
+  });
+  for (const [value, label] of documentExportFormats()) {
+    formatSelect.appendChild(new Option(label, value));
+  }
+  formatSelect.value = exportState.format;
+  formatSelect.disabled = running;
+  formatSelect.addEventListener("change", () => {
+    setDocumentExportFormat(tab, formatSelect.value);
+    renderEditor();
+    saveEditorWorkspace();
+  });
+  formatField.appendChild(formatSelect);
+  controls.appendChild(formatField);
+  const download = makeActionButton("save", "Download", "download");
+  download.type = "button";
+  download.disabled = running;
+  download.addEventListener("click", () => {
+    startDocumentExportOperation(tab).catch(showError);
+  });
+  controls.appendChild(download);
+  pane.appendChild(controls);
+  if (running) {
+    pane.appendChild(renderDocumentExportRunningState(exportState));
+  } else if (exportState.status === "failed") {
+    pane.appendChild(
+      makeElement("p", {
+        className: "document-export-status error",
+        text: exportState.message || "Export failed.",
+      }),
+    );
+  } else if (exportState.status === "succeeded") {
+    pane.appendChild(
+      makeElement("p", {
+        className: "document-export-status",
+        text: exportState.message || "Download started.",
+      }),
+    );
+  }
+  return pane;
+}
+
+function renderDocumentExportRunningState(exportState) {
+  const status = makeElement("div", { className: "document-export-running" });
+  status.appendChild(
+    makeElement("span", {
+      className: "preview-spinner document-export-spinner",
+    }),
+  );
+  status.appendChild(
+    makeElement("span", {
+      text: exportState.message || exportState.label || "Exporting document...",
+    }),
+  );
+  return status;
+}
+
+function documentExportFormats() {
+  return [
+    ["pdf", "PDF"],
+    ["docx", "DOCX"],
+  ];
+}
+
+function documentExportState(tab) {
+  tab.companionState ||= {};
+  tab.companionState.documentExport ||= {};
+  const exportState = tab.companionState.documentExport;
+  exportState.format = documentExportFormat(tab);
+  exportState.status ||= "idle";
+  return exportState;
+}
+
+function documentExportFormat(tab) {
+  const value = tab.companionState?.documentExport?.format;
+  return documentExportFormats().some(([format]) => format === value) ? value : "pdf";
+}
+
+function setDocumentExportFormat(tab, format) {
+  tab.companionState ||= {};
+  tab.companionState.documentExport ||= {};
+  tab.companionState.documentExport.format = documentExportFormats().some(
+    ([value]) => value === format,
+  )
+    ? format
+    : "pdf";
+}
+
+async function startDocumentExportOperation(tab) {
+  if (!tabSourceReady(tab)) {
+    return;
+  }
+  const snapshot = editorPreviewRenderSnapshot(tab);
+  const exportState = documentExportState(tab);
+  const format = exportState.format;
+  clearDocumentExportPoll(tab);
+  Object.assign(exportState, {
+    status: "starting",
+    operationId: null,
+    label: `Exporting ${format.toUpperCase()}`,
+    message: `Starting ${format.toUpperCase()} export...`,
+    artifact: null,
+    downloaded: false,
+  });
+  renderEditor();
+  const operation = await startOperation({
+    type: "file-export",
+    export: {
+      kind: "document-draft",
+      asset_ref: tab.asset.asset_ref,
+      updated_content: snapshot.content,
+      format,
+    },
+  });
+  if (documentExportState(tab) !== exportState) {
+    return;
+  }
+  Object.assign(exportState, {
+    status: operation.status || "queued",
+    operationId: operation.operation_id,
+    label: operation.label || `Exporting ${format.toUpperCase()}`,
+    message: operation.label || `Exporting ${format.toUpperCase()}...`,
+    artifact: operation.artifact || null,
+  });
+  pollDocumentExportOperation(tab, operation.operation_id);
+  if (activeTab()?.tabId === tab.tabId) {
+    renderEditor();
+  }
+}
+
+function pollDocumentExportOperation(tab, operationId) {
+  clearDocumentExportPoll(tab);
+  const poll = () => {
+    loadOperation(operationId)
+      .then((operation) => {
+        const exportState = documentExportState(tab);
+        if (exportState.operationId !== operationId) {
+          return;
+        }
+        Object.assign(exportState, {
+          status: operation.status || "failed",
+          label: operation.label || exportState.label,
+          message:
+            operation.status === "failed"
+              ? operation.error || "Export failed."
+              : operation.label || exportState.message,
+          artifact: operation.artifact || exportState.artifact || null,
+        });
+        if (["queued", "running"].includes(exportState.status)) {
+          exportState.pollTimer = setTimeout(poll, 800);
+        } else if (exportState.status === "succeeded" && !exportState.downloaded) {
+          exportState.downloaded = true;
+          downloadOperationArtifact(operationId)
+            .then(() => {
+              exportState.message = "Download started.";
+              if (activeTab()?.tabId === tab.tabId) {
+                renderEditor();
+              }
+            })
+            .catch((error) => {
+              exportState.status = "failed";
+              exportState.message = error.message;
+              if (activeTab()?.tabId === tab.tabId) {
+                renderEditor();
+              }
+            });
+        }
+        if (activeTab()?.tabId === tab.tabId) {
+          renderEditor();
+        }
+      })
+      .catch((error) => {
+        const exportState = documentExportState(tab);
+        if (exportState.operationId !== operationId) {
+          return;
+        }
+        exportState.status = "failed";
+        exportState.message = error.message;
+        if (activeTab()?.tabId === tab.tabId) {
+          renderEditor();
+        }
+      });
+  };
+  poll();
+}
+
+function clearDocumentExportPoll(tab) {
+  clearTimeout(tab.companionState?.documentExport?.pollTimer);
+  if (tab.companionState?.documentExport) {
+    delete tab.companionState.documentExport.pollTimer;
+  }
 }
 
 function renderDocumentPreviewPage(tab, page, previewKey, pageIndex) {
@@ -10512,7 +10762,7 @@ function renderManualComplexFrameEditor(tab, title, frame, onChange) {
   controls.appendChild(
     renderManualEnumSelect(
       "Border style",
-      ["solid", "dashed", "dotted"],
+      ["solid", "dotted", "dashed", "long-dashed", "dash-dot", "dash-dot-dot"],
       normalized.border.style,
       (value) =>
         onChange(
@@ -15026,7 +15276,14 @@ function normalizeManualComplexFrame(value = {}) {
   value ||= {};
   const border = value.border || {};
   const corners = value.corners || {};
-  const style = ["solid", "dashed", "dotted"].includes(border.style)
+  const style = [
+    "solid",
+    "dotted",
+    "dashed",
+    "long-dashed",
+    "dash-dot",
+    "dash-dot-dot",
+  ].includes(border.style)
     ? border.style
     : "solid";
   const shape = ["square", "rounded", "cut"].includes(corners.shape)

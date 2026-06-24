@@ -593,7 +593,7 @@ class SerializationSchemaTest(unittest.TestCase):
                         border=ImageLayerBorder(
                             thickness_px=4,
                             color=RgbaColor(0.0, 0.0, 0.0, 1.0),
-                            style=BorderLineStyle.DASHED,
+                            style=BorderLineStyle.DASH_DOT_DOT,
                         ),
                         corners=ImageLayerCorners(
                             shape=CornerShape.CUT,
@@ -657,7 +657,7 @@ class SerializationSchemaTest(unittest.TestCase):
         )
         self.assertEqual(
             dumped["complex"]["buffer_overlay"]["frame"]["border"]["style"],
-            "dashed",
+            "dash-dot-dot",
         )
         self.assertEqual(
             dumped["complex"]["buffer_overlay"]["frame"]["corners"]["shape"],

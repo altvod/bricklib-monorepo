@@ -329,16 +329,6 @@ class SetInventoryRendering:
 
 
 @dataclasses.dataclass(frozen=True)
-class InventoryTileFrame:
-    """
-    One semantic tile frame placement on a document page.
-    """
-
-    box: PhysicalBox
-    style: TileFrameStyle
-
-
-@dataclasses.dataclass(frozen=True)
 class PageCountPolicy:
     """
     Document-level page count constraints.
@@ -772,7 +762,6 @@ class PlacedImage:
     scaling: object
     opacity: float = 1.0
     border: ImageBorderStyle | None = None
-    clip_frame: TileFrameStyle | None = None
 
     def __post_init__(self) -> None:
         if not 0.0 <= self.opacity <= 1.0:
@@ -804,7 +793,6 @@ class DocumentPage:
     section_index: int
     section_page_index: int
     background: PageBackground | None
-    tile_frames: tuple[InventoryTileFrame, ...] = ()
     images: tuple[PlacedImage, ...] = ()
     texts: tuple[PlacedText, ...] = ()
 
@@ -815,7 +803,6 @@ class DocumentPage:
             raise ValueError("Document section index must be positive")
         if self.section_page_index <= 0:
             raise ValueError("Document section page index must be positive")
-        object.__setattr__(self, "tile_frames", tuple(self.tile_frames))
         object.__setattr__(self, "images", tuple(self.images))
         object.__setattr__(self, "texts", tuple(self.texts))
 

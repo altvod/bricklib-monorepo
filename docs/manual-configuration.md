@@ -296,8 +296,11 @@ and background.
 Overlay borders support:
 
 - `style: solid`
-- `style: dashed`
 - `style: dotted`
+- `style: dashed`
+- `style: long-dashed`
+- `style: dash-dot`
+- `style: dash-dot-dot`
 
 Overlay corners support:
 

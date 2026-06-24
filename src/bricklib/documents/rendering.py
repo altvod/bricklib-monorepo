@@ -1,23 +1,72 @@
 from __future__ import annotations
 
 import dataclasses
+import decimal
 
-from bricklib.documents.layout import ImageLayerSpec
+from bricklib.colors.model import RgbaColor
+from bricklib.documents.errors import DocumentLayoutError
+from bricklib.documents.layout import AutoTileGridLayout, ImageLayerSpec
 from bricklib.documents.model import (
+    BorderLineStyle as DocumentBorderLineStyle,
+)
+from bricklib.documents.model import (
+    CountLabelMode,
+    DocumentTextStyle,
     GallerySection,
+    InventoryCountLabel,
+    InventoryCountLabelPlacement,
     LayeredPageSection,
     ManualSection,
     PagedDocument,
     PagedDocumentSpec,
     SetInventorySection,
+    TileCornerShape,
+    TileFrameStyle,
+    TileLabelPlacement,
 )
 from bricklib.documents.pagination import DocumentPaginator, ResolvedDocumentSection
 from bricklib.documents.sources import (
     DocumentSourceError,
     DocumentSourceResolver,
     InventoryContentResolver,
+    ResolvedInventoryItem,
     ResolvedSectionContent,
 )
+from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
+from bricklib.rendering.composition.composer import ImageComposer
+from bricklib.rendering.composition.model import (
+    BorderLineStyle as CompositionBorderLineStyle,
+)
+from bricklib.rendering.composition.model import (
+    BottomCenterTextAnchor,
+    BottomLeftTextAnchor,
+    BottomRightTextAnchor,
+    CanvasSpec,
+    CenterImageAnchor,
+    CenterLeftTextAnchor,
+    CenterRightTextAnchor,
+    CenterTextAnchor,
+    CornerShape,
+    HorizontalCollageLayout,
+    ImageCollageRequest,
+    ImageCompositionRequest,
+    ImageLayer,
+    ImageLayerBorder,
+    ImageLayerCorners,
+    ImageLayerFrame,
+    ImagePlacement,
+    ImageTile,
+    RasterImage,
+    TextPlacement,
+    TextStyle,
+    TopCenterTextAnchor,
+    TopLeftTextAnchor,
+    TopRightTextAnchor,
+)
+from bricklib.rendering.composition.pillow import PillowImageComposer
+from bricklib.rendering.output import ImageSize, OutputResolution, PhysicalSize
+
+_TRANSPARENT = RgbaColor(0.0, 0.0, 0.0, 0.0)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -40,10 +89,14 @@ class PagedDocumentBuilder:
         source_resolver: DocumentSourceResolver,
         inventory_resolver: InventoryContentResolver | None = None,
         paginator: DocumentPaginator | None = None,
+        inventory_tile_composer: InventoryTileImageComposer | None = None,
     ) -> None:
         self._source_resolver = source_resolver
         self._inventory_resolver = inventory_resolver
         self._paginator = paginator or DocumentPaginator()
+        self._inventory_tile_composer = (
+            inventory_tile_composer or InventoryTileImageComposer()
+        )
 
     def build(self, request: BuildPagedDocumentRequest) -> PagedDocument:
         """
@@ -75,6 +128,11 @@ class PagedDocumentBuilder:
                     section,
                     current_set_id=request.current_set_id,
                 )
+                content = self._inventory_tile_composer.compose(
+                    request.spec,
+                    section,
+                    content,
+                )
             else:
                 raise TypeError(
                     f"Unsupported document section {type(section).__name__}"
@@ -90,3 +148,306 @@ class PagedDocumentBuilder:
             request.spec,
             tuple(resolved_sections),
         )
+
+
+class InventoryTileImageComposer:
+    """
+    Materializes set inventory items as framed tile rasters before pagination.
+    """
+
+    def __init__(self, image_composer: ImageComposer | None = None) -> None:
+        self._image_composer = image_composer
+
+    def compose(
+        self,
+        spec: PagedDocumentSpec,
+        section: SetInventorySection,
+        content: ResolvedSectionContent,
+    ) -> ResolvedSectionContent:
+        """
+        Replace inventory item images with tile-level composed images.
+        """
+        if not content.inventory_items:
+            return content
+        if spec.page_setup is None:
+            raise DocumentLayoutError("Paged document spec has unresolved page format")
+        if not isinstance(section.layout, AutoTileGridLayout):
+            raise DocumentLayoutError("Set inventory sections require auto tile grids")
+
+        image_size, physical_size = _inventory_tile_output_size(
+            section,
+            spec.page_setup.resolution.dpi,
+        )
+        composer = self._composer()
+        items = tuple(
+            dataclasses.replace(
+                item,
+                image=_compose_inventory_tile(
+                    composer,
+                    section,
+                    item,
+                    image_size,
+                    physical_size,
+                    spec.page_setup.resolution,
+                ),
+            )
+            for item in content.inventory_items
+        )
+        return dataclasses.replace(content, inventory_items=items)
+
+    def _composer(self) -> ImageComposer:
+        if self._image_composer is None:
+            self._image_composer = PillowImageComposer()
+        return self._image_composer
+
+
+def _compose_inventory_tile(
+    composer: ImageComposer,
+    section: SetInventorySection,
+    item: ResolvedInventoryItem,
+    image_size: ImageSize,
+    physical_size: PhysicalSize,
+    resolution: OutputResolution,
+) -> RasterImage:
+    base_tile = _raster_from_composition_result(
+        composer.compose(
+            ImageCompositionRequest(
+                canvas=CanvasSpec(
+                    size=image_size,
+                    background=_TRANSPARENT,
+                    physical_size=physical_size,
+                    resolution=resolution,
+                ),
+                layers=(
+                    ImageLayer(
+                        image=item.image,
+                        placement=ImagePlacement(anchor=CenterImageAnchor()),
+                        target_size=_fit_size(item.image.pixel_size, image_size),
+                    ),
+                ),
+            )
+        )
+    )
+    framed = composer.compose_collage(
+        ImageCollageRequest(
+            tiles=(
+                ImageTile(
+                    image=base_tile,
+                    frame=_composition_tile_frame(
+                        section.tile_style.frame,
+                        resolution.dpi,
+                    ),
+                    label=_inventory_count_label_text(section.count_label, item.count),
+                    label_placement=_composition_label_placement(
+                        section.count_label.placement,
+                        resolution.dpi,
+                    ),
+                ),
+            ),
+            layout=HorizontalCollageLayout(spacing_px=0),
+            background=_TRANSPARENT,
+            canvas=CanvasSpec(
+                size=image_size,
+                background=_TRANSPARENT,
+                physical_size=physical_size,
+                resolution=resolution,
+            ),
+            tile_label_style=_composition_label_style(
+                section.count_label.style,
+                resolution.dpi,
+            ),
+        )
+    )
+    return RasterImage(
+        image=framed.image,
+        mime_type=framed.mime_type,
+        pixel_size=framed.pixel_size,
+        physical_size=physical_size,
+        resolution=resolution,
+    )
+
+
+def _raster_from_composition_result(result) -> RasterImage:
+    return RasterImage(
+        image=result.image,
+        mime_type=result.mime_type,
+        pixel_size=result.pixel_size,
+        physical_size=result.physical_size,
+        resolution=result.resolution,
+    )
+
+
+def _inventory_tile_output_size(
+    section: SetInventorySection,
+    dpi: int,
+) -> tuple[ImageSize, PhysicalSize]:
+    layout = section.layout
+    if not isinstance(layout, AutoTileGridLayout):
+        raise DocumentLayoutError("Set inventory sections require auto tile grids")
+
+    width = _distance_from_mm(
+        _distance_to_mm(layout.tile_size)
+        - decimal.Decimal("2") * _distance_to_mm(section.tile_style.spacing.horizontal)
+    )
+    height = _distance_from_mm(
+        _distance_to_mm(layout.tile_size)
+        - decimal.Decimal("2") * _distance_to_mm(section.tile_style.spacing.vertical)
+    )
+    if width.value <= 0 or height.value <= 0:
+        raise DocumentLayoutError("Inventory tile spacing leaves no tile image area")
+
+    return (
+        ImageSize(
+            width_px=max(1, _distance_to_pixels(width, dpi)),
+            height_px=max(1, _distance_to_pixels(height, dpi)),
+        ),
+        PhysicalSize(width, height),
+    )
+
+
+def _inventory_count_label_text(
+    count_label: InventoryCountLabel,
+    count: int,
+) -> str | None:
+    mode = count_label.mode
+    if mode == CountLabelMode.NONE:
+        return None
+    if mode == CountLabelMode.ONLY_MULTIPLE and count <= 1:
+        return None
+    if mode not in (CountLabelMode.ALWAYS, CountLabelMode.ONLY_MULTIPLE):
+        raise DocumentLayoutError(f"Unsupported inventory count label mode {mode}")
+    return count_label.template.format(count=count)
+
+
+def _composition_label_style(
+    style: DocumentTextStyle | None,
+    dpi: int,
+) -> TextStyle:
+    style = style or DocumentTextStyle(
+        RgbaColor(0.0, 0.0, 0.0, 1.0),
+        font_size_pt=decimal.Decimal("8"),
+    )
+    return TextStyle(
+        color=style.color,
+        font_size_px=_font_size_pixels(style.font_size_pt, dpi),
+        font=style.font,
+    )
+
+
+def _composition_label_placement(
+    placement: InventoryCountLabelPlacement,
+    dpi: int,
+) -> TextPlacement:
+    return TextPlacement(
+        anchor=_composition_label_anchor(placement.anchor),
+        offset_x_px=_signed_distance_to_pixels(placement.offset_x, dpi),
+        offset_y_px=_signed_distance_to_pixels(placement.offset_y, dpi),
+    )
+
+
+def _composition_label_anchor(placement: TileLabelPlacement):
+    return {
+        TileLabelPlacement.TOP_LEFT: TopLeftTextAnchor(),
+        TileLabelPlacement.TOP_CENTER: TopCenterTextAnchor(),
+        TileLabelPlacement.TOP_RIGHT: TopRightTextAnchor(),
+        TileLabelPlacement.CENTER_LEFT: CenterLeftTextAnchor(),
+        TileLabelPlacement.CENTER: CenterTextAnchor(),
+        TileLabelPlacement.CENTER_RIGHT: CenterRightTextAnchor(),
+        TileLabelPlacement.BOTTOM_LEFT: BottomLeftTextAnchor(),
+        TileLabelPlacement.BOTTOM_CENTER: BottomCenterTextAnchor(),
+        TileLabelPlacement.BOTTOM_RIGHT: BottomRightTextAnchor(),
+    }[placement]
+
+
+def _composition_tile_frame(
+    style: TileFrameStyle,
+    dpi: int,
+) -> ImageLayerFrame | None:
+    corner_size_px = _distance_to_pixels(style.corners.radius, dpi)
+    corners = ImageLayerCorners(
+        shape=_composition_corner_shape(style.corners.shape),
+        size_px=corner_size_px,
+    )
+    if style.border is None:
+        if corners.shape == CornerShape.SQUARE or corners.size_px <= 0:
+            return None
+        return ImageLayerFrame(corners=corners)
+
+    return ImageLayerFrame(
+        border=ImageLayerBorder(
+            thickness_px=max(1, _distance_to_pixels(style.border.width, dpi)),
+            color=style.border.color,
+            style=_composition_border_style(style.border.style),
+        ),
+        corners=corners,
+    )
+
+
+def _composition_border_style(
+    style: DocumentBorderLineStyle,
+) -> CompositionBorderLineStyle:
+    return {
+        DocumentBorderLineStyle.SOLID: CompositionBorderLineStyle.SOLID,
+        DocumentBorderLineStyle.DOTTED: CompositionBorderLineStyle.DOTTED,
+        DocumentBorderLineStyle.DASHED: CompositionBorderLineStyle.DASHED,
+        DocumentBorderLineStyle.LONG_DASHED: CompositionBorderLineStyle.LONG_DASHED,
+        DocumentBorderLineStyle.DASH_DOT: CompositionBorderLineStyle.DASH_DOT,
+        DocumentBorderLineStyle.DASH_DOT_DOT: (CompositionBorderLineStyle.DASH_DOT_DOT),
+    }[style]
+
+
+def _composition_corner_shape(shape: TileCornerShape) -> CornerShape:
+    if shape == TileCornerShape.ROUNDED:
+        return CornerShape.ROUNDED
+    if shape == TileCornerShape.CUT:
+        return CornerShape.CUT
+    return CornerShape.SQUARE
+
+
+def _fit_size(image_size: ImageSize, box_size: ImageSize) -> ImageSize:
+    width_scale = decimal.Decimal(box_size.width_px) / decimal.Decimal(
+        image_size.width_px
+    )
+    height_scale = decimal.Decimal(box_size.height_px) / decimal.Decimal(
+        image_size.height_px
+    )
+    scale = min(width_scale, height_scale)
+    return ImageSize(
+        width_px=max(
+            1,
+            int((decimal.Decimal(image_size.width_px) * scale).to_integral_value()),
+        ),
+        height_px=max(
+            1,
+            int((decimal.Decimal(image_size.height_px) * scale).to_integral_value()),
+        ),
+    )
+
+
+def _distance_to_pixels(value: Distance, dpi: int) -> int:
+    inches = _distance_to_mm(value) / decimal.Decimal("25.4")
+    return max(0, int((inches * decimal.Decimal(dpi)).to_integral_value()))
+
+
+def _signed_distance_to_pixels(value: Distance, dpi: int) -> int:
+    inches = _distance_to_mm(value) / decimal.Decimal("25.4")
+    return int((inches * decimal.Decimal(dpi)).to_integral_value())
+
+
+def _font_size_pixels(value: decimal.Decimal, dpi: int) -> int:
+    return max(
+        1,
+        int((value * decimal.Decimal(dpi) / decimal.Decimal("72")).to_integral_value()),
+    )
+
+
+def _distance_to_mm(value: Distance) -> decimal.Decimal:
+    if value.unit == DistanceUnit.MILLIMETERS:
+        return value.value
+    if value.unit == DistanceUnit.METERS:
+        return value.value * decimal.Decimal("1000")
+    raise DocumentLayoutError(f"Unsupported document distance unit {value.unit.name}")
+
+
+def _distance_from_mm(value: decimal.Decimal) -> Distance:
+    return Distance(value, DistanceUnit.MILLIMETERS)

@@ -3273,6 +3273,46 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   font-size: 13px;
 }
 
+.document-export-pane {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  min-height: 100%;
+  padding: 10px;
+}
+
+.document-export-controls {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+
+.document-export-running {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 14px;
+  min-height: 260px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.document-export-spinner {
+  width: 52px;
+  height: 52px;
+  border-width: 4px;
+}
+
+.document-export-status {
+  margin: 0;
+  color: var(--muted);
+}
+
+.document-export-status.error {
+  color: var(--danger);
+}
+
 .document-page-ribbon {
   display: grid;
   justify-items: center;

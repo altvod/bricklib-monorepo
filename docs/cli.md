@@ -96,10 +96,17 @@ Initial API endpoints:
 | `GET /api/previews/asset` | Render or reuse cached asset previews. Supports materialized bricks and brick geometries; brick geometries accept `preview_color=#RRGGBB`. |
 | `POST /api/previews/asset/draft` | Render or reuse a cached preview from unsaved asset content. Supports materialized bricks and brick geometries. |
 | `POST /api/previews/cache/clear` | Clear server-generated UI preview images. |
+| `POST /api/operations` | Start a generic background operation, including async file exports. |
+| `GET /api/operations/{operation_id}` | Poll a background operation's status. |
+| `GET /api/operations/{operation_id}/artifact` | Download the file artifact produced by a successful operation. |
 | `GET /api/assets/content` | Asset source content by `owner_type`, `owner_id`, `kind`, and `id`. |
 | `GET /api/assets/metadata` | Asset metadata, dependencies, and reverse usages by `owner_type`, `owner_id`, `kind`, and `id`. |
 | `GET /api/assets/details` | Asset-specific details by `owner_type`, `owner_id`, `kind`, and `id`. |
 | `GET /api/assets/model-parts` | Inspected brick-geometry model parts by `owner_type`, `owner_id`, `kind=brick-geometry`, and `id`. |
+
+File export operations currently support document draft exports for single-file
+formats, such as `pdf` and `docx`. Multi-file document image export stays a CLI
+rendering workflow.
 | `POST /api/assets/check-update` | Validate edited asset content without saving. |
 | `POST /api/assets/save-update` | Validate and save edited asset content, then reload the project. |
 | `GET /api/config-files/content` | Editable project config source content by `kind` and `id`. |

@@ -185,6 +185,9 @@ class BorderLineStyle(enum.Enum):
     SOLID = "solid"
     DASHED = "dashed"
     DOTTED = "dotted"
+    LONG_DASHED = "long-dashed"
+    DASH_DOT = "dash-dot"
+    DASH_DOT_DOT = "dash-dot-dot"
 
 
 class CornerShape(enum.Enum):
@@ -477,6 +480,7 @@ class ImageTile:
     """
 
     image: RasterImage
+    frame: ImageLayerFrame | None = None
     label: str | None = None
     label_placement: TextPlacement = dataclasses.field(
         default_factory=lambda: TextPlacement(

@@ -46,7 +46,6 @@ from bricklib.documents.model import (
     ImageBorderStyle,
     InventoryCountLabel,
     InventoryCountLabelPlacement,
-    InventoryTileFrame,
     InventoryTileStyle,
     LayeredPageSection,
     ManualSection,
@@ -168,12 +167,11 @@ class DocumentPaginationTest(unittest.TestCase):
 
         self.assertEqual(len(document.pages), 1)
         page = document.pages[0]
-        self.assertEqual(len(page.tile_frames), 7)
         self.assertEqual(len(page.images), 7)
-        self.assertEqual(str(page.tile_frames[0].box.x.value), "4")
-        self.assertEqual(str(page.tile_frames[1].box.x.value), "28")
-        self.assertEqual(str(page.tile_frames[0].box.y.value), "2.5")
-        self.assertEqual(str(page.tile_frames[4].box.y.value), "25.0")
+        self.assertEqual(str(page.images[0].box.x.value), "4")
+        self.assertEqual(str(page.images[1].box.x.value), "28")
+        self.assertEqual(str(page.images[0].box.y.value), "2.5")
+        self.assertEqual(str(page.images[4].box.y.value), "25.0")
 
     def test_inventory_tile_spacing_insets_frame_not_image_inside_frame(self) -> None:
         spec = _document_spec(
@@ -198,15 +196,13 @@ class DocumentPaginationTest(unittest.TestCase):
             ),
         )
 
-        document = _paginate(spec, [_inventory_content(1)])
-        frame_box = document.pages[0].tile_frames[0].box
+        document = _build_inventory_document(spec, _inventory_content(1))
         image_box = document.pages[0].images[0].box
 
-        self.assertEqual(frame_box, image_box)
-        self.assertEqual(str(frame_box.x.value), "2")
-        self.assertEqual(str(frame_box.y.value), "3")
-        self.assertEqual(str(frame_box.width.value), "16")
-        self.assertEqual(str(frame_box.height.value), "14")
+        self.assertEqual(str(image_box.x.value), "2")
+        self.assertEqual(str(image_box.y.value), "3")
+        self.assertEqual(str(image_box.width.value), "16")
+        self.assertEqual(str(image_box.height.value), "14")
 
     def test_inventory_grid_paginates_from_derived_capacity(self) -> None:
         spec = _document_spec(
@@ -231,8 +227,8 @@ class DocumentPaginationTest(unittest.TestCase):
         self.assertEqual(len(document.pages), 2)
         self.assertEqual([len(page.images) for page in document.pages], [4, 1])
         self.assertEqual(
-            document.pages[0].tile_frames[0].box,
-            document.pages[1].tile_frames[0].box,
+            document.pages[0].images[0].box,
+            document.pages[1].images[0].box,
         )
 
     def test_inventory_count_labels_follow_mode(self) -> None:
@@ -250,15 +246,19 @@ class DocumentPaginationTest(unittest.TestCase):
             ),
         )
 
-        document = _paginate(
+        document = _build_inventory_document(
             spec,
-            [_inventory_content_from_counts((1, 2, 3))],
+            _inventory_content_from_counts((1, 2, 3)),
         )
 
-        self.assertEqual(
-            [text.text for text in document.pages[0].texts],
-            ["x 2", "x 3"],
-        )
+        self.assertEqual(document.pages[0].texts, ())
+        dark_pixel_counts = [
+            len(_dark_pixels(_open_raster(document.pages[0].images[index].image)))
+            for index in range(3)
+        ]
+        self.assertEqual(dark_pixel_counts[0], 0)
+        self.assertGreater(dark_pixel_counts[1], 0)
+        self.assertGreater(dark_pixel_counts[2], 0)
 
     def test_inventory_count_label_uses_anchor_and_physical_offsets(self) -> None:
         spec = _document_spec(
@@ -285,15 +285,14 @@ class DocumentPaginationTest(unittest.TestCase):
             ),
         )
 
-        document = _paginate(spec, [_inventory_content_from_counts((4,))])
+        document = _build_inventory_document(spec, _inventory_content_from_counts((4,)))
 
-        label_box = document.pages[0].texts[0].placement.box
-        frame_box = document.pages[0].tile_frames[0].box
-        self.assertEqual(
-            label_box.y.value - frame_box.y.value,
-            millimeters("3").value,
-        )
-        self.assertGreater(label_box.x.value, frame_box.x.value)
+        self.assertEqual(document.pages[0].texts, ())
+        dark_pixels = _dark_pixels(_open_raster(document.pages[0].images[0].image))
+        self.assertGreater(len(dark_pixels), 0)
+        self.assertGreater(min(x for x, _ in dark_pixels), 20)
+        self.assertGreaterEqual(min(y for _, y in dark_pixels), 10)
+        self.assertLess(max(y for _, y in dark_pixels), 30)
 
     def test_inventory_grid_rejects_tile_larger_than_content_box(self) -> None:
         spec = _document_spec(
@@ -554,7 +553,7 @@ class DocumentExportTest(unittest.TestCase):
                 ),
             )
         )
-        document = _paginate(spec, [_inventory_content(1)])
+        document = _build_inventory_document(spec, _inventory_content(1))
 
         result = PageImageExporter().export(PageImageExportRequest(document))
 
@@ -591,7 +590,7 @@ class DocumentExportTest(unittest.TestCase):
                         ),
                     )
                 )
-                document = _paginate(spec, [_inventory_content(1)])
+                document = _build_inventory_document(spec, _inventory_content(1))
 
                 result = PageImageExporter().export(PageImageExportRequest(document))
 
@@ -599,8 +598,7 @@ class DocumentExportTest(unittest.TestCase):
                 image = dependencies.image.open(
                     io.BytesIO(result.pages[0].image)
                 ).convert("RGBA")
-                sample_y = 11 if shape == TileCornerShape.ROUNDED else 10
-                red, green, blue, alpha = image.getpixel((39, sample_y))
+                red, green, blue, alpha = image.getpixel((39, 11))
                 self.assertEqual(alpha, 255)
                 self.assertTrue(100 <= red <= 180)
                 self.assertEqual(red, green)
@@ -630,7 +628,7 @@ class DocumentExportTest(unittest.TestCase):
                     )
                 )
                 document = dataclasses.replace(
-                    _paginate(spec, [_inventory_content(1)]),
+                    _build_inventory_document(spec, _inventory_content(1)),
                     background=ColorPageBackground(RgbaColor(0.0, 0.0, 1.0)),
                 )
 
@@ -783,17 +781,6 @@ class DocumentExportTest(unittest.TestCase):
                             ),
                         ),
                     ),
-                    tile_frames=(
-                        InventoryTileFrame(
-                            box=document.pages[0].images[0].box,
-                            style=TileFrameStyle(
-                                border=ImageBorderStyle(
-                                    width=millimeters("1"),
-                                    color=RgbaColor(0.0, 0.0, 0.0, 0.5),
-                                )
-                            ),
-                        ),
-                    ),
                 ),
             ),
         )
@@ -804,7 +791,6 @@ class DocumentExportTest(unittest.TestCase):
             document_xml = archive.read("word/document.xml")
 
         self.assertIn(b'<a:alpha val="50000"/>', document_xml)
-        self.assertIn(b'<v:stroke opacity="50%"/>', document_xml)
 
     def test_docx_export_uses_page_breaks_only_between_pages(self) -> None:
         spec = _document_spec(
@@ -890,6 +876,29 @@ def _paginate(spec: PagedDocumentSpec, contents) -> object:
     )
 
 
+def _build_inventory_document(
+    spec: PagedDocumentSpec,
+    content: ResolvedSectionContent,
+) -> object:
+    return PagedDocumentBuilder(
+        _RecordingSourceResolver(_content(0)),
+        inventory_resolver=_RecordingInventoryResolver(content),
+    ).build(BuildPagedDocumentRequest(spec))
+
+
+class _RecordingInventoryResolver:
+    def __init__(self, content: ResolvedSectionContent) -> None:
+        self.content = content
+
+    def resolve_inventory(
+        self,
+        section: SetInventorySection,
+        *,
+        current_set_id: str | None = None,
+    ) -> ResolvedSectionContent:
+        return self.content
+
+
 def _content(
     count: int,
     *,
@@ -919,6 +928,21 @@ def _inventory_content_from_counts(counts: tuple[int, ...]) -> ResolvedSectionCo
             for index, count in enumerate(counts, start=1)
         )
     )
+
+
+def _open_raster(image: RasterImage):
+    dependencies = import_pillow_image_composer_dependencies()
+    return dependencies.image.open(io.BytesIO(image.image)).convert("RGBA")
+
+
+def _dark_pixels(image) -> list[tuple[int, int]]:
+    dark_pixels = []
+    for y_px in range(image.height):
+        for x_px in range(image.width):
+            red, green, blue, alpha = image.getpixel((x_px, y_px))
+            if alpha and red < 100 and green < 100 and blue < 100:
+                dark_pixels.append((x_px, y_px))
+    return dark_pixels
 
 
 def _raster_image(size: ImageSize) -> RasterImage:

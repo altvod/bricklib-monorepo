@@ -166,6 +166,7 @@ class PillowImageComposer(ImageComposer):
                         offset_y_px=tile_y,
                     ),
                     target_size=tile_size if scale != 1.0 else None,
+                    frame=tile.frame,
                 )
             )
             if tile.label is not None:
@@ -554,7 +555,8 @@ def _draw_layer_border(dependencies, image, frame: ImageLayerFrame):
         return image
 
     bordered = image.copy()
-    draw = dependencies.image_draw.Draw(bordered)
+    overlay = dependencies.image.new("RGBA", bordered.size, (0, 0, 0, 0))
+    draw = dependencies.image_draw.Draw(overlay)
     width_px, height_px = bordered.size
     corner_size_px = min(frame.corners.size_px, width_px // 2, height_px // 2)
     color = _color_to_rgba(border.color)
@@ -568,33 +570,20 @@ def _draw_layer_border(dependencies, image, frame: ImageLayerFrame):
             color,
             border.thickness_px,
         )
-    elif border.style == BorderLineStyle.DASHED:
-        _draw_patterned_border(
-            draw,
-            width_px,
-            height_px,
-            frame.corners.shape,
-            corner_size_px,
-            color,
-            border.thickness_px,
-            12,
-            8,
-        )
-    elif border.style == BorderLineStyle.DOTTED:
-        _draw_patterned_border(
-            draw,
-            width_px,
-            height_px,
-            frame.corners.shape,
-            corner_size_px,
-            color,
-            border.thickness_px,
-            2,
-            8,
-        )
     else:
-        raise ImageCompositionError(f"Unsupported border style {border.style!r}")
+        pattern = _border_dash_pattern_pixels(border.style, border.thickness_px)
+        _draw_patterned_border(
+            draw,
+            width_px,
+            height_px,
+            frame.corners.shape,
+            corner_size_px,
+            color,
+            border.thickness_px,
+            pattern,
+        )
 
+    bordered.alpha_composite(overlay)
     return bordered
 
 
@@ -628,11 +617,34 @@ def _draw_patterned_border(
     corner_size_px: int,
     color: tuple[int, int, int, int],
     thickness_px: int,
-    mark_px: int,
-    gap_px: int,
+    pattern_px: tuple[int, ...],
 ) -> None:
     points = _border_points(width_px, height_px, corner_shape, corner_size_px)
-    _draw_patterned_line(draw, points, color, thickness_px, mark_px, gap_px)
+    _draw_patterned_line(draw, points, color, thickness_px, pattern_px)
+
+
+def _border_dash_pattern_pixels(
+    style: BorderLineStyle,
+    line_width: int,
+) -> tuple[int, ...]:
+    if style == BorderLineStyle.DOTTED:
+        return (line_width, line_width * 2)
+    if style == BorderLineStyle.DASHED:
+        return (line_width * 4, line_width * 2)
+    if style == BorderLineStyle.LONG_DASHED:
+        return (line_width * 8, line_width * 3)
+    if style == BorderLineStyle.DASH_DOT:
+        return (line_width * 4, line_width * 2, line_width, line_width * 2)
+    if style == BorderLineStyle.DASH_DOT_DOT:
+        return (
+            line_width * 4,
+            line_width * 2,
+            line_width,
+            line_width * 2,
+            line_width,
+            line_width * 2,
+        )
+    raise ImageCompositionError(f"Unsupported border style {style!r}")
 
 
 def _combine_alpha(dependencies, base_alpha, mask):
@@ -731,12 +743,22 @@ def _draw_patterned_line(
     points: tuple[tuple[int, int], ...],
     color: tuple[int, int, int, int],
     width_px: int,
-    mark_px: int,
-    gap_px: int,
+    pattern_px: tuple[int, ...],
 ) -> None:
     closed_points = points + (points[0],)
+    pattern_index = 0
+    pattern_remaining_px = pattern_px[pattern_index]
     for start, end in zip(closed_points, closed_points[1:], strict=False):
-        _draw_patterned_segment(draw, start, end, color, width_px, mark_px, gap_px)
+        pattern_index, pattern_remaining_px = _draw_patterned_segment(
+            draw,
+            start,
+            end,
+            color,
+            width_px,
+            pattern_px,
+            pattern_index,
+            pattern_remaining_px,
+        )
 
 
 def _draw_patterned_segment(
@@ -745,9 +767,10 @@ def _draw_patterned_segment(
     end: tuple[int, int],
     color: tuple[int, int, int, int],
     width_px: int,
-    mark_px: int,
-    gap_px: int,
-) -> None:
+    pattern_px: tuple[int, ...],
+    pattern_index: int,
+    pattern_remaining_px: int,
+) -> tuple[int, int]:
     x1, y1 = start
     x2, y2 = end
     dx = x2 - x1
@@ -755,17 +778,25 @@ def _draw_patterned_segment(
     length = max(1, round((dx * dx + dy * dy) ** 0.5))
     position = 0
     while position < length:
-        mark_end = min(length, position + mark_px)
-        segment_start = (
-            round(x1 + dx * position / length),
-            round(y1 + dy * position / length),
-        )
-        segment_end = (
-            round(x1 + dx * mark_end / length),
-            round(y1 + dy * mark_end / length),
-        )
-        draw.line((segment_start, segment_end), fill=color, width=width_px)
-        position += mark_px + gap_px
+        segment_length = min(pattern_remaining_px, length - position)
+        if pattern_index % 2 == 0 and segment_length > 0:
+            segment_start = (
+                round(x1 + dx * position / length),
+                round(y1 + dy * position / length),
+            )
+            segment_end = (
+                round(x1 + dx * (position + segment_length) / length),
+                round(y1 + dy * (position + segment_length) / length),
+            )
+            draw.line((segment_start, segment_end), fill=color, width=width_px)
+
+        position += segment_length
+        pattern_remaining_px -= segment_length
+        if pattern_remaining_px <= 0:
+            pattern_index = (pattern_index + 1) % len(pattern_px)
+            pattern_remaining_px = pattern_px[pattern_index]
+
+    return pattern_index, pattern_remaining_px
 
 
 def _resolve_image_position(

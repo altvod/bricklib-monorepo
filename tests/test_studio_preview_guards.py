@@ -32,6 +32,52 @@ class StudioPreviewGuardTests(unittest.TestCase):
             function_source.index('sendJson("/api/previews/document/draft"'),
         )
 
+    def test_document_export_preview_tab_uses_async_operations(self) -> None:
+        modes_source = _function_source(self.source, "previewModesForTab")
+        content_source = _function_source(self.source, "renderPreviewModeContent")
+        start_source = _function_source(self.source, "startDocumentExportOperation")
+        poll_source = _function_source(self.source, "pollDocumentExportOperation")
+
+        self.assertIn('["export", "Export"]', modes_source)
+        self.assertIn('mode === "export"', content_source)
+        self.assertIn("renderDocumentExportPane", content_source)
+        self.assertIn("startOperation", start_source)
+        self.assertIn("/api/operations", self.source)
+        self.assertIn("loadOperation", poll_source)
+        self.assertIn("downloadOperationArtifact", poll_source)
+
+    def test_document_export_waits_for_source_before_snapshot(self) -> None:
+        function_source = _function_source(
+            self.source,
+            "startDocumentExportOperation",
+        )
+
+        self.assertIn("if (!tabSourceReady(tab))", function_source)
+        self.assertLess(
+            function_source.index("if (!tabSourceReady(tab))"),
+            function_source.index("editorPreviewRenderSnapshot(tab)"),
+        )
+
+    def test_document_export_panel_offers_single_file_formats_only(self) -> None:
+        function_source = _function_source(self.source, "documentExportFormats")
+
+        self.assertIn('"pdf"', function_source)
+        self.assertIn('"docx"', function_source)
+        self.assertNotIn('"images"', function_source)
+
+    def test_document_export_running_state_uses_large_spinner(self) -> None:
+        function_source = _function_source(
+            self.source,
+            "renderDocumentExportRunningState",
+        )
+        style_source = (
+            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("document-export-spinner", function_source)
+        self.assertIn(".document-export-spinner", style_source)
+        self.assertIn("52px", style_source)
+
     def test_preview_image_urls_use_refreshable_seed(self) -> None:
         helper_source = _function_source(self.source, "previewImageUrl")
         settings_source = _function_source(self.source, "bindEvents")
