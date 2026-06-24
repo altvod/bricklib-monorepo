@@ -113,8 +113,11 @@ project-level assets. They are loaded and indexed like documents and manual
 styles: video assets reference manuals, manual styles, manual animation styles,
 and video export profiles, while manual animation styles may inherit a manual
 style. Video resolution compiles manual clips into manual plans and produces a
-renderer-independent semantic timeline. Frame composition, rendering, and
-encoding layers remain separate from these source and timeline DTOs.
+renderer-independent semantic timeline. Frame planning samples that timeline
+into concrete frame DTOs using the selected export profile and video canvas.
+Pre-rendering, frame composition, frame-file writing, and video encoding are
+separate interfaces connected by an orchestrator, so concrete renderer and codec
+implementations do not leak into asset source DTOs or timeline resolution.
 
 ## Formula And Evaluation
 

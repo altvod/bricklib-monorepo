@@ -1,0 +1,26 @@
+id: three-block-line-guide
+description: Animated build guide for the three-block line example manual.
+export_profile: screen-1080p
+canvas:
+  aspect_ratio: "16:9"
+  background: "#FFFFFFFF"
+clips:
+  - type: text
+    name: title
+    text: Three-block line
+    duration_seconds: 1.25
+  - type: manual
+    name: build
+    manual: three-block-line
+    manual_style: default-manual
+    animation_style: default-motion
+  - type: hold
+    name: finished-pause
+    duration_seconds: 0.75
+  - type: text
+    name: closing
+    text: Build complete
+    duration_seconds: 1.0
+tags:
+  - example
+  - guide

@@ -50,6 +50,13 @@ from bricklib.rendering.composition.model import (
 )
 from bricklib.rendering.materialization import RenderMaterialization
 from bricklib.rendering.scene import Emphasis
+from bricklib.videos.build import VideoFrameFileWriter
+from bricklib.videos.encoding import VideoEncoder
+from bricklib.videos.rendering import (
+    VideoFrameComposer,
+    VideoFrameLayer,
+    VideoFramePreRenderer,
+)
 
 
 class PolymorphicBasesTest(unittest.TestCase):
@@ -97,6 +104,11 @@ class PolymorphicBasesTest(unittest.TestCase):
             CompiledManualStore,
             CompiledManualWriteSession,
             ManualBufferLayoutDefinition,
+            VideoEncoder,
+            VideoFrameLayer,
+            VideoFramePreRenderer,
+            VideoFrameComposer,
+            VideoFrameFileWriter,
         ):
             with self.subTest(base_type=base_type.__name__):
                 with self.assertRaises(TypeError):

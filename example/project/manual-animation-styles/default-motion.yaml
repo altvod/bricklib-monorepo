@@ -1,0 +1,48 @@
+id: default-motion
+description: Default motion style for example manual animation videos.
+manual_style: default-manual
+connections:
+  direct:
+    timing:
+      duration_seconds: 0.45
+      easing: ease-out
+  enacted:
+    timing:
+      duration_seconds: 1.2
+      easing: ease-in-out
+buffer_popup:
+  animation:
+    enter: slide
+    exit: fade
+    timing:
+      duration_seconds: 0.25
+      easing: ease-out
+  background: "#FFE3AEFF"
+overlay_text:
+  style:
+    color: "#262626FF"
+    font_size_px: 96
+    font:
+      type: system
+      family: system-sans
+      fallbacks:
+        - Arial
+        - DejaVu Sans
+      weight: bold
+      slant: roman
+  placement:
+    anchor: center
+  animation:
+    enter: fade
+    exit: fade
+    timing:
+      duration_seconds: 0.35
+      easing: ease-in-out
+camera:
+  mode: reposition
+  timing:
+    duration_seconds: 0.6
+    easing: ease-in-out
+tags:
+  - example
+  - default

@@ -41,9 +41,9 @@ class VideoResolutionTest(unittest.TestCase):
 
             result = app.validate_project()
 
-        self.assertEqual(result.videos, 1)
-        self.assertEqual(result.video_export_profiles, 1)
-        self.assertEqual(result.manual_animation_styles, 1)
+        self.assertEqual(result.videos, 2)
+        self.assertEqual(result.video_export_profiles, 2)
+        self.assertEqual(result.manual_animation_styles, 2)
 
     def test_resolves_example_manual_clip_to_semantic_timeline(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:

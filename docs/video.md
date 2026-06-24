@@ -3,8 +3,9 @@
 Project videos are YAML assets that describe a composed video timeline. The
 current implementation loads and indexes video configuration, reusable video
 export profiles, and reusable manual animation styles. It can also resolve a
-video into a renderer-independent semantic timeline. Rendering, frame
-composition, and video encoding are planned as later layers.
+video into a renderer-independent semantic timeline and sample that timeline
+into per-frame plans. Real scene rendering and codec-specific video encoding are
+planned as later layers.
 
 ## Asset Directories
 
@@ -125,3 +126,44 @@ static images, text cards, and holds without rendering pixels.
 The timeline layer is intentionally renderer-independent. Later frame planning
 can sample these events at the selected export profile frame rate and turn them
 into renderer and compositor requests.
+
+## Frame Planning
+
+Frame planning resolves the reusable export profile against the video canvas and
+samples timeline events at the selected frame rate. For example, a height-based
+`1080` export profile on a `16:9` canvas produces `1920x1080` frame plans.
+
+Each frame plan records:
+
+- frame index and presentation time
+- concrete frame duration
+- active timeline events for the frame
+- each event's clip index, timeline start/end, and normalized progress
+
+Zero-duration events, such as instantaneous allocations, are assigned to the
+frame whose interval contains their start time.
+
+## Build Pipeline Interfaces
+
+The video build pipeline is currently an interface spine. A build orchestrator
+coordinates these component boundaries using DTOs:
+
+```mermaid
+flowchart LR
+    timeline["VideoTimeline"]
+    sampler["VideoFrameSampler"]
+    plan["VideoFramePlanSequence"]
+    prerender["VideoFramePreRenderer"]
+    composer["VideoFrameComposer"]
+    writer["VideoFrameFileWriter"]
+    encoder["VideoEncoder"]
+    output["VideoEncodingResult"]
+
+    timeline --> sampler --> plan
+    plan --> prerender --> composer --> writer --> encoder --> output
+```
+
+The provided `RawImageVideoFrameFileWriter` writes composed image bytes to
+numbered frame files. The provided `ImageSequenceVideoEncoder` writes a manifest
+for those frame files; it is deterministic and useful for tests and pipeline
+inspection, but it is not a final MP4/WebM encoder.
