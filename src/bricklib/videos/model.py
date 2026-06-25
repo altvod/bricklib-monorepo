@@ -14,7 +14,13 @@ from bricklib.ids.project import (
     VideoId,
 )
 from bricklib.manual.tags import normalize_step_tags
-from bricklib.rendering.composition.model import TextStyle
+from bricklib.rendering.composition.model import (
+    ImageLayerFrame,
+    ImagePlacement,
+    TextPlacement,
+    TextStyle,
+)
+from bricklib.rendering.output import ImageSize
 
 
 @dataclasses.dataclass(frozen=True)
@@ -55,6 +61,51 @@ class VideoClip(abc.ABC):
         """
 
 
+class VideoLayer(abc.ABC):
+    """
+    Base class for one layer drawn over a video clip's main content.
+    """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize a video layer.
+        """
+
+
+@dataclasses.dataclass(frozen=True)
+class VideoTextLayer(VideoLayer):
+    """
+    Text layer drawn over a video clip.
+    """
+
+    text: str
+    placement: TextPlacement = dataclasses.field(default_factory=TextPlacement)
+    style: TextStyle | None = None
+
+    def __post_init__(self) -> None:
+        if not self.text:
+            raise ValueError("Video text layer text cannot be empty")
+
+
+@dataclasses.dataclass(frozen=True)
+class VideoImageLayer(VideoLayer):
+    """
+    Image layer drawn over a video clip.
+    """
+
+    path: Path | str
+    placement: ImagePlacement = dataclasses.field(default_factory=ImagePlacement)
+    opacity: float = 1.0
+    target_size: ImageSize | None = None
+    frame: ImageLayerFrame | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "path", Path(self.path))
+        if not 0.0 <= self.opacity <= 1.0:
+            raise ValueError("Video image layer opacity must be between 0 and 1")
+
+
 @dataclasses.dataclass(frozen=True)
 class ManualAnimationClip(VideoClip):
     """
@@ -67,45 +118,29 @@ class ManualAnimationClip(VideoClip):
     include_tags: tuple[str, ...] = ()
     exclude_tags: tuple[str, ...] = ()
     name: str | None = None
+    background: RgbaColor | None = None
+    layers: tuple[VideoLayer, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "include_tags", normalize_step_tags(self.include_tags))
         object.__setattr__(self, "exclude_tags", normalize_step_tags(self.exclude_tags))
-        _validate_optional_name(self.name, "video clip")
+        _normalize_clip_common(self)
 
 
 @dataclasses.dataclass(frozen=True)
-class ImageClip(VideoClip):
+class CompositionClip(VideoClip):
     """
-    Static image clip in a composed video timeline.
+    Static composition clip made from a background and overlay layers.
     """
 
-    path: Path | str
     duration_seconds: float
     name: str | None = None
+    background: RgbaColor | None = None
+    layers: tuple[VideoLayer, ...] = ()
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "path", Path(self.path))
         _validate_positive_duration(self.duration_seconds)
-        _validate_optional_name(self.name, "video clip")
-
-
-@dataclasses.dataclass(frozen=True)
-class TextClip(VideoClip):
-    """
-    Static text clip in a composed video timeline.
-    """
-
-    text: str
-    duration_seconds: float
-    style: TextStyle | None = None
-    name: str | None = None
-
-    def __post_init__(self) -> None:
-        if not self.text:
-            raise ValueError("Text clip text cannot be empty")
-        _validate_positive_duration(self.duration_seconds)
-        _validate_optional_name(self.name, "video clip")
+        _normalize_clip_common(self)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -116,10 +151,12 @@ class HoldClip(VideoClip):
 
     duration_seconds: float
     name: str | None = None
+    background: RgbaColor | None = None
+    layers: tuple[VideoLayer, ...] = ()
 
     def __post_init__(self) -> None:
         _validate_positive_duration(self.duration_seconds)
-        _validate_optional_name(self.name, "video clip")
+        _normalize_clip_common(self)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -145,6 +182,11 @@ class Video:
 def _validate_positive_duration(duration_seconds: float) -> None:
     if duration_seconds <= 0:
         raise ValueError("Video clip duration must be positive")
+
+
+def _normalize_clip_common(clip) -> None:
+    _validate_optional_name(clip.name, "video clip")
+    object.__setattr__(clip, "layers", tuple(clip.layers))
 
 
 def _validate_optional_name(name: str | None, label: str) -> None:

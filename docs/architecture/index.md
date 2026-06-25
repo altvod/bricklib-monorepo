@@ -56,6 +56,10 @@ asset reference behavior, or rendering behavior.
 The HTTP API server is started with `brickcli server`. It currently loads one
 project and exposes project and library browsing/editing endpoints under
 `/api`; UI serving is an optional static-file mode enabled with `--ui`.
+Asynchronous file-export operations are used by Studio for long-running draft
+exports such as documents and videos; the API starts an operation, stores an
+artifact reference, and serves the final artifact through a separate download
+endpoint.
 
 Studio source editing guidance lives in [UI source editing](ui-source-editing.md).
 
@@ -115,9 +119,15 @@ and video export profiles, while manual animation styles may inherit a manual
 style. Video resolution compiles manual clips into manual plans and produces a
 renderer-independent semantic timeline. Frame planning samples that timeline
 into concrete frame DTOs using the selected export profile and video canvas.
-Pre-rendering, frame composition, frame-file writing, and video encoding are
-separate interfaces connected by an orchestrator, so concrete renderer and codec
-implementations do not leak into asset source DTOs or timeline resolution.
+Animation resolution, pre-rendering, frame composition, frame-file writing, and
+video encoding are separate interfaces connected by an orchestrator, so concrete
+renderer and codec implementations do not leak into asset source DTOs or
+timeline resolution. The first concrete pre-rendering path composes static
+video layers and completed manual step imagery. The first concrete video-file
+encoder shells out to FFmpeg behind the `VideoEncoder` interface, while the
+image-sequence encoder remains available for deterministic manifests.
+Geometry-level interpolation inside one manual action remains a renderer
+extension point.
 
 ## Formula And Evaluation
 

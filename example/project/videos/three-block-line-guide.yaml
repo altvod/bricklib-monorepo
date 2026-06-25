@@ -5,10 +5,18 @@ canvas:
   aspect_ratio: "16:9"
   background: "#FFFFFFFF"
 clips:
-  - type: text
+  - type: composition
     name: title
-    text: Three-block line
     duration_seconds: 1.25
+    background: "#FFFFFFFF"
+    layers:
+      - type: text
+        text: Three-block line
+        placement:
+          anchor: center
+        style:
+          color: "#202020FF"
+          font_size_px: 72
   - type: manual
     name: build
     manual: three-block-line
@@ -17,10 +25,18 @@ clips:
   - type: hold
     name: finished-pause
     duration_seconds: 0.75
-  - type: text
+  - type: composition
     name: closing
-    text: Build complete
     duration_seconds: 1.0
+    background: "#FFFFFFFF"
+    layers:
+      - type: text
+        text: Build complete
+        placement:
+          anchor: center
+        style:
+          color: "#202020FF"
+          font_size_px: 64
 tags:
   - example
   - guide

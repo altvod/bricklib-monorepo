@@ -12,10 +12,11 @@ from bricklib.videos.resolution import (
     ResolvedManualAnimationClip,
 )
 from bricklib.videos.timeline import (
+    CompositionTimelineEvent,
     ManualActionTimelineEvent,
     ManualAnimationActionKind,
     OverlayTextTimelineEvent,
-    TextTimelineEvent,
+    VideoLayerTimelineEvent,
 )
 
 
@@ -59,9 +60,12 @@ class VideoResolutionTest(unittest.TestCase):
                     manual: three-block-line
                     manual_style: default-manual
                     animation_style: motion
-                  - type: text
-                    text: Done
+                  - type: composition
+                    background: "#FFFFFFFF"
                     duration_seconds: 1.25
+                    layers:
+                      - type: text
+                        text: Done
                 """,
             )
             registry = ProjectLoader().load_project(project_path)
@@ -73,10 +77,11 @@ class VideoResolutionTest(unittest.TestCase):
         self.assertEqual(timeline.video_id, VideoId("guide"))
         self.assertEqual(len(timeline.clips), 2)
         manual_clip = timeline.clips[0]
-        text_clip = timeline.clips[1]
+        composition_clip = timeline.clips[1]
         self.assertGreater(manual_clip.duration_seconds, 0)
-        self.assertEqual(text_clip.start_seconds, manual_clip.duration_seconds)
-        self.assertIsInstance(text_clip.events[0], TextTimelineEvent)
+        self.assertEqual(composition_clip.start_seconds, manual_clip.duration_seconds)
+        self.assertIsInstance(composition_clip.events[0], CompositionTimelineEvent)
+        self.assertIsInstance(composition_clip.events[1], VideoLayerTimelineEvent)
         action_kinds = {
             event.kind
             for event in manual_clip.events

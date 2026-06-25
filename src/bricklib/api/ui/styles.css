@@ -2691,6 +2691,70 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   align-items: end;
 }
 
+.video-export-profile-editor,
+.video-export-frame-editor,
+.manual-animation-style-editor,
+.video-camera-animation-editor {
+  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  align-items: end;
+}
+
+.video-settings-editor,
+.video-animation-connections-editor,
+.video-buffer-popup-editor,
+.video-overlay-text-editor {
+  gap: 9px;
+}
+
+.video-tag-override-list,
+.video-clip-list,
+.video-layer-list {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.video-tag-override-editor,
+.video-layer-editor {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px;
+  border: 1px solid color-mix(in srgb, var(--border) 64%, transparent);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--panel) 42%, transparent);
+}
+
+.video-tag-override-body,
+.video-layer-body {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.video-layer-header {
+  display: grid;
+  grid-template-columns: auto minmax(140px, 1fr) auto auto auto;
+  align-items: end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.video-clip-editor > .document-section-header {
+  grid-template-columns:
+    auto minmax(130px, 0.45fr) minmax(180px, 1fr) auto auto auto;
+}
+
+.video-clip-details {
+  grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+}
+
+.video-manual-clip-fields,
+.video-clip-details > .manual-style-optional-section,
+.video-clip-details > .manual-style-inline-section {
+  min-width: 0;
+}
+
 .manual-style-block-editor,
 .manual-render-style-list {
   display: grid;

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import decimal
+import enum
 import hashlib
 import json
 import math
@@ -54,6 +55,7 @@ from bricklib.application.rendering import (
     RenderBrickSpec,
     RenderGeneratedObjectAssetPreviewSpec,
 )
+from bricklib.application.videos import ExportVideoDraftSpec
 from bricklib.asset_library.geometry.transformation import (
     RawIdentityStep,
     RawRotationStep,
@@ -85,7 +87,13 @@ from bricklib.geometry.primitives.transformation import (
 )
 from bricklib.geometry.primitives.vector import DirectionVector
 from bricklib.ids.asset_library import BrickConnectionName
-from bricklib.ids.project import AssetLibraryReferenceId, BrickSetId, DocumentId
+from bricklib.ids.project import (
+    AssetLibraryReferenceId,
+    BrickSetId,
+    DocumentId,
+    VideoId,
+)
+from bricklib.manual.animation.loaders import ManualAnimationStyleLoader
 from bricklib.manual.dsl.metadata import extract_manual_id_from_source
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.models.reference import GeneratedRegularObjectType
@@ -110,6 +118,7 @@ from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
 from bricklib.rendering.camera import Camera, DirectionalCamera, PositionalCamera
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
 from bricklib.rendering.output import ImageSize, PixelPadding, PixelRenderOutput
+from bricklib.videos.loaders import VideoConfigLoader, VideoExportProfileLoader
 
 _ASSET_TYPES = (
     "connection-primitive",
@@ -1694,6 +1703,12 @@ def _start_file_export_operation(
             operation_manager,
             export_payload,
         )
+    if export_kind == "video-draft":
+        return _start_video_draft_export_operation(
+            app,
+            operation_manager,
+            export_payload,
+        )
     raise ValueError(f"Unsupported file export kind {export_kind!r}")
 
 
@@ -1744,6 +1759,42 @@ def _start_document_draft_export_operation(
         "file-export",
         f"Exporting {document_format.value.upper()}",
         export_document,
+    )
+    return _operation_snapshot_response(snapshot)
+
+
+def _start_video_draft_export_operation(
+    app: BricklibApplication,
+    operation_manager: OperationManager,
+    payload: dict[str, object],
+) -> dict[str, object]:
+    asset_ref_payload = payload.get("asset_ref")
+    if not isinstance(asset_ref_payload, dict):
+        raise ValueError("Expected object field 'asset_ref'")
+    asset_ref = _asset_ref_from_payload(asset_ref_payload)
+    if not isinstance(asset_ref.owner, ProjectRef) or asset_ref.kind != "video":
+        raise ValueError("Video draft export is only supported for project videos")
+    content = payload.get("updated_content", payload.get("content"))
+    if not isinstance(content, str):
+        raise ValueError("Expected string field 'updated_content'")
+
+    def export_video(_operation_dir: Path) -> OperationArtifact:
+        result = app.export_video_draft(
+            ExportVideoDraftSpec(
+                video_id=VideoId(asset_ref.id),
+                content=content,
+            )
+        )
+        return OperationArtifact(
+            filename=result.filename,
+            mime_type=result.mime_type,
+            path=result.output_path,
+        )
+
+    snapshot = operation_manager.start(
+        "file-export",
+        "Exporting video",
+        export_video,
     )
     return _operation_snapshot_response(snapshot)
 
@@ -4473,11 +4524,14 @@ def _asset_details_response(
 ) -> dict[str, object]:
     asset_ref = _asset_ref_from_query(query)
     if isinstance(asset_ref.owner, ProjectRef):
+        asset = ProjectAssetCatalog(app.registry).resolve(asset_ref)
         return {
             "asset_ref": _asset_ref_response(asset_ref),
-            "source_filename": None,
+            "source_filename": asset.source_path.name
+            if asset.source_path is not None
+            else None,
             "asset_type": asset_ref.kind,
-            "data": {},
+            "data": _project_asset_detail_data(app, asset_ref.kind, asset),
         }
     library_id = AssetLibraryReferenceId(asset_ref.owner.library_id)
     asset_type = asset_ref.kind
@@ -4542,6 +4596,103 @@ def _asset_detail_data(
             "preview": _transform_template_preview_response(asset),
         }
     return {}
+
+
+def _project_asset_detail_data(
+    app: BricklibApplication,
+    asset_type: str,
+    asset,
+) -> dict[str, object]:
+    if asset_type == "video-export-profile":
+        profile = VideoExportProfileLoader().load(
+            _project_asset_source_path(app, asset)
+        )
+        return {
+            "id": profile.id.value,
+            "description": profile.description,
+            "tags": list(profile.tags),
+            "frame_size": _plain_detail_value(profile.frame_size),
+            "frame_rate": profile.frame_rate,
+            "container": profile.container,
+            "codec": profile.codec,
+            "bitrate": profile.bitrate,
+            "pixel_format": profile.pixel_format,
+        }
+    if asset_type == "manual-animation-style":
+        style = ManualAnimationStyleLoader().load(
+            _project_asset_source_path(app, asset)
+        )
+        return {
+            "id": style.id.value,
+            "description": style.description,
+            "tags": list(style.tags),
+            "manual_style": _maybe_project_asset_ref_response(
+                app.registry,
+                "manual-style",
+                style.manual_style_id.value if style.manual_style_id else "",
+            )
+            if style.manual_style_id is not None
+            else None,
+            "connections": _plain_detail_value(style.connections),
+            "buffer_popup": _plain_detail_value(style.buffer_popup),
+            "overlay_text": _plain_detail_value(style.overlay_text),
+            "camera": _plain_detail_value(style.camera),
+            "tag_overrides": _plain_detail_value(dict(style.tag_overrides)),
+        }
+    if asset_type == "video":
+        video = VideoConfigLoader().load(_project_asset_source_path(app, asset))
+        return {
+            "id": video.id.value,
+            "description": video.description,
+            "tags": list(video.tags),
+            "export_profile": _maybe_project_asset_ref_response(
+                app.registry,
+                "video-export-profile",
+                video.export_profile_id.value,
+            ),
+            "canvas": _plain_detail_value(video.canvas),
+            "clips": [_video_clip_detail_data(app, clip) for clip in video.clips],
+        }
+    return {}
+
+
+def _project_asset_source_path(app: BricklibApplication, asset) -> Path:
+    source_path = asset.source_path
+    if source_path is None:
+        raise ValueError(
+            f"Project asset {asset.ref.kind} {asset.ref.id!r} has no source"
+        )
+    if source_path.is_absolute():
+        return source_path
+    return app.project_dir / source_path
+
+
+def _video_clip_detail_data(app: BricklibApplication, clip) -> dict[str, object]:
+    detail = _plain_detail_value(clip)
+    if not isinstance(detail, dict):
+        return {"value": detail}
+    manual_id = getattr(clip, "manual_id", None)
+    if manual_id is not None:
+        detail["manual"] = _maybe_project_asset_ref_response(
+            app.registry,
+            "manual",
+            manual_id.value,
+        )
+    manual_style_id = getattr(clip, "manual_style_id", None)
+    if manual_style_id is not None:
+        detail["manual_style"] = _maybe_project_asset_ref_response(
+            app.registry,
+            "manual-style",
+            manual_style_id.value,
+        )
+    animation_style_id = getattr(clip, "animation_style_id", None)
+    if animation_style_id is not None:
+        detail["animation_style"] = _maybe_project_asset_ref_response(
+            app.registry,
+            "manual-animation-style",
+            animation_style_id.value,
+        )
+    return detail
 
 
 def _brick_geometry_detail_data(
@@ -4722,6 +4873,36 @@ def _editor_definition_detail(value, type_suffix: str) -> dict[str, object]:
     return {"type": _object_type_label(value).removesuffix(type_suffix)}
 
 
+def _maybe_project_asset_ref_response(
+    project: Project,
+    asset_type: str,
+    asset_id: str,
+) -> dict[str, object]:
+    project_ref = ProjectRef(project.id.value)
+    asset_ref = AssetRef(project_ref, asset_type, asset_id)
+    try:
+        ProjectAssetCatalog(project).resolve(asset_ref)
+    except ValueError:
+        return {
+            "scope": "project-asset",
+            "asset_ref": _asset_ref_response(asset_ref),
+            "project_id": project.id.value,
+            "asset_type": asset_type,
+            "asset_id": asset_id,
+            "title": asset_id,
+            "resolved": False,
+        }
+    return {
+        "scope": "project-asset",
+        "asset_ref": _asset_ref_response(asset_ref),
+        "project_id": project.id.value,
+        "asset_type": asset_type,
+        "asset_id": asset_id,
+        "title": asset_id,
+        "resolved": True,
+    }
+
+
 def _maybe_library_asset_ref_response(
     project: Project,
     preferred_library_id: AssetLibraryReferenceId,
@@ -4797,6 +4978,8 @@ def _plain_detail_value(value) -> object:
         return [_plain_detail_value(item) for item in value]
     if isinstance(value, dict):
         return {str(key): _plain_detail_value(item) for key, item in value.items()}
+    if isinstance(value, enum.Enum):
+        return value.value
     if hasattr(value, "value") and isinstance(value.value, str):
         return value.value
     if hasattr(value, "body") and isinstance(value.body, str):

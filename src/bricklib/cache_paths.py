@@ -46,3 +46,13 @@ def project_documents_cache_dir(
     Return the document cache directory for one project.
     """
     return project_cache_dir(project_id, cache_root_dir) / "documents"
+
+
+def project_videos_cache_dir(
+    project_id: str,
+    cache_root_dir: Path | None = None,
+) -> Path:
+    """
+    Return the video output cache directory for one project.
+    """
+    return project_cache_dir(project_id, cache_root_dir) / "videos"

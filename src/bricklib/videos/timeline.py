@@ -3,17 +3,17 @@ from __future__ import annotations
 import abc
 import dataclasses
 import enum
-from pathlib import Path
 
+from bricklib.colors.model import RgbaColor
 from bricklib.ids.project import VideoId
 from bricklib.manual.animation.style import (
+    AnimationEasing,
     BufferPopupStyle,
     CameraAnimationStyle,
     OverlayTextStyle,
 )
-from bricklib.rendering.composition.model import TextStyle
 from bricklib.videos.export_profiles import VideoExportProfile
-from bricklib.videos.model import VideoCanvas
+from bricklib.videos.model import VideoCanvas, VideoLayer
 
 
 class ManualAnimationActionKind(enum.Enum):
@@ -56,6 +56,7 @@ class ManualActionTimelineEvent(TimelineEvent):
     step_tags: tuple[str, ...]
     kind: ManualAnimationActionKind
     action_index: int | None = None
+    easing: AnimationEasing = AnimationEasing.EASE_IN_OUT
 
     def __post_init__(self) -> None:
         _validate_timeline_interval(self.offset_seconds, self.duration_seconds)
@@ -115,34 +116,31 @@ class CameraTransitionTimelineEvent(TimelineEvent):
 
 
 @dataclasses.dataclass(frozen=True)
-class ImageTimelineEvent(TimelineEvent):
+class CompositionTimelineEvent(TimelineEvent):
     """
-    Event displaying a static image clip.
+    Event displaying a static composition clip surface.
     """
 
     offset_seconds: float
     duration_seconds: float
-    path: Path
+    background: RgbaColor | None = None
 
     def __post_init__(self) -> None:
         _validate_timeline_interval(self.offset_seconds, self.duration_seconds)
 
 
 @dataclasses.dataclass(frozen=True)
-class TextTimelineEvent(TimelineEvent):
+class VideoLayerTimelineEvent(TimelineEvent):
     """
-    Event displaying a static text clip.
+    Event displaying one layer over a video clip's main content.
     """
 
     offset_seconds: float
     duration_seconds: float
-    text: str
-    style: TextStyle | None = None
+    layer: VideoLayer
 
     def __post_init__(self) -> None:
         _validate_timeline_interval(self.offset_seconds, self.duration_seconds)
-        if not self.text:
-            raise ValueError("Text timeline event text cannot be empty")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -169,6 +167,7 @@ class TimelineClip:
     duration_seconds: float
     events: tuple[TimelineEvent, ...]
     name: str | None = None
+    background: RgbaColor | None = None
 
     def __post_init__(self) -> None:
         if self.clip_index < 0:

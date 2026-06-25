@@ -36,6 +36,7 @@ from bricklib.application.rendering import (
     RenderEnactmentSpec,
     RenderFileResult,
 )
+from bricklib.application.videos import RenderVideoSpec
 from bricklib.assembly.connection_rotation import (
     ConnectionRotation,
     ContinuousConnectionRotation,
@@ -60,6 +61,7 @@ from bricklib.cli.commands import (
     ServerCommand,
     SetValidateCommand,
     ValidateCommand,
+    VideoRenderCommand,
 )
 from bricklib.cli.config import (
     BricklibCliConfig,
@@ -91,6 +93,7 @@ from bricklib.ids.project import (
     DocumentId,
     ManualId,
     ManualStyleId,
+    VideoId,
 )
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.project.library import ProjectLibraryCatalog, ProjectLibraryError
@@ -476,6 +479,36 @@ class BricklibCli:
             f"{result.output_path} "
             f"({result.page_count} pages).\n"
         )
+        return 0
+
+    def render_video(
+        self,
+        video_id: VideoId,
+        output_path: Path | None = None,
+        frames_directory: Path | None = None,
+        keep_frames: bool = False,
+        ffmpeg_executable: str | None = None,
+    ) -> int:
+        """
+        Render one configured video.
+        """
+        result = self._app.render_video(
+            RenderVideoSpec(
+                video_id=video_id,
+                output_path=output_path,
+                frames_directory=frames_directory,
+                keep_frames=keep_frames,
+                ffmpeg_executable=ffmpeg_executable,
+            )
+        )
+        size = f"{result.frame_size.width_px}x{result.frame_size.height_px}"
+        self._stdout.write(
+            f"Rendered video {video_id.value}: {result.output_path} "
+            f"({result.frame_count} frames, {size}, "
+            f"{result.frame_rate:g} fps, {result.codec}/{result.container}).\n"
+        )
+        if result.frames_directory is not None:
+            self._stdout.write(f"Kept video frames: {result.frames_directory}.\n")
         return 0
 
     def render_brick(
@@ -935,6 +968,33 @@ def _build_parser() -> _ArgumentParser:
     _add_document_build_arguments(document_render_parser)
     document_render_parser.set_defaults(command_factory=_make_document_render_command)
 
+    video_parser = subparsers.add_parser(
+        "video",
+        help="render configured videos",
+    )
+    video_subparsers = video_parser.add_subparsers(
+        dest="video_command_name",
+        required=True,
+    )
+    video_render_parser = video_subparsers.add_parser(
+        "render",
+        help="render one configured video",
+    )
+    video_render_parser.add_argument("video_id", type=VideoId)
+    video_render_parser.add_argument("--output", dest="output_path", type=Path)
+    video_render_parser.add_argument("--frames-dir", type=Path)
+    video_render_parser.add_argument(
+        "--keep-frames",
+        action="store_true",
+        help="keep rendered frame files after encoding",
+    )
+    video_render_parser.add_argument(
+        "--ffmpeg",
+        dest="ffmpeg_executable",
+        help="path to the ffmpeg executable",
+    )
+    video_render_parser.set_defaults(command_factory=_make_video_render_command)
+
     return parser
 
 
@@ -1101,6 +1161,16 @@ def _make_document_render_command(namespace) -> DocumentRenderCommand:
         brick_set_id=namespace.brick_set_id,
         compiled_manuals_base_dir=namespace.compiled_manuals_dir,
         manual_compilation_mode=namespace.manual_compilation,
+    )
+
+
+def _make_video_render_command(namespace) -> VideoRenderCommand:
+    return VideoRenderCommand(
+        video_id=namespace.video_id,
+        output_path=namespace.output_path,
+        frames_directory=namespace.frames_dir,
+        keep_frames=namespace.keep_frames,
+        ffmpeg_executable=namespace.ffmpeg_executable,
     )
 
 

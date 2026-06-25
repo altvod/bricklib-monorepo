@@ -20,7 +20,7 @@ from bricklib.videos.export_profiles import (
     WidthVideoFrameSize,
 )
 from bricklib.videos.frames import VideoFrameSampler, resolve_video_frame_size
-from bricklib.videos.model import AspectRatio, VideoCanvas
+from bricklib.videos.model import AspectRatio, VideoCanvas, VideoTextLayer
 from bricklib.videos.rendering import (
     VideoFrameComposer,
     VideoFrameCompositionRequest,
@@ -30,10 +30,11 @@ from bricklib.videos.rendering import (
     VideoFrameRenderRequest,
 )
 from bricklib.videos.timeline import (
+    CompositionTimelineEvent,
     ManualActionTimelineEvent,
     ManualAnimationActionKind,
-    TextTimelineEvent,
     TimelineClip,
+    VideoLayerTimelineEvent,
     VideoTimeline,
 )
 
@@ -74,14 +75,18 @@ class VideoFramePlanningTest(unittest.TestCase):
         self.assertEqual(len(frames.frames), 2)
         self.assertEqual(frames.frames[0].time_seconds, 0.0)
         self.assertEqual(frames.frames[1].time_seconds, 0.5)
-        self.assertEqual(len(frames.frames[0].active_events), 2)
-        self.assertEqual(len(frames.frames[1].active_events), 1)
+        self.assertEqual(len(frames.frames[0].active_events), 3)
+        self.assertEqual(len(frames.frames[1].active_events), 2)
         self.assertIsInstance(
             frames.frames[0].active_events[0].event,
-            TextTimelineEvent,
+            CompositionTimelineEvent,
         )
         self.assertIsInstance(
             frames.frames[0].active_events[1].event,
+            VideoLayerTimelineEvent,
+        )
+        self.assertIsInstance(
+            frames.frames[0].active_events[2].event,
             ManualActionTimelineEvent,
         )
         self.assertEqual(frames.frames[1].active_events[0].progress, 0.5)
@@ -163,10 +168,14 @@ def _sample_timeline() -> VideoTimeline:
                 duration_seconds=1.0,
                 name="intro",
                 events=(
-                    TextTimelineEvent(
+                    CompositionTimelineEvent(
                         offset_seconds=0.0,
                         duration_seconds=1.0,
-                        text="Build",
+                    ),
+                    VideoLayerTimelineEvent(
+                        offset_seconds=0.0,
+                        duration_seconds=1.0,
+                        layer=VideoTextLayer("Build"),
                     ),
                     ManualActionTimelineEvent(
                         offset_seconds=0.25,

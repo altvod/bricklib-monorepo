@@ -52,6 +52,8 @@ from bricklib.rendering.materialization import RenderMaterialization
 from bricklib.rendering.scene import Emphasis
 from bricklib.videos.build import VideoFrameFileWriter
 from bricklib.videos.encoding import VideoEncoder
+from bricklib.videos.ffmpeg import FfmpegCommandRunner
+from bricklib.videos.model import VideoClip, VideoLayer
 from bricklib.videos.rendering import (
     VideoFrameComposer,
     VideoFrameLayer,
@@ -105,10 +107,13 @@ class PolymorphicBasesTest(unittest.TestCase):
             CompiledManualWriteSession,
             ManualBufferLayoutDefinition,
             VideoEncoder,
+            FfmpegCommandRunner,
             VideoFrameLayer,
             VideoFramePreRenderer,
             VideoFrameComposer,
             VideoFrameFileWriter,
+            VideoClip,
+            VideoLayer,
         ):
             with self.subTest(base_type=base_type.__name__):
                 with self.assertRaises(TypeError):

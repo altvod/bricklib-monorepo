@@ -39,19 +39,20 @@ from bricklib.project.model.project import (
 from bricklib.videos.export_profiles import VideoExportProfile
 from bricklib.videos.loaders import VideoConfigLoader, VideoExportProfileLoader
 from bricklib.videos.model import (
+    CompositionClip,
     HoldClip,
-    ImageClip,
     ManualAnimationClip,
-    TextClip,
     Video,
     VideoClip,
+    VideoImageLayer,
+    VideoLayer,
 )
 from bricklib.videos.timeline import (
+    CompositionTimelineEvent,
     HoldTimelineEvent,
-    ImageTimelineEvent,
-    TextTimelineEvent,
     TimelineClip,
     TimelineEvent,
+    VideoLayerTimelineEvent,
     VideoTimeline,
 )
 
@@ -89,42 +90,31 @@ class ResolvedManualAnimationClip(ResolvedVideoClip):
     animation_style: ManualAnimationStyle
     manual_style_id: ManualStyleId | None
     events: tuple[TimelineEvent, ...]
+    layers: tuple[VideoLayer, ...]
     duration_seconds: float
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "steps", tuple(self.steps))
         object.__setattr__(self, "events", tuple(self.events))
+        object.__setattr__(self, "layers", tuple(self.layers))
         if self.duration_seconds < 0:
             raise ValueError("Resolved manual animation duration cannot be negative")
 
 
 @dataclasses.dataclass(frozen=True)
-class ResolvedImageClip(ResolvedVideoClip):
+class ResolvedCompositionClip(ResolvedVideoClip):
     """
-    Static image clip with a project-resolved source path.
+    Static composition clip with project-resolved layer assets.
     """
 
-    source: ImageClip
-    path: Path
+    source: CompositionClip
+    layers: tuple[VideoLayer, ...]
     duration_seconds: float
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "layers", tuple(self.layers))
         if self.duration_seconds <= 0:
-            raise ValueError("Resolved image clip duration must be positive")
-
-
-@dataclasses.dataclass(frozen=True)
-class ResolvedTextClip(ResolvedVideoClip):
-    """
-    Static text clip ready to be placed on a timeline.
-    """
-
-    source: TextClip
-    duration_seconds: float
-
-    def __post_init__(self) -> None:
-        if self.duration_seconds <= 0:
-            raise ValueError("Resolved text clip duration must be positive")
+            raise ValueError("Resolved composition clip duration must be positive")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -134,9 +124,11 @@ class ResolvedHoldClip(ResolvedVideoClip):
     """
 
     source: HoldClip
+    layers: tuple[VideoLayer, ...]
     duration_seconds: float
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "layers", tuple(self.layers))
         if self.duration_seconds <= 0:
             raise ValueError("Resolved hold clip duration must be positive")
 
@@ -178,6 +170,12 @@ class ProjectVideoResolver:
         Resolve a project video asset without assembling absolute clip positions.
         """
         video = self._load_video(video_id)
+        return self.resolve_video_config(video)
+
+    def resolve_video_config(self, video: Video) -> ResolvedVideo:
+        """
+        Resolve a loaded video configuration without reading it from its source file.
+        """
         export_profile = self._load_video_export_profile(video.export_profile_id)
         clips = tuple(
             self._resolve_clip(index, clip) for index, clip in enumerate(video.clips)
@@ -188,7 +186,13 @@ class ProjectVideoResolver:
         """
         Resolve a project video asset into an ordered timeline.
         """
-        return self._assemble_timeline(self.resolve_video(video_id))
+        return self.assemble_timeline(self.resolve_video(video_id))
+
+    def assemble_timeline(self, resolved: ResolvedVideo) -> VideoTimeline:
+        """
+        Assemble a resolved project video into an ordered timeline.
+        """
+        return self._assemble_timeline(resolved)
 
     def _resolve_clip(
         self,
@@ -197,16 +201,18 @@ class ProjectVideoResolver:
     ) -> ResolvedVideoClip:
         if isinstance(clip, ManualAnimationClip):
             return self._resolve_manual_clip(clip_index, clip)
-        if isinstance(clip, ImageClip):
-            return ResolvedImageClip(
+        if isinstance(clip, CompositionClip):
+            return ResolvedCompositionClip(
                 source=clip,
-                path=self._resolve_project_file(clip.path),
+                layers=self._resolve_video_layers(clip.layers),
                 duration_seconds=clip.duration_seconds,
             )
-        if isinstance(clip, TextClip):
-            return ResolvedTextClip(source=clip, duration_seconds=clip.duration_seconds)
         if isinstance(clip, HoldClip):
-            return ResolvedHoldClip(source=clip, duration_seconds=clip.duration_seconds)
+            return ResolvedHoldClip(
+                source=clip,
+                layers=self._resolve_video_layers(clip.layers),
+                duration_seconds=clip.duration_seconds,
+            )
         raise VideoResolutionError(f"Unsupported video clip {type(clip).__name__}")
 
     def _resolve_manual_clip(
@@ -237,8 +243,26 @@ class ProjectVideoResolver:
             steps=selected_steps,
             animation_style=animation_style,
             events=timeline_plan.events,
+            layers=self._resolve_video_layers(clip.layers),
             duration_seconds=timeline_plan.duration_seconds,
         )
+
+    def _resolve_video_layers(
+        self,
+        layers: tuple[VideoLayer, ...],
+    ) -> tuple[VideoLayer, ...]:
+        resolved_layers: list[VideoLayer] = []
+        for layer in layers:
+            if isinstance(layer, VideoImageLayer):
+                resolved_layers.append(
+                    dataclasses.replace(
+                        layer,
+                        path=self._resolve_project_file(layer.path),
+                    )
+                )
+            else:
+                resolved_layers.append(layer)
+        return tuple(resolved_layers)
 
     def _assemble_timeline(self, resolved: ResolvedVideo) -> VideoTimeline:
         clips: list[TimelineClip] = []
@@ -251,6 +275,7 @@ class ProjectVideoResolver:
                     start_seconds=start,
                     duration_seconds=duration,
                     name=getattr(clip.source, "name", None),
+                    background=getattr(clip.source, "background", None),
                     events=events,
                 )
             )
@@ -389,27 +414,22 @@ def _timeline_events_for_clip(
     clip: ResolvedVideoClip,
 ) -> tuple[tuple[TimelineEvent, ...], float]:
     if isinstance(clip, ResolvedManualAnimationClip):
-        return clip.events, clip.duration_seconds
-    if isinstance(clip, ResolvedImageClip):
         return (
             (
-                ImageTimelineEvent(
-                    offset_seconds=0.0,
-                    duration_seconds=clip.duration_seconds,
-                    path=clip.path,
-                ),
+                *clip.events,
+                *_layer_timeline_events(clip.layers, clip.duration_seconds),
             ),
             clip.duration_seconds,
         )
-    if isinstance(clip, ResolvedTextClip):
+    if isinstance(clip, ResolvedCompositionClip):
         return (
             (
-                TextTimelineEvent(
+                CompositionTimelineEvent(
                     offset_seconds=0.0,
                     duration_seconds=clip.duration_seconds,
-                    text=clip.source.text,
-                    style=clip.source.style,
+                    background=clip.source.background,
                 ),
+                *_layer_timeline_events(clip.layers, clip.duration_seconds),
             ),
             clip.duration_seconds,
         )
@@ -420,10 +440,25 @@ def _timeline_events_for_clip(
                     offset_seconds=0.0,
                     duration_seconds=clip.duration_seconds,
                 ),
+                *_layer_timeline_events(clip.layers, clip.duration_seconds),
             ),
             clip.duration_seconds,
         )
     raise VideoResolutionError(f"Unsupported resolved clip {type(clip).__name__}")
+
+
+def _layer_timeline_events(
+    layers: tuple[VideoLayer, ...],
+    duration_seconds: float,
+) -> tuple[VideoLayerTimelineEvent, ...]:
+    return tuple(
+        VideoLayerTimelineEvent(
+            offset_seconds=0.0,
+            duration_seconds=duration_seconds,
+            layer=layer,
+        )
+        for layer in layers
+    )
 
 
 def _filter_manual_steps(

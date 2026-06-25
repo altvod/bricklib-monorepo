@@ -25,6 +25,7 @@ from bricklib.ids.project import (
     DocumentId,
     ManualId,
     ManualStyleId,
+    VideoId,
 )
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.rendering.framing import CameraFraming
@@ -386,4 +387,29 @@ class DocumentRenderCommand(CliCommand):
             self.brick_set_id,
             self.compiled_manuals_base_dir,
             self.manual_compilation_mode,
+        )
+
+
+@dataclasses.dataclass(frozen=True)
+class VideoRenderCommand(CliCommand):
+    """
+    Parsed CLI command for rendering one configured video.
+    """
+
+    video_id: VideoId
+    output_path: Path | None = None
+    frames_directory: Path | None = None
+    keep_frames: bool = False
+    ffmpeg_executable: str | None = None
+
+    def invoke(self, tool: BricklibCli) -> int:
+        """
+        Render one configured video.
+        """
+        return tool.render_video(
+            self.video_id,
+            self.output_path,
+            self.frames_directory,
+            self.keep_frames,
+            self.ffmpeg_executable,
         )

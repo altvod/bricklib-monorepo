@@ -4,8 +4,10 @@ import abc
 import dataclasses
 
 from bricklib.rendering.composition.model import (
+    CanvasSpec,
     ImageCompositionResult,
     ImageLayer,
+    ImagePlacement,
     RasterImage,
     TextAnnotation,
 )
@@ -36,10 +38,11 @@ class VideoFrameLayer(abc.ABC):
 @dataclasses.dataclass(frozen=True)
 class RasterVideoFrameLayer(VideoFrameLayer):
     """
-    Pre-rendered raster layer, such as a scene render or static image clip.
+    Pre-rendered raster layer, such as a scene render or video overlay.
     """
 
     image: RasterImage
+    placement: ImagePlacement = dataclasses.field(default_factory=ImagePlacement)
     z_index: int = 0
     opacity: float = 1.0
 
@@ -66,6 +69,11 @@ class TextVideoFrameLayer(VideoFrameLayer):
 
     annotation: TextAnnotation
     z_index: int = 0
+    opacity: float = 1.0
+
+    def __post_init__(self) -> None:
+        if not 0.0 <= self.opacity <= 1.0:
+            raise ValueError("Video text layer opacity must be between 0 and 1")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -90,6 +98,7 @@ class VideoFrameCompositionRequest:
     """
 
     frame: VideoFramePlan
+    canvas: CanvasSpec
     layers: tuple[VideoFrameLayer, ...]
 
     def __post_init__(self) -> None:

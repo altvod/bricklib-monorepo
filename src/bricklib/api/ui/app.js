@@ -18,6 +18,9 @@ const projectAssetTypes = [
   "manual-style",
   "page-format",
   "document-export-profile",
+  "video-export-profile",
+  "manual-animation-style",
+  "video",
 ];
 
 const allAssetTypes = [...libraryAssetTypes, ...projectAssetTypes];
@@ -44,7 +47,10 @@ const structuredEditorAssetTypes = new Set([
   "document",
   "page-format",
   "document-export-profile",
+  "video-export-profile",
+  "manual-animation-style",
   "manual-style",
+  "video",
   "set",
 ]);
 
@@ -65,6 +71,9 @@ const assetTypeIconNames = {
   "manual-style": "manual-style",
   "page-format": "page-format",
   "document-export-profile": "document-export-profile",
+  "video-export-profile": "video-export-profile",
+  "manual-animation-style": "manual-animation-style",
+  video: "video",
 };
 
 const editorModeRegistry = {
@@ -80,7 +89,10 @@ const editorModeRegistry = {
   "scene-preset": "scene",
   "page-format": "page-format",
   "document-export-profile": "document-export-profile",
+  "video-export-profile": "video-export-profile",
+  "manual-animation-style": "manual-animation-style",
   "manual-style": "manual-style",
+  video: "video",
   set: "set",
 };
 
@@ -3587,6 +3599,8 @@ function previewModesForTab(tab) {
         ["pages", "Pages"],
         ["export", "Export"],
       ];
+    case "video":
+      return [["export", "Export"]];
     case "set":
       return [["inventory", "Inventory"]];
     case "camera-preset":
@@ -5674,6 +5688,9 @@ function renderPreviewModeContent(tab, mode) {
     return renderDocumentPreviewPane(tab);
   }
   if (mode === "export") {
+    if (tab.asset?.asset_type === "video") {
+      return renderVideoExportPane(tab);
+    }
     return renderDocumentExportPane(tab);
   }
   if (mode === "inventory") {
@@ -6117,6 +6134,174 @@ function clearDocumentExportPoll(tab) {
   clearTimeout(tab.companionState?.documentExport?.pollTimer);
   if (tab.companionState?.documentExport) {
     delete tab.companionState.documentExport.pollTimer;
+  }
+}
+
+function renderVideoExportPane(tab) {
+  const pane = makeElement("div", {
+    className: "document-export-pane video-export-pane",
+  });
+  if (!tabSourceReady(tab)) {
+    const status = makeElement("div", { className: "document-preview-status" });
+    status.appendChild(makeElement("span", { className: "preview-spinner" }));
+    status.appendChild(makeElement("span", { text: "Loading source..." }));
+    pane.appendChild(status);
+    return pane;
+  }
+  const exportState = videoExportState(tab);
+  const running = ["queued", "running", "starting"].includes(exportState.status);
+  const controls = makeElement("div", { className: "document-export-controls" });
+  const download = makeActionButton("save", "Download", "download");
+  download.type = "button";
+  download.disabled = running;
+  download.addEventListener("click", () => {
+    startVideoExportOperation(tab).catch(showError);
+  });
+  controls.appendChild(download);
+  pane.appendChild(controls);
+  if (running) {
+    pane.appendChild(renderVideoExportRunningState(exportState));
+  } else if (exportState.status === "failed") {
+    pane.appendChild(
+      makeElement("p", {
+        className: "document-export-status error",
+        text: exportState.message || "Export failed.",
+      }),
+    );
+  } else if (exportState.status === "succeeded") {
+    pane.appendChild(
+      makeElement("p", {
+        className: "document-export-status",
+        text: exportState.message || "Download started.",
+      }),
+    );
+  }
+  return pane;
+}
+
+function renderVideoExportRunningState(exportState) {
+  const status = makeElement("div", { className: "document-export-running" });
+  status.appendChild(
+    makeElement("span", {
+      className: "preview-spinner document-export-spinner",
+    }),
+  );
+  status.appendChild(
+    makeElement("span", {
+      text: exportState.message || exportState.label || "Exporting video...",
+    }),
+  );
+  return status;
+}
+
+function videoExportState(tab) {
+  tab.companionState ||= {};
+  tab.companionState.videoExport ||= {};
+  const exportState = tab.companionState.videoExport;
+  exportState.status ||= "idle";
+  return exportState;
+}
+
+async function startVideoExportOperation(tab) {
+  if (!tabSourceReady(tab)) {
+    return;
+  }
+  const snapshot = editorPreviewRenderSnapshot(tab);
+  const exportState = videoExportState(tab);
+  clearVideoExportPoll(tab);
+  Object.assign(exportState, {
+    status: "starting",
+    operationId: null,
+    label: "Exporting video",
+    message: "Starting video export...",
+    artifact: null,
+    downloaded: false,
+  });
+  renderEditor();
+  const operation = await startOperation({
+    type: "file-export",
+    export: {
+      kind: "video-draft",
+      asset_ref: tab.asset.asset_ref,
+      updated_content: snapshot.content,
+    },
+  });
+  if (videoExportState(tab) !== exportState) {
+    return;
+  }
+  Object.assign(exportState, {
+    status: operation.status || "queued",
+    operationId: operation.operation_id,
+    label: operation.label || "Exporting video",
+    message: operation.label || "Exporting video...",
+    artifact: operation.artifact || null,
+  });
+  pollVideoExportOperation(tab, operation.operation_id);
+  if (activeTab()?.tabId === tab.tabId) {
+    renderEditor();
+  }
+}
+
+function pollVideoExportOperation(tab, operationId) {
+  clearVideoExportPoll(tab);
+  const poll = () => {
+    loadOperation(operationId)
+      .then((operation) => {
+        const exportState = videoExportState(tab);
+        if (exportState.operationId !== operationId) {
+          return;
+        }
+        Object.assign(exportState, {
+          status: operation.status || "failed",
+          label: operation.label || exportState.label,
+          message:
+            operation.status === "failed"
+              ? operation.error || "Export failed."
+              : operation.label || exportState.message,
+          artifact: operation.artifact || exportState.artifact || null,
+        });
+        if (["queued", "running"].includes(exportState.status)) {
+          exportState.pollTimer = setTimeout(poll, 800);
+        } else if (exportState.status === "succeeded" && !exportState.downloaded) {
+          exportState.downloaded = true;
+          downloadOperationArtifact(operationId)
+            .then(() => {
+              exportState.message = "Download started.";
+              if (activeTab()?.tabId === tab.tabId) {
+                renderEditor();
+              }
+            })
+            .catch((error) => {
+              exportState.status = "failed";
+              exportState.message = error.message;
+              if (activeTab()?.tabId === tab.tabId) {
+                renderEditor();
+              }
+            });
+        }
+        if (activeTab()?.tabId === tab.tabId) {
+          renderEditor();
+        }
+      })
+      .catch((error) => {
+        const exportState = videoExportState(tab);
+        if (exportState.operationId !== operationId) {
+          return;
+        }
+        exportState.status = "failed";
+        exportState.message = error.message;
+        if (activeTab()?.tabId === tab.tabId) {
+          renderEditor();
+        }
+      });
+  };
+  poll();
+}
+
+function clearVideoExportPoll(tab) {
+  clearTimeout(tab.companionState?.videoExport?.pollTimer);
+  if (tab.companionState?.videoExport) {
+    delete tab.companionState.videoExport.pollTimer;
   }
 }
 
@@ -6581,8 +6766,17 @@ function renderStructuredEditorPanel(tab) {
     case "document-export-profile":
       card.appendChild(renderDocumentExportProfileEditor(tab));
       break;
+    case "video-export-profile":
+      card.appendChild(renderVideoExportProfileEditor(tab));
+      break;
+    case "manual-animation-style":
+      card.appendChild(renderManualAnimationStyleEditor(tab));
+      break;
     case "manual-style":
       card.appendChild(renderManualStyleEditor(tab));
+      break;
+    case "video":
+      card.appendChild(renderVideoEditor(tab));
       break;
     default:
       card.appendChild(
@@ -7967,6 +8161,1234 @@ function renderDocumentExportProfileEditor(tab) {
   }
 
   return fragment;
+}
+
+function renderVideoExportProfileEditor(tab) {
+  const draft = videoExportProfileDraft(tab);
+  const fragment = document.createDocumentFragment();
+
+  const profileSection = makeCompanionSection("Profile");
+  const profileEditor = makeElement("div", {
+    className: "structured-editor-controls video-export-profile-editor",
+  });
+  profileEditor.appendChild(
+    renderStructuredTextarea("Description", draft.description, (value) => {
+      updateVideoExportProfileDraft(
+        tab,
+        (next) => {
+          next.description = value;
+        },
+        "Description updated.",
+        { rerender: false },
+      );
+    }),
+  );
+  for (const [label, key, status] of [
+    ["Container", "container", "Container updated."],
+    ["Codec", "codec", "Codec updated."],
+    ["Bitrate", "bitrate", "Bitrate updated."],
+    ["Pixel format", "pixelFormat", "Pixel format updated."],
+  ]) {
+    profileEditor.appendChild(
+      renderStructuredTextInput(label, draft[key], (value) => {
+        updateVideoExportProfileDraft(
+          tab,
+          (next) => {
+            next[key] = value;
+          },
+          status,
+          { rerender: false },
+        );
+      }),
+    );
+  }
+  profileSection.appendChild(profileEditor);
+  fragment.appendChild(profileSection);
+
+  const frameSection = makeCompanionSection("Frame");
+  const frameEditor = makeElement("div", {
+    className: "structured-editor-controls video-export-frame-editor",
+  });
+  const frameSize = normalizeVideoFrameSizeDraft(draft.frameSize);
+  frameEditor.appendChild(
+    renderManualEnumSelect(
+      "Frame size",
+      ["height", "width", "fixed"],
+      frameSize.type,
+      (value) => {
+        updateVideoExportProfileDraft(
+          tab,
+          (next) => {
+            next.frameSize = defaultVideoFrameSizeDraft(value, frameSize);
+          },
+          "Frame size mode updated.",
+        );
+      },
+    ),
+  );
+  if (frameSize.type === "height" || frameSize.type === "fixed") {
+    frameEditor.appendChild(
+      renderStructuredNumberInput(
+        "Height px",
+        frameSize.heightPx,
+        { min: "1", step: "1" },
+        (value) => {
+          updateVideoExportProfileDraft(
+            tab,
+            (next) => {
+              next.frameSize.heightPx = value;
+            },
+            "Frame height updated.",
+            { rerender: false },
+          );
+        },
+      ),
+    );
+  }
+  if (frameSize.type === "width" || frameSize.type === "fixed") {
+    frameEditor.appendChild(
+      renderStructuredNumberInput(
+        "Width px",
+        frameSize.widthPx,
+        { min: "1", step: "1" },
+        (value) => {
+          updateVideoExportProfileDraft(
+            tab,
+            (next) => {
+              next.frameSize.widthPx = value;
+            },
+            "Frame width updated.",
+            { rerender: false },
+          );
+        },
+      ),
+    );
+  }
+  frameEditor.appendChild(
+    renderStructuredNumberInput(
+      "Frame rate",
+      draft.frameRate,
+      { min: "0.01", step: "0.01" },
+      (value) => {
+        updateVideoExportProfileDraft(
+          tab,
+          (next) => {
+            next.frameRate = value;
+          },
+          "Frame rate updated.",
+          { rerender: false },
+        );
+      },
+    ),
+  );
+  frameSection.appendChild(frameEditor);
+  fragment.appendChild(frameSection);
+
+  return fragment;
+}
+
+function renderManualAnimationStyleEditor(tab) {
+  const draft = manualAnimationStyleDraft(tab);
+  const fragment = document.createDocumentFragment();
+
+  const styleSection = makeCompanionSection("Style");
+  const styleEditor = makeElement("div", {
+    className: "structured-editor-controls manual-animation-style-editor",
+  });
+  styleEditor.appendChild(
+    renderStructuredTextarea("Description", draft.description, (value) => {
+      updateManualAnimationStyleDraft(
+        tab,
+        (next) => {
+          next.description = value;
+        },
+        "Description updated.",
+        { rerender: false },
+      );
+    }),
+  );
+  styleEditor.appendChild(
+    renderEditableAssetReference(tab, {
+      assetType: "manual-style",
+      value: draft.manualStyleId,
+      placeholder: "Select manual style",
+      onChange: (assetId) => {
+        updateManualAnimationStyleDraft(
+          tab,
+          (next) => {
+            next.manualStyleId = assetId;
+          },
+          "Manual style updated.",
+        );
+      },
+      onClear: () => {
+        updateManualAnimationStyleDraft(
+          tab,
+          (next) => {
+            next.manualStyleId = "";
+          },
+          "Manual style cleared.",
+        );
+      },
+    }),
+  );
+  styleSection.appendChild(styleEditor);
+  fragment.appendChild(styleSection);
+
+  fragment.appendChild(
+    renderVideoConnectionAnimationStylesEditor(
+      tab,
+      "Connections",
+      draft.connections,
+      (connections, status, options) =>
+        updateManualAnimationStyleDraft(
+          tab,
+          (next) => {
+            next.connections = connections;
+          },
+          status,
+          options,
+        ),
+    ),
+  );
+  fragment.appendChild(
+    renderVideoBufferPopupStyleEditor(tab, draft.bufferPopup, (bufferPopup, status, options) =>
+      updateManualAnimationStyleDraft(
+        tab,
+        (next) => {
+          next.bufferPopup = bufferPopup;
+        },
+        status,
+        options,
+      ),
+    ),
+  );
+  fragment.appendChild(
+    renderVideoOverlayTextStyleEditor(tab, draft.overlayText, (overlayText, status, options) =>
+      updateManualAnimationStyleDraft(
+        tab,
+        (next) => {
+          next.overlayText = overlayText;
+        },
+        status,
+        options,
+      ),
+    ),
+  );
+  fragment.appendChild(
+    renderVideoCameraAnimationStyleEditor(tab, draft.camera, (camera, status, options) =>
+      updateManualAnimationStyleDraft(
+        tab,
+        (next) => {
+          next.camera = camera;
+        },
+        status,
+        options,
+      ),
+    ),
+  );
+  fragment.appendChild(renderManualAnimationTagOverridesEditor(tab, draft));
+  return fragment;
+}
+
+function renderVideoConnectionAnimationStylesEditor(tab, title, value, onChange) {
+  const normalized = normalizeVideoConnectionStylesDraft(value);
+  const section = makeCompanionSection(title);
+  const editor = makeElement("div", {
+    className: "manual-style-block-editor video-animation-connections-editor",
+  });
+  for (const [key, label] of [
+    ["direct", "Direct"],
+    ["enacted", "Enacted"],
+  ]) {
+    editor.appendChild(
+      renderVideoAnimationTimingEditor(
+        `${label} connection`,
+        normalized[key].timing,
+        (timing, status, options) =>
+          onChange(
+            {
+              ...normalized,
+              [key]: { timing },
+            },
+            status,
+            options,
+          ),
+      ),
+    );
+  }
+  section.appendChild(editor);
+  return section;
+}
+
+function renderVideoAnimationTimingEditor(title, timing, onChange) {
+  const normalized = normalizeVideoAnimationTimingDraft(timing);
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: title }));
+  const controls = makeElement("div", { className: "manual-style-grid" });
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Duration seconds",
+      normalized.durationSeconds,
+      { min: "0", step: "0.01" },
+      (value) =>
+        onChange(
+          { ...normalized, durationSeconds: value },
+          `${title} duration updated.`,
+          { rerender: false },
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderManualEnumSelect(
+      "Easing",
+      ["linear", "ease-in", "ease-out", "ease-in-out"],
+      normalized.easing,
+      (value) =>
+        onChange(
+          { ...normalized, easing: value },
+          `${title} easing updated.`,
+          { rerender: false },
+        ),
+    ),
+  );
+  group.appendChild(controls);
+  return group;
+}
+
+function renderVideoTransitionAnimationEditor(title, animation, onChange) {
+  const normalized = normalizeVideoTransitionAnimationDraft(animation);
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: title }));
+  const controls = makeElement("div", { className: "manual-style-grid" });
+  controls.appendChild(
+    renderManualEnumSelect(
+      "Enter",
+      ["cut", "dissolve", "fade", "slide"],
+      normalized.enter,
+      (value) =>
+        onChange(
+          { ...normalized, enter: value },
+          `${title} enter transition updated.`,
+          { rerender: false },
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderManualEnumSelect(
+      "Exit",
+      ["cut", "dissolve", "fade", "slide"],
+      normalized.exit,
+      (value) =>
+        onChange(
+          { ...normalized, exit: value },
+          `${title} exit transition updated.`,
+          { rerender: false },
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Duration seconds",
+      normalized.timing.durationSeconds,
+      { min: "0", step: "0.01" },
+      (value) =>
+        onChange(
+          {
+            ...normalized,
+            timing: {
+              ...normalized.timing,
+              durationSeconds: value,
+            },
+          },
+          `${title} duration updated.`,
+          { rerender: false },
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderManualEnumSelect(
+      "Easing",
+      ["linear", "ease-in", "ease-out", "ease-in-out"],
+      normalized.timing.easing,
+      (value) =>
+        onChange(
+          {
+            ...normalized,
+            timing: { ...normalized.timing, easing: value },
+          },
+          `${title} easing updated.`,
+          { rerender: false },
+        ),
+    ),
+  );
+  group.appendChild(controls);
+  return group;
+}
+
+function renderVideoBufferPopupStyleEditor(tab, value, onChange) {
+  const normalized = normalizeVideoBufferPopupDraft(value);
+  const section = makeCompanionSection("Buffer popup");
+  const editor = makeElement("div", {
+    className: "manual-style-block-editor video-buffer-popup-editor",
+  });
+  editor.appendChild(
+    renderVideoImagePlacementEditor(normalized.placement, (placement, status, options) =>
+      onChange({ ...normalized, placement }, status, options),
+    ),
+  );
+  editor.appendChild(
+    renderVideoTransitionAnimationEditor("Popup animation", normalized.animation, (animation, status, options) =>
+      onChange({ ...normalized, animation }, status, options),
+    ),
+  );
+  editor.appendChild(
+    renderManualOptionalRgbaColorEditor(tab, "Popup background", normalized.background, (background, status, options) =>
+      onChange({ ...normalized, background }, status, options),
+    ),
+  );
+  section.appendChild(editor);
+  return section;
+}
+
+function renderVideoOverlayTextStyleEditor(tab, value, onChange) {
+  const normalized = normalizeVideoOverlayTextDraft(value);
+  const section = makeCompanionSection("Overlay text");
+  const editor = makeElement("div", {
+    className: "manual-style-block-editor video-overlay-text-editor",
+  });
+  editor.appendChild(
+    renderManualTextStyleEditor(tab, normalized.style, (style, status, options) =>
+      onChange({ ...normalized, style }, status, options),
+    ),
+  );
+  editor.appendChild(
+    renderManualTextPlacementEditor(normalized.placement, (placement, status, options) =>
+      onChange({ ...normalized, placement }, status, options),
+    ),
+  );
+  editor.appendChild(
+    renderVideoTransitionAnimationEditor("Text animation", normalized.animation, (animation, status, options) =>
+      onChange({ ...normalized, animation }, status, options),
+    ),
+  );
+  section.appendChild(editor);
+  return section;
+}
+
+function renderVideoCameraAnimationStyleEditor(tab, value, onChange) {
+  const normalized = normalizeVideoCameraDraft(value);
+  const section = makeCompanionSection("Camera");
+  const editor = makeElement("div", {
+    className: "structured-editor-controls video-camera-animation-editor",
+  });
+  editor.appendChild(
+    renderManualEnumSelect(
+      "Transition",
+      ["cut", "dissolve", "reposition"],
+      normalized.mode,
+      (value) => onChange({ ...normalized, mode: value }, "Camera mode updated."),
+    ),
+  );
+  editor.appendChild(
+    renderStructuredNumberInput(
+      "Duration seconds",
+      normalized.timing.durationSeconds,
+      { min: "0", step: "0.01" },
+      (value) =>
+        onChange(
+          {
+            ...normalized,
+            timing: {
+              ...normalized.timing,
+              durationSeconds: value,
+            },
+          },
+          "Camera duration updated.",
+          { rerender: false },
+        ),
+    ),
+  );
+  editor.appendChild(
+    renderManualEnumSelect(
+      "Easing",
+      ["linear", "ease-in", "ease-out", "ease-in-out"],
+      normalized.timing.easing,
+      (value) =>
+        onChange(
+          {
+            ...normalized,
+            timing: { ...normalized.timing, easing: value },
+          },
+          "Camera easing updated.",
+          { rerender: false },
+        ),
+    ),
+  );
+  section.appendChild(editor);
+  return section;
+}
+
+function renderManualAnimationTagOverridesEditor(tab, draft) {
+  const section = makeCompanionSection("Tag overrides");
+  const list = makeElement("div", { className: "video-tag-override-list" });
+  for (const [index, override] of draft.tagOverrides.entries()) {
+    list.appendChild(renderManualAnimationTagOverrideEditor(tab, override, index));
+  }
+  const add = makeElement("button", {
+    className: "transformation-add-button",
+    text: "Add tag override",
+  });
+  add.type = "button";
+  add.addEventListener("click", () => {
+    updateManualAnimationStyleDraft(
+      tab,
+      (next) => {
+        next.tagOverrides.push(defaultManualAnimationTagOverrideDraft());
+      },
+      "Tag override added.",
+    );
+  });
+  section.appendChild(list);
+  section.appendChild(add);
+  return section;
+}
+
+function renderManualAnimationTagOverrideEditor(tab, override, index) {
+  const normalized = normalizeManualAnimationTagOverrideDraft(override);
+  const wrapper = makeElement("section", { className: "video-tag-override-editor" });
+  const header = makeElement("div", { className: "document-section-header" });
+  header.appendChild(createIcon("tag-cloud", "document-section-type-icon"));
+  header.appendChild(
+    renderStructuredTextInput("Tag", normalized.tag, (value) => {
+      updateManualAnimationTagOverride(
+        tab,
+        index,
+        (next) => {
+          next.tag = value;
+        },
+        "Override tag updated.",
+        { rerender: false },
+      );
+    }),
+  );
+  const remove = makeIconButton("trash", "Remove tag override");
+  remove.addEventListener("click", () => {
+    updateManualAnimationStyleDraft(
+      tab,
+      (next) => {
+        next.tagOverrides.splice(index, 1);
+      },
+      "Tag override removed.",
+    );
+  });
+  header.appendChild(remove);
+  wrapper.appendChild(header);
+
+  const body = makeElement("div", { className: "video-tag-override-body" });
+  for (const [key, label, defaultValue] of [
+    ["connections", "Connections", defaultVideoConnectionStylesDraft()],
+    ["bufferPopup", "Buffer popup", defaultVideoBufferPopupDraft()],
+    ["overlayText", "Overlay text", defaultVideoOverlayTextDraft()],
+    ["camera", "Camera", defaultVideoCameraDraft()],
+  ]) {
+    body.appendChild(
+      renderStructuredCheckbox(label, Boolean(normalized[key]), (checked) => {
+        updateManualAnimationTagOverride(
+          tab,
+          index,
+          (next) => {
+            next[key] = checked ? defaultValue : null;
+          },
+          `${label} override ${checked ? "enabled" : "disabled"}.`,
+        );
+      }),
+    );
+    if (!normalized[key]) {
+      continue;
+    }
+    if (key === "connections") {
+      body.appendChild(
+        renderVideoConnectionAnimationStylesEditor(tab, label, normalized[key], (value, status, options) =>
+          updateManualAnimationTagOverride(
+            tab,
+            index,
+            (next) => {
+              next[key] = value;
+            },
+            status,
+            options,
+          ),
+        ),
+      );
+    } else if (key === "bufferPopup") {
+      body.appendChild(
+        renderVideoBufferPopupStyleEditor(tab, normalized[key], (value, status, options) =>
+          updateManualAnimationTagOverride(
+            tab,
+            index,
+            (next) => {
+              next[key] = value;
+            },
+            status,
+            options,
+          ),
+        ),
+      );
+    } else if (key === "overlayText") {
+      body.appendChild(
+        renderVideoOverlayTextStyleEditor(tab, normalized[key], (value, status, options) =>
+          updateManualAnimationTagOverride(
+            tab,
+            index,
+            (next) => {
+              next[key] = value;
+            },
+            status,
+            options,
+          ),
+        ),
+      );
+    } else if (key === "camera") {
+      body.appendChild(
+        renderVideoCameraAnimationStyleEditor(tab, normalized[key], (value, status, options) =>
+          updateManualAnimationTagOverride(
+            tab,
+            index,
+            (next) => {
+              next[key] = value;
+            },
+            status,
+            options,
+          ),
+        ),
+      );
+    }
+  }
+  wrapper.appendChild(body);
+  return wrapper;
+}
+
+function renderVideoImagePlacementEditor(placement, onChange) {
+  const normalized = normalizeVideoImagePlacementDraft(placement);
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: "Placement" }));
+  const controls = makeElement("div", { className: "manual-style-grid" });
+  controls.appendChild(
+    renderManualEnumSelect(
+      "Anchor",
+      ["top-left", "top-right", "bottom-left", "bottom-right", "center"],
+      normalized.anchor,
+      (value) =>
+        onChange(
+          { ...normalized, anchor: value },
+          "Image anchor updated.",
+          { rerender: false },
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Offset X px",
+      normalized.offsetXPx,
+      { step: "1" },
+      (value) =>
+        onChange(
+          { ...normalized, offsetXPx: value },
+          "Image X offset updated.",
+          { rerender: false },
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Offset Y px",
+      normalized.offsetYPx,
+      { step: "1" },
+      (value) =>
+        onChange(
+          { ...normalized, offsetYPx: value },
+          "Image Y offset updated.",
+          { rerender: false },
+        ),
+    ),
+  );
+  group.appendChild(controls);
+  return group;
+}
+
+function renderVideoEditor(tab) {
+  const draft = videoDraft(tab);
+  const fragment = document.createDocumentFragment();
+  fragment.appendChild(renderVideoSettingsEditor(tab, draft));
+  fragment.appendChild(renderVideoClipsEditor(tab, draft));
+  return fragment;
+}
+
+function renderVideoSettingsEditor(tab, draft) {
+  const section = makeCompanionSection("Video");
+  const editor = makeElement("div", {
+    className: "manual-style-block-editor video-settings-editor",
+  });
+  editor.appendChild(
+    renderStructuredTextarea("Description", draft.description, (value) => {
+      updateVideoDraft(
+        tab,
+        (next) => {
+          next.description = value;
+        },
+        "Description updated.",
+        { rerender: false },
+      );
+    }),
+  );
+  editor.appendChild(
+    renderEditableAssetReference(tab, {
+      assetType: "video-export-profile",
+      value: draft.exportProfileId,
+      placeholder: "Select export profile",
+      onChange: (assetId) => {
+        updateVideoDraft(
+          tab,
+          (next) => {
+            next.exportProfileId = assetId;
+          },
+          "Export profile updated.",
+        );
+      },
+    }),
+  );
+  const canvas = makeElement("div", { className: "manual-style-inline-section" });
+  canvas.appendChild(makeElement("h4", { text: "Canvas" }));
+  const fields = makeElement("div", { className: "manual-style-grid" });
+  fields.appendChild(
+    renderStructuredNumberInput(
+      "Aspect width",
+      draft.canvas.aspectWidth,
+      { min: "1", step: "1" },
+      (value) => {
+        updateVideoDraft(
+          tab,
+          (next) => {
+            next.canvas.aspectWidth = value;
+          },
+          "Aspect width updated.",
+          { rerender: false },
+        );
+      },
+    ),
+  );
+  fields.appendChild(
+    renderStructuredNumberInput(
+      "Aspect height",
+      draft.canvas.aspectHeight,
+      { min: "1", step: "1" },
+      (value) => {
+        updateVideoDraft(
+          tab,
+          (next) => {
+            next.canvas.aspectHeight = value;
+          },
+          "Aspect height updated.",
+          { rerender: false },
+        );
+      },
+    ),
+  );
+  canvas.appendChild(fields);
+  canvas.appendChild(
+    renderManualOptionalRgbaColorEditor(
+      tab,
+      "Canvas background",
+      draft.canvas.background,
+      (background, status, options) => {
+        updateVideoDraft(
+          tab,
+          (next) => {
+            next.canvas.background = background;
+          },
+          status,
+          options,
+        );
+      },
+    ),
+  );
+  editor.appendChild(canvas);
+  section.appendChild(editor);
+  return section;
+}
+
+function renderVideoClipsEditor(tab, draft) {
+  const section = makeCompanionSection("Clips");
+  const list = makeElement("div", { className: "video-clip-list" });
+  for (const [index, clip] of draft.clips.entries()) {
+    list.appendChild(renderVideoClipEditor(tab, clip, index, draft.clips.length));
+  }
+  const add = makeElement("div", {
+    className: "document-section-editor document-section-add-box",
+  });
+  const actions = makeElement("div", { className: "transformation-step-add-actions" });
+  for (const [label, type] of [
+    ["Add manual", "manual"],
+    ["Add composition", "composition"],
+    ["Add hold", "hold"],
+  ]) {
+    const button = makeElement("button", {
+      className: "transformation-add-button",
+      text: label,
+    });
+    button.type = "button";
+    button.addEventListener("click", () => {
+      updateVideoDraft(
+        tab,
+        (next) => {
+          next.clips.push(defaultVideoClipDraft(type));
+        },
+        "Video clip added.",
+      );
+    });
+    actions.appendChild(button);
+  }
+  add.appendChild(actions);
+  section.appendChild(list);
+  section.appendChild(add);
+  return section;
+}
+
+function renderVideoClipEditor(tab, clip, index, totalCount) {
+  const normalized = normalizeVideoClipDraft(clip);
+  const wrapper = makeElement("section", {
+    className: `document-section-editor video-clip-editor video-clip-${normalized.type}`,
+  });
+  const header = makeElement("div", {
+    className: `document-section-header document-section-header-${normalized.type}`,
+  });
+  header.appendChild(createIcon("video", "document-section-type-icon"));
+  const typeField = makeElement("label", { className: "structured-field" });
+  typeField.appendChild(makeElement("span", { text: "Type" }));
+  const typeSelect = makeElement("select", { className: "structured-select" });
+  for (const type of ["manual", "composition", "hold"]) {
+    typeSelect.appendChild(new Option(titleCase(type), type));
+  }
+  typeSelect.value = normalized.type;
+  typeSelect.addEventListener("change", () => {
+    updateVideoClip(
+      tab,
+      index,
+      (next) => {
+        Object.assign(next, defaultVideoClipDraft(typeSelect.value, next));
+      },
+      "Clip type updated.",
+    );
+  });
+  typeField.appendChild(typeSelect);
+  header.appendChild(typeField);
+  header.appendChild(
+    renderStructuredTextInput("Name", normalized.name || "", (value) => {
+      updateVideoClip(
+        tab,
+        index,
+        (next) => {
+          next.name = value;
+        },
+        "Clip name updated.",
+        { rerender: false },
+      );
+    }),
+  );
+  const up = makeIconButton("view-up", "Move clip up");
+  up.disabled = index === 0;
+  up.addEventListener("click", () => {
+    updateVideoDraft(
+      tab,
+      (next) => moveArrayItem(next.clips, index, index - 1),
+      "Clip moved.",
+    );
+  });
+  header.appendChild(up);
+  const down = makeIconButton("view-down", "Move clip down");
+  down.disabled = index >= totalCount - 1;
+  down.addEventListener("click", () => {
+    updateVideoDraft(
+      tab,
+      (next) => moveArrayItem(next.clips, index, index + 2),
+      "Clip moved.",
+    );
+  });
+  header.appendChild(down);
+  const remove = makeIconButton("trash", "Remove clip");
+  remove.disabled = totalCount <= 1;
+  remove.addEventListener("click", () => {
+    updateVideoDraft(
+      tab,
+      (next) => {
+        next.clips.splice(index, 1);
+      },
+      "Clip removed.",
+    );
+  });
+  header.appendChild(remove);
+  wrapper.appendChild(header);
+
+  const body = makeElement("div", {
+    className: `document-section-details video-clip-details video-clip-details-${normalized.type}`,
+  });
+  if (normalized.type === "manual") {
+    body.appendChild(renderVideoManualClipFields(tab, normalized, index));
+  } else {
+    body.appendChild(
+      renderStructuredNumberInput(
+        "Duration seconds",
+        normalized.durationSeconds,
+        { min: "0.01", step: "0.01" },
+        (value) => {
+          updateVideoClip(
+            tab,
+            index,
+            (next) => {
+              next.durationSeconds = value;
+            },
+            "Clip duration updated.",
+            { rerender: false },
+          );
+        },
+      ),
+    );
+  }
+  body.appendChild(
+    renderManualOptionalRgbaColorEditor(tab, "Clip background", normalized.background, (background, status, options) =>
+      updateVideoClip(
+        tab,
+        index,
+        (next) => {
+          next.background = background;
+        },
+        status,
+        options,
+      ),
+    ),
+  );
+  body.appendChild(renderVideoLayersEditor(tab, normalized.layers, index));
+  wrapper.appendChild(body);
+  return wrapper;
+}
+
+function renderVideoManualClipFields(tab, clip, index) {
+  const editor = makeElement("div", {
+    className: "manual-style-inline-section video-manual-clip-fields",
+  });
+  editor.appendChild(makeElement("h4", { text: "Manual clip" }));
+  const references = makeElement("div", { className: "manual-style-grid" });
+  for (const [assetType, key, label] of [
+    ["manual", "manualId", "Select manual"],
+    ["manual-style", "manualStyleId", "Select manual style"],
+    ["manual-animation-style", "animationStyleId", "Select animation style"],
+  ]) {
+    references.appendChild(
+      renderEditableAssetReference(tab, {
+        assetType,
+        value: clip[key],
+        placeholder: label,
+        onChange: (assetId) => {
+          updateVideoClip(
+            tab,
+            index,
+            (next) => {
+              next[key] = assetId;
+            },
+            `${titleCase(assetType)} updated.`,
+          );
+        },
+        onClear:
+          key === "manualId"
+            ? null
+            : () => {
+                updateVideoClip(
+                  tab,
+                  index,
+                  (next) => {
+                    next[key] = "";
+                  },
+                  `${titleCase(assetType)} cleared.`,
+                );
+              },
+      }),
+    );
+  }
+  references.appendChild(
+    renderStructuredTextInput("Include tags", clip.includeTags.join(", "), (value) => {
+      updateVideoClip(
+        tab,
+        index,
+        (next) => {
+          next.includeTags = splitCommaSeparatedList(value);
+        },
+        "Include tags updated.",
+        { rerender: false },
+      );
+    }),
+  );
+  references.appendChild(
+    renderStructuredTextInput("Exclude tags", clip.excludeTags.join(", "), (value) => {
+      updateVideoClip(
+        tab,
+        index,
+        (next) => {
+          next.excludeTags = splitCommaSeparatedList(value);
+        },
+        "Exclude tags updated.",
+        { rerender: false },
+      );
+    }),
+  );
+  editor.appendChild(references);
+  return editor;
+}
+
+function renderVideoLayersEditor(tab, layers, clipIndex) {
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: "Layers" }));
+  const list = makeElement("div", { className: "video-layer-list" });
+  for (const [layerIndex, layer] of layers.entries()) {
+    list.appendChild(renderVideoLayerEditor(tab, layer, clipIndex, layerIndex, layers.length));
+  }
+  const actions = makeElement("div", { className: "transformation-step-add-actions" });
+  for (const [label, type] of [
+    ["Add text", "text"],
+    ["Add image", "image"],
+  ]) {
+    const button = makeElement("button", {
+      className: "transformation-add-button",
+      text: label,
+    });
+    button.type = "button";
+    button.addEventListener("click", () => {
+      updateVideoClip(
+        tab,
+        clipIndex,
+        (next) => {
+          next.layers.push(defaultVideoLayerDraft(type));
+        },
+        "Layer added.",
+      );
+    });
+    actions.appendChild(button);
+  }
+  group.appendChild(list);
+  group.appendChild(actions);
+  return group;
+}
+
+function renderVideoLayerEditor(tab, layer, clipIndex, layerIndex, totalCount) {
+  const normalized = normalizeVideoLayerDraft(layer);
+  const wrapper = makeElement("section", {
+    className: `video-layer-editor video-layer-${normalized.type}`,
+  });
+  const header = makeElement("div", { className: "video-layer-header" });
+  header.appendChild(createIcon(normalized.type === "image" ? "file" : "manual", "document-section-type-icon"));
+  const typeField = makeElement("label", { className: "structured-field" });
+  typeField.appendChild(makeElement("span", { text: "Type" }));
+  const typeSelect = makeElement("select", { className: "structured-select" });
+  for (const type of ["text", "image"]) {
+    typeSelect.appendChild(new Option(titleCase(type), type));
+  }
+  typeSelect.value = normalized.type;
+  typeSelect.addEventListener("change", () => {
+    updateVideoLayer(
+      tab,
+      clipIndex,
+      layerIndex,
+      (next) => Object.assign(next, defaultVideoLayerDraft(typeSelect.value, next)),
+      "Layer type updated.",
+    );
+  });
+  typeField.appendChild(typeSelect);
+  header.appendChild(typeField);
+  const up = makeIconButton("view-up", "Move layer up");
+  up.disabled = layerIndex === 0;
+  up.addEventListener("click", () => {
+    updateVideoClip(
+      tab,
+      clipIndex,
+      (next) => moveArrayItem(next.layers, layerIndex, layerIndex - 1),
+      "Layer moved.",
+    );
+  });
+  header.appendChild(up);
+  const down = makeIconButton("view-down", "Move layer down");
+  down.disabled = layerIndex >= totalCount - 1;
+  down.addEventListener("click", () => {
+    updateVideoClip(
+      tab,
+      clipIndex,
+      (next) => moveArrayItem(next.layers, layerIndex, layerIndex + 2),
+      "Layer moved.",
+    );
+  });
+  header.appendChild(down);
+  const remove = makeIconButton("trash", "Remove layer");
+  remove.addEventListener("click", () => {
+    updateVideoClip(
+      tab,
+      clipIndex,
+      (next) => {
+        next.layers.splice(layerIndex, 1);
+      },
+      "Layer removed.",
+    );
+  });
+  header.appendChild(remove);
+  wrapper.appendChild(header);
+
+  const body = makeElement("div", { className: "video-layer-body" });
+  if (normalized.type === "text") {
+    body.appendChild(
+      renderStructuredTextarea("Text", normalized.text, (value) => {
+        updateVideoLayer(
+          tab,
+          clipIndex,
+          layerIndex,
+          (next) => {
+            next.text = value;
+          },
+          "Layer text updated.",
+          { rerender: false },
+        );
+      }),
+    );
+    body.appendChild(
+      renderManualTextPlacementEditor(normalized.placement, (placement, status, options) =>
+        updateVideoLayer(
+          tab,
+          clipIndex,
+          layerIndex,
+          (next) => {
+            next.placement = placement;
+          },
+          status,
+          options,
+        ),
+      ),
+    );
+    body.appendChild(
+      renderManualTextStyleEditor(tab, normalized.style, (style, status, options) =>
+        updateVideoLayer(
+          tab,
+          clipIndex,
+          layerIndex,
+          (next) => {
+            next.style = style;
+          },
+          status,
+          options,
+        ),
+      ),
+    );
+  } else {
+    body.appendChild(
+      renderStructuredTextInput("Path", normalized.path, (value) => {
+        updateVideoLayer(
+          tab,
+          clipIndex,
+          layerIndex,
+          (next) => {
+            next.path = value;
+          },
+          "Layer path updated.",
+          { rerender: false },
+        );
+      }),
+    );
+    body.appendChild(
+      renderSceneOpacityEditor(tab, normalized.opacity, (opacity) =>
+        updateVideoLayer(
+          tab,
+          clipIndex,
+          layerIndex,
+          (next) => {
+            next.opacity = opacity;
+          },
+          "Layer opacity updated.",
+          { rerender: false },
+        ),
+      ),
+    );
+    body.appendChild(
+      renderVideoImagePlacementEditor(normalized.placement, (placement, status, options) =>
+        updateVideoLayer(
+          tab,
+          clipIndex,
+          layerIndex,
+          (next) => {
+            next.placement = placement;
+          },
+          status,
+          options,
+        ),
+      ),
+    );
+    body.appendChild(
+      renderVideoTargetSizeEditor(normalized.targetSize, (targetSize, status, options) =>
+        updateVideoLayer(
+          tab,
+          clipIndex,
+          layerIndex,
+          (next) => {
+            next.targetSize = targetSize;
+          },
+          status,
+          options,
+        ),
+      ),
+    );
+  }
+  wrapper.appendChild(body);
+  return wrapper;
+}
+
+function renderVideoTargetSizeEditor(value, onChange) {
+  const normalized = value ? normalizeVideoTargetSizeDraft(value) : null;
+  const group = makeElement("div", { className: "manual-style-optional-section" });
+  group.appendChild(
+    renderStructuredCheckbox("Target size", Boolean(normalized), (checked) =>
+      onChange(
+        checked ? defaultVideoTargetSizeDraft() : null,
+        `Target size ${checked ? "enabled" : "disabled"}.`,
+      ),
+    ),
+  );
+  if (!normalized) {
+    return group;
+  }
+  const controls = makeElement("div", { className: "manual-style-grid" });
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Width px",
+      normalized.widthPx,
+      { min: "1", step: "1" },
+      (value) =>
+        onChange(
+          { ...normalized, widthPx: value },
+          "Target width updated.",
+          { rerender: false },
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Height px",
+      normalized.heightPx,
+      { min: "1", step: "1" },
+      (value) =>
+        onChange(
+          { ...normalized, heightPx: value },
+          "Target height updated.",
+          { rerender: false },
+        ),
+    ),
+  );
+  group.appendChild(controls);
+  return group;
 }
 
 function renderDocumentEditor(tab) {
@@ -14743,6 +16165,1127 @@ function documentExportOutputIntentDetailFromDraft(outputIntent) {
   };
 }
 
+function videoExportProfileDraft(tab) {
+  const cached = tab.companionState?.videoExportProfileDraft;
+  if (cached?.content === tab.content) {
+    return cloneVideoExportProfileDraft(cached.draft);
+  }
+  let parsed = {};
+  try {
+    parsed = parseSimpleYamlDocument(tab.content);
+  } catch (_error) {
+    parsed = {};
+  }
+  const data = assetDetailData(tab) || {};
+  const draft = normalizeVideoExportProfileDraft({
+    id: parsed.id || tab.asset?.asset_id || data.id || "video-profile",
+    description: parsed.description ?? data.description ?? "",
+    tags: Array.isArray(parsed.tags) ? parsed.tags : data.tags || [],
+    frameSize: videoFrameSizeDraftFromYaml(parsed.frame_size || data.frame_size),
+    frameRate: parsed.frame_rate ?? data.frame_rate ?? "30",
+    container: parsed.container ?? data.container ?? "mp4",
+    codec: parsed.codec ?? data.codec ?? "h264",
+    bitrate: parsed.bitrate ?? data.bitrate ?? "",
+    pixelFormat: parsed.pixel_format ?? data.pixel_format ?? "",
+  });
+  tab.companionState ||= {};
+  tab.companionState.videoExportProfileDraft = {
+    content: tab.content,
+    draft: cloneVideoExportProfileDraft(draft),
+  };
+  return draft;
+}
+
+function normalizeVideoExportProfileDraft(draft = {}) {
+  return {
+    id: draft.id || "",
+    description: String(draft.description ?? ""),
+    tags: Array.isArray(draft.tags) ? draft.tags : [],
+    frameSize: normalizeVideoFrameSizeDraft(draft.frameSize),
+    frameRate: String(draft.frameRate ?? "30"),
+    container: String(draft.container || "mp4"),
+    codec: String(draft.codec || "h264"),
+    bitrate: String(draft.bitrate ?? ""),
+    pixelFormat: String(draft.pixelFormat ?? ""),
+  };
+}
+
+function cloneVideoExportProfileDraft(draft) {
+  return JSON.parse(JSON.stringify(normalizeVideoExportProfileDraft(draft)));
+}
+
+function updateVideoExportProfileDraft(tab, updater, status, options = {}) {
+  const next = cloneVideoExportProfileDraft(videoExportProfileDraft(tab));
+  updater(next);
+  applyVideoExportProfileDraft(tab, next, status, options);
+}
+
+function applyVideoExportProfileDraft(tab, draft, status, options = {}) {
+  const normalized = normalizeVideoExportProfileDraft(draft);
+  tab.content = videoExportProfileSourceWithDraft(normalized);
+  syncTabDirty(tab);
+  tab.status = status;
+  tab.lastResult = null;
+  tab.details = {
+    ...(tab.details || {}),
+    data: videoExportProfileDetailDataFromDraft(normalized),
+  };
+  handleSourceEditorInput(tab);
+  if (options.rerender !== false) {
+    renderEditor();
+  }
+  renderEditorTabsOnly();
+  saveEditorWorkspace();
+}
+
+function videoExportProfileSourceWithDraft(draft) {
+  return `${serializeSimpleYamlDocument(videoExportProfileSourceObject(draft)).join("\n")}\n`;
+}
+
+function videoExportProfileSourceObject(draft) {
+  const normalized = normalizeVideoExportProfileDraft(draft);
+  return {
+    id: normalized.id,
+    description: nullableTextValue(normalized.description) || undefined,
+    frame_size: videoFrameSizeSourceObject(normalized.frameSize),
+    frame_rate: numberValue(normalized.frameRate, 30),
+    container: normalized.container,
+    codec: normalized.codec,
+    bitrate: nullableTextValue(normalized.bitrate) || undefined,
+    pixel_format: nullableTextValue(normalized.pixelFormat) || undefined,
+    tags: normalized.tags,
+  };
+}
+
+function videoExportProfileDetailDataFromDraft(draft) {
+  const normalized = normalizeVideoExportProfileDraft(draft);
+  return {
+    id: normalized.id,
+    description: nullableTextValue(normalized.description),
+    tags: normalized.tags,
+    frame_size: videoFrameSizeDetailFromDraft(normalized.frameSize),
+    frame_rate: numberValue(normalized.frameRate, 30),
+    container: normalized.container,
+    codec: normalized.codec,
+    bitrate: nullableTextValue(normalized.bitrate),
+    pixel_format: nullableTextValue(normalized.pixelFormat),
+  };
+}
+
+function videoFrameSizeDraftFromYaml(value = {}) {
+  if (!value) {
+    return defaultVideoFrameSizeDraft();
+  }
+  return normalizeVideoFrameSizeDraft({
+    type: String(value.type || "").replace("-video-frame-size", ""),
+    heightPx: value.height_px ?? value.heightPx,
+    widthPx: value.width_px ?? value.widthPx,
+  });
+}
+
+function normalizeVideoFrameSizeDraft(value = {}) {
+  const type = ["height", "width", "fixed"].includes(value?.type)
+    ? value.type
+    : "height";
+  return {
+    type,
+    heightPx: String(value?.heightPx ?? "1080"),
+    widthPx: String(value?.widthPx ?? "1920"),
+  };
+}
+
+function defaultVideoFrameSizeDraft(type = "height", previous = {}) {
+  return normalizeVideoFrameSizeDraft({
+    type,
+    heightPx: previous.heightPx || "1080",
+    widthPx: previous.widthPx || "1920",
+  });
+}
+
+function videoFrameSizeSourceObject(value) {
+  const normalized = normalizeVideoFrameSizeDraft(value);
+  if (normalized.type === "width") {
+    return {
+      type: "width",
+      width_px: positiveIntegerValue(normalized.widthPx, 1920),
+    };
+  }
+  if (normalized.type === "fixed") {
+    return {
+      type: "fixed",
+      width_px: positiveIntegerValue(normalized.widthPx, 1920),
+      height_px: positiveIntegerValue(normalized.heightPx, 1080),
+    };
+  }
+  return {
+    type: "height",
+    height_px: positiveIntegerValue(normalized.heightPx, 1080),
+  };
+}
+
+function videoFrameSizeDetailFromDraft(value) {
+  const source = videoFrameSizeSourceObject(value);
+  return {
+    type: `${source.type}-video-frame-size`,
+    ...source,
+  };
+}
+
+function manualAnimationStyleDraft(tab) {
+  const cached = tab.companionState?.manualAnimationStyleDraft;
+  if (cached?.content === tab.content) {
+    return cloneManualAnimationStyleDraft(cached.draft);
+  }
+  let parsed = {};
+  try {
+    parsed = parseSimpleYamlDocument(tab.content);
+  } catch (_error) {
+    parsed = {};
+  }
+  const data = assetDetailData(tab) || {};
+  const draft = normalizeManualAnimationStyleDraft({
+    id: parsed.id || tab.asset?.asset_id || data.id || "animation-style",
+    description: parsed.description ?? data.description ?? "",
+    tags: Array.isArray(parsed.tags) ? parsed.tags : data.tags || [],
+    manualStyleId:
+      parsed.manual_style || data.manual_style?.asset_id || data.manual_style || "",
+    connections: videoConnectionStylesFromYaml(
+      parsed.connections || data.connections,
+    ),
+    bufferPopup: videoBufferPopupFromYaml(
+      parsed.buffer_popup || data.buffer_popup,
+    ),
+    overlayText: videoOverlayTextFromYaml(
+      parsed.overlay_text || data.overlay_text,
+    ),
+    camera: videoCameraFromYaml(parsed.camera || data.camera),
+    tagOverrides: manualAnimationTagOverridesFromYaml(
+      parsed.tag_overrides || data.tag_overrides,
+    ),
+  });
+  tab.companionState ||= {};
+  tab.companionState.manualAnimationStyleDraft = {
+    content: tab.content,
+    draft: cloneManualAnimationStyleDraft(draft),
+  };
+  return draft;
+}
+
+function normalizeManualAnimationStyleDraft(draft = {}) {
+  return {
+    id: draft.id || "",
+    description: String(draft.description ?? ""),
+    tags: Array.isArray(draft.tags) ? draft.tags : [],
+    manualStyleId: String(draft.manualStyleId || ""),
+    connections: normalizeVideoConnectionStylesDraft(draft.connections),
+    bufferPopup: normalizeVideoBufferPopupDraft(draft.bufferPopup),
+    overlayText: normalizeVideoOverlayTextDraft(draft.overlayText),
+    camera: normalizeVideoCameraDraft(draft.camera),
+    tagOverrides: Array.isArray(draft.tagOverrides)
+      ? draft.tagOverrides.map((item) => normalizeManualAnimationTagOverrideDraft(item))
+      : [],
+  };
+}
+
+function cloneManualAnimationStyleDraft(draft) {
+  return JSON.parse(JSON.stringify(normalizeManualAnimationStyleDraft(draft)));
+}
+
+function updateManualAnimationStyleDraft(tab, updater, status, options = {}) {
+  const next = cloneManualAnimationStyleDraft(manualAnimationStyleDraft(tab));
+  updater(next);
+  applyManualAnimationStyleDraft(tab, next, status, options);
+}
+
+function applyManualAnimationStyleDraft(tab, draft, status, options = {}) {
+  const normalized = normalizeManualAnimationStyleDraft(draft);
+  tab.content = manualAnimationStyleSourceWithDraft(normalized);
+  syncTabDirty(tab);
+  tab.status = status;
+  tab.lastResult = null;
+  tab.details = {
+    ...(tab.details || {}),
+    data: manualAnimationStyleDetailDataFromDraft(tab, normalized),
+  };
+  handleSourceEditorInput(tab);
+  if (options.rerender !== false) {
+    renderEditor();
+  }
+  renderEditorTabsOnly();
+  saveEditorWorkspace();
+}
+
+function manualAnimationStyleSourceWithDraft(draft) {
+  return `${serializeSimpleYamlDocument(manualAnimationStyleSourceObject(draft)).join("\n")}\n`;
+}
+
+function manualAnimationStyleSourceObject(draft) {
+  const normalized = normalizeManualAnimationStyleDraft(draft);
+  return {
+    id: normalized.id,
+    description: nullableTextValue(normalized.description) || undefined,
+    manual_style: nullableTextValue(normalized.manualStyleId) || undefined,
+    connections: videoConnectionStylesSourceObject(normalized.connections),
+    buffer_popup: videoBufferPopupSourceObject(normalized.bufferPopup),
+    overlay_text: videoOverlayTextSourceObject(normalized.overlayText),
+    camera: videoCameraSourceObject(normalized.camera),
+    tag_overrides:
+      normalized.tagOverrides.length > 0
+        ? manualAnimationTagOverridesSourceObject(normalized.tagOverrides)
+        : undefined,
+    tags: normalized.tags,
+  };
+}
+
+function manualAnimationStyleDetailDataFromDraft(tab, draft) {
+  const normalized = normalizeManualAnimationStyleDraft(draft);
+  return {
+    id: normalized.id,
+    description: nullableTextValue(normalized.description),
+    tags: normalized.tags,
+    manual_style: normalized.manualStyleId
+      ? assetReferenceDetail(tab, "manual-style", normalized.manualStyleId)
+      : null,
+    connections: videoConnectionStylesSourceObject(normalized.connections),
+    buffer_popup: videoBufferPopupSourceObject(normalized.bufferPopup),
+    overlay_text: videoOverlayTextSourceObject(normalized.overlayText),
+    camera: videoCameraSourceObject(normalized.camera),
+    tag_overrides: manualAnimationTagOverridesSourceObject(
+      normalized.tagOverrides,
+    ),
+  };
+}
+
+function videoConnectionStylesFromYaml(value = {}) {
+  return normalizeVideoConnectionStylesDraft({
+    direct: videoConnectionStyleFromYaml(value?.direct, "0.75"),
+    enacted: videoConnectionStyleFromYaml(value?.enacted, "1.2"),
+  });
+}
+
+function videoConnectionStyleFromYaml(value = {}, fallbackDuration = "0.75") {
+  return {
+    timing: videoTimingFromYaml(value?.timing, fallbackDuration),
+  };
+}
+
+function normalizeVideoConnectionStylesDraft(value = {}) {
+  return {
+    direct: normalizeVideoConnectionStyleDraft(value?.direct, "0.75"),
+    enacted: normalizeVideoConnectionStyleDraft(value?.enacted, "1.2"),
+  };
+}
+
+function normalizeVideoConnectionStyleDraft(value = {}, fallbackDuration = "0.75") {
+  return {
+    timing: normalizeVideoAnimationTimingDraft(
+      value?.timing,
+      fallbackDuration,
+    ),
+  };
+}
+
+function defaultVideoConnectionStylesDraft() {
+  return normalizeVideoConnectionStylesDraft({});
+}
+
+function videoConnectionStylesSourceObject(value) {
+  const normalized = normalizeVideoConnectionStylesDraft(value);
+  return {
+    direct: videoConnectionStyleSourceObject(normalized.direct),
+    enacted: videoConnectionStyleSourceObject(normalized.enacted),
+  };
+}
+
+function videoConnectionStyleSourceObject(value) {
+  return {
+    timing: videoTimingSourceObject(value.timing),
+  };
+}
+
+function videoTimingFromYaml(value = {}, fallbackDuration = "0.35") {
+  return normalizeVideoAnimationTimingDraft({
+    durationSeconds: value?.duration_seconds ?? fallbackDuration,
+    easing: value?.easing || "ease-in-out",
+  });
+}
+
+function normalizeVideoAnimationTimingDraft(value = {}, fallbackDuration = "0.35") {
+  return {
+    durationSeconds: String(value?.durationSeconds ?? fallbackDuration),
+    easing: normalizeVideoEasing(value?.easing),
+  };
+}
+
+function videoTimingSourceObject(value) {
+  const normalized = normalizeVideoAnimationTimingDraft(value);
+  return {
+    duration_seconds: numberValue(normalized.durationSeconds, 0),
+    easing: normalized.easing,
+  };
+}
+
+function normalizeVideoEasing(value) {
+  return ["linear", "ease-in", "ease-out", "ease-in-out"].includes(value)
+    ? value
+    : "ease-in-out";
+}
+
+function videoTransitionAnimationFromYaml(value = {}, fallbackDuration = "0.35") {
+  return normalizeVideoTransitionAnimationDraft({
+    enter: value?.enter || "fade",
+    exit: value?.exit || "fade",
+    timing: videoTimingFromYaml(value?.timing, fallbackDuration),
+  });
+}
+
+function normalizeVideoTransitionAnimationDraft(value = {}) {
+  return {
+    enter: normalizeVideoTransitionKind(value?.enter, "fade"),
+    exit: normalizeVideoTransitionKind(value?.exit, "fade"),
+    timing: normalizeVideoAnimationTimingDraft(value?.timing),
+  };
+}
+
+function videoTransitionAnimationSourceObject(value) {
+  const normalized = normalizeVideoTransitionAnimationDraft(value);
+  return {
+    enter: normalized.enter,
+    exit: normalized.exit,
+    timing: videoTimingSourceObject(normalized.timing),
+  };
+}
+
+function normalizeVideoTransitionKind(value, fallback = "fade") {
+  return ["cut", "dissolve", "fade", "slide"].includes(value) ? value : fallback;
+}
+
+function videoBufferPopupFromYaml(value = {}) {
+  return normalizeVideoBufferPopupDraft({
+    placement: videoImagePlacementFromYaml(value?.placement, {
+      anchor: "top-right",
+      offsetXPx: "-32",
+      offsetYPx: "32",
+    }),
+    animation: videoTransitionAnimationFromYaml(value?.animation, "0.25"),
+    background: value?.background || null,
+  });
+}
+
+function normalizeVideoBufferPopupDraft(value = {}) {
+  return {
+    placement: normalizeVideoImagePlacementDraft(value?.placement, {
+      anchor: "top-right",
+      offsetXPx: "-32",
+      offsetYPx: "32",
+    }),
+    animation: normalizeVideoTransitionAnimationDraft(value?.animation),
+    background: value?.background
+      ? normalizeRgbaHexColor(value.background) || "#FFFFFFFF"
+      : null,
+  };
+}
+
+function defaultVideoBufferPopupDraft() {
+  return normalizeVideoBufferPopupDraft({});
+}
+
+function videoBufferPopupSourceObject(value) {
+  const normalized = normalizeVideoBufferPopupDraft(value);
+  return {
+    placement: videoImagePlacementSourceObject(normalized.placement),
+    animation: videoTransitionAnimationSourceObject(normalized.animation),
+    background: normalized.background || undefined,
+  };
+}
+
+function videoOverlayTextFromYaml(value = {}) {
+  return normalizeVideoOverlayTextDraft({
+    style: manualTextStyleFromYaml(value?.style, {
+      color: "#000000FF",
+      fontSizePx: "96",
+    }),
+    placement: manualTextPlacementFromYaml(value?.placement || { anchor: "center" }),
+    animation: videoTransitionAnimationFromYaml(value?.animation, "0.35"),
+  });
+}
+
+function normalizeVideoOverlayTextDraft(value = {}) {
+  return {
+    style: normalizeManualTextStyle(value?.style, {
+      color: "#000000FF",
+      fontSizePx: "96",
+    }),
+    placement: normalizeManualTextPlacement(value?.placement || { anchor: "center" }),
+    animation: normalizeVideoTransitionAnimationDraft(value?.animation),
+  };
+}
+
+function defaultVideoOverlayTextDraft() {
+  return normalizeVideoOverlayTextDraft({});
+}
+
+function videoOverlayTextSourceObject(value) {
+  const normalized = normalizeVideoOverlayTextDraft(value);
+  return {
+    style: videoTextStyleSourceObject(normalized.style),
+    placement: videoTextPlacementSourceObject(normalized.placement),
+    animation: videoTransitionAnimationSourceObject(normalized.animation),
+  };
+}
+
+function videoCameraFromYaml(value = {}) {
+  return normalizeVideoCameraDraft({
+    mode: value?.mode || "reposition",
+    timing: videoTimingFromYaml(value?.timing, "0.6"),
+  });
+}
+
+function normalizeVideoCameraDraft(value = {}) {
+  return {
+    mode: ["cut", "dissolve", "reposition"].includes(value?.mode)
+      ? value.mode
+      : "reposition",
+    timing: normalizeVideoAnimationTimingDraft(value?.timing, "0.6"),
+  };
+}
+
+function defaultVideoCameraDraft() {
+  return normalizeVideoCameraDraft({});
+}
+
+function videoCameraSourceObject(value) {
+  const normalized = normalizeVideoCameraDraft(value);
+  return {
+    mode: normalized.mode,
+    timing: videoTimingSourceObject(normalized.timing),
+  };
+}
+
+function manualAnimationTagOverridesFromYaml(value = {}) {
+  if (!value || typeof value !== "object") {
+    return [];
+  }
+  return Object.entries(value).map(([tag, override]) =>
+    normalizeManualAnimationTagOverrideDraft({
+      tag,
+      connections: override?.connections
+        ? videoConnectionStylesFromYaml(override.connections)
+        : null,
+      bufferPopup: override?.buffer_popup
+        ? videoBufferPopupFromYaml(override.buffer_popup)
+        : null,
+      overlayText: override?.overlay_text
+        ? videoOverlayTextFromYaml(override.overlay_text)
+        : null,
+      camera: override?.camera ? videoCameraFromYaml(override.camera) : null,
+    }),
+  );
+}
+
+function normalizeManualAnimationTagOverrideDraft(value = {}) {
+  return {
+    tag: String(value?.tag || "tag"),
+    connections: value?.connections
+      ? normalizeVideoConnectionStylesDraft(value.connections)
+      : null,
+    bufferPopup: value?.bufferPopup
+      ? normalizeVideoBufferPopupDraft(value.bufferPopup)
+      : null,
+    overlayText: value?.overlayText
+      ? normalizeVideoOverlayTextDraft(value.overlayText)
+      : null,
+    camera: value?.camera ? normalizeVideoCameraDraft(value.camera) : null,
+  };
+}
+
+function defaultManualAnimationTagOverrideDraft() {
+  return normalizeManualAnimationTagOverrideDraft({
+    tag: "tag",
+    connections: defaultVideoConnectionStylesDraft(),
+  });
+}
+
+function updateManualAnimationTagOverride(
+  tab,
+  index,
+  updater,
+  status,
+  options = {},
+) {
+  updateManualAnimationStyleDraft(
+    tab,
+    (next) => {
+      updater(next.tagOverrides[index]);
+    },
+    status,
+    options,
+  );
+}
+
+function manualAnimationTagOverridesSourceObject(overrides) {
+  const result = {};
+  for (const override of overrides.map((item) =>
+    normalizeManualAnimationTagOverrideDraft(item),
+  )) {
+    const tag = nullableTextValue(override.tag) || "tag";
+    const value = {};
+    if (override.connections) {
+      value.connections = videoConnectionStylesSourceObject(override.connections);
+    }
+    if (override.bufferPopup) {
+      value.buffer_popup = videoBufferPopupSourceObject(override.bufferPopup);
+    }
+    if (override.overlayText) {
+      value.overlay_text = videoOverlayTextSourceObject(override.overlayText);
+    }
+    if (override.camera) {
+      value.camera = videoCameraSourceObject(override.camera);
+    }
+    result[tag] = value;
+  }
+  return result;
+}
+
+function videoDraft(tab) {
+  const cached = tab.companionState?.videoDraft;
+  if (cached?.content === tab.content) {
+    return cloneVideoDraft(cached.draft);
+  }
+  let parsed = {};
+  try {
+    parsed = parseSimpleYamlDocument(tab.content);
+  } catch (_error) {
+    parsed = {};
+  }
+  const data = assetDetailData(tab) || {};
+  const draft = normalizeVideoDraft({
+    id: parsed.id || tab.asset?.asset_id || data.id || "video",
+    description: parsed.description ?? data.description ?? "",
+    tags: Array.isArray(parsed.tags) ? parsed.tags : data.tags || [],
+    exportProfileId:
+      parsed.export_profile ||
+      data.export_profile?.asset_id ||
+      data.export_profile ||
+      "",
+    canvas: videoCanvasFromYaml(parsed.canvas || data.canvas),
+    clips: Array.isArray(parsed.clips)
+      ? parsed.clips.map(videoClipFromYaml)
+      : Array.isArray(data.clips)
+        ? data.clips.map(videoClipFromYaml)
+        : [],
+  });
+  tab.companionState ||= {};
+  tab.companionState.videoDraft = {
+    content: tab.content,
+    draft: cloneVideoDraft(draft),
+  };
+  return draft;
+}
+
+function normalizeVideoDraft(draft = {}) {
+  return {
+    id: draft.id || "",
+    description: String(draft.description ?? ""),
+    tags: Array.isArray(draft.tags) ? draft.tags : [],
+    exportProfileId: String(draft.exportProfileId || ""),
+    canvas: normalizeVideoCanvasDraft(draft.canvas),
+    clips:
+      Array.isArray(draft.clips) && draft.clips.length > 0
+        ? draft.clips.map((clip) => normalizeVideoClipDraft(clip))
+        : [defaultVideoClipDraft("composition")],
+  };
+}
+
+function cloneVideoDraft(draft) {
+  return JSON.parse(JSON.stringify(normalizeVideoDraft(draft)));
+}
+
+function updateVideoDraft(tab, updater, status, options = {}) {
+  const next = cloneVideoDraft(videoDraft(tab));
+  updater(next);
+  applyVideoDraft(tab, next, status, options);
+}
+
+function applyVideoDraft(tab, draft, status, options = {}) {
+  const normalized = normalizeVideoDraft(draft);
+  tab.content = videoSourceWithDraft(normalized);
+  syncTabDirty(tab);
+  tab.status = status;
+  tab.lastResult = null;
+  tab.details = {
+    ...(tab.details || {}),
+    data: videoDetailDataFromDraft(tab, normalized),
+  };
+  handleSourceEditorInput(tab);
+  if (options.rerender !== false) {
+    renderEditor();
+  }
+  renderEditorTabsOnly();
+  saveEditorWorkspace();
+}
+
+function videoSourceWithDraft(draft) {
+  return `${serializeSimpleYamlDocument(videoSourceObject(draft)).join("\n")}\n`;
+}
+
+function videoSourceObject(draft) {
+  const normalized = normalizeVideoDraft(draft);
+  return {
+    id: normalized.id,
+    description: nullableTextValue(normalized.description) || undefined,
+    export_profile: normalized.exportProfileId,
+    canvas: videoCanvasSourceObject(normalized.canvas),
+    clips: normalized.clips.map(videoClipSourceObject),
+    tags: normalized.tags,
+  };
+}
+
+function videoDetailDataFromDraft(tab, draft) {
+  const normalized = normalizeVideoDraft(draft);
+  return {
+    id: normalized.id,
+    description: nullableTextValue(normalized.description),
+    tags: normalized.tags,
+    export_profile: assetReferenceDetail(
+      tab,
+      "video-export-profile",
+      normalized.exportProfileId,
+    ),
+    canvas: videoCanvasDetailFromDraft(normalized.canvas),
+    clips: normalized.clips.map((clip) => videoClipDetailFromDraft(tab, clip)),
+  };
+}
+
+function videoCanvasFromYaml(value = {}) {
+  const [width, height] = String(value?.aspect_ratio || "16:9")
+    .split(":")
+    .map((item) => item.trim());
+  return normalizeVideoCanvasDraft({
+    aspectWidth: width || "16",
+    aspectHeight: height || "9",
+    background: value?.background || null,
+  });
+}
+
+function normalizeVideoCanvasDraft(value = {}) {
+  return {
+    aspectWidth: String(value?.aspectWidth ?? "16"),
+    aspectHeight: String(value?.aspectHeight ?? "9"),
+    background: value?.background
+      ? normalizeRgbaHexColor(value.background) || "#FFFFFFFF"
+      : null,
+  };
+}
+
+function videoCanvasSourceObject(value) {
+  const normalized = normalizeVideoCanvasDraft(value);
+  return {
+    aspect_ratio: `${positiveIntegerValue(
+      normalized.aspectWidth,
+      16,
+    )}:${positiveIntegerValue(normalized.aspectHeight, 9)}`,
+    background: normalized.background || undefined,
+  };
+}
+
+function videoCanvasDetailFromDraft(value) {
+  const normalized = normalizeVideoCanvasDraft(value);
+  return {
+    type: "video-canvas",
+    aspect_ratio: {
+      type: "aspect-ratio",
+      width: positiveIntegerValue(normalized.aspectWidth, 16),
+      height: positiveIntegerValue(normalized.aspectHeight, 9),
+    },
+    background: normalized.background,
+  };
+}
+
+function videoClipFromYaml(value = {}) {
+  if (value.type === "text") {
+    return normalizeVideoClipDraft({
+      type: "composition",
+      name: value.name || null,
+      durationSeconds: value.duration_seconds || "1",
+      background: value.background || null,
+      layers: [
+        {
+          type: "text",
+          text: value.text || "Text",
+          placement: manualTextPlacementFromYaml(value.placement || { anchor: "center" }),
+          style: value.style ? manualTextStyleFromYaml(value.style) : null,
+        },
+      ],
+    });
+  }
+  if (value.type === "image") {
+    return normalizeVideoClipDraft({
+      type: "composition",
+      name: value.name || null,
+      durationSeconds: value.duration_seconds || "1",
+      background: value.background || null,
+      layers: [
+        {
+          type: "image",
+          path: value.path || "image.png",
+          placement: videoImagePlacementFromYaml(value.placement),
+          opacity: value.opacity ?? 1,
+          targetSize: value.target_size
+            ? videoTargetSizeFromYaml(value.target_size)
+            : null,
+        },
+      ],
+    });
+  }
+  return normalizeVideoClipDraft({
+    type: value.type || "composition",
+    name: value.name || null,
+    manualId: value.manual || value.manual_id || "",
+    manualStyleId: value.manual_style || value.manual_style_id || "",
+    animationStyleId: value.animation_style || value.animation_style_id || "",
+    includeTags: Array.isArray(value.include_tags) ? value.include_tags : [],
+    excludeTags: Array.isArray(value.exclude_tags) ? value.exclude_tags : [],
+    durationSeconds: value.duration_seconds || "1",
+    background: value.background || null,
+    layers: Array.isArray(value.layers) ? value.layers.map(videoLayerFromYaml) : [],
+  });
+}
+
+function normalizeVideoClipDraft(value = {}) {
+  const type = ["manual", "composition", "hold"].includes(value?.type)
+    ? value.type
+    : "composition";
+  const common = {
+    type,
+    name: nullableTextValue(value?.name),
+    background: value?.background
+      ? normalizeRgbaHexColor(value.background) || "#FFFFFFFF"
+      : null,
+    layers: Array.isArray(value?.layers)
+      ? value.layers.map((layer) => normalizeVideoLayerDraft(layer))
+      : [],
+  };
+  if (type === "manual") {
+    return {
+      ...common,
+      manualId: String(value.manualId || ""),
+      manualStyleId: String(value.manualStyleId || ""),
+      animationStyleId: String(value.animationStyleId || ""),
+      includeTags: Array.isArray(value.includeTags) ? value.includeTags : [],
+      excludeTags: Array.isArray(value.excludeTags) ? value.excludeTags : [],
+    };
+  }
+  return {
+    ...common,
+    durationSeconds: String(value.durationSeconds ?? "1"),
+  };
+}
+
+function defaultVideoClipDraft(type = "composition", previous = {}) {
+  if (type === "manual") {
+    return normalizeVideoClipDraft({
+      type,
+      name: previous.name || null,
+      background: previous.background || null,
+      manualId: previous.manualId || "",
+      manualStyleId: previous.manualStyleId || "",
+      animationStyleId: previous.animationStyleId || "",
+      includeTags: previous.includeTags || [],
+      excludeTags: previous.excludeTags || [],
+      layers: previous.layers || [],
+    });
+  }
+  return normalizeVideoClipDraft({
+    type: type === "hold" ? "hold" : "composition",
+    name: previous.name || null,
+    durationSeconds: previous.durationSeconds || "1",
+    background: previous.background || null,
+    layers: previous.layers || [],
+  });
+}
+
+function updateVideoClip(tab, clipIndex, updater, status, options = {}) {
+  updateVideoDraft(
+    tab,
+    (next) => {
+      updater(next.clips[clipIndex]);
+    },
+    status,
+    options,
+  );
+}
+
+function videoClipSourceObject(value) {
+  const normalized = normalizeVideoClipDraft(value);
+  const common = {
+    name: normalized.name || undefined,
+    background: normalized.background || undefined,
+    layers:
+      normalized.layers.length > 0
+        ? normalized.layers.map(videoLayerSourceObject)
+        : undefined,
+  };
+  if (normalized.type === "manual") {
+    return {
+      type: "manual",
+      name: common.name,
+      manual: normalized.manualId,
+      manual_style: nullableTextValue(normalized.manualStyleId) || undefined,
+      animation_style:
+        nullableTextValue(normalized.animationStyleId) || undefined,
+      include_tags:
+        normalized.includeTags.length > 0 ? normalized.includeTags : undefined,
+      exclude_tags:
+        normalized.excludeTags.length > 0 ? normalized.excludeTags : undefined,
+      background: common.background,
+      layers: common.layers,
+    };
+  }
+  return {
+    type: normalized.type,
+    name: common.name,
+    duration_seconds: numberValue(normalized.durationSeconds, 1),
+    background: common.background,
+    layers: common.layers,
+  };
+}
+
+function videoClipDetailFromDraft(tab, value) {
+  const normalized = normalizeVideoClipDraft(value);
+  const detail = videoClipSourceObject(normalized);
+  detail.type = `${normalized.type}-clip`;
+  if (normalized.type === "manual") {
+    detail.manual = assetReferenceDetail(tab, "manual", normalized.manualId);
+    detail.manual_style = normalized.manualStyleId
+      ? assetReferenceDetail(tab, "manual-style", normalized.manualStyleId)
+      : null;
+    detail.animation_style = normalized.animationStyleId
+      ? assetReferenceDetail(
+          tab,
+          "manual-animation-style",
+          normalized.animationStyleId,
+        )
+      : null;
+  }
+  return detail;
+}
+
+function videoLayerFromYaml(value = {}) {
+  return normalizeVideoLayerDraft({
+    type: value.type || "text",
+    text: value.text || "Text",
+    path: value.path || "image.png",
+    placement:
+      value.type === "image"
+        ? videoImagePlacementFromYaml(value.placement)
+        : manualTextPlacementFromYaml(value.placement || { anchor: "center" }),
+    style: value.style ? manualTextStyleFromYaml(value.style) : null,
+    opacity: value.opacity ?? 1,
+    targetSize: value.target_size ? videoTargetSizeFromYaml(value.target_size) : null,
+  });
+}
+
+function normalizeVideoLayerDraft(value = {}) {
+  if (value?.type === "image") {
+    return {
+      type: "image",
+      path: String(value.path || "image.png"),
+      placement: normalizeVideoImagePlacementDraft(value.placement),
+      opacity: normalizeMaterialOpacity(value.opacity ?? 1),
+      targetSize: value.targetSize
+        ? normalizeVideoTargetSizeDraft(value.targetSize)
+        : null,
+    };
+  }
+  return {
+    type: "text",
+    text: String(value?.text || "Text"),
+    placement: normalizeManualTextPlacement(value?.placement || { anchor: "center" }),
+    style: normalizeManualTextStyle(value?.style, {
+      color: "#202020FF",
+      fontSizePx: "48",
+    }),
+  };
+}
+
+function defaultVideoLayerDraft(type = "text", previous = {}) {
+  if (type === "image") {
+    return normalizeVideoLayerDraft({
+      type,
+      path: previous.path || "image.png",
+      placement: previous.placement || null,
+      opacity: previous.opacity ?? 1,
+      targetSize: previous.targetSize || null,
+    });
+  }
+  return normalizeVideoLayerDraft({
+    type: "text",
+    text: previous.text || "Text",
+    placement: previous.placement || { anchor: "center" },
+    style: previous.style || null,
+  });
+}
+
+function updateVideoLayer(
+  tab,
+  clipIndex,
+  layerIndex,
+  updater,
+  status,
+  options = {},
+) {
+  updateVideoClip(
+    tab,
+    clipIndex,
+    (next) => {
+      updater(next.layers[layerIndex]);
+    },
+    status,
+    options,
+  );
+}
+
+function videoLayerSourceObject(value) {
+  const normalized = normalizeVideoLayerDraft(value);
+  if (normalized.type === "image") {
+    return {
+      type: "image",
+      path: normalized.path,
+      placement: videoImagePlacementSourceObject(normalized.placement),
+      opacity: normalized.opacity,
+      target_size: normalized.targetSize
+        ? videoTargetSizeSourceObject(normalized.targetSize)
+        : undefined,
+    };
+  }
+  return {
+    type: "text",
+    text: normalized.text,
+    placement: videoTextPlacementSourceObject(normalized.placement),
+    style: videoTextStyleSourceObject(normalized.style),
+  };
+}
+
+function videoImagePlacementFromYaml(value = {}, fallback = {}) {
+  return normalizeVideoImagePlacementDraft({
+    anchor: value?.anchor || fallback.anchor || "top-left",
+    offsetXPx: value?.offset_x_px ?? fallback.offsetXPx ?? "0",
+    offsetYPx: value?.offset_y_px ?? fallback.offsetYPx ?? "0",
+  });
+}
+
+function normalizeVideoImagePlacementDraft(value = {}, fallback = {}) {
+  const anchor = [
+    "top-left",
+    "top-right",
+    "bottom-left",
+    "bottom-right",
+    "center",
+  ].includes(value?.anchor)
+    ? value.anchor
+    : fallback.anchor || "top-left";
+  return {
+    anchor,
+    offsetXPx: String(value?.offsetXPx ?? fallback.offsetXPx ?? "0"),
+    offsetYPx: String(value?.offsetYPx ?? fallback.offsetYPx ?? "0"),
+  };
+}
+
+function videoImagePlacementSourceObject(value) {
+  const normalized = normalizeVideoImagePlacementDraft(value);
+  return {
+    anchor: normalized.anchor,
+    offset_x_px: integerValue(normalized.offsetXPx, 0),
+    offset_y_px: integerValue(normalized.offsetYPx, 0),
+  };
+}
+
+function videoTextPlacementSourceObject(value) {
+  const normalized = normalizeManualTextPlacement(value);
+  return {
+    anchor: normalized.anchor,
+    offset_x_px: integerValue(normalized.offsetXPx, 0),
+    offset_y_px: integerValue(normalized.offsetYPx, 0),
+  };
+}
+
+function videoTextStyleSourceObject(value) {
+  const normalized = normalizeManualTextStyle(value);
+  return {
+    color: normalized.color,
+    font_size_px: positiveIntegerValue(normalized.fontSizePx, 24),
+    font: videoFontSourceObject(normalized.font),
+  };
+}
+
+function videoFontSourceObject(value) {
+  const normalized = normalizeManualFont(value);
+  if (normalized.type === "system") {
+    return {
+      type: "system",
+      family: normalized.family,
+      fallbacks: normalized.fallbacks,
+      weight: normalized.weight,
+      slant: normalized.slant,
+    };
+  }
+  if (normalized.type === "file") {
+    return {
+      type: "file",
+      path: normalized.path,
+    };
+  }
+  return { type: "default" };
+}
+
+function videoTargetSizeFromYaml(value = {}) {
+  return normalizeVideoTargetSizeDraft({
+    widthPx: value?.width_px ?? value?.widthPx ?? "640",
+    heightPx: value?.height_px ?? value?.heightPx ?? "480",
+  });
+}
+
+function normalizeVideoTargetSizeDraft(value = {}) {
+  return {
+    widthPx: String(value?.widthPx ?? "640"),
+    heightPx: String(value?.heightPx ?? "480"),
+  };
+}
+
+function defaultVideoTargetSizeDraft() {
+  return normalizeVideoTargetSizeDraft({});
+}
+
+function videoTargetSizeSourceObject(value) {
+  const normalized = normalizeVideoTargetSizeDraft(value);
+  return {
+    width_px: positiveIntegerValue(normalized.widthPx, 640),
+    height_px: positiveIntegerValue(normalized.heightPx, 480),
+  };
+}
+
+function splitCommaSeparatedList(value) {
+  return String(value || "")
+    .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function numberValue(value, fallback = 0) {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : fallback;
+}
+
+function integerValue(value, fallback = 0) {
+  const number = Number.parseInt(String(value ?? ""), 10);
+  return Number.isFinite(number) ? number : fallback;
+}
+
+function positiveIntegerValue(value, fallback = 1) {
+  return Math.max(1, integerValue(value, fallback));
+}
+
 function manualStyleDraft(tab) {
   const parsed = parseManualStyleSource(tab.content);
   const fallback = manualStyleFallbackDraft(tab);
@@ -15462,10 +18005,14 @@ function normalizeManualTextPlacement(value = {}) {
   value ||= {};
   const anchor = [
     "top-left",
+    "top-center",
     "top-right",
-    "bottom-left",
-    "bottom-right",
+    "center-left",
     "center",
+    "center-right",
+    "bottom-left",
+    "bottom-center",
+    "bottom-right",
   ].includes(value.anchor)
     ? value.anchor
     : "bottom-right";

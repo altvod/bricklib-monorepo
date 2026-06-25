@@ -4,7 +4,9 @@ import abc
 import dataclasses
 from pathlib import Path
 
-from bricklib.rendering.composition.model import ImageCompositionResult
+from bricklib.colors.model import RgbaColor
+from bricklib.rendering.composition.model import CanvasSpec, ImageCompositionResult
+from bricklib.rendering.output import ImageSize
 from bricklib.videos.encoding import (
     VideoEncoder,
     VideoEncodingRequest,
@@ -22,7 +24,9 @@ from bricklib.videos.rendering import (
     VideoFramePreRenderer,
     VideoFrameRenderRequest,
 )
-from bricklib.videos.timeline import VideoTimeline
+from bricklib.videos.timeline import CompositionTimelineEvent, VideoTimeline
+
+_DEFAULT_VIDEO_BACKGROUND = RgbaColor(1.0, 1.0, 1.0, 1.0)
 
 
 class VideoBuildError(ValueError):
@@ -135,7 +139,12 @@ class VideoBuildOrchestrator:
         """
         frame_plan = self.frame_sampler.sample(request.timeline)
         frame_files = tuple(
-            self._build_frame(frame, request.frames_directory)
+            self._build_frame(
+                frame,
+                request.timeline,
+                request.frames_directory,
+                frame_plan.geometry.size,
+            )
             for frame in frame_plan.frames
         )
         encoding = self.encoder.encode(
@@ -156,7 +165,9 @@ class VideoBuildOrchestrator:
     def _build_frame(
         self,
         frame: VideoFramePlan,
+        timeline: VideoTimeline,
         frames_directory: Path,
+        frame_size: ImageSize,
     ) -> VideoFrameFile:
         pre_rendered = self.pre_renderer.pre_render(VideoFrameRenderRequest(frame))
         if pre_rendered.frame_index != frame.frame_index:
@@ -164,6 +175,7 @@ class VideoBuildOrchestrator:
         composed = self.composer.compose(
             VideoFrameCompositionRequest(
                 frame=frame,
+                canvas=_frame_canvas(timeline, frame, frame_size),
                 layers=pre_rendered.layers,
             )
         )
@@ -186,3 +198,23 @@ def _extension_for_mime_type(mime_type: str) -> str:
     if mime_type == "image/webp":
         return ".webp"
     raise VideoBuildError(f"Unsupported video frame MIME type {mime_type!r}")
+
+
+def _frame_canvas(
+    timeline: VideoTimeline,
+    frame: VideoFramePlan,
+    frame_size: ImageSize,
+) -> CanvasSpec:
+    background = timeline.canvas.background or _DEFAULT_VIDEO_BACKGROUND
+    if frame.active_events:
+        clip_index = frame.active_events[0].clip_index
+        for clip in timeline.clips:
+            if clip.clip_index == clip_index:
+                background = clip.background or background
+                break
+        for frame_event in frame.active_events:
+            event = frame_event.event
+            if isinstance(event, CompositionTimelineEvent) and event.background:
+                background = event.background
+                break
+    return CanvasSpec(size=frame_size, background=background)

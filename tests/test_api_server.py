@@ -20,6 +20,7 @@ from bricklib.application.app import (
     DocumentOutputFormat,
 )
 from bricklib.application.rendering import RenderFileResult
+from bricklib.application.videos import VideoDraftExportResult
 from bricklib.ids.asset_library import ScenePresetId
 from bricklib.model_inspection.model import ModelInspection, ModelPart
 from bricklib.models.reference import FileModelReference
@@ -1274,6 +1275,53 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertTrue(payload["data"]["environment"]["floor"]["enabled"])
         self.assertTrue(payload["data"]["environment"]["shadows"]["enabled"])
 
+    def test_asset_details_endpoint_returns_project_video_asset_data(self) -> None:
+        profile = (
+            _router(self.app)
+            .handle_get(
+                "/api/assets/details?"
+                "owner_type=project&owner_id=example-project&"
+                "kind=video-export-profile&id=screen-1080p"
+            )
+            .json()
+        )
+        style = (
+            _router(self.app)
+            .handle_get(
+                "/api/assets/details?"
+                "owner_type=project&owner_id=example-project&"
+                "kind=manual-animation-style&id=default-motion"
+            )
+            .json()
+        )
+        video = (
+            _router(self.app)
+            .handle_get(
+                "/api/assets/details?"
+                "owner_type=project&owner_id=example-project&"
+                "kind=video&id=three-block-line-guide"
+            )
+            .json()
+        )
+
+        self.assertEqual(
+            profile["data"]["frame_size"]["type"],
+            "height-video-frame-size",
+        )
+        self.assertEqual(profile["data"]["frame_size"]["height_px"], 1080)
+        self.assertEqual(profile["data"]["codec"], "h264")
+        self.assertEqual(style["data"]["manual_style"]["asset_id"], "default-manual")
+        self.assertEqual(
+            style["data"]["connections"]["direct"]["timing"]["easing"],
+            "ease-out",
+        )
+        self.assertEqual(
+            video["data"]["export_profile"]["asset_id"],
+            "screen-1080p",
+        )
+        self.assertEqual(video["data"]["canvas"]["aspect_ratio"]["width"], 16)
+        self.assertEqual(video["data"]["clips"][0]["type"], "composition-clip")
+
     def test_asset_check_source_update_reports_diagnostics(self) -> None:
         payload = _post_json(
             _router(self.app),
@@ -2364,6 +2412,75 @@ class BricklibApiServerTest(unittest.TestCase):
             )
             self.assertEqual(artifact.status, HTTPStatus.BAD_REQUEST)
 
+    def test_file_export_operation_exports_video_draft_artifact(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            app = FakePreviewApplication(self.app)
+            router = _router(app, cache_root_dir=Path(temporary_dir) / "cache")
+            content = (
+                self.project_path / "videos" / "three-block-line-guide.yaml"
+            ).read_text(encoding="utf-8")
+
+            operation = _post_json(
+                router,
+                "/api/operations",
+                {
+                    "type": "file-export",
+                    "export": {
+                        "kind": "video-draft",
+                        "asset_ref": _project_asset_ref(
+                            "example-project",
+                            "video",
+                            "three-block-line-guide",
+                        ),
+                        "updated_content": content,
+                    },
+                },
+            )
+            status = _wait_for_operation(router, operation["operation_id"])
+
+            self.assertEqual(status["status"], "succeeded")
+            self.assertEqual(status["type"], "file-export")
+            self.assertEqual(
+                status["artifact"]["filename"],
+                "three-block-line-guide.mp4",
+            )
+            artifact = router.handle_get(status["artifact"]["artifact_url"])
+            self.assertEqual(artifact.status, HTTPStatus.OK)
+            self.assertEqual(artifact.content_type, "video/mp4")
+            self.assertEqual(
+                artifact.headers["Content-Disposition"],
+                'attachment; filename="three-block-line-guide.mp4"',
+            )
+            self.assertEqual(artifact.body, b"video-draft-mp4")
+            self.assertEqual(app.exported_video_drafts, ["three-block-line-guide"])
+
+    def test_file_export_operation_records_failed_video_export_status(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            app = FakePreviewApplication(self.app)
+            app.fail_video_export = True
+            router = _router(app, cache_root_dir=Path(temporary_dir) / "cache")
+
+            operation = _post_json(
+                router,
+                "/api/operations",
+                {
+                    "type": "file-export",
+                    "export": {
+                        "kind": "video-draft",
+                        "asset_ref": _project_asset_ref(
+                            "example-project",
+                            "video",
+                            "three-block-line-guide",
+                        ),
+                        "updated_content": "id: three-block-line-guide\n",
+                    },
+                },
+            )
+            status = _wait_for_operation(router, operation["operation_id"])
+
+            self.assertEqual(status["status"], "failed")
+            self.assertIn("deterministic video export failure", status["error"])
+
     def test_document_draft_preview_cache_key_includes_referenced_manual(
         self,
     ) -> None:
@@ -2884,7 +3001,9 @@ class FakePreviewApplication:
         self.rendered_document_draft_set_ids: list[str | None] = []
         self.exported_document_drafts: list[str] = []
         self.exported_document_draft_formats: list[str] = []
+        self.exported_video_drafts: list[str] = []
         self.fail_document_export = False
+        self.fail_video_export = False
         self.inspected_geometries: list[tuple[str, str]] = []
 
     def _compiled_manuals_base_dir(self, override):
@@ -3044,6 +3163,30 @@ class FakePreviewApplication:
             mime_type=mime_type,
             filename=f"{spec.document_id.value}.{spec.document_format.value}",
             page_count=2,
+        )
+
+    def export_video_draft(self, spec):
+        """
+        Return deterministic exported video file metadata.
+        """
+        if self.fail_video_export:
+            raise ValueError("deterministic video export failure")
+        self.exported_video_drafts.append(spec.video_id.value)
+        output_path = (
+            self.project_dir / ".test-video-exports" / f"{spec.video_id.value}.mp4"
+        )
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_bytes(b"video-draft-mp4")
+        return VideoDraftExportResult(
+            video_id=spec.video_id,
+            output_path=output_path,
+            frame_count=2,
+            frame_size=ImageSize(96, 54),
+            frame_rate=24,
+            container="mp4",
+            codec="libx264",
+            mime_type="video/mp4",
+            filename=output_path.name,
         )
 
     def inspect_brick_geometry_parts(self, library_id, brick_geometry_id):

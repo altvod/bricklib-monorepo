@@ -46,10 +46,36 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("loadOperation", poll_source)
         self.assertIn("downloadOperationArtifact", poll_source)
 
+    def test_video_export_preview_tab_uses_async_operations(self) -> None:
+        modes_source = _function_source(self.source, "previewModesForTab")
+        content_source = _function_source(self.source, "renderPreviewModeContent")
+        start_source = _function_source(self.source, "startVideoExportOperation")
+        poll_source = _function_source(self.source, "pollVideoExportOperation")
+
+        self.assertIn('case "video"', modes_source)
+        self.assertIn('["export", "Export"]', modes_source)
+        self.assertIn("renderVideoExportPane", content_source)
+        self.assertIn("startOperation", start_source)
+        self.assertIn('kind: "video-draft"', start_source)
+        self.assertIn("loadOperation", poll_source)
+        self.assertIn("downloadOperationArtifact", poll_source)
+
     def test_document_export_waits_for_source_before_snapshot(self) -> None:
         function_source = _function_source(
             self.source,
             "startDocumentExportOperation",
+        )
+
+        self.assertIn("if (!tabSourceReady(tab))", function_source)
+        self.assertLess(
+            function_source.index("if (!tabSourceReady(tab))"),
+            function_source.index("editorPreviewRenderSnapshot(tab)"),
+        )
+
+    def test_video_export_waits_for_source_before_snapshot(self) -> None:
+        function_source = _function_source(
+            self.source,
+            "startVideoExportOperation",
         )
 
         self.assertIn("if (!tabSourceReady(tab))", function_source)
@@ -254,6 +280,35 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("documentSectionExpanded", section_editor_source)
         self.assertIn("document-section-toggle", section_editor_source)
         self.assertIn("setDocumentSectionExpanded", self.source)
+
+    def test_video_asset_types_have_visual_editors(self) -> None:
+        markup = (
+            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "index.html"
+        ).read_text(encoding="utf-8")
+        style_source = (
+            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
+        ).read_text(encoding="utf-8")
+        panel_source = _function_source(self.source, "renderStructuredEditorPanel")
+
+        for asset_type in (
+            "video-export-profile",
+            "manual-animation-style",
+            "video",
+        ):
+            with self.subTest(asset_type=asset_type):
+                self.assertIn(f'"{asset_type}"', self.source)
+                self.assertIn(f'id="icon-{asset_type}"', markup)
+                self.assertIn(f'case "{asset_type}"', panel_source)
+
+        self.assertIn("renderVideoExportProfileEditor", panel_source)
+        self.assertIn("renderManualAnimationStyleEditor", panel_source)
+        self.assertIn("renderVideoEditor", panel_source)
+        self.assertIn("videoExportProfileSourceWithDraft", self.source)
+        self.assertIn("manualAnimationStyleSourceWithDraft", self.source)
+        self.assertIn("videoSourceWithDraft", self.source)
+        self.assertIn("renderVideoLayersEditor", self.source)
+        self.assertIn(".video-clip-list", style_source)
+        self.assertIn(".video-layer-editor", style_source)
 
 
 def _function_source(source: str, function_name: str) -> str:

@@ -38,6 +38,14 @@ from bricklib.application.rendering import (
     RenderFileResult,
     RenderGeneratedObjectAssetPreviewSpec,
 )
+from bricklib.application.videos import (
+    ExportVideoDraftSpec,
+    ProjectVideoBuildService,
+    RenderVideoResult,
+    RenderVideoSpec,
+    VideoApplicationError,
+    VideoDraftExportResult,
+)
 from bricklib.assembly.geometry_processor import AssemblyGeometryProcessor
 from bricklib.assembly.placement import (
     AbsolutePlacement,
@@ -980,6 +988,30 @@ class BricklibApplication:
             filename=f"{document_config.id.value}.{spec.document_format.value}",
             page_count=len(document.pages),
         )
+
+    def render_video(
+        self,
+        spec: RenderVideoSpec,
+    ) -> RenderVideoResult:
+        """
+        Render one configured project video.
+        """
+        try:
+            return self._make_video_build_service().render_video(spec)
+        except VideoApplicationError as exc:
+            raise BricklibApplicationError(str(exc)) from exc
+
+    def export_video_draft(
+        self,
+        spec: ExportVideoDraftSpec,
+    ) -> VideoDraftExportResult:
+        """
+        Export an unsaved video configuration as a single-file artifact.
+        """
+        try:
+            return self._make_video_build_service().export_video_draft(spec)
+        except VideoApplicationError as exc:
+            raise BricklibApplicationError(str(exc)) from exc
 
     def render_document(
         self,
@@ -1946,6 +1978,13 @@ class BricklibApplication:
                 build_options=build_options,
             ),
             inventory_resolver=_ApplicationInventoryContentResolver(self),
+        )
+
+    def _make_video_build_service(self) -> ProjectVideoBuildService:
+        return ProjectVideoBuildService(
+            self.project_dir,
+            self.registry,
+            renderer_factory=self._renderer_factory,
         )
 
     def _validate_document_config_paths(self, spec) -> None:

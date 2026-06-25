@@ -13,6 +13,7 @@ from bricklib.application.manuals import (
     ValidateManualSpec,
 )
 from bricklib.application.rendering import RenderFileResult
+from bricklib.application.videos import RenderVideoResult
 from bricklib.cli.commands import (
     CliRenderOverrides,
     DocumentRenderCommand,
@@ -25,6 +26,7 @@ from bricklib.cli.commands import (
     RenderConnectionCommand,
     ServerCommand,
     SetValidateCommand,
+    VideoRenderCommand,
 )
 from bricklib.cli.config import BricklibCliConfigLoader
 from bricklib.cli.tool import BricklibCli, _build_parser
@@ -40,6 +42,7 @@ from bricklib.ids.project import (
     DocumentId,
     ManualId,
     ManualStyleId,
+    VideoId,
 )
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.rendering.output import ImageSize, PixelRenderOutput
@@ -590,6 +593,33 @@ class BricklibCliTest(unittest.TestCase):
             DocumentExportProfileId("print-pdf-x1a"),
         )
 
+    def test_video_render_command_accepts_output_and_frame_options(self) -> None:
+        parser = _build_parser()
+
+        namespace = parser.parse_args(
+            [
+                "project",
+                "video",
+                "render",
+                "build-guide",
+                "--output",
+                "reports/build.mp4",
+                "--frames-dir",
+                "reports/build-frames",
+                "--keep-frames",
+                "--ffmpeg",
+                "/opt/ffmpeg",
+            ]
+        )
+        command = namespace.command_factory(namespace)
+
+        self.assertIsInstance(command, VideoRenderCommand)
+        self.assertEqual(command.video_id, VideoId("build-guide"))
+        self.assertEqual(command.output_path, Path("reports/build.mp4"))
+        self.assertEqual(command.frames_directory, Path("reports/build-frames"))
+        self.assertTrue(command.keep_frames)
+        self.assertEqual(command.ffmpeg_executable, "/opt/ffmpeg")
+
     def test_document_render_help_uses_enum_values(self) -> None:
         stdout = io.StringIO()
         stderr = io.StringIO()
@@ -665,6 +695,32 @@ class BricklibCliTest(unittest.TestCase):
 
         self.assertEqual(exit_code, 0)
         self.assertEqual(stdout.getvalue(), "4.8 mm\n")
+
+    def test_video_render_writes_summary(self) -> None:
+        stdout = io.StringIO()
+        app = FakeCliApplication()
+        tool = BricklibCli(app, stdout=stdout)
+
+        exit_code = tool.render_video(
+            VideoId("build-guide"),
+            output_path=Path("reports/build.mp4"),
+            frames_directory=Path("reports/build-frames"),
+            keep_frames=True,
+            ffmpeg_executable="/opt/ffmpeg",
+        )
+
+        self.assertEqual(exit_code, 0)
+        self.assertEqual(app.rendered_videos[0].video_id, VideoId("build-guide"))
+        self.assertEqual(app.rendered_videos[0].output_path, Path("reports/build.mp4"))
+        self.assertEqual(
+            app.rendered_videos[0].frames_directory,
+            Path("reports/build-frames"),
+        )
+        self.assertTrue(app.rendered_videos[0].keep_frames)
+        self.assertEqual(app.rendered_videos[0].ffmpeg_executable, "/opt/ffmpeg")
+        self.assertIn("Rendered video build-guide", stdout.getvalue())
+        self.assertIn("2 frames", stdout.getvalue())
+        self.assertIn("Kept video frames", stdout.getvalue())
 
     def test_formula_evaluate_uses_project_context(self) -> None:
         stdout = io.StringIO()
@@ -752,6 +808,7 @@ class FakeCliApplication:
     def __init__(self, project_dir: Path | None = None) -> None:
         self.project_dir = project_dir or Path(".")
         self.registry = FakeCliRegistry()
+        self.rendered_videos = []
 
     def get_default_scene_preset_id(self) -> ScenePresetId:
         """
@@ -767,6 +824,23 @@ class FakeCliApplication:
             output_file=spec.output_file,
             mime_type="image/png",
             pixel_size=ImageSize(10, 10),
+        )
+
+    def render_video(self, spec) -> RenderVideoResult:
+        """
+        Return deterministic video render metadata.
+        """
+        self.rendered_videos.append(spec)
+        return RenderVideoResult(
+            video_id=spec.video_id,
+            output_path=spec.output_path or Path("video.mp4"),
+            frame_count=2,
+            frame_size=ImageSize(1920, 1080),
+            frame_rate=30,
+            container="mp4",
+            codec="libx264",
+            frames_directory=spec.frames_directory if spec.keep_frames else None,
+            mime_type="video/mp4",
         )
 
     def validate_manual(self, spec) -> ManualValidationResult:

@@ -18,7 +18,7 @@ from bricklib.manual.animation.style import (
 )
 from bricklib.videos.export_profiles import HeightVideoFrameSize
 from bricklib.videos.loaders import VideoConfigLoader, VideoExportProfileLoader
-from bricklib.videos.model import ManualAnimationClip, TextClip
+from bricklib.videos.model import CompositionClip, ManualAnimationClip, VideoTextLayer
 
 
 class VideoConfigurationTest(unittest.TestCase):
@@ -108,7 +108,7 @@ class VideoConfigurationTest(unittest.TestCase):
             1.5,
         )
 
-    def test_loads_video_with_manual_and_text_clips(self) -> None:
+    def test_loads_video_with_manual_and_composition_clips(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             path = Path(temporary_directory) / "video.yaml"
             path.write_text(
@@ -124,9 +124,11 @@ class VideoConfigurationTest(unittest.TestCase):
                         manual_style: clean
                         animation_style: motion
                         include_tags: [main]
-                      - type: text
-                        text: Done
+                      - type: composition
                         duration_seconds: 1
+                        layers:
+                          - type: text
+                            text: Done
                     """
                 ).strip()
                 + "\n",
@@ -147,8 +149,10 @@ class VideoConfigurationTest(unittest.TestCase):
             ManualAnimationStyleId("motion"),
         )
         self.assertEqual(video.clips[0].include_tags, ("main",))
-        self.assertIsInstance(video.clips[1], TextClip)
+        self.assertIsInstance(video.clips[1], CompositionClip)
         self.assertEqual(video.clips[1].duration_seconds, 1)
+        self.assertIsInstance(video.clips[1].layers[0], VideoTextLayer)
+        self.assertEqual(video.clips[1].layers[0].text, "Done")
 
 
 if __name__ == "__main__":

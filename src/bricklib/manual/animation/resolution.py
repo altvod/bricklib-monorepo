@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 
-from bricklib.manual.animation.style import ManualAnimationStyle
+from bricklib.manual.animation.style import AnimationEasing, ManualAnimationStyle
 from bricklib.manual.plan.actions import (
     AllocateBrickAction,
     AllocateBricksAction,
@@ -112,6 +112,7 @@ class ManualAnimationTimelineResolver:
                     step_tags=step.tags,
                     kind=kind,
                     action_index=action_index,
+                    easing=_action_easing(action, step_style),
                 )
             )
             action_offset += duration
@@ -163,6 +164,7 @@ class ManualAnimationTimelineResolver:
                     step_tags=step.tags,
                     kind=ManualAnimationActionKind.HOLD,
                     action_index=None,
+                    easing=AnimationEasing.LINEAR,
                 )
             )
             step_end = step_offset + DEFAULT_MANUAL_STEP_HOLD_SECONDS
@@ -219,6 +221,19 @@ def _action_duration_seconds(action, style: ManualAnimationStyle) -> float:
     if isinstance(action, RepeatSubassemblyAction):
         return style.camera.timing.duration_seconds
     return 0.0
+
+
+def _action_easing(action, style: ManualAnimationStyle) -> AnimationEasing:
+    if isinstance(action, (ConnectBricksAction, MultiConnectBricksAction)):
+        return style.connections.direct.timing.easing
+    if isinstance(
+        action,
+        (EnactConnectionAction, MultiEnactConnectionAction, ContinueEnactmentAction),
+    ):
+        return style.connections.enacted.timing.easing
+    if isinstance(action, RepeatSubassemblyAction):
+        return style.camera.timing.easing
+    return AnimationEasing.LINEAR
 
 
 def _has_buffer_output(step: ManualPlanStep) -> bool:

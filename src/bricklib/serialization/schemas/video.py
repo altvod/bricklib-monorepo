@@ -6,7 +6,12 @@ from marshmallow import EXCLUDE, Schema, ValidationError, fields, validate
 
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
 from bricklib.serialization.schemas.color import RgbaColorSchema
-from bricklib.serialization.schemas.composition import TextStyleSchema
+from bricklib.serialization.schemas.composition import (
+    ImageLayerFrameSchema,
+    ImagePlacementSchema,
+    TextPlacementSchema,
+    TextStyleSchema,
+)
 from bricklib.serialization.schemas.ids import (
     ManualAnimationStyleIdSchema,
     ManualIdSchema,
@@ -14,6 +19,7 @@ from bricklib.serialization.schemas.ids import (
     VideoExportProfileIdSchema,
     VideoIdSchema,
 )
+from bricklib.serialization.schemas.rendering import ImageSizeSchema
 from bricklib.serialization.schemas.tags import TagsField
 from bricklib.videos.export_profiles import (
     FixedVideoFrameSize,
@@ -24,13 +30,15 @@ from bricklib.videos.export_profiles import (
 )
 from bricklib.videos.model import (
     AspectRatio,
+    CompositionClip,
     HoldClip,
-    ImageClip,
     ManualAnimationClip,
-    TextClip,
     Video,
     VideoCanvas,
     VideoClip,
+    VideoImageLayer,
+    VideoLayer,
+    VideoTextLayer,
 )
 
 
@@ -78,6 +86,106 @@ class VideoCanvasSchema(DataclassSchema):
     background = RgbaColorSchema(required=False, allow_none=True, load_default=None)
 
 
+class VideoTextLayerSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for text layers drawn over video clips.
+    """
+
+    dataclass_type = VideoTextLayer
+
+    type = fields.Constant("text", dump_only=True)
+    text = fields.String(required=True, validate=validate.Length(min=1))
+    placement = fields.Nested(
+        TextPlacementSchema,
+        required=False,
+        load_default=TextPlacementSchema.dataclass_type,
+    )
+    style = fields.Nested(
+        TextStyleSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+
+
+class VideoImageLayerSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for image layers drawn over video clips.
+    """
+
+    dataclass_type = VideoImageLayer
+
+    type = fields.Constant("image", dump_only=True)
+    path = fields.String(required=True, validate=validate.Length(min=1))
+    placement = fields.Nested(
+        ImagePlacementSchema,
+        required=False,
+        load_default=ImagePlacementSchema.dataclass_type,
+    )
+    opacity = fields.Float(
+        required=False,
+        load_default=1.0,
+        validate=validate.Range(min=0, max=1),
+    )
+    target_size = fields.Nested(
+        ImageSizeSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    frame = fields.Nested(
+        ImageLayerFrameSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+
+
+class VideoLayerSchema(fields.Field):
+    """
+    Polymorphic field for video clip overlay layers.
+    """
+
+    _dump_schemas: dict[type[VideoLayer], type[Schema]] = {
+        VideoTextLayer: VideoTextLayerSchema,
+        VideoImageLayer: VideoImageLayerSchema,
+    }
+    _load_schemas = {
+        "text": VideoTextLayerSchema,
+        "image": VideoImageLayerSchema,
+    }
+
+    def _serialize(
+        self,
+        value: VideoLayer,
+        attr: str,
+        obj: Any,
+        **kwargs: Any,
+    ) -> Any:
+        for layer_type, schema_type in self._dump_schemas.items():
+            if isinstance(value, layer_type):
+                return schema_type().dump(value)
+        raise ValidationError(f"Unsupported video layer {type(value).__name__}")
+
+    def _deserialize(
+        self,
+        value: Any,
+        attr: str | None,
+        data: Any,
+        **kwargs: Any,
+    ) -> VideoLayer:
+        if not isinstance(value, dict):
+            raise ValidationError("Expected video layer object")
+        layer_type = value.get("type")
+        try:
+            schema_type = self._load_schemas[layer_type]
+        except KeyError:
+            raise ValidationError(
+                f"Unsupported video layer type {layer_type!r}"
+            ) from None
+        return schema_type().load(value)
+
+
 class ManualAnimationClipSchema(TaggedDataclassSchema):
     """
     Marshmallow schema for clips generated from manual assets.
@@ -102,38 +210,22 @@ class ManualAnimationClipSchema(TaggedDataclassSchema):
     include_tags = TagsField(required=False, load_default=tuple)
     exclude_tags = TagsField(required=False, load_default=tuple)
     name = fields.String(required=False, allow_none=True, load_default=None)
+    background = RgbaColorSchema(required=False, allow_none=True, load_default=None)
+    layers = fields.List(VideoLayerSchema(), required=False, load_default=tuple)
 
 
-class ImageClipSchema(TaggedDataclassSchema):
+class CompositionClipSchema(TaggedDataclassSchema):
     """
-    Marshmallow schema for static image clips.
+    Marshmallow schema for static composition clips.
     """
 
-    dataclass_type = ImageClip
+    dataclass_type = CompositionClip
 
-    type = fields.Constant("image", dump_only=True)
-    path = fields.String(required=True, validate=validate.Length(min=1))
+    type = fields.Constant("composition", dump_only=True)
     duration_seconds = fields.Float(required=True, validate=validate.Range(min=0))
     name = fields.String(required=False, allow_none=True, load_default=None)
-
-
-class TextClipSchema(TaggedDataclassSchema):
-    """
-    Marshmallow schema for static text clips.
-    """
-
-    dataclass_type = TextClip
-
-    type = fields.Constant("text", dump_only=True)
-    text = fields.String(required=True, validate=validate.Length(min=1))
-    duration_seconds = fields.Float(required=True, validate=validate.Range(min=0))
-    style = fields.Nested(
-        TextStyleSchema,
-        required=False,
-        allow_none=True,
-        load_default=None,
-    )
-    name = fields.String(required=False, allow_none=True, load_default=None)
+    background = RgbaColorSchema(required=False, allow_none=True, load_default=None)
+    layers = fields.List(VideoLayerSchema(), required=False, load_default=tuple)
 
 
 class HoldClipSchema(TaggedDataclassSchema):
@@ -146,6 +238,8 @@ class HoldClipSchema(TaggedDataclassSchema):
     type = fields.Constant("hold", dump_only=True)
     duration_seconds = fields.Float(required=True, validate=validate.Range(min=0))
     name = fields.String(required=False, allow_none=True, load_default=None)
+    background = RgbaColorSchema(required=False, allow_none=True, load_default=None)
+    layers = fields.List(VideoLayerSchema(), required=False, load_default=tuple)
 
 
 class VideoClipSchema(fields.Field):
@@ -155,14 +249,12 @@ class VideoClipSchema(fields.Field):
 
     _dump_schemas: dict[type[VideoClip], type[Schema]] = {
         ManualAnimationClip: ManualAnimationClipSchema,
-        ImageClip: ImageClipSchema,
-        TextClip: TextClipSchema,
+        CompositionClip: CompositionClipSchema,
         HoldClip: HoldClipSchema,
     }
     _load_schemas = {
         "manual": ManualAnimationClipSchema,
-        "image": ImageClipSchema,
-        "text": TextClipSchema,
+        "composition": CompositionClipSchema,
         "hold": HoldClipSchema,
     }
 

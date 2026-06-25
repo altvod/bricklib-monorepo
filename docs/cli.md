@@ -592,6 +592,33 @@ brickcli project --project-dir example/project document render instruction-book 
 brickcli project --project-dir example/project document render instruction-book --set set-001 --document-format images --output-dir reports/manual-test
 ```
 
+## Video Commands
+
+Video commands operate on project-level YAML files discovered in `videos/`.
+The video asset selects a reusable export profile from
+`video-export-profiles/`.
+
+See [Video configuration](video.md) for the YAML format.
+
+### `video render`
+
+Renders a configured video using its referenced export profile.
+
+```text
+brickcli project video render VIDEO_ID [--output FILE] [--frames-dir DIR] [--keep-frames] [--ffmpeg PATH]
+```
+
+When `--output` is omitted, the CLI writes to the project video cache under
+`~/.bricklib/cache/projects/<project-id>/videos`. Frame files are temporary
+unless `--keep-frames` is set. Use `--frames-dir` with `--keep-frames` to choose
+where those numbered frame images are retained.
+
+Example:
+
+```bash
+brickcli project --project-dir example/project video render three-block-line-guide --output reports/three-block-line-guide.mp4
+```
+
 ## Viewer Support
 
 The `--open` flag uses the operating system's default viewer:

@@ -463,9 +463,11 @@ class ProjectLoaderTest(unittest.TestCase):
                 manual: build
                 manual_style: manual
                 animation_style: motion
-              - type: text
-                text: Finished
+              - type: composition
                 duration_seconds: 1.5
+                layers:
+                  - type: text
+                    text: Finished
             """,
         )
         self._write(
