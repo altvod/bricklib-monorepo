@@ -120,6 +120,7 @@ class PlacedBrick:
 
     brick_instance_id: BrickInstanceId
     model: ModelReference
+    model_offset: Transformation
     transform: Transformation
 
 
@@ -184,6 +185,7 @@ class AssemblyState:
         return PlacedBrick(
             brick_instance_id=brick_instance_id,
             model=instance.spec.model,
+            model_offset=instance.spec.model_offset,
             transform=self.brick_instance_transforms[brick_instance_id],
         )
 

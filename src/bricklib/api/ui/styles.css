@@ -2334,6 +2334,13 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   stroke-width: 3;
 }
 
+.brick-geometry-connection-transform-toggle.active,
+.brick-geometry-connection-transform-toggle[aria-pressed="true"] {
+  border-color: color-mix(in srgb, var(--accent) 48%, var(--border));
+  background: color-mix(in srgb, var(--accent) 14%, var(--panel));
+  color: var(--accent-strong);
+}
+
 .brick-geometry-connection-name-field {
   gap: 2px;
 }
@@ -3646,7 +3653,7 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 }
 
 .material-editor {
-  grid-template-columns: minmax(142px, 0.55fr) minmax(142px, 0.45fr);
+  grid-template-columns: repeat(auto-fit, minmax(142px, 1fr));
   align-items: end;
 }
 

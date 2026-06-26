@@ -21,6 +21,8 @@ class ResolvedPbrMaterial:
     """
 
     rgba: tuple[float, float, float, float]
+    metallic: float = 0.0
+    roughness: float = 0.65
 
 
 class RenderMaterialResolver:
@@ -55,7 +57,9 @@ class RenderMaterialResolver:
                 _clamp_channel(color.green),
                 _clamp_channel(color.blue),
                 _clamp_channel(opacity),
-            )
+            ),
+            metallic=_clamp_channel(material.metallic),
+            roughness=_clamp_channel(material.roughness),
         )
 
     def _resolve_material(
@@ -103,8 +107,8 @@ def make_pyrender_material(
     alpha_mode = "BLEND" if material.rgba[3] < 1.0 else "OPAQUE"
     return pyrender.MetallicRoughnessMaterial(
         baseColorFactor=material.rgba,
-        metallicFactor=0.0,
-        roughnessFactor=0.65,
+        metallicFactor=material.metallic,
+        roughnessFactor=material.roughness,
         alphaMode=alpha_mode,
     )
 

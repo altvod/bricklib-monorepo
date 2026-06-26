@@ -212,6 +212,8 @@ The current material representation supports:
 
 - hex color
 - opacity
+- metallic coefficient
+- roughness coefficient
 
 Materialized bricks may use a single material for the whole model or assign
 materials to named model parts.

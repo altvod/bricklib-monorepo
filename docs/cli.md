@@ -116,7 +116,8 @@ rendering workflow.
 Variable and material items returned by `GET /api/libraries/assets` include a
 `preview` object for web UI preview cards. Variable previews contain the raw
 formula, evaluated value, formatted value, and any evaluation error. Material
-previews contain the material color hex value and opacity.
+previews contain the material color hex value, opacity, metallic coefficient,
+and roughness coefficient.
 
 Asset update requests use an `asset_ref` object:
 

@@ -184,6 +184,37 @@ class ProjectWorkspaceEditorTest(unittest.TestCase):
         self.assertNotIn("Source Vendor", result.updated_content)
         self.assertIn("color: '#ff8b32'", result.updated_content)
 
+    def test_copy_asset_settings_can_copy_brick_geometry_connections(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            project_dir = self._copy_example_workspace(Path(temporary_dir))
+            target_file = (
+                project_dir.parent
+                / "asset-library"
+                / "brick-geometries"
+                / "brick-02-connector.yaml"
+            )
+            registry = ProjectLoader().load_project(project_dir)
+            editor = ProjectWorkspaceEditor(project_dir, registry)
+
+            result = editor.copy_asset_settings(
+                AssetRef(LibraryRef("example"), "brick-geometry", "brick-02"),
+                AssetRef(LibraryRef("example"), "brick-geometry", "brick-01"),
+                ("connections",),
+            )
+            unchanged_target_content = target_file.read_text(encoding="utf-8")
+
+        self.assertTrue(result.can_save)
+        self.assertIn("id: brick-02", result.updated_content)
+        self.assertNotIn("id: brick-01", result.updated_content)
+        self.assertIn("filename: bricks/connector.3mf", result.updated_content)
+        self.assertIn("connection_port_id: block-socket", result.updated_content)
+        self.assertIn("connection_port_id: connector-half", unchanged_target_content)
+        updated_connections = result.asset_result.updated_asset.connections
+        self.assertEqual(
+            [connection.name.name for connection in updated_connections],
+            ["top", "bottom", "right", "left", "back", "front"],
+        )
+
     def test_asset_settings_copy_plan_returns_top_level_sections(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             project_dir = self._copy_example_workspace(Path(temporary_dir))

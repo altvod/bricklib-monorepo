@@ -428,6 +428,9 @@ function applyStructuredAssetDraft(
       };
       syncTabDirty(tab);
       handleSourceEditorInput(tab);
+      if (typeof options.onApplied === "function") {
+        options.onApplied(result);
+      }
       if (options.rerender !== false) {
         renderEditor();
       }
@@ -544,20 +547,22 @@ function attachPanelScroller(name, element) {
   });
 }
 
+function mainPanelScrollElement(name) {
+  const panels = {
+    overview: elements.overviewPanel,
+    structure: elements.structurePanel,
+    assets: elements.assetsPanel,
+    settings: elements.settingsPanel,
+  };
+  return panels[name]?.querySelector(".main-section-content") || null;
+}
+
 function captureMainPanelScroll() {
   return {
-    overview: scrollPosition(
-      elements.overviewPanel.querySelector(".main-section-content"),
-    ),
-    structure: scrollPosition(
-      elements.structurePanel.querySelector(".main-section-content"),
-    ),
-    assets: scrollPosition(
-      elements.assetsPanel.querySelector(".main-section-content"),
-    ),
-    settings: scrollPosition(
-      elements.settingsPanel.querySelector(".main-section-content"),
-    ),
+    overview: scrollPosition(mainPanelScrollElement("overview")),
+    structure: scrollPosition(mainPanelScrollElement("structure")),
+    assets: scrollPosition(mainPanelScrollElement("assets")),
+    settings: scrollPosition(mainPanelScrollElement("settings")),
   };
 }
 
@@ -566,26 +571,17 @@ function restoreMainPanelScroll(snapshot) {
     return;
   }
   const restore = () => {
-    restoreScrollPosition(
-      elements.overviewPanel.querySelector(".main-section-content"),
-      snapshot.overview,
-    );
-    restoreScrollPosition(
-      elements.structurePanel.querySelector(".main-section-content"),
-      snapshot.structure,
-    );
-    restoreScrollPosition(
-      elements.assetsPanel.querySelector(".main-section-content"),
-      snapshot.assets,
-    );
-    restoreScrollPosition(
-      elements.settingsPanel.querySelector(".main-section-content"),
-      snapshot.settings,
-    );
+    restoreScrollPosition(mainPanelScrollElement("overview"), snapshot.overview);
+    restoreScrollPosition(mainPanelScrollElement("structure"), snapshot.structure);
+    restoreScrollPosition(mainPanelScrollElement("assets"), snapshot.assets);
+    restoreScrollPosition(mainPanelScrollElement("settings"), snapshot.settings);
   };
   restore();
   if (typeof requestAnimationFrame === "function") {
-    requestAnimationFrame(restore);
+    requestAnimationFrame(() => {
+      restore();
+      requestAnimationFrame(restore);
+    });
   }
 }
 
@@ -977,12 +973,12 @@ function fillFilters() {
 
 async function loadBrowserItems() {
   const scrollSnapshot = captureMainPanelScroll();
+  rememberMainPanelScroll(scrollSnapshot);
   saveAssetFilters();
   renderAssetFilterChips();
   state.assetsLoading = true;
   state.assetsError = null;
   renderAssets();
-  rememberMainPanelScroll(scrollSnapshot);
   restoreMainPanelScroll(scrollSnapshot);
   const params = new URLSearchParams();
   const ownerFilter = parseOwnerFilterValue(elements.libraryFilter.value);
@@ -1856,6 +1852,14 @@ function renderMaterialPreview(asset, container) {
   const opacityLabel = Number.isFinite(opacity)
     ? `${Math.round(opacity * 100)}%`
     : "-";
+  const metallic = Number(preview.metallic);
+  const metallicLabel = Number.isFinite(metallic)
+    ? `${Math.round(metallic * 100)}%`
+    : "-";
+  const roughness = Number(preview.roughness);
+  const roughnessLabel = Number.isFinite(roughness)
+    ? `${Math.round(roughness * 100)}%`
+    : "-";
   const content = makeElement("div", { className: "material-preview-card" });
   const visual = makeElement("div", { className: "material-preview-visual" });
   const swatch = makeElement("div", { className: "material-preview-swatch" });
@@ -1869,6 +1873,8 @@ function renderMaterialPreview(asset, container) {
 
   const details = makeElement("dl", { className: "material-preview-details" });
   appendMaterialPreviewField(details, "Type", preview.type);
+  appendMaterialPreviewField(details, "Metallic", metallicLabel);
+  appendMaterialPreviewField(details, "Roughness", roughnessLabel);
   appendMaterialPreviewField(details, "Vendor", preview.vendor_name);
   appendMaterialPreviewField(details, "Vendor ID", preview.vendor_material_id);
   appendMaterialPreviewField(details, "Name", preview.vendor_material_name, {
@@ -5129,6 +5135,40 @@ function copySettingsSelectedKeys(modalState) {
     : [];
 }
 
+function clearStructuredDraftCaches(tab) {
+  if (!tab.companionState) {
+    return;
+  }
+  delete tab.companionState.documentDraft;
+  delete tab.companionState.brickGeometryDraft;
+  delete tab.companionState.videoExportProfileDraft;
+  delete tab.companionState.manualAnimationStyleDraft;
+  delete tab.companionState.videoDraft;
+}
+
+function applyCopiedAssetSettingsResult(tab, result) {
+  tab.content = result.updated_content;
+  if (result.data && typeof result.data === "object") {
+    tab.details = {
+      ...(tab.details || {}),
+      data: {
+        ...(tab.details?.data || {}),
+        ...result.data,
+      },
+    };
+    tab.detailsStatus = "Details updated.";
+  }
+  clearStructuredDraftCaches(tab);
+  syncTabDirty(tab);
+  resetBamsStepInspection(tab);
+  handleSourceEditorInput(tab);
+  if (Array.isArray(result.updated_asset?.tags)) {
+    applyAssetTagState(tab, result.updated_asset.tags, { draft: true });
+    renderTree();
+    renderAssets();
+  }
+}
+
 async function copyAssetSettings(targetTab, sourceAsset, sections) {
   if (targetTab.busy) {
     return;
@@ -5164,15 +5204,7 @@ async function copyAssetSettings(targetTab, sourceAsset, sections) {
       affectedAssets: result.affected_assets || [],
     };
     if (result.can_save && typeof result.updated_content === "string") {
-      targetTab.content = result.updated_content;
-      syncTabDirty(targetTab);
-      resetBamsStepInspection(targetTab);
-      handleSourceEditorInput(targetTab);
-      if (Array.isArray(result.updated_asset?.tags)) {
-        applyAssetTagState(targetTab, result.updated_asset.tags, { draft: true });
-        renderTree();
-        renderAssets();
-      }
+      applyCopiedAssetSettingsResult(targetTab, result);
       targetTab.status = "Settings copied.";
     } else {
       targetTab.status = "Copy blocked.";
@@ -5789,6 +5821,10 @@ function renderMaterialPreviewSummary(tab) {
   summary.appendChild(makeElement("strong", { text: hex, title: hex }));
   const opacity = `${materialOpacityToPercent(draft.opacity)}%`;
   summary.appendChild(makeElement("span", { text: opacity, title: opacity }));
+  const metallic = `M ${materialCoefficientToPercent(draft.metallic, 0)}%`;
+  summary.appendChild(makeElement("span", { text: metallic, title: "Metallic" }));
+  const roughness = `R ${materialCoefficientToPercent(draft.roughness, 0.65)}%`;
+  summary.appendChild(makeElement("span", { text: roughness, title: "Roughness" }));
   return summary;
 }
 
@@ -7411,6 +7447,7 @@ function renderConnectionPortEnactmentEditor(tab, draft, enactment, index) {
   const steps = renderTransformationEditor(tab, {
     scopeKey: `${tab.tabId}:connection-port-enactment:${index}`,
     steps: enactment.steps,
+    getSteps: () => connectionPortDraft(tab).enactments[index]?.steps || [],
     onChange: (steps, status, options = {}) => {
       updateConnectionPortEnactment(
         tab,
@@ -7857,6 +7894,7 @@ function renderBrickGeometryEditor(tab) {
     renderTransformationEditor(tab, {
       scopeKey: `${tab.tabId}:brick-geometry-offset`,
       steps: draft.offsetSteps,
+      getSteps: () => brickGeometryDraft(tab).offsetSteps,
       onChange: (steps, status, options = {}) =>
         updateBrickGeometryDraft(
           tab,
@@ -7950,9 +7988,12 @@ function renderBrickGeometryConnectionEditor(tab, draft, connection, index) {
   );
 
   const expandButton = makeIconButton(
-    expanded ? "minus" : "plus",
+    "transform-template",
     expanded ? "Collapse transformation" : "Expand transformation",
   );
+  expandButton.classList.add("brick-geometry-connection-transform-toggle");
+  expandButton.classList.toggle("active", expanded);
+  expandButton.setAttribute("aria-pressed", expanded ? "true" : "false");
   expandButton.addEventListener("click", () => {
     setBrickGeometryConnectionExpanded(tab, connection.uiKey, !expanded);
     renderEditor();
@@ -7977,6 +8018,7 @@ function renderBrickGeometryConnectionEditor(tab, draft, connection, index) {
       renderTransformationEditor(tab, {
         scopeKey: `${tab.tabId}:brick-geometry-connection:${connection.uiKey}`,
         steps: connection.offsetSteps,
+        getSteps: () => brickGeometryDraft(tab).connections[index]?.offsetSteps || [],
         onChange: (steps, status, options = {}) =>
           updateBrickGeometryConnection(
             tab,
@@ -8084,6 +8126,22 @@ function renderMaterialEditor(tab) {
   editor.appendChild(colorField);
 
   editor.appendChild(renderMaterialOpacityEditor(tab, draft));
+  editor.appendChild(
+    renderMaterialCoefficientEditor(tab, draft, {
+      label: "Metallic",
+      field: "metallic",
+      fallback: 0,
+      status: "Material metallic coefficient updated.",
+    }),
+  );
+  editor.appendChild(
+    renderMaterialCoefficientEditor(tab, draft, {
+      label: "Roughness",
+      field: "roughness",
+      fallback: 0.65,
+      status: "Material roughness coefficient updated.",
+    }),
+  );
   section.appendChild(editor);
 
   const vendor = makeCompanionSection("Vendor info");
@@ -8179,6 +8237,49 @@ function renderMaterialOpacityEditor(tab, draft) {
   };
   slider.addEventListener("input", () => updateOpacity(slider.value));
   number.addEventListener("input", () => updateOpacity(number.value));
+  controls.appendChild(slider);
+  controls.appendChild(number);
+  controls.appendChild(makeElement("span", { className: "material-opacity-percent", text: "%" }));
+  field.appendChild(controls);
+  return field;
+}
+
+function renderMaterialCoefficientEditor(tab, draft, config) {
+  const field = makeElement("label", {
+    className: "structured-field material-coefficient-field",
+  });
+  field.appendChild(makeElement("span", { text: config.label }));
+  const controls = makeElement("div", { className: "material-opacity-controls" });
+  const percent = materialCoefficientToPercent(draft[config.field], config.fallback);
+  const slider = makeElement("input", { className: "material-opacity-slider" });
+  slider.type = "range";
+  slider.min = "0";
+  slider.max = "100";
+  slider.step = "1";
+  slider.value = String(percent);
+  const number = makeElement("input", {
+    className: "structured-input material-opacity-number",
+  });
+  number.type = "number";
+  number.min = "0";
+  number.max = "100";
+  number.step = "1";
+  number.value = String(percent);
+  const updateCoefficient = (rawValue) => {
+    const nextPercent = normalizedOpacityPercent(rawValue);
+    slider.value = String(nextPercent);
+    number.value = String(nextPercent);
+    updateMaterialDraft(
+      tab,
+      (next) => {
+        next[config.field] = coefficientPercentToMaterialValue(nextPercent);
+      },
+      config.status,
+      { rerender: false },
+    );
+  };
+  slider.addEventListener("input", () => updateCoefficient(slider.value));
+  number.addEventListener("input", () => updateCoefficient(number.value));
   controls.appendChild(slider);
   controls.appendChild(number);
   controls.appendChild(makeElement("span", { className: "material-opacity-percent", text: "%" }));
@@ -14746,6 +14847,7 @@ function renderTransformTemplateEditor(tab) {
     renderTransformationEditor(tab, {
       scopeKey: `${tab.tabId}:transform-template`,
       steps: draft.steps,
+      getSteps: () => transformTemplateDraft(tab).steps,
       onChange: (steps, status, options = {}) =>
         applyTransformTemplateDraft(tab, { steps }, status, options),
     }),
@@ -14881,7 +14983,9 @@ function renderTransformationStepDetails(tab, steps, step, index, options) {
     className: `transformation-step-fields transformation-step-fields-${step.type}`,
   });
   const updateField = (path, value) => {
-    const next = cloneTransformationSteps(steps);
+    const currentSteps =
+      typeof options.getSteps === "function" ? options.getSteps() : steps;
+    const next = cloneTransformationSteps(currentSteps);
     const target = next[index];
     if (!target) {
       return;
@@ -16060,6 +16164,8 @@ function materialFallbackDraft(tab) {
     type: data.type || "",
     color: data.color || "#FFFFFF",
     opacity: data.opacity,
+    metallic: data.metallic,
+    roughness: data.roughness,
     vendorInfo: {
       vendorName: data.vendor_info?.vendor_name || "",
       vendorMaterialId: data.vendor_info?.vendor_material_id || "",
@@ -16074,6 +16180,8 @@ function parseMaterialSource(content) {
     type: rootYamlScalarValue(lines, "type"),
     color: null,
     opacity: null,
+    metallic: null,
+    roughness: null,
     vendorInfo: null,
   };
   const vendorBlock = rootYamlBlock(lines, "vendor_info");
@@ -16094,6 +16202,8 @@ function parseMaterialSource(content) {
     );
     result.color = parseYamlNullableScalar(fields.color);
     result.opacity = parseYamlNullableScalar(fields.opacity);
+    result.metallic = parseYamlNullableScalar(fields.metallic);
+    result.roughness = parseYamlNullableScalar(fields.roughness);
   }
   return result;
 }
@@ -16150,6 +16260,8 @@ function normalizedMaterialDraft(draft) {
     type: draft.type || "",
     color: normalizeRgbHexColor(draft.color) || "#FFFFFF",
     opacity: normalizeMaterialOpacity(draft.opacity),
+    metallic: normalizeMaterialCoefficient(draft.metallic, 0),
+    roughness: normalizeMaterialCoefficient(draft.roughness, 0.65),
     vendorInfo: {
       vendorName: draft.vendorInfo?.vendorName || "",
       vendorMaterialId: draft.vendorInfo?.vendorMaterialId || "",
@@ -16166,8 +16278,20 @@ function normalizeMaterialOpacity(value) {
   return Math.max(0, Math.min(1, parsed));
 }
 
+function normalizeMaterialCoefficient(value, fallback) {
+  const parsed = Number.parseFloat(String(value ?? ""));
+  if (!Number.isFinite(parsed)) {
+    return fallback;
+  }
+  return Math.max(0, Math.min(1, parsed));
+}
+
 function materialOpacityToPercent(value) {
   return Math.round(normalizeMaterialOpacity(value) * 100);
+}
+
+function materialCoefficientToPercent(value, fallback) {
+  return Math.round(normalizeMaterialCoefficient(value, fallback) * 100);
 }
 
 function normalizedOpacityPercent(value) {
@@ -16182,8 +16306,17 @@ function opacityPercentToMaterialValue(percent) {
   return normalizedOpacityPercent(percent) / 100;
 }
 
+function coefficientPercentToMaterialValue(percent) {
+  return normalizedOpacityPercent(percent) / 100;
+}
+
 function formatMaterialOpacity(value) {
   const normalized = normalizeMaterialOpacity(value);
+  return String(Number(normalized.toFixed(4)));
+}
+
+function formatMaterialCoefficient(value, fallback) {
+  const normalized = normalizeMaterialCoefficient(value, fallback);
   return String(Number(normalized.toFixed(4)));
 }
 
@@ -16229,6 +16362,8 @@ function serializeMaterialRepresentationBlock(draft) {
     "representation:",
     `  color: ${formatYamlQuotedScalar(normalized.color)}`,
     `  opacity: ${formatMaterialOpacity(normalized.opacity)}`,
+    `  metallic: ${formatMaterialCoefficient(normalized.metallic, 0)}`,
+    `  roughness: ${formatMaterialCoefficient(normalized.roughness, 0.65)}`,
   ];
 }
 
@@ -16240,6 +16375,8 @@ function materialSourceObject(draft) {
     representation: {
       color: normalized.color,
       opacity: normalized.opacity,
+      metallic: normalized.metallic,
+      roughness: normalized.roughness,
     },
   };
 }
@@ -16250,6 +16387,8 @@ function materialDetailDataFromDraft(draft) {
     type: normalized.type,
     color: normalized.color,
     opacity: normalized.opacity,
+    metallic: normalized.metallic,
+    roughness: normalized.roughness,
     vendor_info: {
       vendor_name: nullableTextValue(normalized.vendorInfo.vendorName),
       vendor_material_id: nullableTextValue(normalized.vendorInfo.vendorMaterialId),
@@ -19732,7 +19871,10 @@ function parseTransformationSteps(blockLines) {
         section = "translation-vector";
       } else if (key === "origin") {
         section = "axis-origin";
-      } else if (key === "vector" && current.type === "rotation") {
+      } else if (
+        (key === "vector" || key === "direction") &&
+        current.type === "rotation"
+      ) {
         section = "axis-direction";
       } else if (key === "axis") {
         section = "axis";
@@ -20076,7 +20218,15 @@ function applyBrickGeometryDraft(tab, draft, status, options = {}) {
     brickGeometrySourceObject(normalized),
     brickGeometryDetailDataFromDraft(tab, normalized),
     status,
-    options,
+    {
+      ...options,
+      onApplied: (result) => {
+        cacheBrickGeometryDraft(tab, normalized);
+        if (typeof options.onApplied === "function") {
+          options.onApplied(result);
+        }
+      },
+    },
   );
   cacheBrickGeometryDraft(tab, normalized);
 }
@@ -22738,6 +22888,8 @@ function materializedBrickDetailDataFromDraft(tab, draft) {
         material: assetReferenceDetail(tab, "material", assignment.materialId),
         color: material.color,
         opacity: material.opacity,
+        metallic: material.metallic,
+        roughness: material.roughness,
       };
     }),
   };
@@ -22782,6 +22934,8 @@ function materialPreviewForId(tab, materialId) {
     return {
       color: existing.color || "-",
       opacity: existing.opacity,
+      metallic: existing.metallic,
+      roughness: existing.roughness,
     };
   }
   const material = findKnownAssetByTypeAndId(
@@ -22792,6 +22946,8 @@ function materialPreviewForId(tab, materialId) {
   return {
     color: material?.preview?.hex || material?.preview?.color || "-",
     opacity: material?.preview?.opacity,
+    metallic: material?.preview?.metallic,
+    roughness: material?.preview?.roughness,
   };
 }
 

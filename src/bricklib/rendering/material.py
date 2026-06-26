@@ -25,6 +25,8 @@ class RenderMaterial:
 
     color: RgbColor
     opacity: float = 1.0
+    metallic: float = 0.0
+    roughness: float = 0.65
     texture: TextureReference | None = None
 
 

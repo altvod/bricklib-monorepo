@@ -1396,6 +1396,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
                 PlacedBrick(
                     brick_instance_id=self.first_instance.id,
                     model=self.first_instance.spec.model,
+                    model_offset=self.first_instance.spec.model_offset,
                     transform=transform,
                 )
             ],

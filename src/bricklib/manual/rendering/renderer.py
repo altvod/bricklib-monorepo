@@ -4,6 +4,7 @@ import abc
 import dataclasses
 from collections.abc import Mapping
 
+from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
 from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.ids.assembly import BrickInstanceId
 from bricklib.manual.buffer import BufferedBrickItem
@@ -91,6 +92,9 @@ class StepOutputRenderError(RenderingError):
     """
     Raised when a manual step output cannot be rendered.
     """
+
+
+_TRANSFORMATION_PREPROCESSOR = TransformationPreprocessor()
 
 
 class StepOutputRenderer(abc.ABC):
@@ -556,7 +560,7 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
             id=snapshot.brick_instance_id.value,
             model=snapshot.model,
             materialization=asset.materialization,
-            transform=snapshot.transform,
+            transform=_compose_transformations(asset.model_offset, snapshot.transform),
             style=styles.get(
                 snapshot.brick_instance_id,
                 default_style or RenderStyle(),
@@ -638,7 +642,7 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
                             ),
                             model=asset.model,
                             materialization=asset.materialization,
-                            transform=_identity_transform(),
+                            transform=asset.model_offset,
                             style=self._config.default_style,
                         ),
                     ),
@@ -689,7 +693,7 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
             id=_buffer_scale_object_id(materialized_brick_id),
             model=asset.model,
             materialization=asset.materialization,
-            transform=_identity_transform(),
+            transform=asset.model_offset,
             style=self._config.default_style
             if materialized_brick_id == visible_materialized_brick_id
             else RenderStyle(emphasis=Invisible()),
@@ -712,8 +716,11 @@ def _map_buffer_layout(layout: BufferLayout) -> CollageLayout:
     raise StepOutputRenderError(f"Unsupported buffer layout {type(layout).__name__}")
 
 
-def _identity_transform() -> Transformation:
-    return Transformation(())
+def _compose_transformations(
+    first: Transformation,
+    *others: Transformation,
+) -> Transformation:
+    return _TRANSFORMATION_PREPROCESSOR.compose(first, *others)
 
 
 def _buffer_tile_output(

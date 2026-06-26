@@ -168,6 +168,8 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
                     material_id: RenderMaterial(
                         color=RgbColor(1.0, 0.0, 0.0),
                         opacity=0.5,
+                        metallic=0.3,
+                        roughness=0.9,
                     )
                 }
             )
@@ -179,6 +181,8 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         )
 
         self.assertEqual(material.rgba, (1.0, 0.0, 0.0, 0.25))
+        self.assertEqual(material.metallic, 0.3)
+        self.assertEqual(material.roughness, 0.9)
 
     def test_material_resolver_applies_faded_emphasis(self) -> None:
         material_id = MaterialId("red")
@@ -612,6 +616,8 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
             primitive.material.baseColorFactor,
             (0.8, 0.9, 1.0, 1.0),
         )
+        self.assertEqual(primitive.material.metallicFactor, 0.0)
+        self.assertEqual(primitive.material.roughnessFactor, 0.65)
 
     def test_no_edge_shading_suppresses_edge_geometry(self) -> None:
         mesh = types.SimpleNamespace(
@@ -706,6 +712,8 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         self.assertTrue(relative_material.doubleSided)
         self.assertTrue(natural_is_shaded)
         self.assertEqual(natural_material.baseColorFactor, object_material.rgba)
+        self.assertEqual(natural_material.metallicFactor, object_material.metallic)
+        self.assertEqual(natural_material.roughnessFactor, object_material.roughness)
 
     def _mm(self, value: str) -> Distance:
         return Distance(decimal.Decimal(value), DistanceUnit.MILLIMETERS)

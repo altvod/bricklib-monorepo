@@ -9,6 +9,7 @@ from bricklib.rendering.material import RenderMaterial, RenderMaterialLibrary
 __all__ = [
     "DuplicateMaterialDefinitionError",
     "InvalidMaterialColorError",
+    "InvalidMaterialCoefficientError",
     "InvalidMaterialOpacityError",
     "MaterialLibraryBuildError",
     "ProjectRenderMaterialLibraryBuilder",
@@ -39,6 +40,12 @@ class InvalidMaterialOpacityError(MaterialLibraryBuildError):
     """
 
 
+class InvalidMaterialCoefficientError(MaterialLibraryBuildError):
+    """
+    Raised when a configured material rendering coefficient is invalid.
+    """
+
+
 class ProjectRenderMaterialLibraryBuilder:
     """
     Builds renderer-facing materials from asset-library materials.
@@ -66,6 +73,16 @@ class ProjectRenderMaterialLibraryBuilder:
         return RenderMaterial(
             color=_convert_color(material.id, material.representation.color),
             opacity=_validate_opacity(material.id, material.representation.opacity),
+            metallic=_validate_coefficient(
+                material.id,
+                "metallic",
+                material.representation.metallic,
+            ),
+            roughness=_validate_coefficient(
+                material.id,
+                "roughness",
+                material.representation.roughness,
+            ),
         )
 
 
@@ -96,3 +113,23 @@ def _validate_opacity(material_id: MaterialId, opacity: float) -> float:
         )
 
     return opacity
+
+
+def _validate_coefficient(
+    material_id: MaterialId,
+    field_name: str,
+    value: float,
+) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise InvalidMaterialCoefficientError(
+            f"Material {material_id.value!r} has non-numeric {field_name} {value!r}"
+        )
+
+    coefficient = float(value)
+    if not 0.0 <= coefficient <= 1.0:
+        raise InvalidMaterialCoefficientError(
+            f"Material {material_id.value!r} has invalid {field_name} "
+            f"{coefficient!r}; expected a value between 0 and 1"
+        )
+
+    return coefficient

@@ -9,9 +9,14 @@ from bricklib.assembly.connection import (
     AssemblyConnectionPrimitive,
     AssemblyOffsetConnection,
 )
+from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.ids.assembly import BrickInstanceId
 from bricklib.ids.asset_library import ConnectionPortId, ConnectionPrimitiveId
 from bricklib.models.reference import ModelReference
+
+
+def _identity_transform() -> Transformation:
+    return Transformation(())
 
 
 @dataclasses.dataclass(frozen=True)
@@ -22,6 +27,9 @@ class BrickInstanceSpec:
 
     model: ModelReference
     connections: tuple[AssemblyOffsetConnection, ...]
+    model_offset: Transformation = dataclasses.field(
+        default_factory=_identity_transform
+    )
     connection_ports: Mapping[ConnectionPortId, AssemblyConnectionPort] = (
         dataclasses.field(default_factory=dict)
     )

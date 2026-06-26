@@ -14,7 +14,11 @@ from bricklib.converters.assembly_to_rendering import (
 )
 from bricklib.converters.render_reference import BrickRenderReference
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
-from bricklib.geometry.primitives.transformation import IdentityStep, TranslationStep
+from bricklib.geometry.primitives.transformation import (
+    IdentityStep,
+    Transformation,
+    TranslationStep,
+)
 from bricklib.geometry.primitives.vector import DistanceVector
 from bricklib.ids.assembly import BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import MaterialId
@@ -34,12 +38,14 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
         self.materialization = SingleRenderMaterial(MaterialId("red"))
         self.main_part_id = SubassemblyId("main")
         self.other_part_id = SubassemblyId("other")
-        self.first_instance = self._make_instance("first")
-        self.second_instance = self._make_instance("second")
-        self.first_transform = IdentityStep()
-        self.second_transform = TranslationStep(
-            DistanceVector(self._mm("20"), self._mm("0"), self._mm("0"))
+        self.first_model_offset = self._translation_transform("0", "0", "5")
+        self.first_instance = self._make_instance(
+            "first",
+            model_offset=self.first_model_offset,
         )
+        self.second_instance = self._make_instance("second")
+        self.first_transform = Transformation((IdentityStep(),))
+        self.second_transform = self._translation_transform("20", "0", "0")
         self.background = RgbaColor(0.95, 0.95, 0.95)
 
     def test_build_scene_converts_placed_bricks_to_render_objects(self) -> None:
@@ -61,7 +67,9 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
                     id=self.first_instance.id.value,
                     model=self.first_instance.spec.model,
                     materialization=self.materialization,
-                    transform=self.first_transform,
+                    transform=Transformation(
+                        (*self.first_model_offset.steps, *self.first_transform.steps)
+                    ),
                     style=RenderStyle(),
                 ),
                 RenderObject(
@@ -93,7 +101,9 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
                     id=self.first_instance.id.value,
                     model=self.first_instance.spec.model,
                     materialization=self.materialization,
-                    transform=self.first_transform,
+                    transform=Transformation(
+                        (*self.first_model_offset.steps, *self.first_transform.steps)
+                    ),
                     style=RenderStyle(),
                 ),
             ),
@@ -156,12 +166,17 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
             },
         )
 
-    def _make_instance(self, value: str) -> BrickInstance:
+    def _make_instance(
+        self,
+        value: str,
+        model_offset: Transformation | None = None,
+    ) -> BrickInstance:
         return BrickInstance(
             BrickInstanceId(value),
             BrickInstanceSpec(
                 model=FileModelReference(f"bricks/{value}.3mf"),
                 connections=(),
+                model_offset=model_offset or Transformation(()),
             ),
         )
 
@@ -179,3 +194,8 @@ class AssemblyRenderSceneBuilderTest(unittest.TestCase):
 
     def _mm(self, value: str) -> Distance:
         return Distance(decimal.Decimal(value), DistanceUnit.MILLIMETERS)
+
+    def _translation_transform(self, dx: str, dy: str, dz: str) -> Transformation:
+        return Transformation(
+            (TranslationStep(DistanceVector(self._mm(dx), self._mm(dy), self._mm(dz))),)
+        )

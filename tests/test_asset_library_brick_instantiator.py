@@ -1,3 +1,4 @@
+import decimal
 import unittest
 
 from bricklib.assembly.connection import AssemblyOffsetConnection
@@ -20,7 +21,9 @@ from bricklib.asset_library.connection import (
 from bricklib.asset_library.geometry.transformation import (
     RawIdentityStep,
     RawTransformation,
+    RawTranslationStep,
 )
+from bricklib.asset_library.geometry.vector import RawDistanceVector
 from bricklib.asset_library.material import (
     Material,
     MaterialId,
@@ -40,7 +43,14 @@ from bricklib.converters.asset_library_to_assembly import (
     UnknownBrickGeometryError,
     UnknownMaterializedBrickError,
 )
-from bricklib.geometry.primitives.transformation import IdentityStep, Transformation
+from bricklib.formula.formula import Formula
+from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
+from bricklib.geometry.primitives.transformation import (
+    IdentityStep,
+    Transformation,
+    TranslationStep,
+)
+from bricklib.geometry.primitives.vector import DistanceVector
 from bricklib.ids.assembly import BrickInstanceId
 from bricklib.models.reference import FileModelReference
 from bricklib.rendering.materialization import SingleRenderMaterial
@@ -55,6 +65,17 @@ class AssetLibraryBrickInstantiatorTest(unittest.TestCase):
             name=BrickConnectionName("top"),
             offset=RawTransformation((RawIdentityStep(),)),
             connection_port_id=ConnectionPortId("socket"),
+        )
+        self.geometry_offset = RawTransformation(
+            (
+                RawTranslationStep(
+                    RawDistanceVector(
+                        Formula("1 mm"),
+                        Formula("2 mm"),
+                        Formula("3 mm"),
+                    )
+                ),
+            )
         )
         self.registry = AssetLibrary(
             connection_primitives=[
@@ -74,7 +95,7 @@ class AssetLibraryBrickInstantiatorTest(unittest.TestCase):
                 BrickGeometry(
                     id=self.geometry_id,
                     filename="bricks/block.3mf",
-                    offset=RawTransformation(()),
+                    offset=self.geometry_offset,
                     connections=[self.connection],
                 )
             ],
@@ -116,6 +137,20 @@ class AssetLibraryBrickInstantiatorTest(unittest.TestCase):
 
         self.assertEqual(instance.id, brick_instance_id)
         self.assertEqual(instance.spec.model, FileModelReference("bricks/block.3mf"))
+        self.assertEqual(
+            instance.spec.model_offset,
+            Transformation(
+                (
+                    TranslationStep(
+                        DistanceVector(
+                            self._mm("1"),
+                            self._mm("2"),
+                            self._mm("3"),
+                        )
+                    ),
+                )
+            ),
+        )
         self.assertEqual(
             instantiator.get_render_reference(brick_instance_id).materialization,
             SingleRenderMaterial(MaterialId("red")),
@@ -213,3 +248,6 @@ class AssetLibraryBrickInstantiatorTest(unittest.TestCase):
 
         with self.assertRaises(UnknownBrickInstanceError):
             instantiator.get_source(BrickInstanceId("missing"))
+
+    def _mm(self, value: str) -> Distance:
+        return Distance(decimal.Decimal(value), DistanceUnit.MILLIMETERS)

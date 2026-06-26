@@ -469,8 +469,12 @@ connections:
 library, the loader resolves model paths so renderers can still load the files
 from the project root.
 
-The connection `offset` transforms from the brick's local coordinates to the
-connection port's local coordinates.
+The brick geometry `offset` transforms the raw model file coordinates into the
+brick-local coordinate system used by assembly placement. Connection offsets are
+authored relative to that offset brick-local coordinate system.
+
+The connection `offset` transforms from the offset brick-local coordinates to
+the connection port's local coordinates.
 
 ## Materials
 
@@ -486,9 +490,12 @@ vendor_info:
 representation:
   color: "#3094ff"
   opacity: 1
+  metallic: 0
+  roughness: 0.65
 ```
 
-`opacity` is optional and defaults to `1.0`.
+`opacity`, `metallic`, and `roughness` are optional. `opacity` defaults to
+`1.0`, `metallic` defaults to `0.0`, and `roughness` defaults to `0.65`.
 
 ## Materialized Bricks
 

@@ -950,6 +950,8 @@ class BricklibApiServerTest(unittest.TestCase):
                 "color": "#3094FF",
                 "hex": "#3094FF",
                 "opacity": 1.0,
+                "metallic": 0.0,
+                "roughness": 0.65,
                 "type": "generic",
                 "vendor_name": None,
                 "vendor_material_id": None,
@@ -1514,6 +1516,8 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertIn("id: example-material", payload["updated_content"])
         self.assertNotIn("id: example-accent-material", payload["updated_content"])
         self.assertIn("color: '#ff8b32'", payload["updated_content"])
+        self.assertEqual(payload["data"]["color"], "#FF8B32")
+        self.assertEqual(payload["data"]["type"], "generic")
         self.assertIn('color: "#3094ff"', saved_content)
 
     def test_asset_copy_settings_plan_endpoint_returns_sections(self) -> None:
@@ -1594,6 +1598,57 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertNotIn("Source Vendor", payload["updated_content"])
         self.assertIn("color: '#ff8b32'", payload["updated_content"])
         self.assertIn('color: "#3094ff"', saved_content)
+
+    def test_asset_copy_settings_endpoint_returns_updated_brick_geometry_details(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            root = Path(temporary_dir)
+            shutil.copytree(self.project_path, root / "project")
+            shutil.copytree(
+                self.project_path.parent / "asset-library",
+                root / "asset-library",
+            )
+            target_file = (
+                root / "asset-library" / "brick-geometries" / "brick-02-connector.yaml"
+            )
+            registry = ProjectLoader().load_project(str(root / "project"))
+            app = BricklibApplication(root / "project", registry)
+            router = _router(app)
+
+            payload = _post_json(
+                router,
+                "/api/assets/copy-settings",
+                {
+                    "target_asset_ref": _asset_ref(
+                        "example",
+                        "brick-geometry",
+                        "brick-02",
+                    ),
+                    "source_asset_ref": _asset_ref(
+                        "example",
+                        "brick-geometry",
+                        "brick-01",
+                    ),
+                    "sections": ["connections"],
+                },
+            )
+            saved_content = target_file.read_text(encoding="utf-8")
+
+        self.assertTrue(payload["can_save"])
+        self.assertIn("id: brick-02", payload["updated_content"])
+        self.assertNotIn("id: brick-01", payload["updated_content"])
+        self.assertIn("filename: bricks/connector.3mf", payload["updated_content"])
+        self.assertIn("connection_port_id: block-socket", payload["updated_content"])
+        self.assertIn("connection_port_id: connector-half", saved_content)
+        self.assertEqual(
+            [connection["name"] for connection in payload["data"]["connections"]],
+            ["top", "bottom", "right", "left", "back", "front"],
+        )
+        self.assertEqual(
+            payload["data"]["connections"][0]["connection_port_id"],
+            "block-socket",
+        )
 
     def test_asset_change_id_returns_affected_assets(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:

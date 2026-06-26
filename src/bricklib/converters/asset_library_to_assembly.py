@@ -113,6 +113,9 @@ class AssetLibraryBrickInstantiator:
         materialized_brick = self._get_materialized_brick(materialized_brick_id)
         brick_geometry = self._get_brick_geometry(materialized_brick.geometry_id)
         model = FileModelReference(brick_geometry.filename)
+        model_offset = self._geometry_evaluator.evaluate_transformation(
+            brick_geometry.offset
+        )
         render_materialization = convert_materialization(
             materialized_brick.materialization
         )
@@ -124,6 +127,7 @@ class AssetLibraryBrickInstantiator:
                 connections=self._convert_offset_connections(
                     brick_geometry.connections
                 ),
+                model_offset=model_offset,
                 connection_ports=self._connection_ports,
                 connection_primitives=self._connection_primitives,
             ),

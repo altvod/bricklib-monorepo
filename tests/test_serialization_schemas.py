@@ -222,7 +222,10 @@ class SerializationSchemaTest(unittest.TestCase):
                 vendor_material_name="Red PLA",
             ),
             representation=MaterialRepresentation(
-                RgbColor(1.0, 0.0, 0.0), opacity=0.75
+                RgbColor(1.0, 0.0, 0.0),
+                opacity=0.75,
+                metallic=0.2,
+                roughness=0.9,
             ),
         )
         schema = MaterialSchema()
@@ -232,9 +235,11 @@ class SerializationSchemaTest(unittest.TestCase):
         self.assertEqual(dumped["type"], "pla")
         self.assertEqual(dumped["representation"]["color"], "#FF0000")
         self.assertEqual(dumped["representation"]["opacity"], 0.75)
+        self.assertEqual(dumped["representation"]["metallic"], 0.2)
+        self.assertEqual(dumped["representation"]["roughness"], 0.9)
         self.assertEqual(schema.load(dumped), material)
 
-    def test_material_schema_defaults_and_validates_opacity(self) -> None:
+    def test_material_schema_defaults_and_validates_render_coefficients(self) -> None:
         serialized = {
             "id": "mat-red",
             "type": "pla",
@@ -250,7 +255,23 @@ class SerializationSchemaTest(unittest.TestCase):
             MaterialSchema().load(serialized).representation.opacity,
             1.0,
         )
+        self.assertEqual(
+            MaterialSchema().load(serialized).representation.metallic,
+            0.0,
+        )
+        self.assertEqual(
+            MaterialSchema().load(serialized).representation.roughness,
+            0.65,
+        )
         serialized["representation"]["opacity"] = 1.1
+        with self.assertRaises(ValidationError):
+            MaterialSchema().load(serialized)
+        serialized["representation"]["opacity"] = 1
+        serialized["representation"]["metallic"] = -0.1
+        with self.assertRaises(ValidationError):
+            MaterialSchema().load(serialized)
+        serialized["representation"]["metallic"] = 0
+        serialized["representation"]["roughness"] = 1.1
         with self.assertRaises(ValidationError):
             MaterialSchema().load(serialized)
 

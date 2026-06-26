@@ -7,8 +7,12 @@ from types import MappingProxyType
 from bricklib.assembly.state import AssemblyState, PlacedBrick
 from bricklib.colors.model import RgbaColor
 from bricklib.converters.render_reference import BrickRenderReference
+from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
+from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.ids.assembly import BrickInstanceId, SubassemblyId
 from bricklib.rendering.scene import RenderObject, RenderScene, RenderStyle
+
+_TRANSFORMATION_PREPROCESSOR = TransformationPreprocessor()
 
 
 class MissingRenderReferenceError(Exception):
@@ -73,7 +77,10 @@ class AssemblyRenderSceneBuilder:
             id=placed_brick.brick_instance_id.value,
             model=render_reference.model,
             materialization=render_reference.materialization,
-            transform=placed_brick.transform,
+            transform=_compose_transformations(
+                placed_brick.model_offset,
+                placed_brick.transform,
+            ),
             style=spec.styles.get(placed_brick.brick_instance_id, RenderStyle()),
         )
 
@@ -88,3 +95,10 @@ class AssemblyRenderSceneBuilder:
             raise MissingRenderReferenceError(
                 f"No render reference configured for brick {brick_instance_id.value!r}"
             ) from None
+
+
+def _compose_transformations(
+    first: Transformation,
+    *others: Transformation,
+) -> Transformation:
+    return _TRANSFORMATION_PREPROCESSOR.compose(first, *others)

@@ -2,9 +2,13 @@ import decimal
 import unittest
 
 from bricklib.colors.model import RgbaColor, RgbColor
-from bricklib.geometry.primitives.quantity import Number
-from bricklib.geometry.primitives.transformation import IdentityStep
-from bricklib.geometry.primitives.vector import DirectionVector
+from bricklib.geometry.primitives.quantity import Distance, DistanceUnit, Number
+from bricklib.geometry.primitives.transformation import (
+    IdentityStep,
+    Transformation,
+    TranslationStep,
+)
+from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.ids.assembly import BrickInstanceId
 from bricklib.ids.asset_library import MaterialId, MaterializedBrickId
 from bricklib.manual.buffer import BufferedBrickItem
@@ -306,8 +310,72 @@ class StepOutputRendererTest(unittest.TestCase):
             render_object.materialization,
             self.assets[self.block_id].materialization,
         )
-        self.assertEqual(render_object.transform, IdentityStep())
+        self.assertEqual(render_object.transform, Transformation((IdentityStep(),)))
         self.assertEqual(render_object.style, style)
+
+    def test_applies_asset_model_offsets_to_manual_render_objects(self) -> None:
+        offset = self._translation_transform("4", "0", "0")
+        placement = self._translation_transform("0", "5", "0")
+        self.asset_resolver.assets[self.block_id] = StepRenderAsset(
+            model=FileModelReference("assets/block.3mf"),
+            materialization=SingleRenderMaterial(MaterialId("blue")),
+            model_offset=offset,
+        )
+        snapshot = AssemblyObjectSnapshot(
+            brick_instance_id=BrickInstanceId("brick-1"),
+            materialized_brick_id=self.block_id,
+            model=FileModelReference("snapshots/block.3mf"),
+            transform=placement,
+        )
+
+        self.step_renderer.render(
+            StepOutputRenderRequest(
+                SubassemblyStepOutput(
+                    subassembly_name="main",
+                    objects=(snapshot,),
+                )
+            )
+        )
+
+        self.assertEqual(
+            self.renderer.requests[0].scene.objects[0].transform,
+            Transformation((*offset.steps, *placement.steps)),
+        )
+
+        self.renderer.requests.clear()
+        self.step_renderer.render(
+            StepOutputRenderRequest(
+                BufferStepOutput(
+                    items=(BufferedBrickItem(self.block_id, 1),),
+                    view=LooseBrickBufferView(HorizontalBufferLayout()),
+                )
+            )
+        )
+
+        self.assertEqual(
+            self.renderer.requests[0].scene.objects[0].transform,
+            offset,
+        )
+
+        self.renderer.requests.clear()
+        self.step_renderer.render(
+            StepOutputRenderRequest(
+                BufferStepOutput(
+                    items=(BufferedBrickItem(self.block_id, 1),),
+                    view=LooseBrickBufferView(HorizontalBufferLayout()),
+                ),
+                overrides=StepOutputRenderOverrides(
+                    buffer=BufferOutputRenderOverrides(
+                        tile_scale_mode=BufferTileScaleMode.SAME_SCALE_STEP,
+                    )
+                ),
+            )
+        )
+
+        self.assertEqual(
+            self.renderer.requests[0].scene.objects[0].transform,
+            offset,
+        )
 
     def test_resolves_subassembly_camera_frame_with_framing_objects(self) -> None:
         visible = self._snapshot(
@@ -1100,7 +1168,7 @@ class StepOutputRendererTest(unittest.TestCase):
             brick_instance_id=brick_instance_id,
             materialized_brick_id=materialized_brick_id,
             model=model,
-            transform=IdentityStep(),
+            transform=Transformation((IdentityStep(),)),
         )
 
     def _scene_preset(self, name: str) -> ScenePreset:
@@ -1119,4 +1187,12 @@ class StepOutputRendererTest(unittest.TestCase):
                 ),
             ),
             lights=(AmbientLight(color=RgbColor(1.0, 1.0, 1.0), intensity=0.5),),
+        )
+
+    def _mm(self, value: str) -> Distance:
+        return Distance(decimal.Decimal(value), DistanceUnit.MILLIMETERS)
+
+    def _translation_transform(self, dx: str, dy: str, dz: str) -> Transformation:
+        return Transformation(
+            (TranslationStep(DistanceVector(self._mm(dx), self._mm(dy), self._mm(dz))),)
         )

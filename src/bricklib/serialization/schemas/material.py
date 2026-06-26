@@ -26,6 +26,14 @@ class MaterialRepresentationSchema(DataclassSchema):
         load_default=1.0,
         validate=validate.Range(min=0.0, max=1.0),
     )
+    metallic = fields.Float(
+        load_default=0.0,
+        validate=validate.Range(min=0.0, max=1.0),
+    )
+    roughness = fields.Float(
+        load_default=0.65,
+        validate=validate.Range(min=0.0, max=1.0),
+    )
 
 
 class MaterialVendorInfoSchema(DataclassSchema):

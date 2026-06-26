@@ -2,7 +2,10 @@ import unittest
 from pathlib import Path
 
 from bricklib.asset_library.brick_geometry import BrickGeometry
-from bricklib.asset_library.geometry.transformation import RawIdentityStep
+from bricklib.asset_library.geometry.transformation import (
+    RawIdentityStep,
+    RawTransformation,
+)
 from bricklib.asset_library.materialization import SingleMaterial
 from bricklib.asset_library.materialized_brick import MaterializedBrick
 from bricklib.asset_library.model import AssetLibrary
@@ -364,7 +367,7 @@ def _project_library(
                 BrickGeometry(
                     id=geometry_id,
                     filename=filename,
-                    offset=RawIdentityStep(),
+                    offset=RawTransformation((RawIdentityStep(),)),
                     connections=(),
                 ),
             ),

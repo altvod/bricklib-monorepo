@@ -7,6 +7,7 @@ from bricklib.asset_library.brick_geometry import BrickGeometry
 from bricklib.asset_library.materialized_brick import MaterializedBrick
 from bricklib.asset_library.model import AssetLibrary
 from bricklib.converters.asset_library_to_rendering import convert_materialization
+from bricklib.evaluation.geometry_evaluator import GeometryEvaluator
 from bricklib.ids.asset_library import BrickGeometryId, MaterializedBrickId
 from bricklib.ids.project import ManualStyleId
 from bricklib.manual.output import (
@@ -43,6 +44,7 @@ from bricklib.project.asset_resolver import (
     MaterializedBrickReference,
     ProjectAssetResolver,
 )
+from bricklib.project.formula_evaluator import ProjectFormulaEvaluator
 from bricklib.project.manual_style import (
     CollageManualBufferPresentation,
     FramedTilesManualBufferPresentation,
@@ -98,6 +100,9 @@ class AssetLibraryStepRenderAssetResolver(StepRenderAssetResolver):
     """
 
     def __init__(self, asset_library: AssetLibrary) -> None:
+        self._geometry_evaluator = GeometryEvaluator(
+            ProjectFormulaEvaluator(asset_library.variable_definitions)
+        )
         self._materialized_bricks = {
             item.id: item for item in asset_library.materialized_bricks
         }
@@ -118,6 +123,9 @@ class AssetLibraryStepRenderAssetResolver(StepRenderAssetResolver):
         return StepRenderAsset(
             model=FileModelReference(brick_geometry.filename),
             materialization=convert_materialization(materialized_brick.materialization),
+            model_offset=self._geometry_evaluator.evaluate_transformation(
+                brick_geometry.offset
+            ),
         )
 
     def _get_materialized_brick(

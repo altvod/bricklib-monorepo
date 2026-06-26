@@ -5010,6 +5010,8 @@ def _material_detail_data(asset) -> dict[str, object]:
         "type": _plain_detail_value(asset.type),
         "color": _rgb_color_to_hex(asset.representation.color),
         "opacity": asset.representation.opacity,
+        "metallic": asset.representation.metallic,
+        "roughness": asset.representation.roughness,
         "vendor_info": _plain_detail_value(asset.vendor_info),
     }
 
@@ -5403,9 +5405,16 @@ def _asset_copy_settings_response(
     sections = _copy_settings_sections_from_payload(payload)
     workspace_editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
     result = workspace_editor.copy_asset_settings(target_ref, source_ref, sections)
+    updated_asset = result.asset_result.updated_asset
+    detail_data = (
+        _structured_asset_detail_data(app, target_ref, updated_asset)
+        if updated_asset is not None
+        else {}
+    )
     return {
         **_workspace_asset_edit_result_response(result),
         "source_asset_ref": _asset_ref_response(source_ref),
+        "data": detail_data,
     }
 
 
@@ -5644,6 +5653,8 @@ def _material_preview_response(material) -> dict[str, object]:
         "color": color,
         "hex": color,
         "opacity": material.representation.opacity,
+        "metallic": material.representation.metallic,
+        "roughness": material.representation.roughness,
         "type": material.type.value,
         "vendor_name": material.vendor_info.vendor_name,
         "vendor_material_id": material.vendor_info.vendor_material_id,
