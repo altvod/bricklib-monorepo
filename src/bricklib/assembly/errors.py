@@ -70,6 +70,12 @@ class MissingConnectionEnactmentError(AssemblyError):
     """
 
 
+class InvalidConnectionEnactmentMotionError(AssemblyError):
+    """
+    Raised when a resolved port-pair enactment cannot provide motion steps.
+    """
+
+
 class AmbiguousConnectionEnactmentError(AssemblyError):
     """
     Raised when an enacted placement resolves multiple port-pair enactments.

@@ -20,7 +20,7 @@ from bricklib.application.app import (
     DocumentOutputFormat,
 )
 from bricklib.application.rendering import RenderFileResult
-from bricklib.application.videos import VideoDraftExportResult
+from bricklib.application.videos import VideoDraftExportResult, VideoExportResult
 from bricklib.ids.asset_library import ScenePresetId
 from bricklib.model_inspection.model import ModelInspection, ModelPart
 from bricklib.models.reference import FileModelReference
@@ -2412,6 +2412,147 @@ class BricklibApiServerTest(unittest.TestCase):
             )
             self.assertEqual(artifact.status, HTTPStatus.BAD_REQUEST)
 
+    def test_video_export_operation_uses_process_for_real_app(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            router = _router(self.app, cache_root_dir=Path(temporary_dir) / "cache")
+            context = FakeVideoExportProcessContext()
+
+            with mock.patch.object(
+                api_server.multiprocessing,
+                "get_context",
+                return_value=context,
+            ) as get_context:
+                operation = _post_json(
+                    router,
+                    "/api/operations",
+                    {
+                        "type": "file-export",
+                        "export": {
+                            "kind": "video",
+                            "asset_ref": _project_asset_ref(
+                                "example-project",
+                                "video",
+                                "three-block-line-guide",
+                            ),
+                        },
+                    },
+                )
+                status = _wait_for_operation(router, operation["operation_id"])
+
+            get_context.assert_called_once_with("spawn")
+            self.assertEqual(context.process_target, api_server._export_video_process)
+            self.assertEqual(context.modes, ["saved"])
+            self.assertEqual(status["status"], "succeeded")
+            artifact = router.handle_get(status["artifact"]["artifact_url"])
+            self.assertEqual(artifact.status, HTTPStatus.OK)
+            self.assertEqual(artifact.content_type, "video/mp4")
+            self.assertEqual(artifact.body, b"process-saved-video")
+
+    def test_video_draft_export_operation_uses_process_for_real_app(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            router = _router(self.app, cache_root_dir=Path(temporary_dir) / "cache")
+            content = (
+                self.project_path / "videos" / "three-block-line-guide.yaml"
+            ).read_text(encoding="utf-8")
+            context = FakeVideoExportProcessContext()
+
+            with mock.patch.object(
+                api_server.multiprocessing,
+                "get_context",
+                return_value=context,
+            ) as get_context:
+                operation = _post_json(
+                    router,
+                    "/api/operations",
+                    {
+                        "type": "file-export",
+                        "export": {
+                            "kind": "video-draft",
+                            "asset_ref": _project_asset_ref(
+                                "example-project",
+                                "video",
+                                "three-block-line-guide",
+                            ),
+                            "updated_content": content,
+                        },
+                    },
+                )
+                status = _wait_for_operation(router, operation["operation_id"])
+
+            get_context.assert_called_once_with("spawn")
+            self.assertEqual(context.process_target, api_server._export_video_process)
+            self.assertEqual(context.modes, ["draft"])
+            self.assertEqual(status["status"], "succeeded")
+            artifact = router.handle_get(status["artifact"]["artifact_url"])
+            self.assertEqual(artifact.status, HTTPStatus.OK)
+            self.assertEqual(artifact.content_type, "video/mp4")
+            self.assertEqual(artifact.body, b"process-draft-video")
+
+    def test_file_export_operation_exports_saved_video_artifact(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            app = FakePreviewApplication(self.app)
+            router = _router(app, cache_root_dir=Path(temporary_dir) / "cache")
+
+            operation = _post_json(
+                router,
+                "/api/operations",
+                {
+                    "type": "file-export",
+                    "export": {
+                        "kind": "video",
+                        "asset_ref": _project_asset_ref(
+                            "example-project",
+                            "video",
+                            "three-block-line-guide",
+                        ),
+                    },
+                },
+            )
+            status = _wait_for_operation(router, operation["operation_id"])
+
+            self.assertEqual(status["status"], "succeeded")
+            self.assertEqual(status["type"], "file-export")
+            self.assertEqual(
+                status["artifact"]["filename"],
+                "three-block-line-guide.mp4",
+            )
+            artifact = router.handle_get(status["artifact"]["artifact_url"])
+            self.assertEqual(artifact.status, HTTPStatus.OK)
+            self.assertEqual(artifact.content_type, "video/mp4")
+            self.assertEqual(
+                artifact.headers["Content-Disposition"],
+                'attachment; filename="three-block-line-guide.mp4"',
+            )
+            self.assertEqual(artifact.body, b"video-mp4")
+            self.assertEqual(app.exported_videos, ["three-block-line-guide"])
+            self.assertEqual(app.exported_video_drafts, [])
+
+    def test_file_export_operation_records_failed_saved_video_status(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            app = FakePreviewApplication(self.app)
+            app.fail_video_export = True
+            router = _router(app, cache_root_dir=Path(temporary_dir) / "cache")
+
+            operation = _post_json(
+                router,
+                "/api/operations",
+                {
+                    "type": "file-export",
+                    "export": {
+                        "kind": "video",
+                        "asset_ref": _project_asset_ref(
+                            "example-project",
+                            "video",
+                            "three-block-line-guide",
+                        ),
+                    },
+                },
+            )
+            status = _wait_for_operation(router, operation["operation_id"])
+
+            self.assertEqual(status["status"], "failed")
+            self.assertIn("deterministic video export failure", status["error"])
+
     def test_file_export_operation_exports_video_draft_artifact(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             app = FakePreviewApplication(self.app)
@@ -2978,6 +3119,75 @@ class FakeDocumentPreviewProcess:
         """
 
 
+class FakeVideoExportProcessContext:
+    """
+    Multiprocessing context double for video export process tests.
+    """
+
+    def __init__(self, exitcode: int = 0, error: str | None = None) -> None:
+        self.exitcode = exitcode
+        self.error = error
+        self.process_target = None
+        self.modes: list[str] = []
+
+    def Queue(self):
+        """
+        Return an in-memory queue double.
+        """
+        return FakeProcessQueue()
+
+    def Process(self, *, target, args):
+        """
+        Return a process double that records and simulates video export.
+        """
+        self.process_target = target
+        return FakeVideoExportProcess(self, args)
+
+
+class FakeVideoExportProcess:
+    """
+    Process double that writes deterministic exported video bytes.
+    """
+
+    def __init__(
+        self,
+        context: FakeVideoExportProcessContext,
+        args: tuple,
+    ) -> None:
+        self._context = context
+        self._args = args
+        self.exitcode: int | None = None
+
+    def start(self) -> None:
+        """
+        Simulate process completion.
+        """
+        mode = self._args[1]
+        video_id = self._args[2]
+        output_directory = Path(self._args[5])
+        result_queue = self._args[9]
+        self._context.modes.append(mode)
+        self.exitcode = self._context.exitcode
+        if self._context.error is not None:
+            result_queue.put(self._context.error)
+            return
+        output_path = output_directory / f"{video_id}.mp4"
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_bytes(f"process-{mode}-video".encode())
+        result_queue.put(
+            {
+                "filename": output_path.name,
+                "mime_type": "video/mp4",
+                "output_path": str(output_path),
+            }
+        )
+
+    def join(self) -> None:
+        """
+        Match the multiprocessing.Process API.
+        """
+
+
 class FakePreviewApplication:
     """
     Application double that writes deterministic preview bytes.
@@ -3001,6 +3211,7 @@ class FakePreviewApplication:
         self.rendered_document_draft_set_ids: list[str | None] = []
         self.exported_document_drafts: list[str] = []
         self.exported_document_draft_formats: list[str] = []
+        self.exported_videos: list[str] = []
         self.exported_video_drafts: list[str] = []
         self.fail_document_export = False
         self.fail_video_export = False
@@ -3165,6 +3376,31 @@ class FakePreviewApplication:
             page_count=2,
         )
 
+    def export_video(self, spec):
+        """
+        Return deterministic exported saved video file metadata.
+        """
+        if self.fail_video_export:
+            raise ValueError("deterministic video export failure")
+        self.exported_videos.append(spec.video_id.value)
+        output_directory = spec.output_directory or (
+            self.project_dir / ".test-video-exports"
+        )
+        output_path = output_directory / f"{spec.video_id.value}.mp4"
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_bytes(b"video-mp4")
+        return VideoExportResult(
+            video_id=spec.video_id,
+            output_path=output_path,
+            frame_count=2,
+            frame_size=ImageSize(96, 54),
+            frame_rate=24,
+            container="mp4",
+            codec="libx264",
+            mime_type="video/mp4",
+            filename=output_path.name,
+        )
+
     def export_video_draft(self, spec):
         """
         Return deterministic exported video file metadata.
@@ -3172,9 +3408,10 @@ class FakePreviewApplication:
         if self.fail_video_export:
             raise ValueError("deterministic video export failure")
         self.exported_video_drafts.append(spec.video_id.value)
-        output_path = (
-            self.project_dir / ".test-video-exports" / f"{spec.video_id.value}.mp4"
+        output_directory = spec.output_directory or (
+            self.project_dir / ".test-video-exports"
         )
+        output_path = output_directory / f"{spec.video_id.value}.mp4"
         output_path.parent.mkdir(parents=True, exist_ok=True)
         output_path.write_bytes(b"video-draft-mp4")
         return VideoDraftExportResult(

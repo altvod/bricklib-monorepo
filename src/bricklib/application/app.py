@@ -40,11 +40,13 @@ from bricklib.application.rendering import (
 )
 from bricklib.application.videos import (
     ExportVideoDraftSpec,
+    ExportVideoSpec,
     ProjectVideoBuildService,
     RenderVideoResult,
     RenderVideoSpec,
     VideoApplicationError,
     VideoDraftExportResult,
+    VideoExportResult,
 )
 from bricklib.assembly.geometry_processor import AssemblyGeometryProcessor
 from bricklib.assembly.placement import (
@@ -1010,6 +1012,18 @@ class BricklibApplication:
         """
         try:
             return self._make_video_build_service().export_video_draft(spec)
+        except VideoApplicationError as exc:
+            raise BricklibApplicationError(str(exc)) from exc
+
+    def export_video(
+        self,
+        spec: ExportVideoSpec,
+    ) -> VideoExportResult:
+        """
+        Export one saved project video as a single-file artifact.
+        """
+        try:
+            return self._make_video_build_service().export_video(spec)
         except VideoApplicationError as exc:
             raise BricklibApplicationError(str(exc)) from exc
 

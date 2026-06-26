@@ -8,10 +8,15 @@ from bricklib.manual.animation.style import (
     AnimationTransitionKind,
     BufferPopupStyle,
     CameraAnimationStyle,
+    CameraFramingTransitionMode,
+    CameraFramingTransitionStyle,
     CameraTransitionMode,
+    ConnectionAnimationMotion,
     ConnectionAnimationStyle,
     ManualAnimationStyle,
     ManualAnimationTagOverride,
+    ManualCameraFramingMode,
+    ManualCameraFramingStyle,
     ManualConnectionAnimationStyles,
     OverlayTextStyle,
     PopupAnimationStyle,
@@ -52,7 +57,7 @@ class AnimationTimingSchema(DataclassSchema):
 
 class ConnectionAnimationStyleSchema(DataclassSchema):
     """
-    Marshmallow schema for connection animation timing.
+    Marshmallow schema for connection animation motion and timing.
     """
 
     dataclass_type = ConnectionAnimationStyle
@@ -61,6 +66,38 @@ class ConnectionAnimationStyleSchema(DataclassSchema):
         AnimationTimingSchema,
         required=False,
         load_default=lambda: AnimationTiming(0.75),
+    )
+    motion = fields.Enum(
+        ConnectionAnimationMotion,
+        by_value=True,
+        required=False,
+        load_default=ConnectionAnimationMotion.STATIC,
+    )
+
+
+class DirectConnectionAnimationStyleSchema(ConnectionAnimationStyleSchema):
+    """
+    Marshmallow schema for direct connection animation settings.
+    """
+
+    motion = fields.Enum(
+        ConnectionAnimationMotion,
+        by_value=True,
+        required=False,
+        load_default=ConnectionAnimationMotion.STATIC,
+    )
+
+
+class EnactedConnectionAnimationStyleSchema(ConnectionAnimationStyleSchema):
+    """
+    Marshmallow schema for enacted connection animation settings.
+    """
+
+    motion = fields.Enum(
+        ConnectionAnimationMotion,
+        by_value=True,
+        required=False,
+        load_default=ConnectionAnimationMotion.ANIMATED,
     )
 
 
@@ -72,14 +109,17 @@ class ManualConnectionAnimationStylesSchema(DataclassSchema):
     dataclass_type = ManualConnectionAnimationStyles
 
     direct = fields.Nested(
-        ConnectionAnimationStyleSchema,
+        DirectConnectionAnimationStyleSchema,
         required=False,
         load_default=ConnectionAnimationStyle,
     )
     enacted = fields.Nested(
-        ConnectionAnimationStyleSchema,
+        EnactedConnectionAnimationStyleSchema,
         required=False,
-        load_default=lambda: ConnectionAnimationStyle(AnimationTiming(1.2)),
+        load_default=lambda: ConnectionAnimationStyle(
+            AnimationTiming(1.2),
+            ConnectionAnimationMotion.ANIMATED,
+        ),
     )
 
 
@@ -179,6 +219,62 @@ class OverlayTextStyleSchema(DataclassSchema):
     )
 
 
+class CameraFramingTransitionStyleSchema(DataclassSchema):
+    """
+    Marshmallow schema for manual camera framing transition settings.
+    """
+
+    dataclass_type = CameraFramingTransitionStyle
+
+    mode = fields.Enum(
+        CameraFramingTransitionMode,
+        by_value=True,
+        required=False,
+        load_default=CameraFramingTransitionMode.CUT,
+    )
+    duration_seconds = fields.Float(
+        required=False,
+        load_default=0.0,
+        validate=validate.Range(min=0),
+    )
+    lead_seconds = fields.Float(
+        required=False,
+        load_default=0.0,
+        validate=validate.Range(min=0),
+    )
+
+
+class ManualCameraFramingStyleSchema(DataclassSchema):
+    """
+    Marshmallow schema for manual animation camera framing settings.
+    """
+
+    dataclass_type = ManualCameraFramingStyle
+
+    mode = fields.Enum(
+        ManualCameraFramingMode,
+        by_value=True,
+        required=False,
+        load_default=ManualCameraFramingMode.DYNAMIC_STEP,
+    )
+    key_tags = fields.List(
+        fields.String(validate=validate.Length(min=1)),
+        required=False,
+        load_default=lambda: ("key_step",),
+    )
+    margin_ratio = fields.Float(
+        required=False,
+        load_default=0.12,
+        validate=validate.Range(min=0),
+    )
+    include_motion_extents = fields.Boolean(required=False, load_default=True)
+    transition = fields.Nested(
+        CameraFramingTransitionStyleSchema,
+        required=False,
+        load_default=CameraFramingTransitionStyle,
+    )
+
+
 class CameraAnimationStyleSchema(DataclassSchema):
     """
     Marshmallow schema for camera transition settings.
@@ -196,6 +292,11 @@ class CameraAnimationStyleSchema(DataclassSchema):
         AnimationTimingSchema,
         required=False,
         load_default=lambda: AnimationTiming(0.6),
+    )
+    framing = fields.Nested(
+        ManualCameraFramingStyleSchema,
+        required=False,
+        load_default=ManualCameraFramingStyle,
     )
 
 

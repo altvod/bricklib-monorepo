@@ -50,6 +50,34 @@ class CameraTransitionMode(enum.Enum):
     REPOSITION = "reposition"
 
 
+class ConnectionAnimationMotion(enum.Enum):
+    """
+    User-configured motion behavior for manual connection actions.
+    """
+
+    STATIC = "static"
+    ANIMATED = "animated"
+
+
+class ManualCameraFramingMode(enum.Enum):
+    """
+    User-configured camera framing policy for manual animation clips.
+    """
+
+    DYNAMIC_STEP = "dynamic-step"
+    STATIC_STEP = "static-step"
+    KEY_STEP = "key-step"
+
+
+class CameraFramingTransitionMode(enum.Enum):
+    """
+    User-configured transition behavior between manual camera framings.
+    """
+
+    CUT = "cut"
+    LINEAR = "linear"
+
+
 @dataclasses.dataclass(frozen=True)
 class AnimationTiming:
     """
@@ -67,12 +95,13 @@ class AnimationTiming:
 @dataclasses.dataclass(frozen=True)
 class ConnectionAnimationStyle:
     """
-    Animation timing for a manual connection action.
+    Motion and timing for a manual connection action.
     """
 
     timing: AnimationTiming = dataclasses.field(
         default_factory=lambda: AnimationTiming(0.75)
     )
+    motion: ConnectionAnimationMotion = ConnectionAnimationMotion.STATIC
 
 
 @dataclasses.dataclass(frozen=True)
@@ -85,7 +114,10 @@ class ManualConnectionAnimationStyles:
         default_factory=ConnectionAnimationStyle
     )
     enacted: ConnectionAnimationStyle = dataclasses.field(
-        default_factory=lambda: ConnectionAnimationStyle(AnimationTiming(1.2))
+        default_factory=lambda: ConnectionAnimationStyle(
+            AnimationTiming(1.2),
+            ConnectionAnimationMotion.ANIMATED,
+        )
     )
 
 
@@ -155,6 +187,54 @@ class OverlayTextStyle:
 
 
 @dataclasses.dataclass(frozen=True)
+class CameraFramingTransitionStyle:
+    """
+    Timing settings for a transition between two manual camera framings.
+    """
+
+    mode: CameraFramingTransitionMode = CameraFramingTransitionMode.CUT
+    duration_seconds: float = 0.0
+    lead_seconds: float = 0.0
+
+    def __post_init__(self) -> None:
+        if self.duration_seconds < 0:
+            raise ValueError("Camera framing transition duration cannot be negative")
+        if self.lead_seconds < 0:
+            raise ValueError("Camera framing transition lead cannot be negative")
+        if self.mode == CameraFramingTransitionMode.CUT and (
+            self.duration_seconds != 0.0 or self.lead_seconds != 0.0
+        ):
+            raise ValueError(
+                "Cut camera framing transitions cannot set duration or lead"
+            )
+        if (
+            self.mode == CameraFramingTransitionMode.LINEAR
+            and self.lead_seconds > self.duration_seconds
+        ):
+            raise ValueError("Camera framing transition lead cannot exceed duration")
+
+
+@dataclasses.dataclass(frozen=True)
+class ManualCameraFramingStyle:
+    """
+    Camera framing policy used for manual animation clip renders.
+    """
+
+    mode: ManualCameraFramingMode = ManualCameraFramingMode.DYNAMIC_STEP
+    key_tags: tuple[str, ...] = ("key_step",)
+    margin_ratio: float = 0.12
+    include_motion_extents: bool = True
+    transition: CameraFramingTransitionStyle = dataclasses.field(
+        default_factory=CameraFramingTransitionStyle
+    )
+
+    def __post_init__(self) -> None:
+        if self.margin_ratio < 0:
+            raise ValueError("Camera framing margin ratio cannot be negative")
+        object.__setattr__(self, "key_tags", normalize_step_tags(self.key_tags))
+
+
+@dataclasses.dataclass(frozen=True)
 class CameraAnimationStyle:
     """
     Camera transition settings used while resolving animated manual clips.
@@ -163,6 +243,9 @@ class CameraAnimationStyle:
     mode: CameraTransitionMode = CameraTransitionMode.REPOSITION
     timing: AnimationTiming = dataclasses.field(
         default_factory=lambda: AnimationTiming(0.6)
+    )
+    framing: ManualCameraFramingStyle = dataclasses.field(
+        default_factory=ManualCameraFramingStyle
     )
 
 

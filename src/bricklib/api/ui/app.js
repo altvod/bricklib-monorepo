@@ -8402,14 +8402,14 @@ function renderVideoConnectionAnimationStylesEditor(tab, title, value, onChange)
     ["enacted", "Enacted"],
   ]) {
     editor.appendChild(
-      renderVideoAnimationTimingEditor(
+      renderVideoConnectionAnimationStyleEditor(
         `${label} connection`,
-        normalized[key].timing,
-        (timing, status, options) =>
+        normalized[key],
+        (connection, status, options) =>
           onChange(
             {
               ...normalized,
-              [key]: { timing },
+              [key]: connection,
             },
             status,
             options,
@@ -8421,19 +8421,38 @@ function renderVideoConnectionAnimationStylesEditor(tab, title, value, onChange)
   return section;
 }
 
-function renderVideoAnimationTimingEditor(title, timing, onChange) {
-  const normalized = normalizeVideoAnimationTimingDraft(timing);
+function renderVideoConnectionAnimationStyleEditor(title, value, onChange) {
+  const normalized = normalizeVideoConnectionStyleDraft(value);
   const group = makeElement("div", { className: "manual-style-inline-section" });
   group.appendChild(makeElement("h4", { text: title }));
   const controls = makeElement("div", { className: "manual-style-grid" });
   controls.appendChild(
+    renderManualEnumSelect(
+      "Motion",
+      ["static", "animated"],
+      normalized.motion,
+      (value) =>
+        onChange(
+          { ...normalized, motion: value },
+          `${title} motion updated.`,
+          { rerender: false },
+        ),
+    ),
+  );
+  controls.appendChild(
     renderStructuredNumberInput(
       "Duration seconds",
-      normalized.durationSeconds,
+      normalized.timing.durationSeconds,
       { min: "0", step: "0.01" },
       (value) =>
         onChange(
-          { ...normalized, durationSeconds: value },
+          {
+            ...normalized,
+            timing: {
+              ...normalized.timing,
+              durationSeconds: value,
+            },
+          },
           `${title} duration updated.`,
           { rerender: false },
         ),
@@ -8443,10 +8462,13 @@ function renderVideoAnimationTimingEditor(title, timing, onChange) {
     renderManualEnumSelect(
       "Easing",
       ["linear", "ease-in", "ease-out", "ease-in-out"],
-      normalized.easing,
+      normalized.timing.easing,
       (value) =>
         onChange(
-          { ...normalized, easing: value },
+          {
+            ...normalized,
+            timing: { ...normalized.timing, easing: value },
+          },
           `${title} easing updated.`,
           { rerender: false },
         ),
@@ -8625,8 +8647,131 @@ function renderVideoCameraAnimationStyleEditor(tab, value, onChange) {
         ),
     ),
   );
+  editor.appendChild(
+    renderVideoCameraFramingStyleEditor(normalized.framing, (framing, status, options) =>
+      onChange({ ...normalized, framing }, status, options),
+    ),
+  );
   section.appendChild(editor);
   return section;
+}
+
+function renderVideoCameraFramingStyleEditor(value, onChange) {
+  const normalized = normalizeVideoCameraFramingDraft(value);
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: "Framing" }));
+  const controls = makeElement("div", { className: "manual-style-grid" });
+  controls.appendChild(
+    renderManualEnumSelect(
+      "Mode",
+      ["dynamic-step", "static-step", "key-step"],
+      normalized.mode,
+      (value) =>
+        onChange(
+          { ...normalized, mode: value },
+          "Camera framing mode updated.",
+        ),
+    ),
+  );
+  if (normalized.mode === "key-step") {
+    controls.appendChild(
+      renderStructuredTextInput(
+        "Key tags",
+        normalized.keyTags.join(", "),
+        (value) =>
+          onChange(
+            {
+              ...normalized,
+              keyTags: splitTagList(value),
+            },
+            "Camera framing key tags updated.",
+            { rerender: false },
+          ),
+      ),
+    );
+  }
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Margin ratio",
+      normalized.marginRatio,
+      { min: "0", step: "0.01" },
+      (value) =>
+        onChange(
+          { ...normalized, marginRatio: value },
+          "Camera framing margin updated.",
+          { rerender: false },
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderStructuredCheckbox(
+      "Include motion extents",
+      normalized.includeMotionExtents,
+      (value) =>
+        onChange(
+          { ...normalized, includeMotionExtents: value },
+          "Camera framing motion extents updated.",
+          { rerender: false },
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderManualEnumSelect(
+      "Transition",
+      ["cut", "linear"],
+      normalized.transition.mode,
+      (value) =>
+        onChange(
+          {
+            ...normalized,
+            transition: defaultVideoCameraFramingTransitionDraft(value, normalized.transition),
+          },
+          "Camera framing transition updated.",
+        ),
+    ),
+  );
+  if (normalized.transition.mode === "linear") {
+    controls.appendChild(
+      renderStructuredNumberInput(
+        "Duration seconds",
+        normalized.transition.durationSeconds,
+        { min: "0", step: "0.01" },
+        (value) =>
+          onChange(
+            {
+              ...normalized,
+              transition: {
+                ...normalized.transition,
+                durationSeconds: value,
+              },
+            },
+            "Camera framing transition duration updated.",
+            { rerender: false },
+          ),
+      ),
+    );
+    controls.appendChild(
+      renderStructuredNumberInput(
+        "Lead seconds",
+        normalized.transition.leadSeconds,
+        { min: "0", step: "0.01" },
+        (value) =>
+          onChange(
+            {
+              ...normalized,
+              transition: {
+                ...normalized.transition,
+                leadSeconds: value,
+              },
+            },
+            "Camera framing transition lead updated.",
+            { rerender: false },
+          ),
+      ),
+    );
+  }
+  group.appendChild(controls);
+  return group;
 }
 
 function renderManualAnimationTagOverridesEditor(tab, draft) {
@@ -16458,30 +16603,40 @@ function manualAnimationStyleDetailDataFromDraft(tab, draft) {
 
 function videoConnectionStylesFromYaml(value = {}) {
   return normalizeVideoConnectionStylesDraft({
-    direct: videoConnectionStyleFromYaml(value?.direct, "0.75"),
-    enacted: videoConnectionStyleFromYaml(value?.enacted, "1.2"),
+    direct: videoConnectionStyleFromYaml(value?.direct, "0.75", "static"),
+    enacted: videoConnectionStyleFromYaml(value?.enacted, "1.2", "animated"),
   });
 }
 
-function videoConnectionStyleFromYaml(value = {}, fallbackDuration = "0.75") {
+function videoConnectionStyleFromYaml(
+  value = {},
+  fallbackDuration = "0.75",
+  fallbackMotion = "static",
+) {
   return {
     timing: videoTimingFromYaml(value?.timing, fallbackDuration),
+    motion: normalizeVideoConnectionMotion(value?.motion, fallbackMotion),
   };
 }
 
 function normalizeVideoConnectionStylesDraft(value = {}) {
   return {
-    direct: normalizeVideoConnectionStyleDraft(value?.direct, "0.75"),
-    enacted: normalizeVideoConnectionStyleDraft(value?.enacted, "1.2"),
+    direct: normalizeVideoConnectionStyleDraft(value?.direct, "0.75", "static"),
+    enacted: normalizeVideoConnectionStyleDraft(value?.enacted, "1.2", "animated"),
   };
 }
 
-function normalizeVideoConnectionStyleDraft(value = {}, fallbackDuration = "0.75") {
+function normalizeVideoConnectionStyleDraft(
+  value = {},
+  fallbackDuration = "0.75",
+  fallbackMotion = "static",
+) {
   return {
     timing: normalizeVideoAnimationTimingDraft(
       value?.timing,
       fallbackDuration,
     ),
+    motion: normalizeVideoConnectionMotion(value?.motion, fallbackMotion),
   };
 }
 
@@ -16498,9 +16653,15 @@ function videoConnectionStylesSourceObject(value) {
 }
 
 function videoConnectionStyleSourceObject(value) {
+  const normalized = normalizeVideoConnectionStyleDraft(value);
   return {
-    timing: videoTimingSourceObject(value.timing),
+    timing: videoTimingSourceObject(normalized.timing),
+    motion: normalized.motion,
   };
+}
+
+function normalizeVideoConnectionMotion(value, fallback = "static") {
+  return ["static", "animated"].includes(value) ? value : fallback;
 }
 
 function videoTimingFromYaml(value = {}, fallbackDuration = "0.35") {
@@ -16638,6 +16799,7 @@ function videoCameraFromYaml(value = {}) {
   return normalizeVideoCameraDraft({
     mode: value?.mode || "reposition",
     timing: videoTimingFromYaml(value?.timing, "0.6"),
+    framing: videoCameraFramingFromYaml(value?.framing),
   });
 }
 
@@ -16647,6 +16809,7 @@ function normalizeVideoCameraDraft(value = {}) {
       ? value.mode
       : "reposition",
     timing: normalizeVideoAnimationTimingDraft(value?.timing, "0.6"),
+    framing: normalizeVideoCameraFramingDraft(value?.framing),
   };
 }
 
@@ -16659,7 +16822,89 @@ function videoCameraSourceObject(value) {
   return {
     mode: normalized.mode,
     timing: videoTimingSourceObject(normalized.timing),
+    framing: videoCameraFramingSourceObject(normalized.framing),
   };
+}
+
+function videoCameraFramingFromYaml(value = {}) {
+  return normalizeVideoCameraFramingDraft({
+    mode: value?.mode || "dynamic-step",
+    keyTags: Array.isArray(value?.key_tags) ? value.key_tags : ["key_step"],
+    marginRatio: value?.margin_ratio ?? "0.12",
+    includeMotionExtents: value?.include_motion_extents ?? true,
+    transition: videoCameraFramingTransitionFromYaml(value?.transition),
+  });
+}
+
+function normalizeVideoCameraFramingDraft(value = {}) {
+  return {
+    mode: ["dynamic-step", "static-step", "key-step"].includes(value?.mode)
+      ? value.mode
+      : "dynamic-step",
+    keyTags: Array.isArray(value?.keyTags) && value.keyTags.length > 0
+      ? value.keyTags.map((item) => String(item)).filter(Boolean)
+      : ["key_step"],
+    marginRatio: String(value?.marginRatio ?? "0.12"),
+    includeMotionExtents: value?.includeMotionExtents !== false,
+    transition: normalizeVideoCameraFramingTransitionDraft(value?.transition),
+  };
+}
+
+function defaultVideoCameraFramingDraft() {
+  return normalizeVideoCameraFramingDraft({});
+}
+
+function videoCameraFramingSourceObject(value) {
+  const normalized = normalizeVideoCameraFramingDraft(value);
+  return {
+    mode: normalized.mode,
+    key_tags: normalized.keyTags,
+    margin_ratio: numberValue(normalized.marginRatio, 0.12),
+    include_motion_extents: normalized.includeMotionExtents,
+    transition: videoCameraFramingTransitionSourceObject(normalized.transition),
+  };
+}
+
+function videoCameraFramingTransitionFromYaml(value = {}) {
+  return normalizeVideoCameraFramingTransitionDraft({
+    mode: value?.mode || "cut",
+    durationSeconds: value?.duration_seconds ?? "0",
+    leadSeconds: value?.lead_seconds ?? "0",
+  });
+}
+
+function normalizeVideoCameraFramingTransitionDraft(value = {}) {
+  const mode = ["cut", "linear"].includes(value?.mode) ? value.mode : "cut";
+  if (mode === "cut") {
+    return {
+      mode,
+      durationSeconds: "0",
+      leadSeconds: "0",
+    };
+  }
+  return {
+    mode,
+    durationSeconds: String(value?.durationSeconds ?? "0"),
+    leadSeconds: String(value?.leadSeconds ?? "0"),
+  };
+}
+
+function defaultVideoCameraFramingTransitionDraft(mode = "cut", previous = {}) {
+  return normalizeVideoCameraFramingTransitionDraft({
+    mode,
+    durationSeconds: previous.durationSeconds || "0",
+    leadSeconds: previous.leadSeconds || "0",
+  });
+}
+
+function videoCameraFramingTransitionSourceObject(value) {
+  const normalized = normalizeVideoCameraFramingTransitionDraft(value);
+  const result = { mode: normalized.mode };
+  if (normalized.mode === "linear") {
+    result.duration_seconds = numberValue(normalized.durationSeconds, 0);
+    result.lead_seconds = numberValue(normalized.leadSeconds, 0);
+  }
+  return result;
 }
 
 function manualAnimationTagOverridesFromYaml(value = {}) {
@@ -17268,6 +17513,13 @@ function videoTargetSizeSourceObject(value) {
 function splitCommaSeparatedList(value) {
   return String(value || "")
     .split(",")
+    .map((item) => item.trim())
+    .filter(Boolean);
+}
+
+function splitTagList(value) {
+  return String(value || "")
+    .split(/[\s,]+/)
     .map((item) => item.trim())
     .filter(Boolean);
 }

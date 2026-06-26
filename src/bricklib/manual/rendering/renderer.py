@@ -61,9 +61,11 @@ from bricklib.rendering.composition.model import (
 )
 from bricklib.rendering.errors import RenderingError
 from bricklib.rendering.framing import (
+    CameraFraming,
     FitCameraFraming,
     FrameObjects,
     FrameVisibleObjects,
+    ResolvedOrthographicCameraFrame,
 )
 from bricklib.rendering.output import (
     ImageSize,
@@ -98,6 +100,17 @@ class StepOutputRenderer(abc.ABC):
         """
         Render one manual step output.
         """
+
+    def resolve_camera_frame(
+        self,
+        request: StepOutputRenderRequest,
+    ) -> ResolvedOrthographicCameraFrame | None:
+        """
+        Resolve a camera frame for a renderable main assembly output.
+        """
+        raise StepOutputRenderError(
+            f"{type(self).__name__} does not support camera frame resolution"
+        )
 
 
 class DefaultStepOutputRenderer(StepOutputRenderer):
@@ -140,6 +153,69 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
             f"Unsupported step output {type(request.output).__name__}"
         )
 
+    def resolve_camera_frame(
+        self,
+        request: StepOutputRenderRequest,
+    ) -> ResolvedOrthographicCameraFrame | None:
+        """
+        Resolve the camera frame used to render a main assembly output.
+        """
+        if isinstance(request.output, NoStepOutput | BufferStepOutput):
+            return None
+
+        if isinstance(request.output, SubassemblyStepOutput):
+            output = request.output
+            config = merge_subassembly_config(
+                self._config.subassembly,
+                request.overrides.subassembly if request.overrides else None,
+            )
+            return self._renderer.resolve_camera_frame(
+                self._assembly_render_request(
+                    objects=output.objects,
+                    styles=output.styles,
+                    config=config,
+                    framing_objects=request.framing_objects,
+                    framing=request.framing,
+                )
+            )
+
+        if isinstance(request.output, ComplexStepOutput):
+            output = request.output
+            if output.connection is None:
+                return None
+            overrides = request.overrides
+            config = merge_complex_config(
+                self._config.complex,
+                overrides.complex if overrides else None,
+            )
+            subassembly_config = merge_subassembly_config(
+                self._config.subassembly,
+                overrides.subassembly if overrides else None,
+            )
+            base_config = dataclasses.replace(
+                subassembly_config,
+                framing=_complex_base_framing(
+                    subassembly_config.framing,
+                    config.base_margin_ratio,
+                ),
+            )
+            return self._renderer.resolve_camera_frame(
+                self._assembly_render_request(
+                    objects=output.connection.objects,
+                    styles=output.connection.styles,
+                    config=base_config,
+                    framing_objects=request.framing_objects,
+                    framing=request.framing,
+                )
+            )
+
+        if isinstance(request.output, SubassemblyRepetitionStepOutput):
+            return None
+
+        raise StepOutputRenderError(
+            f"Unsupported step output {type(request.output).__name__}"
+        )
+
     def _render_subassembly_output(
         self,
         request: StepOutputRenderRequest,
@@ -156,6 +232,8 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
             objects=output.objects,
             styles=output.styles,
             config=config,
+            framing_objects=request.framing_objects,
+            framing=request.framing,
         )
 
     def _render_buffer_output(
@@ -254,6 +332,8 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
                 objects=output.connection.objects,
                 styles=output.connection.styles,
                 config=base_config,
+                framing_objects=request.framing_objects,
+                framing=request.framing,
             )
         if base is None:
             resolved_output = self._config.subassembly.output.resolve()
@@ -407,33 +487,59 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
         styles: Mapping[BrickInstanceId, RenderStyle],
         config: SubassemblyOutputRenderConfig | SubassemblyRepetitionOutputRenderConfig,
         default_style: RenderStyle | None = None,
+        framing_objects: tuple[AssemblyObjectSnapshot, ...] = (),
+        framing: CameraFraming | None = None,
     ) -> RasterImage:
         render_result = self._renderer.render(
-            RenderRequest(
-                scene=RenderScene(
-                    objects=tuple(
-                        self._make_render_object(snapshot, styles, default_style)
-                        for snapshot in objects
-                    ),
-                    background=config.background
-                    if isinstance(config, SubassemblyOutputRenderConfig)
-                    else config.tile_background,
-                ),
-                scene_preset=config.scene_preset,
-                output=(
-                    config.output
-                    if isinstance(config, SubassemblyOutputRenderConfig)
-                    else config.tile_output
-                ),
-                framing=(
-                    config.framing
-                    if isinstance(config, SubassemblyOutputRenderConfig)
-                    else config.tile_framing
-                ),
-                environment=config.environment,
+            self._assembly_render_request(
+                objects=objects,
+                styles=styles,
+                config=config,
+                default_style=default_style,
+                framing_objects=framing_objects,
+                framing=framing,
             )
         )
         return _render_result_to_raster(render_result)
+
+    def _assembly_render_request(
+        self,
+        *,
+        objects: tuple[AssemblyObjectSnapshot, ...],
+        styles: Mapping[BrickInstanceId, RenderStyle],
+        config: SubassemblyOutputRenderConfig | SubassemblyRepetitionOutputRenderConfig,
+        default_style: RenderStyle | None = None,
+        framing_objects: tuple[AssemblyObjectSnapshot, ...] = (),
+        framing: CameraFraming | None = None,
+    ) -> RenderRequest:
+        effective_framing = framing or (
+            config.framing
+            if isinstance(config, SubassemblyOutputRenderConfig)
+            else config.tile_framing
+        )
+        return RenderRequest(
+            scene=RenderScene(
+                objects=tuple(
+                    self._make_render_object(snapshot, styles, default_style)
+                    for snapshot in objects
+                ),
+                background=config.background
+                if isinstance(config, SubassemblyOutputRenderConfig)
+                else config.tile_background,
+            ),
+            scene_preset=config.scene_preset,
+            output=(
+                config.output
+                if isinstance(config, SubassemblyOutputRenderConfig)
+                else config.tile_output
+            ),
+            framing=effective_framing,
+            environment=config.environment,
+            framing_objects=tuple(
+                self._make_render_object(snapshot, styles, default_style)
+                for snapshot in framing_objects
+            ),
+        )
 
     def _make_render_object(
         self,

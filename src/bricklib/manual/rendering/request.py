@@ -2,13 +2,14 @@ from __future__ import annotations
 
 import dataclasses
 
-from bricklib.manual.output import StepOutput
+from bricklib.manual.output import AssemblyObjectSnapshot, StepOutput
 from bricklib.manual.rendering.config import (
     BufferOutputRenderOverrides,
     ComplexStepOutputRenderOverrides,
     SubassemblyOutputRenderOverrides,
     SubassemblyRepetitionOutputRenderOverrides,
 )
+from bricklib.rendering.framing import CameraFraming
 
 
 @dataclasses.dataclass(frozen=True)
@@ -31,3 +32,8 @@ class StepOutputRenderRequest:
 
     output: StepOutput
     overrides: StepOutputRenderOverrides | None = None
+    framing_objects: tuple[AssemblyObjectSnapshot, ...] = ()
+    framing: CameraFraming | None = None
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "framing_objects", tuple(self.framing_objects))

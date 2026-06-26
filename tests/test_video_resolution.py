@@ -6,6 +6,7 @@ from pathlib import Path
 
 from bricklib.application.app import BricklibApplication
 from bricklib.ids.project import VideoId
+from bricklib.manual.animation.style import ConnectionAnimationMotion
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.videos.resolution import (
     ProjectVideoResolver,
@@ -91,6 +92,19 @@ class VideoResolutionTest(unittest.TestCase):
         self.assertIn(ManualAnimationActionKind.ENACTMENT_START, action_kinds)
         self.assertIn(ManualAnimationActionKind.ENACTMENT_CONTINUE, action_kinds)
         self.assertIn(ManualAnimationActionKind.SUBASSEMBLY_REPETITION, action_kinds)
+        action_motions = {
+            event.kind: event.motion
+            for event in manual_clip.events
+            if isinstance(event, ManualActionTimelineEvent)
+        }
+        self.assertEqual(
+            action_motions[ManualAnimationActionKind.DIRECT_CONNECTION],
+            ConnectionAnimationMotion.STATIC,
+        )
+        self.assertEqual(
+            action_motions[ManualAnimationActionKind.ENACTMENT_CONTINUE],
+            ConnectionAnimationMotion.ANIMATED,
+        )
         overlay_texts = [
             event.text
             for event in manual_clip.events
@@ -189,10 +203,12 @@ def _write_video_foundation_assets(project_path: Path) -> None:
         manual_style: default-manual
         connections:
           direct:
+            motion: static
             timing:
               duration_seconds: 0.5
               easing: ease-out
           enacted:
+            motion: animated
             timing:
               duration_seconds: 1.25
               easing: ease-in-out
@@ -200,6 +216,7 @@ def _write_video_foundation_assets(project_path: Path) -> None:
           slow:
             connections:
               direct:
+                motion: static
                 timing:
                   duration_seconds: 2.0
                   easing: ease-in-out

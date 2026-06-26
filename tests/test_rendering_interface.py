@@ -21,6 +21,7 @@ from bricklib.rendering import (
     Emphasis,
     Faded,
     FitCameraFraming,
+    FixedCameraFraming,
     FixedEdgeShading,
     FloorSettings,
     FrameObjects,
@@ -44,9 +45,11 @@ from bricklib.rendering import (
     RenderResult,
     RenderScene,
     RenderStyle,
+    ResolvedOrthographicCameraFrame,
     ScenePreset,
     ShadowSettings,
     Transparent,
+    interpolate_orthographic_camera_frame,
 )
 from bricklib.rendering.errors import InvalidRenderOutputError, UnknownRenderObjectError
 from bricklib.rendering.materialization import SingleRenderMaterial
@@ -180,6 +183,61 @@ class RenderingInterfaceTest(unittest.TestCase):
         self.assertEqual(framing.margin_ratio, 0.25)
         with self.assertRaises(ValueError):
             FitCameraFraming(FrameWholeScene(), margin_ratio=-0.1)
+
+    def test_fixed_camera_framing_wraps_resolved_orthographic_frame(self) -> None:
+        frame = ResolvedOrthographicCameraFrame(
+            eye=(0, -100, 50),
+            target=(0, 0, 0),
+            up=(0, 0, 1),
+            xmag=10,
+            ymag=8,
+            znear=0.01,
+            zfar=1000,
+        )
+
+        framing = FixedCameraFraming(frame)
+
+        self.assertEqual(framing.frame, frame)
+        with self.assertRaises(ValueError):
+            ResolvedOrthographicCameraFrame(
+                eye=(0, 0, 0),
+                target=(0, 0, 0),
+                up=(0, 0, 1),
+                xmag=0,
+                ymag=1,
+                znear=0.01,
+                zfar=1000,
+            )
+
+    def test_interpolates_resolved_orthographic_camera_frame(self) -> None:
+        start = ResolvedOrthographicCameraFrame(
+            eye=(0, 0, 10),
+            target=(0, 0, 0),
+            up=(0, 0, 1),
+            xmag=10,
+            ymag=8,
+            znear=0.01,
+            zfar=1000,
+        )
+        end = ResolvedOrthographicCameraFrame(
+            eye=(10, 20, 30),
+            target=(2, 4, 6),
+            up=(0, 0, 1),
+            xmag=20,
+            ymag=12,
+            znear=0.11,
+            zfar=1200,
+        )
+
+        frame = interpolate_orthographic_camera_frame(start, end, 0.25)
+
+        self.assertEqual(frame.eye, (2.5, 5.0, 15.0))
+        self.assertEqual(frame.target, (0.5, 1.0, 1.5))
+        self.assertEqual(frame.up, (0.0, 0.0, 1.0))
+        self.assertEqual(frame.xmag, 12.5)
+        self.assertEqual(frame.ymag, 9.0)
+        self.assertAlmostEqual(frame.znear, 0.035)
+        self.assertEqual(frame.zfar, 1050.0)
 
     def test_edge_style_validates_settings(self) -> None:
         edge_style = EdgeStyle(

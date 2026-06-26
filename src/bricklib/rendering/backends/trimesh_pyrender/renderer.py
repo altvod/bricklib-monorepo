@@ -53,7 +53,12 @@ from bricklib.rendering.errors import (
     UnsupportedRenderFramingError,
     UnsupportedRenderGeometryError,
 )
-from bricklib.rendering.framing import CameraFraming, FitCameraFraming
+from bricklib.rendering.framing import (
+    CameraFraming,
+    FitCameraFraming,
+    FixedCameraFraming,
+    ResolvedOrthographicCameraFrame,
+)
 from bricklib.rendering.lighting import AmbientLight, DirectionalLight, PointLight
 from bricklib.rendering.material import RenderMaterialLibrary
 from bricklib.rendering.output import ResolvedRenderOutput
@@ -68,6 +73,7 @@ from bricklib.rendering.scene import (
     RelativeEdgeShading,
     RenderObject,
     RenderRequest,
+    RenderScene,
     ScenePreset,
 )
 
@@ -140,13 +146,18 @@ class TrimeshPyrenderRenderer(Renderer):
         resolved_output = request.output.resolve()
         _validate_content_area(resolved_output)
         loaded_objects = self._load_objects(request.scene.objects)
+        loaded_framing_objects = (
+            self._load_objects(request.framing_objects)
+            if request.framing_objects
+            else loaded_objects
+        )
         pyrender_scene = self._create_pyrender_scene(request, dependencies)
         self._add_mesh_nodes(request, pyrender_scene, loaded_objects, dependencies)
         self._add_floor_node(request, pyrender_scene, loaded_objects, dependencies)
         self._add_camera(
             pyrender_scene,
             request,
-            loaded_objects,
+            loaded_framing_objects,
             resolved_output,
             dependencies,
         )
@@ -175,6 +186,36 @@ class TrimeshPyrenderRenderer(Renderer):
             pixel_size=resolved_output.pixel_size,
             physical_size=resolved_output.physical_size,
             resolution=resolved_output.resolution,
+        )
+
+    def resolve_camera_frame(
+        self,
+        request: RenderRequest,
+    ) -> ResolvedOrthographicCameraFrame:
+        """
+        Resolve a directional orthographic camera frame for a render request.
+        """
+        if isinstance(request.framing, FixedCameraFraming):
+            return request.framing.frame
+
+        camera = request.scene_preset.camera
+        if not isinstance(camera, DirectionalCamera):
+            raise UnsupportedRenderFramingError(
+                "Camera frame resolution requires DirectionalCamera"
+            )
+
+        resolved_output = request.output.resolve()
+        _validate_content_area(resolved_output)
+        loaded_objects = (
+            self._load_objects(request.framing_objects)
+            if request.framing_objects
+            else self._load_objects(request.scene.objects)
+        )
+        return _resolve_directional_camera_frame(
+            camera,
+            request,
+            loaded_objects,
+            resolved_output,
         )
 
     def _load_objects(
@@ -261,7 +302,12 @@ class TrimeshPyrenderRenderer(Renderer):
         dependencies: TrimeshPyrenderDependencies,
     ) -> None:
         camera = request.scene_preset.camera
-        if isinstance(camera, PositionalCamera):
+        if isinstance(request.framing, FixedCameraFraming):
+            pyrender_camera, pose = _create_orthographic_camera_from_frame(
+                request.framing.frame,
+                dependencies,
+            )
+        elif isinstance(camera, PositionalCamera):
             pyrender_camera, pose = _create_positional_camera(camera, dependencies)
         elif isinstance(camera, DirectionalCamera):
             pyrender_camera, pose = _create_directional_camera(
@@ -364,18 +410,57 @@ def _create_positional_camera(
 def _create_directional_camera(
     camera: DirectionalCamera,
     request: RenderRequest,
-    loaded_objects: tuple[_LoadedObject, ...],
+    loaded_framing_objects: tuple[_LoadedObject, ...],
     resolved_output: ResolvedRenderOutput,
     dependencies: TrimeshPyrenderDependencies,
 ) -> tuple[Any, Matrix4]:
+    frame = _resolve_directional_camera_frame(
+        camera,
+        request,
+        loaded_framing_objects,
+        resolved_output,
+    )
+    return _create_orthographic_camera_from_frame(frame, dependencies)
+
+
+def _create_orthographic_camera_from_frame(
+    frame: ResolvedOrthographicCameraFrame,
+    dependencies: TrimeshPyrenderDependencies,
+) -> tuple[Any, Matrix4]:
+    pyrender_camera = dependencies.pyrender.OrthographicCamera(
+        xmag=frame.xmag,
+        ymag=frame.ymag,
+        znear=frame.znear,
+        zfar=frame.zfar,
+    )
+    return pyrender_camera, make_look_at_pose(frame.eye, frame.target, frame.up)
+
+
+def _resolve_directional_camera_frame(
+    camera: DirectionalCamera,
+    request: RenderRequest,
+    loaded_framing_objects: tuple[_LoadedObject, ...],
+    resolved_output: ResolvedRenderOutput,
+) -> ResolvedOrthographicCameraFrame:
+    if isinstance(request.framing, FixedCameraFraming):
+        return request.framing.frame
+
     framing = _expect_fit_camera_framing(request.framing)
+    framing_scene = (
+        RenderScene(
+            objects=request.framing_objects,
+            background=request.scene.background,
+        )
+        if request.framing_objects
+        else request.scene
+    )
     framing_object_ids = {
         render_object.id
-        for render_object in request.scene.get_framing_objects(framing.target)
+        for render_object in framing_scene.get_framing_objects(framing.target)
     }
     bounds_by_id = {
         loaded_object.render_object.id: loaded_object.bounds
-        for loaded_object in loaded_objects
+        for loaded_object in loaded_framing_objects
     }
     bounds = combine_bounds(
         [
@@ -400,13 +485,15 @@ def _create_directional_camera(
     )
     distance = max(depth * 2, half_width * 2, half_height * 2, 100.0)
     eye = subtract_vectors(camera_center, scale_vector(forward, distance))
-    pyrender_camera = dependencies.pyrender.OrthographicCamera(
+    return ResolvedOrthographicCameraFrame(
+        eye=eye,
+        target=camera_center,
+        up=up,
         xmag=half_width,
         ymag=half_height,
         znear=0.01,
         zfar=max(distance + depth * 2 + 100.0, 1000.0),
     )
-    return pyrender_camera, make_look_at_pose(eye, camera_center, up)
 
 
 def _expect_fit_camera_framing(framing: CameraFraming | None) -> FitCameraFraming:

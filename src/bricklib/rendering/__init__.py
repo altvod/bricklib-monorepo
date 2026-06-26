@@ -6,10 +6,13 @@ from bricklib.rendering.camera import (
 from bricklib.rendering.framing import (
     CameraFraming,
     FitCameraFraming,
+    FixedCameraFraming,
     FrameObjects,
     FrameVisibleObjects,
     FrameWholeScene,
     FramingTarget,
+    ResolvedOrthographicCameraFrame,
+    interpolate_orthographic_camera_frame,
 )
 from bricklib.rendering.lighting import (
     AmbientLight,
@@ -70,6 +73,7 @@ __all__ = [
     "FloorSettings",
     "FixedEdgeShading",
     "FitCameraFraming",
+    "FixedCameraFraming",
     "FrameObjects",
     "FrameVisibleObjects",
     "FrameWholeScene",
@@ -102,6 +106,8 @@ __all__ = [
     "RelativeEdgeShading",
     "Renderer",
     "ResolvedRenderOutput",
+    "ResolvedOrthographicCameraFrame",
     "TextureReference",
     "Transparent",
+    "interpolate_orthographic_camera_frame",
 ]

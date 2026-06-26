@@ -6,8 +6,9 @@ export profiles, and reusable manual animation styles. It can resolve a video
 into a renderer-independent semantic timeline, sample that timeline into
 per-frame plans, pre-render static and manual-derived layers, compose real PNG
 frames, write deterministic image-sequence manifests, and encode real video
-files through FFmpeg. True mid-action assembly geometry interpolation is planned
-as a later layer.
+files through FFmpeg. Manual animation rendering can interpolate connection
+enactment motion paths across video frames when the animation style uses
+animated connection motion.
 
 ## Asset Directories
 
@@ -124,12 +125,21 @@ temporary. Pass `--keep-frames` to retain them, optionally with `--frames-dir`
 to choose the frame directory. `--ffmpeg` overrides the executable path for
 single-file profiles.
 
-Studio exposes an Export companion tab for project video assets. The export
-button sends the current editor draft through the asynchronous file-export API,
-then downloads the produced artifact. The corresponding API export kind is
-`video-draft`. Draft file export intentionally supports only single-file video
-profiles; image-sequence profiles can still be rendered through the configured
-video render path.
+The asynchronous file-export API exposes two video export modes:
+
+| Kind | Input | Use |
+| --- | --- | --- |
+| `video` | A saved project video `asset_ref`. | Export the configured asset without sending source content. |
+| `video-draft` | A project video `asset_ref` and `updated_content`. | Export the current editor draft, including unsaved source changes. |
+
+Both file-export modes currently support only single-file video profiles. The
+operation stores the produced artifact and serves it through the operation
+download endpoint. Image-sequence profiles can still be rendered through the
+configured video render path.
+
+Studio exposes an Export companion tab for project video assets. The button uses
+`video-draft` so the downloaded artifact reflects the current editor contents,
+including unsaved changes.
 
 ## Manual Animation Styles
 
@@ -140,10 +150,12 @@ id: default-motion
 manual_style: clean-manual
 connections:
   direct:
+    motion: static
     timing:
       duration_seconds: 0.5
       easing: ease-out
   enacted:
+    motion: animated
     timing:
       duration_seconds: 1.2
       easing: ease-in-out
@@ -157,6 +169,13 @@ camera:
   mode: reposition
   timing:
     duration_seconds: 0.6
+  framing:
+    mode: static-step
+    key_tags: [key_step]
+    margin_ratio: 0.12
+    include_motion_extents: true
+    transition:
+      mode: cut
 tag_overrides:
   delicate:
     camera:
@@ -164,6 +183,34 @@ tag_overrides:
       timing:
         duration_seconds: 1.0
 ```
+
+Connection `motion` can be `static` or `animated`. Static motion holds the
+rendered manual step image for the action duration. Animated direct connections
+use the matching connection enactment's transformation path; export fails clearly
+if the connected port pair does not define one. Animated enacted continuations
+sample the active enactment's remaining translation and rotation steps at the
+configured frame rate.
+
+Camera `framing.mode` controls how manual animation renders choose the assembly
+view used for camera fitting:
+
+- `dynamic-step` keeps the document/manual behavior and fits each rendered
+  frame to the currently rendered objects.
+- `static-step` fits every rendered frame in a step to that step's completed
+  main assembly output. When `include_motion_extents` is true, animated
+  connection start and final positions are included in the fit.
+- `key-step` builds a separate camera lane for each rendered subassembly. Each
+  step is fitted to the closest current or future key step in the same
+  subassembly lane; after the final key, that lane's final key framing is held.
+  Steps tagged with `key_tags` are explicit keys, and the last selected
+  renderable step in every subassembly lane is always an implicit key.
+
+`margin_ratio` expands the fit around the chosen framing objects. Camera
+framing transition `mode: cut` switches directly between resolved lane framings.
+`mode: linear` resolves orthographic camera frames for consecutive keys in each
+subassembly lane and interpolates camera position, target, zoom, and clipping
+values. `lead_seconds` starts the transition before the target key step; this
+does not insert additional timeline gap time.
 
 Tag overrides use manual step tags and are applied during timeline resolution.
 
@@ -263,14 +310,14 @@ defaults to `yuv420p` for broad playback compatibility. Because `yuv420p` uses
 chroma subsampling, the encoder rejects odd frame dimensions before invoking
 FFmpeg.
 
-Manual animation pre-rendering currently uses completed manual step output
-imagery. It can separate complex manual outputs into a main assembly layer and
-buffer popup layer where the manual step output exposes those components.
-Buffer popup background colors, popup opacity and offsets, static clip
-backgrounds, static image and text layers, and manual clip overlay layers are
-applied by the concrete pre-rendering and composition path.
+Manual animation pre-rendering renders completed manual step output imagery and
+sampled intermediate connection/enactment frames for animated manual actions. It
+can separate complex manual outputs into a main assembly layer and buffer popup
+layer where the manual step output exposes those components. Buffer popup
+background colors, popup opacity and offsets, static clip backgrounds, static
+image and text layers, and manual clip overlay layers are applied by the
+concrete pre-rendering and composition path.
 
-It does not yet render intermediate connection or enactment transforms inside a
-single action, nor does it interpolate real manual camera matrices. The timeline
-and animation DTOs carry the progress values needed for those later
-geometry-level renderer hooks.
+Linear camera framing transitions currently support resolved orthographic camera
+frames. Perspective camera interpolation is intentionally unsupported until a
+separate perspective camera-frame DTO is introduced.

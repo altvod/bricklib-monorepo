@@ -374,6 +374,10 @@ class RenderRequest:
     environment: RenderEnvironment = dataclasses.field(
         default_factory=RenderEnvironment
     )
+    framing_objects: tuple[RenderObject, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "framing_objects", tuple(self.framing_objects))
 
 
 def _blend(start: float, end: float, coefficient: float) -> float:

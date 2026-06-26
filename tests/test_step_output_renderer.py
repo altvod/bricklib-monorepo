@@ -68,6 +68,7 @@ from bricklib.rendering.framing import (
     FitCameraFraming,
     FrameObjects,
     FrameVisibleObjects,
+    ResolvedOrthographicCameraFrame,
 )
 from bricklib.rendering.lighting import AmbientLight
 from bricklib.rendering.materialization import SingleRenderMaterial
@@ -92,6 +93,7 @@ class FakeRenderer(Renderer):
 
     def __init__(self) -> None:
         self.requests: list[RenderRequest] = []
+        self.camera_frame_requests: list[RenderRequest] = []
 
     def render(self, request: RenderRequest) -> RenderResult:
         """
@@ -105,6 +107,24 @@ class FakeRenderer(Renderer):
             pixel_size=resolved_output.pixel_size,
             physical_size=resolved_output.physical_size,
             resolution=resolved_output.resolution,
+        )
+
+    def resolve_camera_frame(
+        self,
+        request: RenderRequest,
+    ) -> ResolvedOrthographicCameraFrame:
+        """
+        Record the camera-frame request and return a fixed fake frame.
+        """
+        self.camera_frame_requests.append(request)
+        return ResolvedOrthographicCameraFrame(
+            eye=(0, -100, 50),
+            target=(0, 0, 0),
+            up=(0, 0, 1),
+            xmag=10,
+            ymag=8,
+            znear=0.01,
+            zfar=1000,
         )
 
 
@@ -285,6 +305,39 @@ class StepOutputRendererTest(unittest.TestCase):
         )
         self.assertEqual(render_object.transform, IdentityStep())
         self.assertEqual(render_object.style, style)
+
+    def test_resolves_subassembly_camera_frame_with_framing_objects(self) -> None:
+        visible = self._snapshot(
+            brick_instance_id=BrickInstanceId("visible"),
+            materialized_brick_id=self.block_id,
+            model=FileModelReference("snapshots/block.3mf"),
+        )
+        anchor = self._snapshot(
+            brick_instance_id=BrickInstanceId("anchor"),
+            materialized_brick_id=self.connector_id,
+            model=FileModelReference("snapshots/connector.3mf"),
+        )
+        framing = FitCameraFraming(FrameVisibleObjects(), margin_ratio=0.2)
+
+        frame = self.step_renderer.resolve_camera_frame(
+            StepOutputRenderRequest(
+                output=SubassemblyStepOutput(
+                    subassembly_name="main",
+                    objects=(visible,),
+                ),
+                framing_objects=(anchor,),
+                framing=framing,
+            )
+        )
+
+        self.assertIsNotNone(frame)
+        self.assertEqual(len(self.renderer.camera_frame_requests), 1)
+        request = self.renderer.camera_frame_requests[0]
+        self.assertEqual(request.framing, framing)
+        self.assertEqual(len(request.scene.objects), 1)
+        self.assertEqual(request.scene.objects[0].id, "visible")
+        self.assertEqual(len(request.framing_objects), 1)
+        self.assertEqual(request.framing_objects[0].id, "anchor")
 
     def test_renders_counted_buffer_as_labeled_collage(self) -> None:
         tile_output = PixelRenderOutput(ImageSize(64, 64))

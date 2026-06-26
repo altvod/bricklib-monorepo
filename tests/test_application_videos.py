@@ -1,3 +1,4 @@
+import decimal
 import tempfile
 import textwrap
 import unittest
@@ -5,16 +6,59 @@ from pathlib import Path
 
 from bricklib.application.videos import (
     ExportVideoDraftSpec,
+    ExportVideoSpec,
     ProjectVideoBuildService,
     RenderVideoSpec,
     VideoApplicationError,
+    _manual_camera_framing_plan,
 )
 from bricklib.asset_library.model import AssetLibrary
-from bricklib.ids.project import ProjectId, VideoExportProfileId, VideoId
+from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
+from bricklib.geometry.primitives.transformation import Transformation, TranslationStep
+from bricklib.geometry.primitives.vector import DistanceVector
+from bricklib.ids.assembly import BrickInstanceId
+from bricklib.ids.asset_library import MaterializedBrickId
+from bricklib.ids.project import (
+    ManualAnimationStyleId,
+    ManualId,
+    ProjectId,
+    VideoExportProfileId,
+    VideoId,
+)
+from bricklib.manual.animation.style import (
+    CameraAnimationStyle,
+    CameraFramingTransitionMode,
+    CameraFramingTransitionStyle,
+    ManualAnimationStyle,
+    ManualCameraFramingMode,
+    ManualCameraFramingStyle,
+)
+from bricklib.manual.output import (
+    AssemblyObjectSnapshot,
+    ManualPlanProcessorStepResult,
+    SubassemblyStepOutput,
+)
+from bricklib.manual.plan.model import ManualPlan, ManualPlanStep
+from bricklib.manual.plan.results import ManualPlanResult, ManualPlanStepResult
+from bricklib.manual.rendering.renderer import StepOutputRenderer
+from bricklib.manual.rendering.request import StepOutputRenderRequest
+from bricklib.models.reference import FileModelReference
 from bricklib.project.model.project import (
     Project,
     VideoDefinition,
     VideoExportProfileDefinition,
+)
+from bricklib.rendering.composition.model import RasterImage
+from bricklib.rendering.framing import ResolvedOrthographicCameraFrame
+from bricklib.videos.manual_rendering import (
+    ManualAnimatedActionFrameSource,
+    ManualAnimatedBrickTransform,
+)
+from bricklib.videos.model import ManualAnimationClip
+from bricklib.videos.resolution import ResolvedManualAnimationClip
+from bricklib.videos.timeline import (
+    ManualActionTimelineEvent,
+    ManualAnimationActionKind,
 )
 
 
@@ -56,6 +100,19 @@ class ApplicationVideoTest(unittest.TestCase):
                     )
                 )
 
+    def test_rejects_image_sequence_saved_video_as_single_file_export(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            project_dir = Path(temporary_directory)
+            registry = _make_video_project(project_dir)
+
+            with self.assertRaisesRegex(VideoApplicationError, "single-file"):
+                ProjectVideoBuildService(project_dir, registry).export_video(
+                    ExportVideoSpec(
+                        video_id=VideoId("guide"),
+                        output_directory=project_dir / "operation",
+                    )
+                )
+
     def test_rejects_frames_directory_without_keep_frames(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             project_dir = Path(temporary_directory)
@@ -75,6 +132,294 @@ class ApplicationVideoTest(unittest.TestCase):
                 )
 
             self.assertEqual(sentinel.read_text(encoding="utf-8"), "keep me\n")
+
+    def test_key_step_camera_framing_uses_lane_final_step_without_explicit_key(
+        self,
+    ) -> None:
+        steps = (
+            ManualPlanStep("first"),
+            ManualPlanStep("last"),
+        )
+        first = _subassembly_output("main", "first")
+        last = _subassembly_output("main", "last")
+
+        plan = _manual_camera_framing_plan(
+            _resolved_manual_clip(steps, _key_step_style()),
+            _plan_result(
+                {
+                    "first": first,
+                    "last": last,
+                }
+            ),
+            (),
+        )
+
+        self.assertEqual(
+            plan.objects_by_step_subassembly[("first", "main")],
+            last.objects,
+        )
+        self.assertEqual(
+            plan.objects_by_step_subassembly[("last", "main")],
+            last.objects,
+        )
+
+    def test_key_step_camera_framing_keeps_subassembly_lanes_separate(self) -> None:
+        steps = (
+            ManualPlanStep("a1", tags=("key_step",)),
+            ManualPlanStep("b1"),
+            ManualPlanStep("a2"),
+            ManualPlanStep("b2"),
+        )
+        a1 = _subassembly_output("alpha", "a1")
+        b1 = _subassembly_output("beta", "b1")
+        a2 = _subassembly_output("alpha", "a2")
+        b2 = _subassembly_output("beta", "b2")
+
+        plan = _manual_camera_framing_plan(
+            _resolved_manual_clip(steps, _key_step_style()),
+            _plan_result({"a1": a1, "b1": b1, "a2": a2, "b2": b2}),
+            (),
+        )
+
+        self.assertEqual(
+            plan.objects_by_step_subassembly[("a1", "alpha")],
+            a1.objects,
+        )
+        self.assertEqual(
+            plan.objects_by_step_subassembly[("a2", "alpha")],
+            a2.objects,
+        )
+        self.assertEqual(
+            plan.objects_by_step_subassembly[("b1", "beta")],
+            b2.objects,
+        )
+        self.assertEqual(
+            plan.objects_by_step_subassembly[("b2", "beta")],
+            b2.objects,
+        )
+
+    def test_camera_motion_extents_are_scoped_to_action_subassembly(self) -> None:
+        steps = (
+            ManualPlanStep("a1"),
+            ManualPlanStep("b1"),
+            ManualPlanStep("a2"),
+            ManualPlanStep("b2"),
+        )
+        a2 = _subassembly_output("alpha", "a2")
+        b2 = _subassembly_output("beta", "b2")
+        action = _animated_action_source("b1", "beta")
+
+        plan = _manual_camera_framing_plan(
+            _resolved_manual_clip(steps, _key_step_style()),
+            _plan_result(
+                {
+                    "a1": _subassembly_output("alpha", "a1"),
+                    "b1": _subassembly_output("beta", "b1"),
+                    "a2": a2,
+                    "b2": b2,
+                }
+            ),
+            (action,),
+        )
+
+        self.assertEqual(
+            plan.objects_by_step_subassembly[("a1", "alpha")],
+            a2.objects,
+        )
+        self.assertEqual(
+            len(plan.objects_by_step_subassembly[("b1", "beta")]),
+            len(b2.objects) + 2,
+        )
+
+    def test_linear_camera_framing_builds_transition_segments(self) -> None:
+        steps = (
+            ManualPlanStep("first", tags=("key_step",)),
+            ManualPlanStep("last", tags=("key_step",)),
+        )
+        first = _subassembly_output("main", "first")
+        last = _subassembly_output("main", "last")
+        renderer = RecordingCameraFrameRenderer(
+            {
+                "first": _camera_frame(10),
+                "last": _camera_frame(20),
+            }
+        )
+
+        plan = _manual_camera_framing_plan(
+            _resolved_manual_clip(
+                steps,
+                _key_step_style(linear=True),
+                events=(
+                    _manual_event("first", 0.0),
+                    _manual_event("last", 5.0),
+                ),
+            ),
+            _plan_result({"first": first, "last": last}),
+            (),
+            renderer,
+            {"first": None, "last": None},
+        )
+
+        self.assertEqual(len(plan.transition_segments), 1)
+        segment = plan.transition_segments[0]
+        self.assertEqual(segment.subassembly_name, "main")
+        self.assertEqual(segment.start_seconds, 4.5)
+        self.assertEqual(segment.end_seconds, 6.5)
+        self.assertEqual(segment.from_frame.xmag, 10)
+        self.assertEqual(segment.to_frame.xmag, 20)
+        self.assertEqual(len(renderer.requests), 2)
+
+
+def _key_step_style(linear: bool = False) -> ManualAnimationStyle:
+    transition = (
+        CameraFramingTransitionStyle(
+            mode=CameraFramingTransitionMode.LINEAR,
+            duration_seconds=2.0,
+            lead_seconds=0.5,
+        )
+        if linear
+        else CameraFramingTransitionStyle()
+    )
+    return ManualAnimationStyle(
+        id=ManualAnimationStyleId("motion"),
+        camera=CameraAnimationStyle(
+            framing=ManualCameraFramingStyle(
+                mode=ManualCameraFramingMode.KEY_STEP,
+                key_tags=("key_step",),
+                transition=transition,
+            )
+        ),
+    )
+
+
+def _resolved_manual_clip(
+    steps: tuple[ManualPlanStep, ...],
+    style: ManualAnimationStyle,
+    events=(),
+) -> ResolvedManualAnimationClip:
+    return ResolvedManualAnimationClip(
+        source=ManualAnimationClip(manual_id=ManualId("manual")),
+        manual_id=ManualId("manual"),
+        plan=ManualPlan(steps),
+        steps=steps,
+        animation_style=style,
+        manual_style_id=None,
+        events=events,
+        layers=(),
+        duration_seconds=1.0,
+    )
+
+
+def _plan_result(outputs_by_step: dict[str, SubassemblyStepOutput]) -> ManualPlanResult:
+    return ManualPlanResult(
+        tuple(
+            ManualPlanStepResult(
+                step_name=step_name,
+                processor_result=ManualPlanProcessorStepResult(step_name, output),
+            )
+            for step_name, output in outputs_by_step.items()
+        )
+    )
+
+
+def _subassembly_output(
+    subassembly_name: str,
+    brick_id: str,
+) -> SubassemblyStepOutput:
+    return SubassemblyStepOutput(
+        subassembly_name=subassembly_name,
+        objects=(
+            AssemblyObjectSnapshot(
+                brick_instance_id=BrickInstanceId(brick_id),
+                materialized_brick_id=MaterializedBrickId("brick"),
+                model=FileModelReference("brick.obj"),
+                transform=Transformation(()),
+            ),
+        ),
+    )
+
+
+def _animated_action_source(
+    step_name: str,
+    subassembly_name: str,
+) -> ManualAnimatedActionFrameSource:
+    moving_id = BrickInstanceId("moving")
+    return ManualAnimatedActionFrameSource(
+        step_name=step_name,
+        action_index=0,
+        output=SubassemblyStepOutput(
+            subassembly_name=subassembly_name,
+            objects=(
+                AssemblyObjectSnapshot(
+                    brick_instance_id=moving_id,
+                    materialized_brick_id=MaterializedBrickId("brick"),
+                    model=FileModelReference("brick.obj"),
+                    transform=Transformation(
+                        (
+                            TranslationStep(
+                                DistanceVector(_mm("0"), _mm("0"), _mm("10"))
+                            ),
+                        )
+                    ),
+                ),
+            ),
+        ),
+        final_transforms=(
+            ManualAnimatedBrickTransform(
+                brick_instance_id=moving_id,
+                final_transform=Transformation(()),
+            ),
+        ),
+        remaining_steps=(
+            TranslationStep(DistanceVector(_mm("0"), _mm("0"), _mm("-10"))),
+        ),
+        consumed_step_count=1,
+    )
+
+
+def _manual_event(step_name: str, offset_seconds: float) -> ManualActionTimelineEvent:
+    return ManualActionTimelineEvent(
+        offset_seconds=offset_seconds,
+        duration_seconds=1.0,
+        step_name=step_name,
+        step_tags=(),
+        kind=ManualAnimationActionKind.HOLD,
+    )
+
+
+def _camera_frame(xmag: float) -> ResolvedOrthographicCameraFrame:
+    return ResolvedOrthographicCameraFrame(
+        eye=(0, -100, 50),
+        target=(0, 0, 0),
+        up=(0, 0, 1),
+        xmag=xmag,
+        ymag=8,
+        znear=0.01,
+        zfar=1000,
+    )
+
+
+class RecordingCameraFrameRenderer(StepOutputRenderer):
+    def __init__(self, frames_by_brick_id: dict[str, ResolvedOrthographicCameraFrame]):
+        self.frames_by_brick_id = dict(frames_by_brick_id)
+        self.requests: list[StepOutputRenderRequest] = []
+
+    def render(self, request: StepOutputRenderRequest) -> RasterImage | None:
+        return None
+
+    def resolve_camera_frame(
+        self,
+        request: StepOutputRenderRequest,
+    ) -> ResolvedOrthographicCameraFrame | None:
+        self.requests.append(request)
+        if not isinstance(request.output, SubassemblyStepOutput):
+            return None
+        brick_id = request.output.objects[0].brick_instance_id.value
+        return self.frames_by_brick_id[brick_id]
+
+
+def _mm(value: str) -> Distance:
+    return Distance(decimal.Decimal(value), DistanceUnit.MILLIMETERS)
 
 
 def _make_video_project(project_dir: Path) -> Project:

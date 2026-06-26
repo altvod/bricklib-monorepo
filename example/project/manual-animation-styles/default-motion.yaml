@@ -3,10 +3,12 @@ description: Default motion style for example manual animation videos.
 manual_style: default-manual
 connections:
   direct:
+    motion: static
     timing:
       duration_seconds: 0.45
       easing: ease-out
   enacted:
+    motion: animated
     timing:
       duration_seconds: 1.2
       easing: ease-in-out
@@ -43,6 +45,14 @@ camera:
   timing:
     duration_seconds: 0.6
     easing: ease-in-out
+  framing:
+    mode: static-step
+    key_tags:
+      - key_step
+    margin_ratio: 0.12
+    include_motion_extents: true
+    transition:
+      mode: cut
 tags:
   - example
   - default

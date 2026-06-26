@@ -28,6 +28,7 @@ from bricklib.assembly.errors import (
     DuplicateEnactmentError,
     DuplicateSubassemblyError,
     IncompatibleConnectionError,
+    InvalidConnectionEnactmentMotionError,
     InvalidConnectionRotationError,
     InvalidSubassemblyConnectionError,
     MissingConnectionEnactmentError,
@@ -79,6 +80,32 @@ from bricklib.models.connection import ConnectionParticipantRole
 
 _TRANSFORMATION_PREPROCESSOR = TransformationPreprocessor()
 _FRAME_TRANSFORMATION_PREPROCESSOR = FrameTransformationPreprocessor()
+
+
+@dataclasses.dataclass(frozen=True)
+class ConnectionEnactmentMotionPath:
+    """
+    Non-mutating motion path resolved from a connection's enactment transform.
+    """
+
+    moving_brick_instance_ids: tuple[BrickInstanceId, ...]
+    final_transforms: tuple[ActiveConnectionEnactmentTransform, ...]
+    scene_steps: tuple[TransformationStep, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(
+            self,
+            "moving_brick_instance_ids",
+            tuple(self.moving_brick_instance_ids),
+        )
+        object.__setattr__(self, "final_transforms", tuple(self.final_transforms))
+        object.__setattr__(self, "scene_steps", tuple(self.scene_steps))
+        if not self.moving_brick_instance_ids:
+            raise ValueError("Connection enactment motion needs moved bricks")
+        if not self.final_transforms:
+            raise ValueError("Connection enactment motion needs final transforms")
+        if not self.scene_steps:
+            raise ValueError("Connection enactment motion needs scene steps")
 
 
 class AssemblyGeometryProcessor:
@@ -249,6 +276,115 @@ class AssemblyGeometryProcessor:
             resolved.pending_connection for resolved in resolved_items
         )
         return moving_brick_instance_ids
+
+    def resolve_brick_connection_enactment_motion(
+        self,
+        brick_instance_id: BrickInstanceId,
+        placement: ConnectedPlacement,
+    ) -> ConnectionEnactmentMotionPath:
+        """
+        Resolve transient enactment motion for an unplaced direct brick connection.
+        """
+        self._get_registered_instance(brick_instance_id)
+        self._ensure_unplaced(brick_instance_id)
+        resolved = self._resolve_connected_placement(
+            brick_instance_id=brick_instance_id,
+            moving_connection_name=placement.moving_connection_name,
+            reference=placement.reference,
+            rotation=placement.rotation,
+        )
+        resolved_enactment = _resolve_connection_enactment(resolved)
+        scene_steps = self._resolve_scene_enactment_steps(
+            resolved,
+            resolved_enactment,
+        )
+        _ensure_enactment_motion_steps(resolved, scene_steps)
+        return ConnectionEnactmentMotionPath(
+            moving_brick_instance_ids=(brick_instance_id,),
+            final_transforms=(
+                ActiveConnectionEnactmentTransform(
+                    brick_instance_id=brick_instance_id,
+                    final_transform=resolved.final_transform,
+                ),
+            ),
+            scene_steps=scene_steps,
+        )
+
+    def resolve_subassembly_connection_enactment_motion(
+        self,
+        moving: BrickConnectionReference,
+        reference: BrickConnectionReference,
+        rotation: ConnectionRotation | None = None,
+    ) -> ConnectionEnactmentMotionPath:
+        """
+        Resolve transient enactment motion for a direct subassembly connection.
+        """
+        resolved = self._resolve_connected_placement(
+            brick_instance_id=moving.brick_instance_id,
+            moving_connection_name=moving.connection_name,
+            reference=reference,
+            rotation=rotation,
+        )
+        moving_subassembly_id = self._get_brick_subassembly(moving.brick_instance_id)
+        self._ensure_connectable_subassemblies(
+            moving_subassembly_id,
+            resolved.reference_subassembly_id,
+        )
+        moving_brick_instance_ids = self._subassembly_brick_ids(moving_subassembly_id)
+        resolved_enactment = _resolve_connection_enactment(resolved)
+        scene_steps = self._resolve_scene_enactment_steps(
+            resolved,
+            resolved_enactment,
+        )
+        _ensure_enactment_motion_steps(resolved, scene_steps)
+        return ConnectionEnactmentMotionPath(
+            moving_brick_instance_ids=moving_brick_instance_ids,
+            final_transforms=self._subassembly_final_transforms(
+                moving_brick_instance_ids,
+                self._subassembly_connection_delta(resolved),
+                resolved.moving_reference.brick_instance_id,
+                resolved.final_transform,
+            ),
+            scene_steps=scene_steps,
+        )
+
+    def resolve_multi_connection_enactment_motion(
+        self,
+        items: Sequence[
+            tuple[
+                BrickConnectionReference,
+                BrickConnectionReference,
+                ConnectionRotation | None,
+            ]
+        ],
+    ) -> ConnectionEnactmentMotionPath:
+        """
+        Resolve transient enactment motion for grouped direct subassembly connections.
+        """
+        resolved_items = self._resolve_multi_connected_placements(items)
+        primary = resolved_items[0]
+        moving_subassembly_id = self._get_brick_subassembly(
+            primary.moving_reference.brick_instance_id
+        )
+        moving_brick_instance_ids = self._subassembly_brick_ids(moving_subassembly_id)
+        resolved_enactment = _resolve_connection_enactment(primary)
+        scene_steps = self._resolve_scene_enactment_steps(
+            primary,
+            resolved_enactment,
+        )
+        _ensure_enactment_motion_steps(primary, scene_steps)
+        delta_transform = self._subassembly_connection_delta(primary)
+        self._validate_multi_secondary_transforms(resolved_items, delta_transform)
+        return ConnectionEnactmentMotionPath(
+            moving_brick_instance_ids=moving_brick_instance_ids,
+            final_transforms=self._subassembly_final_transforms(
+                moving_brick_instance_ids,
+                delta_transform,
+                primary.moving_reference.brick_instance_id,
+                primary.final_transform,
+            ),
+            scene_steps=scene_steps,
+        )
 
     def enact_subassembly_connection(
         self,
@@ -850,6 +986,21 @@ def _resolve_connection_enactment(
         )
 
     return matching_enactments[0]
+
+
+def _ensure_enactment_motion_steps(
+    resolved: _ResolvedConnectedPlacement,
+    scene_steps: tuple[TransformationStep, ...],
+) -> None:
+    if scene_steps:
+        return
+
+    raise InvalidConnectionEnactmentMotionError(
+        "Connection enactment for ports "
+        f"{resolved.moving_connection.connection_port_id.value!r} and "
+        f"{resolved.reference_connection.connection_port_id.value!r} "
+        "does not define any transformation steps"
+    )
 
 
 def _adapt_enactment_steps(

@@ -14,7 +14,10 @@ from bricklib.manual.animation.loaders import ManualAnimationStyleLoader
 from bricklib.manual.animation.style import (
     AnimationEasing,
     AnimationTransitionKind,
+    CameraFramingTransitionMode,
     CameraTransitionMode,
+    ConnectionAnimationMotion,
+    ManualCameraFramingMode,
 )
 from bricklib.videos.export_profiles import HeightVideoFrameSize
 from bricklib.videos.loaders import VideoConfigLoader, VideoExportProfileLoader
@@ -62,9 +65,12 @@ class VideoConfigurationTest(unittest.TestCase):
                     manual_style: clean
                     connections:
                       direct:
+                        motion: static
                         timing:
                           duration_seconds: 0.4
                           easing: ease-out
+                      enacted:
+                        motion: animated
                     buffer_popup:
                       animation:
                         enter: slide
@@ -75,10 +81,18 @@ class VideoConfigurationTest(unittest.TestCase):
                       mode: dissolve
                       timing:
                         duration_seconds: 0.75
+                      framing:
+                        mode: key-step
+                        key_tags: [milestone]
+                        margin_ratio: 0.18
+                        include_motion_extents: false
+                        transition:
+                          mode: cut
                     tag_overrides:
                       delicate:
                         connections:
                           enacted:
+                            motion: static
                             timing:
                               duration_seconds: 1.5
                               easing: ease-in-out
@@ -98,15 +112,83 @@ class VideoConfigurationTest(unittest.TestCase):
             AnimationEasing.EASE_OUT,
         )
         self.assertEqual(
+            style.connections.direct.motion,
+            ConnectionAnimationMotion.STATIC,
+        )
+        self.assertEqual(
+            style.connections.enacted.motion,
+            ConnectionAnimationMotion.ANIMATED,
+        )
+        self.assertEqual(
             style.buffer_popup.animation.enter,
             AnimationTransitionKind.SLIDE,
         )
         self.assertEqual(style.camera.mode, CameraTransitionMode.DISSOLVE)
+        self.assertEqual(style.camera.framing.mode, ManualCameraFramingMode.KEY_STEP)
+        self.assertEqual(style.camera.framing.key_tags, ("milestone",))
+        self.assertEqual(style.camera.framing.margin_ratio, 0.18)
+        self.assertFalse(style.camera.framing.include_motion_extents)
+        self.assertEqual(
+            style.camera.framing.transition.mode,
+            CameraFramingTransitionMode.CUT,
+        )
         self.assertIn("delicate", style.tag_overrides)
         self.assertEqual(
             style.tag_overrides["delicate"].connections.enacted.timing.duration_seconds,
             1.5,
         )
+        self.assertEqual(
+            style.tag_overrides["delicate"].connections.enacted.motion,
+            ConnectionAnimationMotion.STATIC,
+        )
+
+    def test_enacted_connection_motion_defaults_to_animated(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "style.yaml"
+            path.write_text(
+                textwrap.dedent(
+                    """
+                    id: motion
+                    connections:
+                      enacted:
+                        timing:
+                          duration_seconds: 1.0
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+
+            style = ManualAnimationStyleLoader().load(path)
+
+        self.assertEqual(
+            style.connections.enacted.motion,
+            ConnectionAnimationMotion.ANIMATED,
+        )
+
+    def test_rejects_camera_framing_transition_lead_longer_than_duration(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "style.yaml"
+            path.write_text(
+                textwrap.dedent(
+                    """
+                    id: motion
+                    camera:
+                      framing:
+                        transition:
+                          mode: linear
+                          duration_seconds: 0.5
+                          lead_seconds: 1.0
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(ValueError, "lead"):
+                ManualAnimationStyleLoader().load(path)
 
     def test_loads_video_with_manual_and_composition_clips(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:

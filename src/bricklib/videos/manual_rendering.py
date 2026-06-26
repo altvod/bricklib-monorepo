@@ -1,9 +1,33 @@
 from __future__ import annotations
 
 import dataclasses
+import decimal
 from collections.abc import Mapping
+from types import MappingProxyType
 
 from bricklib.colors.model import RgbaColor
+from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
+from bricklib.geometry.primitives.quantity import Angle, Distance
+from bricklib.geometry.primitives.transformation import (
+    IdentityStep,
+    RotationStep,
+    Transformation,
+    TransformationStep,
+    TranslationStep,
+)
+from bricklib.geometry.primitives.vector import DistanceVector
+from bricklib.ids.assembly import BrickInstanceId
+from bricklib.manual.animation.style import AnimationEasing, ConnectionAnimationMotion
+from bricklib.manual.output import (
+    AssemblyObjectSnapshot,
+    StepOutput,
+    SubassemblyStepOutput,
+)
+from bricklib.manual.rendering.renderer import StepOutputRenderer
+from bricklib.manual.rendering.request import (
+    StepOutputRenderOverrides,
+    StepOutputRenderRequest,
+)
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
     CanvasSpec,
@@ -18,8 +42,14 @@ from bricklib.rendering.composition.pillow import (
     PillowImageComposer,
     import_pillow_image_composer_dependencies,
 )
+from bricklib.rendering.framing import (
+    CameraFraming,
+    FixedCameraFraming,
+    ResolvedOrthographicCameraFrame,
+    interpolate_orthographic_camera_frame,
+)
 from bricklib.rendering.output import ImageSize
-from bricklib.videos.animation import AnimationResolver
+from bricklib.videos.animation import AnimationResolver, ease_progress
 from bricklib.videos.composition import (
     StaticVideoFramePreRenderer,
     offset_image_placement,
@@ -36,11 +66,13 @@ from bricklib.videos.timeline import (
     BufferPopupTimelineEvent,
     CameraTransitionTimelineEvent,
     ManualActionTimelineEvent,
+    ManualAnimationActionKind,
 )
 
 _MAIN_SCENE_Z_INDEX = -1000
 _BUFFER_POPUP_Z_INDEX = 500
 _POPUP_MAX_FRAME_RATIO = 0.35
+_TRANSFORMATION_PREPROCESSOR = TransformationPreprocessor()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -52,6 +84,9 @@ class ManualStepFrame:
     step_name: str
     tags: tuple[str, ...] = ()
     main_image: RasterImage | None = None
+    main_output: StepOutput | None = None
+    main_overrides: StepOutputRenderOverrides | None = None
+    main_subassembly_name: str | None = None
     buffer_image: RasterImage | None = None
     repetition_image: RasterImage | None = None
 
@@ -59,6 +94,65 @@ class ManualStepFrame:
         if not self.step_name:
             raise ValueError("Manual step frame name cannot be empty")
         object.__setattr__(self, "tags", tuple(self.tags))
+        if self.main_subassembly_name == "":
+            raise ValueError("Manual step main subassembly name cannot be empty")
+
+
+@dataclasses.dataclass(frozen=True)
+class ManualCameraTransitionSegment:
+    """
+    Resolved linear camera transition for one manual subassembly lane.
+    """
+
+    subassembly_name: str
+    start_seconds: float
+    end_seconds: float
+    from_frame: ResolvedOrthographicCameraFrame
+    to_frame: ResolvedOrthographicCameraFrame
+    easing: AnimationEasing = AnimationEasing.EASE_IN_OUT
+
+    def __post_init__(self) -> None:
+        if not self.subassembly_name:
+            raise ValueError("Manual camera transition subassembly cannot be empty")
+        if self.start_seconds < 0:
+            raise ValueError("Manual camera transition start cannot be negative")
+        if self.end_seconds <= self.start_seconds:
+            raise ValueError("Manual camera transition end must follow start")
+
+
+@dataclasses.dataclass(frozen=True)
+class ManualAnimatedBrickTransform:
+    """
+    Final transform for one brick moved by an animated manual action.
+    """
+
+    brick_instance_id: BrickInstanceId
+    final_transform: Transformation
+
+
+@dataclasses.dataclass(frozen=True)
+class ManualAnimatedActionFrameSource:
+    """
+    Declarative source data used to render one sampled manual action frame.
+    """
+
+    step_name: str
+    action_index: int
+    output: SubassemblyStepOutput
+    final_transforms: tuple[ManualAnimatedBrickTransform, ...]
+    remaining_steps: tuple[TransformationStep, ...]
+    consumed_step_count: int
+    overrides: StepOutputRenderOverrides | None = None
+
+    def __post_init__(self) -> None:
+        if not self.step_name:
+            raise ValueError("Animated manual action step name cannot be empty")
+        if self.action_index < 0:
+            raise ValueError("Animated manual action index cannot be negative")
+        if self.consumed_step_count <= 0:
+            raise ValueError("Animated manual action step count must be positive")
+        object.__setattr__(self, "final_transforms", tuple(self.final_transforms))
+        object.__setattr__(self, "remaining_steps", tuple(self.remaining_steps))
 
 
 @dataclasses.dataclass(frozen=True)
@@ -69,11 +163,36 @@ class ManualClipFrameSource:
 
     clip_index: int
     steps: tuple[ManualStepFrame, ...]
+    animated_actions: tuple[ManualAnimatedActionFrameSource, ...] = ()
+    framing_objects_by_step_subassembly: Mapping[
+        tuple[str, str],
+        tuple[AssemblyObjectSnapshot, ...],
+    ] = dataclasses.field(default_factory=dict)
+    camera_transition_segments: tuple[ManualCameraTransitionSegment, ...] = ()
+    framing: CameraFraming | None = None
 
     def __post_init__(self) -> None:
         if self.clip_index < 0:
             raise ValueError("Manual clip frame source index cannot be negative")
         object.__setattr__(self, "steps", tuple(self.steps))
+        object.__setattr__(self, "animated_actions", tuple(self.animated_actions))
+        object.__setattr__(
+            self,
+            "framing_objects_by_step_subassembly",
+            MappingProxyType(
+                {
+                    _framing_step_subassembly_key(key): tuple(objects)
+                    for key, objects in (
+                        self.framing_objects_by_step_subassembly.items()
+                    )
+                }
+            ),
+        )
+        object.__setattr__(
+            self,
+            "camera_transition_segments",
+            tuple(self.camera_transition_segments),
+        )
 
     def find_step(self, step_name: str) -> ManualStepFrame | None:
         """
@@ -83,6 +202,69 @@ class ManualClipFrameSource:
             if step.step_name == step_name:
                 return step
         return None
+
+    def find_animated_action(
+        self,
+        step_name: str,
+        action_index: int,
+    ) -> ManualAnimatedActionFrameSource | None:
+        """
+        Return sampled action source data for one manual action.
+        """
+        for action in self.animated_actions:
+            if action.step_name == step_name and action.action_index == action_index:
+                return action
+        return None
+
+    def framing_objects_for_step(
+        self,
+        step_name: str,
+        subassembly_name: str,
+    ) -> tuple[AssemblyObjectSnapshot, ...]:
+        """
+        Return camera-framing anchors configured for one step subassembly.
+        """
+        return self.framing_objects_by_step_subassembly.get(
+            (step_name, subassembly_name),
+            (),
+        )
+
+    def camera_framing_for_time(
+        self,
+        subassembly_name: str,
+        clip_time_seconds: float,
+    ) -> FixedCameraFraming | None:
+        """
+        Return an interpolated fixed camera framing for the lane/time, if active.
+        """
+        for segment in self.camera_transition_segments:
+            if segment.subassembly_name != subassembly_name:
+                continue
+            if not segment.start_seconds <= clip_time_seconds <= segment.end_seconds:
+                continue
+            progress = (clip_time_seconds - segment.start_seconds) / (
+                segment.end_seconds - segment.start_seconds
+            )
+            eased_progress = ease_progress(progress, segment.easing)
+            return FixedCameraFraming(
+                interpolate_orthographic_camera_frame(
+                    segment.from_frame,
+                    segment.to_frame,
+                    eased_progress,
+                )
+            )
+        return None
+
+
+def _framing_step_subassembly_key(key) -> tuple[str, str]:
+    if (
+        isinstance(key, tuple)
+        and len(key) == 2
+        and isinstance(key[0], str)
+        and isinstance(key[1], str)
+    ):
+        return key
+    raise ValueError("Manual clip framing keys must be (step_name, subassembly_name)")
 
 
 class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
@@ -94,6 +276,7 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
         self,
         *,
         manual_clips: Mapping[int, ManualClipFrameSource],
+        manual_renderers: Mapping[int, StepOutputRenderer] | None = None,
         frame_size: ImageSize | None = None,
         animation_resolver: AnimationResolver | None = None,
         image_composer: ImageComposer | None = None,
@@ -101,6 +284,7 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
     ) -> None:
         super().__init__(animation_resolver=animation_resolver, **kwargs)
         self._manual_clips = dict(manual_clips)
+        self._manual_renderers = dict(manual_renderers or {})
         self._frame_size = frame_size
         self._animation_resolver = animation_resolver or AnimationResolver()
         self._image_composer = image_composer or PillowImageComposer(
@@ -143,7 +327,10 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
                 continue
 
             step = self._manual_step(frame_event)
-            if step is None or step.main_image is None:
+            if step is None or (step.main_image is None and step.main_output is None):
+                continue
+            image = self._manual_scene_image(frame_event, step, frame.time_seconds)
+            if image is None:
                 continue
 
             key = (frame_event.clip_index, step.step_name)
@@ -152,7 +339,7 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
 
             layers.append(
                 self._image_layer(
-                    image=step.main_image,
+                    image=image,
                     z_index=_MAIN_SCENE_Z_INDEX + frame_event.clip_index,
                     placement=ImagePlacement(anchor=TopLeftImageAnchor()),
                     target_size=self._frame_size,
@@ -212,6 +399,96 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
             return None
         return source.find_step(step_name)
 
+    def _manual_scene_image(
+        self,
+        frame_event: FrameTimelineEvent,
+        step: ManualStepFrame,
+        frame_time_seconds: float,
+    ) -> RasterImage | None:
+        event = frame_event.event
+        clip_time_seconds = _clip_time_seconds(frame_event, frame_time_seconds)
+        if (
+            isinstance(event, ManualActionTimelineEvent)
+            and event.motion == ConnectionAnimationMotion.ANIMATED
+            and event.kind
+            in {
+                ManualAnimationActionKind.DIRECT_CONNECTION,
+                ManualAnimationActionKind.ENACTMENT_CONTINUE,
+            }
+            and event.action_index is not None
+        ):
+            image = self._animated_action_image(
+                frame_event,
+                event,
+                clip_time_seconds,
+            )
+            if image is not None:
+                return image
+        source = self._manual_clips.get(frame_event.clip_index)
+        renderer = self._manual_renderers.get(frame_event.clip_index)
+        if (
+            source is not None
+            and renderer is not None
+            and step.main_output is not None
+            and step.main_subassembly_name is not None
+        ):
+            framing = source.camera_framing_for_time(
+                step.main_subassembly_name,
+                clip_time_seconds,
+            )
+            if framing is not None:
+                return renderer.render(
+                    StepOutputRenderRequest(
+                        output=step.main_output,
+                        overrides=step.main_overrides,
+                        framing_objects=source.framing_objects_for_step(
+                            step.step_name,
+                            step.main_subassembly_name,
+                        ),
+                        framing=framing,
+                    )
+                )
+        return step.main_image
+
+    def _animated_action_image(
+        self,
+        frame_event: FrameTimelineEvent,
+        event: ManualActionTimelineEvent,
+        clip_time_seconds: float,
+    ) -> RasterImage | None:
+        source = self._manual_clips.get(frame_event.clip_index)
+        renderer = self._manual_renderers.get(frame_event.clip_index)
+        if source is None or renderer is None or event.action_index is None:
+            return None
+
+        action_source = source.find_animated_action(
+            event.step_name,
+            event.action_index,
+        )
+        if action_source is None:
+            return None
+
+        animation = self._animation_resolver.sample(frame_event)
+        output = sample_manual_animated_action_output(
+            action_source,
+            animation.eased_progress,
+        )
+        framing = source.camera_framing_for_time(
+            action_source.output.subassembly_name,
+            clip_time_seconds,
+        )
+        return renderer.render(
+            StepOutputRenderRequest(
+                output=output,
+                overrides=action_source.overrides,
+                framing_objects=source.framing_objects_for_step(
+                    event.step_name,
+                    action_source.output.subassembly_name,
+                ),
+                framing=framing or source.framing,
+            )
+        )
+
     def _image_layer(
         self,
         *,
@@ -244,6 +521,113 @@ def _event_uses_manual_scene(frame_event: FrameTimelineEvent) -> bool:
             BufferPopupTimelineEvent,
             CameraTransitionTimelineEvent,
         ),
+    )
+
+
+def _clip_time_seconds(
+    frame_event: FrameTimelineEvent,
+    frame_time_seconds: float,
+) -> float:
+    event_offset = getattr(frame_event.event, "offset_seconds", 0.0)
+    return frame_time_seconds - (frame_event.start_seconds - event_offset)
+
+
+def sample_manual_animated_action_output(
+    source: ManualAnimatedActionFrameSource,
+    progress: float,
+) -> SubassemblyStepOutput:
+    """
+    Return a subassembly output with moving-brick transforms sampled at progress.
+    """
+    remaining_steps = _sample_remaining_steps(
+        source.remaining_steps,
+        source.consumed_step_count,
+        progress,
+    )
+    sampled_transforms = {
+        transform.brick_instance_id: _enactment_transform(
+            transform.final_transform,
+            remaining_steps,
+        )
+        for transform in source.final_transforms
+    }
+    return dataclasses.replace(
+        source.output,
+        objects=tuple(
+            dataclasses.replace(
+                snapshot,
+                transform=sampled_transforms.get(
+                    snapshot.brick_instance_id,
+                    snapshot.transform,
+                ),
+            )
+            for snapshot in source.output.objects
+        ),
+    )
+
+
+def _sample_remaining_steps(
+    remaining_steps: tuple[TransformationStep, ...],
+    consumed_step_count: int,
+    progress: float,
+) -> tuple[TransformationStep, ...]:
+    consumed_step_count = min(consumed_step_count, len(remaining_steps))
+    if consumed_step_count <= 0:
+        return remaining_steps
+    if progress <= 0.0:
+        return remaining_steps
+    if progress >= 1.0:
+        return remaining_steps[consumed_step_count:]
+
+    position = decimal.Decimal(str(progress)) * decimal.Decimal(consumed_step_count)
+    completed_steps = int(position.to_integral_value(rounding=decimal.ROUND_FLOOR))
+    if completed_steps >= consumed_step_count:
+        return remaining_steps[consumed_step_count:]
+
+    step_progress = position - decimal.Decimal(completed_steps)
+    unplayed_fraction = decimal.Decimal("1") - step_progress
+    return (
+        _scale_transformation_step(remaining_steps[completed_steps], unplayed_fraction),
+        *remaining_steps[completed_steps + 1 :],
+    )
+
+
+def _scale_transformation_step(
+    step: TransformationStep,
+    factor: decimal.Decimal,
+) -> TransformationStep:
+    if factor == 0:
+        return IdentityStep()
+    if isinstance(step, TranslationStep):
+        return TranslationStep(
+            DistanceVector(
+                _scale_distance(step.vector.dx, factor),
+                _scale_distance(step.vector.dy, factor),
+                _scale_distance(step.vector.dz, factor),
+            )
+        )
+    if isinstance(step, RotationStep):
+        return RotationStep(step.axis, _scale_angle(step.angle, factor))
+    if isinstance(step, IdentityStep):
+        return step
+    raise ValueError(f"Unsupported transformation step {type(step).__name__}")
+
+
+def _scale_distance(distance: Distance, factor: decimal.Decimal) -> Distance:
+    return Distance(distance.value * factor, distance.unit)
+
+
+def _scale_angle(angle: Angle, factor: decimal.Decimal) -> Angle:
+    return Angle(angle.value * factor, angle.unit)
+
+
+def _enactment_transform(
+    final_transform: Transformation,
+    remaining_play_steps: tuple[TransformationStep, ...],
+) -> Transformation:
+    return _TRANSFORMATION_PREPROCESSOR.compose(
+        final_transform,
+        Transformation(tuple(step.invert() for step in reversed(remaining_play_steps))),
     )
 
 

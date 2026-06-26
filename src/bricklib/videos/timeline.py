@@ -10,6 +10,7 @@ from bricklib.manual.animation.style import (
     AnimationEasing,
     BufferPopupStyle,
     CameraAnimationStyle,
+    ConnectionAnimationMotion,
     OverlayTextStyle,
 )
 from bricklib.videos.export_profiles import VideoExportProfile
@@ -57,6 +58,7 @@ class ManualActionTimelineEvent(TimelineEvent):
     kind: ManualAnimationActionKind
     action_index: int | None = None
     easing: AnimationEasing = AnimationEasing.EASE_IN_OUT
+    motion: ConnectionAnimationMotion = ConnectionAnimationMotion.STATIC
 
     def __post_init__(self) -> None:
         _validate_timeline_interval(self.offset_seconds, self.duration_seconds)

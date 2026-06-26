@@ -55,7 +55,7 @@ from bricklib.application.rendering import (
     RenderBrickSpec,
     RenderGeneratedObjectAssetPreviewSpec,
 )
-from bricklib.application.videos import ExportVideoDraftSpec
+from bricklib.application.videos import ExportVideoDraftSpec, ExportVideoSpec
 from bricklib.asset_library.geometry.transformation import (
     RawIdentityStep,
     RawRotationStep,
@@ -1703,6 +1703,12 @@ def _start_file_export_operation(
             operation_manager,
             export_payload,
         )
+    if export_kind == "video":
+        return _start_video_export_operation(
+            app,
+            operation_manager,
+            export_payload,
+        )
     if export_kind == "video-draft":
         return _start_video_draft_export_operation(
             app,
@@ -1763,6 +1769,35 @@ def _start_document_draft_export_operation(
     return _operation_snapshot_response(snapshot)
 
 
+def _start_video_export_operation(
+    app: BricklibApplication,
+    operation_manager: OperationManager,
+    payload: dict[str, object],
+) -> dict[str, object]:
+    asset_ref_payload = payload.get("asset_ref")
+    if not isinstance(asset_ref_payload, dict):
+        raise ValueError("Expected object field 'asset_ref'")
+    asset_ref = _asset_ref_from_payload(asset_ref_payload)
+    if not isinstance(asset_ref.owner, ProjectRef) or asset_ref.kind != "video":
+        raise ValueError("Video export is only supported for project videos")
+
+    def export_video(operation_dir: Path) -> OperationArtifact:
+        return _export_video_artifact(
+            app,
+            ExportVideoSpec(
+                video_id=VideoId(asset_ref.id),
+                output_directory=operation_dir,
+            ),
+        )
+
+    snapshot = operation_manager.start(
+        "file-export",
+        "Exporting video",
+        export_video,
+    )
+    return _operation_snapshot_response(snapshot)
+
+
 def _start_video_draft_export_operation(
     app: BricklibApplication,
     operation_manager: OperationManager,
@@ -1778,17 +1813,14 @@ def _start_video_draft_export_operation(
     if not isinstance(content, str):
         raise ValueError("Expected string field 'updated_content'")
 
-    def export_video(_operation_dir: Path) -> OperationArtifact:
-        result = app.export_video_draft(
+    def export_video(operation_dir: Path) -> OperationArtifact:
+        return _export_video_artifact(
+            app,
             ExportVideoDraftSpec(
                 video_id=VideoId(asset_ref.id),
                 content=content,
-            )
-        )
-        return OperationArtifact(
-            filename=result.filename,
-            mime_type=result.mime_type,
-            path=result.output_path,
+                output_directory=operation_dir,
+            ),
         )
 
     snapshot = operation_manager.start(
@@ -1797,6 +1829,126 @@ def _start_video_draft_export_operation(
         export_video,
     )
     return _operation_snapshot_response(snapshot)
+
+
+def _export_video_artifact(
+    app: BricklibApplication,
+    spec: ExportVideoSpec | ExportVideoDraftSpec,
+) -> OperationArtifact:
+    if type(app) is not BricklibApplication:
+        if isinstance(spec, ExportVideoDraftSpec):
+            result = app.export_video_draft(spec)
+        else:
+            result = app.export_video(spec)
+        return _video_export_artifact_from_payload(_video_export_result_payload(result))
+
+    payload = _export_video_in_process(app, spec)
+    return _video_export_artifact_from_payload(payload)
+
+
+def _export_video_in_process(
+    app: BricklibApplication,
+    spec: ExportVideoSpec | ExportVideoDraftSpec,
+) -> dict[str, str]:
+    context = multiprocessing.get_context("spawn")
+    result_queue = context.Queue()
+    process = context.Process(
+        target=_export_video_process,
+        args=(
+            str(app.project_dir),
+            "draft" if isinstance(spec, ExportVideoDraftSpec) else "saved",
+            spec.video_id.value,
+            spec.content if isinstance(spec, ExportVideoDraftSpec) else None,
+            str(spec.output_path) if spec.output_path is not None else None,
+            str(spec.output_directory) if spec.output_directory is not None else None,
+            str(spec.frames_directory) if spec.frames_directory is not None else None,
+            spec.keep_frames,
+            spec.ffmpeg_executable,
+            result_queue,
+        ),
+    )
+    process.start()
+    process.join()
+    result = result_queue.get() if not result_queue.empty() else None
+    if process.exitcode != 0:
+        detail = f": {result}" if result else ""
+        raise ValueError(f"Video export process failed{detail}")
+    if isinstance(result, str):
+        raise ValueError(f"Failed to export video: {result}")
+    if not isinstance(result, dict):
+        raise ValueError("Video export process returned no result")
+    return result
+
+
+def _export_video_process(
+    project_dir_text: str,
+    mode: str,
+    video_id_text: str,
+    content: str | None,
+    output_path_text: str | None,
+    output_directory_text: str | None,
+    frames_directory_text: str | None,
+    keep_frames: bool,
+    ffmpeg_executable: str | None,
+    result_queue,
+) -> None:
+    try:
+        project_dir = Path(project_dir_text)
+        registry = ProjectLoader().load_project(str(project_dir))
+        app = BricklibApplication(project_dir, registry)
+        output_path = Path(output_path_text) if output_path_text is not None else None
+        output_directory = (
+            Path(output_directory_text) if output_directory_text is not None else None
+        )
+        frames_directory = (
+            Path(frames_directory_text) if frames_directory_text is not None else None
+        )
+        if mode == "draft":
+            if content is None:
+                raise ValueError("Video draft export process requires content")
+            result = app.export_video_draft(
+                ExportVideoDraftSpec(
+                    video_id=VideoId(video_id_text),
+                    content=content,
+                    output_path=output_path,
+                    output_directory=output_directory,
+                    frames_directory=frames_directory,
+                    keep_frames=keep_frames,
+                    ffmpeg_executable=ffmpeg_executable,
+                )
+            )
+        elif mode == "saved":
+            result = app.export_video(
+                ExportVideoSpec(
+                    video_id=VideoId(video_id_text),
+                    output_path=output_path,
+                    output_directory=output_directory,
+                    frames_directory=frames_directory,
+                    keep_frames=keep_frames,
+                    ffmpeg_executable=ffmpeg_executable,
+                )
+            )
+        else:
+            raise ValueError(f"Unsupported video export process mode {mode!r}")
+        result_queue.put(_video_export_result_payload(result))
+    except Exception as exc:
+        result_queue.put(str(exc))
+
+
+def _video_export_result_payload(result) -> dict[str, str]:
+    return {
+        "filename": result.filename,
+        "mime_type": result.mime_type,
+        "output_path": str(result.output_path),
+    }
+
+
+def _video_export_artifact_from_payload(payload: dict[str, str]) -> OperationArtifact:
+    return OperationArtifact(
+        filename=payload["filename"],
+        mime_type=payload["mime_type"],
+        path=Path(payload["output_path"]),
+    )
 
 
 def _single_file_document_output_format(value: str) -> DocumentOutputFormat:
