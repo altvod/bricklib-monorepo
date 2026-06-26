@@ -2234,17 +2234,10 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 }
 
 .connection-port-enactment-add-box {
-  display: flex;
-  align-items: center;
-  min-height: 42px;
   padding: 10px;
   border: 1px dashed color-mix(in srgb, var(--border) 72%, transparent);
   border-radius: 5px;
   background: color-mix(in srgb, var(--header) 22%, transparent);
-}
-
-.connection-port-enactment-add-box .transformation-step-add-actions {
-  justify-content: flex-start;
 }
 
 @media (max-width: 760px) {

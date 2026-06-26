@@ -7335,7 +7335,7 @@ function renderConnectionPortEnactmentsSection(tab, draft) {
     );
   }
   const addBox = makeElement("section", {
-    className: "connection-port-enactment-add-box",
+    className: "connection-port-enactment-add-box transformation-step-add-box",
   });
   const actions = makeElement("div", { className: "transformation-step-add-actions" });
   const button = makeElement("button", { className: "transformation-add-button" });
