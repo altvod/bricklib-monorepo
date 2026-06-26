@@ -105,6 +105,7 @@ const state = {
   previewQueue: [],
   previewActiveCount: 0,
   previewGeneration: 0,
+  previewAssetGenerations: {},
   previewQueuedKeys: new Set(),
   bamsStepPreviewStates: {},
   bamsStepPreviewQueue: [],
@@ -1959,7 +1960,13 @@ function enqueueAssetPreview(
   }
   state.previewStates[key] = { status: "queued" };
   state.previewQueuedKeys.add(key);
-  state.previewQueue.push({ asset, dimensions, key, options });
+  state.previewQueue.push({
+    asset,
+    assetGeneration: previewAssetGeneration(asset),
+    dimensions,
+    key,
+    options,
+  });
   refreshAssetPreviewDisplays(key);
   runPreviewQueue();
 }
@@ -1974,11 +1981,15 @@ function runPreviewQueue() {
     state.previewQueuedKeys.delete(key);
     state.previewActiveCount += 1;
     const generation = state.previewGeneration;
+    const assetGeneration = job.assetGeneration ?? previewAssetGeneration(asset);
     state.previewStates[key] = { status: "rendering" };
     refreshAssetPreviewDisplays(key);
     loadAssetPreview(asset, dimensions, job.options)
       .then((payload) => {
-        if (generation !== state.previewGeneration) {
+        if (
+          generation !== state.previewGeneration ||
+          assetGeneration !== previewAssetGeneration(asset)
+        ) {
           return;
         }
         state.previewStates[key] =
@@ -1987,7 +1998,10 @@ function runPreviewQueue() {
             : { status: "error", message: payload.message || "Preview unavailable" };
       })
       .catch((error) => {
-        if (generation !== state.previewGeneration) {
+        if (
+          generation !== state.previewGeneration ||
+          assetGeneration !== previewAssetGeneration(asset)
+        ) {
           return;
         }
         state.previewStates[key] = { status: "error", message: error.message };
@@ -1997,7 +2011,9 @@ function runPreviewQueue() {
           return;
         }
         state.previewActiveCount -= 1;
-        refreshAssetPreviewDisplays(key);
+        if (assetGeneration === previewAssetGeneration(asset)) {
+          refreshAssetPreviewDisplays(key);
+        }
         runPreviewQueue();
       });
   }
@@ -2169,9 +2185,20 @@ function resetPreviewQueue() {
   state.previewQueue = [];
   state.previewActiveCount = 0;
   state.previewQueuedKeys = new Set();
+  state.previewAssetGenerations = {};
+}
+
+function previewAssetGeneration(asset) {
+  return state.previewAssetGenerations[assetKey(asset)] || 0;
+}
+
+function bumpPreviewAssetGeneration(asset) {
+  const key = assetKey(asset);
+  state.previewAssetGenerations[key] = previewAssetGeneration(asset) + 1;
 }
 
 function resetPreviewStatesForAsset(asset) {
+  bumpPreviewAssetGeneration(asset);
   const keyPrefix = `${assetKey(asset)}:`;
   for (const key of Object.keys(state.previewStates)) {
     if (key.startsWith(keyPrefix)) {
@@ -2185,6 +2212,7 @@ function resetPreviewStatesForAsset(asset) {
 }
 
 function resetPortPreviewStatesForAsset(asset) {
+  bumpPreviewAssetGeneration(asset);
   const keyPrefix = `${assetKey(asset)}:`;
   for (const key of Object.keys(state.previewStates)) {
     if (key.startsWith(keyPrefix) && key.includes("port=")) {
