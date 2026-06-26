@@ -67,8 +67,10 @@ from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.ids.asset_library import TransformTemplateId
 from bricklib.models.connection import ConnectionParticipantRole
 from bricklib.project.manual_style import (
+    FramedTilesManualBufferPresentation,
     HorizontalManualBufferLayout,
     ManualBufferStyle,
+    ManualBufferTileStyle,
     ManualBufferViewDefinition,
     ManualBufferViewKind,
     ManualCollageContentFitMode,
@@ -558,25 +560,45 @@ class SerializationSchemaTest(unittest.TestCase):
                     kind=ManualBufferViewKind.COUNTED,
                     layout=HorizontalManualBufferLayout(spacing_px=12),
                 ),
-                count_label=ManualCountLabel(
-                    mode=ManualCountLabelMode.ONLY_MULTIPLE,
-                    style=TextStyle(
-                        color=RgbaColor(26 / 255, 51 / 255, 76 / 255),
-                        font_size_px=30,
-                        font=SystemFont(
-                            family="system-sans",
-                            fallbacks=("DejaVu Sans",),
-                            weight=FontWeight.BOLD,
-                            slant=FontSlant.ROMAN,
+                presentation=FramedTilesManualBufferPresentation(
+                    tile=ManualBufferTileStyle(
+                        frame=ImageLayerFrame(
+                            border=ImageLayerBorder(
+                                thickness_px=3,
+                                color=RgbaColor(
+                                    51 / 255,
+                                    76 / 255,
+                                    102 / 255,
+                                    1.0,
+                                ),
+                                style=BorderLineStyle.DASHED,
+                            ),
+                            corners=ImageLayerCorners(
+                                shape=CornerShape.ROUNDED,
+                                size_px=10,
+                            ),
                         ),
                     ),
-                    placement=TextPlacement(
-                        anchor=BottomRightTextAnchor(),
-                        offset_x_px=-15,
-                        offset_y_px=-11,
+                    count_label=ManualCountLabel(
+                        mode=ManualCountLabelMode.ONLY_MULTIPLE,
+                        style=TextStyle(
+                            color=RgbaColor(26 / 255, 51 / 255, 76 / 255),
+                            font_size_px=30,
+                            font=SystemFont(
+                                family="system-sans",
+                                fallbacks=("DejaVu Sans",),
+                                weight=FontWeight.BOLD,
+                                slant=FontSlant.ROMAN,
+                            ),
+                        ),
+                        placement=TextPlacement(
+                            anchor=BottomRightTextAnchor(),
+                            offset_x_px=-15,
+                            offset_y_px=-11,
+                        ),
                     ),
+                    collage_content_fit=ManualCollageContentFitMode.FIT_TO_CANVAS,
                 ),
-                collage_content_fit=ManualCollageContentFitMode.FIT_TO_CANVAS,
             ),
             repetition=ManualSubassemblyRepetitionStyle(),
             complex=ManualComplexStepStyle(
@@ -623,21 +645,25 @@ class SerializationSchemaTest(unittest.TestCase):
         self.assertNotIn("enabled", dumped["subassembly"]["environment"]["floor"])
         self.assertNotIn("opacity", dumped["subassembly"]["environment"]["floor"])
         self.assertEqual(dumped["buffer"]["view"]["kind"], "counted")
+        self.assertEqual(dumped["buffer"]["presentation"]["type"], "framed-tiles")
         self.assertEqual(
-            dumped["buffer"]["count_label"]["mode"],
-            "only-multiple",
+            dumped["buffer"]["presentation"]["tile"]["frame"]["border"]["style"],
+            "dashed",
         )
-        self.assertEqual(dumped["buffer"]["count_label"]["style"]["color"], "#1A334CFF")
         self.assertEqual(
-            dumped["buffer"]["count_label"]["style"]["font"]["type"],
+            dumped["buffer"]["presentation"]["count_label"]["style"]["color"],
+            "#1A334CFF",
+        )
+        self.assertEqual(
+            dumped["buffer"]["presentation"]["count_label"]["style"]["font"]["type"],
             "system",
         )
         self.assertEqual(
-            dumped["buffer"]["count_label"]["style"]["font"]["weight"],
+            dumped["buffer"]["presentation"]["count_label"]["style"]["font"]["weight"],
             "bold",
         )
         self.assertEqual(
-            dumped["buffer"]["count_label"]["placement"]["anchor"],
+            dumped["buffer"]["presentation"]["count_label"]["placement"]["anchor"],
             "bottom-right",
         )
         self.assertEqual(dumped["repetition"]["presentation"], "counted-addition")
@@ -692,7 +718,7 @@ class SerializationSchemaTest(unittest.TestCase):
 
         for removed_mode in ("none", "all", "only_multiple"):
             invalid = schema.dump(manual_style)
-            invalid["buffer"]["count_label"]["mode"] = removed_mode
+            invalid["buffer"]["presentation"]["count_label"]["mode"] = removed_mode
             with self.assertRaises(ValidationError):
                 schema.load(invalid)
 

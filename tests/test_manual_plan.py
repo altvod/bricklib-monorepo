@@ -29,6 +29,7 @@ from bricklib.manual.plan.runner import ManualPlanExecutionContext, ManualPlanRu
 from bricklib.manual.plan.settings import ManualPlanSettings
 from bricklib.manual.rendering.config import (
     BufferTileScaleMode,
+    CollageBufferPresentationConfig,
     CountLabelMode,
     SubassemblyOutputRenderOverrides,
 )
@@ -230,8 +231,12 @@ class ProjectManualRuntimeTest(unittest.TestCase):
         self.assertIsNotNone(runtime.step_output_renderer)
         config = runtime.step_output_renderer._config
         self.assertEqual(
-            config.buffer.collage_output.resolve().pixel_size,
+            config.buffer.presentation.collage_output.resolve().pixel_size,
             config.subassembly.output.resolve().pixel_size,
+        )
+        self.assertIsInstance(
+            config.buffer.presentation,
+            CollageBufferPresentationConfig,
         )
         self.assertIsNone(config.buffer.tile_output)
         self.assertEqual(
@@ -239,13 +244,13 @@ class ProjectManualRuntimeTest(unittest.TestCase):
             BufferTileScaleMode.SAME_SCALE_STEP,
         )
         self.assertEqual(
-            config.buffer.collage_content_fit,
+            config.buffer.presentation.collage_content_fit,
             CollageContentFitMode.SHRINK_TO_FIT,
         )
         buffer_view = runtime.dsl_runner.interpreter.settings.default_buffer_view
         self.assertIsInstance(buffer_view, CountedBrickTypeBufferView)
         self.assertEqual(
-            config.buffer.count_label.mode,
+            config.buffer.presentation.count_label.mode,
             CountLabelMode.ONLY_MULTIPLE,
         )
 

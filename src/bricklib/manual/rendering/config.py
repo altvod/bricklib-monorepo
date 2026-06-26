@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import abc
 import dataclasses
 import enum
 
@@ -94,6 +95,60 @@ class CountLabelConfig:
     )
 
 
+class BufferPresentationConfig(abc.ABC):
+    """
+    Base class for renderer-facing buffer presentation settings.
+    """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize a buffer presentation config.
+        """
+
+
+@dataclasses.dataclass(frozen=True)
+class BufferTileStyleConfig:
+    """
+    Renderer-facing visual styling for one buffer tile.
+    """
+
+    frame: ImageLayerFrame | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class CollageBufferPresentationConfig(BufferPresentationConfig):
+    """
+    Present rendered buffer item images directly in a collage.
+    """
+
+    collage_output: RenderOutput | None = None
+    collage_content_fit: CollageContentFitMode = CollageContentFitMode.SHRINK_TO_FIT
+    collage_background: RgbaColor = dataclasses.field(
+        default_factory=lambda: RgbaColor(1.0, 1.0, 1.0, 1.0)
+    )
+    collage_padding: PixelPadding = dataclasses.field(default_factory=PixelPadding.zero)
+    count_label: CountLabelConfig = dataclasses.field(default_factory=CountLabelConfig)
+
+
+@dataclasses.dataclass(frozen=True)
+class FramedTilesBufferPresentationConfig(BufferPresentationConfig):
+    """
+    Present rendered buffer item images as individually framed tiles.
+    """
+
+    tile: BufferTileStyleConfig = dataclasses.field(
+        default_factory=BufferTileStyleConfig
+    )
+    collage_output: RenderOutput | None = None
+    collage_content_fit: CollageContentFitMode = CollageContentFitMode.SHRINK_TO_FIT
+    collage_background: RgbaColor = dataclasses.field(
+        default_factory=lambda: RgbaColor(1.0, 1.0, 1.0, 1.0)
+    )
+    collage_padding: PixelPadding = dataclasses.field(default_factory=PixelPadding.zero)
+    count_label: CountLabelConfig = dataclasses.field(default_factory=CountLabelConfig)
+
+
 @dataclasses.dataclass(frozen=True)
 class BufferOutputRenderConfig:
     """
@@ -108,13 +163,9 @@ class BufferOutputRenderConfig:
         default_factory=RenderEnvironment
     )
     tile_scale_mode: BufferTileScaleMode = BufferTileScaleMode.SAME_SCALE_STEP
-    collage_output: RenderOutput | None = None
-    collage_content_fit: CollageContentFitMode = CollageContentFitMode.SHRINK_TO_FIT
-    collage_background: RgbaColor = dataclasses.field(
-        default_factory=lambda: RgbaColor(1.0, 1.0, 1.0, 1.0)
+    presentation: BufferPresentationConfig = dataclasses.field(
+        default_factory=CollageBufferPresentationConfig
     )
-    collage_padding: PixelPadding = dataclasses.field(default_factory=PixelPadding.zero)
-    count_label: CountLabelConfig = dataclasses.field(default_factory=CountLabelConfig)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -387,16 +438,49 @@ def merge_buffer_config(
         ),
         environment=overrides.environment or config.environment,
         tile_scale_mode=overrides.tile_scale_mode or config.tile_scale_mode,
-        collage_output=overrides.collage_output or config.collage_output,
-        collage_content_fit=(
-            overrides.collage_content_fit
-            if overrides.collage_content_fit is not None
-            else config.collage_content_fit
+        presentation=_merge_buffer_presentation_config(
+            config.presentation,
+            overrides,
         ),
-        collage_background=overrides.collage_background or config.collage_background,
-        collage_padding=overrides.collage_padding or config.collage_padding,
-        count_label=overrides.count_label or config.count_label,
     )
+
+
+def _merge_buffer_presentation_config(
+    config: BufferPresentationConfig,
+    overrides: BufferOutputRenderOverrides,
+) -> BufferPresentationConfig:
+    if isinstance(config, CollageBufferPresentationConfig):
+        return CollageBufferPresentationConfig(
+            collage_output=overrides.collage_output or config.collage_output,
+            collage_content_fit=(
+                overrides.collage_content_fit
+                if overrides.collage_content_fit is not None
+                else config.collage_content_fit
+            ),
+            collage_background=(
+                overrides.collage_background or config.collage_background
+            ),
+            collage_padding=overrides.collage_padding or config.collage_padding,
+            count_label=overrides.count_label or config.count_label,
+        )
+
+    if isinstance(config, FramedTilesBufferPresentationConfig):
+        return FramedTilesBufferPresentationConfig(
+            tile=config.tile,
+            collage_output=overrides.collage_output or config.collage_output,
+            collage_content_fit=(
+                overrides.collage_content_fit
+                if overrides.collage_content_fit is not None
+                else config.collage_content_fit
+            ),
+            collage_background=(
+                overrides.collage_background or config.collage_background
+            ),
+            collage_padding=overrides.collage_padding or config.collage_padding,
+            count_label=overrides.count_label or config.count_label,
+        )
+
+    raise ValueError(f"Unsupported buffer presentation {type(config).__name__}")
 
 
 def merge_subassembly_repetition_config(

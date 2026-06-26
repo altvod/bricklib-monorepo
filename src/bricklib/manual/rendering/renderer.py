@@ -24,9 +24,12 @@ from bricklib.manual.output import (
 from bricklib.manual.rendering.assets import StepRenderAssetResolver
 from bricklib.manual.rendering.config import (
     BufferOutputRenderConfig,
+    BufferPresentationConfig,
     BufferTileScaleMode,
+    CollageBufferPresentationConfig,
     ComplexStepOverlayConfig,
     CountLabelMode,
+    FramedTilesBufferPresentationConfig,
     StepOutputRendererConfig,
     SubassemblyOutputRenderConfig,
     SubassemblyRepetitionOutputRenderConfig,
@@ -248,17 +251,18 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
             self._config.buffer,
             request.overrides.buffer if request.overrides else None,
         )
-        tile_output = _buffer_tile_output(output, config)
-        tiles = self._make_buffer_tiles(output, config, tile_output)
+        presentation = config.presentation
+        tile_output = _buffer_tile_output(output, config, presentation)
+        tiles = self._make_buffer_tiles(output, config, presentation, tile_output)
         result = self._image_composer.compose_collage(
             ImageCollageRequest(
                 tiles=tiles,
                 layout=_map_buffer_layout(output.view.layout),
-                background=config.collage_background,
-                canvas=_collage_canvas(config),
-                padding=_collage_padding(config),
-                content_fit=config.collage_content_fit,
-                tile_label_style=config.count_label.style,
+                background=presentation.collage_background,
+                canvas=_collage_canvas(presentation),
+                padding=_collage_padding(presentation),
+                content_fit=presentation.collage_content_fit,
+                tile_label_style=presentation.count_label.style,
             )
         )
         return _composition_result_to_raster(result)
@@ -563,9 +567,11 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
         self,
         output: BufferStepOutput,
         config: BufferOutputRenderConfig,
+        presentation: BufferPresentationConfig,
         tile_output: RenderOutput,
     ) -> tuple[ImageTile, ...]:
         scale_ids = _unique_buffer_materialized_brick_ids(output.items)
+        tile_frame = _buffer_tile_frame(presentation)
         if isinstance(output.view, LooseBrickBufferView):
             return tuple(
                 ImageTile(
@@ -574,7 +580,8 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
                         config,
                         scale_ids,
                         tile_output,
-                    )
+                    ),
+                    frame=tile_frame,
                 )
                 for item in output.items
                 for _ in range(item.count)
@@ -589,8 +596,9 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
                         scale_ids,
                         tile_output,
                     ),
-                    label=_count_label(config.count_label.mode, item.count),
-                    label_placement=config.count_label.placement,
+                    frame=tile_frame,
+                    label=_count_label(presentation.count_label.mode, item.count),
+                    label_placement=presentation.count_label.placement,
                 )
                 for item in output.items
             )
@@ -711,17 +719,18 @@ def _identity_transform() -> Transformation:
 def _buffer_tile_output(
     output: BufferStepOutput,
     config: BufferOutputRenderConfig,
+    presentation: BufferPresentationConfig,
 ) -> RenderOutput:
     if config.tile_output is not None:
         return config.tile_output
 
-    canvas = _collage_canvas(config)
+    canvas = _collage_canvas(presentation)
     if canvas is None:
         raise StepOutputRenderError(
             "Buffer tile output must be configured when no fixed collage output exists"
         )
 
-    padding = _collage_padding(config)
+    padding = _collage_padding(presentation)
     content_width = canvas.size.width_px - padding.left_px - padding.right_px
     content_height = canvas.size.height_px - padding.top_px - padding.bottom_px
     if content_width <= 0 or content_height <= 0:
@@ -807,7 +816,7 @@ def _spaced_cell_size(
     return width_px, height_px
 
 
-def _collage_canvas(config: BufferOutputRenderConfig) -> CanvasSpec | None:
+def _collage_canvas(config: BufferPresentationConfig) -> CanvasSpec | None:
     if config.collage_output is None:
         return None
 
@@ -820,7 +829,7 @@ def _collage_canvas(config: BufferOutputRenderConfig) -> CanvasSpec | None:
     )
 
 
-def _collage_padding(config: BufferOutputRenderConfig) -> PixelPadding:
+def _collage_padding(config: BufferPresentationConfig) -> PixelPadding:
     if config.collage_output is None:
         return config.collage_padding
 
@@ -831,6 +840,16 @@ def _collage_padding(config: BufferOutputRenderConfig) -> PixelPadding:
         right_px=config.collage_padding.right_px + output_padding.right_px,
         bottom_px=config.collage_padding.bottom_px + output_padding.bottom_px,
         left_px=config.collage_padding.left_px + output_padding.left_px,
+    )
+
+
+def _buffer_tile_frame(config: BufferPresentationConfig):
+    if isinstance(config, CollageBufferPresentationConfig):
+        return None
+    if isinstance(config, FramedTilesBufferPresentationConfig):
+        return config.tile.frame
+    raise StepOutputRenderError(
+        f"Unsupported buffer presentation {type(config).__name__}"
     )
 
 

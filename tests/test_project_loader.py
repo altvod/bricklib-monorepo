@@ -92,7 +92,7 @@ class ProjectLoaderTest(unittest.TestCase):
             Path("manual-styles/manual.yaml"),
         )
         self.assertEqual(
-            registry.manual_styles[0].buffer.count_label.mode,
+            registry.manual_styles[0].buffer.presentation.count_label.mode,
             ManualCountLabelMode.ONLY_MULTIPLE,
         )
         self.assertEqual(
@@ -331,20 +331,22 @@ class ProjectLoaderTest(unittest.TestCase):
                 kind: counted
                 layout:
                   type: horizontal
-              count_label:
-                mode: only-multiple
-                style:
-                  color: "#202020FF"
-                  font_size_px: 26
-                  font:
-                    type: system
-                    family: system-sans
-                    weight: bold
-                    slant: roman
-                placement:
-                  anchor: bottom-right
-                  offset_x_px: -14
-                  offset_y_px: -10
+              presentation:
+                type: collage
+                count_label:
+                  mode: only-multiple
+                  style:
+                    color: "#202020FF"
+                    font_size_px: 26
+                    font:
+                      type: system
+                      family: system-sans
+                      weight: bold
+                      slant: roman
+                  placement:
+                    anchor: bottom-right
+                    offset_x_px: -14
+                    offset_y_px: -10
             repetition:
               presentation: counted-addition
             """,

@@ -12001,12 +12001,14 @@ function renderManualBufferEditor(tab, draft) {
     ),
   );
   editor.appendChild(sceneEnvironmentRow);
+  editor.appendChild(renderManualBufferPresentationEditor(tab, draft));
+  const presentation = draft.buffer.presentation;
   editor.appendChild(
-    renderManualCountLabelEditor(tab, "Count label", draft.buffer.countLabel, (value, status, options = {}) =>
+    renderManualCountLabelEditor(tab, "Count label", presentation.countLabel, (value, status, options = {}) =>
       updateManualStyleDraft(
         tab,
         (next) => {
-          next.buffer.countLabel = value;
+          next.buffer.presentation.countLabel = value;
         },
         status,
         options,
@@ -12069,30 +12071,39 @@ function renderManualBufferEditor(tab, draft) {
     renderManualOptionalRenderOutputEditor(
       tab,
       "Collage output",
-      draft.buffer.collageOutput,
+      presentation.collageOutput,
       (output, status, options = {}) =>
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.buffer.collageOutput = output;
+            next.buffer.presentation.collageOutput = output;
           },
           status,
           options,
         ),
-      "buffer.collage_output",
+      "buffer.presentation.collage_output",
     ),
   );
-  compact.appendChild(renderManualCollageContentFitEditor(tab, "buffer", draft.buffer));
+  compact.appendChild(
+    renderManualCollageContentFitEditor(
+      tab,
+      "buffer",
+      presentation,
+      (next, value) => {
+        next.buffer.presentation.collageContentFit = value;
+      },
+    ),
+  );
   compact.appendChild(
     renderManualOptionalRgbaColorEditor(
       tab,
       "Collage background",
-      draft.buffer.collageBackground,
+      presentation.collageBackground,
       (color, status, options = {}) =>
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.buffer.collageBackground = color;
+            next.buffer.presentation.collageBackground = color;
           },
           status,
           options,
@@ -12102,12 +12113,12 @@ function renderManualBufferEditor(tab, draft) {
   compact.appendChild(
     renderManualPixelPaddingEditor(
       "Collage padding",
-      draft.buffer.collagePadding,
+      presentation.collagePadding,
       (padding, status, options = {}) =>
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.buffer.collagePadding = padding;
+            next.buffer.presentation.collagePadding = padding;
           },
           status,
           options,
@@ -12115,8 +12126,50 @@ function renderManualBufferEditor(tab, draft) {
     ),
   );
   editor.appendChild(compact);
+  if (presentation.type === "framed-tiles") {
+    editor.appendChild(
+      renderManualComplexFrameEditor(
+        tab,
+        "Buffer tile",
+        presentation.tile?.frame || null,
+        (frame, status, options = {}) =>
+          updateManualStyleDraft(
+            tab,
+            (next) => {
+              next.buffer.presentation.tile.frame = frame;
+            },
+            status,
+            options,
+          ),
+      ),
+    );
+  }
   body.appendChild(editor);
   return section;
+}
+
+function renderManualBufferPresentationEditor(tab, draft) {
+  const presentation = draft.buffer.presentation;
+  const group = makeElement("div", { className: "manual-style-compact-grid" });
+  group.appendChild(
+    renderManualEnumSelect(
+      "Presentation",
+      ["collage", "framed-tiles"],
+      presentation.type,
+      (value) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            next.buffer.presentation = defaultManualBufferPresentation(
+              value,
+              next.buffer.presentation,
+            );
+          },
+          "Buffer presentation updated.",
+        ),
+    ),
+  );
+  return group;
 }
 
 function renderManualRepetitionEditor(tab, draft) {
@@ -12695,7 +12748,7 @@ function renderManualBufferTileScaleEditor(tab, draft) {
   return renderManualInlineSection("Tile scale", field);
 }
 
-function renderManualCollageContentFitEditor(tab, sectionKey, draftSection) {
+function renderManualCollageContentFitEditor(tab, sectionKey, draftSection, applyValue = null) {
   const field = makeElement("label", { className: "structured-field" });
   field.appendChild(makeElement("span", { text: "Mode" }));
   const select = makeElement("select", { className: "structured-select" });
@@ -12707,7 +12760,11 @@ function renderManualCollageContentFitEditor(tab, sectionKey, draftSection) {
     updateManualStyleDraft(
       tab,
       (next) => {
-        next[sectionKey].collageContentFit = select.value;
+        if (applyValue) {
+          applyValue(next, select.value);
+        } else {
+          next[sectionKey].collageContentFit = select.value;
+        }
       },
       "Collage content fit updated.",
       { rerender: false },
@@ -17693,17 +17750,16 @@ function manualStyleFallbackDraft(tab) {
         kind: "counted",
         layout: defaultManualBufferLayout("horizontal"),
       },
-      countLabel: defaultManualCountLabel({ fontSizePx: "42" }),
       scenePresetId: scenePresetId ? `${scenePresetId}-flat` : "",
       environment: { floorColor: null },
       tileOutput: null,
       tileBackground: null,
       tileFraming: null,
       tileScaleMode: "same-scale-step",
-      collageOutput: defaultManualRenderOutput(),
-      collageContentFit: "shrink-to-fit",
-      collageBackground: null,
-      collagePadding: zeroManualPixelPadding(),
+      presentation: defaultManualBufferPresentation("collage", {
+        countLabel: defaultManualCountLabel({ fontSizePx: "42" }),
+        collageOutput: defaultManualRenderOutput(),
+      }),
     },
     repetition: {
       presentation: "counted-addition",
@@ -17783,18 +17839,30 @@ function manualBufferDraftFromYaml(value = {}) {
       kind: view.kind || "counted",
       layout: manualBufferLayoutFromYaml(view.layout),
     },
-    countLabel: manualCountLabelFromYaml(value.count_label),
     scenePresetId: value.scene_preset_id || "",
     environment: manualEnvironmentOverrideFromYaml(value.environment),
     tileOutput: manualRenderOutputFromYaml(value.tile_output, null),
     tileBackground: value.tile_background || null,
     tileFraming: manualFramingFromYaml(value.tile_framing),
     tileScaleMode: value.tile_scale_mode || "same-scale-step",
+    presentation: manualBufferPresentationFromYaml(value.presentation || value),
+  };
+}
+
+function manualBufferPresentationFromYaml(value = {}) {
+  const type = value.type === "framed-tiles" ? "framed-tiles" : "collage";
+  return defaultManualBufferPresentation(type, {
+    tile: value.tile
+      ? {
+          frame: value.tile.frame ? manualComplexFrameFromYaml(value.tile.frame) : null,
+        }
+      : null,
+    countLabel: manualCountLabelFromYaml(value.count_label),
     collageOutput: manualRenderOutputFromYaml(value.collage_output, null),
     collageContentFit: value.collage_content_fit || "shrink-to-fit",
     collageBackground: value.collage_background || null,
     collagePadding: manualPixelPaddingFromYaml(value.collage_padding),
-  };
+  });
 }
 
 function manualRepetitionDraftFromYaml(value = {}) {
@@ -18049,7 +18117,6 @@ function normalizeManualBuffer(value = {}) {
       kind: value.view?.kind === "loose" ? "loose" : "counted",
       layout: defaultManualBufferLayout(value.view?.layout?.type, value.view?.layout),
     },
-    countLabel: normalizeManualCountLabel(value.countLabel),
     scenePresetId: value.scenePresetId || "",
     environment: normalizeManualEnvironmentOverride(value.environment),
     tileOutput: value.tileOutput ? normalizeManualRenderOutput(value.tileOutput) : null,
@@ -18059,6 +18126,24 @@ function normalizeManualBuffer(value = {}) {
     tileFraming: value.tileFraming ? normalizeManualFraming(value.tileFraming) : null,
     tileScaleMode:
       value.tileScaleMode === "fit-each" ? "fit-each" : "same-scale-step",
+    presentation: normalizeManualBufferPresentation(value.presentation),
+  };
+}
+
+function normalizeManualBufferPresentation(value = {}) {
+  value ||= {};
+  const type = value.type === "framed-tiles" ? "framed-tiles" : "collage";
+  return {
+    type,
+    tile:
+      type === "framed-tiles"
+        ? {
+            frame: value.tile?.frame
+              ? normalizeManualComplexFrame(value.tile.frame)
+              : null,
+          }
+        : null,
+    countLabel: normalizeManualCountLabel(value.countLabel),
     collageOutput: value.collageOutput
       ? normalizeManualRenderOutput(value.collageOutput)
       : null,
@@ -18285,6 +18370,26 @@ function defaultManualBufferLayout(type = "horizontal", previous = {}) {
     spacingPx: String(previous?.spacingPx ?? "24"),
     columns: String(previous?.columns ?? "2"),
   };
+}
+
+function defaultManualBufferPresentation(type = "collage", previous = {}) {
+  previous ||= {};
+  const normalizedType = type === "framed-tiles" ? "framed-tiles" : "collage";
+  return normalizeManualBufferPresentation({
+    type: normalizedType,
+    tile:
+      normalizedType === "framed-tiles"
+        ? previous.tile || { frame: null }
+        : null,
+    countLabel: previous.countLabel || defaultManualCountLabel(),
+    collageOutput:
+      previous.collageOutput === undefined
+        ? null
+        : previous.collageOutput,
+    collageContentFit: previous.collageContentFit || "shrink-to-fit",
+    collageBackground: previous.collageBackground || null,
+    collagePadding: previous.collagePadding || zeroManualPixelPadding(),
+  });
 }
 
 function normalizeManualCountLabel(value = {}) {
@@ -18576,20 +18681,36 @@ function manualBufferSourceObject(value) {
       kind: value.view.kind,
       layout: manualBufferLayoutSourceObject(value.view.layout),
     },
-    count_label: manualCountLabelSourceObject(value.countLabel),
     scene_preset_id: nullableTextValue(value.scenePresetId),
     environment: manualEnvironmentOverrideSourceObject(value.environment),
     tile_output: value.tileOutput ? manualRenderOutputSourceObject(value.tileOutput) : null,
     tile_background: value.tileBackground,
     tile_framing: value.tileFraming ? manualFramingSourceObject(value.tileFraming) : null,
     tile_scale_mode: value.tileScaleMode,
-    collage_output: value.collageOutput
-      ? manualRenderOutputSourceObject(value.collageOutput)
-      : null,
-    collage_content_fit: value.collageContentFit,
-    collage_background: value.collageBackground,
-    collage_padding: manualPixelPaddingSourceObject(value.collagePadding),
+    presentation: manualBufferPresentationSourceObject(value.presentation),
   };
+}
+
+function manualBufferPresentationSourceObject(value) {
+  const normalized = normalizeManualBufferPresentation(value);
+  const source = {
+    type: normalized.type,
+    count_label: manualCountLabelSourceObject(normalized.countLabel),
+    collage_output: normalized.collageOutput
+      ? manualRenderOutputSourceObject(normalized.collageOutput)
+      : null,
+    collage_content_fit: normalized.collageContentFit,
+    collage_background: normalized.collageBackground,
+    collage_padding: manualPixelPaddingSourceObject(normalized.collagePadding),
+  };
+  if (normalized.type === "framed-tiles") {
+    source.tile = {
+      frame: normalized.tile?.frame
+        ? manualComplexFrameSourceObject(normalized.tile.frame)
+        : null,
+    };
+  }
+  return source;
 }
 
 function manualRepetitionSourceObject(value) {
@@ -18891,7 +19012,6 @@ function serializeManualBufferBlock(value) {
   if (value.view.layout.type === "grid") {
     lines.push(`      columns: ${formatYamlNumberScalar(value.view.layout.columns)}`);
   }
-  lines.push(...serializeManualCountLabelBlock("count_label", value.countLabel, 2));
   if (value.scenePresetId) {
     lines.push(`  scene_preset_id: ${formatYamlScalar(value.scenePresetId)}`);
   }
@@ -18906,14 +19026,61 @@ function serializeManualBufferBlock(value) {
     lines.push(...serializeManualFramingBlock("tile_framing", value.tileFraming, 2));
   }
   lines.push(`  tile_scale_mode: ${formatYamlScalar(value.tileScaleMode)}`);
-  if (value.collageOutput) {
-    lines.push(...serializeManualRenderOutputBlock("collage_output", value.collageOutput, 2));
+  lines.push(...serializeManualBufferPresentationBlock(value.presentation, 2));
+  return lines;
+}
+
+function serializeManualBufferPresentationBlock(value, indent) {
+  const normalized = normalizeManualBufferPresentation(value);
+  const prefix = " ".repeat(indent);
+  const nested = " ".repeat(indent + 2);
+  const lines = [
+    `${prefix}presentation:`,
+    `${nested}type: ${formatYamlScalar(normalized.type)}`,
+  ];
+  if (normalized.type === "framed-tiles") {
+    lines.push(`${nested}tile:`);
+    if (normalized.tile?.frame) {
+      lines.push(...serializeManualComplexFrameBlock(normalized.tile.frame, indent + 4));
+    } else {
+      lines.push(`${" ".repeat(indent + 4)}frame: null`);
+    }
   }
-  lines.push(`  collage_content_fit: ${formatYamlScalar(value.collageContentFit)}`);
-  if (value.collageBackground) {
-    lines.push(`  collage_background: ${formatYamlQuotedScalar(value.collageBackground)}`);
+  lines.push(
+    ...serializeManualCountLabelBlock(
+      "count_label",
+      normalized.countLabel,
+      indent + 2,
+    ),
+  );
+  if (normalized.collageOutput) {
+    lines.push(
+      ...serializeManualRenderOutputBlock(
+        "collage_output",
+        normalized.collageOutput,
+        indent + 2,
+      ),
+    );
   }
-  lines.push(...serializeManualPixelPaddingBlock("collage_padding", value.collagePadding, 2));
+  lines.push(
+    `${nested}collage_content_fit: ${formatYamlScalar(
+      normalized.collageContentFit,
+    )}`,
+  );
+  if (normalized.collageBackground) {
+    lines.push(
+      `${nested}collage_background: ${formatYamlQuotedScalar(
+        normalized.collageBackground,
+      )}`,
+    );
+  }
+  lines.push(
+    ...serializeManualPixelPaddingBlock(
+      "collage_padding",
+      normalized.collagePadding,
+      indent + 2,
+    ),
+  );
   return lines;
 }
 
@@ -19302,6 +19469,7 @@ function manualStyleDetailDataFromDraft(tab, draft) {
         ? assetReferenceDetail(tab, "scene-preset", normalized.buffer.scenePresetId)
         : null,
       view: normalized.buffer.view,
+      presentation: normalized.buffer.presentation,
     },
     repetition: {
       scene_preset: normalized.repetition.scenePresetId

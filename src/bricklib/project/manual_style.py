@@ -142,6 +142,60 @@ class ManualCountLabel:
     )
 
 
+class ManualBufferPresentation(abc.ABC):
+    """
+    Base class for user-defined manual buffer presentation styles.
+    """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize a manual buffer presentation definition.
+        """
+
+
+@dataclasses.dataclass(frozen=True)
+class ManualBufferTileStyle:
+    """
+    Visual styling for one rendered manual buffer tile.
+    """
+
+    frame: ImageLayerFrame | None = None
+
+
+@dataclasses.dataclass(frozen=True)
+class CollageManualBufferPresentation(ManualBufferPresentation):
+    """
+    Present rendered buffer item images directly in a collage.
+    """
+
+    count_label: ManualCountLabel = dataclasses.field(default_factory=ManualCountLabel)
+    collage_output: RenderOutput | None = None
+    collage_content_fit: ManualCollageContentFitMode = (
+        ManualCollageContentFitMode.SHRINK_TO_FIT
+    )
+    collage_background: RgbaColor | None = None
+    collage_padding: PixelPadding = dataclasses.field(default_factory=PixelPadding.zero)
+
+
+@dataclasses.dataclass(frozen=True)
+class FramedTilesManualBufferPresentation(ManualBufferPresentation):
+    """
+    Present rendered buffer item images as individually framed tiles.
+    """
+
+    tile: ManualBufferTileStyle = dataclasses.field(
+        default_factory=ManualBufferTileStyle
+    )
+    count_label: ManualCountLabel = dataclasses.field(default_factory=ManualCountLabel)
+    collage_output: RenderOutput | None = None
+    collage_content_fit: ManualCollageContentFitMode = (
+        ManualCollageContentFitMode.SHRINK_TO_FIT
+    )
+    collage_background: RgbaColor | None = None
+    collage_padding: PixelPadding = dataclasses.field(default_factory=PixelPadding.zero)
+
+
 @dataclasses.dataclass(frozen=True)
 class ManualFloorEnvironmentOverride:
     """
@@ -180,7 +234,6 @@ class ManualBufferStyle:
     """
 
     view: ManualBufferViewDefinition
-    count_label: ManualCountLabel = dataclasses.field(default_factory=ManualCountLabel)
     scene_preset_id: ScenePresetId | None = None
     environment: ManualEnvironmentOverride | None = None
     tile_output: RenderOutput | None = None
@@ -189,12 +242,9 @@ class ManualBufferStyle:
     tile_scale_mode: ManualBufferTileScaleMode = (
         ManualBufferTileScaleMode.SAME_SCALE_STEP
     )
-    collage_output: RenderOutput | None = None
-    collage_content_fit: ManualCollageContentFitMode = (
-        ManualCollageContentFitMode.SHRINK_TO_FIT
+    presentation: ManualBufferPresentation = dataclasses.field(
+        default_factory=CollageManualBufferPresentation
     )
-    collage_background: RgbaColor | None = None
-    collage_padding: PixelPadding = dataclasses.field(default_factory=PixelPadding.zero)
 
 
 class ManualSubassemblyRepetitionPresentation(enum.Enum):

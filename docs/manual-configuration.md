@@ -213,11 +213,7 @@ does not affect fit-camera framing.
 - `tile_background`: background used while rendering each brick tile.
 - `tile_framing`: optional framing for individual tiles.
 - `tile_scale_mode`: `same-scale-step` or `fit-each`.
-- `count_label`: count-label mode, text style, and placement for counted views.
-- `collage_output`: final buffer image size.
-- `collage_content_fit`: `none`, `shrink-to-fit`, or `fit-to-canvas`.
-- `collage_background`: background used for the composed buffer image.
-- `collage_padding`: pixel padding around the composed buffer contents.
+- `presentation`: how the rendered buffer tiles are composed.
 
 Buffer views support:
 
@@ -236,6 +232,29 @@ Count labels are used only by counted buffer views:
 - `only-multiple`: show labels only when the count is greater than one.
 
 `only-multiple` is the default count-label mode.
+
+Buffer presentations support:
+
+- `type: collage`: rendered buffer item images are placed directly in the
+  composed buffer image.
+- `type: framed-tiles`: each rendered buffer item image is placed as an
+  individually framed tile before the buffer collage is composed.
+
+Both presentations support:
+
+- `count_label`: count-label mode, text style, and placement for counted views.
+- `collage_output`: final buffer image size.
+- `collage_content_fit`: `none`, `shrink-to-fit`, or `fit-to-canvas`.
+- `collage_background`: background used for the composed buffer image.
+- `collage_padding`: pixel padding around the composed buffer contents.
+
+`framed-tiles` additionally supports:
+
+- `tile.frame`: optional border and corner styling for each buffer tile.
+
+Framed-tile buffer images already contain tile-level frames, so manual document
+sections that include them usually should not add an extra grid `tile_border`
+around the rendered step image.
 
 ## Repetition Settings
 

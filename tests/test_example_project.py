@@ -232,7 +232,7 @@ class ExampleProjectTest(unittest.TestCase):
             ["a5-landscape-booklet"],
         )
         self.assertEqual(
-            registry.manual_styles[0].buffer.count_label.mode,
+            registry.manual_styles[0].buffer.presentation.count_label.mode,
             ManualCountLabelMode.ONLY_MULTIPLE,
         )
         self.assertEqual(

@@ -5,12 +5,16 @@ from typing import Any
 from marshmallow import Schema, ValidationError, fields, validate
 
 from bricklib.project.manual_style import (
+    CollageManualBufferPresentation,
+    FramedTilesManualBufferPresentation,
     GridManualBufferLayout,
     HorizontalManualBufferLayout,
     ManualAdditionSymbol,
     ManualBufferLayoutDefinition,
+    ManualBufferPresentation,
     ManualBufferStyle,
     ManualBufferTileScaleMode,
+    ManualBufferTileStyle,
     ManualBufferViewDefinition,
     ManualBufferViewKind,
     ManualCollageContentFitMode,
@@ -169,6 +173,148 @@ class ManualCountLabelSchema(DataclassSchema):
     )
 
 
+class ManualBufferTileStyleSchema(DataclassSchema):
+    """
+    Marshmallow schema for manual framed buffer tile styling.
+    """
+
+    dataclass_type = ManualBufferTileStyle
+
+    frame = fields.Nested(
+        ImageLayerFrameSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+
+
+class CollageManualBufferPresentationSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for direct-collage manual buffer presentation.
+    """
+
+    dataclass_type = CollageManualBufferPresentation
+
+    type = fields.Constant("collage", dump_only=True)
+    count_label = fields.Nested(
+        ManualCountLabelSchema,
+        required=False,
+        load_default=ManualCountLabel,
+    )
+    collage_output = RenderOutputSchema(
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    collage_content_fit = fields.Enum(
+        ManualCollageContentFitMode,
+        by_value=True,
+        required=False,
+        load_default=ManualCollageContentFitMode.SHRINK_TO_FIT,
+    )
+    collage_background = RgbaColorSchema(
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    collage_padding = fields.Nested(
+        PixelPaddingSchema,
+        required=False,
+        load_default=PixelPadding.zero,
+    )
+
+
+class FramedTilesManualBufferPresentationSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for framed-tile manual buffer presentation.
+    """
+
+    dataclass_type = FramedTilesManualBufferPresentation
+
+    type = fields.Constant("framed-tiles", dump_only=True)
+    tile = fields.Nested(
+        ManualBufferTileStyleSchema,
+        required=False,
+        load_default=ManualBufferTileStyle,
+    )
+    count_label = fields.Nested(
+        ManualCountLabelSchema,
+        required=False,
+        load_default=ManualCountLabel,
+    )
+    collage_output = RenderOutputSchema(
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    collage_content_fit = fields.Enum(
+        ManualCollageContentFitMode,
+        by_value=True,
+        required=False,
+        load_default=ManualCollageContentFitMode.SHRINK_TO_FIT,
+    )
+    collage_background = RgbaColorSchema(
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    collage_padding = fields.Nested(
+        PixelPaddingSchema,
+        required=False,
+        load_default=PixelPadding.zero,
+    )
+
+
+class ManualBufferPresentationSchema(fields.Field):
+    """
+    Polymorphic field for manual buffer presentation definitions.
+    """
+
+    _dump_schemas: dict[type[ManualBufferPresentation], type[Schema]] = {
+        CollageManualBufferPresentation: CollageManualBufferPresentationSchema,
+        FramedTilesManualBufferPresentation: FramedTilesManualBufferPresentationSchema,
+    }
+    _load_schemas = {
+        "collage": CollageManualBufferPresentationSchema,
+        "framed-tiles": FramedTilesManualBufferPresentationSchema,
+    }
+
+    def _serialize(
+        self,
+        value: ManualBufferPresentation,
+        attr: str,
+        obj: Any,
+        **kwargs: Any,
+    ) -> Any:
+        for presentation_type, schema_type in self._dump_schemas.items():
+            if isinstance(value, presentation_type):
+                return schema_type().dump(value)
+
+        raise ValidationError(
+            f"Unsupported manual buffer presentation {type(value).__name__}"
+        )
+
+    def _deserialize(
+        self,
+        value: Any,
+        attr: str | None,
+        data: Any,
+        **kwargs: Any,
+    ) -> ManualBufferPresentation:
+        if not isinstance(value, dict):
+            raise ValidationError("Expected manual buffer presentation object")
+
+        presentation_type = value.get("type")
+        try:
+            schema_type = self._load_schemas[presentation_type]
+        except KeyError:
+            raise ValidationError(
+                f"Unsupported manual buffer presentation {presentation_type!r}"
+            ) from None
+
+        return schema_type().load(value)
+
+
 class ManualFloorEnvironmentOverrideSchema(DataclassSchema):
     """
     Marshmallow schema for manual-style floor color overrides.
@@ -221,11 +367,6 @@ class ManualBufferStyleSchema(DataclassSchema):
     dataclass_type = ManualBufferStyle
 
     view = fields.Nested(ManualBufferViewDefinitionSchema, required=True)
-    count_label = fields.Nested(
-        ManualCountLabelSchema,
-        required=False,
-        load_default=ManualCountLabel,
-    )
     scene_preset_id = ScenePresetIdSchema(
         required=False,
         allow_none=True,
@@ -254,26 +395,9 @@ class ManualBufferStyleSchema(DataclassSchema):
         required=False,
         load_default=ManualBufferTileScaleMode.SAME_SCALE_STEP,
     )
-    collage_output = RenderOutputSchema(
+    presentation = ManualBufferPresentationSchema(
         required=False,
-        allow_none=True,
-        load_default=None,
-    )
-    collage_content_fit = fields.Enum(
-        ManualCollageContentFitMode,
-        by_value=True,
-        required=False,
-        load_default=ManualCollageContentFitMode.SHRINK_TO_FIT,
-    )
-    collage_background = RgbaColorSchema(
-        required=False,
-        allow_none=True,
-        load_default=None,
-    )
-    collage_padding = fields.Nested(
-        PixelPaddingSchema,
-        required=False,
-        load_default=PixelPadding.zero,
+        load_default=CollageManualBufferPresentation,
     )
 
 

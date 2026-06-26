@@ -22,6 +22,7 @@ from bricklib.manual.processor import ManualPlanProcessor
 from bricklib.manual.rendering.config import (
     BufferOutputRenderConfig,
     BufferTileScaleMode,
+    CollageBufferPresentationConfig,
     StepOutputRendererConfig,
     SubassemblyOutputRenderConfig,
     SubassemblyRepetitionOutputRenderConfig,
@@ -180,8 +181,10 @@ class ProjectManualRuntimeFactory:
                 tile_framing=framing,
                 environment=environment,
                 tile_scale_mode=BufferTileScaleMode.SAME_SCALE_STEP,
-                collage_output=subassembly_output,
-                collage_background=white,
+                presentation=CollageBufferPresentationConfig(
+                    collage_output=subassembly_output,
+                    collage_background=white,
+                ),
             ),
             subassembly_repetition=SubassemblyRepetitionOutputRenderConfig(
                 scene_preset=scene_preset,
@@ -244,7 +247,10 @@ def resize_step_output_render_config(
         buffer=dataclasses.replace(
             config.buffer,
             tile_output=output,
-            collage_output=output,
+            presentation=dataclasses.replace(
+                config.buffer.presentation,
+                collage_output=output,
+            ),
         ),
         subassembly_repetition=dataclasses.replace(
             config.subassembly_repetition,

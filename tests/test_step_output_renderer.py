@@ -25,10 +25,13 @@ from bricklib.manual.rendering.config import (
     BufferOutputRenderConfig,
     BufferOutputRenderOverrides,
     BufferTileScaleMode,
+    BufferTileStyleConfig,
+    CollageBufferPresentationConfig,
     ComplexStepOutputRenderConfig,
     ComplexStepOverlayConfig,
     CountLabelConfig,
     CountLabelMode,
+    FramedTilesBufferPresentationConfig,
     StepOutputRendererConfig,
     SubassemblyOutputRenderConfig,
     SubassemblyOutputRenderOverrides,
@@ -421,7 +424,9 @@ class StepOutputRendererTest(unittest.TestCase):
                             tile_output=self.config.buffer.tile_output,
                             tile_background=self.config.buffer.tile_background,
                             tile_scale_mode=self.config.buffer.tile_scale_mode,
-                            count_label=CountLabelConfig(mode=mode),
+                            presentation=CollageBufferPresentationConfig(
+                                count_label=CountLabelConfig(mode=mode),
+                            ),
                         ),
                         subassembly_repetition=(self.config.subassembly_repetition),
                     ),
@@ -463,10 +468,12 @@ class StepOutputRendererTest(unittest.TestCase):
                     tile_output=PixelRenderOutput(ImageSize(48, 48)),
                     tile_background=RgbaColor(1.0, 1.0, 1.0),
                     tile_scale_mode=BufferTileScaleMode.FIT_EACH,
-                    count_label=CountLabelConfig(
-                        mode=CountLabelMode.ALWAYS,
-                        style=label_style,
-                        placement=label_placement,
+                    presentation=CollageBufferPresentationConfig(
+                        count_label=CountLabelConfig(
+                            mode=CountLabelMode.ALWAYS,
+                            style=label_style,
+                            placement=label_placement,
+                        ),
                     ),
                 ),
                 subassembly_repetition=(self.config.subassembly_repetition),
@@ -485,6 +492,49 @@ class StepOutputRendererTest(unittest.TestCase):
         collage_request = self.image_composer.collage_requests[0]
         self.assertEqual(collage_request.tile_label_style, label_style)
         self.assertEqual(collage_request.tiles[0].label_placement, label_placement)
+
+    def test_framed_tiles_buffer_applies_frame_to_each_tile(self) -> None:
+        frame = ImageLayerFrame(
+            border=ImageLayerBorder(
+                thickness_px=2,
+                color=RgbaColor(0.1, 0.2, 0.3),
+                style=BorderLineStyle.DASHED,
+            ),
+            corners=ImageLayerCorners(shape=CornerShape.ROUNDED, size_px=6),
+        )
+        step_renderer = DefaultStepOutputRenderer(
+            renderer=self.renderer,
+            image_composer=self.image_composer,
+            asset_resolver=self.asset_resolver,
+            config=StepOutputRendererConfig(
+                subassembly=self.config.subassembly,
+                buffer=BufferOutputRenderConfig(
+                    scene_preset=self.default_scene_preset,
+                    tile_output=PixelRenderOutput(ImageSize(48, 48)),
+                    tile_background=RgbaColor(1.0, 1.0, 1.0),
+                    tile_scale_mode=BufferTileScaleMode.FIT_EACH,
+                    presentation=FramedTilesBufferPresentationConfig(
+                        tile=BufferTileStyleConfig(frame=frame),
+                    ),
+                ),
+                subassembly_repetition=(self.config.subassembly_repetition),
+            ),
+        )
+
+        step_renderer.render(
+            StepOutputRenderRequest(
+                BufferStepOutput(
+                    items=(
+                        BufferedBrickItem(self.block_id, 2),
+                        BufferedBrickItem(self.connector_id, 1),
+                    ),
+                    view=LooseBrickBufferView(HorizontalBufferLayout()),
+                )
+            )
+        )
+
+        collage_request = self.image_composer.collage_requests[0]
+        self.assertEqual([tile.frame for tile in collage_request.tiles], [frame] * 3)
 
     def test_renders_buffer_collage_on_fixed_output_canvas(self) -> None:
         collage_output = PixelRenderOutput(
@@ -584,7 +634,9 @@ class StepOutputRendererTest(unittest.TestCase):
                     scene_preset=self.default_scene_preset,
                     tile_background=RgbaColor(1.0, 1.0, 1.0),
                     tile_scale_mode=BufferTileScaleMode.FIT_EACH,
-                    collage_output=PixelRenderOutput(ImageSize(1200, 900)),
+                    presentation=CollageBufferPresentationConfig(
+                        collage_output=PixelRenderOutput(ImageSize(1200, 900)),
+                    ),
                 ),
                 subassembly_repetition=(self.config.subassembly_repetition),
             ),
@@ -622,7 +674,9 @@ class StepOutputRendererTest(unittest.TestCase):
                     scene_preset=self.default_scene_preset,
                     tile_background=RgbaColor(1.0, 1.0, 1.0),
                     tile_scale_mode=BufferTileScaleMode.FIT_EACH,
-                    collage_output=PixelRenderOutput(ImageSize(1200, 900)),
+                    presentation=CollageBufferPresentationConfig(
+                        collage_output=PixelRenderOutput(ImageSize(1200, 900)),
+                    ),
                 ),
                 subassembly_repetition=(self.config.subassembly_repetition),
             ),

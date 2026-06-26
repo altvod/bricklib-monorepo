@@ -22,10 +22,13 @@ from bricklib.manual.rendering.config import (
     AdditionSymbolConfig,
     BufferOutputRenderConfig,
     BufferTileScaleMode,
+    BufferTileStyleConfig,
+    CollageBufferPresentationConfig,
     ComplexStepOutputRenderConfig,
     ComplexStepOverlayConfig,
     CountLabelConfig,
     CountLabelMode,
+    FramedTilesBufferPresentationConfig,
     StepOutputRendererConfig,
     SubassemblyOutputRenderConfig,
     SubassemblyRepetitionOutputRenderConfig,
@@ -41,6 +44,8 @@ from bricklib.project.asset_resolver import (
     ProjectAssetResolver,
 )
 from bricklib.project.manual_style import (
+    CollageManualBufferPresentation,
+    FramedTilesManualBufferPresentation,
     GridManualBufferLayout,
     HorizontalManualBufferLayout,
     ManualBufferTileScaleMode,
@@ -204,9 +209,6 @@ class ProjectManualStyleResolver:
             style.repetition.scene_preset_id or style.subassembly.scene_preset_id
         )
         buffer_background = style.buffer.tile_background or style.subassembly.background
-        buffer_collage_background = (
-            style.buffer.collage_background or style.subassembly.background
-        )
         repetition_background = (
             style.repetition.tile_background or style.subassembly.background
         )
@@ -257,16 +259,10 @@ class ProjectManualStyleResolver:
                     tile_scale_mode=_convert_tile_scale_mode(
                         style.buffer.tile_scale_mode
                     ),
-                    collage_output=(
-                        style.buffer.collage_output or style.subassembly.output
-                    ),
-                    collage_content_fit=_convert_collage_content_fit(
-                        style.buffer.collage_content_fit
-                    ),
-                    collage_background=buffer_collage_background,
-                    collage_padding=style.buffer.collage_padding,
-                    count_label=_convert_count_label(
-                        style.buffer.count_label,
+                    presentation=_convert_buffer_presentation(
+                        style.buffer.presentation,
+                        style.subassembly.output,
+                        style.subassembly.background,
                         self._project_dir,
                     ),
                 ),
@@ -405,6 +401,40 @@ def _convert_count_label(
         mode=_convert_count_label_mode(count_label.mode),
         style=_convert_text_style(count_label.style, project_dir),
         placement=count_label.placement,
+    )
+
+
+def _convert_buffer_presentation(
+    presentation,
+    default_output,
+    default_background,
+    project_dir: Path | None,
+):
+    if isinstance(presentation, CollageManualBufferPresentation):
+        return CollageBufferPresentationConfig(
+            collage_output=presentation.collage_output or default_output,
+            collage_content_fit=_convert_collage_content_fit(
+                presentation.collage_content_fit
+            ),
+            collage_background=presentation.collage_background or default_background,
+            collage_padding=presentation.collage_padding,
+            count_label=_convert_count_label(presentation.count_label, project_dir),
+        )
+
+    if isinstance(presentation, FramedTilesManualBufferPresentation):
+        return FramedTilesBufferPresentationConfig(
+            tile=BufferTileStyleConfig(frame=presentation.tile.frame),
+            collage_output=presentation.collage_output or default_output,
+            collage_content_fit=_convert_collage_content_fit(
+                presentation.collage_content_fit
+            ),
+            collage_background=presentation.collage_background or default_background,
+            collage_padding=presentation.collage_padding,
+            count_label=_convert_count_label(presentation.count_label, project_dir),
+        )
+
+    raise ManualStyleResolutionError(
+        f"Unsupported buffer presentation {type(presentation).__name__}"
     )
 
 
