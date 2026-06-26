@@ -88,6 +88,22 @@ class StudioPreviewGuardTests(unittest.TestCase):
 
         self.assertIn("/api/assets/render-structured-source", self.source)
 
+    def test_connection_port_enactments_use_dedicated_layout(self) -> None:
+        style_source = (
+            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
+        ).read_text(encoding="utf-8")
+        function_source = _function_source(
+            self.source,
+            "renderConnectionPortEnactmentEditor",
+        )
+
+        self.assertIn("connection-port-enactment", function_source)
+        self.assertIn("connection-port-enactment-header", function_source)
+        self.assertIn("connection-port-enactment-transformation", function_source)
+        self.assertNotIn("connection-port-placement", function_source)
+        self.assertIn(".connection-port-enactment", style_source)
+        self.assertIn(".connection-port-enactment-transformation", style_source)
+
     def test_document_export_waits_for_source_before_snapshot(self) -> None:
         function_source = _function_source(
             self.source,

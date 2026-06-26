@@ -2195,6 +2195,70 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   padding: 0;
 }
 
+.connection-port-enactment-list {
+  gap: 10px;
+}
+
+.connection-port-enactment {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+  padding: 10px;
+  border: 1px dashed color-mix(in srgb, var(--border) 72%, transparent);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--header) 22%, transparent);
+}
+
+.connection-port-enactment-header {
+  display: grid;
+  grid-template-columns: minmax(220px, 1fr) minmax(140px, 220px) auto;
+  align-items: end;
+  gap: 10px;
+  min-width: 0;
+}
+
+.connection-port-enactment-header .editable-asset-reference,
+.connection-port-enactment-header .structured-field {
+  min-width: 0;
+}
+
+.connection-port-enactment-header .icon-button {
+  align-self: end;
+}
+
+.connection-port-enactment-transformation {
+  min-width: 0;
+}
+
+.connection-port-enactment-transformation .transformation-editor {
+  width: 100%;
+}
+
+.connection-port-enactment-add-box {
+  display: flex;
+  align-items: center;
+  min-height: 42px;
+  padding: 10px;
+  border: 1px dashed color-mix(in srgb, var(--border) 72%, transparent);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--header) 22%, transparent);
+}
+
+.connection-port-enactment-add-box .transformation-step-add-actions {
+  justify-content: flex-start;
+}
+
+@media (max-width: 760px) {
+  .connection-port-enactment-header {
+    grid-template-columns: minmax(0, 1fr) auto;
+  }
+
+  .connection-port-enactment-header .structured-field {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+}
+
 .brick-geometry-connection-list {
   display: grid;
   gap: 0;

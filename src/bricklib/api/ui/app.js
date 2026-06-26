@@ -7335,7 +7335,7 @@ function renderConnectionPortEnactmentsSection(tab, draft) {
     );
   }
   const addBox = makeElement("section", {
-    className: "connection-port-placement transformation-step-add-box",
+    className: "connection-port-enactment-add-box",
   });
   const actions = makeElement("div", { className: "transformation-step-add-actions" });
   const button = makeElement("button", { className: "transformation-add-button" });
@@ -7355,8 +7355,9 @@ function renderConnectionPortEnactmentsSection(tab, draft) {
 }
 
 function renderConnectionPortEnactmentEditor(tab, draft, enactment, index) {
-  const row = makeElement("section", { className: "connection-port-placement" });
-  row.appendChild(
+  const row = makeElement("section", { className: "connection-port-enactment" });
+  const header = makeElement("div", { className: "connection-port-enactment-header" });
+  header.appendChild(
     renderEditableAssetReference(tab, {
       assetType: "connection-port",
       value: enactment.counterpartPortId,
@@ -7396,7 +7397,7 @@ function renderConnectionPortEnactmentEditor(tab, draft, enactment, index) {
     );
   });
   roleField.appendChild(roleSelect);
-  row.appendChild(roleField);
+  header.appendChild(roleField);
   const removeButton = makeIconButton("trash", "Remove enactment");
   removeButton.classList.add("danger");
   removeButton.addEventListener("click", () => {
@@ -7404,7 +7405,8 @@ function renderConnectionPortEnactmentEditor(tab, draft, enactment, index) {
     next.enactments.splice(index, 1);
     applyConnectionPortDraft(tab, next, "Connection enactment removed.");
   });
-  row.appendChild(removeButton);
+  header.appendChild(removeButton);
+  row.appendChild(header);
   const steps = renderTransformationEditor(tab, {
     scopeKey: `${tab.tabId}:connection-port-enactment:${index}`,
     steps: enactment.steps,
@@ -7421,7 +7423,11 @@ function renderConnectionPortEnactmentEditor(tab, draft, enactment, index) {
       );
     },
   });
-  row.appendChild(steps);
+  const transformation = makeElement("div", {
+    className: "connection-port-enactment-transformation",
+  });
+  transformation.appendChild(steps);
+  row.appendChild(transformation);
   return row;
 }
 
