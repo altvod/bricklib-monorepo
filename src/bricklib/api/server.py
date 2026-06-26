@@ -65,6 +65,7 @@ from bricklib.asset_library.geometry.transformation import (
 )
 from bricklib.asset_library.model import AssetLibrary
 from bricklib.assets.catalog import ProjectAssetCatalog, workspace_asset_catalog
+from bricklib.assets.editing.adapters import editable_asset_adapter_for
 from bricklib.assets.editing.capabilities import asset_edit_capabilities
 from bricklib.assets.editing.tags import source_with_tags
 from bricklib.assets.references import AssetRef, EntityRef, LibraryRef, ProjectRef
@@ -496,6 +497,10 @@ class BricklibApiRouter:
                         str(self._app.project_dir)
                     )
                 return _json_response(response)
+            if parsed.path == "/api/assets/render-structured-source":
+                return _json_response(
+                    _asset_structured_source_response(self._app, body)
+                )
             if parsed.path == "/api/assets/check-tags-update":
                 return _json_response(
                     _asset_tags_update_response(
@@ -4570,6 +4575,13 @@ def _asset_content_response(
     editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
     source_file = editor.source_file(asset_ref)
     source_location = editor.source_location(asset_ref)
+    content = editor.content(asset_ref)
+    data: dict[str, object] = {}
+    try:
+        parsed = editable_asset_adapter_for(asset_ref).parse_source(asset_ref, content)
+        data = _structured_asset_detail_data(app, parsed.ref, parsed.value)
+    except ValueError:
+        data = {}
     return {
         "asset_ref": _asset_ref_response(asset_ref),
         "source_filename": source_file.name,
@@ -4578,7 +4590,8 @@ def _asset_content_response(
         "structural_parent": _entity_ref_response(context.structural_parent),
         "capabilities": _asset_edit_capabilities_response(asset_ref),
         "tags": _asset_tags(app, asset_ref),
-        "content": editor.content(asset_ref),
+        "content": content,
+        "data": data,
     }
 
 
@@ -4893,6 +4906,22 @@ def _connection_port_detail_data(
         "accepted_primitives": [
             _connection_primitive_placement_detail(app, library_id, placement)
             for placement in asset.accepted_primitives
+        ],
+        "enactments": [
+            {
+                "counterpart_port_id": enactment.counterpart_port_id.value,
+                "counterpart_port": _maybe_library_asset_ref_response(
+                    app.registry,
+                    library_id,
+                    "connection-port",
+                    enactment.counterpart_port_id.value,
+                ),
+                "subject_role": enactment.subject_role.value,
+                "steps": [
+                    _raw_transformation_step_detail(step) for step in enactment.steps
+                ],
+            }
+            for enactment in asset.enactments
         ],
     }
 
@@ -5285,6 +5314,48 @@ def _asset_updates_response(
     if save and result.can_save:
         app.registry = workspace_editor.registry
     return _workspace_asset_edit_result_response(result)
+
+
+def _asset_structured_source_response(
+    app: BricklibApplication,
+    body: bytes,
+) -> dict[str, object]:
+    payload = _json_request(body)
+    asset_ref = payload.get("asset_ref")
+    if not isinstance(asset_ref, dict):
+        raise ValueError("Expected object field 'asset_ref'")
+    source_data = payload.get("source_data")
+    if not isinstance(source_data, dict):
+        raise ValueError("Expected object field 'source_data'")
+
+    parsed_ref = _asset_ref_from_payload(asset_ref)
+    if parsed_ref.kind == "manual":
+        raise ValueError("Structured YAML source rendering does not support manuals")
+
+    data = dict(source_data)
+    data["id"] = parsed_ref.id
+    content = yaml.safe_dump(data, sort_keys=False)
+    parsed = editable_asset_adapter_for(parsed_ref).parse_source(parsed_ref, content)
+    if parsed.asset_id != parsed_ref.id:
+        raise ValueError("Structured source rendering cannot change asset IDs")
+    return {
+        "content": content,
+        "asset_ref": _asset_ref_response(parsed.ref),
+        "asset_type": parsed.ref.kind,
+        "data": _structured_asset_detail_data(app, parsed.ref, parsed.value),
+    }
+
+
+def _structured_asset_detail_data(
+    app: BricklibApplication,
+    asset_ref: AssetRef,
+    value: object,
+) -> dict[str, object]:
+    if isinstance(asset_ref.owner, LibraryRef):
+        library_id = AssetLibraryReferenceId(asset_ref.owner.library_id)
+        return _asset_detail_data(app, library_id, asset_ref.kind, value)
+    detail = _plain_detail_value(value)
+    return detail if isinstance(detail, dict) else {}
 
 
 def _asset_tags_update_response(

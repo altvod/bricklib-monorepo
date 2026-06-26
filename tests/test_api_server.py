@@ -1129,6 +1129,48 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(provided[0]["axis"]["origin"]["x"], "0")
         self.assertEqual(provided[0]["axis"]["direction"]["dz"], "1")
         self.assertEqual(provided[0]["rotation_offset"], "0 deg")
+        enactment = payload["data"]["enactments"][0]
+        self.assertEqual(enactment["counterpart_port_id"], "block-socket")
+        self.assertEqual(enactment["counterpart_port"]["asset_id"], "block-socket")
+        self.assertEqual(enactment["subject_role"], "provider")
+        self.assertEqual(enactment["steps"][0]["type"], "translation")
+
+    def test_asset_structured_source_endpoint_renders_schema_valid_yaml(self) -> None:
+        payload = _post_json(
+            _router(self.app),
+            "/api/assets/render-structured-source",
+            {
+                "asset_ref": _asset_ref(
+                    "example",
+                    "connection-port",
+                    "connector-half",
+                ),
+                "source_data": {
+                    "provided_primitives": [],
+                    "accepted_primitives": [],
+                    "enactments": [
+                        {
+                            "counterpart_port_id": "block-socket",
+                            "subject_role": "provider",
+                            "steps": [
+                                {
+                                    "type": "translation",
+                                    "vector": {
+                                        "dx": "0 mm",
+                                        "dy": "0 mm",
+                                        "dz": "[block_size]",
+                                    },
+                                },
+                            ],
+                        }
+                    ],
+                },
+            },
+        )
+
+        self.assertIn("id: connector-half", payload["content"])
+        self.assertIn("enactments:", payload["content"])
+        self.assertEqual(payload["data"]["enactments"][0]["subject_role"], "provider")
 
     def test_asset_details_endpoint_returns_brick_geometry_editor_data(self) -> None:
         payload = (

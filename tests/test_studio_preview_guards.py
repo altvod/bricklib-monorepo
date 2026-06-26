@@ -60,6 +60,34 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("loadOperation", poll_source)
         self.assertIn("downloadOperationArtifact", poll_source)
 
+    def test_structured_editors_use_server_rendered_yaml(self) -> None:
+        for function_name in (
+            "applySetDraft",
+            "applyDocumentDraft",
+            "applyMaterialDraft",
+            "applyVariableDraft",
+            "applyDocumentExportProfileDraft",
+            "applyVideoExportProfileDraft",
+            "applyManualAnimationStyleDraft",
+            "applyVideoDraft",
+            "applyManualStyleDraft",
+            "applyTransformTemplateDraft",
+            "applyBrickGeometryDraft",
+            "applyConnectionPrimitiveDraft",
+            "applyConnectionPortDraft",
+            "applyMaterializedBrickDraft",
+            "applyCameraPresetDraft",
+            "applyLightingPresetDraft",
+            "applyScenePresetDraft",
+            "applyPageFormatDraft",
+        ):
+            with self.subTest(function_name=function_name):
+                function_source = _function_source(self.source, function_name)
+                self.assertIn("applyStructuredAssetDraft", function_source)
+                self.assertNotIn("tab.content =", function_source)
+
+        self.assertIn("/api/assets/render-structured-source", self.source)
+
     def test_document_export_waits_for_source_before_snapshot(self) -> None:
         function_source = _function_source(
             self.source,
