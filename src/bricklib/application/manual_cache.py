@@ -216,9 +216,6 @@ class ProjectManualDependencyHashBuilder:
                     primitive.id.value,
                     primitive,
                 )
-            pending.extend(
-                enactment.counterpart_port_id for enactment in port.enactments
-            )
 
     def _add_scene_dependencies_for_style(
         self,

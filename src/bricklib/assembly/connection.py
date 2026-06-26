@@ -11,6 +11,7 @@ from bricklib.geometry.primitives.transformation import (
 )
 from bricklib.ids.asset_library import (
     BrickConnectionName,
+    ConnectionEnactmentName,
     ConnectionPortId,
     ConnectionPrimitiveId,
 )
@@ -73,7 +74,7 @@ class AssemblyConnectionEnactment:
     Assembly-local evaluated motion from the initial shown placement to connection.
     """
 
-    counterpart_port_id: ConnectionPortId
+    name: ConnectionEnactmentName | None
     subject_role: ConnectionParticipantRole
     steps: tuple[TransformationStep, ...]
 

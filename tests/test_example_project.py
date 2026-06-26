@@ -90,7 +90,7 @@ class ExampleProjectTest(unittest.TestCase):
             ["block-socket", "connector-half"],
         )
         connector_enactment = asset_library.connection_ports[1].enactments[0]
-        self.assertEqual(connector_enactment.counterpart_port_id.value, "block-socket")
+        self.assertIsNone(connector_enactment.name)
         self.assertEqual(
             connector_enactment.subject_role,
             ConnectionParticipantRole.PROVIDER,

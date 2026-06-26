@@ -416,8 +416,7 @@ Ports may define enactment steps for showing how a connection is made.
 
 ```yaml
 enactments:
-  - counterpart_port_id: block-socket
-    subject_role: provider
+  - subject_role: provider
     steps:
       - type: translation
         vector:
@@ -428,6 +427,9 @@ enactments:
 
 Important details:
 
+- Omit `name` to define the default enactment for a compatible connection.
+- Add `name` to define a selectable enactment variant that BAMS can request
+  with `enactment = 'name'`.
 - Steps are written in the defining port's local coordinate system.
 - Steps describe motion from the initial shown placement to the connected
   placement.

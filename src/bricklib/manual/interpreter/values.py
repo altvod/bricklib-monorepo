@@ -9,6 +9,7 @@ from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.geometry import Geometry
 from bricklib.geometry.primitives.transformation import Transformation
+from bricklib.ids.asset_library import ConnectionEnactmentName
 from bricklib.manual.dsl.ast import ReferenceExpression
 from bricklib.manual.handles import (
     BrickHandle,
@@ -150,6 +151,7 @@ class EnactmentValue(ManualDslValue):
     base: PortReference
     moving: PortReference
     rotation: ConnectionRotation | None = None
+    enactment_name: ConnectionEnactmentName | None = None
 
 
 @dataclasses.dataclass(frozen=True)

@@ -1130,8 +1130,9 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(provided[0]["axis"]["direction"]["dz"], "1")
         self.assertEqual(provided[0]["rotation_offset"], "0 deg")
         enactment = payload["data"]["enactments"][0]
-        self.assertEqual(enactment["counterpart_port_id"], "block-socket")
-        self.assertEqual(enactment["counterpart_port"]["asset_id"], "block-socket")
+        self.assertEqual(enactment["name"], "")
+        self.assertNotIn("counterpart_port_id", enactment)
+        self.assertNotIn("counterpart_port", enactment)
         self.assertEqual(enactment["subject_role"], "provider")
         self.assertEqual(enactment["steps"][0]["type"], "translation")
 
@@ -1150,7 +1151,7 @@ class BricklibApiServerTest(unittest.TestCase):
                     "accepted_primitives": [],
                     "enactments": [
                         {
-                            "counterpart_port_id": "block-socket",
+                            "name": "slide-in",
                             "subject_role": "provider",
                             "steps": [
                                 {
@@ -1170,6 +1171,7 @@ class BricklibApiServerTest(unittest.TestCase):
 
         self.assertIn("id: connector-half", payload["content"])
         self.assertIn("enactments:", payload["content"])
+        self.assertIn("name: slide-in", payload["content"])
         self.assertEqual(payload["data"]["enactments"][0]["subject_role"], "provider")
 
     def test_asset_details_endpoint_returns_brick_geometry_editor_data(self) -> None:

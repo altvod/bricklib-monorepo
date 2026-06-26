@@ -236,6 +236,7 @@ class ManualPlanProcessor:
                 )
                 for item in request.items
             ),
+            enactment_name=request.enactment_name,
         )
         self._record_moved_bricks(moving_brick_ids)
         return request.enactment

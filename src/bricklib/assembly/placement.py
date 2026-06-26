@@ -7,7 +7,7 @@ from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.assembly.state import BrickConnectionReference
 from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
-from bricklib.ids.asset_library import BrickConnectionName
+from bricklib.ids.asset_library import BrickConnectionName, ConnectionEnactmentName
 
 
 class BrickPlacement(abc.ABC):
@@ -63,3 +63,4 @@ class EnactedConnectedPlacement(BrickPlacement):
     moving_connection_name: BrickConnectionName
     reference: BrickConnectionReference
     rotation: ConnectionRotation | None = None
+    enactment_name: ConnectionEnactmentName | None = None

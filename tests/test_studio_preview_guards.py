@@ -101,6 +101,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("connection-port-enactment-header", function_source)
         self.assertIn("connection-port-enactment-transformation", function_source)
         self.assertNotIn("connection-port-placement", function_source)
+        self.assertNotIn("renderEditableAssetReference", function_source)
         self.assertIn(".connection-port-enactment", style_source)
         self.assertIn(".connection-port-enactment-transformation", style_source)
 

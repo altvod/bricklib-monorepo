@@ -2217,7 +2217,6 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   min-width: 0;
 }
 
-.connection-port-enactment-header .editable-asset-reference,
 .connection-port-enactment-header .structured-field {
   min-width: 0;
 }

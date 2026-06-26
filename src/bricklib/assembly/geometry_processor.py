@@ -75,7 +75,7 @@ from bricklib.geometry.primitives.transformation import (
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
-from bricklib.ids.asset_library import BrickConnectionName
+from bricklib.ids.asset_library import BrickConnectionName, ConnectionEnactmentName
 from bricklib.models.connection import ConnectionParticipantRole
 
 _TRANSFORMATION_PREPROCESSOR = TransformationPreprocessor()
@@ -281,6 +281,7 @@ class AssemblyGeometryProcessor:
         self,
         brick_instance_id: BrickInstanceId,
         placement: ConnectedPlacement,
+        enactment_name: ConnectionEnactmentName | None = None,
     ) -> ConnectionEnactmentMotionPath:
         """
         Resolve transient enactment motion for an unplaced direct brick connection.
@@ -293,7 +294,7 @@ class AssemblyGeometryProcessor:
             reference=placement.reference,
             rotation=placement.rotation,
         )
-        resolved_enactment = _resolve_connection_enactment(resolved)
+        resolved_enactment = _resolve_connection_enactment(resolved, enactment_name)
         scene_steps = self._resolve_scene_enactment_steps(
             resolved,
             resolved_enactment,
@@ -315,6 +316,7 @@ class AssemblyGeometryProcessor:
         moving: BrickConnectionReference,
         reference: BrickConnectionReference,
         rotation: ConnectionRotation | None = None,
+        enactment_name: ConnectionEnactmentName | None = None,
     ) -> ConnectionEnactmentMotionPath:
         """
         Resolve transient enactment motion for a direct subassembly connection.
@@ -331,7 +333,7 @@ class AssemblyGeometryProcessor:
             resolved.reference_subassembly_id,
         )
         moving_brick_instance_ids = self._subassembly_brick_ids(moving_subassembly_id)
-        resolved_enactment = _resolve_connection_enactment(resolved)
+        resolved_enactment = _resolve_connection_enactment(resolved, enactment_name)
         scene_steps = self._resolve_scene_enactment_steps(
             resolved,
             resolved_enactment,
@@ -357,6 +359,7 @@ class AssemblyGeometryProcessor:
                 ConnectionRotation | None,
             ]
         ],
+        enactment_name: ConnectionEnactmentName | None = None,
     ) -> ConnectionEnactmentMotionPath:
         """
         Resolve transient enactment motion for grouped direct subassembly connections.
@@ -367,7 +370,7 @@ class AssemblyGeometryProcessor:
             primary.moving_reference.brick_instance_id
         )
         moving_brick_instance_ids = self._subassembly_brick_ids(moving_subassembly_id)
-        resolved_enactment = _resolve_connection_enactment(primary)
+        resolved_enactment = _resolve_connection_enactment(primary, enactment_name)
         scene_steps = self._resolve_scene_enactment_steps(
             primary,
             resolved_enactment,
@@ -392,6 +395,7 @@ class AssemblyGeometryProcessor:
         moving: BrickConnectionReference,
         reference: BrickConnectionReference,
         rotation: ConnectionRotation | None = None,
+        enactment_name: ConnectionEnactmentName | None = None,
     ) -> tuple[BrickInstanceId, ...]:
         """
         Start an enacted connection by moving an already placed subassembly.
@@ -413,7 +417,7 @@ class AssemblyGeometryProcessor:
             resolved.reference_subassembly_id,
         )
         moving_brick_instance_ids = self._subassembly_brick_ids(moving_subassembly_id)
-        resolved_enactment = _resolve_connection_enactment(resolved)
+        resolved_enactment = _resolve_connection_enactment(resolved, enactment_name)
         scene_steps = self._resolve_scene_enactment_steps(
             resolved,
             resolved_enactment,
@@ -457,6 +461,7 @@ class AssemblyGeometryProcessor:
                 ConnectionRotation | None,
             ]
         ],
+        enactment_name: ConnectionEnactmentName | None = None,
     ) -> tuple[BrickInstanceId, ...]:
         """
         Start one enacted connection through multiple port pairs.
@@ -472,7 +477,7 @@ class AssemblyGeometryProcessor:
             primary.moving_reference.brick_instance_id
         )
         moving_brick_instance_ids = self._subassembly_brick_ids(moving_subassembly_id)
-        resolved_enactment = _resolve_connection_enactment(primary)
+        resolved_enactment = _resolve_connection_enactment(primary, enactment_name)
         scene_steps = self._resolve_scene_enactment_steps(
             primary,
             resolved_enactment,
@@ -572,7 +577,10 @@ class AssemblyGeometryProcessor:
             reference=placement.reference,
             rotation=placement.rotation,
         )
-        resolved_enactment = _resolve_connection_enactment(resolved)
+        resolved_enactment = _resolve_connection_enactment(
+            resolved,
+            placement.enactment_name,
+        )
         local_steps = _adapt_enactment_steps(
             resolved_enactment.enactment,
             resolved.compatible.moving_role,
@@ -947,6 +955,7 @@ def _enactment_transform(
 
 def _resolve_connection_enactment(
     resolved: _ResolvedConnectedPlacement,
+    enactment_name: ConnectionEnactmentName | None,
 ) -> _ResolvedConnectionEnactment:
     matching_enactments = [
         _ResolvedConnectionEnactment(
@@ -955,8 +964,7 @@ def _resolve_connection_enactment(
             owner_transform=resolved.final_transform,
         )
         for enactment in resolved.moving_port.enactments
-        if enactment.counterpart_port_id
-        == resolved.reference_connection.connection_port_id
+        if enactment.name == enactment_name
     ]
     matching_enactments.extend(
         _ResolvedConnectionEnactment(
@@ -965,22 +973,29 @@ def _resolve_connection_enactment(
             owner_transform=resolved.reference_transform,
         )
         for enactment in resolved.reference_port.enactments
-        if (
-            enactment.counterpart_port_id
-            == resolved.moving_connection.connection_port_id
-        )
+        if enactment.name == enactment_name
     )
 
     if not matching_enactments:
+        selector = (
+            "default connection enactment"
+            if enactment_name is None
+            else f"connection enactment {enactment_name.value!r}"
+        )
         raise MissingConnectionEnactmentError(
-            "No connection enactment found for ports "
+            f"No {selector} found for ports "
             f"{resolved.moving_connection.connection_port_id.value!r} and "
             f"{resolved.reference_connection.connection_port_id.value!r}"
         )
 
     if len(matching_enactments) > 1:
+        selector = (
+            "default connection enactments"
+            if enactment_name is None
+            else f"connection enactments named {enactment_name.value!r}"
+        )
         raise AmbiguousConnectionEnactmentError(
-            "Multiple connection enactments found for ports "
+            f"Multiple {selector} found for ports "
             f"{resolved.moving_connection.connection_port_id.value!r} and "
             f"{resolved.reference_connection.connection_port_id.value!r}"
         )

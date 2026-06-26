@@ -23,7 +23,7 @@ from bricklib.geometry.primitives.transformation import (
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.ids.assembly import AssemblyEnactmentId
-from bricklib.ids.asset_library import BrickConnectionName
+from bricklib.ids.asset_library import BrickConnectionName, ConnectionEnactmentName
 from bricklib.manual.dsl.ast import (
     AssignmentStatement,
     AttributeExpression,
@@ -626,7 +626,7 @@ class ManualDslInterpreter:
         frame: _StepFrame,
         state: _InterpretationState,
     ) -> EnactmentValue:
-        connection = self._connection_value_from_arguments(
+        connection, enactment_name = self._enactment_connection_from_arguments(
             function_name,
             positional,
             keywords,
@@ -640,6 +640,7 @@ class ManualDslInterpreter:
                 base=connection.base,
                 moving=connection.moving,
                 rotation=connection.rotation,
+                enactment_name=enactment_name,
             )
         )
         self._move_brick_or_subassembly_to_subassembly(
@@ -655,6 +656,7 @@ class ManualDslInterpreter:
             base=connection.base,
             moving=connection.moving,
             rotation=connection.rotation,
+            enactment_name=enactment_name,
         )
 
     def _evaluate_continue_enactment(
@@ -750,11 +752,19 @@ class ManualDslInterpreter:
                 frame,
                 state,
             )
-            connection = self._connection_value_from_arguments(
-                expected_call,
-                positional,
-                keywords,
-            )
+            if expression.kind == "connect":
+                connection = self._connection_value_from_arguments(
+                    expected_call,
+                    positional,
+                    keywords,
+                )
+                enactment_name = None
+            else:
+                connection, enactment_name = self._enactment_connection_from_arguments(
+                    expected_call,
+                    positional,
+                    keywords,
+                )
             if expression.kind == "connect":
                 value = connection
                 connection_items.append(connection)
@@ -764,6 +774,7 @@ class ManualDslInterpreter:
                     base=connection.base,
                     moving=connection.moving,
                     rotation=connection.rotation,
+                    enactment_name=enactment_name,
                 )
                 enactment_items.append(value)
 
@@ -822,6 +833,11 @@ class ManualDslInterpreter:
             )
 
         enactment = state.handle_generator.generate_enactment()
+        for item in enactment_items[1:]:
+            if item.enactment_name is not None:
+                raise InvalidManualDslCallError(
+                    "Only the first multi_enact item can select an enactment"
+                )
         enactment_items = [
             dataclasses.replace(item, enactment=enactment) for item in enactment_items
         ]
@@ -832,6 +848,7 @@ class ManualDslInterpreter:
             MultiEnactConnectionAction(
                 enactment=enactment,
                 items=tuple(_connection_item_request(item) for item in enactment_items),
+                enactment_name=enactment_items[0].enactment_name,
             )
         )
         state.enactment_subassemblies[enactment] = subassembly
@@ -1271,6 +1288,32 @@ class ManualDslInterpreter:
             rotation=rotation,
         )
 
+    def _enactment_connection_from_arguments(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+    ) -> tuple[ConnectionValue, ConnectionEnactmentName | None]:
+        extra = [name for name in keywords if name != "enactment"]
+        if extra:
+            names = ", ".join(sorted(extra))
+            raise InvalidManualDslCallError(
+                f"{function_name} does not accept keyword arguments: {names}"
+            )
+
+        connection = self._connection_value_from_arguments(
+            function_name,
+            positional,
+            {},
+        )
+        enactment_name = None
+        if "enactment" in keywords:
+            enactment_name = self._as_connection_enactment_name(
+                keywords["enactment"],
+                function_name,
+            )
+        return connection, enactment_name
+
     def _resolve_variable(
         self,
         name: str,
@@ -1479,6 +1522,18 @@ class ManualDslInterpreter:
 
         raise InvalidManualDslValueError(
             f"{context} expects a connection rotation, got {type(value).__name__}"
+        )
+
+    def _as_connection_enactment_name(
+        self,
+        value: ManualDslValue,
+        context: str,
+    ) -> ConnectionEnactmentName:
+        if isinstance(value, StringValue):
+            return ConnectionEnactmentName(value.value)
+
+        raise InvalidManualDslValueError(
+            f"{context} expects an enactment name string, got {type(value).__name__}"
         )
 
     def _as_geometry(self, value: ManualDslValue, geometry_type, context: str):

@@ -4909,13 +4909,7 @@ def _connection_port_detail_data(
         ],
         "enactments": [
             {
-                "counterpart_port_id": enactment.counterpart_port_id.value,
-                "counterpart_port": _maybe_library_asset_ref_response(
-                    app.registry,
-                    library_id,
-                    "connection-port",
-                    enactment.counterpart_port_id.value,
-                ),
+                "name": enactment.name.value if enactment.name is not None else "",
                 "subject_role": enactment.subject_role.value,
                 "steps": [
                     _raw_transformation_step_detail(step) for step in enactment.steps

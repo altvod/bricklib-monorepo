@@ -154,7 +154,7 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
             accepted_primitives=(),
             enactments=(
                 AssemblyConnectionEnactment(
-                    counterpart_port_id=self.socket_port_id,
+                    name=None,
                     subject_role=ConnectionParticipantRole.PROVIDER,
                     steps=(
                         self._translation(

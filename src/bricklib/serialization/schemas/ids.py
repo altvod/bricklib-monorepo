@@ -3,6 +3,7 @@ from marshmallow import ValidationError, fields
 from bricklib.ids.asset_library import (
     BrickGeometryId,
     CameraPresetId,
+    ConnectionEnactmentName,
     ConnectionPortId,
     ConnectionPrimitiveId,
     LightingPresetId,
@@ -101,6 +102,14 @@ class ConnectionPortIdSchema(ItemIdSchema):
     """
 
     dataclass_type = ConnectionPortId
+
+
+class ConnectionEnactmentNameSchema(ItemIdSchema):
+    """
+    Marshmallow field for connection enactment names.
+    """
+
+    dataclass_type = ConnectionEnactmentName
 
 
 class MaterializedBrickIdSchema(ItemIdSchema):

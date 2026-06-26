@@ -252,7 +252,7 @@ class AssetLibraryBrickInstantiator:
     ) -> tuple[AssemblyConnectionEnactment, ...]:
         return tuple(
             AssemblyConnectionEnactment(
-                counterpart_port_id=enactment.counterpart_port_id,
+                name=enactment.name,
                 subject_role=enactment.subject_role,
                 steps=tuple(
                     self._geometry_evaluator.evaluate_transformation_step(step)

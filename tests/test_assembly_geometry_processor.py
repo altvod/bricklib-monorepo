@@ -61,6 +61,7 @@ from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import (
     BrickConnectionName,
+    ConnectionEnactmentName,
     ConnectionPortId,
     ConnectionPrimitiveId,
 )
@@ -98,7 +99,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             accepted_primitives=[],
             enactments=[
                 AssemblyConnectionEnactment(
-                    counterpart_port_id=self.socket_port_id,
+                    name=None,
                     subject_role=ConnectionParticipantRole.PROVIDER,
                     steps=[self.enactment_step],
                 )
@@ -109,7 +110,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             accepted_primitives=[self._primitive_placement()],
             enactments=[
                 AssemblyConnectionEnactment(
-                    counterpart_port_id=self.plug_port_id,
+                    name=None,
                     subject_role=ConnectionParticipantRole.PROVIDER,
                     steps=[self.enactment_step],
                 )
@@ -120,7 +121,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             accepted_primitives=[self._primitive_placement()],
             enactments=[
                 AssemblyConnectionEnactment(
-                    counterpart_port_id=self.plug_port_id,
+                    name=None,
                     subject_role=ConnectionParticipantRole.ACCEPTOR,
                     steps=[self.enactment_step],
                 )
@@ -764,7 +765,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
 
         with self.assertRaisesRegex(
             MissingConnectionEnactmentError,
-            "No connection enactment found",
+            "No default connection enactment found",
         ):
             processor.resolve_brick_connection_enactment_motion(
                 self.moving_plug_instance.id,
@@ -776,6 +777,52 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
                     ),
                 ),
             )
+
+    def test_place_brick_enacted_connected_uses_named_enactment(self) -> None:
+        moving_instance = self._make_instance(
+            "moving-named-enactment",
+            connections=(self.plug_connection,),
+            ports={
+                self.plug_port_id: AssemblyConnectionPort(
+                    provided_primitives=[self._primitive_placement()],
+                    accepted_primitives=[],
+                    enactments=[
+                        AssemblyConnectionEnactment(
+                            name=ConnectionEnactmentName("slide-in"),
+                            subject_role=ConnectionParticipantRole.PROVIDER,
+                            steps=[self.enactment_step],
+                        )
+                    ],
+                )
+            },
+            primitives={self.primitive_id: self.primitive},
+        )
+        processor = self._processor_with_registered_instances(
+            self.reference_socket_instance,
+            moving_instance,
+        )
+        processor.place_brick(
+            self.reference_socket_instance.id,
+            AbsolutePlacement(self.part_id, self._identity_transform()),
+        )
+
+        processor.place_brick(
+            moving_instance.id,
+            EnactedConnectedPlacement(
+                enactment_id=AssemblyEnactmentId("join-named"),
+                moving_connection_name=BrickConnectionName("plug"),
+                reference=BrickConnectionReference(
+                    self.reference_socket_instance.id,
+                    BrickConnectionName("socket"),
+                ),
+                enactment_name=ConnectionEnactmentName("slide-in"),
+            ),
+        )
+
+        self.assertIn(
+            AssemblyEnactmentId("join-named"),
+            processor.state.active_connection_enactments,
+        )
 
     def test_enact_subassembly_connection_moves_whole_subassembly(self) -> None:
         moving_instance = self._make_instance(

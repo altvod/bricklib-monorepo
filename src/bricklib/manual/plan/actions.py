@@ -7,6 +7,7 @@ from typing import TYPE_CHECKING
 from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.colors.model import RgbColor
 from bricklib.geometry.primitives.transformation import Transformation
+from bricklib.ids.asset_library import ConnectionEnactmentName
 from bricklib.manual.handles import (
     BrickHandle,
     EnactmentHandle,
@@ -160,6 +161,7 @@ class EnactConnectionAction(ManualStepAction):
     base: PortReference
     moving: PortReference
     rotation: ConnectionRotation | None = None
+    enactment_name: ConnectionEnactmentName | None = None
 
     def apply(self, context: ManualPlanExecutionContext) -> None:
         """
@@ -171,6 +173,7 @@ class EnactConnectionAction(ManualStepAction):
                 base=self.base,
                 moving=self.moving,
                 rotation=self.rotation,
+                enactment_name=self.enactment_name,
             )
         )
 
@@ -183,6 +186,7 @@ class MultiEnactConnectionAction(ManualStepAction):
 
     enactment: EnactmentHandle
     items: tuple[ConnectionItemRequest, ...]
+    enactment_name: ConnectionEnactmentName | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "items", tuple(self.items))
@@ -195,6 +199,7 @@ class MultiEnactConnectionAction(ManualStepAction):
             MultiEnactConnectionRequest(
                 enactment=self.enactment,
                 items=self.items,
+                enactment_name=self.enactment_name,
             )
         )
 

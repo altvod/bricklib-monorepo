@@ -384,6 +384,13 @@ shown position for the enactment. If the moving brick already belongs to another
 subassembly, that whole subassembly is moved through the enactment and
 merged with the base subassembly.
 
+Use `enactment = 'name'` to select a named connection enactment from the
+participating ports:
+
+```bams
+enact(parts.block@right, connector_parts.connector@bottom, enactment = 'slide-in')
+```
+
 ```bams
 connector_parts = step {
     connector = allocate($$brick-02-default)

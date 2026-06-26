@@ -14,7 +14,11 @@ from bricklib.geometry.primitives.quantity import (
 from bricklib.geometry.primitives.transformation import RotationStep, Transformation
 from bricklib.geometry.primitives.vector import DirectionVector
 from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
-from bricklib.ids.asset_library import BrickConnectionName, MaterializedBrickId
+from bricklib.ids.asset_library import (
+    BrickConnectionName,
+    ConnectionEnactmentName,
+    MaterializedBrickId,
+)
 from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
 from bricklib.manual.handles import (
     BrickHandle,
@@ -137,6 +141,48 @@ class ManualDslInterpreterTest(unittest.TestCase):
         self.assertEqual(
             plan.steps[1].output,
             SubassemblyManualStepOutputSpec(subassembly),
+        )
+
+    def test_interprets_named_enactment_selector(self) -> None:
+        plan = self._interpret(
+            """
+            step {
+                block = allocate($$brick-03-two-color)
+                connector = allocate($$brick-02-default)
+
+                new_subassembly(block)
+                enact(
+                    block@right,
+                    connector@bottom,
+                    discrete_rotation(1),
+                    enactment = 'slide-in',
+                )
+            }
+            """
+        )
+
+        action = plan.steps[0].actions[-1]
+        self.assertEqual(
+            action,
+            EnactConnectionAction(
+                enactment=EnactmentHandle(AssemblyEnactmentId("enactment-1")),
+                base=PortReference(
+                    BrickHandle(
+                        MaterializedBrickId("brick-03-two-color"),
+                        BrickInstanceId("block"),
+                    ),
+                    BrickConnectionName("right"),
+                ),
+                moving=PortReference(
+                    BrickHandle(
+                        MaterializedBrickId("brick-02-default"),
+                        BrickInstanceId("connector"),
+                    ),
+                    BrickConnectionName("bottom"),
+                ),
+                rotation=DiscreteConnectionRotation(1),
+                enactment_name=ConnectionEnactmentName("slide-in"),
+            ),
         )
 
     def test_interprets_previous_step_values_sequences_next_and_last(self) -> None:
@@ -392,7 +438,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
                 moving = new_subassembly(moving_a)
                 connect(moving_a@top, moving_b@bottom)
                 group = multi_enact {
-                    left = enact(base_a@right, moving_a@left)
+                    left = enact(base_a@right, moving_a@left, enactment = 'slide-in')
                     enact(base_b@right, moving_b@left)
                 }
             }
@@ -406,6 +452,10 @@ class ManualDslInterpreterTest(unittest.TestCase):
         enactment = EnactmentHandle(AssemblyEnactmentId("enactment-1"))
         self.assertIsInstance(plan.steps[0].actions[8], MultiEnactConnectionAction)
         self.assertEqual(plan.steps[0].actions[8].enactment, enactment)
+        self.assertEqual(
+            plan.steps[0].actions[8].enactment_name,
+            ConnectionEnactmentName("slide-in"),
+        )
         self.assertEqual(plan.steps[1].actions, (ContinueEnactmentAction(enactment),))
 
     def test_multi_connect_rejects_standard_property_alias(self) -> None:

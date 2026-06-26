@@ -7357,25 +7357,26 @@ function renderConnectionPortEnactmentsSection(tab, draft) {
 function renderConnectionPortEnactmentEditor(tab, draft, enactment, index) {
   const row = makeElement("section", { className: "connection-port-enactment" });
   const header = makeElement("div", { className: "connection-port-enactment-header" });
-  header.appendChild(
-    renderEditableAssetReference(tab, {
-      assetType: "connection-port",
-      value: enactment.counterpartPortId,
-      required: true,
-      placeholder: "Select counterpart port",
-      onChange: (assetId) => {
-        updateConnectionPortEnactment(
-          tab,
-          draft,
-          index,
-          (nextEnactment) => {
-            nextEnactment.counterpartPortId = assetId;
-          },
-          "Connection enactment counterpart updated.",
-        );
+  const nameField = makeElement("label", { className: "structured-field" });
+  nameField.appendChild(makeElement("span", { text: "Name" }));
+  const nameInput = makeElement("input", {
+    className: "structured-input connection-port-enactment-name-input",
+  });
+  nameInput.value = enactment.name || "";
+  nameInput.placeholder = "Default";
+  nameInput.addEventListener("change", () => {
+    updateConnectionPortEnactment(
+      tab,
+      draft,
+      index,
+      (nextEnactment) => {
+        nextEnactment.name = nameInput.value.trim();
       },
-    }),
-  );
+      "Connection enactment name updated.",
+    );
+  });
+  nameField.appendChild(nameInput);
+  header.appendChild(nameField);
   const roleField = makeElement("label", { className: "structured-field" });
   roleField.appendChild(makeElement("span", { text: "Role" }));
   const roleSelect = makeElement("select", { className: "structured-select" });
@@ -20608,11 +20609,7 @@ function normalizedConnectionPortEnactments(enactments) {
 
 function normalizeConnectionPortEnactment(enactment = {}) {
   return {
-    counterpartPortId:
-      enactment.counterpartPortId ||
-      enactment.counterpart_port_id ||
-      enactment.counterpart_port?.asset_id ||
-      "",
+    name: enactment.name || "",
     subjectRole:
       enactment.subjectRole === "acceptor" ||
       enactment.subject_role === "acceptor"
@@ -20689,13 +20686,16 @@ function connectionPortPlacementSourceObject(placement) {
 }
 
 function connectionPortEnactmentSourceObject(enactment) {
-  return {
-    counterpart_port_id: enactment.counterpartPortId,
+  const result = {
     subject_role: enactment.subjectRole,
     steps: normalizedTransformationSteps(enactment.steps || []).map(
       transformationStepSourceObject,
     ),
   };
+  if (enactment.name) {
+    result.name = enactment.name;
+  }
+  return result;
 }
 
 function replaceOrInsertRootBlock(lines, key, blockLines, afterKey) {
@@ -20837,12 +20837,7 @@ function connectionPortPlacementDetailFromDraft(tab, placement) {
 
 function connectionPortEnactmentDetailFromDraft(tab, enactment) {
   return {
-    counterpart_port_id: enactment.counterpartPortId,
-    counterpart_port: assetReferenceDetail(
-      tab,
-      "connection-port",
-      enactment.counterpartPortId,
-    ),
+    name: enactment.name || "",
     subject_role: enactment.subjectRole,
     steps: normalizedTransformationSteps(enactment.steps || []).map(
       transformationStepSourceObject,

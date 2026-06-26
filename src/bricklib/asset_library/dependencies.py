@@ -273,14 +273,6 @@ def _explicit_reference_occurrences(
                 f"accepted_primitives[{index}].primitive_id",
                 asset_set,
             )
-        for index, enactment in enumerate(item.enactments):
-            yield _occurrence(
-                source,
-                "connection-port",
-                enactment.counterpart_port_id.value,
-                f"enactments[{index}].counterpart_port_id",
-                asset_set,
-            )
         return
 
     if isinstance(item, ScenePreset):

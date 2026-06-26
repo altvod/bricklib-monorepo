@@ -7,7 +7,11 @@ from bricklib.asset_library.geometry.axis import RawAxis
 from bricklib.asset_library.geometry.transformation import RawTransformationStep
 from bricklib.asset_library.tags import normalize_tags
 from bricklib.formula.formula import Formula
-from bricklib.ids.asset_library import ConnectionPortId, ConnectionPrimitiveId
+from bricklib.ids.asset_library import (
+    ConnectionEnactmentName,
+    ConnectionPortId,
+    ConnectionPrimitiveId,
+)
 from bricklib.models.connection import ConnectionParticipantRole
 from bricklib.models.identified import IdentifiedItem
 
@@ -68,7 +72,7 @@ class ConnectionPortEnactment:
     Defines port-local motion from the initial shown placement to connection.
     """
 
-    counterpart_port_id: ConnectionPortId
+    name: ConnectionEnactmentName | None
     subject_role: ConnectionParticipantRole
     steps: tuple[RawTransformationStep, ...]
 

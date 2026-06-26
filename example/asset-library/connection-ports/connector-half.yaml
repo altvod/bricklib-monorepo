@@ -13,8 +13,7 @@ provided_primitives:
     rotation_offset: 0 deg
 accepted_primitives: []
 enactments:
-  - counterpart_port_id: block-socket
-    subject_role: provider
+  - subject_role: provider
     steps:
       - type: translation
         vector:

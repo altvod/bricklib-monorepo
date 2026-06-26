@@ -25,6 +25,7 @@ from bricklib.serialization.schemas.geometry import (
 )
 from bricklib.serialization.schemas.ids import (
     BrickGeometryIdSchema,
+    ConnectionEnactmentNameSchema,
     ConnectionPortIdSchema,
     ConnectionPrimitiveIdSchema,
     MaterializedBrickIdSchema,
@@ -163,7 +164,7 @@ class ConnectionPortEnactmentSchema(DataclassSchema):
 
     dataclass_type = ConnectionPortEnactment
 
-    counterpart_port_id = ConnectionPortIdSchema(required=True)
+    name = ConnectionEnactmentNameSchema(load_default=None, dump_default=None)
     subject_role = ConnectionParticipantRoleField(required=True)
     steps = fields.List(TransformationStepSchema(), required=True)
 

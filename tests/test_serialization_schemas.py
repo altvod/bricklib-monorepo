@@ -9,6 +9,7 @@ from bricklib.asset_library.brick_geometry import (
     BrickGeometryId,
 )
 from bricklib.asset_library.connection import (
+    ConnectionEnactmentName,
     ConnectionPort,
     ConnectionPortEnactment,
     ConnectionPortId,
@@ -274,7 +275,7 @@ class SerializationSchemaTest(unittest.TestCase):
             ],
             enactments=[
                 ConnectionPortEnactment(
-                    counterpart_port_id=ConnectionPortId("socket-port"),
+                    name=ConnectionEnactmentName("slide-in"),
                     subject_role=ConnectionParticipantRole.PROVIDER,
                     steps=[self.translation],
                 )
@@ -291,8 +292,8 @@ class SerializationSchemaTest(unittest.TestCase):
             "stud",
         )
         self.assertEqual(
-            dumped_port["enactments"][0]["counterpart_port_id"],
-            "socket-port",
+            dumped_port["enactments"][0]["name"],
+            "slide-in",
         )
         self.assertEqual(dumped_port["enactments"][0]["subject_role"], "provider")
         self.assertEqual(

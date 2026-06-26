@@ -6,6 +6,7 @@ import dataclasses
 from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.colors.model import RgbColor
 from bricklib.geometry.primitives.transformation import Transformation
+from bricklib.ids.asset_library import ConnectionEnactmentName
 from bricklib.manual.buffer import BufferedBrickItem
 from bricklib.manual.handles import (
     BrickHandle,
@@ -136,6 +137,7 @@ class EnactConnectionRequest(ManualProcessorRequest):
     base: PortReference
     moving: PortReference
     rotation: ConnectionRotation | None = None
+    enactment_name: ConnectionEnactmentName | None = None
 
     @property
     def items(self) -> tuple[ConnectionItemRequest, ...]:
@@ -153,6 +155,7 @@ class MultiEnactConnectionRequest(ManualProcessorRequest):
 
     enactment: EnactmentHandle
     items: tuple[ConnectionItemRequest, ...]
+    enactment_name: ConnectionEnactmentName | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "items", tuple(self.items))

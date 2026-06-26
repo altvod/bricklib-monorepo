@@ -43,6 +43,13 @@ class ConnectionPortId(ItemId):
 
 
 @dataclasses.dataclass(frozen=True)
+class ConnectionEnactmentName(ItemId):
+    """
+    Names a selectable connection enactment on a connection port.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
 class MaterializedBrickId(ItemId):
     """
     Identifies a materialized brick definition.
