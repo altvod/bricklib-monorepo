@@ -7957,7 +7957,30 @@ function renderBrickGeometryConnectionList(tab, draft) {
       draft.connections.length === 0,
     ),
   );
+  list.appendChild(renderBrickGeometryConnectionAddBox(tab, draft));
   return list;
+}
+
+function renderBrickGeometryConnectionAddBox(tab, draft) {
+  const box = makeElement("section", {
+    className: "brick-geometry-connection-editor brick-geometry-connection-add-box",
+  });
+  const actions = makeElement("div", { className: "transformation-step-add-actions" });
+  const button = makeElement("button", { className: "transformation-add-button" });
+  button.type = "button";
+  button.appendChild(createIcon("connection-port", "transformation-add-button-icon"));
+  button.appendChild(makeElement("span", { text: "Add connection port" }));
+  button.addEventListener("click", () => {
+    applyBrickGeometryDraft(
+      tab,
+      insertBrickGeometryConnection(draft, draft.connections.length, ""),
+      "Connection port added.",
+    );
+  });
+  actions.appendChild(button);
+  box.appendChild(actions);
+  setupBrickGeometryConnectionDropTarget(box, tab, draft, draft.connections.length);
+  return box;
 }
 
 function renderBrickGeometryConnectionEditor(tab, draft, connection, index) {

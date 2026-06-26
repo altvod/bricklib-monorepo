@@ -2321,6 +2321,13 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   background: color-mix(in srgb, var(--danger-border) 8%, var(--panel));
 }
 
+.brick-geometry-connection-add-box {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 42px;
+}
+
 .brick-geometry-connection-drag-handle {
   align-self: start;
   cursor: grab;
