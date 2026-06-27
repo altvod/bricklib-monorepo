@@ -2296,8 +2296,6 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 
 .brick-geometry-connection-editor {
   display: grid;
-  grid-template-columns: auto minmax(96px, 0.5fr) minmax(190px, 1fr) auto auto;
-  align-items: end;
   gap: 8px;
   min-width: 0;
   padding: 6px;
@@ -2306,8 +2304,12 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   background: color-mix(in srgb, var(--header) 22%, transparent);
 }
 
-.brick-geometry-connection-editor.expanded {
-  align-items: start;
+.brick-geometry-connection-header {
+  display: grid;
+  grid-template-columns: auto minmax(96px, 0.5fr) minmax(190px, 1fr) auto auto;
+  align-items: end;
+  gap: 8px;
+  min-width: 0;
 }
 
 .brick-geometry-connection-editor.dragging {
@@ -2372,9 +2374,9 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 }
 
 .brick-geometry-connection-transformation {
-  grid-column: 2 / -1;
   min-width: 0;
   padding-top: 2px;
+  padding-left: 36px;
 }
 
 .transformation-step-type-cell {

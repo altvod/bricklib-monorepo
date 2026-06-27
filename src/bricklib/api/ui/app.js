@@ -7699,9 +7699,14 @@ function renderSetBrickEditor(tab, draft, brick, index, aliases) {
   const removeButton = makeIconButton("trash", "Remove brick");
   removeButton.classList.add("danger");
   removeButton.addEventListener("click", () => {
-    const next = cloneSetDraft(draft);
-    next.bricks.splice(index, 1);
-    applySetDraft(tab, next, "Set brick removed.");
+    updateSetDraft(
+      tab,
+      draft,
+      (next) => {
+        next.bricks.splice(index, 1);
+      },
+      "Set brick removed.",
+    );
   });
   row.appendChild(removeButton);
 
@@ -7734,15 +7739,18 @@ function renderSetBrickAddBox(tab, draft) {
   button.appendChild(createIcon("materialized-brick", "transformation-add-button-icon"));
   button.appendChild(makeElement("span", { text: "Add brick" }));
   button.addEventListener("click", () => {
+    const currentDraft = setDraft(tab);
     applySetDraft(
       tab,
-      insertSetBrick(draft, draft.bricks.length, null),
+      insertSetBrick(currentDraft, currentDraft.bricks.length, null),
       "Set brick added.",
     );
   });
   actions.appendChild(button);
   box.appendChild(actions);
-  setupSetBrickDropTarget(box, tab, draft, draft.bricks.length);
+  setupSetBrickDropTarget(box, tab, draft, draft.bricks.length, {
+    internalDropBehavior: "copy",
+  });
   return box;
 }
 
@@ -7762,7 +7770,7 @@ function updateSetBrick(tab, draft, index, updater, status, options = {}) {
 }
 
 function updateSetDraft(tab, draft, updater, status, options = {}) {
-  const next = cloneSetDraft(draft);
+  const next = cloneSetDraft(setDraft(tab));
   updater(next);
   applySetDraft(tab, next, status, options);
 }
@@ -7792,7 +7800,7 @@ function setupSetBrickDragSource(element, tab, index) {
     }
     const payload = { tabId: tab.tabId, index };
     state.activeSetBrickDrag = payload;
-    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.effectAllowed = "copyMove";
     event.dataTransfer.setData(setBrickDragMimeType, JSON.stringify(payload));
     row?.classList.add("dragging");
   });
@@ -7802,11 +7810,12 @@ function setupSetBrickDragSource(element, tab, index) {
   });
 }
 
-function setupSetBrickDropTarget(zone, tab, draft, index) {
+function setupSetBrickDropTarget(zone, tab, draft, index, options = {}) {
   const leaveTarget = () => {
     zone.classList.remove("drag-over", "drag-rejected");
   };
   const dropMode = (event) => setBrickDropMode(event, tab);
+  const internalDropBehavior = options.internalDropBehavior || "move";
   zone.addEventListener("dragenter", (event) => {
     const mode = dropMode(event);
     if (!mode) {
@@ -7822,7 +7831,8 @@ function setupSetBrickDropTarget(zone, tab, draft, index) {
     }
     if (mode !== "rejected") {
       event.preventDefault();
-      event.dataTransfer.dropEffect = mode;
+      event.dataTransfer.dropEffect =
+        mode === "move" && internalDropBehavior === "copy" ? "copy" : mode;
     } else {
       event.dataTransfer.dropEffect = "none";
     }
@@ -7847,10 +7857,15 @@ function setupSetBrickDropTarget(zone, tab, draft, index) {
       if (!payload || payload.tabId !== tab.tabId) {
         return;
       }
+      const currentDraft = setDraft(tab);
+      const targetIndex =
+        internalDropBehavior === "copy" ? currentDraft.bricks.length : index;
       applySetDraft(
         tab,
-        moveSetBrick(draft, payload.index, index),
-        "Set brick moved.",
+        internalDropBehavior === "copy"
+          ? copySetBrick(currentDraft, payload.index, targetIndex)
+          : moveSetBrick(currentDraft, payload.index, targetIndex),
+        internalDropBehavior === "copy" ? "Set brick copied." : "Set brick moved.",
       );
       return;
     }
@@ -7858,9 +7873,10 @@ function setupSetBrickDropTarget(zone, tab, draft, index) {
     if (!payload || payload.asset_type !== "materialized-brick") {
       return;
     }
+    const currentDraft = setDraft(tab);
     applySetDraft(
       tab,
-      insertSetBrick(draft, index, payload.asset_id),
+      insertSetBrick(currentDraft, index, payload.asset_id),
       "Materialized brick added to set.",
     );
   });
@@ -7908,6 +7924,24 @@ function moveSetBrick(draft, fromIndex, targetIndex) {
   const adjustedIndex = fromIndex < targetIndex ? targetIndex - 1 : targetIndex;
   next.bricks.splice(
     Math.max(0, Math.min(adjustedIndex, next.bricks.length)),
+    0,
+    brick,
+  );
+  return next;
+}
+
+function copySetBrick(draft, fromIndex, targetIndex) {
+  const next = cloneSetDraft(draft);
+  if (fromIndex < 0 || fromIndex >= next.bricks.length) {
+    return next;
+  }
+  const brick = JSON.parse(JSON.stringify(next.bricks[fromIndex]));
+  brick.alias = uniqueSetBrickCopyAlias(
+    brick.alias || brick.materializedBrickId,
+    setBrickAliases(next),
+  );
+  next.bricks.splice(
+    Math.max(0, Math.min(targetIndex, next.bricks.length)),
     0,
     brick,
   );
@@ -8030,9 +8064,13 @@ function renderConnectionPortEnactmentsSection(tab, draft) {
   button.appendChild(createIcon("connection-port", "transformation-add-button-icon"));
   button.appendChild(makeElement("span", { text: "Add enactment" }));
   button.addEventListener("click", () => {
-    const next = cloneConnectionPortDraft(draft);
-    next.enactments.push(defaultConnectionPortEnactment());
-    applyConnectionPortDraft(tab, next, "Connection enactment added.");
+    updateConnectionPortDraft(
+      tab,
+      (next) => {
+        next.enactments.push(defaultConnectionPortEnactment());
+      },
+      "Connection enactment added.",
+    );
   });
   actions.appendChild(button);
   addBox.appendChild(actions);
@@ -8089,9 +8127,13 @@ function renderConnectionPortEnactmentEditor(tab, draft, enactment, index) {
   const removeButton = makeIconButton("trash", "Remove enactment");
   removeButton.classList.add("danger");
   removeButton.addEventListener("click", () => {
-    const next = cloneConnectionPortDraft(draft);
-    next.enactments.splice(index, 1);
-    applyConnectionPortDraft(tab, next, "Connection enactment removed.");
+    updateConnectionPortDraft(
+      tab,
+      (next) => {
+        next.enactments.splice(index, 1);
+      },
+      "Connection enactment removed.",
+    );
   });
   header.appendChild(removeButton);
   row.appendChild(header);
@@ -8256,9 +8298,13 @@ function renderConnectionPortPlacementEditor(tab, draft, listKey, placement, ind
   const removeButton = makeIconButton("trash", "Remove primitive placement");
   removeButton.classList.add("danger");
   removeButton.addEventListener("click", () => {
-    const next = cloneConnectionPortDraft(draft);
-    next[connectionPortListProperty(listKey)].splice(index, 1);
-    applyConnectionPortDraft(tab, next, "Connection primitive placement removed.");
+    updateConnectionPortDraft(
+      tab,
+      (next) => {
+        next[connectionPortListProperty(listKey)].splice(index, 1);
+      },
+      "Connection primitive placement removed.",
+    );
   });
   row.appendChild(removeButton);
   return row;
@@ -8292,7 +8338,7 @@ function updateConnectionPortPlacement(
   status,
   options = {},
 ) {
-  const next = cloneConnectionPortDraft(draft);
+  const next = cloneConnectionPortDraft(connectionPortDraft(tab));
   const placement = next[connectionPortListProperty(listKey)]?.[index];
   if (!placement) {
     return;
@@ -8309,12 +8355,18 @@ function updateConnectionPortEnactment(
   status,
   options = {},
 ) {
-  const next = cloneConnectionPortDraft(draft);
+  const next = cloneConnectionPortDraft(connectionPortDraft(tab));
   const enactment = next.enactments?.[index];
   if (!enactment) {
     return;
   }
   updater(enactment);
+  applyConnectionPortDraft(tab, next, status, options);
+}
+
+function updateConnectionPortDraft(tab, updater, status, options = {}) {
+  const next = cloneConnectionPortDraft(connectionPortDraft(tab));
+  updater(next);
   applyConnectionPortDraft(tab, next, status, options);
 }
 
@@ -8422,7 +8474,7 @@ function setupConnectionPortPlacementDropTarget(zone, tab, draft, listKey, index
       applyConnectionPortDraft(
         tab,
         moveConnectionPortPlacement(
-          draft,
+          connectionPortDraft(tab),
           payload.listKey,
           payload.index,
           listKey,
@@ -8439,7 +8491,7 @@ function setupConnectionPortPlacementDropTarget(zone, tab, draft, listKey, index
     applyConnectionPortDraft(
       tab,
       insertConnectionPortPrimitivePlacement(
-        draft,
+        connectionPortDraft(tab),
         listKey,
         index,
         payload.asset_id,
@@ -8586,15 +8638,18 @@ function renderBrickGeometryConnectionAddBox(tab, draft) {
   button.appendChild(createIcon("connection-port", "transformation-add-button-icon"));
   button.appendChild(makeElement("span", { text: "Add connection port" }));
   button.addEventListener("click", () => {
+    const currentDraft = brickGeometryDraft(tab);
     applyBrickGeometryDraft(
       tab,
-      insertBrickGeometryConnection(draft, draft.connections.length, ""),
+      insertBrickGeometryConnection(currentDraft, currentDraft.connections.length, ""),
       "Connection port added.",
     );
   });
   actions.appendChild(button);
   box.appendChild(actions);
-  setupBrickGeometryConnectionDropTarget(box, tab, draft, draft.connections.length);
+  setupBrickGeometryConnectionDropTarget(box, tab, draft, draft.connections.length, {
+    internalDropBehavior: "copy",
+  });
   return box;
 }
 
@@ -8603,11 +8658,14 @@ function renderBrickGeometryConnectionEditor(tab, draft, connection, index) {
   const row = makeElement("section", {
     className: `brick-geometry-connection-editor${expanded ? " expanded" : ""}`,
   });
+  const header = makeElement("div", {
+    className: "brick-geometry-connection-header",
+  });
 
   const handle = makeIconButton("drag-handle", "Drag to reorder");
   handle.classList.add("brick-geometry-connection-drag-handle");
   setupBrickGeometryConnectionDragSource(handle, tab, index);
-  row.appendChild(handle);
+  header.appendChild(handle);
 
   const nameField = makeElement("label", {
     className: "structured-field brick-geometry-connection-name-field",
@@ -8631,9 +8689,9 @@ function renderBrickGeometryConnectionEditor(tab, draft, connection, index) {
     );
   });
   nameField.appendChild(nameInput);
-  row.appendChild(nameField);
+  header.appendChild(nameField);
 
-  row.appendChild(
+  header.appendChild(
     renderEditableAssetReference(tab, {
       assetType: "connection-port",
       value: connection.connectionPortId,
@@ -8665,16 +8723,22 @@ function renderBrickGeometryConnectionEditor(tab, draft, connection, index) {
     renderEditor();
     saveEditorWorkspace();
   });
-  row.appendChild(expandButton);
+  header.appendChild(expandButton);
 
   const removeButton = makeIconButton("trash", "Remove connection port");
   removeButton.classList.add("danger");
   removeButton.addEventListener("click", () => {
-    const next = cloneBrickGeometryDraft(draft);
-    next.connections.splice(index, 1);
-    applyBrickGeometryDraft(tab, next, "Connection port removed.");
+    updateBrickGeometryDraft(
+      tab,
+      draft,
+      (next) => {
+        next.connections.splice(index, 1);
+      },
+      "Connection port removed.",
+    );
   });
-  row.appendChild(removeButton);
+  header.appendChild(removeButton);
+  row.appendChild(header);
 
   if (expanded) {
     const transform = makeElement("div", {
@@ -11443,7 +11507,9 @@ function renderDocumentLayerList(tab, layers, sectionIndex) {
     box.appendChild(row);
   }
   const actions = makeElement("div", { className: "transformation-step-add-actions" });
-  setupDocumentLayerDropTarget(actions, tab, sectionIndex, layers.length);
+  setupDocumentLayerDropTarget(actions, tab, sectionIndex, layers.length, {
+    internalDropBehavior: "copy",
+  });
   actions.appendChild(renderDocumentLayerAddButton(tab, sectionIndex, "text", "Add text"));
   actions.appendChild(renderDocumentLayerAddButton(tab, sectionIndex, "image", "Add image"));
   box.appendChild(actions);
@@ -11684,7 +11750,7 @@ function setupDocumentLayerDragSource(handle, tab, sectionIndex, layerIndex) {
     }
     const payload = { tabId: tab.tabId, sectionIndex, layerIndex };
     state.activeDocumentLayerDrag = payload;
-    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.effectAllowed = "copyMove";
     event.dataTransfer.setData(documentLayerDragMimeType, JSON.stringify(payload));
     row?.classList.add("dragging");
   });
@@ -11697,8 +11763,15 @@ function setupDocumentLayerDragSource(handle, tab, sectionIndex, layerIndex) {
   });
 }
 
-function setupDocumentLayerDropTarget(element, tab, sectionIndex, targetLayerIndex) {
+function setupDocumentLayerDropTarget(
+  element,
+  tab,
+  sectionIndex,
+  targetLayerIndex,
+  options = {},
+) {
   const leaveTarget = () => element.classList.remove("document-layer-drag-over");
+  const internalDropBehavior = options.internalDropBehavior || "move";
   element.addEventListener("dragenter", (event) => {
     if (!documentLayerDropAccepted(event, tab, sectionIndex)) {
       return;
@@ -11710,7 +11783,8 @@ function setupDocumentLayerDropTarget(element, tab, sectionIndex, targetLayerInd
       return;
     }
     event.preventDefault();
-    event.dataTransfer.dropEffect = "move";
+    event.dataTransfer.dropEffect =
+      internalDropBehavior === "copy" ? "copy" : "move";
     element.classList.add("document-layer-drag-over");
   });
   element.addEventListener("dragleave", (event) => {
@@ -11730,6 +11804,21 @@ function setupDocumentLayerDropTarget(element, tab, sectionIndex, targetLayerInd
       payload.tabId !== tab.tabId ||
       payload.sectionIndex !== sectionIndex
     ) {
+      return;
+    }
+    if (internalDropBehavior === "copy") {
+      const currentDraft = documentDraft(tab);
+      const targetSection = documentSections(currentDraft)[sectionIndex];
+      applyDocumentDraft(
+        tab,
+        copyDocumentLayer(
+          currentDraft,
+          sectionIndex,
+          payload.layerIndex,
+          targetSection?.layers?.length || targetLayerIndex,
+        ),
+        "Document layer copied.",
+      );
       return;
     }
     updateDocumentSection(
@@ -11768,6 +11857,27 @@ function documentLayerDropPayload(event) {
   } catch (_error) {
     return null;
   }
+}
+
+function copyDocumentLayer(draft, sectionIndex, fromIndex, targetIndex) {
+  const next = cloneDocumentDraft(draft);
+  const sections = documentSections(next);
+  next.spec.sections = sections;
+  const section = sections[sectionIndex];
+  if (!section) {
+    return next;
+  }
+  section.layers = documentLayers(section.layers || []);
+  if (fromIndex < 0 || fromIndex >= section.layers.length) {
+    return next;
+  }
+  const layer = JSON.parse(JSON.stringify(section.layers[fromIndex]));
+  section.layers.splice(
+    Math.max(0, Math.min(targetIndex, section.layers.length)),
+    0,
+    layer,
+  );
+  return next;
 }
 
 function renderDocumentSectionPageNumberingEditor(tab, section, index) {
@@ -11927,7 +12037,9 @@ function renderDocumentSectionAddBox(tab, draft) {
     actions.appendChild(button);
   }
   box.appendChild(actions);
-  setupDocumentSectionDropTarget(box, tab, draft, documentSections(draft).length);
+  setupDocumentSectionDropTarget(box, tab, draft, documentSections(draft).length, {
+    internalDropBehavior: "copy",
+  });
   return box;
 }
 
@@ -11959,7 +12071,7 @@ function setupDocumentSectionDragSource(handle, tab, index) {
   handle.draggable = true;
   handle.addEventListener("dragstart", (event) => {
     state.activeDocumentSectionDrag = { tabId: tab.tabId, index };
-    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.effectAllowed = "copyMove";
     event.dataTransfer.setData("text/plain", `document-section:${index}`);
     handle.closest(".document-section-editor")?.classList.add("dragging");
   });
@@ -11972,13 +12084,16 @@ function setupDocumentSectionDragSource(handle, tab, index) {
   });
 }
 
-function setupDocumentSectionDropTarget(element, tab, draft, targetIndex) {
+function setupDocumentSectionDropTarget(element, tab, draft, targetIndex, options = {}) {
+  const internalDropBehavior = options.internalDropBehavior || "move";
   element.addEventListener("dragover", (event) => {
     const drag = state.activeDocumentSectionDrag;
     if (!drag || drag.tabId !== tab.tabId) {
       return;
     }
     event.preventDefault();
+    event.dataTransfer.dropEffect =
+      internalDropBehavior === "copy" ? "copy" : "move";
     element.classList.add("document-section-drag-over");
   });
   element.addEventListener("dragleave", () => {
@@ -11991,6 +12106,19 @@ function setupDocumentSectionDropTarget(element, tab, draft, targetIndex) {
     }
     event.preventDefault();
     element.classList.remove("document-section-drag-over");
+    if (internalDropBehavior === "copy") {
+      const currentDraft = documentDraft(tab);
+      applyDocumentDraft(
+        tab,
+        copyDocumentSection(
+          currentDraft,
+          drag.index,
+          documentSections(currentDraft).length,
+        ),
+        "Document section copied.",
+      );
+      return;
+    }
     updateDocumentDraft(
       tab,
       (next) => {
@@ -11999,6 +12127,19 @@ function setupDocumentSectionDropTarget(element, tab, draft, targetIndex) {
       "Document section reordered.",
     );
   });
+}
+
+function copyDocumentSection(draft, fromIndex, targetIndex) {
+  const next = cloneDocumentDraft(draft);
+  const sections = documentSections(next);
+  if (fromIndex < 0 || fromIndex >= sections.length) {
+    next.spec.sections = sections;
+    return next;
+  }
+  const section = JSON.parse(JSON.stringify(sections[fromIndex]));
+  sections.splice(Math.max(0, Math.min(targetIndex, sections.length)), 0, section);
+  next.spec.sections = sections;
+  return next;
 }
 
 function updateDocumentSectionSourceField(tab, sectionIndex, key, value) {
@@ -14669,16 +14810,19 @@ function renderLightingPresetLightAddBox(tab, lights) {
     );
     button.appendChild(makeElement("span", { text: `Add ${lightTypeLabel(type)}` }));
     button.addEventListener("click", () => {
+      const currentLights = cloneLightingPresetLights(lightingPresetDraft(tab).lights);
       applyLightingPresetDraft(
         tab,
-        { lights: [...lights, defaultLightingPresetLight(type)] },
+        { lights: [...currentLights, defaultLightingPresetLight(type)] },
         `${lightTypeLabel(type)} light added.`,
       );
     });
     actions.appendChild(button);
   }
   box.appendChild(actions);
-  setupLightingPresetLightDropTarget(box, tab, lights, lights.length);
+  setupLightingPresetLightDropTarget(box, tab, lights, lights.length, {
+    internalDropBehavior: "copy",
+  });
   return box;
 }
 
@@ -14703,8 +14847,8 @@ function renderLightingPresetLightEditor(tab, lights, light, index) {
   }
   typeSelect.value = light.type;
   typeSelect.addEventListener("change", () => {
-    const next = cloneLightingPresetLights(lights);
-    next[index] = defaultLightingPresetLight(typeSelect.value, light);
+    const next = cloneLightingPresetLights(lightingPresetDraft(tab).lights);
+    next[index] = defaultLightingPresetLight(typeSelect.value, next[index] || light);
     applyLightingPresetDraft(
       tab,
       { lights: next },
@@ -14725,7 +14869,7 @@ function renderLightingPresetLightEditor(tab, lights, light, index) {
   const removeButton = makeIconButton("trash", "Remove light");
   removeButton.classList.add("danger");
   removeButton.addEventListener("click", () => {
-    const next = cloneLightingPresetLights(lights);
+    const next = cloneLightingPresetLights(lightingPresetDraft(tab).lights);
     next.splice(index, 1);
     applyLightingPresetDraft(tab, { lights: next }, "Light removed.");
   });
@@ -14850,7 +14994,7 @@ function setupLightingPresetLightDragSource(element, tab, index) {
     }
     const payload = { tabId: tab.tabId, index };
     state.activeLightingPresetLightDrag = payload;
-    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.effectAllowed = "copyMove";
     event.dataTransfer.setData(
       lightingPresetLightDragMimeType,
       JSON.stringify(payload),
@@ -14863,9 +15007,10 @@ function setupLightingPresetLightDragSource(element, tab, index) {
   });
 }
 
-function setupLightingPresetLightDropTarget(zone, tab, lights, index) {
+function setupLightingPresetLightDropTarget(zone, tab, lights, index, options = {}) {
   const leaveTarget = () => zone.classList.remove("drag-over", "drag-rejected");
   const dropMode = (event) => lightingPresetLightDropMode(event, tab);
+  const internalDropBehavior = options.internalDropBehavior || "move";
   zone.addEventListener("dragenter", (event) => {
     const mode = dropMode(event);
     if (!mode) {
@@ -14881,7 +15026,8 @@ function setupLightingPresetLightDropTarget(zone, tab, lights, index) {
     }
     if (mode !== "rejected") {
       event.preventDefault();
-      event.dataTransfer.dropEffect = mode;
+      event.dataTransfer.dropEffect =
+        mode === "move" && internalDropBehavior === "copy" ? "copy" : mode;
     } else {
       event.dataTransfer.dropEffect = "none";
     }
@@ -14904,10 +15050,18 @@ function setupLightingPresetLightDropTarget(zone, tab, lights, index) {
     if (!payload || payload.tabId !== tab.tabId) {
       return;
     }
+    const currentLights = lightingPresetDraft(tab).lights;
+    const targetIndex =
+      internalDropBehavior === "copy" ? currentLights.length : index;
     applyLightingPresetDraft(
       tab,
-      { lights: moveLightingPresetLight(lights, payload.index, index) },
-      "Light moved.",
+      {
+        lights:
+          internalDropBehavior === "copy"
+            ? copyLightingPresetLight(currentLights, payload.index, targetIndex)
+            : moveLightingPresetLight(currentLights, payload.index, targetIndex),
+      },
+      internalDropBehavior === "copy" ? "Light copied." : "Light moved.",
     );
   });
 }
@@ -14947,6 +15101,16 @@ function moveLightingPresetLight(lights, fromIndex, toIndex) {
   const [item] = next.splice(fromIndex, 1);
   const target = fromIndex < toIndex ? toIndex - 1 : toIndex;
   next.splice(Math.max(0, Math.min(target, next.length)), 0, item);
+  return next;
+}
+
+function copyLightingPresetLight(lights, fromIndex, targetIndex) {
+  const next = cloneLightingPresetLights(lights);
+  if (fromIndex < 0 || fromIndex >= next.length) {
+    return next;
+  }
+  const item = JSON.parse(JSON.stringify(next[fromIndex]));
+  next.splice(Math.max(0, Math.min(targetIndex, next.length)), 0, item);
   return next;
 }
 
@@ -15518,6 +15682,7 @@ function renderTransformationEditor(tab, options) {
         steps,
         index,
         options.onChange,
+        options,
       ),
     );
     list.appendChild(
@@ -15525,13 +15690,13 @@ function renderTransformationEditor(tab, options) {
     );
   }
   list.appendChild(
-    renderTransformationStepAddBox(tab, scopeKey, steps, options.onChange),
+    renderTransformationStepAddBox(tab, scopeKey, steps, options.onChange, options),
   );
   editor.appendChild(list);
   return editor;
 }
 
-function renderTransformationStepAddBox(tab, scopeKey, steps, onChange) {
+function renderTransformationStepAddBox(tab, scopeKey, steps, onChange, options = {}) {
   const box = makeElement("section", {
     className: "transformation-step-editor transformation-step-add-box",
   });
@@ -15546,15 +15711,26 @@ function renderTransformationStepAddBox(tab, scopeKey, steps, onChange) {
       makeElement("span", { text: `Add ${transformationStepLabel(type)}` }),
     );
     button.addEventListener("click", () => {
+      const currentSteps = cloneTransformationSteps(
+        currentTransformationDropSteps(steps, options),
+      );
       onChange(
-        [...steps, defaultTransformationStep(type)],
+        [...currentSteps, defaultTransformationStep(type)],
         `${transformationStepLabel(type)} step added.`,
       );
     });
     actions.appendChild(button);
   }
   box.appendChild(actions);
-  setupTransformationStepDropTarget(box, tab, scopeKey, steps, steps.length, onChange);
+  setupTransformationStepDropTarget(
+    box,
+    tab,
+    scopeKey,
+    steps,
+    steps.length,
+    onChange,
+    { ...options, internalDropBehavior: "copy" },
+  );
   return box;
 }
 
@@ -15580,7 +15756,9 @@ function renderTransformationStepEditor(tab, scopeKey, steps, step, index, optio
   }
   typeSelect.value = step.type;
   typeSelect.addEventListener("change", () => {
-    const next = cloneTransformationSteps(steps);
+    const next = cloneTransformationSteps(
+      currentTransformationDropSteps(steps, options),
+    );
     next[index] = defaultTransformationStep(typeSelect.value);
     options.onChange(
       next,
@@ -15598,12 +15776,20 @@ function renderTransformationStepEditor(tab, scopeKey, steps, step, index, optio
   const removeButton = makeIconButton("trash", "Remove transformation step");
   removeButton.classList.add("danger");
   removeButton.addEventListener("click", () => {
-    const next = cloneTransformationSteps(steps);
+    const next = cloneTransformationSteps(
+      currentTransformationDropSteps(steps, options),
+    );
     next.splice(index, 1);
     options.onChange(next, "Transformation step removed.");
   });
   row.appendChild(removeButton);
-  setupTransformationStepReplacementDropTarget(row, steps, index, options.onChange);
+  setupTransformationStepReplacementDropTarget(
+    row,
+    steps,
+    index,
+    options.onChange,
+    options,
+  );
   return row;
 }
 
@@ -15694,9 +15880,16 @@ function renderFormulaInput(label, value, onInput) {
   return wrapper;
 }
 
-function renderTransformationStepInsertZone(tab, scopeKey, steps, index, onChange) {
+function renderTransformationStepInsertZone(
+  tab,
+  scopeKey,
+  steps,
+  index,
+  onChange,
+  options = {},
+) {
   const zone = makeElement("div", { className: "transformation-step-insert-zone" });
-  setupTransformationStepDropTarget(zone, tab, scopeKey, steps, index, onChange);
+  setupTransformationStepDropTarget(zone, tab, scopeKey, steps, index, onChange, options);
   return zone;
 }
 
@@ -15714,7 +15907,7 @@ function setupTransformationStepDragSource(element, tab, scopeKey, index) {
     }
     const payload = { tabId: tab.tabId, scopeKey, index };
     state.activeTransformationStepDrag = payload;
-    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.effectAllowed = "copyMove";
     event.dataTransfer.setData(
       transformationStepDragMimeType,
       JSON.stringify(payload),
@@ -15734,11 +15927,13 @@ function setupTransformationStepDropTarget(
   steps,
   index,
   onChange,
+  options = {},
 ) {
   const leaveTarget = () => {
     zone.classList.remove("drag-over", "drag-rejected");
   };
   const dropMode = (event) => transformationStepDropMode(event, tab, scopeKey);
+  const internalDropBehavior = options.internalDropBehavior || "move";
   zone.addEventListener("dragenter", (event) => {
     const mode = dropMode(event);
     if (!mode) {
@@ -15754,7 +15949,8 @@ function setupTransformationStepDropTarget(
     }
     if (mode !== "rejected") {
       event.preventDefault();
-      event.dataTransfer.dropEffect = mode;
+      event.dataTransfer.dropEffect =
+        mode === "move" && internalDropBehavior === "copy" ? "copy" : mode;
     } else {
       event.dataTransfer.dropEffect = "none";
     }
@@ -15778,8 +15974,19 @@ function setupTransformationStepDropTarget(
       if (!payload || payload.tabId !== tab.tabId || payload.scopeKey !== scopeKey) {
         return;
       }
-      const next = moveTransformationStep(steps, payload.index, index);
-      onChange(next, "Transformation step moved.");
+      const currentSteps = currentTransformationDropSteps(steps, options);
+      const targetIndex =
+        internalDropBehavior === "copy" ? currentSteps.length : index;
+      const next =
+        internalDropBehavior === "copy"
+          ? copyTransformationStep(currentSteps, payload.index, targetIndex)
+          : moveTransformationStep(currentSteps, payload.index, targetIndex);
+      onChange(
+        next,
+        internalDropBehavior === "copy"
+          ? "Transformation step copied."
+          : "Transformation step moved.",
+      );
       return;
     }
     const payload = assetDropPayload(event);
@@ -15791,7 +15998,9 @@ function setupTransformationStepDropTarget(
         if (insertedSteps.length === 0) {
           return;
         }
-        const next = cloneTransformationSteps(steps);
+        const next = cloneTransformationSteps(
+          currentTransformationDropSteps(steps, options),
+        );
         next.splice(index, 0, ...insertedSteps);
         onChange(
           next,
@@ -15804,7 +16013,13 @@ function setupTransformationStepDropTarget(
   });
 }
 
-function setupTransformationStepReplacementDropTarget(row, steps, index, onChange) {
+function setupTransformationStepReplacementDropTarget(
+  row,
+  steps,
+  index,
+  onChange,
+  options = {},
+) {
   const leaveTarget = () => {
     row.classList.remove("drag-over", "drag-rejected");
   };
@@ -15850,7 +16065,9 @@ function setupTransformationStepReplacementDropTarget(row, steps, index, onChang
         if (replacementSteps.length === 0) {
           return;
         }
-        const next = cloneTransformationSteps(steps);
+        const next = cloneTransformationSteps(
+          currentTransformationDropSteps(steps, options),
+        );
         next.splice(index, 1, ...replacementSteps);
         onChange(
           next,
@@ -15898,6 +16115,10 @@ function transformationStepDropPayload(event) {
   }
 }
 
+function currentTransformationDropSteps(steps, options = {}) {
+  return typeof options.getSteps === "function" ? options.getSteps() : steps;
+}
+
 function moveTransformationStep(steps, fromIndex, targetIndex) {
   const next = cloneTransformationSteps(steps);
   if (fromIndex < 0 || fromIndex >= next.length) {
@@ -15906,6 +16127,16 @@ function moveTransformationStep(steps, fromIndex, targetIndex) {
   const [step] = next.splice(fromIndex, 1);
   const adjustedIndex = fromIndex < targetIndex ? targetIndex - 1 : targetIndex;
   next.splice(Math.max(0, Math.min(adjustedIndex, next.length)), 0, step);
+  return next;
+}
+
+function copyTransformationStep(steps, fromIndex, targetIndex) {
+  const next = cloneTransformationSteps(steps);
+  if (fromIndex < 0 || fromIndex >= next.length) {
+    return next;
+  }
+  const step = JSON.parse(JSON.stringify(next[fromIndex]));
+  next.splice(Math.max(0, Math.min(targetIndex, next.length)), 0, step);
   return next;
 }
 
@@ -16782,6 +17013,22 @@ function setBrickAliasBase(materializedBrickId) {
   return base || "brick";
 }
 
+function uniqueCopiedName(baseName, existingNames, fallbackName = "item") {
+  const base = String(baseName || fallbackName).trim() || fallbackName;
+  const copyBase = `${base}-copy`;
+  const existing = new Set(
+    (existingNames || []).map((name) => String(name || "").trim()),
+  );
+  if (!existing.has(copyBase)) {
+    return copyBase;
+  }
+  let suffix = 2;
+  while (existing.has(`${copyBase}-${suffix}`)) {
+    suffix += 1;
+  }
+  return `${copyBase}-${suffix}`;
+}
+
 function uniqueSetBrickAlias(base, aliases) {
   const normalizedBase = setBrickAliasBase(base);
   const existing = new Set(aliases.map((alias) => String(alias || "").trim()));
@@ -16793,6 +17040,10 @@ function uniqueSetBrickAlias(base, aliases) {
     suffix += 1;
   }
   return `${normalizedBase}-${suffix}`;
+}
+
+function uniqueSetBrickCopyAlias(base, aliases) {
+  return uniqueCopiedName(setBrickAliasBase(base), aliases, "brick");
 }
 
 function materialDraft(tab) {
@@ -21024,7 +21275,7 @@ function setupBrickGeometryConnectionDragSource(element, tab, index) {
     }
     const payload = { tabId: tab.tabId, index };
     state.activeBrickGeometryConnectionDrag = payload;
-    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.effectAllowed = "copyMove";
     event.dataTransfer.setData(
       brickGeometryConnectionDragMimeType,
       JSON.stringify(payload),
@@ -21037,11 +21288,12 @@ function setupBrickGeometryConnectionDragSource(element, tab, index) {
   });
 }
 
-function setupBrickGeometryConnectionDropTarget(zone, tab, draft, index) {
+function setupBrickGeometryConnectionDropTarget(zone, tab, draft, index, options = {}) {
   const leaveTarget = () => {
     zone.classList.remove("drag-over", "drag-rejected");
   };
   const dropMode = (event) => brickGeometryConnectionDropMode(event, tab);
+  const internalDropBehavior = options.internalDropBehavior || "move";
   zone.addEventListener("dragenter", (event) => {
     const mode = dropMode(event);
     if (!mode) {
@@ -21057,7 +21309,8 @@ function setupBrickGeometryConnectionDropTarget(zone, tab, draft, index) {
     }
     if (mode !== "rejected") {
       event.preventDefault();
-      event.dataTransfer.dropEffect = mode;
+      event.dataTransfer.dropEffect =
+        mode === "move" && internalDropBehavior === "copy" ? "copy" : mode;
     } else {
       event.dataTransfer.dropEffect = "none";
     }
@@ -21082,10 +21335,17 @@ function setupBrickGeometryConnectionDropTarget(zone, tab, draft, index) {
       if (!payload || payload.tabId !== tab.tabId) {
         return;
       }
+      const currentDraft = brickGeometryDraft(tab);
+      const targetIndex =
+        internalDropBehavior === "copy" ? currentDraft.connections.length : index;
       applyBrickGeometryDraft(
         tab,
-        moveBrickGeometryConnection(draft, payload.index, index),
-        "Connection port moved.",
+        internalDropBehavior === "copy"
+          ? copyBrickGeometryConnection(currentDraft, payload.index, targetIndex)
+          : moveBrickGeometryConnection(currentDraft, payload.index, targetIndex),
+        internalDropBehavior === "copy"
+          ? "Connection port copied."
+          : "Connection port moved.",
       );
       return;
     }
@@ -21093,9 +21353,10 @@ function setupBrickGeometryConnectionDropTarget(zone, tab, draft, index) {
     if (!payload || payload.asset_type !== "connection-port") {
       return;
     }
+    const currentDraft = brickGeometryDraft(tab);
     applyBrickGeometryDraft(
       tab,
-      insertBrickGeometryConnection(draft, index, payload.asset_id),
+      insertBrickGeometryConnection(currentDraft, index, payload.asset_id),
       "Connection port added.",
     );
   });
@@ -21149,7 +21410,11 @@ function setupBrickGeometryConnectionRowDropTarget(row, tab, draft, index) {
       }
       applyBrickGeometryDraft(
         tab,
-        moveBrickGeometryConnection(draft, payload.index, targetIndex),
+        moveBrickGeometryConnection(
+          brickGeometryDraft(tab),
+          payload.index,
+          targetIndex,
+        ),
         "Connection port moved.",
       );
       return;
@@ -21160,7 +21425,11 @@ function setupBrickGeometryConnectionRowDropTarget(row, tab, draft, index) {
     }
     applyBrickGeometryDraft(
       tab,
-      insertBrickGeometryConnection(draft, targetIndex, payload.asset_id),
+      insertBrickGeometryConnection(
+        brickGeometryDraft(tab),
+        targetIndex,
+        payload.asset_id,
+      ),
       "Connection port added.",
     );
   });
@@ -21232,6 +21501,25 @@ function moveBrickGeometryConnection(draft, fromIndex, targetIndex) {
   return next;
 }
 
+function copyBrickGeometryConnection(draft, fromIndex, targetIndex) {
+  const next = cloneBrickGeometryDraft(draft);
+  if (fromIndex < 0 || fromIndex >= next.connections.length) {
+    return next;
+  }
+  const connection = JSON.parse(JSON.stringify(next.connections[fromIndex]));
+  connection.uiKey = nextBrickGeometryConnectionKey();
+  connection.name = uniqueBrickGeometryConnectionCopyName(
+    connection.name || connection.connectionPortId,
+    next.connections,
+  );
+  next.connections.splice(
+    Math.max(0, Math.min(targetIndex, next.connections.length)),
+    0,
+    connection,
+  );
+  return next;
+}
+
 function insertBrickGeometryConnection(draft, index, connectionPortId) {
   const next = cloneBrickGeometryDraft(draft);
   const name = uniqueBrickGeometryConnectionName(connectionPortId, next.connections);
@@ -21254,6 +21542,14 @@ function uniqueBrickGeometryConnectionName(baseName, connections) {
     suffix += 1;
   }
   return `${base}-${suffix}`;
+}
+
+function uniqueBrickGeometryConnectionCopyName(baseName, connections) {
+  return uniqueCopiedName(
+    String(baseName || "connection").trim() || "connection",
+    (connections || []).map((connection) => connection.name),
+    "connection",
+  );
 }
 
 function materializedBrickDraft(tab) {

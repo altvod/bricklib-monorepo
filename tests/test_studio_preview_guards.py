@@ -484,6 +484,263 @@ class StudioPreviewGuardTests(unittest.TestCase):
             with self.subTest(label=label):
                 self.assertRegex(style_source, pattern)
 
+    def test_add_drop_targets_copy_internal_drags(self) -> None:
+        add_targets = (
+            ("set bricks", "renderSetBrickAddBox"),
+            ("brick geometry connections", "renderBrickGeometryConnectionAddBox"),
+            ("transformation steps", "renderTransformationStepAddBox"),
+            ("lighting preset lights", "renderLightingPresetLightAddBox"),
+            ("document sections", "renderDocumentSectionAddBox"),
+        )
+        insert_zones = (
+            ("set bricks", "renderSetBrickInsertZone"),
+            ("brick geometry connections", "renderBrickGeometryConnectionInsertZone"),
+            ("transformation steps", "renderTransformationStepInsertZone"),
+            ("lighting preset lights", "renderLightingPresetLightInsertZone"),
+            ("document sections", "renderDocumentSectionInsertZone"),
+            ("document layers", "renderDocumentLayerInsertZone"),
+        )
+        layer_list_source = _function_source(self.source, "renderDocumentLayerList")
+
+        for label, function_name in add_targets:
+            with self.subTest(label=label):
+                function_source = _function_source(self.source, function_name)
+                self.assertIn('internalDropBehavior: "copy"', function_source)
+
+        self.assertIn("setupDocumentLayerDropTarget(actions", layer_list_source)
+        self.assertIn('internalDropBehavior: "copy"', layer_list_source)
+
+        for label, function_name in insert_zones:
+            with self.subTest(label=label):
+                function_source = _function_source(self.source, function_name)
+                self.assertNotIn('internalDropBehavior: "copy"', function_source)
+
+    def test_copied_list_items_use_current_draft_and_copy_names(self) -> None:
+        set_drop_source = _function_source(self.source, "setupSetBrickDropTarget")
+        brick_drop_source = _function_source(
+            self.source,
+            "setupBrickGeometryConnectionDropTarget",
+        )
+        transform_drop_source = _function_source(
+            self.source,
+            "setupTransformationStepDropTarget",
+        )
+        light_drop_source = _function_source(
+            self.source,
+            "setupLightingPresetLightDropTarget",
+        )
+        layer_drop_source = _function_source(
+            self.source,
+            "setupDocumentLayerDropTarget",
+        )
+        section_drop_source = _function_source(
+            self.source,
+            "setupDocumentSectionDropTarget",
+        )
+        copy_name_source = _function_source(self.source, "uniqueCopiedName")
+        set_copy_source = _function_source(self.source, "copySetBrick")
+        brick_copy_source = _function_source(
+            self.source,
+            "copyBrickGeometryConnection",
+        )
+
+        self.assertIn("const copyBase = `${base}-copy`", copy_name_source)
+        self.assertIn("`${copyBase}-${suffix}`", copy_name_source)
+        self.assertIn("uniqueSetBrickCopyAlias", set_copy_source)
+        self.assertIn("uniqueBrickGeometryConnectionCopyName", brick_copy_source)
+        self.assertIn("nextBrickGeometryConnectionKey()", brick_copy_source)
+
+        self.assertIn("const currentDraft = setDraft(tab)", set_drop_source)
+        self.assertIn("copySetBrick(currentDraft", set_drop_source)
+        self.assertIn(
+            "const currentDraft = brickGeometryDraft(tab)",
+            brick_drop_source,
+        )
+        self.assertIn("copyBrickGeometryConnection(currentDraft", brick_drop_source)
+        self.assertIn(
+            "currentTransformationDropSteps(steps, options)",
+            transform_drop_source,
+        )
+        self.assertIn("copyTransformationStep(currentSteps", transform_drop_source)
+        self.assertIn(
+            "const currentLights = lightingPresetDraft(tab).lights",
+            light_drop_source,
+        )
+        self.assertIn("copyLightingPresetLight(currentLights", light_drop_source)
+        self.assertIn("const currentDraft = documentDraft(tab)", layer_drop_source)
+        self.assertIn("copyDocumentLayer", layer_drop_source)
+        self.assertIn("const currentDraft = documentDraft(tab)", section_drop_source)
+        self.assertIn("copyDocumentSection", section_drop_source)
+
+    def test_transformation_structural_controls_use_current_steps(self) -> None:
+        add_source = _function_source(
+            self.source,
+            "renderTransformationStepAddBox",
+        )
+        editor_source = _function_source(
+            self.source,
+            "renderTransformationStepEditor",
+        )
+        replacement_source = _function_source(
+            self.source,
+            "setupTransformationStepReplacementDropTarget",
+        )
+
+        self.assertIn("currentTransformationDropSteps(steps, options)", add_source)
+        self.assertIn("[...currentSteps, defaultTransformationStep(type)]", add_source)
+        self.assertGreaterEqual(
+            editor_source.count("currentTransformationDropSteps(steps, options)"),
+            2,
+        )
+        self.assertIn("options.onChange,\n    options,", editor_source)
+        self.assertIn(
+            "currentTransformationDropSteps(steps, options)",
+            replacement_source,
+        )
+        self.assertNotIn("cloneTransformationSteps(steps)", editor_source)
+        self.assertNotIn("cloneTransformationSteps(steps)", replacement_source)
+
+    def test_list_structural_controls_use_current_drafts(self) -> None:
+        set_add_source = _function_source(self.source, "renderSetBrickAddBox")
+        set_editor_source = _function_source(self.source, "renderSetBrickEditor")
+        set_update_source = _function_source(self.source, "updateSetDraft")
+        connection_enactments_source = _function_source(
+            self.source,
+            "renderConnectionPortEnactmentsSection",
+        )
+        connection_enactment_source = _function_source(
+            self.source,
+            "renderConnectionPortEnactmentEditor",
+        )
+        connection_placement_source = _function_source(
+            self.source,
+            "renderConnectionPortPlacementEditor",
+        )
+        connection_placement_update_source = _function_source(
+            self.source,
+            "updateConnectionPortPlacement(",
+        )
+        connection_enactment_update_source = _function_source(
+            self.source,
+            "updateConnectionPortEnactment",
+        )
+        connection_update_source = _function_source(
+            self.source,
+            "updateConnectionPortDraft",
+        )
+        connection_drop_source = _function_source(
+            self.source,
+            "setupConnectionPortPlacementDropTarget",
+        )
+        brick_add_source = _function_source(
+            self.source,
+            "renderBrickGeometryConnectionAddBox",
+        )
+        brick_editor_source = _function_source(
+            self.source,
+            "renderBrickGeometryConnectionEditor",
+        )
+        brick_row_drop_source = _function_source(
+            self.source,
+            "setupBrickGeometryConnectionRowDropTarget",
+        )
+        light_add_source = _function_source(
+            self.source,
+            "renderLightingPresetLightAddBox",
+        )
+        light_editor_source = _function_source(
+            self.source,
+            "renderLightingPresetLightEditor",
+        )
+
+        self.assertIn("const currentDraft = setDraft(tab)", set_add_source)
+        self.assertIn("cloneSetDraft(setDraft(tab))", set_update_source)
+        self.assertIn("updateSetDraft(", set_editor_source)
+        self.assertNotIn("cloneSetDraft(draft)", set_editor_source)
+
+        for function_source in (
+            connection_enactments_source,
+            connection_enactment_source,
+            connection_placement_source,
+        ):
+            with self.subTest(function_source=function_source[:60]):
+                self.assertIn("updateConnectionPortDraft(", function_source)
+                self.assertNotIn("cloneConnectionPortDraft(draft)", function_source)
+
+        self.assertIn(
+            "cloneConnectionPortDraft(connectionPortDraft(tab))",
+            connection_placement_update_source,
+        )
+        self.assertIn(
+            "cloneConnectionPortDraft(connectionPortDraft(tab))",
+            connection_enactment_update_source,
+        )
+        self.assertIn(
+            "cloneConnectionPortDraft(connectionPortDraft(tab))",
+            connection_update_source,
+        )
+        self.assertIn(
+            "moveConnectionPortPlacement(\n          connectionPortDraft(tab),",
+            connection_drop_source,
+        )
+        self.assertIn(
+            "insertConnectionPortPrimitivePlacement(\n"
+            "        connectionPortDraft(tab),",
+            connection_drop_source,
+        )
+
+        self.assertIn("const currentDraft = brickGeometryDraft(tab)", brick_add_source)
+        self.assertIn("updateBrickGeometryDraft(", brick_editor_source)
+        self.assertNotIn("cloneBrickGeometryDraft(draft)", brick_editor_source)
+        self.assertIn(
+            "moveBrickGeometryConnection(\n          brickGeometryDraft(tab),",
+            brick_row_drop_source,
+        )
+        self.assertIn(
+            "insertBrickGeometryConnection(\n        brickGeometryDraft(tab),",
+            brick_row_drop_source,
+        )
+
+        self.assertIn(
+            "cloneLightingPresetLights(lightingPresetDraft(tab).lights)",
+            light_add_source,
+        )
+        self.assertIn(
+            "cloneLightingPresetLights(lightingPresetDraft(tab).lights)",
+            light_editor_source,
+        )
+        self.assertIn(
+            "defaultLightingPresetLight(typeSelect.value, next[index] || light)",
+            light_editor_source,
+        )
+        self.assertNotIn("cloneLightingPresetLights(lights)", light_editor_source)
+
+    def test_brick_geometry_connection_header_stays_aligned_when_expanded(
+        self,
+    ) -> None:
+        style_source = (
+            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
+        ).read_text(encoding="utf-8")
+        editor_source = _function_source(
+            self.source,
+            "renderBrickGeometryConnectionEditor",
+        )
+
+        self.assertIn("brick-geometry-connection-header", editor_source)
+        self.assertLess(
+            editor_source.index("brick-geometry-connection-header"),
+            editor_source.index("brick-geometry-connection-transformation"),
+        )
+        self.assertIn(".brick-geometry-connection-header", style_source)
+        self.assertRegex(
+            style_source,
+            r"\.brick-geometry-connection-header\s*\{[^}]*align-items: end;",
+        )
+        self.assertNotIn(
+            ".brick-geometry-connection-editor.expanded",
+            style_source,
+        )
+
     def test_document_sections_are_collapsible(self) -> None:
         section_editor_source = _function_source(
             self.source,
