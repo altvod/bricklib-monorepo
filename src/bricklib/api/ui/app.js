@@ -1230,15 +1230,20 @@ function fillFilters() {
   }
 }
 
-async function loadBrowserItems() {
-  const scrollSnapshot = captureMainPanelScroll();
-  rememberMainPanelScroll(scrollSnapshot);
+async function loadBrowserItems(options = {}) {
+  const preserveScroll = options.preserveScroll !== false;
+  const scrollSnapshot = preserveScroll ? captureMainPanelScroll() : null;
+  if (preserveScroll) {
+    rememberMainPanelScroll(scrollSnapshot);
+  }
   saveAssetFilters();
   renderAssetFilterChips();
   state.assetsLoading = true;
   state.assetsError = null;
   renderAssets();
-  restoreMainPanelScroll(scrollSnapshot);
+  if (preserveScroll) {
+    restoreMainPanelScroll(scrollSnapshot);
+  }
   const params = new URLSearchParams();
   const ownerFilter = parseOwnerFilterValue(elements.libraryFilter.value);
   if (ownerFilter) {
@@ -1262,8 +1267,10 @@ async function loadBrowserItems() {
   } finally {
     state.assetsLoading = false;
     renderAssets();
-    rememberMainPanelScroll(scrollSnapshot);
-    restoreMainPanelScroll(scrollSnapshot);
+    if (preserveScroll) {
+      rememberMainPanelScroll(scrollSnapshot);
+      restoreMainPanelScroll(scrollSnapshot);
+    }
   }
 }
 
@@ -6294,7 +6301,7 @@ async function locateTabInAssets(tab) {
     elements.assetTypeFilter.value = fileRef?.kind || "";
   }
   elements.tagFilter.value = "";
-  await loadBrowserItems();
+  await loadBrowserItems({ preserveScroll: false });
   syncSelectionToActiveTab();
   updateAssetSelection();
   requestAnimationFrame(scrollSelectedBrowserItemIntoView);
