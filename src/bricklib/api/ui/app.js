@@ -137,6 +137,8 @@ const state = {
   previewResizeTimer: null,
   editorTabContextMenu: null,
   editorTabContextMenuElement: null,
+  structureContextMenu: null,
+  structureContextMenuElement: null,
   activeDragAsset: null,
   activeTransformationStepDrag: null,
   activeConnectionPortPlacementDrag: null,
@@ -392,6 +394,58 @@ async function sendJson(url, payload) {
   return responsePayload;
 }
 
+function nextSourceDraftSequence(tab) {
+  tab.sourceDraftSequence = (tab.sourceDraftSequence || 0) + 1;
+  return tab.sourceDraftSequence;
+}
+
+function sourceDraftSequence(tab) {
+  return tab.sourceDraftSequence || 0;
+}
+
+async function waitForPendingStructuredSource(tab) {
+  if (!tab.pendingStructuredSourcePromise) {
+    return;
+  }
+  await tab.pendingStructuredSourcePromise.catch(() => {});
+}
+
+function assetCanHaveEditableTags(tab) {
+  return tab.scope === "asset" && assetMetadataCapabilities(tab).tags === true;
+}
+
+function effectiveAssetTags(tab) {
+  if (Array.isArray(tab.tagDraft)) {
+    return [...tab.tagDraft];
+  }
+  return [...(tab.asset?.tags || [])];
+}
+
+function sourceDataWithEffectiveTags(tab, sourceData) {
+  if (!assetCanHaveEditableTags(tab)) {
+    return sourceData;
+  }
+  const tags = effectiveAssetTags(tab);
+  if (
+    !Array.isArray(tab.tagDraft) &&
+    tags.length === 0 &&
+    !sourceHasTopLevelTags(tab)
+  ) {
+    return sourceData;
+  }
+  return {
+    ...sourceData,
+    tags,
+  };
+}
+
+function sourceHasTopLevelTags(tab) {
+  return String(tab.content || "")
+    .replaceAll("\r\n", "\n")
+    .split("\n")
+    .some((line) => /^tags\s*:/.test(line));
+}
+
 function applyStructuredAssetDraft(
   tab,
   sourceData,
@@ -401,6 +455,7 @@ function applyStructuredAssetDraft(
 ) {
   tab.structuredRenderSequence = (tab.structuredRenderSequence || 0) + 1;
   const sequence = tab.structuredRenderSequence;
+  const sourceSequence = nextSourceDraftSequence(tab);
   tab.status = status;
   tab.lastResult = null;
   tab.details = {
@@ -410,12 +465,17 @@ function applyStructuredAssetDraft(
       ...(detailData || {}),
     },
   };
-  sendJson("/api/assets/render-structured-source", {
+  const renderPromise = sendJson("/api/assets/render-structured-source", {
     asset_ref: tab.asset.asset_ref,
-    source_data: sourceData,
-  })
+    source_data: sourceDataWithEffectiveTags(tab, sourceData),
+  });
+  tab.pendingStructuredSourcePromise = renderPromise;
+  renderPromise
     .then((result) => {
-      if (tab.structuredRenderSequence !== sequence) {
+      if (
+        tab.structuredRenderSequence !== sequence ||
+        sourceDraftSequence(tab) !== sourceSequence
+      ) {
         return;
       }
       tab.content = result.content;
@@ -439,12 +499,20 @@ function applyStructuredAssetDraft(
       saveEditorWorkspace();
     })
     .catch((error) => {
-      if (tab.structuredRenderSequence !== sequence) {
+      if (
+        tab.structuredRenderSequence !== sequence ||
+        sourceDraftSequence(tab) !== sourceSequence
+      ) {
         return;
       }
       applyRequestError(tab, error, "Structured source update failed.");
       tab.primaryView = "diagnostics";
       renderEditor();
+    })
+    .finally(() => {
+      if (tab.pendingStructuredSourcePromise === renderPromise) {
+        tab.pendingStructuredSourcePromise = null;
+      }
     });
   if (options.rerender !== false) {
     renderEditor();
@@ -711,6 +779,11 @@ function renderTreeNode(node, parentKey = "", context = { libraryId: null }) {
   if (asset) {
     setupAssetDragSource(button, asset);
   }
+  row.addEventListener("contextmenu", (event) => {
+    event.preventDefault();
+    event.stopPropagation();
+    openStructureContextMenu(node, childContext, nodeKey, event.clientX, event.clientY);
+  });
 
   if (node.children && node.children.length > 0) {
     const children = makeElement("ul");
@@ -786,6 +859,184 @@ function assetFromTreeNode(node) {
     capabilities: node.capabilities,
     tags: node.tags || [],
   });
+}
+
+function openStructureContextMenu(node, context, nodeKey, x, y) {
+  const actions = structureContextMenuActions(node, context);
+  if (actions.length === 0) {
+    closeStructureContextMenu();
+    return;
+  }
+  state.selectedTreeNodeKey = nodeKey;
+  state.structureContextMenu = { x, y, actions };
+  updateStructureTreeSelection();
+  renderStructureContextMenu();
+}
+
+function updateStructureTreeSelection() {
+  elements.structurePanel.querySelectorAll(".tree-row.selected").forEach((row) => {
+    row.classList.remove("selected");
+  });
+  if (!state.selectedTreeNodeKey) {
+    return;
+  }
+  const selectedRow = elements.structurePanel.querySelector(
+    `.tree-row[data-tree-node-key="${CSS.escape(state.selectedTreeNodeKey)}"]`,
+  );
+  if (selectedRow) {
+    selectedRow.classList.add("selected");
+  }
+}
+
+function structureContextMenuActions(node, context) {
+  const assetType = node.asset_type || (node.kind === "asset-type" ? node.id : null);
+  if (node.kind === "asset-type" && allAssetTypes.includes(assetType)) {
+    return [
+      {
+        label: `New ${assetType}`,
+        run: () => openAssetCreateCopyModal(newAssetActionFromCategory(node, context)),
+      },
+    ];
+  }
+  const asset = assetFromTreeNode(node);
+  if (!asset) {
+    return [];
+  }
+  if (asset.asset_type === "set") {
+    return [
+      {
+        label: "New set",
+        run: () => openAssetCreateCopyModal(newAssetActionFromAsset(asset, "set")),
+      },
+      {
+        label: "Copy set",
+        run: () => openAssetCreateCopyModal(copyAssetAction(asset)),
+      },
+      {
+        label: "Add manual",
+        run: () =>
+          openAssetCreateCopyModal(setContainedAssetAction(asset, "manual")),
+      },
+      {
+        label: "Add document",
+        run: () =>
+          openAssetCreateCopyModal(setContainedAssetAction(asset, "document")),
+      },
+    ];
+  }
+  return [
+    {
+      label: `New ${asset.asset_type}`,
+      run: () => openAssetCreateCopyModal(newAssetActionFromAsset(asset)),
+    },
+    {
+      label: `Copy ${asset.asset_type}`,
+      run: () => openAssetCreateCopyModal(copyAssetAction(asset)),
+    },
+  ];
+}
+
+function newAssetActionFromCategory(node, context) {
+  const owner = entityOwnerRef(node.owner) || categoryOwnerFromContext(node, context);
+  return {
+    mode: "create",
+    assetType: node.asset_type || node.id,
+    owner,
+    structuralParent: node.structural_parent || ownerEntityRef(owner),
+  };
+}
+
+function newAssetActionFromAsset(asset, forcedType = null) {
+  const owner = asset.asset_ref.owner;
+  return {
+    mode: "create",
+    assetType: forcedType || asset.asset_type,
+    owner,
+    structuralParent: asset.structural_parent || ownerEntityRef(owner),
+  };
+}
+
+function copyAssetAction(asset) {
+  return {
+    mode: "copy",
+    assetType: asset.asset_type,
+    owner: asset.asset_ref.owner,
+    structuralParent: asset.structural_parent || ownerEntityRef(asset.asset_ref.owner),
+    sourceAsset: asset,
+  };
+}
+
+function setContainedAssetAction(setAsset, assetType) {
+  return {
+    mode: "create",
+    assetType,
+    owner: setAsset.asset_ref.owner,
+    structuralParent: { type: "asset", asset_ref: setAsset.asset_ref },
+  };
+}
+
+function categoryOwnerFromContext(node, context) {
+  if (context.libraryId) {
+    return { type: "library", id: context.libraryId };
+  }
+  return { type: "project", id: state.project.id };
+}
+
+function entityOwnerRef(entity) {
+  if (!entity) {
+    return null;
+  }
+  if (entity.type === "project" || entity.type === "library") {
+    return { type: entity.type, id: entity.id };
+  }
+  return entity.asset_ref?.owner || null;
+}
+
+function ownerEntityRef(owner) {
+  return owner ? { type: owner.type, id: owner.id } : null;
+}
+
+function renderStructureContextMenu() {
+  closeStructureContextMenuElement();
+  const menuState = state.structureContextMenu;
+  if (!menuState) {
+    return;
+  }
+  const menu = makeElement("div", {
+    className: "editor-tab-context-menu structure-context-menu",
+  });
+  menu.setAttribute("role", "menu");
+  menu.addEventListener("click", (event) => event.stopPropagation());
+  menu.addEventListener("contextmenu", (event) => event.preventDefault());
+  for (const action of menuState.actions) {
+    const button = makeElement("button", {
+      className: "editor-tab-context-menu-item structure-context-menu-item",
+      text: action.label,
+    });
+    button.type = "button";
+    button.setAttribute("role", "menuitem");
+    button.addEventListener("click", (event) => {
+      event.stopPropagation();
+      closeStructureContextMenu();
+      action.run();
+    });
+    menu.appendChild(button);
+  }
+  document.body.appendChild(menu);
+  state.structureContextMenuElement = menu;
+  positionEditorTabContextMenu(menu, menuState.x, menuState.y);
+}
+
+function closeStructureContextMenu() {
+  state.structureContextMenu = null;
+  closeStructureContextMenuElement();
+}
+
+function closeStructureContextMenuElement() {
+  if (state.structureContextMenuElement) {
+    state.structureContextMenuElement.remove();
+    state.structureContextMenuElement = null;
+  }
 }
 
 function assetDragPayload(asset) {
@@ -3317,6 +3568,7 @@ async function reloadActiveTab() {
 async function performReloadActiveTab(tab) {
   tab.busy = true;
   tab.status = "Reloading...";
+  nextSourceDraftSequence(tab);
   renderEditor();
   try {
     await reloadTabSource(tab);
@@ -3339,6 +3591,7 @@ function revertActiveTab() {
 }
 
 function performRevertActiveTab(tab) {
+  nextSourceDraftSequence(tab);
   tab.content = tab.originalContent;
   resetMetadataDrafts(tab);
   resetBamsStepInspection(tab);
@@ -3421,6 +3674,7 @@ async function performSaveActiveTab(tab) {
       if (tab.scope === "config-file") {
         tab.content = result.updated_content;
         tab.originalContent = result.updated_content;
+        nextSourceDraftSequence(tab);
         syncTabDirty(tab);
       } else {
         updateTabAfterAssetMutation(tab, result);
@@ -3453,6 +3707,7 @@ function normalizedSourcePathName(sourceName) {
 
 function updateTabAfterAssetMutation(tab, result) {
   if (typeof result.updated_content === "string") {
+    nextSourceDraftSequence(tab);
     tab.content = result.updated_content;
     tab.originalContent = result.updated_content;
     resetBamsStepInspection(tab);
@@ -4454,11 +4709,21 @@ function assetTagDraft(tab) {
 
 async function setAssetTagDraft(tab, tags) {
   const tabId = tab.tabId;
+  await waitForPendingStructuredSource(tab);
+  const targetBeforeRequest =
+    state.openTabs.find((candidate) => candidate.tabId === tabId) || tab;
+  const sourceSequence = nextSourceDraftSequence(targetBeforeRequest);
   const result = await sendJson("/api/assets/check-tags-update", {
-    asset_ref: tab.asset.asset_ref,
+    asset_ref: targetBeforeRequest.asset.asset_ref,
+    updated_content: targetBeforeRequest.content,
     tags,
   });
-  const targetTab = state.openTabs.find((candidate) => candidate.tabId === tabId) || tab;
+  const targetTab =
+    state.openTabs.find((candidate) => candidate.tabId === tabId) ||
+    targetBeforeRequest;
+  if (sourceDraftSequence(targetTab) !== sourceSequence) {
+    return targetTab;
+  }
   applyEditResult(
     targetTab,
     result,
@@ -4697,6 +4962,8 @@ function renderActiveModal() {
     modal = renderCopyTagsModal(state.activeModal);
   } else if (state.activeModal.type === "copy-settings") {
     modal = renderCopySettingsModal(state.activeModal);
+  } else if (state.activeModal.type === "asset-create-copy") {
+    modal = renderAssetCreateCopyModal(state.activeModal);
   } else if (state.activeModal.type === "page-preview-zoom") {
     modal = renderPageFormatPreviewModal(state.activeModal);
   } else if (state.activeModal.type === "document-page-preview-zoom") {
@@ -5100,6 +5367,362 @@ function renderCopySettingsModal(modalState) {
   return overlay;
 }
 
+function openAssetCreateCopyModal(action) {
+  const id = defaultAssetOperationId(action);
+  state.activeModal = {
+    type: "asset-create-copy",
+    mode: action.mode,
+    assetType: action.assetType,
+    owner: action.owner,
+    structuralParent: action.structuralParent || ownerEntityRef(action.owner),
+    sourceAsset: action.sourceAsset || null,
+    id,
+    derivePath: true,
+    pathName: derivedAssetSourcePathName(action.assetType, id),
+    copyContents: false,
+    validationStatus: "idle",
+    validationSequence: 0,
+    validationResult: null,
+    validationError: null,
+    saving: false,
+  };
+  renderActiveModal();
+  validateAssetCreateCopyModal();
+}
+
+function defaultAssetOperationId(action) {
+  if (action.mode === "copy" && action.sourceAsset) {
+    return nextAvailableAssetId(
+      action.assetType,
+      action.owner,
+      `${action.sourceAsset.asset_id}-copy`,
+    );
+  }
+  return nextAvailableAssetId(
+    action.assetType,
+    action.owner,
+    `new-${action.assetType}`,
+  );
+}
+
+function nextAvailableAssetId(assetType, owner, baseId) {
+  const existing = new Set(
+    (state.allBrowserItems || [])
+      .filter(
+        (item) =>
+          item.item_type !== "config-file" &&
+          item.asset_type === assetType &&
+          item.owner_type === owner?.type &&
+          item.owner_id === owner?.id,
+      )
+      .map((item) => item.asset_id),
+  );
+  if (!existing.has(baseId)) {
+    return baseId;
+  }
+  for (let index = 2; index < 1000; index += 1) {
+    const candidate = `${baseId}-${index}`;
+    if (!existing.has(candidate)) {
+      return candidate;
+    }
+  }
+  return `${baseId}-${Date.now()}`;
+}
+
+function derivedAssetSourcePathName(assetType, assetId) {
+  if (assetType === "manual") {
+    return `${assetId}.bams`;
+  }
+  if (assetType === "set") {
+    return assetId;
+  }
+  return `${assetId}.yaml`;
+}
+
+function assetCreateCopyPayload(modalState) {
+  const id = modalState.id.trim();
+  const pathName = modalState.derivePath
+    ? derivedAssetSourcePathName(modalState.assetType, id)
+    : modalState.pathName.trim();
+  const targetRef = {
+    owner: modalState.owner,
+    kind: modalState.assetType,
+    id,
+  };
+  const payload = {
+    source_path_name: pathName,
+    structural_parent: modalState.structuralParent,
+  };
+  if (modalState.mode === "copy") {
+    payload.source_asset_ref = modalState.sourceAsset.asset_ref;
+    payload.target_asset_ref = targetRef;
+    payload.copy_contents = Boolean(modalState.copyContents);
+  } else {
+    payload.asset_ref = targetRef;
+  }
+  return payload;
+}
+
+function renderAssetCreateCopyModal(modalState) {
+  const overlay = makeElement("div", { className: "modal-overlay" });
+  const dialog = makeElement("section", {
+    className: "modal-dialog asset-create-copy-modal",
+  });
+  dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
+  overlay.addEventListener("click", () => {
+    state.activeModal = null;
+    renderActiveModal();
+  });
+  dialog.addEventListener("click", (event) => event.stopPropagation());
+
+  const operation = modalState.mode === "copy" ? "Copy" : "New";
+  const header = makeElement("header", { className: "modal-header" });
+  header.appendChild(
+    makeElement("h2", { text: `${operation} ${modalState.assetType}` }),
+  );
+  header.appendChild(
+    makeElement("p", {
+      text: assetCreateCopySubtitle(modalState),
+    }),
+  );
+  dialog.appendChild(header);
+
+  const body = makeElement("div", { className: "modal-body asset-create-copy-body" });
+  if (modalState.mode === "copy" && modalState.assetType === "set") {
+    body.appendChild(renderSetCopyModeField(modalState));
+  }
+  const idField = makeElement("label", { className: "structured-field" });
+  idField.appendChild(makeElement("span", { text: "ID" }));
+  const idInput = makeElement("input", {
+    className: "structured-input asset-operation-id-input",
+  });
+  idInput.value = modalState.id;
+  idInput.addEventListener("input", () => {
+    modalState.id = idInput.value;
+    if (modalState.derivePath) {
+      modalState.pathName = derivedAssetSourcePathName(
+        modalState.assetType,
+        modalState.id.trim(),
+      );
+    }
+    validateAssetCreateCopyModal();
+  });
+  idField.appendChild(idInput);
+  body.appendChild(idField);
+
+  const deriveField = makeElement("label", {
+    className: "structured-checkbox-field asset-operation-derived-path",
+  });
+  const deriveInput = makeElement("input");
+  deriveInput.type = "checkbox";
+  deriveInput.checked = modalState.derivePath;
+  deriveInput.addEventListener("change", () => {
+    modalState.derivePath = deriveInput.checked;
+    if (modalState.derivePath) {
+      modalState.pathName = derivedAssetSourcePathName(
+        modalState.assetType,
+        modalState.id.trim(),
+      );
+    }
+    renderActiveModal();
+    validateAssetCreateCopyModal();
+  });
+  deriveField.appendChild(deriveInput);
+  deriveField.appendChild(makeElement("span", { text: "Derive path from ID" }));
+  body.appendChild(deriveField);
+
+  if (!modalState.derivePath) {
+    const pathField = makeElement("label", { className: "structured-field" });
+    pathField.appendChild(makeElement("span", { text: "Path" }));
+    const pathInput = makeElement("input", {
+      className: "structured-input asset-operation-path-input",
+    });
+    pathInput.value = modalState.pathName;
+    pathInput.addEventListener("input", () => {
+      modalState.pathName = pathInput.value;
+      validateAssetCreateCopyModal();
+    });
+    pathField.appendChild(pathInput);
+    body.appendChild(pathField);
+  }
+  body.appendChild(renderAssetCreateCopyValidation(modalState));
+  dialog.appendChild(body);
+
+  const footer = makeElement("footer", { className: "modal-actions" });
+  const cancel = makeActionButton("secondary", "Cancel", "close-tab");
+  cancel.type = "button";
+  cancel.addEventListener("click", () => {
+    state.activeModal = null;
+    renderActiveModal();
+  });
+  const actionButton = makeActionButton(
+    "save",
+    modalState.mode === "copy" ? "Copy" : "Create",
+    "plus",
+  );
+  actionButton.type = "button";
+  actionButton.disabled =
+    modalState.saving ||
+    modalState.validationStatus !== "ready" ||
+    modalState.validationResult?.can_save !== true;
+  actionButton.addEventListener("click", () => {
+    runAssetCreateCopyModalAction().catch(showError);
+  });
+  footer.appendChild(cancel);
+  footer.appendChild(actionButton);
+  dialog.appendChild(footer);
+  overlay.appendChild(dialog);
+  return overlay;
+}
+
+function assetCreateCopySubtitle(modalState) {
+  if (modalState.mode === "copy" && modalState.sourceAsset) {
+    return `${modalState.sourceAsset.asset_id} -> ${modalState.id || ""}`;
+  }
+  return assetOwnerText(modalState.owner);
+}
+
+function assetOwnerText(owner) {
+  if (!owner) {
+    return "";
+  }
+  return `${titleCase(owner.type)}: ${owner.id}`;
+}
+
+function renderSetCopyModeField(modalState) {
+  const group = makeElement("div", { className: "asset-set-copy-options" });
+  for (const option of [
+    ["set-only", "Copy set only"],
+    ["with-contents", "Copy set and contents"],
+  ]) {
+    const label = makeElement("label", { className: "structured-checkbox-field" });
+    const input = makeElement("input");
+    input.type = "radio";
+    input.name = "set-copy-mode";
+    input.checked =
+      (modalState.copyContents && option[0] === "with-contents") ||
+      (!modalState.copyContents && option[0] === "set-only");
+    input.addEventListener("change", () => {
+      modalState.copyContents = option[0] === "with-contents";
+      renderActiveModal();
+      validateAssetCreateCopyModal();
+    });
+    label.appendChild(input);
+    label.appendChild(makeElement("span", { text: option[1] }));
+    group.appendChild(label);
+  }
+  return group;
+}
+
+function renderAssetCreateCopyValidation(modalState) {
+  const container = makeElement("div", { className: "asset-operation-validation" });
+  if (modalState.validationStatus === "checking") {
+    container.appendChild(makeElement("p", { className: "status-line", text: "Checking..." }));
+    return container;
+  }
+  if (modalState.validationError) {
+    container.appendChild(
+      makeElement("p", { className: "error-line", text: modalState.validationError }),
+    );
+    return container;
+  }
+  const diagnostics = modalState.validationResult?.diagnostics || [];
+  if (diagnostics.length === 0 && modalState.validationStatus === "ready") {
+    container.appendChild(makeElement("p", { className: "status-line", text: "Ready." }));
+    return container;
+  }
+  for (const diagnostic of diagnostics) {
+    container.appendChild(
+      makeElement("p", {
+        className:
+          diagnostic.severity === "error" ? "error-line" : "status-line",
+        text: diagnostic.message || "Diagnostic",
+      }),
+    );
+  }
+  return container;
+}
+
+function validateAssetCreateCopyModal() {
+  const modalState = state.activeModal;
+  if (modalState?.type !== "asset-create-copy") {
+    return;
+  }
+  const id = modalState.id.trim();
+  modalState.validationSequence += 1;
+  const sequence = modalState.validationSequence;
+  if (!id) {
+    modalState.validationStatus = "ready";
+    modalState.validationResult = {
+      can_save: false,
+      diagnostics: [{ severity: "error", message: "ID cannot be empty." }],
+    };
+    renderActiveModal();
+    return;
+  }
+  modalState.validationStatus = "checking";
+  modalState.validationError = null;
+  const endpoint =
+    modalState.mode === "copy" ? "/api/assets/check-copy" : "/api/assets/check-create";
+  sendJson(endpoint, assetCreateCopyPayload(modalState))
+    .then((result) => {
+      if (
+        state.activeModal?.type !== "asset-create-copy" ||
+        state.activeModal.validationSequence !== sequence
+      ) {
+        return;
+      }
+      state.activeModal.validationStatus = "ready";
+      state.activeModal.validationResult = result;
+      state.activeModal.validationError = null;
+      renderActiveModal();
+    })
+    .catch((error) => {
+      if (
+        state.activeModal?.type !== "asset-create-copy" ||
+        state.activeModal.validationSequence !== sequence
+      ) {
+        return;
+      }
+      state.activeModal.validationStatus = "error";
+      state.activeModal.validationResult = null;
+      state.activeModal.validationError = error.message;
+      renderActiveModal();
+    });
+}
+
+async function runAssetCreateCopyModalAction() {
+  const modalState = state.activeModal;
+  if (modalState?.type !== "asset-create-copy" || modalState.saving) {
+    return;
+  }
+  modalState.saving = true;
+  renderActiveModal();
+  const endpoint =
+    modalState.mode === "copy" ? "/api/assets/copy" : "/api/assets/create";
+  const result = await sendJson(endpoint, assetCreateCopyPayload(modalState));
+  if (!result.can_save) {
+    modalState.saving = false;
+    modalState.validationStatus = "ready";
+    modalState.validationResult = result;
+    renderActiveModal();
+    return;
+  }
+  state.activeModal = null;
+  renderActiveModal();
+  await reloadProjectData();
+  const asset = findKnownAsset(result.updated_asset_ref) ||
+    assetFromRef(result.updated_asset_ref, {
+      source_filename: result.source_filename,
+      source_location: null,
+      structural_parent: modalState.structuralParent,
+      capabilities: null,
+      tags: result.updated_asset?.tags || [],
+    });
+  await openAsset(asset);
+}
+
 function renderCopySettingsSectionList(modalState) {
   if (modalState.planStatus === "loading") {
     return makeElement("p", {
@@ -5175,6 +5798,7 @@ function clearStructuredDraftCaches(tab) {
 }
 
 function applyCopiedAssetSettingsResult(tab, result) {
+  nextSourceDraftSequence(tab);
   tab.content = result.updated_content;
   if (result.data && typeof result.data === "object") {
     tab.details = {
@@ -5694,6 +6318,7 @@ function renderSourceEditor(tab) {
   const editorStatus = makeElement("div", { className: "source-editor-status" });
   updateEditorPositionStatus(editor, editorStatus);
   editor.addEventListener("input", () => {
+    nextSourceDraftSequence(tab);
     tab.content = editor.value;
     syncTabDirty(tab);
     updateEditorPositionStatus(editor, editorStatus);
@@ -24713,16 +25338,22 @@ function bindEvents() {
   document.addEventListener("click", () => {
     closeAssetReferencePickers();
     closeEditorTabContextMenu();
+    closeStructureContextMenu();
   });
   document.addEventListener("contextmenu", (event) => {
     if (
       !event.target.closest(".editor-tab") &&
-      !event.target.closest(".editor-tab-context-menu")
+      !event.target.closest(".editor-tab-context-menu") &&
+      !event.target.closest(".tree-row")
     ) {
       closeEditorTabContextMenu();
+      closeStructureContextMenu();
     }
   });
-  document.addEventListener("scroll", closeEditorTabContextMenu, true);
+  document.addEventListener("scroll", () => {
+    closeEditorTabContextMenu();
+    closeStructureContextMenu();
+  }, true);
   elements.overviewTab.addEventListener("click", () => setMainPanelMode("overview"));
   elements.structureTab.addEventListener("click", () => setMainPanelMode("structure"));
   elements.assetsTab.addEventListener("click", () => setMainPanelMode("assets"));
@@ -24796,6 +25427,11 @@ function handleKeyboardShortcut(event) {
   if (event.key === "Escape" && state.editorTabContextMenu) {
     event.preventDefault();
     closeEditorTabContextMenu();
+    return;
+  }
+  if (event.key === "Escape" && state.structureContextMenu) {
+    event.preventDefault();
+    closeStructureContextMenu();
     return;
   }
   const modifier = event.metaKey || event.ctrlKey;

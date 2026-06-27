@@ -894,6 +894,88 @@ class BricklibApiServerTest(unittest.TestCase):
             [("config-file", "project-config", "project", "project.yaml")],
         )
 
+    def test_asset_create_endpoint_writes_new_library_asset(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            root = Path(temporary_dir)
+            shutil.copytree(self.project_path, root / "project")
+            shutil.copytree(
+                self.project_path.parent / "asset-library",
+                root / "asset-library",
+            )
+            app = BricklibApplication(
+                root / "project",
+                ProjectLoader().load_project(str(root / "project")),
+            )
+
+            payload = _post_json(
+                _router(app),
+                "/api/assets/create",
+                {
+                    "asset_ref": {
+                        "owner": {"type": "library", "id": "example"},
+                        "kind": "material",
+                        "id": "context-menu-material",
+                    },
+                    "source_path_name": "context-menu-material.yaml",
+                    "structural_parent": {"type": "library", "id": "example"},
+                },
+            )
+
+            self.assertTrue(payload["can_save"])
+            created = (
+                root / "asset-library" / "materials" / "context-menu-material.yaml"
+            )
+            self.assertTrue(created.exists())
+            self.assertIn(
+                "id: context-menu-material",
+                created.read_text(encoding="utf-8"),
+            )
+
+    def test_asset_copy_endpoint_rejects_set_contents_for_now(self) -> None:
+        payload = _post_json(
+            _router(self.app),
+            "/api/assets/check-copy",
+            {
+                "source_asset_ref": {
+                    "owner": {"type": "project", "id": "example-project"},
+                    "kind": "set",
+                    "id": "set-001",
+                },
+                "target_asset_ref": {
+                    "owner": {"type": "project", "id": "example-project"},
+                    "kind": "set",
+                    "id": "set-001-copy",
+                },
+                "source_path_name": "set-001-copy",
+                "structural_parent": {"type": "project", "id": "example-project"},
+                "copy_contents": True,
+            },
+        )
+
+        self.assertFalse(payload["can_save"])
+        self.assertEqual(
+            payload["diagnostics"][0]["message"],
+            "Copying set contents is not implemented yet.",
+        )
+
+    def test_asset_create_endpoint_validates_source_path_extension(self) -> None:
+        payload = _post_json(
+            _router(self.app),
+            "/api/assets/check-create",
+            {
+                "asset_ref": {
+                    "owner": {"type": "project", "id": "example-project"},
+                    "kind": "manual",
+                    "id": "new-manual",
+                },
+                "source_path_name": "new-manual.yaml",
+                "structural_parent": {"type": "project", "id": "example-project"},
+            },
+        )
+
+        self.assertFalse(payload["can_save"])
+        self.assertIn(".bams", payload["diagnostics"][0]["message"])
+
     def test_library_assets_endpoint_includes_variable_preview(self) -> None:
         payload = (
             _router(self.app)
@@ -1903,6 +1985,43 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(payload["updated_asset"]["tags"], ["block"])
         self.assertIn(
             "id: brick-01\ntags:\n  - block\nfilename: bricks/block.3mf",
+            payload["updated_content"],
+        )
+
+    def test_asset_tags_update_endpoint_uses_updated_content_base(self) -> None:
+        content = self._library_asset_source("brick-geometries/brick-01-block.yaml")
+        draft_content = content.replace(
+            "connections:\n",
+            (
+                "connections:\n"
+                "- name: side_extra\n"
+                "  offset:\n"
+                "    steps: []\n"
+                "  connection_port_id: block-socket\n"
+            ),
+            1,
+        )
+
+        payload = _post_json(
+            _router(self.app),
+            "/api/assets/check-tags-update",
+            {
+                "asset_ref": {
+                    "owner": {"type": "library", "id": "example"},
+                    "kind": "brick-geometry",
+                    "id": "brick-01",
+                },
+                "updated_content": draft_content,
+                "tags": ["block", "edited"],
+            },
+        )
+
+        self.assertTrue(payload["can_save"])
+        self.assertEqual(payload["updated_asset"]["tags"], ["block", "edited"])
+        self.assertIn("tags:\n  - block\n  - edited\n", payload["updated_content"])
+        self.assertIn("- name: side_extra\n", payload["updated_content"])
+        self.assertIn(
+            "connection_port_id: block-socket\n",
             payload["updated_content"],
         )
 

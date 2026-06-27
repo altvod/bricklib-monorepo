@@ -88,6 +88,47 @@ class StudioPreviewGuardTests(unittest.TestCase):
 
         self.assertIn("/api/assets/render-structured-source", self.source)
 
+    def test_tag_edits_use_current_source_draft(self) -> None:
+        tag_source = _function_source(self.source, "setAssetTagDraft")
+        structured_source = _function_source(self.source, "applyStructuredAssetDraft")
+
+        self.assertIn("waitForPendingStructuredSource(tab)", tag_source)
+        self.assertIn("updated_content: targetBeforeRequest.content", tag_source)
+        self.assertIn("nextSourceDraftSequence(targetBeforeRequest)", tag_source)
+        self.assertIn("sourceDataWithEffectiveTags(tab, sourceData)", structured_source)
+        self.assertIn("sourceDraftSequence(tab) !== sourceSequence", structured_source)
+
+    def test_structure_context_menu_uses_asset_create_copy_modal(self) -> None:
+        menu_source = _function_source(self.source, "structureContextMenuActions")
+        modal_source = _function_source(self.source, "renderAssetCreateCopyModal")
+        payload_source = _function_source(self.source, "assetCreateCopyPayload")
+
+        self.assertIn("New ${assetType}", menu_source)
+        self.assertIn("Copy ${asset.asset_type}", menu_source)
+        self.assertIn('"Add manual"', menu_source)
+        self.assertIn('"Add document"', menu_source)
+        self.assertIn("Derive path from ID", modal_source)
+        self.assertIn("copy_contents", payload_source)
+        self.assertNotIn("gallery", menu_source.lower())
+
+    def test_structure_create_copy_validation_uses_backend_endpoints(self) -> None:
+        validate_source = _function_source(self.source, "validateAssetCreateCopyModal")
+        run_source = _function_source(self.source, "runAssetCreateCopyModalAction")
+
+        self.assertIn('"/api/assets/check-copy"', validate_source)
+        self.assertIn('"/api/assets/check-create"', validate_source)
+        self.assertIn('"/api/assets/copy"', run_source)
+        self.assertIn('"/api/assets/create"', run_source)
+
+    def test_structure_context_menu_does_not_rebuild_tree_on_open(self) -> None:
+        menu_source = _function_source(self.source, "openStructureContextMenu")
+        selection_source = _function_source(self.source, "updateStructureTreeSelection")
+
+        self.assertIn("updateStructureTreeSelection()", menu_source)
+        self.assertNotIn("renderTree()", menu_source)
+        self.assertIn("data-tree-node-key", selection_source)
+        self.assertIn("CSS.escape(state.selectedTreeNodeKey)", selection_source)
+
     def test_connection_port_enactments_use_dedicated_layout(self) -> None:
         style_source = (
             Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"

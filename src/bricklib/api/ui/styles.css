@@ -658,6 +658,10 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   opacity: 0.48;
 }
 
+.structure-context-menu {
+  min-width: 190px;
+}
+
 .editor-content {
   min-width: 0;
   min-height: 0;
@@ -1172,6 +1176,18 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   display: flex;
   justify-content: flex-end;
   gap: 8px;
+}
+
+.asset-create-copy-modal {
+  width: min(520px, calc(100vw - 48px));
+}
+
+.asset-create-copy-body,
+.asset-set-copy-options,
+.asset-operation-validation {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
 }
 
 .asset-file-actions {

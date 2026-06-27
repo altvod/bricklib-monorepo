@@ -542,6 +542,44 @@ class BricklibApiRouter:
                         save=True,
                     )
                 )
+            if parsed.path == "/api/assets/check-create":
+                return _json_response(
+                    _asset_create_response(
+                        self._app,
+                        body,
+                        save=False,
+                    )
+                )
+            if parsed.path == "/api/assets/create":
+                response = _asset_create_response(
+                    self._app,
+                    body,
+                    save=True,
+                )
+                if response["can_save"]:
+                    self._app.registry = ProjectLoader().load_project(
+                        str(self._app.project_dir)
+                    )
+                return _json_response(response)
+            if parsed.path == "/api/assets/check-copy":
+                return _json_response(
+                    _asset_copy_response(
+                        self._app,
+                        body,
+                        save=False,
+                    )
+                )
+            if parsed.path == "/api/assets/copy":
+                response = _asset_copy_response(
+                    self._app,
+                    body,
+                    save=True,
+                )
+                if response["can_save"]:
+                    self._app.registry = ProjectLoader().load_project(
+                        str(self._app.project_dir)
+                    )
+                return _json_response(response)
             if parsed.path == "/api/config-files/check-update":
                 return _json_response(
                     _config_file_update_response(
@@ -4247,10 +4285,14 @@ def _library_tree_node(project_library) -> dict[str, object]:
 
 
 def _asset_group(library_id: str, kind: str, items) -> dict[str, object]:
+    owner = LibraryRef(library_id)
     return {
         "id": kind,
         "kind": "asset-type",
         "title": kind,
+        "asset_type": kind,
+        "owner": _entity_ref_response(owner),
+        "structural_parent": _entity_ref_response(owner),
         "children": [
             {
                 "scope": "library-asset",
@@ -4277,10 +4319,15 @@ def _definition_group(
     items,
     structural_parent: EntityRef | None = None,
 ) -> dict[str, object]:
+    owner = ProjectRef(project_id)
+    structural_parent = structural_parent or owner
     return {
         "id": kind,
         "kind": "asset-type",
         "title": kind,
+        "asset_type": kind,
+        "owner": _entity_ref_response(owner),
+        "structural_parent": _entity_ref_response(structural_parent),
         "children": [
             _definition_node(
                 project_id,
@@ -4294,10 +4341,14 @@ def _definition_group(
 
 
 def _set_definition_group(project_id: str, sets) -> dict[str, object]:
+    owner = ProjectRef(project_id)
     return {
         "id": "set",
         "kind": "asset-type",
         "title": "set",
+        "asset_type": "set",
+        "owner": _entity_ref_response(owner),
+        "structural_parent": _entity_ref_response(owner),
         "children": [_set_definition_node(project_id, item) for item in sets],
     }
 
@@ -4311,26 +4362,23 @@ def _set_definition_node(project_id: str, item) -> dict[str, object]:
         structural_parent=ProjectRef(project_id),
     )
     children = []
-    if item.manuals:
-        children.append(
-            _definition_group(
-                project_id,
-                "manual",
-                item.manuals,
-                structural_parent=set_ref,
-            )
+    children.append(
+        _definition_group(
+            project_id,
+            "manual",
+            item.manuals,
+            structural_parent=set_ref,
         )
-    if item.documents:
-        children.append(
-            _definition_group(
-                project_id,
-                "document",
-                item.documents,
-                structural_parent=set_ref,
-            )
+    )
+    children.append(
+        _definition_group(
+            project_id,
+            "document",
+            item.documents,
+            structural_parent=set_ref,
         )
-    if children:
-        response["children"] = children
+    )
+    response["children"] = children
     return response
 
 
@@ -5199,6 +5247,73 @@ def _pascal_to_kebab(value: str) -> str:
     return "".join(characters)
 
 
+def _asset_create_response(
+    app: BricklibApplication,
+    body: bytes,
+    *,
+    save: bool,
+) -> dict[str, object]:
+    payload = _json_request(body)
+    asset_ref_payload = payload.get("asset_ref")
+    if not isinstance(asset_ref_payload, dict):
+        raise ValueError("Expected object field 'asset_ref'")
+    asset_ref = _asset_ref_from_payload(asset_ref_payload)
+    source_path_name = _required_string(payload, "source_path_name")
+    structural_parent = _optional_entity_ref_from_payload(payload)
+    workspace_editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
+    result = (
+        workspace_editor.create_asset(asset_ref, source_path_name, structural_parent)
+        if save
+        else workspace_editor.check_asset_create(
+            asset_ref,
+            source_path_name,
+            structural_parent,
+        )
+    )
+    return _workspace_asset_edit_result_response(result)
+
+
+def _asset_copy_response(
+    app: BricklibApplication,
+    body: bytes,
+    *,
+    save: bool,
+) -> dict[str, object]:
+    payload = _json_request(body)
+    source_asset_ref = payload.get("source_asset_ref")
+    if not isinstance(source_asset_ref, dict):
+        raise ValueError("Expected object field 'source_asset_ref'")
+    target_asset_ref = payload.get("target_asset_ref")
+    if not isinstance(target_asset_ref, dict):
+        raise ValueError("Expected object field 'target_asset_ref'")
+    source_ref = _asset_ref_from_payload(source_asset_ref)
+    target_ref = _asset_ref_from_payload(target_asset_ref)
+    source_path_name = _required_string(payload, "source_path_name")
+    structural_parent = _optional_entity_ref_from_payload(payload)
+    copy_contents = payload.get("copy_contents", False)
+    if not isinstance(copy_contents, bool):
+        raise ValueError("Expected boolean field 'copy_contents'")
+    workspace_editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
+    result = (
+        workspace_editor.copy_asset(
+            source_ref,
+            target_ref,
+            source_path_name,
+            structural_parent,
+            copy_contents=copy_contents,
+        )
+        if save
+        else workspace_editor.check_asset_copy(
+            source_ref,
+            target_ref,
+            source_path_name,
+            structural_parent,
+            copy_contents=copy_contents,
+        )
+    )
+    return _workspace_asset_edit_result_response(result)
+
+
 def _asset_source_update_response(
     app: BricklibApplication,
     body: bytes,
@@ -5370,7 +5485,11 @@ def _asset_tags_update_response(
 
     parsed_ref = _asset_ref_from_payload(asset_ref)
     workspace_editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
-    content = workspace_editor.content(parsed_ref)
+    content = payload.get("updated_content", payload.get("content"))
+    if content is None:
+        content = workspace_editor.content(parsed_ref)
+    elif not isinstance(content, str):
+        raise ValueError("Expected string field 'updated_content'")
     updated_content = source_with_tags(content, tags)
     result = (
         workspace_editor.save_asset_updates(
@@ -6160,6 +6279,25 @@ def _asset_ref_from_payload(data: dict[str, object]) -> AssetRef:
     kind = _required_string(data, "kind")
     asset_id = _required_string(data, "id")
     return AssetRef(_owner_ref(owner_type, owner_id), kind, asset_id)
+
+
+def _optional_entity_ref_from_payload(
+    payload: dict[str, object],
+) -> ProjectRef | LibraryRef | AssetRef | None:
+    raw = payload.get("structural_parent")
+    if raw is None:
+        return None
+    if not isinstance(raw, dict):
+        raise ValueError("Expected object field 'structural_parent'")
+    ref_type = _required_string(raw, "type")
+    if ref_type == "asset":
+        asset_ref = raw.get("asset_ref")
+        if not isinstance(asset_ref, dict):
+            raise ValueError("Expected object field 'structural_parent.asset_ref'")
+        return _asset_ref_from_payload(asset_ref)
+    if ref_type in ("project", "library"):
+        return _owner_ref(ref_type, _required_string(raw, "id"))
+    raise ValueError(f"Unsupported structural parent type {ref_type!r}")
 
 
 def _owner_ref(owner_type: str, owner_id: str) -> ProjectRef | LibraryRef:

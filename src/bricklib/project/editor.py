@@ -57,6 +57,17 @@ class WorkspacePathMove:
 
 
 @dataclasses.dataclass(frozen=True)
+class WorkspaceDirectoryCreate:
+    """
+    One directory creation planned or performed by a workspace edit.
+    """
+
+    path: Path
+    reason: str
+    node: DependencyNodeRef | None = None
+
+
+@dataclasses.dataclass(frozen=True)
 class WorkspaceAssetEditResult:
     """
     Result of checking or saving a project-scoped asset edit.
@@ -66,6 +77,7 @@ class WorkspaceAssetEditResult:
     asset_result: AssetEditResult
     file_updates: tuple[WorkspaceFileUpdate, ...]
     path_moves: tuple[WorkspacePathMove, ...]
+    directory_creates: tuple[WorkspaceDirectoryCreate, ...]
     updated_references: tuple[DependencyNodeRef, ...]
     affected_assets: tuple[AffectedAsset, ...]
     diagnostics: tuple[AssetEditDiagnostic, ...]
@@ -367,6 +379,86 @@ class ProjectWorkspaceEditor:
         """
         return self._asset_updates(asset_ref, updates, save=True)
 
+    def default_source_path_name(self, asset_type: str, asset_id: str) -> str:
+        """
+        Return the default source path name for a new asset identity.
+        """
+        return _default_source_path_name(asset_type, asset_id)
+
+    def check_asset_create(
+        self,
+        asset_ref: AssetRef,
+        source_path_name: str,
+        structural_parent: ProjectRef | AssetRef | None = None,
+    ) -> WorkspaceAssetEditResult:
+        """
+        Validate creating a new asset source without writing it.
+        """
+        return self._asset_create(
+            asset_ref,
+            source_path_name,
+            structural_parent=structural_parent,
+            save=False,
+        )
+
+    def create_asset(
+        self,
+        asset_ref: AssetRef,
+        source_path_name: str,
+        structural_parent: ProjectRef | AssetRef | None = None,
+    ) -> WorkspaceAssetEditResult:
+        """
+        Create a new asset source after validation.
+        """
+        return self._asset_create(
+            asset_ref,
+            source_path_name,
+            structural_parent=structural_parent,
+            save=True,
+        )
+
+    def check_asset_copy(
+        self,
+        source_ref: AssetRef,
+        target_ref: AssetRef,
+        source_path_name: str,
+        structural_parent: ProjectRef | AssetRef | None = None,
+        *,
+        copy_contents: bool = False,
+    ) -> WorkspaceAssetEditResult:
+        """
+        Validate copying an asset source to a new identity without writing it.
+        """
+        return self._asset_copy(
+            source_ref,
+            target_ref,
+            source_path_name,
+            structural_parent=structural_parent,
+            copy_contents=copy_contents,
+            save=False,
+        )
+
+    def copy_asset(
+        self,
+        source_ref: AssetRef,
+        target_ref: AssetRef,
+        source_path_name: str,
+        structural_parent: ProjectRef | AssetRef | None = None,
+        *,
+        copy_contents: bool = False,
+    ) -> WorkspaceAssetEditResult:
+        """
+        Copy an asset source to a new identity after validation.
+        """
+        return self._asset_copy(
+            source_ref,
+            target_ref,
+            source_path_name,
+            structural_parent=structural_parent,
+            copy_contents=copy_contents,
+            save=True,
+        )
+
     def source_file(self, asset_ref: AssetRef) -> Path:
         """
         Return the source path for one project-scoped or library-scoped asset.
@@ -598,6 +690,7 @@ class ProjectWorkspaceEditor:
             asset_result=asset_result,
             file_updates=merged_file_updates,
             path_moves=tuple(path_moves),
+            directory_creates=(),
             updated_references=tuple(
                 sorted(set(updated_references), key=lambda item: item.sort_key())
             ),
@@ -620,6 +713,191 @@ class ProjectWorkspaceEditor:
                     continue
                 move.target_path.parent.mkdir(parents=True, exist_ok=True)
                 move.source_path.rename(move.target_path)
+            for update in result.file_updates:
+                _atomic_write_text(update.path, update.content)
+            self.registry = ProjectLoader().load_project(str(self.project_dir))
+        return result
+
+    def _asset_create(
+        self,
+        asset_ref: AssetRef,
+        source_path_name: str,
+        structural_parent: ProjectRef | AssetRef | None,
+        *,
+        save: bool,
+    ) -> WorkspaceAssetEditResult:
+        content = self._new_asset_source(asset_ref, structural_parent)
+        return self._create_asset_source(
+            asset_ref,
+            source_path_name,
+            content,
+            reason="created-asset",
+            structural_parent=structural_parent,
+            save=save,
+        )
+
+    def _new_asset_source(
+        self,
+        asset_ref: AssetRef,
+        structural_parent: ProjectRef | AssetRef | None,
+    ) -> str:
+        for candidate in _template_source_candidates(
+            self.registry,
+            asset_ref,
+            structural_parent,
+        ):
+            try:
+                return editable_asset_adapter_for(asset_ref).replace_own_id(
+                    self.content(candidate),
+                    asset_ref.id,
+                )
+            except (OSError, TypeError, ValueError, yaml.YAMLError):
+                continue
+        return _fallback_new_asset_source(self.registry, asset_ref)
+
+    def _asset_copy(
+        self,
+        source_ref: AssetRef,
+        target_ref: AssetRef,
+        source_path_name: str,
+        structural_parent: ProjectRef | AssetRef | None,
+        *,
+        copy_contents: bool,
+        save: bool,
+    ) -> WorkspaceAssetEditResult:
+        if source_ref.kind != target_ref.kind:
+            raise ValueError("Assets can only be copied within the same asset type")
+        if copy_contents and source_ref.kind == "set":
+            return _asset_creation_result(
+                target_ref,
+                source_path_name,
+                "",
+                None,
+                (),
+                (),
+                (
+                    AssetEditDiagnostic(
+                        severity="error",
+                        message="Copying set contents is not implemented yet.",
+                    ),
+                ),
+            )
+        source_content = self.content(source_ref)
+        content = editable_asset_adapter_for(target_ref).replace_own_id(
+            source_content,
+            target_ref.id,
+        )
+        return self._create_asset_source(
+            target_ref,
+            source_path_name,
+            content,
+            reason="copied-asset",
+            structural_parent=structural_parent,
+            save=save,
+        )
+
+    def _create_asset_source(
+        self,
+        asset_ref: AssetRef,
+        source_path_name: str,
+        content: str,
+        *,
+        reason: str,
+        structural_parent: ProjectRef | AssetRef | None,
+        save: bool,
+    ) -> WorkspaceAssetEditResult:
+        diagnostics: list[AssetEditDiagnostic] = []
+        destination = None
+        try:
+            destination = _new_asset_destination(
+                self.project_dir,
+                self.registry,
+                asset_ref,
+                source_path_name,
+                structural_parent,
+            )
+        except ValueError as exc:
+            diagnostics.append(AssetEditDiagnostic(severity="error", message=str(exc)))
+
+        parsed = None
+        try:
+            parsed = editable_asset_adapter_for(asset_ref).parse_source(
+                asset_ref,
+                content,
+            )
+        except (TypeError, ValueError, yaml.YAMLError) as exc:
+            diagnostics.append(AssetEditDiagnostic(severity="error", message=str(exc)))
+        if parsed is not None and parsed.asset_id != asset_ref.id:
+            diagnostics.append(
+                AssetEditDiagnostic(
+                    severity="error",
+                    message=(
+                        "New asset content declared "
+                        f"{parsed.asset_id!r}, not requested ID {asset_ref.id!r}"
+                    ),
+                    field_path="id",
+                )
+            )
+
+        file_updates: tuple[WorkspaceFileUpdate, ...] = ()
+        directory_creates: tuple[WorkspaceDirectoryCreate, ...] = ()
+        target_path = None
+        source_file = None
+        path_kind = None
+        if destination is not None:
+            target_path = destination.path
+            source_file = destination.source_file
+            path_kind = destination.path_kind
+            if destination.path.exists():
+                diagnostics.append(
+                    AssetEditDiagnostic(
+                        severity="error",
+                        message=(
+                            f"Asset source path already exists: {destination.path.name}"
+                        ),
+                    )
+                )
+            elif parsed is not None:
+                if destination.path_kind == "directory":
+                    directory_creates = (
+                        WorkspaceDirectoryCreate(
+                            path=destination.path,
+                            reason=reason,
+                            node=asset_ref,
+                        ),
+                    )
+                file_updates = (
+                    WorkspaceFileUpdate(
+                        path=destination.source_file,
+                        content=content,
+                        reason=reason,
+                        node=asset_ref,
+                    ),
+                )
+
+        if parsed is not None and file_updates:
+            diagnostics.extend(
+                self._validate_planned_workspace_updates(
+                    list(file_updates),
+                    directory_creates=list(directory_creates),
+                )
+            )
+
+        result = _asset_creation_result(
+            asset_ref,
+            source_path_name,
+            content,
+            source_file,
+            file_updates,
+            directory_creates,
+            tuple(diagnostics),
+            path_kind=path_kind,
+            target_path=target_path,
+            updated_asset=parsed.value if parsed is not None else None,
+        )
+        if save and result.can_save:
+            for directory in result.directory_creates:
+                directory.path.mkdir(parents=True, exist_ok=True)
             for update in result.file_updates:
                 _atomic_write_text(update.path, update.content)
             self.registry = ProjectLoader().load_project(str(self.project_dir))
@@ -708,9 +986,11 @@ class ProjectWorkspaceEditor:
         self,
         file_updates: list[WorkspaceFileUpdate],
         path_moves: list[WorkspacePathMove] | None = None,
+        directory_creates: list[WorkspaceDirectoryCreate] | None = None,
     ) -> tuple[AssetEditDiagnostic, ...]:
         path_moves = path_moves or []
-        if not file_updates and not path_moves:
+        directory_creates = directory_creates or []
+        if not file_updates and not path_moves and not directory_creates:
             return ()
         diagnostics: list[AssetEditDiagnostic] = []
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -739,6 +1019,14 @@ class ProjectWorkspaceEditor:
                 if temporary_source != temporary_target:
                     temporary_target.parent.mkdir(parents=True, exist_ok=True)
                     temporary_source.rename(temporary_target)
+            for directory in directory_creates:
+                temporary_path = _temporary_update_path(
+                    directory.path,
+                    self.project_dir,
+                    temporary_project,
+                    library_roots,
+                )
+                temporary_path.mkdir(parents=True, exist_ok=True)
             for update in file_updates:
                 temporary_path = _temporary_update_path(
                     update.path,
@@ -956,6 +1244,272 @@ class ProjectFileEditor:
             _atomic_write_text(path, updated_content)
             self.registry = ProjectLoader().load_project(str(self.project_dir))
         return result
+
+
+@dataclasses.dataclass(frozen=True)
+class _NewAssetDestination:
+    path_kind: str
+    path: Path
+    source_file: Path
+
+
+def _asset_creation_result(
+    asset_ref: AssetRef,
+    source_path_name: str,
+    content: str,
+    source_file: Path | None,
+    file_updates: tuple[WorkspaceFileUpdate, ...],
+    directory_creates: tuple[WorkspaceDirectoryCreate, ...],
+    diagnostics: tuple[AssetEditDiagnostic, ...],
+    *,
+    path_kind: str | None = None,
+    target_path: Path | None = None,
+    updated_asset: object | None = None,
+) -> WorkspaceAssetEditResult:
+    asset_result = AssetEditResult(
+        reference=AssetEditReference(asset_ref.kind, asset_ref.id),
+        source_file=source_file,
+        original_id=asset_ref.id,
+        updated_id=asset_ref.id,
+        id_changed=False,
+        updated_content=content,
+        updated_asset=updated_asset,
+        diagnostics=diagnostics,
+    )
+    return WorkspaceAssetEditResult(
+        asset_ref=asset_ref,
+        asset_result=asset_result,
+        file_updates=file_updates,
+        path_moves=(),
+        directory_creates=directory_creates,
+        updated_references=(),
+        affected_assets=(AffectedAsset(asset_ref, "created-asset", direct=True),),
+        diagnostics=diagnostics,
+        source_update_requested=True,
+        source_changed=True,
+        path_update_requested=True,
+        path_changed=True,
+        path_kind=path_kind,
+        source_path=None,
+        target_path=target_path
+        or (source_file.with_name(source_path_name) if source_file else None),
+    )
+
+
+def _new_asset_destination(
+    project_dir: Path,
+    project: Project,
+    asset_ref: AssetRef,
+    source_path_name: str,
+    structural_parent: ProjectRef | AssetRef | None,
+) -> _NewAssetDestination:
+    normalized_name = source_path_name.strip()
+    if Path(normalized_name).name != normalized_name or not normalized_name:
+        raise ValueError("New source path name must be a single path segment")
+    expected_name = _default_source_path_name(asset_ref.kind, asset_ref.id)
+    _validate_new_source_path_name(asset_ref.kind, normalized_name, expected_name)
+
+    if isinstance(asset_ref.owner, LibraryRef):
+        project_library = _project_library(
+            project,
+            AssetLibraryReferenceId(asset_ref.owner.library_id),
+        )
+        root = _library_root(project_dir, project_library) / _asset_directory(
+            asset_ref.kind,
+        )
+        path = root / normalized_name
+        return _NewAssetDestination("file", path, path)
+
+    if not isinstance(asset_ref.owner, ProjectRef):
+        raise ValueError(
+            f"Unsupported asset owner type {type(asset_ref.owner).__name__}"
+        )
+    root = _project_asset_root(project_dir, project, asset_ref, structural_parent)
+    if asset_ref.kind == "set":
+        path = root / normalized_name
+        return _NewAssetDestination("directory", path, path / "set.yaml")
+    path = root / normalized_name
+    return _NewAssetDestination("file", path, path)
+
+
+def _validate_new_source_path_name(
+    asset_type: str,
+    source_path_name: str,
+    expected_name: str,
+) -> None:
+    if asset_type == "set":
+        if Path(source_path_name).suffix:
+            raise ValueError(
+                "Set source path must be a directory name without extension"
+            )
+        return
+    expected_suffix = Path(expected_name).suffix
+    if Path(source_path_name).suffix != expected_suffix:
+        raise ValueError(
+            f"{asset_type} source path must use the {expected_suffix} extension"
+        )
+
+
+def _project_asset_root(
+    project_dir: Path,
+    project: Project,
+    asset_ref: AssetRef,
+    structural_parent: ProjectRef | AssetRef | None,
+) -> Path:
+    if isinstance(structural_parent, AssetRef):
+        if (
+            structural_parent.owner != asset_ref.owner
+            or structural_parent.kind != "set"
+        ):
+            raise ValueError("Set-contained assets must use a set structural parent")
+        set_asset = ProjectAssetCatalog(project).resolve(structural_parent)
+        if set_asset.source_path is None:
+            raise ValueError(f"Project set {structural_parent.id!r} has no path")
+        set_root = _resolve_project_file_path(project_dir, set_asset.source_path).parent
+        if asset_ref.kind not in _SET_CONTAINED_ASSET_DIRECTORIES:
+            raise ValueError(f"{asset_ref.kind} assets cannot be contained in a set")
+        return set_root / _SET_CONTAINED_ASSET_DIRECTORIES[asset_ref.kind]
+    if structural_parent is not None and structural_parent != asset_ref.owner:
+        raise ValueError("Project asset structural parent does not match owner")
+    if asset_ref.kind == "set":
+        return project_dir / "sets"
+    if asset_ref.kind not in _PROJECT_ASSET_DIRECTORIES:
+        raise ValueError(f"Unsupported project asset type {asset_ref.kind!r}")
+    return project_dir / _PROJECT_ASSET_DIRECTORIES[asset_ref.kind]
+
+
+def _default_source_path_name(asset_type: str, asset_id: str) -> str:
+    if asset_type == "manual":
+        return f"{asset_id}.bams"
+    if asset_type == "set":
+        return asset_id
+    return f"{asset_id}.yaml"
+
+
+def _template_source_candidates(
+    project: Project,
+    asset_ref: AssetRef,
+    structural_parent: ProjectRef | AssetRef | None,
+) -> tuple[AssetRef, ...]:
+    candidates = [
+        asset.ref
+        for asset in ProjectAssetCatalog(project).assets()
+        if asset.ref.kind == asset_ref.kind
+        and asset.ref != asset_ref
+        and (
+            not isinstance(asset_ref.owner, ProjectRef)
+            or structural_parent is None
+            or asset.structural_parent == structural_parent
+        )
+    ]
+    if isinstance(asset_ref.owner, LibraryRef):
+        candidates.extend(
+            AssetRef(asset_ref.owner, asset_ref.kind, item.id.value)
+            for item in getattr(
+                _project_library(
+                    project,
+                    AssetLibraryReferenceId(asset_ref.owner.library_id),
+                ).library,
+                _asset_attribute(asset_ref.kind),
+            )
+        )
+    return tuple(dict.fromkeys(candidates))
+
+
+def _fallback_new_asset_source(project: Project, asset_ref: AssetRef) -> str:
+    asset_id = asset_ref.id
+    if asset_ref.kind == "manual":
+        return f"id = $${asset_id}\n\n"
+    if asset_ref.kind == "connection-primitive":
+        return f"id: {asset_id}\nrotation_symmetry:\n  type: continuous\n"
+    if asset_ref.kind == "connection-port":
+        return f"id: {asset_id}\nprovided_primitives: []\naccepted_primitives: []\n"
+    if asset_ref.kind == "brick-geometry":
+        return (
+            f"id: {asset_id}\n"
+            "filename: bricks/model.3mf\n"
+            "offset:\n"
+            "  steps:\n"
+            "    - type: identity\n"
+            "connections: []\n"
+        )
+    if asset_ref.kind == "material":
+        return (
+            f"id: {asset_id}\n"
+            "type: generic\n"
+            "vendor_info:\n"
+            "  vendor_name: null\n"
+            "  vendor_material_id: null\n"
+            "  vendor_material_name: null\n"
+            "representation:\n"
+            "  color: '#808080'\n"
+            "  opacity: 1.0\n"
+        )
+    if asset_ref.kind == "materialized-brick":
+        return (
+            f"id: {asset_id}\n"
+            f"geometry_id: {_first_library_asset_id(project, 'brick-geometry')}\n"
+            "materialization:\n"
+            "  type: single\n"
+            f"  material_id: {_first_library_asset_id(project, 'material')}\n"
+        )
+    if asset_ref.kind == "camera-preset":
+        return (
+            f"id: {asset_id}\n"
+            "camera:\n"
+            "  type: directional\n"
+            "  direction: {dx: '1', dy: '-1', dz: '0.8'}\n"
+            "  up: {dx: '0', dy: '0', dz: '1'}\n"
+        )
+    if asset_ref.kind == "lighting-preset":
+        return (
+            f"id: {asset_id}\n"
+            "lights:\n"
+            "  - type: ambient\n"
+            "    color: '#FFFFFF'\n"
+            "    intensity: 1\n"
+        )
+    if asset_ref.kind == "scene-preset":
+        lighting_id = _first_library_asset_id(project, "lighting-preset")
+        return (
+            f"id: {asset_id}\n"
+            f"camera_preset_id: {_first_library_asset_id(project, 'camera-preset')}\n"
+            f"lighting_preset_id: {lighting_id}\n"
+        )
+    if asset_ref.kind == "transform-template":
+        return f"id: {asset_id}\ntransformation:\n  steps:\n    - type: identity\n"
+    if asset_ref.kind == "variable":
+        return f"id: {asset_id}\nvalue: '1'\n"
+    if asset_ref.kind == "set":
+        return f"id: {asset_id}\nslug: {asset_id}\nbricks: []\n"
+    if asset_ref.kind == "document":
+        return (
+            f"id: {asset_id}\n"
+            "spec:\n"
+            f"  page_format: {_first_project_asset_id(project, 'page-format')}\n"
+            "  page_count_policy:\n"
+            "    fixed: 1\n"
+            "  sections: []\n"
+        )
+    if asset_ref.kind == "video":
+        export_profile_id = _first_project_asset_id(project, "video-export-profile")
+        return f"id: {asset_id}\nexport_profile: {export_profile_id}\nclips: []\n"
+    raise ValueError(f"No new-asset template is available for {asset_ref.kind!r}")
+
+
+def _first_library_asset_id(project: Project, asset_type: str) -> str:
+    for project_library in project.asset_libraries:
+        items = getattr(project_library.library, _asset_attribute(asset_type))
+        if items:
+            return items[0].id.value
+    return f"missing-{asset_type}"
+
+
+def _first_project_asset_id(project: Project, asset_type: str) -> str:
+    for asset in ProjectAssetCatalog(project).assets():
+        if isinstance(asset.ref.owner, ProjectRef) and asset.ref.kind == asset_type:
+            return asset.ref.id
+    return f"missing-{asset_type}"
 
 
 def _copy_workspace_libraries(
@@ -1336,4 +1890,21 @@ _ASSET_DIRECTORIES = {
     "scene-preset": "scene-presets",
     "transform-template": "transform-templates",
     "variable": "variables",
+}
+
+_PROJECT_ASSET_DIRECTORIES = {
+    "manual": "manuals",
+    "document": "documents",
+    "set": "sets",
+    "manual-style": "manual-styles",
+    "page-format": "page-formats",
+    "document-export-profile": "document-export-profiles",
+    "video-export-profile": "video-export-profiles",
+    "manual-animation-style": "manual-animation-styles",
+    "video": "videos",
+}
+
+_SET_CONTAINED_ASSET_DIRECTORIES = {
+    "manual": "manuals",
+    "document": "documents",
 }
