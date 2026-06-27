@@ -2574,6 +2574,25 @@ function previewElementAsset(element) {
   if (!key) {
     return null;
   }
+  if (element.classList.contains("asset-card-preview")) {
+    return findBrowserAssetByKey(key) || knownAssetByKey(key);
+  }
+  return knownAssetByKey(key);
+}
+
+function findBrowserAssetByKey(key) {
+  return (
+    state.assets
+      .filter(isBrowserAsset)
+      .find((asset) => assetKey(asset) === key) ||
+    state.allBrowserItems
+      .filter(isBrowserAsset)
+      .find((asset) => assetKey(asset) === key) ||
+    null
+  );
+}
+
+function knownAssetByKey(key) {
   return (
     knownAssets().find((asset) => assetKey(asset) === key) ||
     state.assets
@@ -7708,7 +7727,7 @@ function renderSetBrickEditor(tab, draft, brick, index, aliases) {
       "Set brick removed.",
     );
   });
-  row.appendChild(removeButton);
+  row.appendChild(makeAssetReferenceAlignedActions(removeButton));
 
   const errors = setBrickErrors(brick, aliases);
   if (errors.length > 0) {
@@ -8306,7 +8325,7 @@ function renderConnectionPortPlacementEditor(tab, draft, listKey, placement, ind
       "Connection primitive placement removed.",
     );
   });
-  row.appendChild(removeButton);
+  row.appendChild(makeAssetReferenceAlignedActions(removeButton));
   return row;
 }
 
@@ -8723,7 +8742,6 @@ function renderBrickGeometryConnectionEditor(tab, draft, connection, index) {
     renderEditor();
     saveEditorWorkspace();
   });
-  header.appendChild(expandButton);
 
   const removeButton = makeIconButton("trash", "Remove connection port");
   removeButton.classList.add("danger");
@@ -8737,7 +8755,7 @@ function renderBrickGeometryConnectionEditor(tab, draft, connection, index) {
       "Connection port removed.",
     );
   });
-  header.appendChild(removeButton);
+  header.appendChild(makeAssetReferenceAlignedActions(expandButton, removeButton));
   row.appendChild(header);
 
   if (expanded) {
@@ -16726,6 +16744,16 @@ function renderEditableAssetReference(tab, options) {
     },
     { stopPropagation: true },
   );
+  return wrapper;
+}
+
+function makeAssetReferenceAlignedActions(...buttons) {
+  const wrapper = makeElement("div", {
+    className: "asset-reference-aligned-actions",
+  });
+  for (const button of buttons) {
+    wrapper.appendChild(button);
+  }
   return wrapper;
 }
 

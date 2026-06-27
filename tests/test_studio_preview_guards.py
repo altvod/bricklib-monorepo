@@ -741,6 +741,33 @@ class StudioPreviewGuardTests(unittest.TestCase):
             style_source,
         )
 
+    def test_asset_reference_row_actions_align_to_reference_icons(self) -> None:
+        style_source = (
+            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
+        ).read_text(encoding="utf-8")
+        helper_source = _function_source(
+            self.source,
+            "makeAssetReferenceAlignedActions",
+        )
+        row_sources = (
+            _function_source(self.source, "renderSetBrickEditor"),
+            _function_source(self.source, "renderConnectionPortPlacementEditor"),
+            _function_source(self.source, "renderBrickGeometryConnectionEditor"),
+        )
+
+        self.assertIn("asset-reference-aligned-actions", helper_source)
+        self.assertRegex(
+            style_source,
+            r"\.asset-reference-aligned-actions\s*\{[^}]*align-items: center;",
+        )
+        self.assertRegex(
+            style_source,
+            r"\.asset-reference-aligned-actions\s*\{[^}]*min-height: 38px;",
+        )
+        for function_source in row_sources:
+            with self.subTest(function_source=function_source[:60]):
+                self.assertIn("makeAssetReferenceAlignedActions(", function_source)
+
     def test_document_sections_are_collapsible(self) -> None:
         section_editor_source = _function_source(
             self.source,

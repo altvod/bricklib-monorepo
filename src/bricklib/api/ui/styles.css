@@ -1919,6 +1919,13 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   grid-template-columns: auto minmax(0, 1fr) auto auto auto;
 }
 
+.asset-reference-aligned-actions {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+}
+
 .editable-asset-reference.drag-over {
   border-color: var(--accent);
   background: color-mix(in srgb, var(--accent) 10%, var(--panel));
@@ -2306,7 +2313,7 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 
 .brick-geometry-connection-header {
   display: grid;
-  grid-template-columns: auto minmax(96px, 0.5fr) minmax(190px, 1fr) auto auto;
+  grid-template-columns: auto minmax(96px, 0.5fr) minmax(190px, 1fr) auto;
   align-items: end;
   gap: 8px;
   min-width: 0;
