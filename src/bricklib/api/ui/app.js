@@ -456,6 +456,8 @@ function applyStructuredAssetDraft(
   tab.structuredRenderSequence = (tab.structuredRenderSequence || 0) + 1;
   const sequence = tab.structuredRenderSequence;
   const sourceSequence = nextSourceDraftSequence(tab);
+  const updatedContent =
+    typeof options.updatedContent === "string" ? options.updatedContent : null;
   tab.status = status;
   tab.lastResult = null;
   tab.details = {
@@ -465,6 +467,11 @@ function applyStructuredAssetDraft(
       ...(detailData || {}),
     },
   };
+  if (updatedContent !== null) {
+    tab.content = updatedContent;
+    syncTabDirty(tab);
+    handleSourceEditorInput(tab);
+  }
   const renderPromise = sendJson("/api/assets/render-structured-source", {
     asset_ref: tab.asset.asset_ref,
     source_data: sourceDataWithEffectiveTags(tab, sourceData),
@@ -2725,10 +2732,7 @@ function editorPreviewRenderSnapshot(tab) {
 
 function currentEditorPreviewSnapshot(tab) {
   const snapshot = {
-    content:
-      tab.scope === "asset" && tab.asset.asset_type === "document"
-        ? documentSourceWithDraft(documentDraft(tab))
-        : tab.content,
+    content: tab.content,
     refreshedAt: Date.now(),
   };
   if (tab.scope === "asset" && tab.asset.asset_type === "brick-geometry") {
@@ -7609,9 +7613,6 @@ function renderSetBrickList(tab, draft) {
     list.appendChild(renderSetBrickInsertZone(tab, draft, index));
     list.appendChild(renderSetBrickEditor(tab, draft, brick, index, aliases));
   }
-  list.appendChild(
-    renderSetBrickInsertZone(tab, draft, draft.bricks.length, draft.bricks.length === 0),
-  );
   list.appendChild(renderSetBrickAddBox(tab, draft));
   return list;
 }
@@ -7715,13 +7716,10 @@ function renderSetBrickEditor(tab, draft, brick, index, aliases) {
   return row;
 }
 
-function renderSetBrickInsertZone(tab, draft, index, empty = false) {
+function renderSetBrickInsertZone(tab, draft, index) {
   const zone = makeElement("div", {
-    className: `set-brick-insert-zone${empty ? " empty" : ""}`,
+    className: "set-brick-insert-zone",
   });
-  if (empty) {
-    zone.appendChild(makeElement("span", { text: "Drop materialized bricks here." }));
-  }
   setupSetBrickDropTarget(zone, tab, draft, index);
   return zone;
 }
@@ -7776,7 +7774,7 @@ function applySetDraft(tab, draft, status, options = {}) {
     setSourceObject(normalized),
     setDetailDataFromDraft(tab, normalized),
     status,
-    options,
+    { ...options, updatedContent: setSourceWithDraft(normalized) },
   );
 }
 
@@ -8574,14 +8572,6 @@ function renderBrickGeometryConnectionList(tab, draft) {
     list.appendChild(renderBrickGeometryConnectionInsertZone(tab, draft, index));
     list.appendChild(renderBrickGeometryConnectionEditor(tab, draft, connection, index));
   }
-  list.appendChild(
-    renderBrickGeometryConnectionInsertZone(
-      tab,
-      draft,
-      draft.connections.length,
-      draft.connections.length === 0,
-    ),
-  );
   list.appendChild(renderBrickGeometryConnectionAddBox(tab, draft));
   return list;
 }
@@ -8715,13 +8705,10 @@ function renderBrickGeometryConnectionEditor(tab, draft, connection, index) {
   return row;
 }
 
-function renderBrickGeometryConnectionInsertZone(tab, draft, index, empty = false) {
+function renderBrickGeometryConnectionInsertZone(tab, draft, index) {
   const zone = makeElement("div", {
-    className: `brick-geometry-connection-insert-zone${empty ? " empty" : ""}`,
+    className: "brick-geometry-connection-insert-zone",
   });
-  if (empty) {
-    zone.appendChild(makeElement("span", { text: "Drop connection ports here." }));
-  }
   setupBrickGeometryConnectionDropTarget(zone, tab, draft, index);
   return zone;
 }
@@ -10659,14 +10646,6 @@ function renderDocumentSectionsEditor(tab, draft) {
     list.appendChild(renderDocumentSectionInsertZone(tab, draft, index));
     list.appendChild(renderDocumentSectionEditor(tab, draft, documentSection, index));
   }
-  list.appendChild(
-    renderDocumentSectionInsertZone(
-      tab,
-      draft,
-      sections.length,
-      sections.length === 0,
-    ),
-  );
   list.appendChild(renderDocumentSectionAddBox(tab, draft));
   body.appendChild(list);
   return section;
@@ -11463,14 +11442,6 @@ function renderDocumentLayerList(tab, layers, sectionIndex) {
     row.appendChild(content);
     box.appendChild(row);
   }
-  box.appendChild(
-    renderDocumentLayerInsertZone(
-      tab,
-      sectionIndex,
-      layers.length,
-      layers.length === 0,
-    ),
-  );
   const actions = makeElement("div", { className: "transformation-step-add-actions" });
   setupDocumentLayerDropTarget(actions, tab, sectionIndex, layers.length);
   actions.appendChild(renderDocumentLayerAddButton(tab, sectionIndex, "text", "Add text"));
@@ -11691,9 +11662,9 @@ function renderDocumentLayerAddButton(tab, sectionIndex, type, label) {
   return button;
 }
 
-function renderDocumentLayerInsertZone(tab, sectionIndex, layerIndex, isEmpty = false) {
+function renderDocumentLayerInsertZone(tab, sectionIndex, layerIndex) {
   const zone = makeElement("div", {
-    className: `document-layer-insert-zone${isEmpty ? " empty" : ""}`,
+    className: "document-layer-insert-zone",
   });
   setupDocumentLayerDropTarget(zone, tab, sectionIndex, layerIndex);
   return zone;
@@ -11976,9 +11947,9 @@ function setDocumentSectionExpanded(tab, sectionIndex, expanded) {
   );
 }
 
-function renderDocumentSectionInsertZone(tab, draft, index, isEmpty = false) {
+function renderDocumentSectionInsertZone(tab, draft, index) {
   const zone = makeElement("div", {
-    className: `document-section-insert-zone${isEmpty ? " empty" : ""}`,
+    className: "document-section-insert-zone",
   });
   setupDocumentSectionDropTarget(zone, tab, draft, index);
   return zone;
@@ -12100,7 +12071,11 @@ function applyDocumentDraft(tab, draft, status, options = {}) {
       page_format: assetReferenceDetail(tab, "page-format", normalized.spec.page_format),
     },
     status,
-    { ...options, rerender: shouldRerender },
+    {
+      ...options,
+      rerender: shouldRerender,
+      updatedContent: documentSourceWithDraft(normalized),
+    },
   );
 }
 
@@ -14677,7 +14652,6 @@ function renderLightingPresetLightList(tab, draft) {
     list.appendChild(renderLightingPresetLightInsertZone(tab, lights, index));
     list.appendChild(renderLightingPresetLightEditor(tab, lights, light, index));
   }
-  list.appendChild(renderLightingPresetLightInsertZone(tab, lights, lights.length));
   list.appendChild(renderLightingPresetLightAddBox(tab, lights));
   return list;
 }
@@ -15550,15 +15524,6 @@ function renderTransformationEditor(tab, options) {
       renderTransformationStepEditor(tab, scopeKey, steps, step, index, options),
     );
   }
-  list.appendChild(
-    renderTransformationStepInsertZone(
-      tab,
-      scopeKey,
-      steps,
-      steps.length,
-      options.onChange,
-    ),
-  );
   list.appendChild(
     renderTransformationStepAddBox(tab, scopeKey, steps, options.onChange),
   );
@@ -16916,7 +16881,7 @@ function applyMaterialDraft(tab, draft, status, options = {}) {
     materialSourceObject(normalized),
     materialDetailDataFromDraft(normalized),
     status,
-    options,
+    { ...options, updatedContent: materialSourceWithDraft(tab.content, normalized) },
   );
   refreshMaterialPreviewSummaries(tab);
 }
@@ -17098,7 +17063,7 @@ function applyVariableDraft(tab, draft, status, options = {}) {
     variableSourceObject(normalized),
     variableDetailDataFromDraft(normalized),
     status,
-    options,
+    { ...options, updatedContent: variableSourceWithDraft(tab.content, normalized) },
   );
   if (options.rerender !== false) {
     captureEditorLeftScroll(tab);
@@ -17252,7 +17217,10 @@ function applyDocumentExportProfileDraft(tab, draft, status, options = {}) {
     documentExportProfileSourceObject(normalized),
     documentExportProfileDetailDataFromDraft(normalized),
     status,
-    options,
+    {
+      ...options,
+      updatedContent: documentExportProfileSourceWithDraft(tab.content, normalized),
+    },
   );
 }
 
@@ -17411,7 +17379,7 @@ function applyVideoExportProfileDraft(tab, draft, status, options = {}) {
     videoExportProfileSourceObject(normalized),
     videoExportProfileDetailDataFromDraft(normalized),
     status,
-    options,
+    { ...options, updatedContent: videoExportProfileSourceWithDraft(normalized) },
   );
 }
 
@@ -17567,7 +17535,10 @@ function applyManualAnimationStyleDraft(tab, draft, status, options = {}) {
     manualAnimationStyleSourceObject(normalized),
     manualAnimationStyleDetailDataFromDraft(tab, normalized),
     status,
-    options,
+    {
+      ...options,
+      updatedContent: manualAnimationStyleSourceWithDraft(normalized),
+    },
   );
 }
 
@@ -18060,7 +18031,7 @@ function applyVideoDraft(tab, draft, status, options = {}) {
     videoSourceObject(normalized),
     videoDetailDataFromDraft(tab, normalized),
     status,
-    options,
+    { ...options, updatedContent: videoSourceWithDraft(normalized) },
   );
 }
 
@@ -18898,7 +18869,11 @@ function applyManualStyleDraft(tab, draft, status, options = {}) {
     manualStyleSourceObject(normalized),
     manualStyleDetailDataFromDraft(tab, normalized),
     status,
-    { ...options, rerender: shouldRerender },
+    {
+      ...options,
+      rerender: shouldRerender,
+      updatedContent: manualStyleSourceWithDraft(tab.content, normalized),
+    },
   );
 }
 
@@ -20585,7 +20560,10 @@ function applyTransformTemplateDraft(tab, draft, status, options = {}) {
     transformTemplateSourceObject(normalized),
     transformTemplateDetailDataFromDraft(normalized),
     status,
-    options,
+    {
+      ...options,
+      updatedContent: transformTemplateSourceWithDraft(tab.content, normalized),
+    },
   );
 }
 
@@ -20896,6 +20874,7 @@ function applyBrickGeometryDraft(tab, draft, status, options = {}) {
     status,
     {
       ...options,
+      updatedContent: brickGeometrySourceWithDraft(tab.content, normalized),
       onApplied: (result) => {
         cacheBrickGeometryDraft(tab, normalized);
         if (typeof options.onApplied === "function") {
@@ -21382,6 +21361,9 @@ function applyConnectionPrimitiveDraft(tab, draft, status) {
     connectionPrimitiveSourceObject(normalized),
     { rotation_symmetry: connectionPrimitiveDetailDataFromDraft(normalized) },
     status,
+    {
+      updatedContent: connectionPrimitiveSourceWithDraft(tab.content, normalized),
+    },
   );
 }
 
@@ -21536,7 +21518,10 @@ function applyConnectionPortDraft(tab, draft, status, options = {}) {
     connectionPortSourceObject(normalized),
     connectionPortDetailDataFromDraft(tab, normalized),
     status,
-    options,
+    {
+      ...options,
+      updatedContent: connectionPortSourceWithDraft(tab.content, normalized),
+    },
   );
 }
 
@@ -21906,6 +21891,9 @@ function applyMaterializedBrickDraft(tab, draft, status) {
     materializedBrickSourceObject(normalized),
     materializedBrickDetailDataFromDraft(tab, normalized),
     status,
+    {
+      updatedContent: materializedBrickSourceWithDraft(tab.content, normalized),
+    },
   );
 }
 
@@ -22157,7 +22145,10 @@ function applyCameraPresetDraft(tab, draft, status, options = {}) {
     cameraPresetSourceObject(normalized),
     cameraPresetDetailDataFromDraft(normalized),
     status,
-    options,
+    {
+      ...options,
+      updatedContent: cameraPresetSourceWithDraft(tab.content, normalized),
+    },
   );
 }
 
@@ -22366,7 +22357,10 @@ function applyLightingPresetDraft(tab, draft, status, options = {}) {
     lightingPresetSourceObject(normalized),
     lightingPresetDetailDataFromDraft(normalized),
     status,
-    options,
+    {
+      ...options,
+      updatedContent: lightingPresetSourceWithDraft(tab.content, normalized),
+    },
   );
 }
 
@@ -22636,7 +22630,10 @@ function applyScenePresetDraft(tab, draft, status, options = {}) {
     scenePresetSourceObject(normalized),
     scenePresetDetailDataFromDraft(tab, normalized),
     status,
-    options,
+    {
+      ...options,
+      updatedContent: scenePresetSourceWithDraft(tab.content, normalized),
+    },
   );
   refreshSceneEdgeSwatches(tab);
 }
@@ -23102,7 +23099,10 @@ function applyPageFormatDraft(tab, draft, status, options = {}) {
     pageFormatSourceObject(normalized),
     pageFormatDetailDataFromDraft(normalized),
     status,
-    options,
+    {
+      ...options,
+      updatedContent: pageFormatSourceWithDraft(tab.content, normalized),
+    },
   );
   refreshPageFormatPreviews(tab);
 }
@@ -24446,35 +24446,54 @@ function ensurePortMatchOptions(tab) {
   const preview = portPreviewState(tab);
   const contentHash = stableStringHash(tab.content);
   if (
-    preview.optionsStatus === "loading" ||
-    (preview.options && preview.optionsContentHash === contentHash)
+    preview.optionsStatus === "loading" &&
+    preview.optionsLoadingContentHash === contentHash
   ) {
     return;
   }
+  if (preview.options && preview.optionsContentHash === contentHash) {
+    return;
+  }
   preview.optionsStatus = "loading";
+  preview.optionsLoadingContentHash = contentHash;
   preview.optionsError = null;
   sendJson("/api/previews/brick-geometry/ports/options", tabRequestPayload(tab))
     .then((payload) => {
-      if (stableStringHash(tab.content) !== contentHash) {
+      if (
+        stableStringHash(tab.content) !== contentHash ||
+        preview.optionsLoadingContentHash !== contentHash
+      ) {
         return;
       }
       preview.options = payload;
       preview.optionsStatus = payload.status || "ready";
       preview.optionsContentHash = contentHash;
+      preview.optionsLoadingContentHash = null;
       initializePortPreviewSelections(tab, payload.groups || []);
       maybeRefreshInitialPortPreviewDraft(tab);
       renderEditor();
       saveEditorWorkspace();
     })
     .catch((error) => {
-      if (stableStringHash(tab.content) !== contentHash) {
+      if (
+        stableStringHash(tab.content) !== contentHash ||
+        preview.optionsLoadingContentHash !== contentHash
+      ) {
         return;
       }
       preview.options = null;
       preview.optionsStatus = "error";
+      preview.optionsLoadingContentHash = null;
       preview.optionsError = error.message || "Could not load port matches.";
       renderEditor();
     });
+}
+
+function portPreviewOptionsAreCurrent(tab, preview = portPreviewState(tab)) {
+  return Boolean(
+    preview.options &&
+      preview.optionsContentHash === stableStringHash(tab.content),
+  );
 }
 
 function initializePortPreviewSelections(tab, groups) {
@@ -24665,6 +24684,9 @@ function normalizePortPreviewVariant(variant, tab) {
 
 function portPreviewSelectedMatches(tab) {
   const preview = portPreviewState(tab);
+  if (!portPreviewOptionsAreCurrent(tab, preview)) {
+    return [];
+  }
   const groups = preview.options?.groups || [];
   const selectedPorts = selectedPortMap(tab);
   const matches = [];

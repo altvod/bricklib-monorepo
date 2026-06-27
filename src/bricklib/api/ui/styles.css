@@ -1735,14 +1735,6 @@ input[type="range"]:focus-visible::-moz-range-thumb {
     box-shadow 120ms ease;
 }
 
-.set-brick-insert-zone.empty {
-  display: grid;
-  place-items: center;
-  min-height: 36px;
-  color: var(--muted);
-  font-size: 12px;
-}
-
 .set-brick-insert-zone.drag-over {
   min-height: 14px;
   background: color-mix(in srgb, var(--accent) 10%, transparent);
@@ -1782,6 +1774,10 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   justify-content: center;
   align-items: center;
   min-height: 42px;
+}
+
+.set-brick-list > .set-brick-editor + .set-brick-add-box {
+  margin-top: 6px;
 }
 
 .set-brick-add-box.drag-over {
@@ -2088,6 +2084,10 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   min-height: 42px;
 }
 
+.transformation-step-list > .transformation-step-editor + .transformation-step-add-box {
+  margin-top: 6px;
+}
+
 .transformation-step-add-actions {
   display: flex;
   flex-wrap: wrap;
@@ -2282,23 +2282,10 @@ input[type="range"]:focus-visible::-moz-range-thumb {
     box-shadow 120ms ease;
 }
 
-.brick-geometry-connection-insert-zone.empty {
-  display: grid;
-  place-items: center;
-  min-height: 42px;
-  border: 1px dashed color-mix(in srgb, var(--border) 70%, transparent);
-  color: var(--muted);
-  font-size: 12px;
-}
-
 .brick-geometry-connection-insert-zone.drag-over {
   min-height: 18px;
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 72%, transparent);
-}
-
-.brick-geometry-connection-insert-zone.empty.drag-over {
-  min-height: 48px;
 }
 
 .brick-geometry-connection-insert-zone.drag-rejected {
@@ -2342,6 +2329,12 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   justify-content: center;
   align-items: center;
   min-height: 42px;
+}
+
+.brick-geometry-connection-list
+  > .brick-geometry-connection-editor
+  + .brick-geometry-connection-add-box {
+  margin-top: 6px;
 }
 
 .brick-geometry-connection-drag-handle {
@@ -2616,6 +2609,12 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   justify-content: center;
   align-items: center;
   min-height: 42px;
+}
+
+.lighting-preset-light-list
+  > .lighting-preset-light-editor
+  + .lighting-preset-light-add-box {
+  margin-top: 6px;
 }
 
 .lighting-preset-light-drag-handle {
@@ -3384,26 +3383,22 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   border-radius: 5px;
 }
 
-.document-layer-insert-zone.empty {
-  min-height: 28px;
-  border-style: dashed;
-  border-color: color-mix(in srgb, var(--border) 50%, transparent);
-}
-
 .document-section-insert-zone {
   min-height: 5px;
   border: 1px solid transparent;
   border-radius: 5px;
 }
 
-.document-section-insert-zone.empty {
-  min-height: 32px;
-  border-style: dashed;
-  border-color: color-mix(in srgb, var(--border) 50%, transparent);
-}
-
 .document-section-add-box {
   justify-items: center;
+}
+
+.document-section-list > .document-section-editor + .document-section-add-box {
+  margin-top: 13px;
+}
+
+.document-layer-list > .document-layer-item + .transformation-step-add-actions {
+  margin-top: 11px;
 }
 
 .document-preview-pane {

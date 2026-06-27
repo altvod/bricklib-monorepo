@@ -60,33 +60,96 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("loadOperation", poll_source)
         self.assertIn("downloadOperationArtifact", poll_source)
 
-    def test_structured_editors_use_server_rendered_yaml(self) -> None:
-        for function_name in (
-            "applySetDraft",
-            "applyDocumentDraft",
-            "applyMaterialDraft",
-            "applyVariableDraft",
-            "applyDocumentExportProfileDraft",
-            "applyVideoExportProfileDraft",
-            "applyManualAnimationStyleDraft",
-            "applyVideoDraft",
-            "applyManualStyleDraft",
-            "applyTransformTemplateDraft",
-            "applyBrickGeometryDraft",
-            "applyConnectionPrimitiveDraft",
-            "applyConnectionPortDraft",
-            "applyMaterializedBrickDraft",
-            "applyCameraPresetDraft",
-            "applyLightingPresetDraft",
-            "applyScenePresetDraft",
-            "applyPageFormatDraft",
-        ):
+    def test_structured_editors_update_content_from_current_draft(self) -> None:
+        structured_source = _function_source(self.source, "applyStructuredAssetDraft")
+        snapshot_source = _function_source(self.source, "currentEditorPreviewSnapshot")
+        expected_serializers = {
+            "applySetDraft": "setSourceWithDraft(normalized)",
+            "applyDocumentDraft": "documentSourceWithDraft(normalized)",
+            "applyMaterialDraft": "materialSourceWithDraft(tab.content, normalized)",
+            "applyVariableDraft": "variableSourceWithDraft(tab.content, normalized)",
+            "applyDocumentExportProfileDraft": (
+                "documentExportProfileSourceWithDraft(tab.content, normalized)"
+            ),
+            "applyVideoExportProfileDraft": (
+                "videoExportProfileSourceWithDraft(normalized)"
+            ),
+            "applyManualAnimationStyleDraft": (
+                "manualAnimationStyleSourceWithDraft(normalized)"
+            ),
+            "applyVideoDraft": "videoSourceWithDraft(normalized)",
+            "applyManualStyleDraft": (
+                "manualStyleSourceWithDraft(tab.content, normalized)"
+            ),
+            "applyTransformTemplateDraft": (
+                "transformTemplateSourceWithDraft(tab.content, normalized)"
+            ),
+            "applyBrickGeometryDraft": (
+                "brickGeometrySourceWithDraft(tab.content, normalized)"
+            ),
+            "applyConnectionPrimitiveDraft": (
+                "connectionPrimitiveSourceWithDraft(tab.content, normalized)"
+            ),
+            "applyConnectionPortDraft": (
+                "connectionPortSourceWithDraft(tab.content, normalized)"
+            ),
+            "applyMaterializedBrickDraft": (
+                "materializedBrickSourceWithDraft(tab.content, normalized)"
+            ),
+            "applyCameraPresetDraft": (
+                "cameraPresetSourceWithDraft(tab.content, normalized)"
+            ),
+            "applyLightingPresetDraft": (
+                "lightingPresetSourceWithDraft(tab.content, normalized)"
+            ),
+            "applyScenePresetDraft": (
+                "scenePresetSourceWithDraft(tab.content, normalized)"
+            ),
+            "applyPageFormatDraft": (
+                "pageFormatSourceWithDraft(tab.content, normalized)"
+            ),
+        }
+
+        self.assertIn('typeof options.updatedContent === "string"', structured_source)
+        self.assertIn("tab.content = updatedContent", structured_source)
+        self.assertLess(
+            structured_source.index("tab.content = updatedContent"),
+            structured_source.index('sendJson("/api/assets/render-structured-source"'),
+        )
+        self.assertIn("content: tab.content", snapshot_source)
+        self.assertNotIn("documentSourceWithDraft", snapshot_source)
+
+        for function_name, serializer in expected_serializers.items():
             with self.subTest(function_name=function_name):
                 function_source = _function_source(self.source, function_name)
                 self.assertIn("applyStructuredAssetDraft", function_source)
-                self.assertNotIn("tab.content =", function_source)
+                self.assertIn("updatedContent:", function_source)
+                self.assertIn(serializer, function_source)
 
         self.assertIn("/api/assets/render-structured-source", self.source)
+
+    def test_port_preview_drops_stale_match_options(self) -> None:
+        ensure_source = _function_source(self.source, "ensurePortMatchOptions")
+        helper_source = _function_source(self.source, "portPreviewOptionsAreCurrent")
+        selected_source = _function_source(self.source, "portPreviewSelectedMatches")
+
+        self.assertIn("optionsLoadingContentHash", ensure_source)
+        self.assertIn(
+            "preview.optionsLoadingContentHash === contentHash",
+            ensure_source,
+        )
+        self.assertIn(
+            "preview.optionsContentHash === stableStringHash(tab.content)",
+            helper_source,
+        )
+        self.assertIn(
+            "if (!portPreviewOptionsAreCurrent(tab, preview))",
+            selected_source,
+        )
+        self.assertLess(
+            selected_source.index("if (!portPreviewOptionsAreCurrent(tab, preview))"),
+            selected_source.index("const groups = preview.options?.groups || []"),
+        )
 
     def test_tag_edits_use_current_source_draft(self) -> None:
         tag_source = _function_source(self.source, "setAssetTagDraft")
@@ -348,14 +411,78 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("document-section-stretch-row", function_source)
         self.assertNotIn('className: "manual-style-inline-section"', function_source)
 
-    def test_document_final_drop_zones_are_only_empty_for_empty_lists(self) -> None:
+    def test_document_end_drop_targets_use_add_controls(self) -> None:
         section_source = _function_source(self.source, "renderDocumentSectionsEditor")
         layer_source = _function_source(self.source, "renderDocumentLayerList")
+        section_add_source = _function_source(
+            self.source,
+            "renderDocumentSectionAddBox",
+        )
+        trailing_section_zone = (
+            "renderDocumentSectionInsertZone(\n"
+            "      tab,\n"
+            "      draft,\n"
+            "      sections.length"
+        )
+        trailing_layer_zone = (
+            "renderDocumentLayerInsertZone(\n"
+            "      tab,\n"
+            "      sectionIndex,\n"
+            "      layers.length"
+        )
 
-        self.assertIn("sections.length === 0", section_source)
-        self.assertIn("layers.length === 0", layer_source)
-        self.assertNotIn("sections.length, true", section_source)
-        self.assertNotIn("layers.length, true", layer_source)
+        self.assertNotIn("sections.length === 0", section_source)
+        self.assertNotIn("layers.length === 0", layer_source)
+        self.assertNotIn(trailing_section_zone, section_source)
+        self.assertNotIn(trailing_layer_zone, layer_source)
+        self.assertIn("setupDocumentSectionDropTarget(box", section_add_source)
+        self.assertIn("setupDocumentLayerDropTarget(actions", layer_source)
+
+    def test_add_drop_targets_match_list_item_spacing(self) -> None:
+        style_source = (
+            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
+        ).read_text(encoding="utf-8")
+        expected_rules = (
+            (
+                "set bricks",
+                r"\.set-brick-list\s*>\s*\.set-brick-editor"
+                r"\s*\+\s*\.set-brick-add-box\s*\{\s*margin-top: 6px;",
+            ),
+            (
+                "brick geometry connections",
+                r"\.brick-geometry-connection-list\s*"
+                r">\s*\.brick-geometry-connection-editor\s*"
+                r"\+\s*\.brick-geometry-connection-add-box\s*"
+                r"\{\s*margin-top: 6px;",
+            ),
+            (
+                "transformation steps",
+                r"\.transformation-step-list\s*>\s*\.transformation-step-editor"
+                r"\s*\+\s*\.transformation-step-add-box\s*\{\s*margin-top: 6px;",
+            ),
+            (
+                "lighting preset lights",
+                r"\.lighting-preset-light-list\s*"
+                r">\s*\.lighting-preset-light-editor\s*"
+                r"\+\s*\.lighting-preset-light-add-box\s*"
+                r"\{\s*margin-top: 6px;",
+            ),
+            (
+                "document sections",
+                r"\.document-section-list\s*>\s*\.document-section-editor"
+                r"\s*\+\s*\.document-section-add-box\s*\{\s*margin-top: 13px;",
+            ),
+            (
+                "document layers",
+                r"\.document-layer-list\s*>\s*\.document-layer-item"
+                r"\s*\+\s*\.transformation-step-add-actions"
+                r"\s*\{\s*margin-top: 11px;",
+            ),
+        )
+
+        for label, pattern in expected_rules:
+            with self.subTest(label=label):
+                self.assertRegex(style_source, pattern)
 
     def test_document_sections_are_collapsible(self) -> None:
         section_editor_source = _function_source(
