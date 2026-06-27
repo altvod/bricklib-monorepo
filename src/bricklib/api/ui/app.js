@@ -4997,6 +4997,23 @@ function renderActiveModal() {
   }
 }
 
+function setupModalOverlayDismiss(overlay, dialog) {
+  let startedOnOverlay = false;
+  overlay.addEventListener("pointerdown", (event) => {
+    startedOnOverlay = event.target === overlay;
+  });
+  overlay.addEventListener("click", (event) => {
+    if (!startedOnOverlay || event.target !== overlay) {
+      startedOnOverlay = false;
+      return;
+    }
+    startedOnOverlay = false;
+    state.activeModal = null;
+    renderActiveModal();
+  });
+  dialog.addEventListener("click", (event) => event.stopPropagation());
+}
+
 function renderStagedActionModal(modalState) {
   const tab = state.openTabs.find((candidate) => candidate.tabId === modalState.tabId);
   if (!tab) {
@@ -5009,11 +5026,7 @@ function renderStagedActionModal(modalState) {
   });
   dialog.setAttribute("role", "dialog");
   dialog.setAttribute("aria-modal", "true");
-  overlay.addEventListener("click", () => {
-    state.activeModal = null;
-    renderActiveModal();
-  });
-  dialog.addEventListener("click", (event) => event.stopPropagation());
+  setupModalOverlayDismiss(overlay, dialog);
 
   const header = makeElement("header", { className: "modal-header" });
   header.appendChild(
@@ -5108,11 +5121,7 @@ function renderCopyTagsModal(modalState) {
   });
   dialog.setAttribute("role", "dialog");
   dialog.setAttribute("aria-modal", "true");
-  overlay.addEventListener("click", () => {
-    state.activeModal = null;
-    renderActiveModal();
-  });
-  dialog.addEventListener("click", (event) => event.stopPropagation());
+  setupModalOverlayDismiss(overlay, dialog);
 
   const header = makeElement("header", { className: "modal-header" });
   header.appendChild(makeElement("h2", { text: "Copy Tags" }));
@@ -5332,11 +5341,7 @@ function renderCopySettingsModal(modalState) {
   });
   dialog.setAttribute("role", "dialog");
   dialog.setAttribute("aria-modal", "true");
-  overlay.addEventListener("click", () => {
-    state.activeModal = null;
-    renderActiveModal();
-  });
-  dialog.addEventListener("click", (event) => event.stopPropagation());
+  setupModalOverlayDismiss(overlay, dialog);
 
   const header = makeElement("header", { className: "modal-header" });
   header.appendChild(makeElement("h2", { text: "Copy Settings?" }));
@@ -5493,11 +5498,7 @@ function renderAssetCreateCopyModal(modalState) {
   });
   dialog.setAttribute("role", "dialog");
   dialog.setAttribute("aria-modal", "true");
-  overlay.addEventListener("click", () => {
-    state.activeModal = null;
-    renderActiveModal();
-  });
-  dialog.addEventListener("click", (event) => event.stopPropagation());
+  setupModalOverlayDismiss(overlay, dialog);
 
   const operation = modalState.mode === "copy" ? "Copy" : "New";
   const header = makeElement("header", { className: "modal-header" });
@@ -5930,11 +5931,7 @@ function renderPageFormatPreviewModal(modalState) {
   dialog.setAttribute("role", "dialog");
   dialog.setAttribute("aria-modal", "true");
   dialog.setAttribute("aria-label", "Large page preview");
-  overlay.addEventListener("click", () => {
-    state.activeModal = null;
-    renderActiveModal();
-  });
-  dialog.addEventListener("click", (event) => event.stopPropagation());
+  setupModalOverlayDismiss(overlay, dialog);
 
   const header = makeElement("header", {
     className: "modal-header modal-header-with-action",
@@ -5987,11 +5984,7 @@ function renderDocumentPagePreviewModal(modalState) {
   dialog.setAttribute("role", "dialog");
   dialog.setAttribute("aria-modal", "true");
   dialog.setAttribute("aria-label", "Large document page preview");
-  overlay.addEventListener("click", () => {
-    state.activeModal = null;
-    renderActiveModal();
-  });
-  dialog.addEventListener("click", (event) => event.stopPropagation());
+  setupModalOverlayDismiss(overlay, dialog);
 
   const header = makeElement("header", {
     className: "modal-header document-preview-modal-header",

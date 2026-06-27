@@ -192,6 +192,15 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("data-tree-node-key", selection_source)
         self.assertIn("CSS.escape(state.selectedTreeNodeKey)", selection_source)
 
+    def test_modal_overlay_dismiss_requires_pointer_start_on_overlay(self) -> None:
+        dismiss_source = _function_source(self.source, "setupModalOverlayDismiss")
+        create_copy_source = _function_source(self.source, "renderAssetCreateCopyModal")
+
+        self.assertIn('overlay.addEventListener("pointerdown"', dismiss_source)
+        self.assertIn("startedOnOverlay = event.target === overlay", dismiss_source)
+        self.assertIn("!startedOnOverlay || event.target !== overlay", dismiss_source)
+        self.assertIn("setupModalOverlayDismiss(overlay, dialog)", create_copy_source)
+
     def test_connection_port_enactments_use_dedicated_layout(self) -> None:
         style_source = (
             Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
