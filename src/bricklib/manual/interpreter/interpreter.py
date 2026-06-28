@@ -109,6 +109,7 @@ from bricklib.manual.plan.actions import (
     MultiConnectBricksAction,
     MultiEnactConnectionAction,
     RepeatSubassemblyAction,
+    RotateSubassemblyAction,
     StartSubassemblyAction,
 )
 from bricklib.manual.plan.model import ManualPlan, ManualPlanStep
@@ -463,7 +464,7 @@ class ManualDslInterpreter:
             return self._evaluate_axis(call.name, positional, keywords)
 
         if call.name == "rotate":
-            return self._evaluate_rotate(call.name, positional, keywords, state)
+            return self._evaluate_rotate(call.name, positional, keywords, frame, state)
 
         if call.name == "translate":
             return self._evaluate_translate(call.name, positional, keywords, state)
@@ -1115,8 +1116,18 @@ class ManualDslInterpreter:
         function_name: str,
         positional: tuple[ManualDslValue, ...],
         keywords: dict[str, ManualDslValue],
+        frame: _StepFrame,
         state: _InterpretationState,
-    ) -> TransformationValue:
+    ) -> TransformationValue | SubassemblyValue:
+        if positional and isinstance(positional[0], SubassemblyValue):
+            return self._evaluate_rotate_subassembly(
+                function_name,
+                positional,
+                keywords,
+                frame,
+                state,
+            )
+
         axis_value, angle_value = self._component_values(
             function_name,
             positional,
@@ -1127,6 +1138,45 @@ class ManualDslInterpreter:
         axis = self._as_geometry(axis_value, Axis, function_name)
         angle = self._as_angle(angle_value, state)
         return TransformationValue(_transformation_from_step(RotationStep(axis, angle)))
+
+    def _evaluate_rotate_subassembly(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+        frame: _StepFrame,
+        state: _InterpretationState,
+    ) -> SubassemblyValue:
+        if len(positional) != 1:
+            raise InvalidManualDslCallError(
+                "rotate expects subassembly plus axis and angle keyword arguments"
+            )
+        subassembly = self._as_subassembly_value(positional[0], function_name)
+        axis_value, angle_value = self._component_values(
+            function_name,
+            (),
+            keywords,
+            "axis",
+            "angle",
+        )
+        if subassembly.subassembly not in state.subassembly_bricks:
+            raise InvalidManualDslValueError(
+                "Cannot rotate a merged or unknown subassembly"
+            )
+
+        axis = self._as_geometry(axis_value, Axis, function_name)
+        angle = self._as_angle(angle_value, state)
+        frame.actions.append(
+            RotateSubassemblyAction(
+                subassembly=subassembly.subassembly,
+                axis=axis,
+                angle=angle,
+            )
+        )
+        frame.connection_output = SubassemblyManualStepOutputSpec(
+            subassembly.subassembly
+        )
+        return subassembly
 
     def _evaluate_translate(
         self,

@@ -10,6 +10,7 @@ from bricklib.manual.plan.actions import (
     MultiConnectBricksAction,
     MultiEnactConnectionAction,
     RepeatSubassemblyAction,
+    RotateSubassemblyAction,
     StartSubassemblyAction,
 )
 from bricklib.manual.plan.errors import ManualPlanExecutionError
@@ -93,6 +94,7 @@ class ManualPlanRunner:
                             ConnectBricksAction,
                             MultiConnectBricksAction,
                             RepeatSubassemblyAction,
+                            RotateSubassemblyAction,
                         ),
                     ):
                         should_emphasize_bricks = True

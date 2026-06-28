@@ -51,6 +51,7 @@ from bricklib.manual.plan.actions import (
     MultiConnectBricksAction,
     MultiEnactConnectionAction,
     RepeatSubassemblyAction,
+    RotateSubassemblyAction,
     StartSubassemblyAction,
 )
 from bricklib.manual.plan.output import (
@@ -674,6 +675,51 @@ class ManualDslInterpreterTest(unittest.TestCase):
                 ),
                 expected_transform,
             ),
+        )
+
+    def test_interprets_subassembly_rotation_action(self) -> None:
+        plan = self._interpret(
+            """
+            step {
+                block = allocate($$brick-03-two-color)
+                subassembly = new_subassembly(block)
+            }
+
+            step {
+                rotate(
+                    .steps[-1].subassembly,
+                    axis=axis(
+                        origin=point("0", "0", "0"),
+                        direction=direction("0", "1", "0"),
+                    ),
+                    angle="60 deg",
+                )
+            }
+            """
+        )
+
+        subassembly = SubassemblyHandle(SubassemblyId("subassembly-1"), "subassembly")
+        axis = Axis(
+            Point(self._mm("0"), self._mm("0"), self._mm("0")),
+            DirectionVector(
+                Number(decimal.Decimal("0")),
+                Number(decimal.Decimal("1")),
+                Number(decimal.Decimal("0")),
+            ),
+        )
+        self.assertEqual(
+            plan.steps[1].actions,
+            (
+                RotateSubassemblyAction(
+                    subassembly=subassembly,
+                    axis=axis,
+                    angle=Angle(decimal.Decimal("60"), AngleUnit.DEGREES),
+                ),
+            ),
+        )
+        self.assertEqual(
+            plan.steps[1].output,
+            SubassemblyManualStepOutputSpec(subassembly),
         )
 
     def test_step_local_allocation_names_can_be_reused(self) -> None:

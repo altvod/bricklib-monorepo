@@ -280,6 +280,32 @@ class AssemblyGeometryProcessor:
         )
         return moving_brick_instance_ids
 
+    def transform_subassembly(
+        self,
+        subassembly_id: SubassemblyId,
+        transformation: Transformation,
+    ) -> tuple[BrickInstanceId, ...]:
+        """
+        Transform every brick in one subassembly.
+        """
+        brick_instance_ids = self._subassembly_brick_ids(subassembly_id)
+        self._transform_subassembly(brick_instance_ids, transformation)
+        return brick_instance_ids
+
+    def rotate_subassembly(
+        self,
+        subassembly_id: SubassemblyId,
+        axis: Axis,
+        angle: Angle,
+    ) -> tuple[BrickInstanceId, ...]:
+        """
+        Rotate every brick in one subassembly around a scene axis.
+        """
+        return self.transform_subassembly(
+            subassembly_id,
+            Transformation((RotationStep(axis, angle),)),
+        )
+
     def resolve_brick_connection_enactment_motion(
         self,
         brick_instance_id: BrickInstanceId,

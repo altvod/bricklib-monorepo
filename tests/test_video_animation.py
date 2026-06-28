@@ -1,13 +1,37 @@
+import decimal
 import unittest
 
+from bricklib.geometry.primitives.axis import Axis
+from bricklib.geometry.primitives.point import Point
+from bricklib.geometry.primitives.quantity import (
+    Angle,
+    AngleUnit,
+    Distance,
+    DistanceUnit,
+    Number,
+)
+from bricklib.geometry.primitives.vector import DirectionVector
+from bricklib.ids.assembly import SubassemblyId
+from bricklib.ids.project import ManualAnimationStyleId
+from bricklib.manual.animation.resolution import (
+    ManualAnimationTimelineRequest,
+    ManualAnimationTimelineResolver,
+)
 from bricklib.manual.animation.style import (
     AnimationEasing,
     AnimationTiming,
     CameraAnimationStyle,
     CameraTransitionMode,
+    ConnectionAnimationMotion,
+    ManualAnimationStyle,
     OverlayTextStyle,
+    SubassemblyRotationAnimationStyle,
     TextAnimationStyle,
 )
+from bricklib.manual.handles import SubassemblyHandle
+from bricklib.manual.plan.actions import RotateSubassemblyAction
+from bricklib.manual.plan.model import ManualPlanStep
+from bricklib.manual.plan.output import SubassemblyManualStepOutputSpec
 from bricklib.videos.animation import (
     AnimationResolver,
     TransitionAnimationPhase,
@@ -88,6 +112,52 @@ class AnimationResolverTest(unittest.TestCase):
         self.assertEqual(sample.camera.mode, CameraTransitionMode.REPOSITION)
         self.assertEqual(sample.camera.progress, 0.25)
 
+    def test_resolves_subassembly_rotation_action_timeline(self) -> None:
+        subassembly = SubassemblyHandle(SubassemblyId("main"), "main")
+        axis = Axis(
+            Point(_mm("0"), _mm("0"), _mm("0")),
+            DirectionVector(
+                Number(decimal.Decimal("0")),
+                Number(decimal.Decimal("1")),
+                Number(decimal.Decimal("0")),
+            ),
+        )
+        step = ManualPlanStep(
+            name="turn",
+            actions=(
+                RotateSubassemblyAction(
+                    subassembly=subassembly,
+                    axis=axis,
+                    angle=Angle(decimal.Decimal("60"), AngleUnit.DEGREES),
+                ),
+            ),
+            output=SubassemblyManualStepOutputSpec(subassembly),
+        )
+        style = ManualAnimationStyle(
+            id=ManualAnimationStyleId("motion"),
+            subassembly_rotation=SubassemblyRotationAnimationStyle(
+                timing=AnimationTiming(
+                    duration_seconds=1.4,
+                    easing=AnimationEasing.EASE_IN,
+                ),
+                motion=ConnectionAnimationMotion.ANIMATED,
+            ),
+        )
+
+        timeline = ManualAnimationTimelineResolver().resolve(
+            ManualAnimationTimelineRequest(
+                steps=(step,),
+                style=style,
+            )
+        )
+
+        event = timeline.events[0]
+        self.assertIsInstance(event, ManualActionTimelineEvent)
+        self.assertEqual(event.kind, ManualAnimationActionKind.SUBASSEMBLY_ROTATION)
+        self.assertEqual(event.duration_seconds, 1.4)
+        self.assertEqual(event.easing, AnimationEasing.EASE_IN)
+        self.assertEqual(event.motion, ConnectionAnimationMotion.ANIMATED)
+
 
 def _frame_event(event, progress: float) -> FrameTimelineEvent:
     return FrameTimelineEvent(
@@ -99,6 +169,10 @@ def _frame_event(event, progress: float) -> FrameTimelineEvent:
         end_seconds=1.0,
         progress=progress,
     )
+
+
+def _mm(value: str) -> Distance:
+    return Distance(decimal.Decimal(value), DistanceUnit.MILLIMETERS)
 
 
 if __name__ == "__main__":

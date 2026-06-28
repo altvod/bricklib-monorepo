@@ -122,6 +122,18 @@ class ManualConnectionAnimationStyles:
 
 
 @dataclasses.dataclass(frozen=True)
+class SubassemblyRotationAnimationStyle:
+    """
+    Motion and timing for a manual subassembly rotation action.
+    """
+
+    timing: AnimationTiming = dataclasses.field(
+        default_factory=lambda: AnimationTiming(0.75)
+    )
+    motion: ConnectionAnimationMotion = ConnectionAnimationMotion.ANIMATED
+
+
+@dataclasses.dataclass(frozen=True)
 class PopupAnimationStyle:
     """
     Enter and exit transition settings for an animated popup layer.
@@ -256,6 +268,7 @@ class ManualAnimationTagOverride:
     """
 
     connections: ManualConnectionAnimationStyles | None = None
+    subassembly_rotation: SubassemblyRotationAnimationStyle | None = None
     buffer_popup: BufferPopupStyle | None = None
     overlay_text: OverlayTextStyle | None = None
     camera: CameraAnimationStyle | None = None
@@ -271,6 +284,9 @@ class ManualAnimationStyle:
     manual_style_id: ManualStyleId | None = None
     connections: ManualConnectionAnimationStyles = dataclasses.field(
         default_factory=ManualConnectionAnimationStyles
+    )
+    subassembly_rotation: SubassemblyRotationAnimationStyle = dataclasses.field(
+        default_factory=SubassemblyRotationAnimationStyle
     )
     buffer_popup: BufferPopupStyle = dataclasses.field(default_factory=BufferPopupStyle)
     overlay_text: OverlayTextStyle = dataclasses.field(default_factory=OverlayTextStyle)

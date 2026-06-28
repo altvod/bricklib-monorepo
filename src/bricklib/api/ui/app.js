@@ -9504,6 +9504,20 @@ function renderManualAnimationStyleEditor(tab) {
     ),
   );
   fragment.appendChild(
+    renderVideoSubassemblyRotationStyleEditor(
+      draft.subassemblyRotation,
+      (subassemblyRotation, status, options) =>
+        updateManualAnimationStyleDraft(
+          tab,
+          (next) => {
+            next.subassemblyRotation = subassemblyRotation;
+          },
+          status,
+          options,
+        ),
+    ),
+  );
+  fragment.appendChild(
     renderVideoBufferPopupStyleEditor(tab, draft.bufferPopup, (bufferPopup, status, options) =>
       updateManualAnimationStyleDraft(
         tab,
@@ -9570,6 +9584,18 @@ function renderVideoConnectionAnimationStylesEditor(tab, title, value, onChange)
     );
   }
   section.appendChild(editor);
+  return section;
+}
+
+function renderVideoSubassemblyRotationStyleEditor(value, onChange) {
+  const section = makeCompanionSection("Subassembly rotation");
+  section.appendChild(
+    renderVideoConnectionAnimationStyleEditor(
+      "Rotation",
+      value,
+      onChange,
+    ),
+  );
   return section;
 }
 
@@ -9985,6 +10011,7 @@ function renderManualAnimationTagOverrideEditor(tab, override, index) {
   const body = makeElement("div", { className: "video-tag-override-body" });
   for (const [key, label, defaultValue] of [
     ["connections", "Connections", defaultVideoConnectionStylesDraft()],
+    ["subassemblyRotation", "Subassembly rotation", defaultVideoSubassemblyRotationDraft()],
     ["bufferPopup", "Buffer popup", defaultVideoBufferPopupDraft()],
     ["overlayText", "Overlay text", defaultVideoOverlayTextDraft()],
     ["camera", "Camera", defaultVideoCameraDraft()],
@@ -10007,6 +10034,20 @@ function renderManualAnimationTagOverrideEditor(tab, override, index) {
     if (key === "connections") {
       body.appendChild(
         renderVideoConnectionAnimationStylesEditor(tab, label, normalized[key], (value, status, options) =>
+          updateManualAnimationTagOverride(
+            tab,
+            index,
+            (next) => {
+              next[key] = value;
+            },
+            status,
+            options,
+          ),
+        ),
+      );
+    } else if (key === "subassemblyRotation") {
+      body.appendChild(
+        renderVideoSubassemblyRotationStyleEditor(normalized[key], (value, status, options) =>
           updateManualAnimationTagOverride(
             tab,
             index,
@@ -17934,6 +17975,9 @@ function manualAnimationStyleDraft(tab) {
     manualStyleId:
       data.manual_style?.asset_id || data.manual_style || data.manual_style_id || "",
     connections: videoConnectionStylesFromYaml(data.connections),
+    subassemblyRotation: videoSubassemblyRotationFromYaml(
+      data.subassembly_rotation,
+    ),
     bufferPopup: videoBufferPopupFromYaml(data.buffer_popup),
     overlayText: videoOverlayTextFromYaml(data.overlay_text),
     camera: videoCameraFromYaml(data.camera),
@@ -17954,6 +17998,9 @@ function normalizeManualAnimationStyleDraft(draft = {}) {
     tags: Array.isArray(draft.tags) ? draft.tags : [],
     manualStyleId: String(draft.manualStyleId || ""),
     connections: normalizeVideoConnectionStylesDraft(draft.connections),
+    subassemblyRotation: normalizeVideoSubassemblyRotationDraft(
+      draft.subassemblyRotation,
+    ),
     bufferPopup: normalizeVideoBufferPopupDraft(draft.bufferPopup),
     overlayText: normalizeVideoOverlayTextDraft(draft.overlayText),
     camera: normalizeVideoCameraDraft(draft.camera),
@@ -17999,6 +18046,9 @@ function manualAnimationStyleSourceObject(draft) {
     description: nullableTextValue(normalized.description) || undefined,
     manual_style: nullableTextValue(normalized.manualStyleId) || undefined,
     connections: videoConnectionStylesSourceObject(normalized.connections),
+    subassembly_rotation: videoSubassemblyRotationSourceObject(
+      normalized.subassemblyRotation,
+    ),
     buffer_popup: videoBufferPopupSourceObject(normalized.bufferPopup),
     overlay_text: videoOverlayTextSourceObject(normalized.overlayText),
     camera: videoCameraSourceObject(normalized.camera),
@@ -18020,6 +18070,9 @@ function manualAnimationStyleDetailDataFromDraft(tab, draft) {
       ? assetReferenceDetail(tab, "manual-style", normalized.manualStyleId)
       : null,
     connections: videoConnectionStylesSourceObject(normalized.connections),
+    subassembly_rotation: videoSubassemblyRotationSourceObject(
+      normalized.subassemblyRotation,
+    ),
     buffer_popup: videoBufferPopupSourceObject(normalized.bufferPopup),
     overlay_text: videoOverlayTextSourceObject(normalized.overlayText),
     camera: videoCameraSourceObject(normalized.camera),
@@ -18086,6 +18139,27 @@ function videoConnectionStyleSourceObject(value) {
     timing: videoTimingSourceObject(normalized.timing),
     motion: normalized.motion,
   };
+}
+
+function videoSubassemblyRotationFromYaml(value = {}) {
+  return normalizeVideoSubassemblyRotationDraft({
+    timing: videoTimingFromYaml(value?.timing, "0.75"),
+    motion: normalizeVideoConnectionMotion(value?.motion, "animated"),
+  });
+}
+
+function normalizeVideoSubassemblyRotationDraft(value = {}) {
+  return normalizeVideoConnectionStyleDraft(value, "0.75", "animated");
+}
+
+function defaultVideoSubassemblyRotationDraft() {
+  return normalizeVideoSubassemblyRotationDraft({});
+}
+
+function videoSubassemblyRotationSourceObject(value) {
+  return videoConnectionStyleSourceObject(
+    normalizeVideoSubassemblyRotationDraft(value),
+  );
 }
 
 function normalizeVideoConnectionMotion(value, fallback = "static") {
@@ -18345,6 +18419,9 @@ function manualAnimationTagOverridesFromYaml(value = {}) {
       connections: override?.connections
         ? videoConnectionStylesFromYaml(override.connections)
         : null,
+      subassemblyRotation: override?.subassembly_rotation
+        ? videoSubassemblyRotationFromYaml(override.subassembly_rotation)
+        : null,
       bufferPopup: override?.buffer_popup
         ? videoBufferPopupFromYaml(override.buffer_popup)
         : null,
@@ -18361,6 +18438,9 @@ function normalizeManualAnimationTagOverrideDraft(value = {}) {
     tag: String(value?.tag || "tag"),
     connections: value?.connections
       ? normalizeVideoConnectionStylesDraft(value.connections)
+      : null,
+    subassemblyRotation: value?.subassemblyRotation
+      ? normalizeVideoSubassemblyRotationDraft(value.subassemblyRotation)
       : null,
     bufferPopup: value?.bufferPopup
       ? normalizeVideoBufferPopupDraft(value.bufferPopup)
@@ -18405,6 +18485,11 @@ function manualAnimationTagOverridesSourceObject(overrides) {
     const value = {};
     if (override.connections) {
       value.connections = videoConnectionStylesSourceObject(override.connections);
+    }
+    if (override.subassemblyRotation) {
+      value.subassembly_rotation = videoSubassemblyRotationSourceObject(
+        override.subassemblyRotation,
+      );
     }
     if (override.bufferPopup) {
       value.buffer_popup = videoBufferPopupSourceObject(override.bufferPopup);

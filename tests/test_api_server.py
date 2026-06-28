@@ -1467,6 +1467,10 @@ class BricklibApiServerTest(unittest.TestCase):
             "ease-out",
         )
         self.assertEqual(
+            style["data"]["subassembly_rotation"]["motion"],
+            "animated",
+        )
+        self.assertEqual(
             video["data"]["export_profile"]["asset_id"],
             "screen-1080p",
         )

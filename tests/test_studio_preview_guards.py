@@ -858,6 +858,8 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("renderVideoEditor", panel_source)
         self.assertIn("videoExportProfileSourceWithDraft", self.source)
         self.assertIn("manualAnimationStyleSourceWithDraft", self.source)
+        self.assertIn("subassembly_rotation", self.source)
+        self.assertIn("renderVideoSubassemblyRotationStyleEditor", self.source)
         self.assertIn("videoSourceWithDraft", self.source)
         self.assertIn("renderVideoLayersEditor", self.source)
         self.assertIn(".video-clip-list", style_source)

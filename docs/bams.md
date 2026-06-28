@@ -362,6 +362,30 @@ start = step {
 }
 ```
 
+## Rotating A Subassembly
+
+`rotate(subassembly, axis=..., angle=...)` rotates a live subassembly around a
+scene axis and returns the same subassembly handle.
+
+```bams
+y_axis = axis(
+    origin=point("0 mm", "0 mm", "0 mm"),
+    direction=direction("0", "1", "0"),
+)
+
+step {
+    rotate(subassembly, axis=y_axis, angle="60 deg")
+}
+
+step {
+    rotate(subassembly, axis=y_axis, angle="-60 deg")
+}
+```
+
+Only unmerged subassembly handles can be rotated. A subassembly that contains
+bricks participating in active enacted motion cannot be rotated until that
+motion completes.
+
 ## Connecting Bricks
 
 `connect(base_port, moving_port)` connects the moving port to an already placed

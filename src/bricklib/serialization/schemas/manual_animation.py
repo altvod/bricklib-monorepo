@@ -20,6 +20,7 @@ from bricklib.manual.animation.style import (
     ManualConnectionAnimationStyles,
     OverlayTextStyle,
     PopupAnimationStyle,
+    SubassemblyRotationAnimationStyle,
     TextAnimationStyle,
 )
 from bricklib.serialization.schemas.base import DataclassSchema
@@ -120,6 +121,26 @@ class ManualConnectionAnimationStylesSchema(DataclassSchema):
             AnimationTiming(1.2),
             ConnectionAnimationMotion.ANIMATED,
         ),
+    )
+
+
+class SubassemblyRotationAnimationStyleSchema(ConnectionAnimationStyleSchema):
+    """
+    Marshmallow schema for subassembly rotation animation settings.
+    """
+
+    dataclass_type = SubassemblyRotationAnimationStyle
+
+    timing = fields.Nested(
+        AnimationTimingSchema,
+        required=False,
+        load_default=lambda: AnimationTiming(0.75),
+    )
+    motion = fields.Enum(
+        ConnectionAnimationMotion,
+        by_value=True,
+        required=False,
+        load_default=ConnectionAnimationMotion.ANIMATED,
     )
 
 
@@ -313,6 +334,12 @@ class ManualAnimationTagOverrideSchema(DataclassSchema):
         allow_none=True,
         load_default=None,
     )
+    subassembly_rotation = fields.Nested(
+        SubassemblyRotationAnimationStyleSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
     buffer_popup = fields.Nested(
         BufferPopupStyleSchema,
         required=False,
@@ -351,6 +378,11 @@ class ManualAnimationStyleSchema(DataclassSchema):
         ManualConnectionAnimationStylesSchema,
         required=False,
         load_default=ManualConnectionAnimationStyles,
+    )
+    subassembly_rotation = fields.Nested(
+        SubassemblyRotationAnimationStyleSchema,
+        required=False,
+        load_default=SubassemblyRotationAnimationStyle,
     )
     buffer_popup = fields.Nested(
         BufferPopupStyleSchema,

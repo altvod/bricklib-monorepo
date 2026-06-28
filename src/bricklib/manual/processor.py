@@ -53,6 +53,7 @@ from bricklib.manual.requests import (
     MultiEnactConnectionRequest,
     NoStepOutputRequest,
     RepeatSubassemblyRequest,
+    RotateSubassemblyRequest,
     StartSubassemblyRequest,
     SubassemblyRepetitionStepOutputRequest,
     SubassemblyStepOutputRequest,
@@ -310,6 +311,26 @@ class ManualPlanProcessor:
             self._copy_subassembly(source_subassembly_id, copy)
 
         return request.repetition
+
+    def rotate_subassembly(
+        self,
+        request: RotateSubassemblyRequest,
+    ) -> SubassemblyHandle:
+        """
+        Rotate a live subassembly around a scene axis.
+        """
+        self._ensure_step_initialized()
+        self._get_subassembly(request.subassembly.subassembly_id)
+        self._ensure_subassembly_has_no_active_motion(
+            request.subassembly.subassembly_id
+        )
+        moved_brick_ids = self.geometry_processor.rotate_subassembly(
+            request.subassembly.subassembly_id,
+            request.axis,
+            request.angle,
+        )
+        self._record_moved_bricks(moved_brick_ids)
+        return request.subassembly
 
     def assert_exhausted(self, request: AssertExhaustedRequest) -> None:
         """

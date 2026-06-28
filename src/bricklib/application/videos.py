@@ -15,7 +15,10 @@ from bricklib.application.manual import (
 from bricklib.assembly.errors import MissingConnectionEnactmentError
 from bricklib.assembly.geometry_processor import ConnectionEnactmentMotionPath
 from bricklib.assembly.placement import ConnectedPlacement
+from bricklib.assembly.state import ActiveConnectionEnactmentTransform
 from bricklib.cache_paths import default_cache_root_dir, project_videos_cache_dir
+from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
+from bricklib.geometry.primitives.transformation import RotationStep, Transformation
 from bricklib.ids.assembly import BrickInstanceId
 from bricklib.ids.project import VideoId
 from bricklib.manual.animation.style import (
@@ -39,6 +42,7 @@ from bricklib.manual.plan.actions import (
     MultiConnectBricksAction,
     MultiEnactConnectionAction,
     RepeatSubassemblyAction,
+    RotateSubassemblyAction,
     StartSubassemblyAction,
 )
 from bricklib.manual.plan.errors import ManualPlanExecutionError
@@ -105,6 +109,8 @@ from bricklib.videos.timeline import (
     ManualActionTimelineEvent,
     ManualAnimationActionKind,
 )
+
+_TRANSFORMATION_PREPROCESSOR = TransformationPreprocessor()
 
 
 class VideoApplicationError(Exception):
@@ -863,6 +869,16 @@ def _run_manual_plan_for_animation_sources(
                                 step.render_overrides,
                             )
                         )
+                    if _should_trace_subassembly_rotation_motion(action, event):
+                        pending_animated_actions.append(
+                            _manual_subassembly_rotation_motion_path(
+                                runtime.processor,
+                                step.name,
+                                index,
+                                action,
+                                step.render_overrides,
+                            )
+                        )
                     if isinstance(action, ContinueEnactmentAction):
                         has_enactment_action = True
                         runtime.runner._apply_default_enactment_styles(
@@ -894,6 +910,7 @@ def _run_manual_plan_for_animation_sources(
                             ConnectBricksAction,
                             MultiConnectBricksAction,
                             RepeatSubassemblyAction,
+                            RotateSubassemblyAction,
                         ),
                     ):
                         should_emphasize_bricks = True
@@ -971,6 +988,18 @@ def _should_trace_direct_connection_motion(
     )
 
 
+def _should_trace_subassembly_rotation_motion(
+    action,
+    event: ManualActionTimelineEvent | None,
+) -> bool:
+    return (
+        isinstance(action, RotateSubassemblyAction)
+        and event is not None
+        and event.kind == ManualAnimationActionKind.SUBASSEMBLY_ROTATION
+        and event.motion == ConnectionAnimationMotion.ANIMATED
+    )
+
+
 def _manual_direct_connection_motion_path(
     processor,
     step_name: str,
@@ -993,6 +1022,39 @@ def _manual_direct_connection_motion_path(
         step_name=step_name,
         action_index=action_index,
         motion_path=motion_path,
+        overrides=overrides,
+    )
+
+
+def _manual_subassembly_rotation_motion_path(
+    processor,
+    step_name: str,
+    action_index: int,
+    action: RotateSubassemblyAction,
+    overrides: StepOutputRenderOverrides | None,
+) -> _PendingManualAnimatedAction:
+    rotation_step = RotationStep(action.axis, action.angle)
+    rotation_transform = Transformation((rotation_step,))
+    objects = processor.state.get_objects(action.subassembly.subassembly_id)
+    return _PendingManualAnimatedAction(
+        step_name=step_name,
+        action_index=action_index,
+        motion_path=ConnectionEnactmentMotionPath(
+            moving_brick_instance_ids=tuple(
+                snapshot.brick_instance_id for snapshot in objects
+            ),
+            final_transforms=tuple(
+                ActiveConnectionEnactmentTransform(
+                    snapshot.brick_instance_id,
+                    _TRANSFORMATION_PREPROCESSOR.compose(
+                        snapshot.transform,
+                        rotation_transform,
+                    ),
+                )
+                for snapshot in objects
+            ),
+            scene_steps=(rotation_step,),
+        ),
         overrides=overrides,
     )
 

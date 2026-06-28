@@ -4,9 +4,22 @@ import io
 import unittest
 
 from bricklib.colors.model import RgbaColor
-from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
-from bricklib.geometry.primitives.transformation import Transformation, TranslationStep
-from bricklib.geometry.primitives.vector import DistanceVector
+from bricklib.geometry.preprocessing.transformation import transformations_are_close
+from bricklib.geometry.primitives.axis import Axis
+from bricklib.geometry.primitives.point import Point
+from bricklib.geometry.primitives.quantity import (
+    Angle,
+    AngleUnit,
+    Distance,
+    DistanceUnit,
+    Number,
+)
+from bricklib.geometry.primitives.transformation import (
+    RotationStep,
+    Transformation,
+    TranslationStep,
+)
+from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.ids.assembly import BrickInstanceId
 from bricklib.ids.asset_library import MaterializedBrickId
 from bricklib.manual.animation.style import (
@@ -76,6 +89,24 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
                     ),
                 )
             ),
+        )
+
+    def test_samples_rotation_transform_incrementally(self) -> None:
+        source = _rotation_source()
+        output = sample_manual_animated_action_output(source, 0.5)
+
+        self.assertTrue(
+            transformations_are_close(
+                output.objects[0].transform,
+                Transformation(
+                    (
+                        RotationStep(
+                            _y_axis(),
+                            Angle(decimal.Decimal("45.0"), AngleUnit.DEGREES),
+                        ),
+                    )
+                ),
+            )
         )
 
     def test_pre_renders_animated_enactment_continue_frame(self) -> None:
@@ -579,6 +610,63 @@ def _animated_source() -> ManualAnimatedActionFrameSource:
             ),
         ),
         consumed_step_count=1,
+    )
+
+
+def _rotation_source() -> ManualAnimatedActionFrameSource:
+    brick_id = BrickInstanceId("turning")
+    return ManualAnimatedActionFrameSource(
+        step_name="turn",
+        action_index=0,
+        output=SubassemblyStepOutput(
+            subassembly_name="assembly",
+            objects=(
+                AssemblyObjectSnapshot(
+                    brick_instance_id=brick_id,
+                    materialized_brick_id=MaterializedBrickId("brick"),
+                    model=FileModelReference("brick.obj"),
+                    transform=Transformation(
+                        (
+                            RotationStep(
+                                _y_axis(),
+                                Angle(decimal.Decimal("90"), AngleUnit.DEGREES),
+                            ),
+                        )
+                    ),
+                ),
+            ),
+        ),
+        final_transforms=(
+            ManualAnimatedBrickTransform(
+                brick_instance_id=brick_id,
+                final_transform=Transformation(
+                    (
+                        RotationStep(
+                            _y_axis(),
+                            Angle(decimal.Decimal("90"), AngleUnit.DEGREES),
+                        ),
+                    )
+                ),
+            ),
+        ),
+        remaining_steps=(
+            RotationStep(
+                _y_axis(),
+                Angle(decimal.Decimal("90"), AngleUnit.DEGREES),
+            ),
+        ),
+        consumed_step_count=1,
+    )
+
+
+def _y_axis() -> Axis:
+    return Axis(
+        Point(_mm("0"), _mm("0"), _mm("0")),
+        DirectionVector(
+            Number(decimal.Decimal("0")),
+            Number(decimal.Decimal("1")),
+            Number(decimal.Decimal("0")),
+        ),
     )
 
 

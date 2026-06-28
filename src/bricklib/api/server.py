@@ -4636,6 +4636,7 @@ def _project_asset_detail_data(
             if style.manual_style_id is not None
             else None,
             "connections": _plain_detail_value(style.connections),
+            "subassembly_rotation": _plain_detail_value(style.subassembly_rotation),
             "buffer_popup": _plain_detail_value(style.buffer_popup),
             "overlay_text": _plain_detail_value(style.overlay_text),
             "camera": _plain_detail_value(style.camera),

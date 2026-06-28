@@ -6,6 +6,8 @@ from typing import TYPE_CHECKING
 
 from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.colors.model import RgbColor
+from bricklib.geometry.primitives.axis import Axis
+from bricklib.geometry.primitives.quantity import Angle
 from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.ids.asset_library import ConnectionEnactmentName
 from bricklib.manual.handles import (
@@ -28,6 +30,7 @@ from bricklib.manual.requests import (
     MultiConnectBricksRequest,
     MultiEnactConnectionRequest,
     RepeatSubassemblyRequest,
+    RotateSubassemblyRequest,
     StartSubassemblyRequest,
 )
 from bricklib.rendering.scene import Faded, RenderStyle, Transparent
@@ -293,6 +296,29 @@ class RepeatSubassemblyAction(ManualStepAction):
         Apply the subassembly repetition action.
         """
         context.processor.repeat_subassembly(RepeatSubassemblyRequest(self.repetition))
+
+
+@dataclasses.dataclass(frozen=True)
+class RotateSubassemblyAction(ManualStepAction):
+    """
+    Rotate a live subassembly around a scene axis.
+    """
+
+    subassembly: SubassemblyHandle
+    axis: Axis
+    angle: Angle
+
+    def apply(self, context: ManualPlanExecutionContext) -> None:
+        """
+        Apply the subassembly rotation action.
+        """
+        context.processor.rotate_subassembly(
+            RotateSubassemblyRequest(
+                subassembly=self.subassembly,
+                axis=self.axis,
+                angle=self.angle,
+            )
+        )
 
 
 @dataclasses.dataclass(frozen=True)

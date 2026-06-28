@@ -71,6 +71,11 @@ class VideoConfigurationTest(unittest.TestCase):
                           easing: ease-out
                       enacted:
                         motion: animated
+                    subassembly_rotation:
+                      motion: static
+                      timing:
+                        duration_seconds: 0.9
+                        easing: linear
                     buffer_popup:
                       animation:
                         enter: slide
@@ -96,6 +101,10 @@ class VideoConfigurationTest(unittest.TestCase):
                             timing:
                               duration_seconds: 1.5
                               easing: ease-in-out
+                        subassembly_rotation:
+                          motion: animated
+                          timing:
+                            duration_seconds: 2.5
                     """
                 ).strip()
                 + "\n",
@@ -120,6 +129,15 @@ class VideoConfigurationTest(unittest.TestCase):
             ConnectionAnimationMotion.ANIMATED,
         )
         self.assertEqual(
+            style.subassembly_rotation.motion,
+            ConnectionAnimationMotion.STATIC,
+        )
+        self.assertEqual(style.subassembly_rotation.timing.duration_seconds, 0.9)
+        self.assertEqual(
+            style.subassembly_rotation.timing.easing,
+            AnimationEasing.LINEAR,
+        )
+        self.assertEqual(
             style.buffer_popup.animation.enter,
             AnimationTransitionKind.SLIDE,
         )
@@ -141,8 +159,16 @@ class VideoConfigurationTest(unittest.TestCase):
             style.tag_overrides["delicate"].connections.enacted.motion,
             ConnectionAnimationMotion.STATIC,
         )
+        self.assertEqual(
+            style.tag_overrides[
+                "delicate"
+            ].subassembly_rotation.timing.duration_seconds,
+            2.5,
+        )
 
-    def test_enacted_connection_motion_defaults_to_animated(self) -> None:
+    def test_enacted_connection_and_subassembly_rotation_default_to_animated(
+        self,
+    ) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             path = Path(temporary_directory) / "style.yaml"
             path.write_text(
@@ -163,6 +189,10 @@ class VideoConfigurationTest(unittest.TestCase):
 
         self.assertEqual(
             style.connections.enacted.motion,
+            ConnectionAnimationMotion.ANIMATED,
+        )
+        self.assertEqual(
+            style.subassembly_rotation.motion,
             ConnectionAnimationMotion.ANIMATED,
         )
 

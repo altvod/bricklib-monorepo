@@ -15,6 +15,7 @@ from bricklib.assembly.connection import (
 from bricklib.assembly.connection_rotation import DiscreteConnectionRotation
 from bricklib.assembly.state import BrickConnectionReference, ConnectionInstance
 from bricklib.colors.model import RgbaColor
+from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.frame import Frame
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.quantity import (
@@ -24,7 +25,11 @@ from bricklib.geometry.primitives.quantity import (
     DistanceUnit,
     Number,
 )
-from bricklib.geometry.primitives.transformation import Transformation, TranslationStep
+from bricklib.geometry.primitives.transformation import (
+    RotationStep,
+    Transformation,
+    TranslationStep,
+)
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import (
@@ -65,6 +70,7 @@ from bricklib.manual.requests import (
     InitializeStepRequest,
     NoStepOutputRequest,
     RepeatSubassemblyRequest,
+    RotateSubassemblyRequest,
     StartSubassemblyRequest,
     SubassemblyRepetitionStepOutputRequest,
     SubassemblyStepOutputRequest,
@@ -176,6 +182,7 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
             "emphasize_bricks",
             "emphasize_enactment",
             "repeat_subassembly",
+            "rotate_subassembly",
             "finalize_step",
         ):
             signature = inspect.signature(getattr(ManualPlanProcessor, method_name))
@@ -264,6 +271,40 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
         )
         self.assertEqual(processor.new_brick_ids, [self.connector.brick_instance_id])
         self.assertEqual(len(processor.state.connections), 1)
+
+    def test_rotate_subassembly_transforms_all_bricks(self) -> None:
+        processor = self._processor()
+        self._place_block(processor)
+        processor.initialize_step(InitializeStepRequest("step-2"))
+        axis = Axis(
+            Point(self.zero_distance, self.zero_distance, self.zero_distance),
+            DirectionVector(
+                self.zero_number,
+                self.zero_number,
+                Number(decimal.Decimal("1")),
+            ),
+        )
+
+        processor.rotate_subassembly(
+            RotateSubassemblyRequest(
+                subassembly=self.subassembly,
+                axis=axis,
+                angle=Angle(decimal.Decimal("60"), AngleUnit.DEGREES),
+            )
+        )
+
+        self.assertEqual(
+            processor.state.brick_instance_transforms[self.block.brick_instance_id],
+            Transformation(
+                (
+                    RotationStep(
+                        axis,
+                        Angle(decimal.Decimal("60"), AngleUnit.DEGREES),
+                    ),
+                )
+            ),
+        )
+        self.assertEqual(processor.new_brick_ids, [self.block.brick_instance_id])
 
     def test_enact_connection_starts_and_continues_active_enactment(self) -> None:
         processor = self._processor()

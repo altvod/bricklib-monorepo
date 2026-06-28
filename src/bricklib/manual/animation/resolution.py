@@ -19,6 +19,7 @@ from bricklib.manual.plan.actions import (
     MultiConnectBricksAction,
     MultiEnactConnectionAction,
     RepeatSubassemblyAction,
+    RotateSubassemblyAction,
     StartSubassemblyAction,
 )
 from bricklib.manual.plan.model import ManualPlanStep
@@ -190,6 +191,9 @@ def _style_for_step(
         result = dataclasses.replace(
             result,
             connections=override.connections or result.connections,
+            subassembly_rotation=(
+                override.subassembly_rotation or result.subassembly_rotation
+            ),
             buffer_popup=override.buffer_popup or result.buffer_popup,
             overlay_text=override.overlay_text or result.overlay_text,
             camera=override.camera or result.camera,
@@ -212,6 +216,8 @@ def _action_kind(action) -> ManualAnimationActionKind:
         return ManualAnimationActionKind.EMPHASIS
     if isinstance(action, RepeatSubassemblyAction):
         return ManualAnimationActionKind.SUBASSEMBLY_REPETITION
+    if isinstance(action, RotateSubassemblyAction):
+        return ManualAnimationActionKind.SUBASSEMBLY_ROTATION
     if isinstance(action, AssertExhaustedAction):
         return ManualAnimationActionKind.ASSERTION
     return ManualAnimationActionKind.HOLD
@@ -226,6 +232,8 @@ def _action_duration_seconds(action, style: ManualAnimationStyle) -> float:
         return style.connections.enacted.timing.duration_seconds * action.step_count
     if isinstance(action, RepeatSubassemblyAction):
         return style.camera.timing.duration_seconds
+    if isinstance(action, RotateSubassemblyAction):
+        return style.subassembly_rotation.timing.duration_seconds
     return 0.0
 
 
@@ -239,6 +247,8 @@ def _action_easing(action, style: ManualAnimationStyle) -> AnimationEasing:
         return style.connections.enacted.timing.easing
     if isinstance(action, RepeatSubassemblyAction):
         return style.camera.timing.easing
+    if isinstance(action, RotateSubassemblyAction):
+        return style.subassembly_rotation.timing.easing
     return AnimationEasing.LINEAR
 
 
@@ -250,6 +260,8 @@ def _action_motion(action, style: ManualAnimationStyle) -> ConnectionAnimationMo
         (EnactConnectionAction, MultiEnactConnectionAction, ContinueEnactmentAction),
     ):
         return style.connections.enacted.motion
+    if isinstance(action, RotateSubassemblyAction):
+        return style.subassembly_rotation.motion
     return ConnectionAnimationMotion.STATIC
 
 

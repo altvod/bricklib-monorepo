@@ -5,6 +5,8 @@ import dataclasses
 
 from bricklib.assembly.connection_rotation import ConnectionRotation
 from bricklib.colors.model import RgbColor
+from bricklib.geometry.primitives.axis import Axis
+from bricklib.geometry.primitives.quantity import Angle
 from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.ids.asset_library import ConnectionEnactmentName
 from bricklib.manual.buffer import BufferedBrickItem
@@ -215,6 +217,17 @@ class RepeatSubassemblyRequest(ManualProcessorRequest):
     """
 
     repetition: SubassemblyRepetitionHandle
+
+
+@dataclasses.dataclass(frozen=True)
+class RotateSubassemblyRequest(ManualProcessorRequest):
+    """
+    Request to rotate a live subassembly around a scene axis.
+    """
+
+    subassembly: SubassemblyHandle
+    axis: Axis
+    angle: Angle
 
 
 @dataclasses.dataclass(frozen=True)

@@ -159,6 +159,11 @@ connections:
     timing:
       duration_seconds: 1.2
       easing: ease-in-out
+subassembly_rotation:
+  motion: animated
+  timing:
+    duration_seconds: 0.75
+    easing: ease-in-out
 buffer_popup:
   animation:
     enter: slide
@@ -191,6 +196,11 @@ if the connected port pair does not define one. Animated enacted continuations
 sample the active enactment's remaining translation and rotation steps at the
 configured frame rate.
 
+Subassembly rotation `motion` can also be `static` or `animated`. Animated
+rotation samples the requested rotation angle over the configured duration and
+easing curve. Static rotation shows the completed rotated state immediately for
+the action duration.
+
 Camera `framing.mode` controls how manual animation renders choose the assembly
 view used for camera fitting:
 
@@ -198,7 +208,8 @@ view used for camera fitting:
   frame to the currently rendered objects.
 - `static-step` fits every rendered frame in a step to that step's completed
   main assembly output. When `include_motion_extents` is true, animated
-  connection start and final positions are included in the fit.
+  connection and subassembly rotation start and final positions are included in
+  the fit.
 - `key-step` builds a separate camera lane for each rendered subassembly. Each
   step is fitted to the closest current or future key step in the same
   subassembly lane; after the final key, that lane's final key framing is held.

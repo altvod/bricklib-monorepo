@@ -29,6 +29,7 @@ class ManualAnimationActionKind(enum.Enum):
     ENACTMENT_CONTINUE = "enactment-continue"
     EMPHASIS = "emphasis"
     SUBASSEMBLY_REPETITION = "subassembly-repetition"
+    SUBASSEMBLY_ROTATION = "subassembly-rotation"
     ASSERTION = "assertion"
     HOLD = "hold"
 

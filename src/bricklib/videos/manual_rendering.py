@@ -414,6 +414,7 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
             in {
                 ManualAnimationActionKind.DIRECT_CONNECTION,
                 ManualAnimationActionKind.ENACTMENT_CONTINUE,
+                ManualAnimationActionKind.SUBASSEMBLY_ROTATION,
             }
             and event.action_index is not None
         ):
