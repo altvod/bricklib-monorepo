@@ -1495,14 +1495,7 @@ def _fallback_new_asset_source(project: Project, asset_ref: AssetRef) -> str:
             "  sections: []\n"
         )
     if asset_ref.kind == "video":
-        export_profile_id = _first_project_asset_id(project, "video-export-profile")
-        return (
-            f"id: {asset_id}\n"
-            f"export_profile: {export_profile_id}\n"
-            "clips:\n"
-            "  - type: hold\n"
-            "    duration_seconds: 1.0\n"
-        )
+        return f"id: {asset_id}\nclips:\n  - type: hold\n    duration_seconds: 1.0\n"
     raise ValueError(f"No new-asset template is available for {asset_ref.kind!r}")
 
 

@@ -131,10 +131,6 @@ class ProjectLoaderTest(unittest.TestCase):
         video = project_asset_node("test-project", "video", "build-video")
         dependencies = set(registry.dependency_index.direct_dependencies(video))
         self.assertIn(
-            project_asset_node("test-project", "video-export-profile", "h264-1080p"),
-            dependencies,
-        )
-        self.assertIn(
             project_asset_node("test-project", "manual", "build"),
             dependencies,
         )
@@ -149,10 +145,6 @@ class ProjectLoaderTest(unittest.TestCase):
         set_video = project_asset_node("test-project", "video", "set-video")
         set_video_dependencies = set(
             registry.dependency_index.direct_dependencies(set_video)
-        )
-        self.assertIn(
-            project_asset_node("test-project", "video-export-profile", "h264-1080p"),
-            set_video_dependencies,
         )
         self.assertIn(
             project_asset_node("test-project", "manual", "build"),
@@ -500,7 +492,6 @@ class ProjectLoaderTest(unittest.TestCase):
             project_path / "videos" / "build-video.yaml",
             """
             id: build-video
-            export_profile: h264-1080p
             canvas:
               aspect_ratio: "16:9"
             clips:
@@ -553,7 +544,6 @@ class ProjectLoaderTest(unittest.TestCase):
             project_path / "sets" / "basic" / "videos" / "set-video.yaml",
             """
             id: set-video
-            export_profile: h264-1080p
             canvas:
               aspect_ratio: "16:9"
             clips:

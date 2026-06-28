@@ -89,6 +89,7 @@ from bricklib.ids.project import (
     DocumentId,
     ManualId,
     ManualStyleId,
+    VideoExportProfileId,
     VideoId,
 )
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
@@ -497,6 +498,7 @@ class BricklibCli:
     def render_video(
         self,
         video_id: VideoId,
+        export_profile_id: VideoExportProfileId,
         output_path: Path | None = None,
         frames_directory: Path | None = None,
         keep_frames: bool = False,
@@ -508,6 +510,7 @@ class BricklibCli:
         result = self._app.render_video(
             RenderVideoSpec(
                 video_id=video_id,
+                export_profile_id=export_profile_id,
                 output_path=output_path,
                 frames_directory=frames_directory,
                 keep_frames=keep_frames,
@@ -1010,6 +1013,12 @@ def _build_parser() -> _ArgumentParser:
         help="render one configured video",
     )
     video_render_parser.add_argument("video_id", type=VideoId)
+    video_render_parser.add_argument(
+        "--export-profile",
+        dest="export_profile_id",
+        type=VideoExportProfileId,
+        required=True,
+    )
     video_render_parser.add_argument("--output", dest="output_path", type=Path)
     video_render_parser.add_argument("--frames-dir", type=Path)
     video_render_parser.add_argument(
@@ -1212,6 +1221,7 @@ def _make_document_render_command(namespace) -> DocumentRenderCommand:
 def _make_video_render_command(namespace) -> VideoRenderCommand:
     return VideoRenderCommand(
         video_id=namespace.video_id,
+        export_profile_id=namespace.export_profile_id,
         output_path=namespace.output_path,
         frames_directory=namespace.frames_dir,
         keep_frames=namespace.keep_frames,

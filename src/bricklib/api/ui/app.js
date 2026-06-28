@@ -6733,6 +6733,7 @@ function renderDocumentPreviewActions(tab, snapshot, key) {
 
 function renderDocumentExportPane(tab) {
   const pane = makeElement("div", { className: "document-export-pane" });
+  pane.dataset.documentExportTabId = tab.tabId;
   if (!tabSourceReady(tab)) {
     const status = makeElement("div", { className: "document-preview-status" });
     status.appendChild(makeElement("span", { className: "preview-spinner" }));
@@ -6760,6 +6761,25 @@ function renderDocumentExportPane(tab) {
   });
   formatField.appendChild(formatSelect);
   controls.appendChild(formatField);
+  if (exportState.format === "pdf") {
+    controls.appendChild(
+      renderEditableAssetReference(tab, {
+        assetType: "document-export-profile",
+        value: exportState.exportProfileId,
+        placeholder: "Select export profile",
+        onChange: (assetId) => {
+          setDocumentExportProfileId(tab, assetId);
+          renderEditor();
+          saveEditorWorkspace();
+        },
+        onClear: () => {
+          setDocumentExportProfileId(tab, "");
+          renderEditor();
+          saveEditorWorkspace();
+        },
+      }),
+    );
+  }
   const download = makeActionButton("save", "Download", "download");
   download.type = "button";
   download.disabled = running;
@@ -6786,6 +6806,17 @@ function renderDocumentExportPane(tab) {
     );
   }
   return pane;
+}
+
+function refreshDocumentExportPane(tab) {
+  const pane = document.querySelector(
+    `[data-document-export-tab-id="${CSS.escape(tab.tabId)}"]`,
+  );
+  if (!pane) {
+    return false;
+  }
+  pane.replaceWith(renderDocumentExportPane(tab));
+  return true;
 }
 
 function renderDocumentExportRunningState(exportState) {
@@ -6815,6 +6846,7 @@ function documentExportState(tab) {
   tab.companionState.documentExport ||= {};
   const exportState = tab.companionState.documentExport;
   exportState.format = documentExportFormat(tab);
+  exportState.exportProfileId = documentExportProfileId(tab);
   exportState.status ||= "idle";
   return exportState;
 }
@@ -6834,6 +6866,17 @@ function setDocumentExportFormat(tab, format) {
     : "pdf";
 }
 
+function documentExportProfileId(tab) {
+  const value = tab.companionState?.documentExport?.exportProfileId;
+  return typeof value === "string" ? value : "";
+}
+
+function setDocumentExportProfileId(tab, profileId) {
+  tab.companionState ||= {};
+  tab.companionState.documentExport ||= {};
+  tab.companionState.documentExport.exportProfileId = profileId || "";
+}
+
 async function startDocumentExportOperation(tab) {
   if (!tabSourceReady(tab)) {
     return;
@@ -6841,6 +6884,8 @@ async function startDocumentExportOperation(tab) {
   const snapshot = editorPreviewRenderSnapshot(tab);
   const exportState = documentExportState(tab);
   const format = exportState.format;
+  const exportProfileId =
+    format === "pdf" && exportState.exportProfileId ? exportState.exportProfileId : null;
   clearDocumentExportPoll(tab);
   Object.assign(exportState, {
     status: "starting",
@@ -6858,6 +6903,7 @@ async function startDocumentExportOperation(tab) {
       asset_ref: tab.asset.asset_ref,
       updated_content: snapshot.content,
       format,
+      export_profile_id: exportProfileId,
     },
   });
   if (documentExportState(tab) !== exportState) {
@@ -6901,21 +6947,15 @@ function pollDocumentExportOperation(tab, operationId) {
           downloadOperationArtifact(operationId)
             .then(() => {
               exportState.message = "Download started.";
-              if (activeTab()?.tabId === tab.tabId) {
-                renderEditor();
-              }
+              refreshDocumentExportPane(tab);
             })
             .catch((error) => {
               exportState.status = "failed";
               exportState.message = error.message;
-              if (activeTab()?.tabId === tab.tabId) {
-                renderEditor();
-              }
+              refreshDocumentExportPane(tab);
             });
         }
-        if (activeTab()?.tabId === tab.tabId) {
-          renderEditor();
-        }
+        refreshDocumentExportPane(tab);
       })
       .catch((error) => {
         const exportState = documentExportState(tab);
@@ -6924,9 +6964,7 @@ function pollDocumentExportOperation(tab, operationId) {
         }
         exportState.status = "failed";
         exportState.message = error.message;
-        if (activeTab()?.tabId === tab.tabId) {
-          renderEditor();
-        }
+        refreshDocumentExportPane(tab);
       });
   };
   poll();
@@ -6943,6 +6981,7 @@ function renderVideoExportPane(tab) {
   const pane = makeElement("div", {
     className: "document-export-pane video-export-pane",
   });
+  pane.dataset.videoExportTabId = tab.tabId;
   if (!tabSourceReady(tab)) {
     const status = makeElement("div", { className: "document-preview-status" });
     status.appendChild(makeElement("span", { className: "preview-spinner" }));
@@ -6953,9 +6992,21 @@ function renderVideoExportPane(tab) {
   const exportState = videoExportState(tab);
   const running = ["queued", "running", "starting"].includes(exportState.status);
   const controls = makeElement("div", { className: "document-export-controls" });
+  controls.appendChild(
+    renderEditableAssetReference(tab, {
+      assetType: "video-export-profile",
+      value: exportState.exportProfileId,
+      placeholder: "Select export profile",
+      onChange: (assetId) => {
+        setVideoExportProfileId(tab, assetId);
+        renderEditor();
+        saveEditorWorkspace();
+      },
+    }),
+  );
   const download = makeActionButton("save", "Download", "download");
   download.type = "button";
-  download.disabled = running;
+  download.disabled = running || !exportState.exportProfileId;
   download.addEventListener("click", () => {
     startVideoExportOperation(tab).catch(showError);
   });
@@ -6981,6 +7032,17 @@ function renderVideoExportPane(tab) {
   return pane;
 }
 
+function refreshVideoExportPane(tab) {
+  const pane = document.querySelector(
+    `[data-video-export-tab-id="${CSS.escape(tab.tabId)}"]`,
+  );
+  if (!pane) {
+    return false;
+  }
+  pane.replaceWith(renderVideoExportPane(tab));
+  return true;
+}
+
 function renderVideoExportRunningState(exportState) {
   const status = makeElement("div", { className: "document-export-running" });
   status.appendChild(
@@ -7000,8 +7062,24 @@ function videoExportState(tab) {
   tab.companionState ||= {};
   tab.companionState.videoExport ||= {};
   const exportState = tab.companionState.videoExport;
+  exportState.exportProfileId = videoExportProfileId(tab);
   exportState.status ||= "idle";
   return exportState;
+}
+
+function videoExportProfileId(tab) {
+  const value = tab.companionState?.videoExport?.exportProfileId;
+  if (typeof value === "string" && value) {
+    return value;
+  }
+  const assets = knownAssetsOfType("video-export-profile", tab.asset.owner_id);
+  return assets[0]?.asset_id || "";
+}
+
+function setVideoExportProfileId(tab, profileId) {
+  tab.companionState ||= {};
+  tab.companionState.videoExport ||= {};
+  tab.companionState.videoExport.exportProfileId = profileId || "";
 }
 
 async function startVideoExportOperation(tab) {
@@ -7010,6 +7088,9 @@ async function startVideoExportOperation(tab) {
   }
   const snapshot = editorPreviewRenderSnapshot(tab);
   const exportState = videoExportState(tab);
+  if (!exportState.exportProfileId) {
+    throw new Error("Select a video export profile before exporting.");
+  }
   clearVideoExportPoll(tab);
   Object.assign(exportState, {
     status: "starting",
@@ -7026,6 +7107,7 @@ async function startVideoExportOperation(tab) {
       kind: "video-draft",
       asset_ref: tab.asset.asset_ref,
       updated_content: snapshot.content,
+      export_profile_id: exportState.exportProfileId,
     },
   });
   if (videoExportState(tab) !== exportState) {
@@ -7069,21 +7151,15 @@ function pollVideoExportOperation(tab, operationId) {
           downloadOperationArtifact(operationId)
             .then(() => {
               exportState.message = "Download started.";
-              if (activeTab()?.tabId === tab.tabId) {
-                renderEditor();
-              }
+              refreshVideoExportPane(tab);
             })
             .catch((error) => {
               exportState.status = "failed";
               exportState.message = error.message;
-              if (activeTab()?.tabId === tab.tabId) {
-                renderEditor();
-              }
+              refreshVideoExportPane(tab);
             });
         }
-        if (activeTab()?.tabId === tab.tabId) {
-          renderEditor();
-        }
+        refreshVideoExportPane(tab);
       })
       .catch((error) => {
         const exportState = videoExportState(tab);
@@ -7092,9 +7168,7 @@ function pollVideoExportOperation(tab, operationId) {
         }
         exportState.status = "failed";
         exportState.message = error.message;
-        if (activeTab()?.tabId === tab.tabId) {
-          renderEditor();
-        }
+        refreshVideoExportPane(tab);
       });
   };
   poll();
@@ -10178,22 +10252,6 @@ function renderVideoSettingsEditor(tab, draft) {
         "Description updated.",
         { rerender: false },
       );
-    }),
-  );
-  editor.appendChild(
-    renderEditableAssetReference(tab, {
-      assetType: "video-export-profile",
-      value: draft.exportProfileId,
-      placeholder: "Select export profile",
-      onChange: (assetId) => {
-        updateVideoDraft(
-          tab,
-          (next) => {
-            next.exportProfileId = assetId;
-          },
-          "Export profile updated.",
-        );
-      },
     }),
   );
   const canvas = makeElement("div", { className: "manual-style-inline-section" });
@@ -18519,11 +18577,6 @@ function videoDraft(tab) {
     id: tab.asset?.asset_id || data.id || "video",
     description: data.description ?? "",
     tags: data.tags || tab.asset?.tags || [],
-    exportProfileId:
-      data.export_profile?.asset_id ||
-      data.export_profile ||
-      data.export_profile_id ||
-      "",
     canvas: videoCanvasFromYaml(data.canvas),
     clips: Array.isArray(data.clips) ? data.clips.map(videoClipFromYaml) : [],
   });
@@ -18540,7 +18593,6 @@ function normalizeVideoDraft(draft = {}) {
     id: draft.id || "",
     description: String(draft.description ?? ""),
     tags: Array.isArray(draft.tags) ? draft.tags : [],
-    exportProfileId: String(draft.exportProfileId || ""),
     canvas: normalizeVideoCanvasDraft(draft.canvas),
     clips:
       Array.isArray(draft.clips) && draft.clips.length > 0
@@ -18579,7 +18631,6 @@ function videoSourceObject(draft) {
   return {
     id: normalized.id,
     description: nullableTextValue(normalized.description) || undefined,
-    export_profile: normalized.exportProfileId,
     canvas: videoCanvasSourceObject(normalized.canvas),
     clips: normalized.clips.map(videoClipSourceObject),
     tags: normalized.tags,
@@ -18592,11 +18643,6 @@ function videoDetailDataFromDraft(tab, draft) {
     id: normalized.id,
     description: nullableTextValue(normalized.description),
     tags: normalized.tags,
-    export_profile: assetReferenceDetail(
-      tab,
-      "video-export-profile",
-      normalized.exportProfileId,
-    ),
     canvas: videoCanvasDetailFromDraft(normalized.canvas),
     clips: normalized.clips.map((clip) => videoClipDetailFromDraft(tab, clip)),
   };
@@ -18647,7 +18693,34 @@ function videoCanvasDetailFromDraft(value) {
   };
 }
 
+function normalizeVideoClipType(value) {
+  if (value === "manual" || value === "manual-clip" || value === "manual-animation-clip") {
+    return "manual";
+  }
+  if (value === "hold" || value === "hold-clip") {
+    return "hold";
+  }
+  if (value === "composition" || value === "composition-clip") {
+    return "composition";
+  }
+  return "composition";
+}
+
+function videoAssetReferenceIdValue(value) {
+  if (value === null || value === undefined) {
+    return "";
+  }
+  if (typeof value === "string") {
+    return value;
+  }
+  if (typeof value === "object") {
+    return value.asset_id || value.id || "";
+  }
+  return "";
+}
+
 function videoClipFromYaml(value = {}) {
+  const clipType = normalizeVideoClipType(value.type);
   if (value.type === "text") {
     return normalizeVideoClipDraft({
       type: "composition",
@@ -18684,11 +18757,15 @@ function videoClipFromYaml(value = {}) {
     });
   }
   return normalizeVideoClipDraft({
-    type: value.type || "composition",
+    type: clipType,
     name: value.name || null,
-    manualId: value.manual || value.manual_id || "",
-    manualStyleId: value.manual_style || value.manual_style_id || "",
-    animationStyleId: value.animation_style || value.animation_style_id || "",
+    manualId: videoAssetReferenceIdValue(value.manual || value.manual_id),
+    manualStyleId: videoAssetReferenceIdValue(
+      value.manual_style || value.manual_style_id,
+    ),
+    animationStyleId: videoAssetReferenceIdValue(
+      value.animation_style || value.animation_style_id,
+    ),
     includeTags: Array.isArray(value.include_tags) ? value.include_tags : [],
     excludeTags: Array.isArray(value.exclude_tags) ? value.exclude_tags : [],
     durationSeconds: value.duration_seconds || "1",
@@ -18698,9 +18775,7 @@ function videoClipFromYaml(value = {}) {
 }
 
 function normalizeVideoClipDraft(value = {}) {
-  const type = ["manual", "composition", "hold"].includes(value?.type)
-    ? value.type
-    : "composition";
+  const type = normalizeVideoClipType(value?.type);
   const common = {
     type,
     name: nullableTextValue(value?.name),
@@ -18714,9 +18789,9 @@ function normalizeVideoClipDraft(value = {}) {
   if (type === "manual") {
     return {
       ...common,
-      manualId: String(value.manualId || ""),
-      manualStyleId: String(value.manualStyleId || ""),
-      animationStyleId: String(value.animationStyleId || ""),
+      manualId: videoAssetReferenceIdValue(value.manualId),
+      manualStyleId: videoAssetReferenceIdValue(value.manualStyleId),
+      animationStyleId: videoAssetReferenceIdValue(value.animationStyleId),
       includeTags: Array.isArray(value.includeTags) ? value.includeTags : [],
       excludeTags: Array.isArray(value.excludeTags) ? value.excludeTags : [],
     };
@@ -18799,7 +18874,7 @@ function videoClipSourceObject(value) {
 function videoClipDetailFromDraft(tab, value) {
   const normalized = normalizeVideoClipDraft(value);
   const detail = videoClipSourceObject(normalized);
-  detail.type = `${normalized.type}-clip`;
+  detail.type = normalized.type;
   if (normalized.type === "manual") {
     detail.manual = assetReferenceDetail(tab, "manual", normalized.manualId);
     detail.manual_style = normalized.manualStyleId

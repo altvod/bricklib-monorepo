@@ -73,6 +73,7 @@ class ApplicationVideoTest(unittest.TestCase):
             result = ProjectVideoBuildService(project_dir, registry).render_video(
                 RenderVideoSpec(
                     video_id=VideoId("guide"),
+                    export_profile_id=VideoExportProfileId("frames"),
                     output_path=project_dir / "out",
                 )
             )
@@ -97,6 +98,7 @@ class ApplicationVideoTest(unittest.TestCase):
                     ExportVideoDraftSpec(
                         video_id=VideoId("guide"),
                         content=content,
+                        export_profile_id=VideoExportProfileId("frames"),
                     )
                 )
 
@@ -109,6 +111,7 @@ class ApplicationVideoTest(unittest.TestCase):
                 ProjectVideoBuildService(project_dir, registry).export_video(
                     ExportVideoSpec(
                         video_id=VideoId("guide"),
+                        export_profile_id=VideoExportProfileId("frames"),
                         output_directory=project_dir / "operation",
                     )
                 )
@@ -126,6 +129,7 @@ class ApplicationVideoTest(unittest.TestCase):
                 ProjectVideoBuildService(project_dir, registry).render_video(
                     RenderVideoSpec(
                         video_id=VideoId("guide"),
+                        export_profile_id=VideoExportProfileId("frames"),
                         output_path=project_dir / "out",
                         frames_directory=frames_directory,
                     )
@@ -445,7 +449,6 @@ def _make_video_project(project_dir: Path) -> Project:
         textwrap.dedent(
             """
             id: guide
-            export_profile: frames
             clips:
               - type: composition
                 duration_seconds: 1

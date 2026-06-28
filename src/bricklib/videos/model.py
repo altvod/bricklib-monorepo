@@ -10,7 +10,6 @@ from bricklib.ids.project import (
     ManualAnimationStyleId,
     ManualId,
     ManualStyleId,
-    VideoExportProfileId,
     VideoId,
 )
 from bricklib.manual.tags import normalize_step_tags
@@ -166,7 +165,6 @@ class Video:
     """
 
     id: VideoId
-    export_profile_id: VideoExportProfileId
     clips: tuple[VideoClip, ...]
     canvas: VideoCanvas = dataclasses.field(default_factory=VideoCanvas)
     description: str | None = None

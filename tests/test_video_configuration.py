@@ -227,7 +227,6 @@ class VideoConfigurationTest(unittest.TestCase):
                 textwrap.dedent(
                     """
                     id: guide
-                    export_profile: h264-1080p
                     canvas:
                       aspect_ratio: "1:1"
                     clips:
@@ -250,7 +249,6 @@ class VideoConfigurationTest(unittest.TestCase):
             video = VideoConfigLoader().load(path)
 
         self.assertEqual(video.id, VideoId("guide"))
-        self.assertEqual(video.export_profile_id, VideoExportProfileId("h264-1080p"))
         self.assertEqual(video.canvas.aspect_ratio.width, 1)
         self.assertEqual(video.canvas.aspect_ratio.height, 1)
         self.assertIsInstance(video.clips[0], ManualAnimationClip)

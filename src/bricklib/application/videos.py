@@ -20,7 +20,7 @@ from bricklib.cache_paths import default_cache_root_dir, project_videos_cache_di
 from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
 from bricklib.geometry.primitives.transformation import RotationStep, Transformation
 from bricklib.ids.assembly import BrickInstanceId
-from bricklib.ids.project import VideoId
+from bricklib.ids.project import VideoExportProfileId, VideoId
 from bricklib.manual.animation.style import (
     CameraFramingTransitionMode,
     ConnectionAnimationMotion,
@@ -126,6 +126,7 @@ class RenderVideoSpec:
     """
 
     video_id: VideoId
+    export_profile_id: VideoExportProfileId
     output_path: Path | None = None
     frames_directory: Path | None = None
     keep_frames: bool = False
@@ -174,6 +175,7 @@ class ExportVideoSpec:
     """
 
     video_id: VideoId
+    export_profile_id: VideoExportProfileId
     output_path: Path | None = None
     output_directory: Path | None = None
     frames_directory: Path | None = None
@@ -209,6 +211,7 @@ class ExportVideoDraftSpec:
 
     video_id: VideoId
     content: str
+    export_profile_id: VideoExportProfileId
     output_path: Path | None = None
     output_directory: Path | None = None
     frames_directory: Path | None = None
@@ -1345,9 +1348,11 @@ class ProjectVideoBuildService:
         """
         resolver = ProjectVideoResolver(self.project_dir, self.registry)
         resolved = resolver.resolve_video(spec.video_id)
+        export_profile = resolver.load_video_export_profile(spec.export_profile_id)
         return self._render_resolved_video(
             resolver=resolver,
             resolved=resolved,
+            export_profile=export_profile,
             output_path=spec.output_path,
             frames_directory=spec.frames_directory,
             keep_frames=spec.keep_frames,
@@ -1360,7 +1365,8 @@ class ProjectVideoBuildService:
         """
         resolver = ProjectVideoResolver(self.project_dir, self.registry)
         resolved = resolver.resolve_video(spec.video_id)
-        if not _single_file_video_profile(resolved.export_profile):
+        export_profile = resolver.load_video_export_profile(spec.export_profile_id)
+        if not _single_file_video_profile(export_profile):
             raise VideoApplicationError(
                 "Video file export only supports single-file video profiles"
             )
@@ -1369,11 +1375,12 @@ class ProjectVideoBuildService:
             output_path = _video_output_path_in_directory(
                 spec.output_directory,
                 resolved.video.id,
-                resolved.export_profile,
+                export_profile,
             )
         result = self._render_resolved_video(
             resolver=resolver,
             resolved=resolved,
+            export_profile=export_profile,
             output_path=output_path,
             frames_directory=spec.frames_directory,
             keep_frames=spec.keep_frames,
@@ -1408,7 +1415,8 @@ class ProjectVideoBuildService:
             )
         resolver = ProjectVideoResolver(self.project_dir, self.registry)
         resolved = resolver.resolve_video_config(video)
-        if not _single_file_video_profile(resolved.export_profile):
+        export_profile = resolver.load_video_export_profile(spec.export_profile_id)
+        if not _single_file_video_profile(export_profile):
             raise VideoApplicationError(
                 "Video draft file export only supports single-file video profiles"
             )
@@ -1417,11 +1425,12 @@ class ProjectVideoBuildService:
             output_path = _video_output_path_in_directory(
                 spec.output_directory,
                 resolved.video.id,
-                resolved.export_profile,
+                export_profile,
             )
         result = self._render_resolved_video(
             resolver=resolver,
             resolved=resolved,
+            export_profile=export_profile,
             output_path=output_path,
             frames_directory=spec.frames_directory,
             keep_frames=spec.keep_frames,
@@ -1446,6 +1455,7 @@ class ProjectVideoBuildService:
         *,
         resolver: ProjectVideoResolver,
         resolved: ResolvedVideo,
+        export_profile: VideoExportProfile,
         output_path: Path | None,
         frames_directory: Path | None,
         keep_frames: bool,
@@ -1455,7 +1465,7 @@ class ProjectVideoBuildService:
             raise VideoApplicationError(
                 "A video frames directory can only be set when keep_frames is true"
             )
-        timeline = resolver.assemble_timeline(resolved)
+        timeline = resolver.assemble_timeline(resolved, export_profile)
         frame_size = resolve_video_frame_size(
             timeline.export_profile.frame_size,
             timeline.canvas.aspect_ratio,
@@ -1463,11 +1473,11 @@ class ProjectVideoBuildService:
         output_path = output_path or _default_video_output_path(
             self.registry,
             resolved.video.id,
-            resolved.export_profile,
+            export_profile,
             self.cache_root_dir,
         )
         encoder = _video_encoder_for_profile(
-            resolved.export_profile,
+            export_profile,
             ffmpeg_executable,
         )
         if keep_frames:

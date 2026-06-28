@@ -618,17 +618,16 @@ brickcli project --project-dir example/project document render instruction-book 
 ## Video Commands
 
 Video commands operate on project-level YAML files discovered in `videos/`.
-The video asset selects a reusable export profile from
-`video-export-profiles/`.
+Render commands select a reusable export profile from `video-export-profiles/`.
 
 See [Video configuration](video.md) for the YAML format.
 
 ### `video render`
 
-Renders a configured video using its referenced export profile.
+Renders a configured video using the selected export profile.
 
 ```text
-brickcli project video render VIDEO_ID [--output FILE] [--frames-dir DIR] [--keep-frames] [--ffmpeg PATH]
+brickcli project video render VIDEO_ID --export-profile PROFILE_ID [--output FILE] [--frames-dir DIR] [--keep-frames] [--ffmpeg PATH]
 ```
 
 When `--output` is omitted, the CLI writes to the project video cache under
@@ -639,7 +638,9 @@ where those numbered frame images are retained.
 Example:
 
 ```bash
-brickcli project --project-dir example/project video render three-block-line-guide --output reports/three-block-line-guide.mp4
+brickcli project --project-dir example/project video render three-block-line-guide \
+  --export-profile screen-1080p \
+  --output reports/three-block-line-guide.mp4
 ```
 
 ## Viewer Support

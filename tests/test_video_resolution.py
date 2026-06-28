@@ -5,7 +5,7 @@ import unittest
 from pathlib import Path
 
 from bricklib.application.app import BricklibApplication
-from bricklib.ids.project import VideoId
+from bricklib.ids.project import VideoExportProfileId, VideoId
 from bricklib.manual.animation.style import ConnectionAnimationMotion
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.videos.resolution import (
@@ -30,7 +30,6 @@ class VideoResolutionTest(unittest.TestCase):
                 project_path / "videos" / "guide.yaml",
                 """
                 id: guide
-                export_profile: h264-1080p
                 clips:
                   - type: manual
                     manual: three-block-line
@@ -55,7 +54,6 @@ class VideoResolutionTest(unittest.TestCase):
                 project_path / "videos" / "guide.yaml",
                 """
                 id: guide
-                export_profile: h264-1080p
                 clips:
                   - type: manual
                     manual: three-block-line
@@ -72,7 +70,8 @@ class VideoResolutionTest(unittest.TestCase):
             registry = ProjectLoader().load_project(project_path)
 
             timeline = ProjectVideoResolver(project_path, registry).resolve_timeline(
-                VideoId("guide")
+                VideoId("guide"),
+                VideoExportProfileId("h264-1080p"),
             )
 
         self.assertEqual(timeline.video_id, VideoId("guide"))
@@ -129,7 +128,6 @@ class VideoResolutionTest(unittest.TestCase):
                 / "set-guide.yaml",
                 """
                 id: set-guide
-                export_profile: h264-1080p
                 clips:
                   - type: manual
                     manual: set-001-three-block-line
@@ -140,7 +138,8 @@ class VideoResolutionTest(unittest.TestCase):
             registry = ProjectLoader().load_project(project_path)
 
             timeline = ProjectVideoResolver(project_path, registry).resolve_timeline(
-                VideoId("set-guide")
+                VideoId("set-guide"),
+                VideoExportProfileId("h264-1080p"),
             )
 
         self.assertEqual(timeline.video_id, VideoId("set-guide"))
@@ -175,7 +174,6 @@ class VideoResolutionTest(unittest.TestCase):
                 project_path / "videos" / "tagged-guide.yaml",
                 """
                 id: tagged-guide
-                export_profile: h264-1080p
                 clips:
                   - type: manual
                     manual: tagged-connection
@@ -187,7 +185,10 @@ class VideoResolutionTest(unittest.TestCase):
             resolver = ProjectVideoResolver(project_path, registry)
 
             resolved = resolver.resolve_video(VideoId("tagged-guide"))
-            timeline = resolver.resolve_timeline(VideoId("tagged-guide"))
+            timeline = resolver.resolve_timeline(
+                VideoId("tagged-guide"),
+                VideoExportProfileId("h264-1080p"),
+            )
 
         manual_resolution = resolved.clips[0]
         self.assertIsInstance(manual_resolution, ResolvedManualAnimationClip)

@@ -104,7 +104,9 @@ from bricklib.ids.asset_library import BrickConnectionName
 from bricklib.ids.project import (
     AssetLibraryReferenceId,
     BrickSetId,
+    DocumentExportProfileId,
     DocumentId,
+    VideoExportProfileId,
     VideoId,
 )
 from bricklib.manual.animation.loaders import ManualAnimationStyleLoader
@@ -1878,6 +1880,9 @@ def _start_document_draft_export_operation(
     document_format = _single_file_document_output_format(
         _required_string(payload, "format")
     )
+    export_profile_id = _optional_document_export_profile_id(
+        payload.get("export_profile_id")
+    )
     current_set_id = (
         context.effective_set_id.value if context.effective_set_id is not None else None
     )
@@ -1893,6 +1898,11 @@ def _start_document_draft_export_operation(
                             "document_id": asset_ref.id,
                             "content": content,
                             "format": document_format.value,
+                            "export_profile_id": (
+                                export_profile_id.value
+                                if export_profile_id is not None
+                                else None
+                            ),
                             "current_set_id": current_set_id,
                             "operation_dir": str(operation_dir),
                         },
@@ -1905,6 +1915,7 @@ def _start_document_draft_export_operation(
                 document_id=DocumentId(asset_ref.id),
                 content=content,
                 document_format=document_format,
+                export_profile_id=export_profile_id,
                 brick_set_id=(
                     BrickSetId(current_set_id) if current_set_id is not None else None
                 ),
@@ -1939,6 +1950,9 @@ def _start_video_export_operation(
     asset_ref = _asset_ref_from_payload(asset_ref_payload)
     if not isinstance(asset_ref.owner, ProjectRef) or asset_ref.kind != "video":
         raise ValueError("Video export is only supported for project videos")
+    export_profile_id = VideoExportProfileId(
+        _required_string(payload, "export_profile_id")
+    )
 
     def export_video(operation_dir: Path) -> OperationArtifact:
         return _export_video_artifact(
@@ -1947,6 +1961,7 @@ def _start_video_export_operation(
             worker_orchestrator,
             ExportVideoSpec(
                 video_id=VideoId(asset_ref.id),
+                export_profile_id=export_profile_id,
                 output_directory=operation_dir,
             ),
         )
@@ -1975,6 +1990,9 @@ def _start_video_draft_export_operation(
     content = payload.get("updated_content", payload.get("content"))
     if not isinstance(content, str):
         raise ValueError("Expected string field 'updated_content'")
+    export_profile_id = VideoExportProfileId(
+        _required_string(payload, "export_profile_id")
+    )
 
     def export_video(operation_dir: Path) -> OperationArtifact:
         return _export_video_artifact(
@@ -1984,6 +2002,7 @@ def _start_video_draft_export_operation(
             ExportVideoDraftSpec(
                 video_id=VideoId(asset_ref.id),
                 content=content,
+                export_profile_id=export_profile_id,
                 output_directory=operation_dir,
             ),
         )
@@ -2012,6 +2031,7 @@ def _export_video_artifact(
                         "draft" if isinstance(spec, ExportVideoDraftSpec) else "saved"
                     ),
                     "video_id": spec.video_id.value,
+                    "export_profile_id": spec.export_profile_id.value,
                     "content": (
                         spec.content if isinstance(spec, ExportVideoDraftSpec) else None
                     ),
@@ -4663,11 +4683,6 @@ def _project_asset_detail_data(
             "id": video.id.value,
             "description": video.description,
             "tags": list(video.tags),
-            "export_profile": _maybe_project_asset_ref_response(
-                app.registry,
-                "video-export-profile",
-                video.export_profile_id.value,
-            ),
             "canvas": _plain_detail_value(video.canvas),
             "clips": [_video_clip_detail_data(app, clip) for clip in video.clips],
         }
@@ -6203,6 +6218,16 @@ def _required_string(payload: dict[str, object], key: str) -> str:
     if not isinstance(value, str) or not value:
         raise ValueError(f"Expected non-empty string field {key!r}")
     return value
+
+
+def _optional_document_export_profile_id(
+    value: object,
+) -> DocumentExportProfileId | None:
+    if value is None:
+        return None
+    if not isinstance(value, str) or not value:
+        raise ValueError("Expected non-empty string field 'export_profile_id'")
+    return DocumentExportProfileId(value)
 
 
 def _json_request(body: bytes) -> dict[str, object]:

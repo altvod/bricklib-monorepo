@@ -25,6 +25,7 @@ from bricklib.ids.project import (
     DocumentId,
     ManualId,
     ManualStyleId,
+    VideoExportProfileId,
     VideoId,
 )
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
@@ -399,6 +400,7 @@ class VideoRenderCommand(CliCommand):
     """
 
     video_id: VideoId
+    export_profile_id: VideoExportProfileId
     output_path: Path | None = None
     frames_directory: Path | None = None
     keep_frames: bool = False
@@ -410,6 +412,7 @@ class VideoRenderCommand(CliCommand):
         """
         return tool.render_video(
             self.video_id,
+            self.export_profile_id,
             self.output_path,
             self.frames_directory,
             self.keep_frames,

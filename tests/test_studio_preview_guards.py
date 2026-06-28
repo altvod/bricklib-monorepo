@@ -57,8 +57,47 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("renderVideoExportPane", content_source)
         self.assertIn("startOperation", start_source)
         self.assertIn('kind: "video-draft"', start_source)
+        self.assertIn("export_profile_id", start_source)
         self.assertIn("loadOperation", poll_source)
         self.assertIn("downloadOperationArtifact", poll_source)
+
+    def test_export_operation_polling_refreshes_only_export_panes(self) -> None:
+        document_render_source = _function_source(
+            self.source,
+            "renderDocumentExportPane",
+        )
+        document_refresh_source = _function_source(
+            self.source,
+            "refreshDocumentExportPane",
+        )
+        document_poll_source = _function_source(
+            self.source,
+            "pollDocumentExportOperation",
+        )
+        video_render_source = _function_source(self.source, "renderVideoExportPane")
+        video_refresh_source = _function_source(self.source, "refreshVideoExportPane")
+        video_poll_source = _function_source(self.source, "pollVideoExportOperation")
+
+        self.assertIn(
+            "pane.dataset.documentExportTabId = tab.tabId",
+            document_render_source,
+        )
+        self.assertIn("data-document-export-tab-id", document_refresh_source)
+        self.assertIn(
+            "pane.replaceWith(renderDocumentExportPane(tab))",
+            document_refresh_source,
+        )
+        self.assertIn("refreshDocumentExportPane(tab)", document_poll_source)
+        self.assertNotIn("renderEditor()", document_poll_source)
+
+        self.assertIn("pane.dataset.videoExportTabId = tab.tabId", video_render_source)
+        self.assertIn("data-video-export-tab-id", video_refresh_source)
+        self.assertIn(
+            "pane.replaceWith(renderVideoExportPane(tab))",
+            video_refresh_source,
+        )
+        self.assertIn("refreshVideoExportPane(tab)", video_poll_source)
+        self.assertNotIn("renderEditor()", video_poll_source)
 
     def test_structured_editors_update_content_from_current_draft(self) -> None:
         structured_source = _function_source(self.source, "applyStructuredAssetDraft")
@@ -142,6 +181,34 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("nextSourceDraftSequence(targetBeforeRequest)", tag_source)
         self.assertIn("sourceDataWithEffectiveTags(tab, sourceData)", structured_source)
         self.assertIn("sourceDraftSequence(tab) !== sourceSequence", structured_source)
+
+    def test_video_editor_canonicalizes_backend_clip_detail_data(self) -> None:
+        type_source = _function_source(self.source, "normalizeVideoClipType")
+        reference_source = _function_source(self.source, "videoAssetReferenceIdValue")
+        from_yaml_source = _function_source(self.source, "videoClipFromYaml")
+        normalize_source = _function_source(self.source, "normalizeVideoClipDraft")
+        detail_source = _function_source(self.source, "videoClipDetailFromDraft")
+        apply_source = _function_source(self.source, "applyVideoDraft")
+
+        for clip_type in (
+            "manual-animation-clip",
+            "manual-clip",
+            "composition-clip",
+            "hold-clip",
+        ):
+            with self.subTest(clip_type=clip_type):
+                self.assertIn(clip_type, type_source)
+
+        self.assertIn('return "manual"', type_source)
+        self.assertIn('return "hold"', type_source)
+        self.assertIn('return "composition"', type_source)
+        self.assertIn("value.asset_id || value.id ||", reference_source)
+        self.assertIn("normalizeVideoClipType(value.type)", from_yaml_source)
+        self.assertIn("videoAssetReferenceIdValue(value.manual", from_yaml_source)
+        self.assertIn("normalizeVideoClipType(value?.type)", normalize_source)
+        self.assertIn("detail.type = normalized.type", detail_source)
+        self.assertIn("applyStructuredAssetDraft", apply_source)
+        self.assertNotIn("videoSourceWithDraft", apply_source)
 
     def test_structure_context_menu_uses_asset_create_copy_modal(self) -> None:
         menu_source = _function_source(self.source, "structureContextMenuActions")

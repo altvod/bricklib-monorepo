@@ -1,6 +1,5 @@
 id: three-block-line-guide
 description: Animated build guide for the three-block line example manual.
-export_profile: screen-1080p
 canvas:
   aspect_ratio: "16:9"
   background: "#FFFFFFFF"

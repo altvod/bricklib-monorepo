@@ -42,6 +42,7 @@ from bricklib.ids.project import (
     DocumentId,
     ManualId,
     ManualStyleId,
+    VideoExportProfileId,
     VideoId,
 )
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
@@ -646,6 +647,8 @@ class BricklibCliTest(unittest.TestCase):
                 "video",
                 "render",
                 "build-guide",
+                "--export-profile",
+                "h264-1080p",
                 "--output",
                 "reports/build.mp4",
                 "--frames-dir",
@@ -659,6 +662,10 @@ class BricklibCliTest(unittest.TestCase):
 
         self.assertIsInstance(command, VideoRenderCommand)
         self.assertEqual(command.video_id, VideoId("build-guide"))
+        self.assertEqual(
+            command.export_profile_id,
+            VideoExportProfileId("h264-1080p"),
+        )
         self.assertEqual(command.output_path, Path("reports/build.mp4"))
         self.assertEqual(command.frames_directory, Path("reports/build-frames"))
         self.assertTrue(command.keep_frames)
@@ -747,6 +754,7 @@ class BricklibCliTest(unittest.TestCase):
 
         exit_code = tool.render_video(
             VideoId("build-guide"),
+            VideoExportProfileId("h264-1080p"),
             output_path=Path("reports/build.mp4"),
             frames_directory=Path("reports/build-frames"),
             keep_frames=True,
@@ -755,6 +763,10 @@ class BricklibCliTest(unittest.TestCase):
 
         self.assertEqual(exit_code, 0)
         self.assertEqual(app.rendered_videos[0].video_id, VideoId("build-guide"))
+        self.assertEqual(
+            app.rendered_videos[0].export_profile_id,
+            VideoExportProfileId("h264-1080p"),
+        )
         self.assertEqual(app.rendered_videos[0].output_path, Path("reports/build.mp4"))
         self.assertEqual(
             app.rendered_videos[0].frames_directory,

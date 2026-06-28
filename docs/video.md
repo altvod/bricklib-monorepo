@@ -26,13 +26,13 @@ set-level videos share the same flat project video ID namespace.
 
 ## Video Assets
 
-A video owns composition-level settings such as canvas aspect ratio. It refers
-to a reusable export profile for technical output settings.
+A video owns composition-level settings such as canvas aspect ratio. Export
+profiles are selected by render/export requests, not stored in the video
+configuration.
 
 ```yaml
 id: build-guide
 description: Animated build guide for the main manual.
-export_profile: h264-1080p
 canvas:
   aspect_ratio: "16:9"
 clips:
@@ -80,8 +80,8 @@ All clip types can carry layered overlays:
 | `text` | `text`, optional `placement`, optional `style`. |
 | `image` | `path`, optional `placement`, optional `opacity`, optional `target_size`, optional `frame`. |
 
-Manual, manual style, manual animation style, and export profile references are
-flat project asset IDs.
+Manual, manual style, and manual animation style references are flat project
+asset IDs.
 
 ## Video Export Profiles
 
@@ -113,12 +113,12 @@ Frame size modes:
 Configured project videos can be rendered from the CLI:
 
 ```text
-brickcli project video render VIDEO_ID [--output FILE] [--frames-dir DIR] [--keep-frames] [--ffmpeg PATH]
+brickcli project video render VIDEO_ID --export-profile PROFILE_ID [--output FILE] [--frames-dir DIR] [--keep-frames] [--ffmpeg PATH]
 ```
 
-The referenced video's export profile selects the frame rate, frame size,
-container, codec, bitrate, and pixel format. When `--output` is omitted,
-single-file videos are written under
+`--export-profile` selects the frame rate, frame size, container, codec,
+bitrate, and pixel format. When `--output` is omitted, single-file videos are
+written under
 `~/.bricklib/cache/projects/<project-id>/videos/<video-id>.<container>`.
 Image-sequence profiles write a manifest directory under the same video cache.
 
@@ -131,17 +131,18 @@ The asynchronous file-export API exposes two video export modes:
 
 | Kind | Input | Use |
 | --- | --- | --- |
-| `video` | A saved project video `asset_ref`. | Export the configured asset without sending source content. |
-| `video-draft` | A project video `asset_ref` and `updated_content`. | Export the current editor draft, including unsaved source changes. |
+| `video` | A saved project video `asset_ref` and `export_profile_id`. | Export the configured asset without sending source content. |
+| `video-draft` | A project video `asset_ref`, `updated_content`, and `export_profile_id`. | Export the current editor draft, including unsaved source changes. |
 
 Both file-export modes currently support only single-file video profiles. The
 operation stores the produced artifact and serves it through the operation
 download endpoint. Image-sequence profiles can still be rendered through the
 configured video render path.
 
-Studio exposes an Export companion tab for project video assets. The button uses
-`video-draft` so the downloaded artifact reflects the current editor contents,
-including unsaved changes.
+Studio exposes an Export companion tab for project video assets. The export
+profile selector lives in that panel. The button uses `video-draft` so the
+downloaded artifact reflects the current editor contents, including unsaved
+changes.
 
 ## Manual Animation Styles
 

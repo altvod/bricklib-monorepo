@@ -740,16 +740,7 @@ def _video_occurrences(
     except Exception:
         return ()
 
-    export_profile_id = config.export_profile_id.value
-    occurrences: list[ProjectReferenceOccurrence] = [
-        _project_asset_id_occurrence(
-            project,
-            source,
-            "video-export-profile",
-            export_profile_id,
-            field_path="export_profile",
-        )
-    ]
+    occurrences: list[ProjectReferenceOccurrence] = []
     for index, clip in enumerate(config.clips):
         if not isinstance(clip, ManualAnimationClip):
             continue

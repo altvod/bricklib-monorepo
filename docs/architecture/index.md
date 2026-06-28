@@ -128,8 +128,10 @@ instantiators, and style resolvers.
 Project videos, video export profiles, and manual animation styles are
 project-level assets. Videos may be stored at the project root or structurally
 inside sets. They are loaded and indexed like documents and manual styles: video
-assets reference manuals, manual styles, manual animation styles, and video
-export profiles, while manual animation styles may inherit a manual style.
+assets reference manuals, manual styles, and manual animation styles, while
+manual animation styles may inherit a manual style. Video export profiles are
+selected by export and frame-planning requests rather than stored in video
+assets.
 Video resolution compiles manual clips into manual plans and produces a
 renderer-independent semantic timeline. Frame planning samples that timeline
 into concrete frame DTOs using the selected export profile and video canvas.

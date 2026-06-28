@@ -297,10 +297,6 @@ class VideoSchema(DataclassSchema):
     dataclass_type = Video
 
     id = VideoIdSchema(required=True)
-    export_profile_id = VideoExportProfileIdSchema(
-        data_key="export_profile",
-        required=True,
-    )
     canvas = fields.Nested(
         VideoCanvasSchema,
         required=False,

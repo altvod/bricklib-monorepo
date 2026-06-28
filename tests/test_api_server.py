@@ -751,7 +751,6 @@ class BricklibApiServerTest(unittest.TestCase):
                 textwrap.dedent(
                     """
                 id: set-guide
-                export_profile: screen-1080p
                 clips:
                   - type: manual
                     manual: set-001-three-block-line
@@ -1507,10 +1506,7 @@ class BricklibApiServerTest(unittest.TestCase):
             style["data"]["subassembly_rotation"]["motion"],
             "animated",
         )
-        self.assertEqual(
-            video["data"]["export_profile"]["asset_id"],
-            "screen-1080p",
-        )
+        self.assertNotIn("export_profile", video["data"])
         self.assertEqual(video["data"]["canvas"]["aspect_ratio"]["width"], 16)
         self.assertEqual(video["data"]["clips"][0]["type"], "composition-clip")
 
@@ -2750,6 +2746,7 @@ class BricklibApiServerTest(unittest.TestCase):
                             "video",
                             "three-block-line-guide",
                         ),
+                        "export_profile_id": "screen-1080p",
                     },
                 },
             )
@@ -2764,6 +2761,10 @@ class BricklibApiServerTest(unittest.TestCase):
                 api_server.VIDEO_EXPORT_CAPABILITIES,
             )
             self.assertEqual(orchestrator.tasks[0].payload["mode"], "saved")
+            self.assertEqual(
+                orchestrator.tasks[0].payload["export_profile_id"],
+                "screen-1080p",
+            )
             self.assertEqual(status["status"], "succeeded")
             artifact = router.handle_get(status["artifact"]["artifact_url"])
             self.assertEqual(artifact.status, HTTPStatus.OK)
@@ -2795,6 +2796,7 @@ class BricklibApiServerTest(unittest.TestCase):
                             "three-block-line-guide",
                         ),
                         "updated_content": content,
+                        "export_profile_id": "screen-1080p",
                     },
                 },
             )
@@ -2806,6 +2808,10 @@ class BricklibApiServerTest(unittest.TestCase):
             )
             self.assertEqual(orchestrator.tasks[0].payload["mode"], "draft")
             self.assertEqual(orchestrator.tasks[0].payload["content"], content)
+            self.assertEqual(
+                orchestrator.tasks[0].payload["export_profile_id"],
+                "screen-1080p",
+            )
             self.assertEqual(status["status"], "succeeded")
             artifact = router.handle_get(status["artifact"]["artifact_url"])
             self.assertEqual(artifact.status, HTTPStatus.OK)
@@ -2829,6 +2835,7 @@ class BricklibApiServerTest(unittest.TestCase):
                             "video",
                             "three-block-line-guide",
                         ),
+                        "export_profile_id": "screen-1080p",
                     },
                 },
             )
@@ -2869,6 +2876,7 @@ class BricklibApiServerTest(unittest.TestCase):
                             "video",
                             "three-block-line-guide",
                         ),
+                        "export_profile_id": "screen-1080p",
                     },
                 },
             )
@@ -2898,6 +2906,7 @@ class BricklibApiServerTest(unittest.TestCase):
                             "three-block-line-guide",
                         ),
                         "updated_content": content,
+                        "export_profile_id": "screen-1080p",
                     },
                 },
             )
@@ -2938,6 +2947,7 @@ class BricklibApiServerTest(unittest.TestCase):
                             "three-block-line-guide",
                         ),
                         "updated_content": "id: three-block-line-guide\n",
+                        "export_profile_id": "screen-1080p",
                     },
                 },
             )

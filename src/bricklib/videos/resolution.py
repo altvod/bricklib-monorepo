@@ -140,7 +140,6 @@ class ResolvedVideo:
     """
 
     video: Video
-    export_profile: VideoExportProfile
     clips: tuple[ResolvedVideoClip, ...]
 
     def __post_init__(self) -> None:
@@ -176,23 +175,42 @@ class ProjectVideoResolver:
         """
         Resolve a loaded video configuration without reading it from its source file.
         """
-        export_profile = self._load_video_export_profile(video.export_profile_id)
         clips = tuple(
             self._resolve_clip(index, clip) for index, clip in enumerate(video.clips)
         )
-        return ResolvedVideo(video=video, export_profile=export_profile, clips=clips)
+        return ResolvedVideo(video=video, clips=clips)
 
-    def resolve_timeline(self, video_id: VideoId) -> VideoTimeline:
+    def resolve_timeline(
+        self,
+        video_id: VideoId,
+        export_profile_id: VideoExportProfileId,
+    ) -> VideoTimeline:
         """
         Resolve a project video asset into an ordered timeline.
         """
-        return self.assemble_timeline(self.resolve_video(video_id))
+        return self.assemble_timeline(
+            self.resolve_video(video_id),
+            self.load_video_export_profile(export_profile_id),
+        )
 
-    def assemble_timeline(self, resolved: ResolvedVideo) -> VideoTimeline:
+    def assemble_timeline(
+        self,
+        resolved: ResolvedVideo,
+        export_profile: VideoExportProfile,
+    ) -> VideoTimeline:
         """
         Assemble a resolved project video into an ordered timeline.
         """
-        return self._assemble_timeline(resolved)
+        return self._assemble_timeline(resolved, export_profile)
+
+    def load_video_export_profile(
+        self,
+        profile_id: VideoExportProfileId,
+    ) -> VideoExportProfile:
+        """
+        Load one reusable video export profile by ID.
+        """
+        return self._load_video_export_profile(profile_id)
 
     def _resolve_clip(
         self,
@@ -264,7 +282,11 @@ class ProjectVideoResolver:
                 resolved_layers.append(layer)
         return tuple(resolved_layers)
 
-    def _assemble_timeline(self, resolved: ResolvedVideo) -> VideoTimeline:
+    def _assemble_timeline(
+        self,
+        resolved: ResolvedVideo,
+        export_profile: VideoExportProfile,
+    ) -> VideoTimeline:
         clips: list[TimelineClip] = []
         start = 0.0
         for index, clip in enumerate(resolved.clips):
@@ -283,7 +305,7 @@ class ProjectVideoResolver:
         return VideoTimeline(
             video_id=resolved.video.id,
             canvas=resolved.video.canvas,
-            export_profile=resolved.export_profile,
+            export_profile=export_profile,
             clips=tuple(clips),
         )
 

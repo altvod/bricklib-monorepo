@@ -355,6 +355,7 @@ class ExportDocumentDraftSpec:
     document_id: DocumentId
     content: str
     document_format: DocumentOutputFormat
+    export_profile_id: DocumentExportProfileId | None = None
     brick_set_id: BrickSetId | None = None
     compiled_manuals_base_dir: Path | None = None
     manual_compilation_mode: ManualCompilationMode = (
@@ -577,7 +578,7 @@ class BricklibApplication:
             self._load_video_export_profile(export_profile.id)
         video_resolver = ProjectVideoResolver(self.project_dir, self.registry)
         for video in _project_videos(self.registry):
-            video_resolver.resolve_timeline(video.id)
+            video_resolver.resolve_video(video.id)
 
         instantiator = ProjectBrickInstantiator(self.registry)
         validation_index = 0
@@ -985,31 +986,35 @@ class BricklibApplication:
             compiled_manuals_base_dir=spec.compiled_manuals_base_dir,
             manual_compilation_mode=spec.manual_compilation_mode,
         )
-        if spec.document_format == DocumentOutputFormat.DOCX:
+        document_format, pdf_profile = self._resolve_document_export_choice(
+            document_format=spec.document_format,
+            export_profile_id=spec.export_profile_id,
+        )
+        if document_format == DocumentOutputFormat.DOCX:
             result = DocxDocumentExporter().export(
                 DocxExportRequest(
                     document=document,
                     raster_image_policy=resolved_config.spec.raster_image_policy,
                 )
             )
-        elif spec.document_format == DocumentOutputFormat.PDF:
+        elif document_format == DocumentOutputFormat.PDF:
             result = PdfDocumentExporter().export(
                 PdfExportRequest(
                     document=document,
                     raster_image_policy=resolved_config.spec.raster_image_policy,
-                    profile=ResolvedPdfExportProfile(),
+                    profile=pdf_profile or ResolvedPdfExportProfile(),
                 )
             )
         else:
             raise BricklibApplicationError(
-                f"Unsupported document output format {spec.document_format.value!r}"
+                f"Unsupported document output format {document_format.value!r}"
             )
         return DocumentDraftExportResult(
             document_id=document_config.id,
             document=result.document,
-            document_format=spec.document_format,
+            document_format=document_format,
             mime_type=result.mime_type,
-            filename=f"{document_config.id.value}.{spec.document_format.value}",
+            filename=f"{document_config.id.value}.{document_format.value}",
             page_count=len(document.pages),
         )
 
@@ -1949,22 +1954,33 @@ class BricklibApplication:
         self,
         spec: RenderDocumentSpec,
     ) -> tuple[DocumentOutputFormat, ResolvedPdfExportProfile | None]:
-        if spec.export_profile_id is None:
-            if spec.document_format is None:
+        return self._resolve_document_export_choice(
+            document_format=spec.document_format,
+            export_profile_id=spec.export_profile_id,
+        )
+
+    def _resolve_document_export_choice(
+        self,
+        *,
+        document_format: DocumentOutputFormat | None,
+        export_profile_id: DocumentExportProfileId | None,
+    ) -> tuple[DocumentOutputFormat, ResolvedPdfExportProfile | None]:
+        if export_profile_id is None:
+            if document_format is None:
                 raise BricklibApplicationError(
                     "Document render requires a document format or export profile"
                 )
-            return spec.document_format, None
+            return document_format, None
 
-        profile = self._load_document_export_profile(spec.export_profile_id)
-        document_format = DocumentOutputFormat(profile.format.value)
-        if spec.document_format is not None and spec.document_format != document_format:
+        profile = self._load_document_export_profile(export_profile_id)
+        profile_format = DocumentOutputFormat(profile.format.value)
+        if document_format is not None and document_format != profile_format:
             raise BricklibApplicationError(
                 f"Export profile {profile.id.value!r} produces "
-                f"{document_format.value!r}, not {spec.document_format.value!r}"
+                f"{profile_format.value!r}, not {document_format.value!r}"
             )
         if isinstance(profile, PdfDocumentExportProfile):
-            return document_format, resolve_pdf_export_profile(
+            return profile_format, resolve_pdf_export_profile(
                 profile,
                 self.project_dir,
             )

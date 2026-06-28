@@ -33,7 +33,9 @@ from bricklib.application.videos import ExportVideoDraftSpec, ExportVideoSpec
 from bricklib.ids.project import (
     AssetLibraryReferenceId,
     BrickSetId,
+    DocumentExportProfileId,
     DocumentId,
+    VideoExportProfileId,
     VideoId,
 )
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
@@ -79,6 +81,9 @@ def export_document_draft(task: TaskSpec) -> TaskSucceeded:
             document_id=DocumentId(_required_string(payload, "document_id")),
             content=_required_string(payload, "content"),
             document_format=document_format,
+            export_profile_id=_optional_document_export_profile_id(
+                payload.get("export_profile_id")
+            ),
             brick_set_id=_optional_brick_set_id(payload.get("current_set_id")),
         )
     )
@@ -109,6 +114,9 @@ def export_video(task: TaskSpec) -> TaskSucceeded:
             ExportVideoDraftSpec(
                 video_id=VideoId(_required_string(payload, "video_id")),
                 content=_required_string(payload, "content"),
+                export_profile_id=VideoExportProfileId(
+                    _required_string(payload, "export_profile_id")
+                ),
                 output_path=output_path,
                 output_directory=output_directory,
                 frames_directory=frames_directory,
@@ -120,6 +128,9 @@ def export_video(task: TaskSpec) -> TaskSucceeded:
         result = app.export_video(
             ExportVideoSpec(
                 video_id=VideoId(_required_string(payload, "video_id")),
+                export_profile_id=VideoExportProfileId(
+                    _required_string(payload, "export_profile_id")
+                ),
                 output_path=output_path,
                 output_directory=output_directory,
                 frames_directory=frames_directory,
@@ -338,6 +349,12 @@ def _optional_generated_shape(value):
 
 def _optional_brick_set_id(value) -> BrickSetId | None:
     return BrickSetId(value) if isinstance(value, str) else None
+
+
+def _optional_document_export_profile_id(
+    value,
+) -> DocumentExportProfileId | None:
+    return DocumentExportProfileId(value) if isinstance(value, str) else None
 
 
 def _optional_path(value) -> Path | None:
