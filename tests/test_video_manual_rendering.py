@@ -51,6 +51,7 @@ from bricklib.rendering.framing import (
 from bricklib.rendering.output import ImageSize
 from bricklib.videos.frames import FrameTimelineEvent, VideoFramePlan
 from bricklib.videos.manual_rendering import (
+    ManualActionFrameSource,
     ManualAnimatedActionFrameSource,
     ManualAnimatedBrickTransform,
     ManualAnimationFramePreRenderer,
@@ -237,6 +238,422 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
                 (TranslationStep(DistanceVector(_mm("0"), _mm("0"), _mm("5.0"))),)
             ),
         )
+
+    def test_action_frame_uses_action_local_output(self) -> None:
+        frame_size = ImageSize(width_px=32, height_px=32)
+        renderer = RecordingStepOutputRenderer(frame_size)
+        first_output = _subassembly_output_with_bricks("assembly", ("first",))
+        second_output = _subassembly_output_with_bricks(
+            "assembly",
+            ("first", "second"),
+        )
+        pre_renderer = ManualAnimationFramePreRenderer(
+            manual_clips={
+                0: ManualClipFrameSource(
+                    clip_index=0,
+                    steps=(
+                        ManualStepFrame(
+                            step_name="connect",
+                            main_image=_raster_image(
+                                frame_size,
+                                RgbaColor(1.0, 0.0, 0.0, 1.0),
+                            ),
+                        ),
+                    ),
+                    action_sources=(
+                        ManualActionFrameSource(
+                            step_name="connect",
+                            action_index=0,
+                            output=first_output,
+                        ),
+                        ManualActionFrameSource(
+                            step_name="connect",
+                            action_index=1,
+                            output=second_output,
+                        ),
+                    ),
+                )
+            },
+            manual_renderers={0: renderer},
+            frame_size=frame_size,
+        )
+
+        pre_renderer.pre_render(
+            VideoFrameRenderRequest(
+                frame=VideoFramePlan(
+                    frame_index=0,
+                    time_seconds=0.0,
+                    duration_seconds=1.0,
+                    active_events=(
+                        _frame_event(
+                            ManualActionTimelineEvent(
+                                offset_seconds=0.0,
+                                duration_seconds=1.0,
+                                step_name="connect",
+                                step_tags=(),
+                                kind=ManualAnimationActionKind.DIRECT_CONNECTION,
+                                action_index=0,
+                                easing=AnimationEasing.LINEAR,
+                                motion=ConnectionAnimationMotion.STATIC,
+                            ),
+                            event_index=0,
+                            progress=0.5,
+                        ),
+                    ),
+                )
+            )
+        )
+
+        self.assertEqual(
+            [snapshot.brick_instance_id for snapshot in renderer.outputs[0].objects],
+            [BrickInstanceId("first")],
+        )
+
+    def test_manual_scene_prefers_real_action_over_zero_duration_setup(self) -> None:
+        frame_size = ImageSize(width_px=32, height_px=32)
+        renderer = RecordingStepOutputRenderer(frame_size)
+        pre_renderer = ManualAnimationFramePreRenderer(
+            manual_clips={
+                0: ManualClipFrameSource(
+                    clip_index=0,
+                    steps=(
+                        ManualStepFrame(
+                            step_name="connect",
+                            main_image=_raster_image(
+                                frame_size,
+                                RgbaColor(1.0, 0.0, 0.0, 1.0),
+                            ),
+                        ),
+                    ),
+                    action_sources=(
+                        ManualActionFrameSource(
+                            step_name="connect",
+                            action_index=0,
+                            output=_subassembly_output_with_bricks("assembly", ()),
+                        ),
+                        ManualActionFrameSource(
+                            step_name="connect",
+                            action_index=1,
+                            output=_subassembly_output_with_bricks(
+                                "assembly",
+                                ("first",),
+                            ),
+                        ),
+                    ),
+                )
+            },
+            manual_renderers={0: renderer},
+            frame_size=frame_size,
+        )
+
+        pre_renderer.pre_render(
+            VideoFrameRenderRequest(
+                frame=VideoFramePlan(
+                    frame_index=0,
+                    time_seconds=0.0,
+                    duration_seconds=1.0,
+                    active_events=(
+                        _frame_event(
+                            ManualActionTimelineEvent(
+                                offset_seconds=0.0,
+                                duration_seconds=0.0,
+                                step_name="connect",
+                                step_tags=(),
+                                kind=ManualAnimationActionKind.ALLOCATION,
+                                action_index=0,
+                                easing=AnimationEasing.LINEAR,
+                                motion=ConnectionAnimationMotion.STATIC,
+                            ),
+                            event_index=0,
+                            progress=1.0,
+                            end_seconds=0.0,
+                        ),
+                        _frame_event(
+                            ManualActionTimelineEvent(
+                                offset_seconds=0.0,
+                                duration_seconds=1.0,
+                                step_name="connect",
+                                step_tags=(),
+                                kind=ManualAnimationActionKind.DIRECT_CONNECTION,
+                                action_index=1,
+                                easing=AnimationEasing.LINEAR,
+                                motion=ConnectionAnimationMotion.STATIC,
+                            ),
+                            event_index=1,
+                            progress=0.0,
+                        ),
+                    ),
+                )
+            )
+        )
+
+        self.assertEqual(
+            [snapshot.brick_instance_id for snapshot in renderer.outputs[0].objects],
+            [BrickInstanceId("first")],
+        )
+
+    def test_manual_scene_does_not_render_future_overlapping_action(self) -> None:
+        frame_size = ImageSize(width_px=32, height_px=32)
+        renderer = RecordingStepOutputRenderer(frame_size)
+        pre_renderer = ManualAnimationFramePreRenderer(
+            manual_clips={
+                0: ManualClipFrameSource(
+                    clip_index=0,
+                    steps=(
+                        ManualStepFrame(
+                            step_name="connect",
+                            main_image=_raster_image(
+                                frame_size,
+                                RgbaColor(1.0, 0.0, 0.0, 1.0),
+                            ),
+                        ),
+                    ),
+                    action_sources=(
+                        ManualActionFrameSource(
+                            step_name="connect",
+                            action_index=0,
+                            output=_subassembly_output_with_bricks(
+                                "assembly",
+                                ("first",),
+                            ),
+                        ),
+                        ManualActionFrameSource(
+                            step_name="connect",
+                            action_index=1,
+                            output=_subassembly_output_with_bricks(
+                                "assembly",
+                                ("first", "second"),
+                            ),
+                        ),
+                    ),
+                )
+            },
+            manual_renderers={0: renderer},
+            frame_size=frame_size,
+        )
+
+        pre_renderer.pre_render(
+            VideoFrameRenderRequest(
+                frame=VideoFramePlan(
+                    frame_index=0,
+                    time_seconds=0.9,
+                    duration_seconds=0.2,
+                    active_events=(
+                        _frame_event(
+                            ManualActionTimelineEvent(
+                                offset_seconds=0.0,
+                                duration_seconds=1.0,
+                                step_name="connect",
+                                step_tags=(),
+                                kind=ManualAnimationActionKind.DIRECT_CONNECTION,
+                                action_index=0,
+                                easing=AnimationEasing.LINEAR,
+                                motion=ConnectionAnimationMotion.STATIC,
+                            ),
+                            event_index=0,
+                            progress=0.9,
+                        ),
+                        _frame_event(
+                            ManualActionTimelineEvent(
+                                offset_seconds=1.0,
+                                duration_seconds=1.0,
+                                step_name="connect",
+                                step_tags=(),
+                                kind=ManualAnimationActionKind.DIRECT_CONNECTION,
+                                action_index=1,
+                                easing=AnimationEasing.LINEAR,
+                                motion=ConnectionAnimationMotion.STATIC,
+                            ),
+                            event_index=1,
+                            progress=0.0,
+                            start_seconds=1.0,
+                            end_seconds=2.0,
+                        ),
+                    ),
+                )
+            )
+        )
+
+        self.assertEqual(
+            [snapshot.brick_instance_id for snapshot in renderer.outputs[0].objects],
+            [BrickInstanceId("first")],
+        )
+
+    def test_action_without_source_does_not_render_final_step(self) -> None:
+        frame_size = ImageSize(width_px=32, height_px=32)
+        renderer = RecordingStepOutputRenderer(frame_size)
+        final_output = _subassembly_output_with_bricks(
+            "assembly",
+            ("first", "second"),
+        )
+        pre_renderer = ManualAnimationFramePreRenderer(
+            manual_clips={
+                0: ManualClipFrameSource(
+                    clip_index=0,
+                    steps=(
+                        ManualStepFrame(
+                            step_name="connect",
+                            main_image=_raster_image(
+                                frame_size,
+                                RgbaColor(1.0, 0.0, 0.0, 1.0),
+                            ),
+                            main_output=final_output,
+                            main_subassembly_name="assembly",
+                        ),
+                    ),
+                )
+            },
+            manual_renderers={0: renderer},
+            frame_size=frame_size,
+        )
+
+        result = pre_renderer.pre_render(
+            VideoFrameRenderRequest(
+                frame=VideoFramePlan(
+                    frame_index=0,
+                    time_seconds=0.0,
+                    duration_seconds=1.0,
+                    active_events=(
+                        _frame_event(
+                            ManualActionTimelineEvent(
+                                offset_seconds=0.0,
+                                duration_seconds=1.0,
+                                step_name="connect",
+                                step_tags=(),
+                                kind=ManualAnimationActionKind.DIRECT_CONNECTION,
+                                action_index=0,
+                                easing=AnimationEasing.LINEAR,
+                                motion=ConnectionAnimationMotion.STATIC,
+                            ),
+                            event_index=0,
+                            progress=0.0,
+                        ),
+                    ),
+                )
+            )
+        )
+
+        self.assertEqual(result.layers, ())
+        self.assertEqual(renderer.outputs, [])
+
+    def test_missing_animated_source_does_not_render_static_action_source(self) -> None:
+        frame_size = ImageSize(width_px=32, height_px=32)
+        renderer = RecordingStepOutputRenderer(frame_size)
+        pre_renderer = ManualAnimationFramePreRenderer(
+            manual_clips={
+                0: ManualClipFrameSource(
+                    clip_index=0,
+                    steps=(
+                        ManualStepFrame(
+                            step_name="connect",
+                            main_image=_raster_image(
+                                frame_size,
+                                RgbaColor(1.0, 0.0, 0.0, 1.0),
+                            ),
+                        ),
+                    ),
+                    action_sources=(
+                        ManualActionFrameSource(
+                            step_name="connect",
+                            action_index=0,
+                            output=_subassembly_output_with_bricks(
+                                "assembly",
+                                ("first", "second"),
+                            ),
+                        ),
+                    ),
+                )
+            },
+            manual_renderers={0: renderer},
+            frame_size=frame_size,
+        )
+
+        result = pre_renderer.pre_render(
+            VideoFrameRenderRequest(
+                frame=VideoFramePlan(
+                    frame_index=0,
+                    time_seconds=0.0,
+                    duration_seconds=1.0,
+                    active_events=(
+                        _frame_event(
+                            ManualActionTimelineEvent(
+                                offset_seconds=0.0,
+                                duration_seconds=1.0,
+                                step_name="connect",
+                                step_tags=(),
+                                kind=ManualAnimationActionKind.DIRECT_CONNECTION,
+                                action_index=0,
+                                easing=AnimationEasing.LINEAR,
+                                motion=ConnectionAnimationMotion.ANIMATED,
+                            ),
+                            event_index=0,
+                            progress=0.5,
+                        ),
+                    ),
+                )
+            )
+        )
+
+        self.assertEqual(result.layers, ())
+        self.assertEqual(renderer.outputs, [])
+
+    def test_enactment_start_renders_action_source(self) -> None:
+        frame_size = ImageSize(width_px=32, height_px=32)
+        renderer = RecordingStepOutputRenderer(frame_size)
+        start_output = _subassembly_output_with_bricks("assembly", ("moving",))
+        pre_renderer = ManualAnimationFramePreRenderer(
+            manual_clips={
+                0: ManualClipFrameSource(
+                    clip_index=0,
+                    steps=(
+                        ManualStepFrame(
+                            step_name="start",
+                            main_image=_raster_image(
+                                frame_size,
+                                RgbaColor(1.0, 0.0, 0.0, 1.0),
+                            ),
+                        ),
+                    ),
+                    action_sources=(
+                        ManualActionFrameSource(
+                            step_name="start",
+                            action_index=0,
+                            output=start_output,
+                        ),
+                    ),
+                )
+            },
+            manual_renderers={0: renderer},
+            frame_size=frame_size,
+        )
+
+        pre_renderer.pre_render(
+            VideoFrameRenderRequest(
+                frame=VideoFramePlan(
+                    frame_index=0,
+                    time_seconds=0.0,
+                    duration_seconds=1.0,
+                    active_events=(
+                        _frame_event(
+                            ManualActionTimelineEvent(
+                                offset_seconds=0.0,
+                                duration_seconds=1.0,
+                                step_name="start",
+                                step_tags=(),
+                                kind=ManualAnimationActionKind.ENACTMENT_START,
+                                action_index=0,
+                                easing=AnimationEasing.LINEAR,
+                                motion=ConnectionAnimationMotion.ANIMATED,
+                            ),
+                            event_index=0,
+                            progress=0.5,
+                        ),
+                    ),
+                )
+            )
+        )
+
+        self.assertEqual(renderer.outputs[0], start_output)
 
     def test_rerenders_static_step_with_interpolated_camera_frame(self) -> None:
         frame_size = ImageSize(width_px=32, height_px=32)
@@ -506,14 +923,21 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
         self.assertEqual(_raster_pixel(popup_layer.layer.image, 0, 0), (255, 0, 0, 255))
 
 
-def _frame_event(event, *, event_index: int, progress: float) -> FrameTimelineEvent:
+def _frame_event(
+    event,
+    *,
+    event_index: int,
+    progress: float,
+    start_seconds: float = 0.0,
+    end_seconds: float = 1.0,
+) -> FrameTimelineEvent:
     return FrameTimelineEvent(
         event=event,
         clip_index=0,
         event_index=event_index,
         clip_name=None,
-        start_seconds=0.0,
-        end_seconds=1.0,
+        start_seconds=start_seconds,
+        end_seconds=end_seconds,
         progress=progress,
     )
 
@@ -610,6 +1034,24 @@ def _animated_source() -> ManualAnimatedActionFrameSource:
             ),
         ),
         consumed_step_count=1,
+    )
+
+
+def _subassembly_output_with_bricks(
+    subassembly_name: str,
+    brick_ids: tuple[str, ...],
+) -> SubassemblyStepOutput:
+    return SubassemblyStepOutput(
+        subassembly_name=subassembly_name,
+        objects=tuple(
+            AssemblyObjectSnapshot(
+                brick_instance_id=BrickInstanceId(brick_id),
+                materialized_brick_id=MaterializedBrickId("brick"),
+                model=FileModelReference("brick.obj"),
+                transform=Transformation(()),
+            )
+            for brick_id in brick_ids
+        ),
     )
 
 

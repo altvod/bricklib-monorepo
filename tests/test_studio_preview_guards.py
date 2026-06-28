@@ -909,6 +909,10 @@ class StudioPreviewGuardTests(unittest.TestCase):
             Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
         ).read_text(encoding="utf-8")
         panel_source = _function_source(self.source, "renderStructuredEditorPanel")
+        manual_clip_source = _function_source(
+            self.source,
+            "renderVideoManualClipFields",
+        )
 
         for asset_type in (
             "video-export-profile",
@@ -929,8 +933,14 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("renderVideoSubassemblyRotationStyleEditor", self.source)
         self.assertIn("videoSourceWithDraft", self.source)
         self.assertIn("renderVideoLayersEditor", self.source)
+        self.assertIn("video-manual-reference-list", manual_clip_source)
+        self.assertIn("video-manual-reference-row", manual_clip_source)
+        self.assertIn("Exclude step tags", manual_clip_source)
+        self.assertNotIn("Include tags", manual_clip_source)
         self.assertIn(".video-clip-list", style_source)
         self.assertIn(".video-layer-editor", style_source)
+        self.assertIn(".video-manual-reference-list", style_source)
+        self.assertIn(".video-manual-reference-row", style_source)
 
 
 def _function_source(source: str, function_name: str) -> str:

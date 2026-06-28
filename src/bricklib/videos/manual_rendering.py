@@ -156,6 +156,24 @@ class ManualAnimatedActionFrameSource:
 
 
 @dataclasses.dataclass(frozen=True)
+class ManualActionFrameSource:
+    """
+    Declarative source data used to render one manual action frame.
+    """
+
+    step_name: str
+    action_index: int
+    output: SubassemblyStepOutput
+    overrides: StepOutputRenderOverrides | None = None
+
+    def __post_init__(self) -> None:
+        if not self.step_name:
+            raise ValueError("Manual action frame source step name cannot be empty")
+        if self.action_index < 0:
+            raise ValueError("Manual action frame source index cannot be negative")
+
+
+@dataclasses.dataclass(frozen=True)
 class ManualClipFrameSource:
     """
     Rendered manual step imagery for one manual animation clip.
@@ -163,6 +181,7 @@ class ManualClipFrameSource:
 
     clip_index: int
     steps: tuple[ManualStepFrame, ...]
+    action_sources: tuple[ManualActionFrameSource, ...] = ()
     animated_actions: tuple[ManualAnimatedActionFrameSource, ...] = ()
     framing_objects_by_step_subassembly: Mapping[
         tuple[str, str],
@@ -175,6 +194,7 @@ class ManualClipFrameSource:
         if self.clip_index < 0:
             raise ValueError("Manual clip frame source index cannot be negative")
         object.__setattr__(self, "steps", tuple(self.steps))
+        object.__setattr__(self, "action_sources", tuple(self.action_sources))
         object.__setattr__(self, "animated_actions", tuple(self.animated_actions))
         object.__setattr__(
             self,
@@ -212,6 +232,19 @@ class ManualClipFrameSource:
         Return sampled action source data for one manual action.
         """
         for action in self.animated_actions:
+            if action.step_name == step_name and action.action_index == action_index:
+                return action
+        return None
+
+    def find_action_source(
+        self,
+        step_name: str,
+        action_index: int,
+    ) -> ManualActionFrameSource | None:
+        """
+        Return sampled action source data for one manual action.
+        """
+        for action in self.action_sources:
             if action.step_name == step_name and action.action_index == action_index:
                 return action
         return None
@@ -321,20 +354,32 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
         frame: VideoFramePlan,
     ) -> tuple[VideoFrameLayer, ...]:
         layers: list[VideoFrameLayer] = []
-        seen_steps: set[tuple[int, str]] = set()
+        selected_events: dict[tuple[int, str], FrameTimelineEvent] = {}
         for frame_event in frame.active_events:
             if not _event_uses_manual_scene(frame_event):
+                continue
+            if not _manual_scene_event_contains_sample_time(
+                frame_event,
+                frame.time_seconds,
+            ):
                 continue
 
             step = self._manual_step(frame_event)
             if step is None or (step.main_image is None and step.main_output is None):
                 continue
+            key = (frame_event.clip_index, step.step_name)
+            selected = selected_events.get(key)
+            if selected is None or _manual_scene_event_sort_key(
+                frame_event
+            ) > _manual_scene_event_sort_key(selected):
+                selected_events[key] = frame_event
+
+        for frame_event in selected_events.values():
+            step = self._manual_step(frame_event)
+            if step is None:
+                continue
             image = self._manual_scene_image(frame_event, step, frame.time_seconds)
             if image is None:
-                continue
-
-            key = (frame_event.clip_index, step.step_name)
-            if key in seen_steps:
                 continue
 
             layers.append(
@@ -345,7 +390,6 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
                     target_size=self._frame_size,
                 )
             )
-            seen_steps.add(key)
         return tuple(layers)
 
     def _manual_popup_layers(
@@ -409,22 +453,9 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
         clip_time_seconds = _clip_time_seconds(frame_event, frame_time_seconds)
         if (
             isinstance(event, ManualActionTimelineEvent)
-            and event.motion == ConnectionAnimationMotion.ANIMATED
-            and event.kind
-            in {
-                ManualAnimationActionKind.DIRECT_CONNECTION,
-                ManualAnimationActionKind.ENACTMENT_CONTINUE,
-                ManualAnimationActionKind.SUBASSEMBLY_ROTATION,
-            }
             and event.action_index is not None
         ):
-            image = self._animated_action_image(
-                frame_event,
-                event,
-                clip_time_seconds,
-            )
-            if image is not None:
-                return image
+            return self._action_image(frame_event, event, clip_time_seconds)
         source = self._manual_clips.get(frame_event.clip_index)
         renderer = self._manual_renderers.get(frame_event.clip_index)
         if (
@@ -451,7 +482,7 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
                 )
         return step.main_image
 
-    def _animated_action_image(
+    def _action_image(
         self,
         frame_event: FrameTimelineEvent,
         event: ManualActionTimelineEvent,
@@ -462,29 +493,70 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
         if source is None or renderer is None or event.action_index is None:
             return None
 
-        action_source = source.find_animated_action(
+        if event.motion == ConnectionAnimationMotion.ANIMATED and event.kind in {
+            ManualAnimationActionKind.DIRECT_CONNECTION,
+            ManualAnimationActionKind.ENACTMENT_CONTINUE,
+            ManualAnimationActionKind.SUBASSEMBLY_ROTATION,
+        }:
+            animated_source = source.find_animated_action(
+                event.step_name,
+                event.action_index,
+            )
+            if animated_source is not None:
+                animation = self._animation_resolver.sample(frame_event)
+                output = sample_manual_animated_action_output(
+                    animated_source,
+                    animation.eased_progress,
+                )
+                return self._render_action_output(
+                    source,
+                    renderer,
+                    event.step_name,
+                    animated_source.output.subassembly_name,
+                    output,
+                    animated_source.overrides,
+                    clip_time_seconds,
+                )
+            return None
+
+        action_source = source.find_action_source(
             event.step_name,
             event.action_index,
         )
         if action_source is None:
             return None
 
-        animation = self._animation_resolver.sample(frame_event)
-        output = sample_manual_animated_action_output(
-            action_source,
-            animation.eased_progress,
-        )
-        framing = source.camera_framing_for_time(
+        return self._render_action_output(
+            source,
+            renderer,
+            event.step_name,
             action_source.output.subassembly_name,
+            action_source.output,
+            action_source.overrides,
+            clip_time_seconds,
+        )
+
+    def _render_action_output(
+        self,
+        source: ManualClipFrameSource,
+        renderer: StepOutputRenderer,
+        step_name: str,
+        subassembly_name: str,
+        output: SubassemblyStepOutput,
+        overrides: StepOutputRenderOverrides | None,
+        clip_time_seconds: float,
+    ) -> RasterImage:
+        framing = source.camera_framing_for_time(
+            subassembly_name,
             clip_time_seconds,
         )
         return renderer.render(
             StepOutputRenderRequest(
                 output=output,
-                overrides=action_source.overrides,
+                overrides=overrides,
                 framing_objects=source.framing_objects_for_step(
-                    event.step_name,
-                    action_source.output.subassembly_name,
+                    step_name,
+                    subassembly_name,
                 ),
                 framing=framing or source.framing,
             )
@@ -522,6 +594,31 @@ def _event_uses_manual_scene(frame_event: FrameTimelineEvent) -> bool:
             BufferPopupTimelineEvent,
             CameraTransitionTimelineEvent,
         ),
+    )
+
+
+def _manual_scene_event_sort_key(
+    frame_event: FrameTimelineEvent,
+) -> tuple[float, int, int]:
+    event = frame_event.event
+    duration = getattr(event, "duration_seconds", 0.0)
+    action_index = getattr(event, "action_index", None)
+    return (
+        frame_event.start_seconds,
+        1 if duration > 0.0 else 0,
+        action_index if action_index is not None else 1_000_000,
+    )
+
+
+def _manual_scene_event_contains_sample_time(
+    frame_event: FrameTimelineEvent,
+    sample_time_seconds: float,
+) -> bool:
+    if frame_event.end_seconds == frame_event.start_seconds:
+        return abs(sample_time_seconds - frame_event.start_seconds) <= 1e-9
+    return (
+        frame_event.start_seconds <= sample_time_seconds + 1e-9
+        and sample_time_seconds < frame_event.end_seconds - 1e-9
     )
 
 

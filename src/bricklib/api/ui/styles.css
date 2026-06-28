@@ -2859,6 +2859,26 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   min-width: 0;
 }
 
+.video-manual-reference-list,
+.video-manual-step-filter {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.video-manual-reference-row {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+}
+
+.video-manual-reference-label {
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.2;
+}
+
 .manual-style-block-editor,
 .manual-render-style-list {
   display: grid;

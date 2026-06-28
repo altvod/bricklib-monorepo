@@ -3,6 +3,8 @@ import textwrap
 import unittest
 from pathlib import Path
 
+from marshmallow import ValidationError
+
 from bricklib.ids.project import (
     ManualAnimationStyleId,
     ManualId,
@@ -234,7 +236,7 @@ class VideoConfigurationTest(unittest.TestCase):
                         manual: build
                         manual_style: clean
                         animation_style: motion
-                        include_tags: [main]
+                        exclude_tags: [hidden]
                       - type: composition
                         duration_seconds: 1
                         layers:
@@ -258,11 +260,31 @@ class VideoConfigurationTest(unittest.TestCase):
             video.clips[0].animation_style_id,
             ManualAnimationStyleId("motion"),
         )
-        self.assertEqual(video.clips[0].include_tags, ("main",))
+        self.assertEqual(video.clips[0].exclude_tags, ("hidden",))
         self.assertIsInstance(video.clips[1], CompositionClip)
         self.assertEqual(video.clips[1].duration_seconds, 1)
         self.assertIsInstance(video.clips[1].layers[0], VideoTextLayer)
         self.assertEqual(video.clips[1].layers[0].text, "Done")
+
+    def test_rejects_manual_clip_include_tags(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "video.yaml"
+            path.write_text(
+                textwrap.dedent(
+                    """
+                    id: guide
+                    clips:
+                      - type: manual
+                        manual: build
+                        include_tags: [main]
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(ValidationError, "include_tags"):
+                VideoConfigLoader().load(path)
 
 
 if __name__ == "__main__":

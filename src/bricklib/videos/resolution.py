@@ -244,7 +244,6 @@ class ProjectVideoResolver:
         plan = self._compile_manual_plan(manual, manual_style_id)
         selected_steps = _filter_manual_steps(
             plan.steps,
-            include_tags=clip.include_tags,
             exclude_tags=clip.exclude_tags,
         )
         timeline_plan = ManualAnimationTimelineResolver().resolve(
@@ -490,16 +489,12 @@ def _layer_timeline_events(
 def _filter_manual_steps(
     steps: tuple[ManualPlanStep, ...],
     *,
-    include_tags: tuple[str, ...],
     exclude_tags: tuple[str, ...],
 ) -> tuple[ManualPlanStep, ...]:
     result: list[ManualPlanStep] = []
-    include_tags = tuple(include_tags)
     exclude_tags = tuple(exclude_tags)
     for step in steps:
         step_tags = set(step.tags)
-        if include_tags and not step_tags.intersection(include_tags):
-            continue
         if exclude_tags and step_tags.intersection(exclude_tags):
             continue
         result.append(step)

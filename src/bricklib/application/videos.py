@@ -12,7 +12,10 @@ from bricklib.application.manual import (
     RendererFactory,
     resize_step_output_render_config,
 )
-from bricklib.assembly.errors import MissingConnectionEnactmentError
+from bricklib.assembly.errors import (
+    MissingConnectionEnactmentError,
+    UnknownSubassemblyError,
+)
 from bricklib.assembly.geometry_processor import ConnectionEnactmentMotionPath
 from bricklib.assembly.placement import ConnectedPlacement
 from bricklib.assembly.state import ActiveConnectionEnactmentTransform
@@ -91,6 +94,7 @@ from bricklib.videos.export_profiles import VideoExportProfile
 from bricklib.videos.ffmpeg import FfmpegVideoEncoder
 from bricklib.videos.frames import resolve_video_frame_size
 from bricklib.videos.manual_rendering import (
+    ManualActionFrameSource,
     ManualAnimatedActionFrameSource,
     ManualAnimatedBrickTransform,
     ManualAnimationFramePreRenderer,
@@ -336,7 +340,11 @@ class ProjectManualAnimationFramePreRendererFactory:
             ),
             plan_settings=runtime_config.plan_settings,
         ).build_runtime()
-        plan_result, animated_actions = _run_manual_plan_for_animation_sources(
+        (
+            plan_result,
+            action_sources,
+            animated_actions,
+        ) = _run_manual_plan_for_animation_sources(
             clip,
             runtime,
         )
@@ -381,6 +389,11 @@ class ProjectManualAnimationFramePreRendererFactory:
             ManualClipFrameSource(
                 clip_index=clip_index,
                 steps=tuple(frames),
+                action_sources=tuple(
+                    action
+                    for action in action_sources
+                    if action.step_name in selected_names
+                ),
                 animated_actions=tuple(
                     action
                     for action in animated_actions
@@ -847,9 +860,14 @@ class _PendingManualAnimatedAction:
 def _run_manual_plan_for_animation_sources(
     clip: ResolvedManualAnimationClip,
     runtime,
-) -> tuple[ManualPlanResult, tuple[ManualAnimatedActionFrameSource, ...]]:
+) -> tuple[
+    ManualPlanResult,
+    tuple[ManualActionFrameSource, ...],
+    tuple[ManualAnimatedActionFrameSource, ...],
+]:
     context = ManualPlanExecutionContext(processor=runtime.processor)
     step_results: list[ManualPlanStepResult] = []
+    action_sources: list[ManualActionFrameSource] = []
     animated_actions: list[ManualAnimatedActionFrameSource] = []
     action_events = _manual_action_events_by_step_action(clip.events)
 
@@ -857,7 +875,7 @@ def _run_manual_plan_for_animation_sources(
         try:
             runtime.processor.initialize_step(InitializeStepRequest(step.name))
             should_emphasize_bricks = False
-            has_enactment_action = False
+            has_enactment_action = _step_has_enactment_action(step)
             pending_animated_actions: list[_PendingManualAnimatedAction] = []
             for index, action in enumerate(step.actions):
                 try:
@@ -883,25 +901,27 @@ def _run_manual_plan_for_animation_sources(
                             )
                         )
                     if isinstance(action, ContinueEnactmentAction):
-                        has_enactment_action = True
                         runtime.runner._apply_default_enactment_styles(
                             clip.plan,
                             action,
                         )
-                        animated_source = _manual_animated_action_source(
-                            runtime.processor,
-                            step,
-                            index,
-                            action,
-                        )
-                        if animated_source is not None:
-                            animated_actions.append(animated_source)
+                        if _should_trace_enactment_continue(action, event):
+                            animated_source = _manual_animated_action_source(
+                                runtime.processor,
+                                step,
+                                index,
+                                action,
+                            )
+                            if animated_source is not None:
+                                animated_actions.append(animated_source)
+                                action_sources.append(
+                                    _manual_action_source_from_animated(animated_source)
+                                )
                     action.apply(context)
                     if isinstance(
                         action,
                         (EnactConnectionAction, MultiEnactConnectionAction),
                     ):
-                        has_enactment_action = True
                         runtime.runner._apply_default_enactment_styles(
                             clip.plan,
                             action,
@@ -917,6 +937,21 @@ def _run_manual_plan_for_animation_sources(
                         ),
                     ):
                         should_emphasize_bricks = True
+
+                    action_source = _manual_action_source(
+                        runtime.processor,
+                        step,
+                        index,
+                    )
+                    if action_source is not None:
+                        if should_emphasize_bricks and not has_enactment_action:
+                            runtime.runner._apply_default_brick_styles(clip.plan)
+                            action_source = _manual_action_source(
+                                runtime.processor,
+                                step,
+                                index,
+                            )
+                        action_sources.append(action_source)
                 except Exception as exc:
                     raise ManualPlanExecutionError(
                         message=(
@@ -936,7 +971,12 @@ def _run_manual_plan_for_animation_sources(
             for pending in pending_animated_actions:
                 animated_source = _manual_animated_action_source_from_motion_path(
                     pending,
-                    processor_result.output,
+                    _action_source_output(
+                        action_sources,
+                        pending.step_name,
+                        pending.action_index,
+                    )
+                    or processor_result.output,
                 )
                 if animated_source is not None:
                     animated_actions.append(animated_source)
@@ -965,7 +1005,11 @@ def _run_manual_plan_for_animation_sources(
                 step_name=step.name,
             ) from exc
 
-    return ManualPlanResult(tuple(step_results)), tuple(animated_actions)
+    return (
+        ManualPlanResult(tuple(step_results)),
+        tuple(action_sources),
+        tuple(animated_actions),
+    )
 
 
 def _manual_action_events_by_step_action(
@@ -977,6 +1021,20 @@ def _manual_action_events_by_step_action(
         if isinstance(event, ManualActionTimelineEvent)
         and event.action_index is not None
     }
+
+
+def _step_has_enactment_action(step) -> bool:
+    return any(
+        isinstance(
+            action,
+            (
+                EnactConnectionAction,
+                MultiEnactConnectionAction,
+                ContinueEnactmentAction,
+            ),
+        )
+        for action in step.actions
+    )
 
 
 def _should_trace_direct_connection_motion(
@@ -999,6 +1057,18 @@ def _should_trace_subassembly_rotation_motion(
         isinstance(action, RotateSubassemblyAction)
         and event is not None
         and event.kind == ManualAnimationActionKind.SUBASSEMBLY_ROTATION
+        and event.motion == ConnectionAnimationMotion.ANIMATED
+    )
+
+
+def _should_trace_enactment_continue(
+    action,
+    event: ManualActionTimelineEvent | None,
+) -> bool:
+    return (
+        isinstance(action, ContinueEnactmentAction)
+        and event is not None
+        and event.kind == ManualAnimationActionKind.ENACTMENT_CONTINUE
         and event.motion == ConnectionAnimationMotion.ANIMATED
     )
 
@@ -1124,6 +1194,49 @@ def _manual_animated_action_source_from_motion_path(
         consumed_step_count=len(pending.motion_path.scene_steps),
         overrides=pending.overrides,
     )
+
+
+def _manual_action_source(
+    processor,
+    step,
+    action_index: int,
+) -> ManualActionFrameSource | None:
+    output_spec = _main_subassembly_output_spec(step.output)
+    if output_spec is None:
+        return None
+
+    try:
+        output = processor._make_subassembly_output(output_spec.to_processor_request())
+    except UnknownSubassemblyError:
+        return None
+    return ManualActionFrameSource(
+        step_name=step.name,
+        action_index=action_index,
+        output=output,
+        overrides=step.render_overrides,
+    )
+
+
+def _manual_action_source_from_animated(
+    source: ManualAnimatedActionFrameSource,
+) -> ManualActionFrameSource:
+    return ManualActionFrameSource(
+        step_name=source.step_name,
+        action_index=source.action_index,
+        output=source.output,
+        overrides=source.overrides,
+    )
+
+
+def _action_source_output(
+    sources: list[ManualActionFrameSource],
+    step_name: str,
+    action_index: int,
+) -> SubassemblyStepOutput | None:
+    for source in sources:
+        if source.step_name == step_name and source.action_index == action_index:
+            return source.output
+    return None
 
 
 def _manual_animated_action_source(

@@ -10474,17 +10474,29 @@ function renderVideoManualClipFields(tab, clip, index) {
     className: "manual-style-inline-section video-manual-clip-fields",
   });
   editor.appendChild(makeElement("h4", { text: "Manual clip" }));
-  const references = makeElement("div", { className: "manual-style-grid" });
-  for (const [assetType, key, label] of [
-    ["manual", "manualId", "Select manual"],
-    ["manual-style", "manualStyleId", "Select manual style"],
-    ["manual-animation-style", "animationStyleId", "Select animation style"],
+  const references = makeElement("div", { className: "video-manual-reference-list" });
+  for (const [assetType, key, referenceLabel, placeholder] of [
+    ["manual", "manualId", "Manual", "Select manual"],
+    ["manual-style", "manualStyleId", "Manual style", "Select manual style"],
+    [
+      "manual-animation-style",
+      "animationStyleId",
+      "Animation style",
+      "Select animation style",
+    ],
   ]) {
-    references.appendChild(
+    const row = makeElement("div", { className: "video-manual-reference-row" });
+    row.appendChild(
+      makeElement("span", {
+        className: "video-manual-reference-label",
+        text: referenceLabel,
+      }),
+    );
+    row.appendChild(
       renderEditableAssetReference(tab, {
         assetType,
         value: clip[key],
-        placeholder: label,
+        placeholder,
         onChange: (assetId) => {
           updateVideoClip(
             tab,
@@ -10510,22 +10522,12 @@ function renderVideoManualClipFields(tab, clip, index) {
               },
       }),
     );
+    references.appendChild(row);
   }
-  references.appendChild(
-    renderStructuredTextInput("Include tags", clip.includeTags.join(", "), (value) => {
-      updateVideoClip(
-        tab,
-        index,
-        (next) => {
-          next.includeTags = splitCommaSeparatedList(value);
-        },
-        "Include tags updated.",
-        { rerender: false },
-      );
-    }),
-  );
-  references.appendChild(
-    renderStructuredTextInput("Exclude tags", clip.excludeTags.join(", "), (value) => {
+  editor.appendChild(references);
+  const filters = makeElement("div", { className: "video-manual-step-filter" });
+  filters.appendChild(
+    renderStructuredTextInput("Exclude step tags", clip.excludeTags.join(", "), (value) => {
       updateVideoClip(
         tab,
         index,
@@ -10537,7 +10539,7 @@ function renderVideoManualClipFields(tab, clip, index) {
       );
     }),
   );
-  editor.appendChild(references);
+  editor.appendChild(filters);
   return editor;
 }
 
@@ -18766,7 +18768,6 @@ function videoClipFromYaml(value = {}) {
     animationStyleId: videoAssetReferenceIdValue(
       value.animation_style || value.animation_style_id,
     ),
-    includeTags: Array.isArray(value.include_tags) ? value.include_tags : [],
     excludeTags: Array.isArray(value.exclude_tags) ? value.exclude_tags : [],
     durationSeconds: value.duration_seconds || "1",
     background: value.background || null,
@@ -18792,7 +18793,6 @@ function normalizeVideoClipDraft(value = {}) {
       manualId: videoAssetReferenceIdValue(value.manualId),
       manualStyleId: videoAssetReferenceIdValue(value.manualStyleId),
       animationStyleId: videoAssetReferenceIdValue(value.animationStyleId),
-      includeTags: Array.isArray(value.includeTags) ? value.includeTags : [],
       excludeTags: Array.isArray(value.excludeTags) ? value.excludeTags : [],
     };
   }
@@ -18811,7 +18811,6 @@ function defaultVideoClipDraft(type = "composition", previous = {}) {
       manualId: previous.manualId || "",
       manualStyleId: previous.manualStyleId || "",
       animationStyleId: previous.animationStyleId || "",
-      includeTags: previous.includeTags || [],
       excludeTags: previous.excludeTags || [],
       layers: previous.layers || [],
     });
@@ -18854,8 +18853,6 @@ function videoClipSourceObject(value) {
       manual_style: nullableTextValue(normalized.manualStyleId) || undefined,
       animation_style:
         nullableTextValue(normalized.animationStyleId) || undefined,
-      include_tags:
-        normalized.includeTags.length > 0 ? normalized.includeTags : undefined,
       exclude_tags:
         normalized.excludeTags.length > 0 ? normalized.excludeTags : undefined,
       background: common.background,

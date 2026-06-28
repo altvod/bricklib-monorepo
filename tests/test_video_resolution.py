@@ -146,7 +146,7 @@ class VideoResolutionTest(unittest.TestCase):
         self.assertEqual(len(timeline.clips), 1)
         self.assertGreater(timeline.duration_seconds, 0)
 
-    def test_manual_clip_filters_steps_and_applies_tag_style_overrides(self) -> None:
+    def test_manual_clip_excludes_steps_and_applies_tag_style_overrides(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             project_path = _copy_example_project(Path(temporary_directory))
             _write_video_foundation_assets(project_path)
@@ -158,6 +158,11 @@ class VideoResolutionTest(unittest.TestCase):
                 parts = step {
                     block = allocate($$brick-01-default)
                     connector = allocate($$brick-02-default)
+                }
+
+                hidden_setup = step {
+                    tag('hidden_video')
+                    allocate($$brick-01-default)
                 }
 
                 slow_connection = step {
@@ -178,7 +183,7 @@ class VideoResolutionTest(unittest.TestCase):
                   - type: manual
                     manual: tagged-connection
                     animation_style: motion
-                    include_tags: [slow]
+                    exclude_tags: [hidden_video]
                 """,
             )
             registry = ProjectLoader().load_project(project_path)
@@ -193,7 +198,8 @@ class VideoResolutionTest(unittest.TestCase):
         manual_resolution = resolved.clips[0]
         self.assertIsInstance(manual_resolution, ResolvedManualAnimationClip)
         self.assertEqual(
-            [step.name for step in manual_resolution.steps], ["slow_connection"]
+            [step.name for step in manual_resolution.steps],
+            ["parts", "slow_connection"],
         )
         direct_events = [
             event

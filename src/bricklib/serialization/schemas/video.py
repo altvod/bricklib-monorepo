@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from marshmallow import EXCLUDE, Schema, ValidationError, fields, validate
+from marshmallow import EXCLUDE, Schema, ValidationError, fields, pre_load, validate
 
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
 from bricklib.serialization.schemas.color import RgbaColorSchema
@@ -207,11 +207,26 @@ class ManualAnimationClipSchema(TaggedDataclassSchema):
         allow_none=True,
         load_default=None,
     )
-    include_tags = TagsField(required=False, load_default=tuple)
     exclude_tags = TagsField(required=False, load_default=tuple)
     name = fields.String(required=False, allow_none=True, load_default=None)
     background = RgbaColorSchema(required=False, allow_none=True, load_default=None)
     layers = fields.List(VideoLayerSchema(), required=False, load_default=tuple)
+
+    @pre_load
+    def reject_include_tags(self, data: Any, **_: Any) -> Any:
+        """
+        Reject the removed include-tags clip filter before unknown fields are excluded.
+        """
+        if isinstance(data, dict) and "include_tags" in data:
+            raise ValidationError(
+                {
+                    "include_tags": [
+                        "Manual video clips do not support include_tags; "
+                        "use exclude_tags to hide tagged steps."
+                    ]
+                }
+            )
+        return data
 
 
 class CompositionClipSchema(TaggedDataclassSchema):

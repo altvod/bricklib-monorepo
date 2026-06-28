@@ -114,14 +114,12 @@ class ManualAnimationClip(VideoClip):
     manual_id: ManualId
     manual_style_id: ManualStyleId | None = None
     animation_style_id: ManualAnimationStyleId | None = None
-    include_tags: tuple[str, ...] = ()
     exclude_tags: tuple[str, ...] = ()
     name: str | None = None
     background: RgbaColor | None = None
     layers: tuple[VideoLayer, ...] = ()
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "include_tags", normalize_step_tags(self.include_tags))
         object.__setattr__(self, "exclude_tags", normalize_step_tags(self.exclude_tags))
         _normalize_clip_common(self)
 
