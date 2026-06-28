@@ -7,7 +7,6 @@ import hashlib
 import json
 import math
 import mimetypes
-import multiprocessing
 import os
 import shutil
 from http import HTTPStatus
@@ -23,6 +22,20 @@ from bricklib.api.operations import (
     OperationArtifact,
     OperationManager,
     OperationSnapshot,
+)
+from bricklib.api.worker_task_types import (
+    DOCUMENT_EXPORT_CAPABILITIES,
+    RENDER_CAPABILITIES,
+    TASK_DOCUMENT_DRAFT_EXPORT,
+    TASK_DOCUMENT_DRAFT_PREVIEW,
+    TASK_RENDER_ASSET_DRAFT_PREVIEW,
+    TASK_RENDER_BRICK_GEOMETRY_PORT_PREVIEW,
+    TASK_RENDER_BRICK_GEOMETRY_PREVIEW,
+    TASK_RENDER_GENERATED_OBJECT_PREVIEW,
+    TASK_RENDER_MANUAL_STEP_PREVIEWS,
+    TASK_RENDER_MATERIALIZED_BRICK_PREVIEW,
+    TASK_VIDEO_EXPORT,
+    VIDEO_EXPORT_CAPABILITIES,
 )
 from bricklib.application.app import (
     BricklibApplication,
@@ -98,6 +111,10 @@ from bricklib.manual.animation.loaders import ManualAnimationStyleLoader
 from bricklib.manual.dsl.metadata import extract_manual_id_from_source
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.models.reference import GeneratedRegularObjectType
+from bricklib.orchestration.config import OrchestrationConfig
+from bricklib.orchestration.local import LocalProcessWorkerOrchestrator
+from bricklib.orchestration.model import TaskExecutionError, TaskSpec
+from bricklib.orchestration.orchestrator import WorkerOrchestrator
 from bricklib.project.asset_context import (
     AssetOperationContext,
     AssetOperationContextResolver,
@@ -225,6 +242,9 @@ class BricklibServerConfig:
     render_cache_dir: Path | None = None
     cache_root_dir: Path | None = None
     serve_ui: bool = False
+    orchestration: OrchestrationConfig = dataclasses.field(
+        default_factory=OrchestrationConfig.default
+    )
 
 
 class BricklibHttpServer(ThreadingHTTPServer):
@@ -235,6 +255,7 @@ class BricklibHttpServer(ThreadingHTTPServer):
     app: BricklibApplication
     config: BricklibServerConfig
     operation_manager: OperationManager
+    worker_orchestrator: WorkerOrchestrator
 
     def __init__(
         self,
@@ -246,6 +267,19 @@ class BricklibHttpServer(ThreadingHTTPServer):
         self.app = app
         self.config = config
         self.operation_manager = OperationManager(_operation_artifact_dir(app, config))
+        self.worker_orchestrator = LocalProcessWorkerOrchestrator(
+            config.orchestration,
+            task_modules=("bricklib.api.worker_tasks",),
+        )
+
+    def server_close(self) -> None:
+        """
+        Close the HTTP server and stop local worker processes.
+        """
+        worker_orchestrator = getattr(self, "worker_orchestrator", None)
+        if worker_orchestrator is not None:
+            worker_orchestrator.shutdown()
+        super().server_close()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -276,10 +310,12 @@ class BricklibApiRouter:
         app: BricklibApplication,
         config: BricklibServerConfig,
         operation_manager: OperationManager | None = None,
+        worker_orchestrator: WorkerOrchestrator | None = None,
     ) -> None:
         self._app = app
         self._config = config
         self._operation_manager = operation_manager or OperationManager()
+        self._worker_orchestrator = worker_orchestrator
 
     def handle_get(self, raw_path: str) -> BricklibApiResponse:
         """
@@ -301,6 +337,7 @@ class BricklibApiRouter:
                         self._app,
                         self._config,
                         parse_qs(parsed.query),
+                        self._worker_orchestrator,
                     )
                 )
             if parsed.path.startswith("/api/previews/cache/"):
@@ -365,7 +402,7 @@ class BricklibApiRouter:
             return _error_response(HTTPStatus.NOT_FOUND, str(exc))
         except ProjectLibraryError as exc:
             return _error_response(HTTPStatus.BAD_REQUEST, str(exc))
-        except ValueError as exc:
+        except (TaskExecutionError, ValueError) as exc:
             return _error_response(HTTPStatus.BAD_REQUEST, str(exc))
 
     def handle_post(self, raw_path: str, body: bytes) -> BricklibApiResponse:
@@ -391,6 +428,7 @@ class BricklibApiRouter:
                         self._app,
                         self._config,
                         body,
+                        self._worker_orchestrator,
                     )
                 )
             if parsed.path == "/api/previews/document/draft":
@@ -399,6 +437,7 @@ class BricklibApiRouter:
                         self._app,
                         self._config,
                         body,
+                        self._worker_orchestrator,
                     )
                 )
             if parsed.path == "/api/previews/document/cache/clear":
@@ -413,8 +452,10 @@ class BricklibApiRouter:
                 return _json_response(
                     _start_operation_response(
                         self._app,
+                        self._config,
                         self._operation_manager,
                         body,
+                        self._worker_orchestrator,
                     )
                 )
             if parsed.path == "/api/previews/asset/draft":
@@ -423,6 +464,7 @@ class BricklibApiRouter:
                         self._app,
                         self._config,
                         body,
+                        self._worker_orchestrator,
                     )
                 )
             if parsed.path == "/api/previews/brick-geometry/ports/options":
@@ -438,6 +480,7 @@ class BricklibApiRouter:
                         self._app,
                         self._config,
                         body,
+                        self._worker_orchestrator,
                     )
                 )
             if parsed.path == "/api/assets/check-source-update":
@@ -606,7 +649,7 @@ class BricklibApiRouter:
             return _error_response(HTTPStatus.NOT_FOUND, str(exc))
         except ProjectLibraryError as exc:
             return _error_response(HTTPStatus.BAD_REQUEST, str(exc))
-        except ValueError as exc:
+        except (TaskExecutionError, ValueError) as exc:
             return _error_response(HTTPStatus.BAD_REQUEST, str(exc))
 
     def _root_response(self) -> BricklibApiResponse:
@@ -693,6 +736,7 @@ class _BricklibRequestHandler(BaseHTTPRequestHandler):
             self.server.app,
             self.server.config,
             self.server.operation_manager,
+            self.server.worker_orchestrator,
         ).handle_get(self.path)
         self._write_response(response)
 
@@ -706,6 +750,7 @@ class _BricklibRequestHandler(BaseHTTPRequestHandler):
             self.server.app,
             self.server.config,
             self.server.operation_manager,
+            self.server.worker_orchestrator,
         ).handle_post(self.path, body)
         self._write_response(response)
 
@@ -839,6 +884,7 @@ def _asset_preview_response(
     app: BricklibApplication,
     config: BricklibServerConfig,
     query: dict[str, list[str]],
+    worker_orchestrator: WorkerOrchestrator | None = None,
 ) -> dict[str, object]:
     library_id, asset_type, asset_id = _library_asset_ref_from_query(query)
     asset_ref = AssetRef(LibraryRef(library_id.value), asset_type, asset_id)
@@ -911,6 +957,8 @@ def _asset_preview_response(
                 raise ValueError("Brick geometry preview color was not resolved")
             _render_brick_geometry_preview(
                 app,
+                config,
+                worker_orchestrator,
                 library_id=library_id,
                 brick_geometry_id=asset_id,
                 preview_color=preview_color,
@@ -923,6 +971,8 @@ def _asset_preview_response(
         elif asset_type == "materialized-brick":
             _render_materialized_brick_preview(
                 app,
+                config,
+                worker_orchestrator,
                 materialized_brick_reference=f"{library_id.value}.{asset_id}",
                 output_file=output_file,
                 preview_width=preview_width,
@@ -935,6 +985,8 @@ def _asset_preview_response(
                 raise ValueError("Generated-object preview color was not resolved")
             _render_generated_object_asset_preview(
                 app,
+                config,
+                worker_orchestrator,
                 library_id=library_id,
                 asset_type=asset_type,
                 asset_id=asset_id,
@@ -1022,6 +1074,7 @@ def _asset_draft_preview_response(
     app: BricklibApplication,
     config: BricklibServerConfig,
     body: bytes,
+    worker_orchestrator: WorkerOrchestrator | None = None,
 ) -> dict[str, object]:
     payload = _json_request(body)
     asset_ref_payload = payload.get("asset_ref")
@@ -1110,6 +1163,8 @@ def _asset_draft_preview_response(
     if not cache_hit:
         _render_asset_draft_preview(
             app,
+            config,
+            worker_orchestrator,
             asset_ref=asset_ref,
             updated_content=updated_content,
             output_file=output_file,
@@ -1176,6 +1231,7 @@ def _brick_geometry_port_preview_response(
     app: BricklibApplication,
     config: BricklibServerConfig,
     body: bytes,
+    worker_orchestrator: WorkerOrchestrator | None = None,
 ) -> dict[str, object]:
     payload = _json_request(body)
     context = _brick_geometry_port_preview_context(app, payload)
@@ -1232,6 +1288,8 @@ def _brick_geometry_port_preview_response(
     if not cache_hit:
         _render_brick_geometry_port_draft_preview(
             app,
+            config,
+            worker_orchestrator,
             asset_ref=asset_ref,
             updated_content=context["updated_content"],
             output_file=output_file,
@@ -1649,6 +1707,7 @@ def _manual_steps_preview_endpoint_response(
     app: BricklibApplication,
     config: BricklibServerConfig,
     body: bytes,
+    worker_orchestrator: WorkerOrchestrator | None = None,
 ) -> dict[str, object]:
     payload = _json_request(body)
     content = payload.get("updated_content", payload.get("content"))
@@ -1719,6 +1778,8 @@ def _manual_steps_preview_endpoint_response(
     if missing_outputs:
         _render_manual_step_previews(
             app,
+            config,
+            worker_orchestrator,
             content=content,
             outputs=tuple(missing_outputs),
             current_set_id=current_set_id,
@@ -1739,20 +1800,30 @@ def _manual_steps_preview_endpoint_response(
 
 def _start_operation_response(
     app: BricklibApplication,
+    config: BricklibServerConfig,
     operation_manager: OperationManager,
     body: bytes,
+    worker_orchestrator: WorkerOrchestrator | None = None,
 ) -> dict[str, object]:
     payload = _json_request(body)
     operation_type = _required_string(payload, "type")
     if operation_type == "file-export":
-        return _start_file_export_operation(app, operation_manager, payload)
+        return _start_file_export_operation(
+            app,
+            config,
+            operation_manager,
+            payload,
+            worker_orchestrator,
+        )
     raise ValueError(f"Unsupported operation type {operation_type!r}")
 
 
 def _start_file_export_operation(
     app: BricklibApplication,
+    config: BricklibServerConfig,
     operation_manager: OperationManager,
     payload: dict[str, object],
+    worker_orchestrator: WorkerOrchestrator | None = None,
 ) -> dict[str, object]:
     export_payload = payload.get("export")
     if not isinstance(export_payload, dict):
@@ -1761,28 +1832,36 @@ def _start_file_export_operation(
     if export_kind == "document-draft":
         return _start_document_draft_export_operation(
             app,
+            config,
             operation_manager,
             export_payload,
+            worker_orchestrator,
         )
     if export_kind == "video":
         return _start_video_export_operation(
             app,
+            config,
             operation_manager,
             export_payload,
+            worker_orchestrator,
         )
     if export_kind == "video-draft":
         return _start_video_draft_export_operation(
             app,
+            config,
             operation_manager,
             export_payload,
+            worker_orchestrator,
         )
     raise ValueError(f"Unsupported file export kind {export_kind!r}")
 
 
 def _start_document_draft_export_operation(
     app: BricklibApplication,
+    config: BricklibServerConfig,
     operation_manager: OperationManager,
     payload: dict[str, object],
+    worker_orchestrator: WorkerOrchestrator | None = None,
 ) -> dict[str, object]:
     asset_ref_payload = payload.get("asset_ref")
     if not isinstance(asset_ref_payload, dict):
@@ -1804,6 +1883,23 @@ def _start_document_draft_export_operation(
     )
 
     def export_document(operation_dir: Path) -> OperationArtifact:
+        if worker_orchestrator is not None:
+            return _operation_artifact_from_payload(
+                worker_orchestrator.run(
+                    TaskSpec(
+                        task_type=TASK_DOCUMENT_DRAFT_EXPORT,
+                        payload={
+                            **_worker_project_payload(app, config),
+                            "document_id": asset_ref.id,
+                            "content": content,
+                            "format": document_format.value,
+                            "current_set_id": current_set_id,
+                            "operation_dir": str(operation_dir),
+                        },
+                        required_capabilities=DOCUMENT_EXPORT_CAPABILITIES,
+                    )
+                )
+            )
         result = app.export_document_draft(
             ExportDocumentDraftSpec(
                 document_id=DocumentId(asset_ref.id),
@@ -1832,8 +1928,10 @@ def _start_document_draft_export_operation(
 
 def _start_video_export_operation(
     app: BricklibApplication,
+    config: BricklibServerConfig,
     operation_manager: OperationManager,
     payload: dict[str, object],
+    worker_orchestrator: WorkerOrchestrator | None = None,
 ) -> dict[str, object]:
     asset_ref_payload = payload.get("asset_ref")
     if not isinstance(asset_ref_payload, dict):
@@ -1845,6 +1943,8 @@ def _start_video_export_operation(
     def export_video(operation_dir: Path) -> OperationArtifact:
         return _export_video_artifact(
             app,
+            config,
+            worker_orchestrator,
             ExportVideoSpec(
                 video_id=VideoId(asset_ref.id),
                 output_directory=operation_dir,
@@ -1861,8 +1961,10 @@ def _start_video_export_operation(
 
 def _start_video_draft_export_operation(
     app: BricklibApplication,
+    config: BricklibServerConfig,
     operation_manager: OperationManager,
     payload: dict[str, object],
+    worker_orchestrator: WorkerOrchestrator | None = None,
 ) -> dict[str, object]:
     asset_ref_payload = payload.get("asset_ref")
     if not isinstance(asset_ref_payload, dict):
@@ -1877,6 +1979,8 @@ def _start_video_draft_export_operation(
     def export_video(operation_dir: Path) -> OperationArtifact:
         return _export_video_artifact(
             app,
+            config,
+            worker_orchestrator,
             ExportVideoDraftSpec(
                 video_id=VideoId(asset_ref.id),
                 content=content,
@@ -1894,106 +1998,49 @@ def _start_video_draft_export_operation(
 
 def _export_video_artifact(
     app: BricklibApplication,
+    config: BricklibServerConfig,
+    worker_orchestrator: WorkerOrchestrator | None,
     spec: ExportVideoSpec | ExportVideoDraftSpec,
 ) -> OperationArtifact:
-    if type(app) is not BricklibApplication:
-        if isinstance(spec, ExportVideoDraftSpec):
-            result = app.export_video_draft(spec)
-        else:
-            result = app.export_video(spec)
-        return _video_export_artifact_from_payload(_video_export_result_payload(result))
-
-    payload = _export_video_in_process(app, spec)
-    return _video_export_artifact_from_payload(payload)
-
-
-def _export_video_in_process(
-    app: BricklibApplication,
-    spec: ExportVideoSpec | ExportVideoDraftSpec,
-) -> dict[str, str]:
-    context = multiprocessing.get_context("spawn")
-    result_queue = context.Queue()
-    process = context.Process(
-        target=_export_video_process,
-        args=(
-            str(app.project_dir),
-            "draft" if isinstance(spec, ExportVideoDraftSpec) else "saved",
-            spec.video_id.value,
-            spec.content if isinstance(spec, ExportVideoDraftSpec) else None,
-            str(spec.output_path) if spec.output_path is not None else None,
-            str(spec.output_directory) if spec.output_directory is not None else None,
-            str(spec.frames_directory) if spec.frames_directory is not None else None,
-            spec.keep_frames,
-            spec.ffmpeg_executable,
-            result_queue,
-        ),
-    )
-    process.start()
-    process.join()
-    result = result_queue.get() if not result_queue.empty() else None
-    if process.exitcode != 0:
-        detail = f": {result}" if result else ""
-        raise ValueError(f"Video export process failed{detail}")
-    if isinstance(result, str):
-        raise ValueError(f"Failed to export video: {result}")
-    if not isinstance(result, dict):
-        raise ValueError("Video export process returned no result")
-    return result
-
-
-def _export_video_process(
-    project_dir_text: str,
-    mode: str,
-    video_id_text: str,
-    content: str | None,
-    output_path_text: str | None,
-    output_directory_text: str | None,
-    frames_directory_text: str | None,
-    keep_frames: bool,
-    ffmpeg_executable: str | None,
-    result_queue,
-) -> None:
-    try:
-        project_dir = Path(project_dir_text)
-        registry = ProjectLoader().load_project(str(project_dir))
-        app = BricklibApplication(project_dir, registry)
-        output_path = Path(output_path_text) if output_path_text is not None else None
-        output_directory = (
-            Path(output_directory_text) if output_directory_text is not None else None
-        )
-        frames_directory = (
-            Path(frames_directory_text) if frames_directory_text is not None else None
-        )
-        if mode == "draft":
-            if content is None:
-                raise ValueError("Video draft export process requires content")
-            result = app.export_video_draft(
-                ExportVideoDraftSpec(
-                    video_id=VideoId(video_id_text),
-                    content=content,
-                    output_path=output_path,
-                    output_directory=output_directory,
-                    frames_directory=frames_directory,
-                    keep_frames=keep_frames,
-                    ffmpeg_executable=ffmpeg_executable,
-                )
+    if worker_orchestrator is not None:
+        payload = worker_orchestrator.run(
+            TaskSpec(
+                task_type=TASK_VIDEO_EXPORT,
+                payload={
+                    **_worker_project_payload(app, config),
+                    "mode": (
+                        "draft" if isinstance(spec, ExportVideoDraftSpec) else "saved"
+                    ),
+                    "video_id": spec.video_id.value,
+                    "content": (
+                        spec.content if isinstance(spec, ExportVideoDraftSpec) else None
+                    ),
+                    "output_path": (
+                        str(spec.output_path) if spec.output_path is not None else None
+                    ),
+                    "output_directory": (
+                        str(spec.output_directory)
+                        if spec.output_directory is not None
+                        else None
+                    ),
+                    "frames_directory": (
+                        str(spec.frames_directory)
+                        if spec.frames_directory is not None
+                        else None
+                    ),
+                    "keep_frames": spec.keep_frames,
+                    "ffmpeg_executable": spec.ffmpeg_executable,
+                },
+                required_capabilities=VIDEO_EXPORT_CAPABILITIES,
             )
-        elif mode == "saved":
-            result = app.export_video(
-                ExportVideoSpec(
-                    video_id=VideoId(video_id_text),
-                    output_path=output_path,
-                    output_directory=output_directory,
-                    frames_directory=frames_directory,
-                    keep_frames=keep_frames,
-                    ffmpeg_executable=ffmpeg_executable,
-                )
-            )
-        else:
-            raise ValueError(f"Unsupported video export process mode {mode!r}")
-        result_queue.put(_video_export_result_payload(result))
-    except Exception as exc:
-        result_queue.put(str(exc))
+        )
+        return _video_export_artifact_from_payload(payload)
+
+    if isinstance(spec, ExportVideoDraftSpec):
+        result = app.export_video_draft(spec)
+    else:
+        result = app.export_video(spec)
+    return _video_export_artifact_from_payload(_video_export_result_payload(result))
 
 
 def _video_export_result_payload(result) -> dict[str, str]:
@@ -2004,11 +2051,19 @@ def _video_export_result_payload(result) -> dict[str, str]:
     }
 
 
-def _video_export_artifact_from_payload(payload: dict[str, str]) -> OperationArtifact:
+def _video_export_artifact_from_payload(payload) -> OperationArtifact:
     return OperationArtifact(
-        filename=payload["filename"],
-        mime_type=payload["mime_type"],
-        path=Path(payload["output_path"]),
+        filename=str(payload["filename"]),
+        mime_type=str(payload["mime_type"]),
+        path=Path(str(payload["output_path"])),
+    )
+
+
+def _operation_artifact_from_payload(payload) -> OperationArtifact:
+    return OperationArtifact(
+        filename=str(payload["filename"]),
+        mime_type=str(payload["mime_type"]),
+        path=Path(str(payload["path"])),
     )
 
 
@@ -2086,6 +2141,7 @@ def _document_draft_preview_response(
     app: BricklibApplication,
     config: BricklibServerConfig,
     body: bytes,
+    worker_orchestrator: WorkerOrchestrator | None = None,
 ) -> dict[str, object]:
     payload = _json_request(body)
     asset_ref_payload = payload.get("asset_ref")
@@ -2129,6 +2185,8 @@ def _document_draft_preview_response(
     try:
         pages = _render_document_draft_preview_images(
             app,
+            config,
+            worker_orchestrator,
             document_id=DocumentId(asset_ref.id),
             content=content,
             current_set_id=current_set_id,
@@ -2262,6 +2320,8 @@ def _clear_document_preview_cache_files(
 
 def _render_document_draft_preview_images(
     app: BricklibApplication,
+    config: BricklibServerConfig,
+    worker_orchestrator: WorkerOrchestrator | None,
     *,
     document_id: DocumentId,
     content: str,
@@ -2269,86 +2329,40 @@ def _render_document_draft_preview_images(
     cache_dir: Path,
     cache_key: str,
 ) -> list[dict[str, object]]:
-    if type(app) is not BricklibApplication:
-        result = app.render_document_draft_images(
-            RenderDocumentDraftImagesSpec(
-                document_id=document_id,
-                content=content,
-                brick_set_id=(
-                    BrickSetId(current_set_id) if current_set_id is not None else None
-                ),
+    if worker_orchestrator is not None:
+        result = worker_orchestrator.run(
+            TaskSpec(
+                task_type=TASK_DOCUMENT_DRAFT_PREVIEW,
+                payload={
+                    **_worker_project_payload(app, config),
+                    "document_id": document_id.value,
+                    "content": content,
+                    "current_set_id": current_set_id,
+                    "cache_dir": str(cache_dir),
+                    "cache_key": cache_key,
+                },
+                required_capabilities=RENDER_CAPABILITIES,
             )
         )
-        return _write_document_draft_preview_pages(
-            cache_dir,
-            cache_key,
-            result.pages,
-        )
+        pages = result.get("pages")
+        if not isinstance(pages, list):
+            raise ValueError("Document draft preview worker returned no pages")
+        return pages
 
-    context = multiprocessing.get_context("spawn")
-    result_queue = context.Queue()
-    process = context.Process(
-        target=_render_document_draft_preview_images_process,
-        args=(
-            str(app.project_dir),
-            str(app.cache_root_dir),
-            document_id.value,
-            content,
-            current_set_id,
-            str(cache_dir),
-            cache_key,
-            result_queue,
-        ),
+    result = app.render_document_draft_images(
+        RenderDocumentDraftImagesSpec(
+            document_id=document_id,
+            content=content,
+            brick_set_id=(
+                BrickSetId(current_set_id) if current_set_id is not None else None
+            ),
+        )
     )
-    process.start()
-    process.join()
-    result = result_queue.get() if not result_queue.empty() else None
-    if process.exitcode != 0:
-        detail = f": {result}" if result else ""
-        raise ValueError(f"Document draft preview process failed{detail}")
-    if isinstance(result, str):
-        raise ValueError(f"Failed to render document draft preview: {result}")
-    if not isinstance(result, list):
-        raise ValueError("Document draft preview process returned no result")
-    return result
-
-
-def _render_document_draft_preview_images_process(
-    project_dir_text: str,
-    cache_root_dir_text: str,
-    document_id_text: str,
-    content: str,
-    current_set_id: str | None,
-    cache_dir_text: str,
-    cache_key: str,
-    result_queue,
-) -> None:
-    try:
-        project_dir = Path(project_dir_text)
-        registry = ProjectLoader().load_project(str(project_dir))
-        app = BricklibApplication(
-            project_dir,
-            registry,
-            cache_root_dir=Path(cache_root_dir_text),
-        )
-        result = app.render_document_draft_images(
-            RenderDocumentDraftImagesSpec(
-                document_id=DocumentId(document_id_text),
-                content=content,
-                brick_set_id=(
-                    BrickSetId(current_set_id) if current_set_id is not None else None
-                ),
-            )
-        )
-        result_queue.put(
-            _write_document_draft_preview_pages(
-                Path(cache_dir_text),
-                cache_key,
-                result.pages,
-            )
-        )
-    except Exception as exc:
-        result_queue.put(str(exc))
+    return _write_document_draft_preview_pages(
+        cache_dir,
+        cache_key,
+        result.pages,
+    )
 
 
 def _write_document_draft_preview_pages(
@@ -3019,6 +3033,29 @@ def _preview_cache_dir(config: BricklibServerConfig) -> Path:
     return config.render_cache_dir
 
 
+def _worker_project_payload(
+    app: BricklibApplication,
+    config: BricklibServerConfig,
+) -> dict[str, str]:
+    cache_root_dir = (
+        config.cache_root_dir
+        if config.cache_root_dir is not None
+        else app.cache_root_dir
+    )
+    return {
+        "project_dir": str(app.project_dir),
+        "cache_root_dir": str(cache_root_dir),
+    }
+
+
+def _preview_view_task_payload(preview_view: _PreviewViewState) -> dict[str, object]:
+    return {
+        "preview_view_mode": preview_view.mode,
+        "preview_yaw_degrees": preview_view.yaw_degrees,
+        "preview_pitch_degrees": preview_view.pitch_degrees,
+    }
+
+
 def _clear_preview_cache_response(
     app: BricklibApplication,
     config: BricklibServerConfig,
@@ -3394,6 +3431,8 @@ def _replace_asset_in_library(
 
 def _render_asset_draft_preview(
     app: BricklibApplication,
+    config: BricklibServerConfig,
+    worker_orchestrator: WorkerOrchestrator | None,
     *,
     asset_ref: AssetRef,
     updated_content: str,
@@ -3406,7 +3445,7 @@ def _render_asset_draft_preview(
     generated_object_shape: GeneratedRegularObjectType | None = None,
     generated_object_size: float | None = None,
 ) -> None:
-    if type(app) is not BricklibApplication:
+    if worker_orchestrator is None:
         _render_asset_draft_preview_inline(
             app,
             asset_ref=asset_ref,
@@ -3422,83 +3461,29 @@ def _render_asset_draft_preview(
         )
         return
 
-    context = multiprocessing.get_context("spawn")
-    result_queue = context.Queue()
-    process = context.Process(
-        target=_render_asset_draft_preview_process,
-        args=(
-            str(app.project_dir),
-            _asset_ref_response(asset_ref),
-            updated_content,
-            str(output_file),
-            preview_width,
-            preview_height,
-            preview_scale,
-            _rgb_color_to_hex(preview_color) if preview_color else None,
-            preview_view.mode,
-            preview_view.yaw_degrees,
-            preview_view.pitch_degrees,
-            generated_object_shape.value if generated_object_shape else None,
-            generated_object_size,
-            result_queue,
-        ),
-    )
-    process.start()
-    process.join()
-    error = result_queue.get() if not result_queue.empty() else None
-    if process.exitcode != 0:
-        detail = f": {error}" if error else ""
-        raise ValueError(f"Draft preview renderer process failed{detail}")
-    if error:
-        raise ValueError(f"Failed to render draft preview: {error}")
-
-
-def _render_asset_draft_preview_process(
-    project_dir_text: str,
-    asset_ref_payload: dict[str, object],
-    updated_content: str,
-    output_file_text: str,
-    preview_width: int,
-    preview_height: int,
-    preview_scale: int,
-    preview_color_hex: str | None,
-    preview_view_mode: str,
-    preview_yaw_degrees: int,
-    preview_pitch_degrees: int,
-    generated_object_shape_text: str | None,
-    generated_object_size: float | None,
-    result_queue,
-) -> None:
-    try:
-        project_dir = Path(project_dir_text)
-        registry = ProjectLoader().load_project(str(project_dir))
-        app = BricklibApplication(project_dir, registry)
-        _render_asset_draft_preview_inline(
-            app,
-            asset_ref=_asset_ref_from_payload(asset_ref_payload),
-            updated_content=updated_content,
-            output_file=Path(output_file_text),
-            preview_width=preview_width,
-            preview_height=preview_height,
-            preview_scale=preview_scale,
-            preview_color=(
-                _hex_color(preview_color_hex) if preview_color_hex is not None else None
-            ),
-            preview_view=_PreviewViewState(
-                preview_view_mode,
-                preview_yaw_degrees,
-                preview_pitch_degrees,
-            ),
-            generated_object_shape=(
-                GeneratedRegularObjectType(generated_object_shape_text)
-                if generated_object_shape_text is not None
-                else None
-            ),
-            generated_object_size=generated_object_size,
+    worker_orchestrator.run(
+        TaskSpec(
+            task_type=TASK_RENDER_ASSET_DRAFT_PREVIEW,
+            payload={
+                **_worker_project_payload(app, config),
+                "asset_ref": _asset_ref_response(asset_ref),
+                "updated_content": updated_content,
+                "output_file": str(output_file),
+                "preview_width": preview_width,
+                "preview_height": preview_height,
+                "preview_scale": preview_scale,
+                "preview_color": (
+                    _rgb_color_to_hex(preview_color) if preview_color else None
+                ),
+                **_preview_view_task_payload(preview_view),
+                "generated_object_shape": (
+                    generated_object_shape.value if generated_object_shape else None
+                ),
+                "generated_object_size": generated_object_size,
+            },
+            required_capabilities=RENDER_CAPABILITIES,
         )
-        result_queue.put(None)
-    except Exception as exc:
-        result_queue.put(str(exc))
+    )
 
 
 def _render_asset_draft_preview_inline(
@@ -3588,6 +3573,8 @@ def _render_asset_draft_preview_inline(
 
 def _render_brick_geometry_port_draft_preview(
     app: BricklibApplication,
+    config: BricklibServerConfig,
+    worker_orchestrator: WorkerOrchestrator | None,
     *,
     asset_ref: AssetRef,
     updated_content: str,
@@ -3603,7 +3590,7 @@ def _render_brick_geometry_port_draft_preview(
     matches: tuple[BrickGeometryPortPreviewMatch, ...],
     preview_view: _PreviewViewState,
 ) -> None:
-    if type(app) is not BricklibApplication:
+    if worker_orchestrator is None:
         _render_brick_geometry_port_draft_preview_inline(
             app,
             asset_ref=asset_ref,
@@ -3622,86 +3609,28 @@ def _render_brick_geometry_port_draft_preview(
         )
         return
 
-    context = multiprocessing.get_context("spawn")
-    result_queue = context.Queue()
-    process = context.Process(
-        target=_render_brick_geometry_port_draft_preview_process,
-        args=(
-            str(app.project_dir),
-            _asset_ref_response(asset_ref),
-            updated_content,
-            str(output_file),
-            preview_width,
-            preview_height,
-            preview_scale,
-            _rgb_color_to_hex(preview_color),
-            _rgb_color_to_hex(matching_preview_color),
-            main_opacity,
-            matching_opacity,
-            enact,
-            [_port_preview_match_response(match) for match in matches],
-            preview_view.mode,
-            preview_view.yaw_degrees,
-            preview_view.pitch_degrees,
-            result_queue,
-        ),
-    )
-    process.start()
-    process.join()
-    error = result_queue.get() if not result_queue.empty() else None
-    if process.exitcode != 0:
-        detail = f": {error}" if error else ""
-        raise ValueError(f"Port preview renderer process failed{detail}")
-    if error:
-        raise ValueError(f"Failed to render port preview: {error}")
-
-
-def _render_brick_geometry_port_draft_preview_process(
-    project_dir_text: str,
-    asset_ref_payload: dict[str, object],
-    updated_content: str,
-    output_file_text: str,
-    preview_width: int,
-    preview_height: int,
-    preview_scale: int,
-    preview_color_hex: str,
-    matching_preview_color_hex: str,
-    main_opacity: float,
-    matching_opacity: float,
-    enact: bool,
-    matches_payload: list[dict[str, object]],
-    preview_view_mode: str,
-    preview_yaw_degrees: int,
-    preview_pitch_degrees: int,
-    result_queue,
-) -> None:
-    try:
-        project_dir = Path(project_dir_text)
-        registry = ProjectLoader().load_project(str(project_dir))
-        app = BricklibApplication(project_dir, registry)
-        _render_brick_geometry_port_draft_preview_inline(
-            app,
-            asset_ref=_asset_ref_from_payload(asset_ref_payload),
-            updated_content=updated_content,
-            output_file=Path(output_file_text),
-            preview_width=preview_width,
-            preview_height=preview_height,
-            preview_scale=preview_scale,
-            preview_color=_hex_color(preview_color_hex),
-            matching_preview_color=_hex_color(matching_preview_color_hex),
-            main_opacity=main_opacity,
-            matching_opacity=matching_opacity,
-            enact=enact,
-            matches=_port_preview_matches_from_payload({"matches": matches_payload}),
-            preview_view=_PreviewViewState(
-                preview_view_mode,
-                preview_yaw_degrees,
-                preview_pitch_degrees,
-            ),
+    worker_orchestrator.run(
+        TaskSpec(
+            task_type=TASK_RENDER_BRICK_GEOMETRY_PORT_PREVIEW,
+            payload={
+                **_worker_project_payload(app, config),
+                "asset_ref": _asset_ref_response(asset_ref),
+                "updated_content": updated_content,
+                "output_file": str(output_file),
+                "preview_width": preview_width,
+                "preview_height": preview_height,
+                "preview_scale": preview_scale,
+                "preview_color": _rgb_color_to_hex(preview_color),
+                "matching_preview_color": _rgb_color_to_hex(matching_preview_color),
+                "main_opacity": main_opacity,
+                "matching_opacity": matching_opacity,
+                "enact": enact,
+                "matches": [_port_preview_match_response(match) for match in matches],
+                **_preview_view_task_payload(preview_view),
+            },
+            required_capabilities=RENDER_CAPABILITIES,
         )
-        result_queue.put(None)
-    except Exception as exc:
-        result_queue.put(str(exc))
+    )
 
 
 def _render_brick_geometry_port_draft_preview_inline(
@@ -3751,6 +3680,8 @@ def _render_brick_geometry_port_draft_preview_inline(
 
 def _render_materialized_brick_preview(
     app: BricklibApplication,
+    config: BricklibServerConfig,
+    worker_orchestrator: WorkerOrchestrator | None,
     *,
     materialized_brick_reference: str,
     output_file: Path,
@@ -3759,7 +3690,7 @@ def _render_materialized_brick_preview(
     preview_scale: int,
     preview_view: _PreviewViewState,
 ) -> None:
-    if type(app) is not BricklibApplication:
+    if worker_orchestrator is None:
         app.render_brick(
             RenderBrickSpec(
                 materialized_brick_id=materialized_brick_reference,
@@ -3775,73 +3706,27 @@ def _render_materialized_brick_preview(
         )
         return
 
-    context = multiprocessing.get_context("spawn")
-    result_queue = context.Queue()
-    process = context.Process(
-        target=_render_materialized_brick_preview_process,
-        args=(
-            str(app.project_dir),
-            materialized_brick_reference,
-            str(output_file),
-            preview_width,
-            preview_height,
-            preview_scale,
-            preview_view.mode,
-            preview_view.yaw_degrees,
-            preview_view.pitch_degrees,
-            result_queue,
-        ),
-    )
-    process.start()
-    process.join()
-    error = result_queue.get() if not result_queue.empty() else None
-    if process.exitcode != 0:
-        detail = f": {error}" if error else ""
-        raise ValueError(f"Preview renderer process failed{detail}")
-    if error:
-        raise ValueError(f"Failed to render preview: {error}")
-
-
-def _render_materialized_brick_preview_process(
-    project_dir_text: str,
-    materialized_brick_reference: str,
-    output_file_text: str,
-    preview_width: int,
-    preview_height: int,
-    preview_scale: int,
-    preview_view_mode: str,
-    preview_yaw_degrees: int,
-    preview_pitch_degrees: int,
-    result_queue,
-) -> None:
-    try:
-        project_dir = Path(project_dir_text)
-        registry = ProjectLoader().load_project(str(project_dir))
-        app = BricklibApplication(project_dir, registry)
-        app.render_brick(
-            RenderBrickSpec(
-                materialized_brick_id=materialized_brick_reference,
-                output_file=Path(output_file_text),
-                options=_preview_render_options(
-                    app,
-                    preview_width=preview_width,
-                    preview_height=preview_height,
-                    preview_scale=preview_scale,
-                    preview_view=_PreviewViewState(
-                        preview_view_mode,
-                        preview_yaw_degrees,
-                        preview_pitch_degrees,
-                    ),
-                ),
-            )
+    worker_orchestrator.run(
+        TaskSpec(
+            task_type=TASK_RENDER_MATERIALIZED_BRICK_PREVIEW,
+            payload={
+                **_worker_project_payload(app, config),
+                "materialized_brick_reference": materialized_brick_reference,
+                "output_file": str(output_file),
+                "preview_width": preview_width,
+                "preview_height": preview_height,
+                "preview_scale": preview_scale,
+                **_preview_view_task_payload(preview_view),
+            },
+            required_capabilities=RENDER_CAPABILITIES,
         )
-        result_queue.put(None)
-    except Exception as exc:
-        result_queue.put(str(exc))
+    )
 
 
 def _render_generated_object_asset_preview(
     app: BricklibApplication,
+    config: BricklibServerConfig,
+    worker_orchestrator: WorkerOrchestrator | None,
     *,
     library_id: AssetLibraryReferenceId,
     asset_type: str,
@@ -3855,7 +3740,7 @@ def _render_generated_object_asset_preview(
     preview_scale: int,
     preview_view: _PreviewViewState,
 ) -> None:
-    if type(app) is not BricklibApplication:
+    if worker_orchestrator is None:
         app.render_generated_object_asset_preview(
             RenderGeneratedObjectAssetPreviewSpec(
                 library_id=library_id,
@@ -3876,88 +3761,32 @@ def _render_generated_object_asset_preview(
         )
         return
 
-    context = multiprocessing.get_context("spawn")
-    result_queue = context.Queue()
-    process = context.Process(
-        target=_render_generated_object_asset_preview_process,
-        args=(
-            str(app.project_dir),
-            library_id.value,
-            asset_type,
-            asset_id,
-            generated_shape.value,
-            generated_size,
-            _rgb_color_to_hex(preview_color),
-            str(output_file),
-            preview_width,
-            preview_height,
-            preview_scale,
-            preview_view.mode,
-            preview_view.yaw_degrees,
-            preview_view.pitch_degrees,
-            result_queue,
-        ),
-    )
-    process.start()
-    process.join()
-    error = result_queue.get() if not result_queue.empty() else None
-    if process.exitcode != 0:
-        detail = f": {error}" if error else ""
-        raise ValueError(f"Generated object preview process failed{detail}")
-    if error:
-        raise ValueError(f"Failed to render generated object preview: {error}")
-
-
-def _render_generated_object_asset_preview_process(
-    project_dir_text: str,
-    library_id_text: str,
-    asset_type: str,
-    asset_id: str,
-    generated_shape_text: str,
-    generated_size: float,
-    preview_color_hex: str,
-    output_file_text: str,
-    preview_width: int,
-    preview_height: int,
-    preview_scale: int,
-    preview_view_mode: str,
-    preview_yaw_degrees: int,
-    preview_pitch_degrees: int,
-    result_queue,
-) -> None:
-    try:
-        project_dir = Path(project_dir_text)
-        registry = ProjectLoader().load_project(str(project_dir))
-        app = BricklibApplication(project_dir, registry)
-        app.render_generated_object_asset_preview(
-            RenderGeneratedObjectAssetPreviewSpec(
-                library_id=AssetLibraryReferenceId(library_id_text),
-                asset_type=asset_type,
-                asset_id=asset_id,
-                generated_object_shape=GeneratedRegularObjectType(generated_shape_text),
-                generated_object_size=generated_size,
-                preview_color=_hex_color(preview_color_hex),
-                output_file=Path(output_file_text),
-                options=_preview_render_options(
-                    app,
-                    preview_width=preview_width,
-                    preview_height=preview_height,
-                    preview_scale=preview_scale,
-                    preview_view=_PreviewViewState(
-                        preview_view_mode,
-                        preview_yaw_degrees,
-                        preview_pitch_degrees,
-                    ),
-                ),
-            )
+    worker_orchestrator.run(
+        TaskSpec(
+            task_type=TASK_RENDER_GENERATED_OBJECT_PREVIEW,
+            payload={
+                **_worker_project_payload(app, config),
+                "library_id": library_id.value,
+                "asset_type": asset_type,
+                "asset_id": asset_id,
+                "generated_shape": generated_shape.value,
+                "generated_size": generated_size,
+                "preview_color": _rgb_color_to_hex(preview_color),
+                "output_file": str(output_file),
+                "preview_width": preview_width,
+                "preview_height": preview_height,
+                "preview_scale": preview_scale,
+                **_preview_view_task_payload(preview_view),
+            },
+            required_capabilities=RENDER_CAPABILITIES,
         )
-        result_queue.put(None)
-    except Exception as exc:
-        result_queue.put(str(exc))
+    )
 
 
 def _render_manual_step_previews(
     app: BricklibApplication,
+    config: BricklibServerConfig,
+    worker_orchestrator: WorkerOrchestrator | None,
     *,
     content: str,
     outputs: tuple[ManualStepPreviewOutputSpec, ...],
@@ -3966,7 +3795,7 @@ def _render_manual_step_previews(
     preview_height: int,
     preview_scale: int,
 ) -> None:
-    if type(app) is not BricklibApplication:
+    if worker_orchestrator is None:
         app.render_manual_step_previews(
             RenderManualStepPreviewsSpec(
                 content=content,
@@ -3987,76 +3816,33 @@ def _render_manual_step_previews(
         )
         return
 
-    context = multiprocessing.get_context("spawn")
-    result_queue = context.Queue()
-    process = context.Process(
-        target=_render_manual_step_previews_process,
-        args=(
-            str(app.project_dir),
-            content,
-            tuple((output.step_index, str(output.output_file)) for output in outputs),
-            current_set_id,
-            preview_width,
-            preview_height,
-            preview_scale,
-            result_queue,
-        ),
-    )
-    process.start()
-    process.join()
-    error = result_queue.get() if not result_queue.empty() else None
-    if process.exitcode != 0:
-        detail = f": {error}" if error else ""
-        raise ValueError(f"Manual step preview process failed{detail}")
-    if error:
-        raise ValueError(f"Failed to render manual step preview: {error}")
-
-
-def _render_manual_step_previews_process(
-    project_dir_text: str,
-    content: str,
-    outputs: tuple[tuple[int, str], ...],
-    current_set_id: str | None,
-    preview_width: int,
-    preview_height: int,
-    preview_scale: int,
-    result_queue,
-) -> None:
-    try:
-        project_dir = Path(project_dir_text)
-        registry = ProjectLoader().load_project(str(project_dir))
-        app = BricklibApplication(project_dir, registry)
-        app.render_manual_step_previews(
-            RenderManualStepPreviewsSpec(
-                content=content,
-                outputs=tuple(
-                    ManualStepPreviewOutputSpec(
-                        step_index=step_index,
-                        output_file=Path(output_file_text),
-                    )
-                    for step_index, output_file_text in outputs
-                ),
-                output_size=ImageSize(
-                    width_px=preview_width * preview_scale,
-                    height_px=preview_height * preview_scale,
-                ),
-                current_set_id=(
-                    BrickSetId(current_set_id) if current_set_id is not None else None
-                ),
-                brick_reference_mode=(
-                    ManualBrickReferenceMode.SET
-                    if current_set_id is not None
-                    else ManualBrickReferenceMode.GLOBAL
-                ),
-            )
+    worker_orchestrator.run(
+        TaskSpec(
+            task_type=TASK_RENDER_MANUAL_STEP_PREVIEWS,
+            payload={
+                **_worker_project_payload(app, config),
+                "content": content,
+                "outputs": [
+                    {
+                        "step_index": output.step_index,
+                        "output_file": str(output.output_file),
+                    }
+                    for output in outputs
+                ],
+                "current_set_id": current_set_id,
+                "preview_width": preview_width,
+                "preview_height": preview_height,
+                "preview_scale": preview_scale,
+            },
+            required_capabilities=RENDER_CAPABILITIES,
         )
-        result_queue.put(None)
-    except Exception as exc:
-        result_queue.put(str(exc))
+    )
 
 
 def _render_brick_geometry_preview(
     app: BricklibApplication,
+    config: BricklibServerConfig,
+    worker_orchestrator: WorkerOrchestrator | None,
     *,
     library_id: AssetLibraryReferenceId,
     brick_geometry_id: str,
@@ -4067,7 +3853,7 @@ def _render_brick_geometry_preview(
     preview_scale: int,
     preview_view: _PreviewViewState,
 ) -> None:
-    if type(app) is not BricklibApplication:
+    if worker_orchestrator is None:
         app.render_brick_geometry(
             RenderBrickGeometrySpec(
                 library_id=library_id,
@@ -4085,75 +3871,23 @@ def _render_brick_geometry_preview(
         )
         return
 
-    context = multiprocessing.get_context("spawn")
-    result_queue = context.Queue()
-    process = context.Process(
-        target=_render_brick_geometry_preview_process,
-        args=(
-            str(app.project_dir),
-            library_id.value,
-            brick_geometry_id,
-            _rgb_color_to_hex(preview_color),
-            str(output_file),
-            preview_width,
-            preview_height,
-            preview_scale,
-            preview_view.mode,
-            preview_view.yaw_degrees,
-            preview_view.pitch_degrees,
-            result_queue,
-        ),
-    )
-    process.start()
-    process.join()
-    error = result_queue.get() if not result_queue.empty() else None
-    if process.exitcode != 0:
-        detail = f": {error}" if error else ""
-        raise ValueError(f"Preview renderer process failed{detail}")
-    if error:
-        raise ValueError(f"Failed to render preview: {error}")
-
-
-def _render_brick_geometry_preview_process(
-    project_dir_text: str,
-    library_id_text: str,
-    brick_geometry_id: str,
-    preview_color_hex: str,
-    output_file_text: str,
-    preview_width: int,
-    preview_height: int,
-    preview_scale: int,
-    preview_view_mode: str,
-    preview_yaw_degrees: int,
-    preview_pitch_degrees: int,
-    result_queue,
-) -> None:
-    try:
-        project_dir = Path(project_dir_text)
-        registry = ProjectLoader().load_project(str(project_dir))
-        app = BricklibApplication(project_dir, registry)
-        app.render_brick_geometry(
-            RenderBrickGeometrySpec(
-                library_id=library_id_text,
-                brick_geometry_id=brick_geometry_id,
-                preview_color=_hex_color(preview_color_hex),
-                output_file=Path(output_file_text),
-                options=_preview_render_options(
-                    app,
-                    preview_width=preview_width,
-                    preview_height=preview_height,
-                    preview_scale=preview_scale,
-                    preview_view=_PreviewViewState(
-                        preview_view_mode,
-                        preview_yaw_degrees,
-                        preview_pitch_degrees,
-                    ),
-                ),
-            )
+    worker_orchestrator.run(
+        TaskSpec(
+            task_type=TASK_RENDER_BRICK_GEOMETRY_PREVIEW,
+            payload={
+                **_worker_project_payload(app, config),
+                "library_id": library_id.value,
+                "brick_geometry_id": brick_geometry_id,
+                "preview_color": _rgb_color_to_hex(preview_color),
+                "output_file": str(output_file),
+                "preview_width": preview_width,
+                "preview_height": preview_height,
+                "preview_scale": preview_scale,
+                **_preview_view_task_payload(preview_view),
+            },
+            required_capabilities=RENDER_CAPABILITIES,
         )
-        result_queue.put(None)
-    except Exception as exc:
-        result_queue.put(str(exc))
+    )
 
 
 def _file_sha256(path: Path) -> str:
@@ -4296,6 +4030,15 @@ def _project_config_group(project: Project) -> dict[str, object]:
     ]
     cli_path = Path("cli.yaml")
     children.append(_project_file_node("cli-config", "cli", "cli.yaml", cli_path))
+    orchestration_path = Path("orchestration.yaml")
+    children.append(
+        _project_file_node(
+            "orchestration-config",
+            "orchestration",
+            "orchestration.yaml",
+            orchestration_path,
+        )
+    )
     return {
         "id": "project-config",
         "kind": "project-definition-type",

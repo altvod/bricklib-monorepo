@@ -1,0 +1,402 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from bricklib.api import server as server_helpers
+from bricklib.api.worker_task_types import (
+    TASK_DOCUMENT_DRAFT_EXPORT,
+    TASK_DOCUMENT_DRAFT_PREVIEW,
+    TASK_RENDER_ASSET_DRAFT_PREVIEW,
+    TASK_RENDER_BRICK_GEOMETRY_PORT_PREVIEW,
+    TASK_RENDER_BRICK_GEOMETRY_PREVIEW,
+    TASK_RENDER_GENERATED_OBJECT_PREVIEW,
+    TASK_RENDER_MANUAL_STEP_PREVIEWS,
+    TASK_RENDER_MATERIALIZED_BRICK_PREVIEW,
+    TASK_VIDEO_EXPORT,
+)
+from bricklib.application.app import (
+    BricklibApplication,
+    DocumentOutputFormat,
+    ExportDocumentDraftSpec,
+    RenderDocumentDraftImagesSpec,
+)
+from bricklib.application.manuals import (
+    ManualStepPreviewOutputSpec,
+    RenderManualStepPreviewsSpec,
+)
+from bricklib.application.rendering import (
+    RenderBrickGeometrySpec,
+    RenderBrickSpec,
+    RenderGeneratedObjectAssetPreviewSpec,
+)
+from bricklib.application.videos import ExportVideoDraftSpec, ExportVideoSpec
+from bricklib.ids.project import (
+    AssetLibraryReferenceId,
+    BrickSetId,
+    DocumentId,
+    VideoId,
+)
+from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
+from bricklib.models.reference import GeneratedRegularObjectType
+from bricklib.orchestration.model import TaskSpec, TaskSucceeded
+from bricklib.orchestration.registry import register_task_handler
+from bricklib.project.project_loader import ProjectLoader
+from bricklib.rendering.output import ImageSize
+
+
+@register_task_handler(TASK_DOCUMENT_DRAFT_PREVIEW)
+def render_document_draft_preview(task: TaskSpec) -> TaskSucceeded:
+    """
+    Render draft document preview pages in a worker process.
+    """
+    payload = task.payload
+    app = _load_app(payload)
+    result = app.render_document_draft_images(
+        RenderDocumentDraftImagesSpec(
+            document_id=DocumentId(_required_string(payload, "document_id")),
+            content=_required_string(payload, "content"),
+            brick_set_id=_optional_brick_set_id(payload.get("current_set_id")),
+        )
+    )
+    pages = server_helpers._write_document_draft_preview_pages(
+        Path(_required_string(payload, "cache_dir")),
+        _required_string(payload, "cache_key"),
+        result.pages,
+    )
+    return TaskSucceeded({"pages": pages})
+
+
+@register_task_handler(TASK_DOCUMENT_DRAFT_EXPORT)
+def export_document_draft(task: TaskSpec) -> TaskSucceeded:
+    """
+    Export a draft document in a worker process.
+    """
+    payload = task.payload
+    app = _load_app(payload)
+    document_format = DocumentOutputFormat(_required_string(payload, "format"))
+    result = app.export_document_draft(
+        ExportDocumentDraftSpec(
+            document_id=DocumentId(_required_string(payload, "document_id")),
+            content=_required_string(payload, "content"),
+            document_format=document_format,
+            brick_set_id=_optional_brick_set_id(payload.get("current_set_id")),
+        )
+    )
+    artifact_path = Path(_required_string(payload, "operation_dir")) / result.filename
+    artifact_path.write_bytes(result.document)
+    return TaskSucceeded(
+        {
+            "filename": result.filename,
+            "mime_type": result.mime_type,
+            "path": str(artifact_path),
+        }
+    )
+
+
+@register_task_handler(TASK_VIDEO_EXPORT)
+def export_video(task: TaskSpec) -> TaskSucceeded:
+    """
+    Export a saved or draft video in a worker process.
+    """
+    payload = task.payload
+    app = _load_app(payload)
+    mode = _required_string(payload, "mode")
+    output_path = _optional_path(payload.get("output_path"))
+    output_directory = _optional_path(payload.get("output_directory"))
+    frames_directory = _optional_path(payload.get("frames_directory"))
+    if mode == "draft":
+        result = app.export_video_draft(
+            ExportVideoDraftSpec(
+                video_id=VideoId(_required_string(payload, "video_id")),
+                content=_required_string(payload, "content"),
+                output_path=output_path,
+                output_directory=output_directory,
+                frames_directory=frames_directory,
+                keep_frames=_bool_value(payload.get("keep_frames")),
+                ffmpeg_executable=_optional_string(payload.get("ffmpeg_executable")),
+            )
+        )
+    elif mode == "saved":
+        result = app.export_video(
+            ExportVideoSpec(
+                video_id=VideoId(_required_string(payload, "video_id")),
+                output_path=output_path,
+                output_directory=output_directory,
+                frames_directory=frames_directory,
+                keep_frames=_bool_value(payload.get("keep_frames")),
+                ffmpeg_executable=_optional_string(payload.get("ffmpeg_executable")),
+            )
+        )
+    else:
+        raise ValueError(f"Unsupported video export mode {mode!r}")
+    return TaskSucceeded(
+        {
+            "filename": result.filename,
+            "mime_type": result.mime_type,
+            "output_path": str(result.output_path),
+        }
+    )
+
+
+@register_task_handler(TASK_RENDER_ASSET_DRAFT_PREVIEW)
+def render_asset_draft_preview(task: TaskSpec) -> TaskSucceeded:
+    """
+    Render a draft library asset preview in a worker process.
+    """
+    payload = task.payload
+    server_helpers._render_asset_draft_preview_inline(
+        _load_app(payload),
+        asset_ref=server_helpers._asset_ref_from_payload(
+            _required_mapping(payload, "asset_ref")
+        ),
+        updated_content=_required_string(payload, "updated_content"),
+        output_file=Path(_required_string(payload, "output_file")),
+        preview_width=_required_int(payload, "preview_width"),
+        preview_height=_required_int(payload, "preview_height"),
+        preview_scale=_required_int(payload, "preview_scale"),
+        preview_color=_optional_rgb_color(payload.get("preview_color")),
+        preview_view=_preview_view_from_payload(payload),
+        generated_object_shape=_optional_generated_shape(
+            payload.get("generated_object_shape")
+        ),
+        generated_object_size=_optional_float(payload.get("generated_object_size")),
+    )
+    return TaskSucceeded()
+
+
+@register_task_handler(TASK_RENDER_BRICK_GEOMETRY_PORT_PREVIEW)
+def render_brick_geometry_port_preview(task: TaskSpec) -> TaskSucceeded:
+    """
+    Render a draft brick-geometry port preview in a worker process.
+    """
+    payload = task.payload
+    server_helpers._render_brick_geometry_port_draft_preview_inline(
+        _load_app(payload),
+        asset_ref=server_helpers._asset_ref_from_payload(
+            _required_mapping(payload, "asset_ref")
+        ),
+        updated_content=_required_string(payload, "updated_content"),
+        output_file=Path(_required_string(payload, "output_file")),
+        preview_width=_required_int(payload, "preview_width"),
+        preview_height=_required_int(payload, "preview_height"),
+        preview_scale=_required_int(payload, "preview_scale"),
+        preview_color=_rgb_color(payload, "preview_color"),
+        matching_preview_color=_rgb_color(payload, "matching_preview_color"),
+        main_opacity=_required_float(payload, "main_opacity"),
+        matching_opacity=_required_float(payload, "matching_opacity"),
+        enact=_required_bool(payload, "enact"),
+        matches=server_helpers._port_preview_matches_from_payload(
+            {"matches": _required_list(payload, "matches")}
+        ),
+        preview_view=_preview_view_from_payload(payload),
+    )
+    return TaskSucceeded()
+
+
+@register_task_handler(TASK_RENDER_BRICK_GEOMETRY_PREVIEW)
+def render_brick_geometry_preview(task: TaskSpec) -> TaskSucceeded:
+    """
+    Render a saved brick geometry preview in a worker process.
+    """
+    payload = task.payload
+    app = _load_app(payload)
+    app.render_brick_geometry(
+        RenderBrickGeometrySpec(
+            library_id=AssetLibraryReferenceId(_required_string(payload, "library_id")),
+            brick_geometry_id=_required_string(payload, "brick_geometry_id"),
+            preview_color=_rgb_color(payload, "preview_color"),
+            output_file=Path(_required_string(payload, "output_file")),
+            options=server_helpers._preview_render_options(
+                app,
+                preview_width=_required_int(payload, "preview_width"),
+                preview_height=_required_int(payload, "preview_height"),
+                preview_scale=_required_int(payload, "preview_scale"),
+                preview_view=_preview_view_from_payload(payload),
+            ),
+        )
+    )
+    return TaskSucceeded()
+
+
+@register_task_handler(TASK_RENDER_MATERIALIZED_BRICK_PREVIEW)
+def render_materialized_brick_preview(task: TaskSpec) -> TaskSucceeded:
+    """
+    Render a saved materialized brick preview in a worker process.
+    """
+    payload = task.payload
+    app = _load_app(payload)
+    app.render_brick(
+        RenderBrickSpec(
+            materialized_brick_id=_required_string(
+                payload,
+                "materialized_brick_reference",
+            ),
+            output_file=Path(_required_string(payload, "output_file")),
+            options=server_helpers._preview_render_options(
+                app,
+                preview_width=_required_int(payload, "preview_width"),
+                preview_height=_required_int(payload, "preview_height"),
+                preview_scale=_required_int(payload, "preview_scale"),
+                preview_view=_preview_view_from_payload(payload),
+            ),
+        )
+    )
+    return TaskSucceeded()
+
+
+@register_task_handler(TASK_RENDER_GENERATED_OBJECT_PREVIEW)
+def render_generated_object_preview(task: TaskSpec) -> TaskSucceeded:
+    """
+    Render a generated object preview in a worker process.
+    """
+    payload = task.payload
+    app = _load_app(payload)
+    app.render_generated_object_asset_preview(
+        RenderGeneratedObjectAssetPreviewSpec(
+            library_id=AssetLibraryReferenceId(_required_string(payload, "library_id")),
+            asset_type=_required_string(payload, "asset_type"),
+            asset_id=_required_string(payload, "asset_id"),
+            generated_object_shape=GeneratedRegularObjectType(
+                _required_string(payload, "generated_shape")
+            ),
+            generated_object_size=_required_float(payload, "generated_size"),
+            preview_color=_rgb_color(payload, "preview_color"),
+            output_file=Path(_required_string(payload, "output_file")),
+            options=server_helpers._preview_render_options(
+                app,
+                preview_width=_required_int(payload, "preview_width"),
+                preview_height=_required_int(payload, "preview_height"),
+                preview_scale=_required_int(payload, "preview_scale"),
+                preview_view=_preview_view_from_payload(payload),
+            ),
+        )
+    )
+    return TaskSucceeded()
+
+
+@register_task_handler(TASK_RENDER_MANUAL_STEP_PREVIEWS)
+def render_manual_step_previews(task: TaskSpec) -> TaskSucceeded:
+    """
+    Render one or more manual step previews in a worker process.
+    """
+    payload = task.payload
+    current_set_id = _optional_string(payload.get("current_set_id"))
+    outputs = tuple(
+        ManualStepPreviewOutputSpec(
+            step_index=_required_int(output, "step_index"),
+            output_file=Path(_required_string(output, "output_file")),
+        )
+        for output in _required_list(payload, "outputs")
+    )
+    _load_app(payload).render_manual_step_previews(
+        RenderManualStepPreviewsSpec(
+            content=_required_string(payload, "content"),
+            outputs=outputs,
+            output_size=ImageSize(
+                width_px=_required_int(payload, "preview_width")
+                * _required_int(payload, "preview_scale"),
+                height_px=_required_int(payload, "preview_height")
+                * _required_int(payload, "preview_scale"),
+            ),
+            current_set_id=_optional_brick_set_id(current_set_id),
+            brick_reference_mode=(
+                ManualBrickReferenceMode.SET
+                if current_set_id is not None
+                else ManualBrickReferenceMode.GLOBAL
+            ),
+        )
+    )
+    return TaskSucceeded()
+
+
+def _load_app(payload) -> BricklibApplication:
+    project_dir = Path(_required_string(payload, "project_dir"))
+    registry = ProjectLoader().load_project(str(project_dir))
+    cache_root_dir = _optional_path(payload.get("cache_root_dir"))
+    return BricklibApplication(project_dir, registry, cache_root_dir=cache_root_dir)
+
+
+def _preview_view_from_payload(payload):
+    return server_helpers._PreviewViewState(
+        mode=_required_string(payload, "preview_view_mode"),
+        yaw_degrees=_required_int(payload, "preview_yaw_degrees"),
+        pitch_degrees=_required_int(payload, "preview_pitch_degrees"),
+    )
+
+
+def _rgb_color(payload, key: str):
+    return server_helpers._hex_color(_required_string(payload, key))
+
+
+def _optional_rgb_color(value):
+    return server_helpers._hex_color(value) if isinstance(value, str) else None
+
+
+def _optional_generated_shape(value):
+    return GeneratedRegularObjectType(value) if isinstance(value, str) else None
+
+
+def _optional_brick_set_id(value) -> BrickSetId | None:
+    return BrickSetId(value) if isinstance(value, str) else None
+
+
+def _optional_path(value) -> Path | None:
+    return Path(value) if isinstance(value, str) else None
+
+
+def _optional_string(value) -> str | None:
+    return value if isinstance(value, str) else None
+
+
+def _optional_float(value) -> float | None:
+    if value is None:
+        return None
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ValueError("Expected numeric value")
+    return float(value)
+
+
+def _bool_value(value) -> bool:
+    return bool(value) if isinstance(value, bool) else False
+
+
+def _required_string(payload, key: str) -> str:
+    value = payload.get(key)
+    if not isinstance(value, str):
+        raise ValueError(f"Expected string field {key!r}")
+    return value
+
+
+def _required_int(payload, key: str) -> int:
+    value = payload.get(key)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"Expected integer field {key!r}")
+    return value
+
+
+def _required_float(payload, key: str) -> float:
+    value = payload.get(key)
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise ValueError(f"Expected numeric field {key!r}")
+    return float(value)
+
+
+def _required_bool(payload, key: str) -> bool:
+    value = payload.get(key)
+    if not isinstance(value, bool):
+        raise ValueError(f"Expected boolean field {key!r}")
+    return value
+
+
+def _required_mapping(payload, key: str) -> dict[str, object]:
+    value = payload.get(key)
+    if not isinstance(value, dict):
+        raise ValueError(f"Expected object field {key!r}")
+    return value
+
+
+def _required_list(payload, key: str) -> list[object]:
+    value = payload.get(key)
+    if not isinstance(value, list):
+        raise ValueError(f"Expected list field {key!r}")
+    return value

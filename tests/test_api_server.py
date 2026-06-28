@@ -8,7 +8,6 @@ import time
 import unittest
 from http import HTTPStatus
 from pathlib import Path
-from unittest import mock
 
 import bricklib.api.server as api_server
 from bricklib.api.server import BricklibApiRouter, BricklibServerConfig
@@ -23,6 +22,7 @@ from bricklib.application.videos import VideoDraftExportResult, VideoExportResul
 from bricklib.ids.asset_library import ScenePresetId
 from bricklib.model_inspection.model import ModelInspection, ModelPart
 from bricklib.models.reference import FileModelReference
+from bricklib.orchestration.model import TaskExecutionError, TaskSpec
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.composition.model import RasterImage
 from bricklib.rendering.output import ImageSize
@@ -850,6 +850,7 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertIn(("project", "set", "set-001"), library_assets)
         self.assertIn(("project-config", "project"), config_files)
         self.assertIn(("cli-config", "cli"), config_files)
+        self.assertIn(("orchestration-config", "orchestration"), config_files)
         self.assertNotIn(("server-config", "server"), config_files)
 
     def test_browser_items_endpoint_filters_project_assets(self) -> None:
@@ -2092,6 +2093,19 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(payload["source_filename"], "project.yaml")
         self.assertIn("id: example-project", payload["content"])
 
+    def test_config_file_content_endpoint_returns_orchestration_yaml(self) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/config-files/content?kind=orchestration-config&id=orchestration"
+            )
+            .json()
+        )
+
+        self.assertEqual(payload["source_filename"], "orchestration.yaml")
+        self.assertIn("version: 1", payload["content"])
+        self.assertIn("video-encode", payload["content"])
+
     def test_project_asset_metadata_endpoint_returns_precomputed_references(
         self,
     ) -> None:
@@ -2232,6 +2246,28 @@ class BricklibApiServerTest(unittest.TestCase):
 
         self.assertFalse(payload["can_save"])
         self.assertEqual(payload["diagnostics"][0]["severity"], "error")
+
+    def test_orchestration_config_file_check_update_reports_schema_errors(
+        self,
+    ) -> None:
+        payload = _post_json(
+            _router(self.app),
+            "/api/config-files/check-update",
+            {
+                "config_ref": {
+                    "kind": "orchestration-config",
+                    "id": "orchestration",
+                },
+                "updated_content": "version: 1\npools:\n  render:\n    workers: 0\n",
+            },
+        )
+
+        self.assertFalse(payload["can_save"])
+        self.assertEqual(payload["diagnostics"][0]["severity"], "error")
+        self.assertIn(
+            "Invalid orchestration config",
+            payload["diagnostics"][0]["message"],
+        )
 
     def test_config_file_save_update_writes_and_reloads_project(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
@@ -2652,81 +2688,88 @@ class BricklibApiServerTest(unittest.TestCase):
             )
             self.assertEqual(artifact.status, HTTPStatus.BAD_REQUEST)
 
-    def test_video_export_operation_uses_process_for_real_app(self) -> None:
+    def test_video_export_operation_uses_worker_task_for_real_app(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
-            router = _router(self.app, cache_root_dir=Path(temporary_dir) / "cache")
-            context = FakeVideoExportProcessContext()
+            orchestrator = RecordingWorkerOrchestrator(_video_export_worker)
+            router = _router(
+                self.app,
+                cache_root_dir=Path(temporary_dir) / "cache",
+                worker_orchestrator=orchestrator,
+            )
 
-            with mock.patch.object(
-                api_server.multiprocessing,
-                "get_context",
-                return_value=context,
-            ) as get_context:
-                operation = _post_json(
-                    router,
-                    "/api/operations",
-                    {
-                        "type": "file-export",
-                        "export": {
-                            "kind": "video",
-                            "asset_ref": _project_asset_ref(
-                                "example-project",
-                                "video",
-                                "three-block-line-guide",
-                            ),
-                        },
+            operation = _post_json(
+                router,
+                "/api/operations",
+                {
+                    "type": "file-export",
+                    "export": {
+                        "kind": "video",
+                        "asset_ref": _project_asset_ref(
+                            "example-project",
+                            "video",
+                            "three-block-line-guide",
+                        ),
                     },
-                )
-                status = _wait_for_operation(router, operation["operation_id"])
+                },
+            )
+            status = _wait_for_operation(router, operation["operation_id"])
 
-            get_context.assert_called_once_with("spawn")
-            self.assertEqual(context.process_target, api_server._export_video_process)
-            self.assertEqual(context.modes, ["saved"])
+            self.assertEqual(
+                orchestrator.tasks[0].task_type,
+                api_server.TASK_VIDEO_EXPORT,
+            )
+            self.assertEqual(
+                orchestrator.tasks[0].required_capabilities,
+                api_server.VIDEO_EXPORT_CAPABILITIES,
+            )
+            self.assertEqual(orchestrator.tasks[0].payload["mode"], "saved")
             self.assertEqual(status["status"], "succeeded")
             artifact = router.handle_get(status["artifact"]["artifact_url"])
             self.assertEqual(artifact.status, HTTPStatus.OK)
             self.assertEqual(artifact.content_type, "video/mp4")
-            self.assertEqual(artifact.body, b"process-saved-video")
+            self.assertEqual(artifact.body, b"worker-saved-video")
 
-    def test_video_draft_export_operation_uses_process_for_real_app(self) -> None:
+    def test_video_draft_export_operation_uses_worker_task_for_real_app(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
-            router = _router(self.app, cache_root_dir=Path(temporary_dir) / "cache")
+            orchestrator = RecordingWorkerOrchestrator(_video_export_worker)
+            router = _router(
+                self.app,
+                cache_root_dir=Path(temporary_dir) / "cache",
+                worker_orchestrator=orchestrator,
+            )
             content = (
                 self.project_path / "videos" / "three-block-line-guide.yaml"
             ).read_text(encoding="utf-8")
-            context = FakeVideoExportProcessContext()
 
-            with mock.patch.object(
-                api_server.multiprocessing,
-                "get_context",
-                return_value=context,
-            ) as get_context:
-                operation = _post_json(
-                    router,
-                    "/api/operations",
-                    {
-                        "type": "file-export",
-                        "export": {
-                            "kind": "video-draft",
-                            "asset_ref": _project_asset_ref(
-                                "example-project",
-                                "video",
-                                "three-block-line-guide",
-                            ),
-                            "updated_content": content,
-                        },
+            operation = _post_json(
+                router,
+                "/api/operations",
+                {
+                    "type": "file-export",
+                    "export": {
+                        "kind": "video-draft",
+                        "asset_ref": _project_asset_ref(
+                            "example-project",
+                            "video",
+                            "three-block-line-guide",
+                        ),
+                        "updated_content": content,
                     },
-                )
-                status = _wait_for_operation(router, operation["operation_id"])
+                },
+            )
+            status = _wait_for_operation(router, operation["operation_id"])
 
-            get_context.assert_called_once_with("spawn")
-            self.assertEqual(context.process_target, api_server._export_video_process)
-            self.assertEqual(context.modes, ["draft"])
+            self.assertEqual(
+                orchestrator.tasks[0].task_type,
+                api_server.TASK_VIDEO_EXPORT,
+            )
+            self.assertEqual(orchestrator.tasks[0].payload["mode"], "draft")
+            self.assertEqual(orchestrator.tasks[0].payload["content"], content)
             self.assertEqual(status["status"], "succeeded")
             artifact = router.handle_get(status["artifact"]["artifact_url"])
             self.assertEqual(artifact.status, HTTPStatus.OK)
             self.assertEqual(artifact.content_type, "video/mp4")
-            self.assertEqual(artifact.body, b"process-draft-video")
+            self.assertEqual(artifact.body, b"worker-draft-video")
 
     def test_file_export_operation_exports_saved_video_artifact(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
@@ -3065,12 +3108,17 @@ class BricklibApiServerTest(unittest.TestCase):
             self.assertTrue(other_page.exists())
             self.assertTrue(other_manual_cache.exists())
 
-    def test_document_draft_preview_endpoint_uses_process_for_real_app(
+    def test_document_draft_preview_endpoint_uses_worker_task_for_real_app(
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             render_cache_dir = Path(temporary_dir) / "render-cache"
-            router = _router(self.app, render_cache_dir=render_cache_dir)
+            orchestrator = RecordingWorkerOrchestrator(_document_preview_worker)
+            router = _router(
+                self.app,
+                render_cache_dir=render_cache_dir,
+                worker_orchestrator=orchestrator,
+            )
             content = (
                 self.project_path
                 / "sets"
@@ -3078,30 +3126,27 @@ class BricklibApiServerTest(unittest.TestCase):
                 / "documents"
                 / "instruction-book.yaml"
             ).read_text(encoding="utf-8")
-            context = FakeDocumentPreviewProcessContext()
 
-            with mock.patch.object(
-                api_server.multiprocessing,
-                "get_context",
-                return_value=context,
-            ) as get_context:
-                payload = _post_json(
-                    router,
-                    "/api/previews/document/draft",
-                    {
-                        "asset_ref": _project_asset_ref(
-                            "example-project",
-                            "document",
-                            "instruction-book",
-                        ),
-                        "updated_content": content,
-                    },
-                )
+            payload = _post_json(
+                router,
+                "/api/previews/document/draft",
+                {
+                    "asset_ref": _project_asset_ref(
+                        "example-project",
+                        "document",
+                        "instruction-book",
+                    ),
+                    "updated_content": content,
+                },
+            )
 
-            get_context.assert_called_once_with("spawn")
             self.assertEqual(
-                context.process_target,
-                api_server._render_document_draft_preview_images_process,
+                orchestrator.tasks[0].task_type,
+                api_server.TASK_DOCUMENT_DRAFT_PREVIEW,
+            )
+            self.assertEqual(
+                orchestrator.tasks[0].required_capabilities,
+                api_server.RENDER_CAPABILITIES,
             )
             self.assertEqual(payload["status"], "ready")
             self.assertEqual(payload["page_count"], 1)
@@ -3111,14 +3156,20 @@ class BricklibApiServerTest(unittest.TestCase):
             image = router.handle_get(payload["pages"][0]["preview_url"])
             self.assertEqual(image.status, HTTPStatus.OK)
             self.assertEqual(image.content_type, "image/png")
-            self.assertEqual(image.body, b"process-document-preview")
+            self.assertEqual(image.body, b"worker-document-preview")
 
-    def test_document_draft_preview_process_failure_returns_bad_request(
+    def test_document_draft_preview_worker_failure_returns_bad_request(
         self,
     ) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             render_cache_dir = Path(temporary_dir) / "render-cache"
-            router = _router(self.app, render_cache_dir=render_cache_dir)
+            router = _router(
+                self.app,
+                render_cache_dir=render_cache_dir,
+                worker_orchestrator=RecordingWorkerOrchestrator(
+                    _failing_document_preview_worker
+                ),
+            )
             content = (
                 self.project_path
                 / "sets"
@@ -3126,35 +3177,22 @@ class BricklibApiServerTest(unittest.TestCase):
                 / "documents"
                 / "instruction-book.yaml"
             ).read_text(encoding="utf-8")
-            context = FakeDocumentPreviewProcessContext(
-                exitcode=1,
-                error="native renderer crashed",
-            )
 
-            with mock.patch.object(
-                api_server.multiprocessing,
-                "get_context",
-                return_value=context,
-            ):
-                response = router.handle_post(
-                    "/api/previews/document/draft",
-                    json.dumps(
-                        {
-                            "asset_ref": _project_asset_ref(
-                                "example-project",
-                                "document",
-                                "instruction-book",
-                            ),
-                            "updated_content": content,
-                        }
-                    ).encode("utf-8"),
-                )
+            response = router.handle_post(
+                "/api/previews/document/draft",
+                json.dumps(
+                    {
+                        "asset_ref": _project_asset_ref(
+                            "example-project",
+                            "document",
+                            "instruction-book",
+                        ),
+                        "updated_content": content,
+                    }
+                ).encode("utf-8"),
+            )
 
             self.assertEqual(response.status, HTTPStatus.BAD_REQUEST)
-            self.assertIn(
-                "Document draft preview process failed",
-                response.json()["error"],
-            )
             self.assertIn("native renderer crashed", response.json()["error"])
 
     def test_manual_inspection_endpoint_reports_parse_errors(self) -> None:
@@ -3212,6 +3250,7 @@ def _router(
     serve_ui: bool = False,
     render_cache_dir: Path | None = None,
     cache_root_dir: Path | None = None,
+    worker_orchestrator=None,
 ) -> BricklibApiRouter:
     return BricklibApiRouter(
         app,
@@ -3222,6 +3261,7 @@ def _router(
             cache_root_dir=cache_root_dir,
             serve_ui=serve_ui,
         ),
+        worker_orchestrator=worker_orchestrator,
     )
 
 
@@ -3260,6 +3300,58 @@ def _project_asset_ref(project_id: str, asset_type: str, asset_id: str) -> dict:
         "kind": asset_type,
         "id": asset_id,
     }
+
+
+class RecordingWorkerOrchestrator:
+    """
+    Worker-orchestrator test double that records submitted task specs.
+    """
+
+    def __init__(self, handler) -> None:
+        self._handler = handler
+        self.tasks: list[TaskSpec] = []
+
+    def run(self, task: TaskSpec) -> dict[str, object]:
+        """
+        Record and execute one deterministic task handler.
+        """
+        self.tasks.append(task)
+        return self._handler(task)
+
+
+def _video_export_worker(task: TaskSpec) -> dict[str, object]:
+    output_directory = Path(str(task.payload["output_directory"]))
+    output_path = output_directory / f"{task.payload['video_id']}.mp4"
+    output_path.parent.mkdir(parents=True, exist_ok=True)
+    output_path.write_bytes(f"worker-{task.payload['mode']}-video".encode())
+    return {
+        "filename": output_path.name,
+        "mime_type": "video/mp4",
+        "output_path": str(output_path),
+    }
+
+
+def _document_preview_worker(task: TaskSpec) -> dict[str, object]:
+    cache_dir = Path(str(task.payload["cache_dir"]))
+    cache_key = str(task.payload["cache_key"])
+    cache_dir.mkdir(parents=True, exist_ok=True)
+    output_file = cache_dir / f"document-{cache_key}-0001.png"
+    output_file.write_bytes(b"worker-document-preview")
+    return {
+        "pages": [
+            {
+                "page_number": 1,
+                "preview_url": f"/api/previews/cache/{output_file.name}",
+                "mime_type": "image/png",
+                "width_px": 640,
+                "height_px": 360,
+            }
+        ]
+    }
+
+
+def _failing_document_preview_worker(task: TaskSpec) -> dict[str, object]:
+    raise TaskExecutionError("native renderer crashed")
 
 
 class FakeDocumentPreviewProcessContext:

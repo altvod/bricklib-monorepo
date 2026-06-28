@@ -61,6 +61,13 @@ exports such as documents and videos; the API starts an operation, stores an
 artifact reference, and serves the final artifact through a separate download
 endpoint.
 
+Server-side preview rendering and Studio file exports run through
+`bricklib.orchestration`. The HTTP adapter submits serializable task specs with
+required capabilities; a local process orchestrator assigns those tasks to
+configured worker pools from `orchestration.yaml`. Native OpenGL/document work
+therefore happens outside request and operation-manager threads, and video tasks
+can be routed to pools that explicitly allow external process execution.
+
 Studio source editing guidance lives in [UI source editing](ui-source-editing.md).
 
 ## Project And Asset Library Loading

@@ -42,6 +42,7 @@ example/
   project/
     project.yaml
     cli.yaml
+    orchestration.yaml
     manual-styles/
       default-manual.yaml
     page-formats/
@@ -137,6 +138,7 @@ Optional project-level configuration:
 | Path | Contents |
 | --- | --- |
 | `cli.yaml` | CLI defaults and named CLI render presets. |
+| `orchestration.yaml` | Server worker pools and worker capabilities for preview and export tasks. |
 | `manual-styles/` | Reusable visual styles for compiled manual images. |
 | `manual-animation-styles/` | Reusable motion and overlay styles for manual-derived video clips. |
 | `page-formats/` | Reusable physical page sizes, margins, bleed, safe area, and document DPI. |
@@ -664,6 +666,64 @@ Command-line arguments override values from `cli.yaml`.
 Color formats depend on the field. Light colors, material colors, floor colors,
 and preview colors use `#RRGGBB`; render backgrounds and fixed edge colors use
 `#RRGGBBAA`.
+
+## Project Orchestration Configuration
+
+`orchestration.yaml` is optional. When present, `brickcli server` uses it to
+configure local worker process pools for Studio preview rendering and file
+exports. When absent, the server uses built-in `render` and `video` pools with
+the same capabilities and worker counts shown below. Built-in pools leave any
+inherited `PYOPENGL_PLATFORM` unchanged; set `opengl-platform` in this file to
+pin worker rendering explicitly.
+
+```yaml
+version: 1
+defaults:
+  max-retries: 0
+  worker-shutdown-grace-seconds: 5
+pools:
+  render:
+    workers: 1
+    opengl-platform: native
+    capabilities:
+      - project-read
+      - opengl-render
+      - document-export
+    max-tasks-per-worker: 50
+  video:
+    workers: 1
+    opengl-platform: native
+    capabilities:
+      - project-read
+      - opengl-render
+      - external-process
+      - video-encode
+    max-tasks-per-worker: 10
+```
+
+Each pool contains:
+
+- `workers`: number of local worker processes in the pool.
+- `opengl-platform`: optional pyrender OpenGL platform for worker render tasks:
+  `native`, `egl`, or `osmesa`. `native` clears `PYOPENGL_PLATFORM`; `egl` and
+  `osmesa` set it inside the worker before render dependencies load.
+- `capabilities`: task capabilities the pool may execute.
+- `max-tasks-per-worker`: recycle a worker after this many completed tasks.
+- `task-timeout-seconds`: optional per-task timeout for that pool.
+
+Defaults contain:
+
+- `max-retries`: retry count for failed tasks that do not set their own retry
+  policy.
+- `task-timeout-seconds`: optional default timeout for tasks without a pool
+  timeout.
+- `worker-shutdown-grace-seconds`: graceful shutdown wait before terminating a
+  worker.
+
+On macOS, `native` requires access to WindowServer/display services. Headless
+`egl` and `osmesa` modes require matching system OpenGL libraries in addition
+to Python packages; if those libraries are missing, worker tasks fail with a
+render dependency error.
 
 ## Manual Scripts
 

@@ -1,0 +1,26 @@
+from __future__ import annotations
+
+PROJECT_READ = "project-read"
+OPENGL_RENDER = "opengl-render"
+DOCUMENT_EXPORT = "document-export"
+EXTERNAL_PROCESS = "external-process"
+VIDEO_ENCODE = "video-encode"
+
+RENDER_CAPABILITIES = (PROJECT_READ, OPENGL_RENDER)
+DOCUMENT_EXPORT_CAPABILITIES = (PROJECT_READ, OPENGL_RENDER, DOCUMENT_EXPORT)
+VIDEO_EXPORT_CAPABILITIES = (
+    PROJECT_READ,
+    OPENGL_RENDER,
+    EXTERNAL_PROCESS,
+    VIDEO_ENCODE,
+)
+
+TASK_DOCUMENT_DRAFT_EXPORT = "api.document-draft-export"
+TASK_DOCUMENT_DRAFT_PREVIEW = "api.document-draft-preview"
+TASK_VIDEO_EXPORT = "api.video-export"
+TASK_RENDER_ASSET_DRAFT_PREVIEW = "api.render-asset-draft-preview"
+TASK_RENDER_BRICK_GEOMETRY_PORT_PREVIEW = "api.render-brick-geometry-port-preview"
+TASK_RENDER_BRICK_GEOMETRY_PREVIEW = "api.render-brick-geometry-preview"
+TASK_RENDER_MATERIALIZED_BRICK_PREVIEW = "api.render-materialized-brick-preview"
+TASK_RENDER_GENERATED_OBJECT_PREVIEW = "api.render-generated-object-preview"
+TASK_RENDER_MANUAL_STEP_PREVIEWS = "api.render-manual-step-previews"

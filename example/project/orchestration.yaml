@@ -1,0 +1,22 @@
+version: 1
+defaults:
+  max-retries: 0
+  worker-shutdown-grace-seconds: 5
+pools:
+  render:
+    workers: 1
+    opengl-platform: native
+    capabilities:
+      - project-read
+      - opengl-render
+      - document-export
+    max-tasks-per-worker: 50
+  video:
+    workers: 1
+    opengl-platform: native
+    capabilities:
+      - project-read
+      - opengl-render
+      - external-process
+      - video-encode
+    max-tasks-per-worker: 10

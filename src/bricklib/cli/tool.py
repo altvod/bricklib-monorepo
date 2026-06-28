@@ -92,6 +92,10 @@ from bricklib.ids.project import (
     VideoId,
 )
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
+from bricklib.orchestration.config import (
+    OrchestrationConfigError,
+    OrchestrationConfigLoader,
+)
 from bricklib.project.library import ProjectLibraryCatalog, ProjectLibraryError
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.backends.trimesh_pyrender.dependencies import (
@@ -221,6 +225,7 @@ class BricklibCli:
         except (
             BricklibCliError,
             BricklibCliConfigError,
+            OrchestrationConfigError,
             ProjectLibraryError,
         ) as exc:
             stderr.write(f"error: {exc}\n")
@@ -363,6 +368,7 @@ class BricklibCli:
             render_cache_dir=effective_render_cache_dir,
             cache_root_dir=effective_cache_root_dir,
             serve_ui=serve_ui,
+            orchestration=OrchestrationConfigLoader().load(self._app.project_dir),
         )
         base_url = f"http://{host}:{port}"
         if serve_ui:

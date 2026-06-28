@@ -64,6 +64,14 @@ The web UI renders asset, BAMS step, and document preview images through the
 `previews/ui` cache. Brick-geometry previews use the UI-configured preview
 color, defaulting to `#E19F5A`.
 
+Preview rendering and Studio file exports are dispatched to worker pools while
+the server is running. Configure those pools in the project-level
+`orchestration.yaml`; if the file is absent, the server uses built-in `render`
+and `video` pools.
+Render-capable pools can set `opengl-platform: native|egl|osmesa`; native
+macOS rendering requires display access, while `egl` and `osmesa` require
+matching system libraries.
+
 Examples:
 
 ```bash
@@ -143,6 +151,14 @@ Config-file update requests use a separate `config_ref` object:
   "content": "..."
 }
 ```
+
+Editable root config files use these refs:
+
+| File | `config_ref.kind` | `config_ref.id` |
+| --- | --- | --- |
+| `project.yaml` | `project-config` | `project` |
+| `cli.yaml` | `cli-config` | `cli` |
+| `orchestration.yaml` | `orchestration-config` | `orchestration` |
 
 ## Project Commands
 

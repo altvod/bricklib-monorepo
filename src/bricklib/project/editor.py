@@ -8,6 +8,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
+from marshmallow import ValidationError
 
 from bricklib.asset_library.editor import (
     validate_asset_library,
@@ -1232,7 +1233,9 @@ class ProjectFileEditor:
         save: bool,
     ) -> ProjectFileEditResult:
         path = _project_file_path(self.project_dir, self.registry, reference)
-        diagnostics = list(_check_project_file_content(path, updated_content))
+        diagnostics = list(
+            _check_project_file_content(reference, path, updated_content)
+        )
         result = ProjectFileEditResult(
             reference=reference,
             source_file=path,
@@ -1730,6 +1733,8 @@ def _project_file_path(
         relative_path = Path("project.yaml")
     elif reference.kind == "cli-config" and reference.id == "cli":
         relative_path = Path("cli.yaml")
+    elif reference.kind == "orchestration-config" and reference.id == "orchestration":
+        relative_path = Path("orchestration.yaml")
     elif reference.kind == "manual":
         relative_path = _definition_path(_project_manuals(project), reference.id)
     elif reference.kind == "document":
@@ -1824,6 +1829,7 @@ def _unique_paths(paths: list[Path]) -> tuple[Path, ...]:
 
 
 def _check_project_file_content(
+    reference: ProjectFileEditReference,
     path: Path,
     content: str,
 ) -> tuple[AssetEditDiagnostic, ...]:
@@ -1836,7 +1842,7 @@ def _check_project_file_content(
         )
     if path.suffix in {".yaml", ".yml"}:
         try:
-            yaml.safe_load(content)
+            data = yaml.safe_load(content)
         except yaml.YAMLError as exc:
             return (
                 AssetEditDiagnostic(
@@ -1844,6 +1850,20 @@ def _check_project_file_content(
                     message=f"Invalid YAML content: {exc}",
                 ),
             )
+        if reference.kind == "orchestration-config" and reference.id == "orchestration":
+            try:
+                from bricklib.serialization.schemas.orchestration import (
+                    OrchestrationConfigSchema,
+                )
+
+                OrchestrationConfigSchema().load(data or {})
+            except (TypeError, ValueError, ValidationError) as exc:
+                return (
+                    AssetEditDiagnostic(
+                        severity="error",
+                        message=f"Invalid orchestration config: {exc}",
+                    ),
+                )
     return ()
 
 
