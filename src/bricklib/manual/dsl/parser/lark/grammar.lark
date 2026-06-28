@@ -32,7 +32,10 @@ assignment: IDENTIFIER "=" expression
 binding_block: "{" binding_list? "}"
 binding_list: assignment (";" assignment)* ";"?
 
-?expression: port_reference
+?expression: concat_expression
+
+?concat_expression: port_reference
+                  | port_reference ("+" port_reference)+ -> concat_expression
 
 ?port_reference: postfix
                | postfix "@" PORT_NAME -> port_reference
@@ -43,6 +46,7 @@ binding_list: assignment (";" assignment)* ";"?
 
 ?primary: function_call
         | multi_connection_block
+        | array_literal
         | special_reference
         | reference
         | string_literal
@@ -54,6 +58,8 @@ binding_list: assignment (";" assignment)* ";"?
 function_call: IDENTIFIER "(" arguments? ")"
 multi_connection_block: "multi_connect" block -> multi_connect_block
                       | "multi_enact" block -> multi_enact_block
+array_literal: "[" array_items? "]"
+array_items: expression ("," expression)* ","?
 arguments: argument ("," argument)* ","?
 ?argument: IDENTIFIER "=" expression -> keyword_argument
          | expression -> positional_argument

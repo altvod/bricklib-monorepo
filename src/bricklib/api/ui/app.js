@@ -24,7 +24,7 @@ const projectAssetTypes = [
 ];
 
 const allAssetTypes = [...libraryAssetTypes, ...projectAssetTypes];
-const configFileTypes = ["project-config", "cli-config", "server-config"];
+const configFileTypes = ["project-config", "cli-config"];
 const browserItemTypes = [...allAssetTypes, ...configFileTypes];
 
 const themes = ["light", "dark", "autumn"];
@@ -8195,17 +8195,46 @@ function renderConnectionPortPlacementSection(tab, draft, listKey, title) {
       renderConnectionPortPlacementEditor(tab, draft, listKey, placement, index),
     );
   }
-  list.appendChild(
-    renderConnectionPortPlacementInsertZone(
-      tab,
-      draft,
-      listKey,
-      placements.length,
-      placements.length === 0,
-    ),
-  );
+  list.appendChild(renderConnectionPortPlacementAddBox(tab, draft, listKey, placements));
   section.appendChild(list);
   return section;
+}
+
+function renderConnectionPortPlacementAddBox(tab, draft, listKey, placements) {
+  const box = makeElement("section", {
+    className: "connection-port-placement connection-port-placement-add-box",
+  });
+  const actions = makeElement("div", { className: "transformation-step-add-actions" });
+  const button = makeElement("button", { className: "transformation-add-button" });
+  button.type = "button";
+  button.appendChild(
+    createIcon("connection-primitive", "transformation-add-button-icon"),
+  );
+  button.appendChild(makeElement("span", { text: "Add primitive" }));
+  button.addEventListener("click", () => {
+    const currentDraft = connectionPortDraft(tab);
+    applyConnectionPortDraft(
+      tab,
+      insertConnectionPortPrimitivePlacement(
+        currentDraft,
+        listKey,
+        currentDraft[connectionPortListProperty(listKey)].length,
+        "",
+      ),
+      "Connection primitive placement added.",
+    );
+  });
+  actions.appendChild(button);
+  box.appendChild(actions);
+  setupConnectionPortPlacementDropTarget(
+    box,
+    tab,
+    draft,
+    listKey,
+    placements.length,
+    { internalDropBehavior: "copy" },
+  );
+  return box;
 }
 
 function renderConnectionPortPlacementEditor(tab, draft, listKey, placement, index) {
@@ -8404,16 +8433,10 @@ function renderConnectionPortPlacementInsertZone(
   draft,
   listKey,
   index,
-  empty = false,
 ) {
   const zone = makeElement("div", {
-    className: `connection-port-placement-insert-zone${empty ? " empty" : ""}`,
+    className: "connection-port-placement-insert-zone",
   });
-  if (empty) {
-    zone.appendChild(
-      makeElement("span", { text: "Drop connection primitives here." }),
-    );
-  }
   setupConnectionPortPlacementDropTarget(zone, tab, draft, listKey, index);
   return zone;
 }
@@ -8432,7 +8455,7 @@ function setupConnectionPortPlacementDragSource(element, tab, listKey, index) {
     }
     const payload = { tabId: tab.tabId, listKey, index };
     state.activeConnectionPortPlacementDrag = payload;
-    event.dataTransfer.effectAllowed = "move";
+    event.dataTransfer.effectAllowed = "copyMove";
     event.dataTransfer.setData(
       connectionPortPlacementDragMimeType,
       JSON.stringify(payload),
@@ -8445,11 +8468,19 @@ function setupConnectionPortPlacementDragSource(element, tab, listKey, index) {
   });
 }
 
-function setupConnectionPortPlacementDropTarget(zone, tab, draft, listKey, index) {
+function setupConnectionPortPlacementDropTarget(
+  zone,
+  tab,
+  draft,
+  listKey,
+  index,
+  options = {},
+) {
   const leaveTarget = () => {
     zone.classList.remove("drag-over", "drag-rejected");
   };
   const dropMode = (event) => connectionPortPlacementDropMode(event, tab);
+  const internalDropBehavior = options.internalDropBehavior || "move";
   zone.addEventListener("dragenter", (event) => {
     const mode = dropMode(event);
     if (!mode) {
@@ -8465,7 +8496,8 @@ function setupConnectionPortPlacementDropTarget(zone, tab, draft, listKey, index
     }
     if (mode !== "rejected") {
       event.preventDefault();
-      event.dataTransfer.dropEffect = mode;
+      event.dataTransfer.dropEffect =
+        mode === "move" && internalDropBehavior === "copy" ? "copy" : mode;
     } else {
       event.dataTransfer.dropEffect = "none";
     }
@@ -8490,16 +8522,31 @@ function setupConnectionPortPlacementDropTarget(zone, tab, draft, listKey, index
       if (!payload || payload.tabId !== tab.tabId) {
         return;
       }
+      const currentDraft = connectionPortDraft(tab);
+      const targetIndex =
+        internalDropBehavior === "copy"
+          ? currentDraft[connectionPortListProperty(listKey)].length
+          : index;
       applyConnectionPortDraft(
         tab,
-        moveConnectionPortPlacement(
-          connectionPortDraft(tab),
-          payload.listKey,
-          payload.index,
-          listKey,
-          index,
-        ),
-        "Connection primitive placement moved.",
+        internalDropBehavior === "copy"
+          ? copyConnectionPortPlacement(
+              currentDraft,
+              payload.listKey,
+              payload.index,
+              listKey,
+              targetIndex,
+            )
+          : moveConnectionPortPlacement(
+              currentDraft,
+              payload.listKey,
+              payload.index,
+              listKey,
+              targetIndex,
+            ),
+        internalDropBehavior === "copy"
+          ? "Connection primitive placement copied."
+          : "Connection primitive placement moved.",
       );
       return;
     }
@@ -8576,6 +8623,27 @@ function moveConnectionPortPlacement(
       ? targetIndex - 1
       : targetIndex;
   target.splice(Math.max(0, Math.min(adjustedIndex, target.length)), 0, placement);
+  return next;
+}
+
+function copyConnectionPortPlacement(
+  draft,
+  sourceListKey,
+  sourceIndex,
+  targetListKey,
+  targetIndex,
+) {
+  const next = cloneConnectionPortDraft(draft);
+  const source = next[connectionPortListProperty(sourceListKey)];
+  const target = next[connectionPortListProperty(targetListKey)];
+  if (!source || !target || sourceIndex < 0 || sourceIndex >= source.length) {
+    return next;
+  }
+  target.splice(
+    Math.max(0, Math.min(targetIndex, target.length)),
+    0,
+    normalizeConnectionPortPlacement(source[sourceIndex]),
+  );
   return next;
 }
 
@@ -16231,6 +16299,19 @@ function renderPortPreviewControls(tab) {
       },
     ),
   );
+  const enactLabel = makeElement("label", {
+    className: "companion-row companion-checkbox-row",
+  });
+  const enactCheckbox = makeElement("input");
+  enactCheckbox.type = "checkbox";
+  enactCheckbox.checked = portPreviewEnact(tab);
+  enactCheckbox.addEventListener("change", () => {
+    portPreviewState(tab).enact = enactCheckbox.checked;
+    handlePortPreviewSettingsChange(tab, { rerender: false });
+  });
+  enactLabel.appendChild(enactCheckbox);
+  enactLabel.appendChild(makeElement("span", { text: "Enact" }));
+  controls.appendChild(enactLabel);
   const colorLabel = makeElement("label", { className: "port-preview-color-row" });
   colorLabel.appendChild(makeElement("span", { text: "Matching color" }));
   const colorInput = makeElement("input", { className: "structured-color-input" });
@@ -24763,6 +24844,7 @@ function portPreviewState(tab) {
     Number.isFinite(preview.mainOpacity) ? preview.mainOpacity : 0.5;
   preview.matchingOpacity =
     Number.isFinite(preview.matchingOpacity) ? preview.matchingOpacity : 1;
+  preview.enact = Boolean(preview.enact);
   return preview;
 }
 
@@ -24919,6 +25001,10 @@ function portPreviewMatchingColor(tab) {
   return defaultColor;
 }
 
+function portPreviewEnact(tab) {
+  return Boolean(portPreviewState(tab).enact);
+}
+
 function complementaryHexColor(hex) {
   const normalized = normalizeHexColor(hex) || defaultBrickGeometryPreviewColor;
   const red = Number.parseInt(normalized.slice(1, 3), 16) / 255;
@@ -24976,6 +25062,7 @@ function portPreviewRequestPayload(tab, dimensions, options = {}) {
     matching_preview_color: variant.matchingColor,
     main_opacity: variant.mainOpacity,
     matching_opacity: variant.matchingOpacity,
+    enact: variant.enact,
     matches: variant.matches,
   };
   if (viewState && !isDefaultPreviewViewState(viewState)) {
@@ -25000,6 +25087,7 @@ function normalizePortPreviewVariant(variant, tab) {
       ? Math.max(0, Math.min(1, matchingOpacity))
       : portPreviewMatchingOpacity(tab),
     matchingColor: matchingColor || portPreviewMatchingColor(tab),
+    enact: Boolean(source.enact),
     matches: Array.isArray(source.matches)
       ? source.matches.map((match) => ({ ...match }))
       : [],
@@ -25038,6 +25126,7 @@ function portPreviewVariant(tab) {
     mainOpacity: portPreviewMainOpacity(tab),
     matchingOpacity: portPreviewMatchingOpacity(tab),
     matchingColor: portPreviewMatchingColor(tab),
+    enact: portPreviewEnact(tab),
     matches: portPreviewSelectedMatches(tab),
   };
 }
@@ -25191,7 +25280,6 @@ function configFileIconName(kind) {
   return {
     "project-config": "settings",
     "cli-config": "settings",
-    "server-config": "settings",
   }[kind] || "file";
 }
 

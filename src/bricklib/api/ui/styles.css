@@ -2147,23 +2147,10 @@ input[type="range"]:focus-visible::-moz-range-thumb {
     box-shadow 120ms ease;
 }
 
-.connection-port-placement-insert-zone.empty {
-  display: grid;
-  place-items: center;
-  min-height: 42px;
-  border: 1px dashed color-mix(in srgb, var(--border) 70%, transparent);
-  color: var(--muted);
-  font-size: 12px;
-}
-
 .connection-port-placement-insert-zone.drag-over {
   min-height: 18px;
   background: color-mix(in srgb, var(--accent) 10%, transparent);
   box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 72%, transparent);
-}
-
-.connection-port-placement-insert-zone.empty.drag-over {
-  min-height: 48px;
 }
 
 .connection-port-placement-insert-zone.drag-rejected {
@@ -2188,6 +2175,29 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 
 .connection-port-placement.dragging {
   opacity: 0.55;
+}
+
+.connection-port-placement.drag-over {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, var(--panel));
+}
+
+.connection-port-placement.drag-rejected {
+  border-color: var(--danger-border);
+  background: color-mix(in srgb, var(--danger-border) 8%, var(--panel));
+}
+
+.connection-port-placement-add-box {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  min-height: 42px;
+}
+
+.connection-port-placement-list
+  > .connection-port-placement
+  + .connection-port-placement-add-box {
+  margin-top: 6px;
 }
 
 .connection-port-placement-drag-handle {

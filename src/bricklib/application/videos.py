@@ -15,7 +15,7 @@ from bricklib.application.manual import (
 from bricklib.assembly.errors import MissingConnectionEnactmentError
 from bricklib.assembly.geometry_processor import ConnectionEnactmentMotionPath
 from bricklib.assembly.placement import ConnectedPlacement
-from bricklib.cache_paths import project_videos_cache_dir
+from bricklib.cache_paths import default_cache_root_dir, project_videos_cache_dir
 from bricklib.ids.assembly import BrickInstanceId
 from bricklib.ids.project import VideoId
 from bricklib.manual.animation.style import (
@@ -1261,9 +1261,15 @@ class ProjectVideoBuildService:
         image_composer_factory: ImageComposerFactory | None = None,
         animation_resolver: AnimationResolver | None = None,
         image_loader: VideoImageLoader | None = None,
+        cache_root_dir: str | Path | None = None,
     ) -> None:
         self.project_dir = Path(project_dir).expanduser().resolve()
         self.registry = registry
+        self.cache_root_dir = (
+            Path(cache_root_dir).expanduser()
+            if cache_root_dir is not None
+            else default_cache_root_dir()
+        )
         self._renderer_factory = renderer_factory
         self._image_composer_factory = (
             image_composer_factory or _make_default_image_composer
@@ -1396,6 +1402,7 @@ class ProjectVideoBuildService:
             self.registry,
             resolved.video.id,
             resolved.export_profile,
+            self.cache_root_dir,
         )
         encoder = _video_encoder_for_profile(
             resolved.export_profile,
@@ -1508,12 +1515,15 @@ def _default_video_output_path(
     registry: Project,
     video_id: VideoId,
     profile: VideoExportProfile,
+    cache_root_dir: Path | None = None,
 ) -> Path:
     container = profile.container.strip().lower()
     if container == "image-sequence":
-        return project_videos_cache_dir(registry.id.value) / video_id.value
+        return (
+            project_videos_cache_dir(registry.id.value, cache_root_dir) / video_id.value
+        )
     return _video_output_path_in_directory(
-        project_videos_cache_dir(registry.id.value),
+        project_videos_cache_dir(registry.id.value, cache_root_dir),
         video_id,
         profile,
     )

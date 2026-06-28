@@ -1730,8 +1730,6 @@ def _project_file_path(
         relative_path = Path("project.yaml")
     elif reference.kind == "cli-config" and reference.id == "cli":
         relative_path = Path("cli.yaml")
-    elif reference.kind == "server-config" and reference.id == "server":
-        relative_path = Path("server.yaml")
     elif reference.kind == "manual":
         relative_path = _definition_path(_project_manuals(project), reference.id)
     elif reference.kind == "document":
@@ -1768,7 +1766,7 @@ def _project_file_path(
     if relative_path is None:
         raise ValueError(f"Unknown {reference.kind} {reference.id!r}")
     path = _resolve_project_file_path(project_dir, relative_path)
-    if not path.exists() and reference.kind != "server-config":
+    if not path.exists():
         raise ValueError(f"Project file does not exist: {relative_path}")
     return path
 

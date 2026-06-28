@@ -253,6 +253,34 @@ class FunctionCallExpression(Expression):
 
 
 @dataclasses.dataclass(frozen=True)
+class ArrayLiteralExpression(Expression):
+    """
+    Expression containing an ordered non-empty sequence of values.
+    """
+
+    items: tuple[Expression, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "items", tuple(self.items))
+        if not self.items:
+            raise ValueError("Manual DSL array literal cannot be empty")
+
+
+@dataclasses.dataclass(frozen=True)
+class ConcatExpression(Expression):
+    """
+    Expression concatenating ordered sequence values.
+    """
+
+    terms: tuple[Expression, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "terms", tuple(self.terms))
+        if len(self.terms) < 2:
+            raise ValueError("Manual DSL concatenation requires at least two terms")
+
+
+@dataclasses.dataclass(frozen=True)
 class MultiConnectionBlockExpression(Expression):
     """
     Expression grouping connection or enactment calls into one multi operation.

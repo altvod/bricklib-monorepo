@@ -102,6 +102,7 @@ class RenderBrickGeometryPortPreviewSpec:
     matches: tuple[BrickGeometryPortPreviewMatch, ...]
     output_file: Path
     options: ApplicationRenderOptions
+    enact: bool = False
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "matches", tuple(self.matches))

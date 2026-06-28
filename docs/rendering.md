@@ -66,12 +66,18 @@ render-presets:
       target:
         type: visible-objects
       margin_ratio: 0.16
+    opengl-platform: native
     background: "#FFFFFFFF"
 ```
 
 Color formats depend on the render field. Light colors, floor colors, material
 colors, and preview colors use `#RRGGBB`; scene backgrounds and fixed edge
 colors use `#RRGGBBAA`.
+
+Direct CLI render commands also accept `--opengl-platform native|egl|osmesa`.
+The `native` platform uses pyrender's default hidden-window context. The `egl`
+and `osmesa` platforms are intended for headless systems with the matching
+system OpenGL libraries installed.
 
 ## Cameras
 

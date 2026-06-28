@@ -45,6 +45,7 @@ from bricklib.ids.project import (
     VideoId,
 )
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
+from bricklib.rendering.backends.trimesh_pyrender.dependencies import OpenGlPlatform
 from bricklib.rendering.output import ImageSize, PixelRenderOutput
 
 
@@ -147,35 +148,23 @@ class BricklibCliTest(unittest.TestCase):
             Path.home() / "custom-cache",
         )
 
-    def test_server_render_cache_dir_uses_server_yaml_default(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary_dir:
-            project_dir = Path(temporary_dir)
-            (project_dir / "server.yaml").write_text(
-                "cache-root-dir: server-cache\n",
-                encoding="utf-8",
-            )
-            app = FakeCliApplication(project_dir=project_dir)
-            tool = BricklibCli(app)
-
-            self.assertEqual(
-                tool._server_render_cache_dir(None),
-                Path("server-cache") / "projects" / "fake-project" / "previews" / "ui",
-            )
-
     def test_server_render_cache_dir_uses_cache_root_override(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary_dir:
-            project_dir = Path(temporary_dir)
-            (project_dir / "server.yaml").write_text(
-                "cache-root-dir: server-cache\n",
-                encoding="utf-8",
-            )
-            app = FakeCliApplication(project_dir=project_dir)
-            tool = BricklibCli(app)
+        app = FakeCliApplication()
+        tool = BricklibCli(app)
 
-            self.assertEqual(
-                tool._server_render_cache_dir(None, cache_root_dir=Path("cli-cache")),
-                Path("cli-cache") / "projects" / "fake-project" / "previews" / "ui",
-            )
+        self.assertEqual(
+            tool._server_render_cache_dir(None, cache_root_dir=Path("cli-cache")),
+            Path("cli-cache") / "projects" / "fake-project" / "previews" / "ui",
+        )
+
+    def test_server_render_cache_dir_uses_app_cache_root(self) -> None:
+        app = FakeCliApplication(cache_root_dir=Path("app-cache"))
+        tool = BricklibCli(app)
+
+        self.assertEqual(
+            tool._server_render_cache_dir(None),
+            Path("app-cache") / "projects" / "fake-project" / "previews" / "ui",
+        )
 
     def test_server_render_cache_dir_uses_project_default(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
@@ -216,6 +205,22 @@ class BricklibCliTest(unittest.TestCase):
 
         self.assertEqual(exit_code, 2)
         self.assertIn("--width-px and --height-px", stderr.getvalue())
+
+    def test_project_command_accepts_cache_root_dir(self) -> None:
+        parser = _build_parser()
+
+        namespace = parser.parse_args(
+            [
+                "project",
+                "--project-dir",
+                str(self.project_path),
+                "--cache-root-dir",
+                "cache",
+                "validate",
+            ]
+        )
+
+        self.assertEqual(namespace.cache_root_dir, Path("cache"))
 
     def test_render_brick_output_file_defaults_to_out_png(self) -> None:
         parser = _build_parser()
@@ -298,6 +303,45 @@ class BricklibCliTest(unittest.TestCase):
             "Expected <materialized-brick-reference>@<connection-name>",
             stderr.getvalue(),
         )
+
+    def test_render_opengl_platform_is_parsed(self) -> None:
+        parser = _build_parser()
+
+        namespace = parser.parse_args(
+            [
+                "project",
+                "render",
+                "brick",
+                "brick-01-default",
+                "--opengl-platform",
+                "egl",
+            ]
+        )
+        command = namespace.command_factory(namespace)
+
+        self.assertEqual(command.render_overrides.opengl_platform, OpenGlPlatform.EGL)
+
+    def test_render_opengl_platform_errors_use_enum_values(self) -> None:
+        stdout = io.StringIO()
+        stderr = io.StringIO()
+
+        exit_code = BricklibCli.run(
+            [
+                "project",
+                "render",
+                "brick",
+                "brick-01-default",
+                "--opengl-platform",
+                "headless",
+            ],
+            env={},
+            stdout=stdout,
+            stderr=stderr,
+        )
+
+        self.assertEqual(exit_code, 2)
+        self.assertEqual(stdout.getvalue(), "")
+        self.assertIn("expected one of: native, egl, osmesa", stderr.getvalue())
 
     def test_manual_validate_command_is_parsed(self) -> None:
         parser = _build_parser()
@@ -794,6 +838,28 @@ class BricklibCliTest(unittest.TestCase):
         self.assertEqual(preset.scene_preset_id, ScenePresetId("default-trimetric"))
         self.assertIsInstance(preset.output, PixelRenderOutput)
 
+    def test_cli_config_loader_reads_render_opengl_platform(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            project_dir = Path(temporary_dir)
+            (project_dir / "cli.yaml").write_text(
+                "\n".join(
+                    [
+                        "version: 1",
+                        "defaults:",
+                        "  render-preset: headless",
+                        "render-presets:",
+                        "  headless:",
+                        "    opengl-platform: osmesa",
+                    ]
+                ),
+                encoding="utf-8",
+            )
+
+            config = BricklibCliConfigLoader().load(project_dir)
+
+        preset = config.get_render_preset(None)
+        self.assertEqual(preset.opengl_platform, OpenGlPlatform.OSMESA)
+
     def test_entrypoint_is_registered_as_brickcli(self) -> None:
         pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text()
 
@@ -805,8 +871,17 @@ class FakeCliApplication:
     Minimal application double for CLI command behavior tests.
     """
 
-    def __init__(self, project_dir: Path | None = None) -> None:
+    def __init__(
+        self,
+        project_dir: Path | None = None,
+        cache_root_dir: Path | None = None,
+    ) -> None:
         self.project_dir = project_dir or Path(".")
+        self.cache_root_dir = (
+            cache_root_dir
+            if cache_root_dir is not None
+            else Path.home() / ".bricklib" / "cache"
+        )
         self.registry = FakeCliRegistry()
         self.rendered_videos = []
 

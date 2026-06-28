@@ -42,7 +42,6 @@ example/
   project/
     project.yaml
     cli.yaml
-    server.yaml
     manual-styles/
       default-manual.yaml
     page-formats/
@@ -85,17 +84,11 @@ libraries:
 one project. `libraries[*].path` is relative to the project root unless
 absolute.
 
-`server.yaml` contains HTTP server defaults, such as the shared cache root used
-for UI previews and other project-scoped server caches:
-
-```yaml
-cache-root-dir: ~/.bricklib/cache
-```
-
-Command-line server arguments override `server.yaml`. When no cache root is
-configured, `bricklib` uses `~/.bricklib/cache`. Project-scoped caches live
-below `projects/<project-id>/`, with UI previews in `previews/ui`, compiled
-manuals in `manuals`, and document caches in `documents`.
+Cache directories are runtime/user settings, not project configuration. When no
+cache root is configured at runtime, `bricklib` uses `~/.bricklib/cache`.
+Project-scoped caches live below `projects/<project-id>/`, with UI previews in
+`previews/ui`, compiled manuals in `manuals`, and document caches in
+`documents`.
 The brick-geometry preview color is a browser UI setting, not a project
 configuration field; the UI default is `#E19F5A`.
 
@@ -632,6 +625,7 @@ render-presets:
       target:
         type: visible-objects
       margin_ratio: 0.16
+    opengl-platform: native
     background: "#FFFFFFFF"
 ```
 
@@ -642,11 +636,11 @@ CLI render presets may contain:
 - `lighting`
 - `output`
 - `framing`
+- `opengl-platform`: `native`, `egl`, or `osmesa`.
 - `background`
 
 CLI document defaults may contain:
 
-- `compiled-manuals-dir`: base directory for compiled manual bundles.
 - `document-output-dir`: default directory for document exports.
 - `manual-compilation`: one of `compile-only`, `require-compiled`,
   `compile-if-stale`, or `force-compile`.

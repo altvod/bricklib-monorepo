@@ -9,10 +9,6 @@ from collections.abc import Mapping, Sequence
 from pathlib import Path
 from typing import TextIO
 
-from bricklib.api.config import (
-    BricklibServerConfigError,
-    BricklibServerDefaultsLoader,
-)
 from bricklib.api.server import BricklibServerConfig, serve_forever
 from bricklib.application.app import (
     BricklibApplication,
@@ -98,6 +94,10 @@ from bricklib.ids.project import (
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.project.library import ProjectLibraryCatalog, ProjectLibraryError
 from bricklib.project.project_loader import ProjectLoader
+from bricklib.rendering.backends.trimesh_pyrender.dependencies import (
+    OpenGlPlatform,
+    pyopengl_platform_environment,
+)
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
 from bricklib.rendering.output import (
     ImageSize,
@@ -111,6 +111,7 @@ from bricklib.rendering.output import (
 )
 
 _PROJECT_DIR_ENV = "BRICKLIB_PROJECT_DIR"
+_CACHE_ROOT_ENV = "BRICKLIB_CACHE_ROOT"
 
 
 class BricklibCliError(Exception):
@@ -201,8 +202,17 @@ class BricklibCli:
             project_dir = _resolve_project_dir(namespace.project_dir, env)
             registry = ProjectLoader().load_project(str(project_dir))
             config = BricklibCliConfigLoader().load(project_dir)
+            cache_root_dir = _resolve_cache_root_dir(namespace, env)
             return command.invoke(
-                cls(BricklibApplication(project_dir, registry), config, stdout)
+                cls(
+                    BricklibApplication(
+                        project_dir,
+                        registry,
+                        cache_root_dir=cache_root_dir,
+                    ),
+                    config,
+                    stdout,
+                )
             )
         except _ArgumentExit as exc:
             if exc.message:
@@ -211,7 +221,6 @@ class BricklibCli:
         except (
             BricklibCliError,
             BricklibCliConfigError,
-            BricklibServerConfigError,
             ProjectLibraryError,
         ) as exc:
             stderr.write(f"error: {exc}\n")
@@ -339,15 +348,13 @@ class BricklibCli:
         """
         Run the project-backed HTTP API server.
         """
-        server_defaults = BricklibServerDefaultsLoader().load(self._app.project_dir)
         effective_cache_root_dir = (
             cache_root_dir.expanduser()
             if cache_root_dir is not None
-            else server_defaults.cache_root_dir
+            else self._app.cache_root_dir
         )
         effective_render_cache_dir = self._server_render_cache_dir(
             render_cache_dir,
-            server_defaults,
             effective_cache_root_dir,
         )
         config = BricklibServerConfig(
@@ -521,13 +528,14 @@ class BricklibCli:
         """
         Render one materialized brick.
         """
-        result = self._app.render_brick(
-            RenderBrickSpec(
-                materialized_brick_id=materialized_brick_id,
-                output_file=output_file,
-                options=self._resolve_render_options(render_overrides),
+        with self._render_opengl_platform(render_overrides):
+            result = self._app.render_brick(
+                RenderBrickSpec(
+                    materialized_brick_id=materialized_brick_id,
+                    output_file=output_file,
+                    options=self._resolve_render_options(render_overrides),
+                )
             )
-        )
         self._finish_render_result(result, open_after_render)
         return 0
 
@@ -543,15 +551,16 @@ class BricklibCli:
         """
         Render a connected pair of materialized bricks.
         """
-        result = self._app.render_connection(
-            RenderConnectionSpec(
-                base=base,
-                moving=moving,
-                output_file=output_file,
-                options=self._resolve_render_options(render_overrides),
-                rotation=rotation,
+        with self._render_opengl_platform(render_overrides):
+            result = self._app.render_connection(
+                RenderConnectionSpec(
+                    base=base,
+                    moving=moving,
+                    output_file=output_file,
+                    options=self._resolve_render_options(render_overrides),
+                    rotation=rotation,
+                )
             )
-        )
         self._finish_render_result(result, open_after_render)
         return 0
 
@@ -568,16 +577,17 @@ class BricklibCli:
         """
         Render a selected step of a connection enactment.
         """
-        result = self._app.render_enactment(
-            RenderEnactmentSpec(
-                base=base,
-                moving=moving,
-                step_index=step_index,
-                output_file=output_file,
-                options=self._resolve_render_options(render_overrides),
-                rotation=rotation,
+        with self._render_opengl_platform(render_overrides):
+            result = self._app.render_enactment(
+                RenderEnactmentSpec(
+                    base=base,
+                    moving=moving,
+                    step_index=step_index,
+                    output_file=output_file,
+                    options=self._resolve_render_options(render_overrides),
+                    rotation=rotation,
+                )
             )
-        )
         self._finish_render_result(result, open_after_render)
         return 0
 
@@ -589,12 +599,13 @@ class BricklibCli:
         """
         Render all materialized bricks in the loaded project.
         """
-        results = self._app.render_all(
-            RenderAllSpec(
-                output_dir=output_dir,
-                options=self._resolve_render_options(render_overrides),
+        with self._render_opengl_platform(render_overrides):
+            results = self._app.render_all(
+                RenderAllSpec(
+                    output_dir=output_dir,
+                    options=self._resolve_render_options(render_overrides),
+                )
             )
-        )
         for result in results:
             self._write_render_result(result)
 
@@ -629,25 +640,29 @@ class BricklibCli:
             or RgbaColor(1.0, 1.0, 1.0, 1.0),
         )
 
+    def _resolve_opengl_platform(
+        self,
+        overrides: CliRenderOverrides,
+    ) -> OpenGlPlatform | None:
+        config_preset = self._config.get_render_preset(overrides.render_preset_name)
+        return overrides.opengl_platform or config_preset.opengl_platform
+
+    def _render_opengl_platform(self, overrides: CliRenderOverrides):
+        return pyopengl_platform_environment(self._resolve_opengl_platform(overrides))
+
     def _compiled_manuals_dir(self, override: Path | None) -> Path | None:
-        return override or self._config.default_compiled_manuals_dir
+        return override
 
     def _server_render_cache_dir(
         self,
         override: Path | None,
-        defaults=None,
         cache_root_dir: Path | None = None,
     ) -> Path:
         if override is not None:
             return override.expanduser()
-        defaults = defaults or BricklibServerDefaultsLoader().load(
-            self._app.project_dir
-        )
-        if defaults.render_cache_dir is not None:
-            return defaults.render_cache_dir
         return project_preview_cache_dir(
             self._app.registry.id.value,
-            cache_root_dir if cache_root_dir is not None else defaults.cache_root_dir,
+            cache_root_dir if cache_root_dir is not None else self._app.cache_root_dir,
         )
 
     def _manual_compilation_mode(
@@ -739,6 +754,14 @@ def _build_parser() -> _ArgumentParser:
         help=(
             "Project directory. Defaults to BRICKLIB_PROJECT_DIR when set, "
             "otherwise the current working directory."
+        ),
+    )
+    project_parser.add_argument(
+        "--cache-root-dir",
+        type=Path,
+        help=(
+            "root directory for bricklib-managed caches. Defaults to "
+            "BRICKLIB_CACHE_ROOT when set, otherwise ~/.bricklib/cache."
         ),
     )
     subparsers = project_parser.add_subparsers(
@@ -1003,6 +1026,12 @@ def _add_render_arguments(parser: argparse.ArgumentParser) -> None:
     parser.add_argument("--scene-preset", type=ScenePresetId)
     parser.add_argument("--camera", dest="camera_preset_id", type=CameraPresetId)
     parser.add_argument("--lighting", dest="lighting_preset_id", type=LightingPresetId)
+    parser.add_argument(
+        "--opengl-platform",
+        type=_enum_value_parser(OpenGlPlatform),
+        metavar=_enum_value_metavar(OpenGlPlatform),
+        help="OpenGL context platform for pyrender: native, egl, or osmesa",
+    )
     parser.add_argument("--background", type=_parse_color)
     parser.add_argument("--width-px", type=_positive_int)
     parser.add_argument("--height-px", type=_positive_int)
@@ -1076,6 +1105,16 @@ def _make_server_command(namespace) -> ServerCommand:
         cache_root_dir=namespace.cache_root_dir,
         serve_ui=namespace.serve_ui,
     )
+
+
+def _resolve_cache_root_dir(namespace, env: Mapping[str, str]) -> Path | None:
+    cache_root_dir = getattr(namespace, "cache_root_dir", None)
+    if cache_root_dir is not None:
+        return cache_root_dir.expanduser()
+    env_cache_root = env.get(_CACHE_ROOT_ENV)
+    if env_cache_root:
+        return Path(env_cache_root).expanduser()
+    return None
 
 
 def _make_formula_evaluate_command(namespace) -> FormulaEvaluateCommand:
@@ -1195,6 +1234,7 @@ def _make_render_overrides(namespace) -> CliRenderOverrides:
         output=_make_render_output(namespace),
         framing=_make_camera_framing(namespace),
         background=namespace.background,
+        opengl_platform=namespace.opengl_platform,
     )
 
 

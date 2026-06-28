@@ -458,6 +458,156 @@ class ManualDslInterpreterTest(unittest.TestCase):
         )
         self.assertEqual(plan.steps[1].actions, (ContinueEnactmentAction(enactment),))
 
+    def test_interprets_array_connect_with_concatenated_port_arrays(self) -> None:
+        plan = self._interpret(
+            """
+            step {
+                base_a = allocate($$brick-03-two-color)
+                base_b = allocate($$brick-03-two-color)
+                moving_a = allocate($$brick-02-default)
+                moving_b = allocate($$brick-02-default)
+                base = new_subassembly(base_a)
+                connect(base_a@top, base_b@bottom)
+                moving = new_subassembly(moving_a)
+                connect(moving_a@top, moving_b@bottom)
+                base_ports = [
+                    base_a@right,
+                ] + [
+                    base_b@right,
+                ]
+                moving_ports = [
+                    moving_a@left,
+                    moving_b@left,
+                ]
+                group = connect(base_ports, moving_ports, discrete_rotation(1))
+                connect(group.items[0].moving@front, allocate($$brick-02-default)@back)
+            }
+            """
+        )
+
+        base_a = BrickHandle(
+            MaterializedBrickId("brick-03-two-color"),
+            BrickInstanceId("base_a"),
+        )
+        base_b = BrickHandle(
+            MaterializedBrickId("brick-03-two-color"),
+            BrickInstanceId("base_b"),
+        )
+        moving_a = BrickHandle(
+            MaterializedBrickId("brick-02-default"),
+            BrickInstanceId("moving_a"),
+        )
+        moving_b = BrickHandle(
+            MaterializedBrickId("brick-02-default"),
+            BrickInstanceId("moving_b"),
+        )
+
+        self.assertEqual(
+            plan.steps[0].actions[8],
+            MultiConnectBricksAction(
+                (
+                    ConnectionItemRequest(
+                        base=PortReference(base_a, BrickConnectionName("right")),
+                        moving=PortReference(moving_a, BrickConnectionName("left")),
+                        rotation=DiscreteConnectionRotation(1),
+                    ),
+                    ConnectionItemRequest(
+                        base=PortReference(base_b, BrickConnectionName("right")),
+                        moving=PortReference(moving_b, BrickConnectionName("left")),
+                        rotation=DiscreteConnectionRotation(1),
+                    ),
+                )
+            ),
+        )
+        self.assertIsInstance(plan.steps[0].actions[-1], ConnectBricksAction)
+
+    def test_interprets_array_enact_with_named_enactment(self) -> None:
+        plan = self._interpret(
+            """
+            step {
+                base_a = allocate($$brick-03-two-color)
+                base_b = allocate($$brick-03-two-color)
+                moving_a = allocate($$brick-02-default)
+                moving_b = allocate($$brick-02-default)
+                base = new_subassembly(base_a)
+                connect(base_a@top, base_b@bottom)
+                moving = new_subassembly(moving_a)
+                connect(moving_a@top, moving_b@bottom)
+                movement = enact(
+                    [base_a@right, base_b@right],
+                    [moving_a@left, moving_b@left],
+                    enactment = 'slide-in',
+                )
+            }
+
+            step {
+                continue_enactment(.steps[0].movement)
+            }
+            """
+        )
+
+        action = plan.steps[0].actions[8]
+        self.assertIsInstance(action, MultiEnactConnectionAction)
+        self.assertEqual(
+            action.enactment,
+            EnactmentHandle(AssemblyEnactmentId("enactment-1")),
+        )
+        self.assertEqual(action.enactment_name, ConnectionEnactmentName("slide-in"))
+        self.assertEqual(
+            plan.steps[1].actions,
+            (
+                ContinueEnactmentAction(
+                    EnactmentHandle(AssemblyEnactmentId("enactment-1"))
+                ),
+            ),
+        )
+
+    def test_array_connect_rejects_mismatched_and_mixed_arguments(self) -> None:
+        with self.assertRaisesRegex(
+            InvalidManualDslValueError,
+            "same length",
+        ):
+            self._interpret(
+                """
+                step {
+                    base = allocate($$brick-03-two-color)
+                    moving_a = allocate($$brick-02-default)
+                    moving_b = allocate($$brick-02-default)
+                    connect(
+                        [base@right],
+                        [moving_a@left, moving_b@left],
+                    )
+                }
+                """
+            )
+
+        with self.assertRaisesRegex(
+            InvalidManualDslValueError,
+            "both ports to be arrays",
+        ):
+            self._interpret(
+                """
+                step {
+                    base = allocate($$brick-03-two-color)
+                    moving = allocate($$brick-02-default)
+                    connect(base@right, [moving@left])
+                }
+                """
+            )
+
+        with self.assertRaisesRegex(
+            InvalidManualDslValueError,
+            "one value type",
+        ):
+            self._interpret(
+                """
+                step {
+                    base = allocate($$brick-03-two-color)
+                    values = [base, base@right]
+                }
+                """
+            )
+
     def test_multi_connect_rejects_standard_property_alias(self) -> None:
         with self.assertRaises(InvalidManualDslCallError):
             self._interpret(

@@ -447,6 +447,28 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("setupDocumentSectionDropTarget(box", section_add_source)
         self.assertIn("setupDocumentLayerDropTarget(actions", layer_source)
 
+    def test_connection_port_placement_end_drop_targets_use_add_controls(self) -> None:
+        section_source = _function_source(
+            self.source,
+            "renderConnectionPortPlacementSection",
+        )
+        add_source = _function_source(
+            self.source,
+            "renderConnectionPortPlacementAddBox",
+        )
+        trailing_zone = (
+            "renderConnectionPortPlacementInsertZone(\n"
+            "      tab,\n"
+            "      draft,\n"
+            "      listKey,\n"
+            "      placements.length"
+        )
+
+        self.assertNotIn("placements.length === 0", section_source)
+        self.assertNotIn(trailing_zone, section_source)
+        self.assertIn("renderConnectionPortPlacementAddBox(", section_source)
+        self.assertIn("setupConnectionPortPlacementDropTarget(\n    box", add_source)
+
     def test_add_drop_targets_match_list_item_spacing(self) -> None:
         style_source = (
             Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
@@ -477,6 +499,13 @@ class StudioPreviewGuardTests(unittest.TestCase):
                 r"\{\s*margin-top: 6px;",
             ),
             (
+                "connection port placements",
+                r"\.connection-port-placement-list\s*"
+                r">\s*\.connection-port-placement\s*"
+                r"\+\s*\.connection-port-placement-add-box\s*"
+                r"\{\s*margin-top: 6px;",
+            ),
+            (
                 "document sections",
                 r"\.document-section-list\s*>\s*\.document-section-editor"
                 r"\s*\+\s*\.document-section-add-box\s*\{\s*margin-top: 13px;",
@@ -497,6 +526,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
         add_targets = (
             ("set bricks", "renderSetBrickAddBox"),
             ("brick geometry connections", "renderBrickGeometryConnectionAddBox"),
+            ("connection port placements", "renderConnectionPortPlacementAddBox"),
             ("transformation steps", "renderTransformationStepAddBox"),
             ("lighting preset lights", "renderLightingPresetLightAddBox"),
             ("document sections", "renderDocumentSectionAddBox"),
@@ -504,6 +534,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
         insert_zones = (
             ("set bricks", "renderSetBrickInsertZone"),
             ("brick geometry connections", "renderBrickGeometryConnectionInsertZone"),
+            ("connection port placements", "renderConnectionPortPlacementInsertZone"),
             ("transformation steps", "renderTransformationStepInsertZone"),
             ("lighting preset lights", "renderLightingPresetLightInsertZone"),
             ("document sections", "renderDocumentSectionInsertZone"),
@@ -534,6 +565,10 @@ class StudioPreviewGuardTests(unittest.TestCase):
             self.source,
             "setupTransformationStepDropTarget",
         )
+        connection_drop_source = _function_source(
+            self.source,
+            "setupConnectionPortPlacementDropTarget",
+        )
         light_drop_source = _function_source(
             self.source,
             "setupLightingPresetLightDropTarget",
@@ -552,6 +587,10 @@ class StudioPreviewGuardTests(unittest.TestCase):
             self.source,
             "copyBrickGeometryConnection",
         )
+        connection_copy_source = _function_source(
+            self.source,
+            "copyConnectionPortPlacement",
+        )
 
         self.assertIn("const copyBase = `${base}-copy`", copy_name_source)
         self.assertIn("`${copyBase}-${suffix}`", copy_name_source)
@@ -566,6 +605,15 @@ class StudioPreviewGuardTests(unittest.TestCase):
             brick_drop_source,
         )
         self.assertIn("copyBrickGeometryConnection(currentDraft", brick_drop_source)
+        self.assertIn(
+            "const currentDraft = connectionPortDraft(tab)",
+            connection_drop_source,
+        )
+        self.assertIn(
+            "copyConnectionPortPlacement(\n              currentDraft,",
+            connection_drop_source,
+        )
+        self.assertIn("normalizeConnectionPortPlacement", connection_copy_source)
         self.assertIn(
             "currentTransformationDropSteps(steps, options)",
             transform_drop_source,
@@ -625,6 +673,10 @@ class StudioPreviewGuardTests(unittest.TestCase):
             self.source,
             "renderConnectionPortPlacementEditor",
         )
+        connection_placement_add_source = _function_source(
+            self.source,
+            "renderConnectionPortPlacementAddBox",
+        )
         connection_placement_update_source = _function_source(
             self.source,
             "updateConnectionPortPlacement(",
@@ -675,6 +727,15 @@ class StudioPreviewGuardTests(unittest.TestCase):
             with self.subTest(function_source=function_source[:60]):
                 self.assertIn("updateConnectionPortDraft(", function_source)
                 self.assertNotIn("cloneConnectionPortDraft(draft)", function_source)
+        self.assertIn(
+            "const currentDraft = connectionPortDraft(tab)",
+            connection_placement_add_source,
+        )
+        self.assertIn("applyConnectionPortDraft(", connection_placement_add_source)
+        self.assertNotIn(
+            "cloneConnectionPortDraft(draft)",
+            connection_placement_add_source,
+        )
 
         self.assertIn(
             "cloneConnectionPortDraft(connectionPortDraft(tab))",
@@ -689,7 +750,11 @@ class StudioPreviewGuardTests(unittest.TestCase):
             connection_update_source,
         )
         self.assertIn(
-            "moveConnectionPortPlacement(\n          connectionPortDraft(tab),",
+            "moveConnectionPortPlacement(\n              currentDraft,",
+            connection_drop_source,
+        )
+        self.assertIn(
+            "copyConnectionPortPlacement(\n              currentDraft,",
             connection_drop_source,
         )
         self.assertIn(

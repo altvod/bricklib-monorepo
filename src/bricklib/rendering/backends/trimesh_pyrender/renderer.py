@@ -5,13 +5,16 @@ import ctypes
 import dataclasses
 import io
 import math
+import os
 from pathlib import Path
 from typing import Any
 
 from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.rendering.backends.trimesh_pyrender.dependencies import (
+    OpenGlPlatform,
     TrimeshPyrenderDependencies,
     import_trimesh_pyrender_dependencies,
+    pyopengl_platform_environment,
 )
 from bricklib.rendering.backends.trimesh_pyrender.material import (
     RenderMaterialResolver,
@@ -85,6 +88,7 @@ _EDGE_DEPTH_BIAS = (-1.0, -1.0)
 _EDGE_DEPTH_BIAS_ATTRIBUTE = "_bricklib_edge_depth_bias"
 _DRAW_ELEMENTS_PATCH_ATTRIBUTE = "_bricklib_null_index_pointer_patch"
 _GL_GENERATOR_PATCH_ATTRIBUTE = "_bricklib_gl_generator_patch"
+_PYOPENGL_PLATFORM_ENV = "PYOPENGL_PLATFORM"
 _PYRENDER_GL_GENERATORS = {
     "primitive": ("glGenBuffers", "glGenVertexArrays"),
     "renderer": ("glGenFramebuffers", "glGenRenderbuffers"),
@@ -115,12 +119,15 @@ class TrimeshPyrenderRenderer(Renderer):
         material_library: RenderMaterialLibrary,
         model_cache: TrimeshModelCache | None = None,
         dependencies: TrimeshPyrenderDependencies | None = None,
+        opengl_platform: OpenGlPlatform | None = None,
         smooth: bool = False,
     ) -> None:
         self._dependencies = dependencies
+        self._opengl_platform = opengl_platform
         self._model_cache = model_cache or TrimeshModelCache(
             model_base_path,
             dependencies=dependencies,
+            opengl_platform=opengl_platform,
         )
         self._material_resolver = RenderMaterialResolver(material_library)
         self._smooth = smooth
@@ -131,13 +138,22 @@ class TrimeshPyrenderRenderer(Renderer):
         Return lazily imported backend dependencies.
         """
         if self._dependencies is None:
-            self._dependencies = import_trimesh_pyrender_dependencies()
+            self._dependencies = import_trimesh_pyrender_dependencies(
+                self._opengl_platform
+            )
 
         return self._dependencies
 
     def render(self, request: RenderRequest) -> RenderResult:
         """
         Render the requested scene to PNG bytes.
+        """
+        with pyopengl_platform_environment(self._opengl_platform):
+            return self._render_with_platform(request)
+
+    def _render_with_platform(self, request: RenderRequest) -> RenderResult:
+        """
+        Render while the configured OpenGL platform environment is active.
         """
         dependencies = self.dependencies
         _patch_numpy_removed_aliases(dependencies)
@@ -174,7 +190,7 @@ class TrimeshPyrenderRenderer(Renderer):
             image = _encode_png(color, dependencies)
         except Exception as exc:
             raise RenderBackendError(
-                f"pyrender failed to render the scene ({type(exc).__name__}: {exc})"
+                _format_pyrender_render_error(exc, self._opengl_platform)
             ) from exc
         finally:
             if renderer is not None:
@@ -669,6 +685,26 @@ def _make_offscreen_renderer(
         viewport_width=resolved_output.pixel_size.width_px,
         viewport_height=resolved_output.pixel_size.height_px,
     )
+
+
+def _format_pyrender_render_error(
+    exc: Exception,
+    opengl_platform: OpenGlPlatform | None,
+) -> str:
+    message = f"pyrender failed to render the scene ({type(exc).__name__}: {exc})"
+    if isinstance(exc, IndexError) and str(exc) == "list index out of range":
+        platform = (
+            opengl_platform.value
+            if opengl_platform is not None
+            else os.environ.get(_PYOPENGL_PLATFORM_ENV, "native")
+        )
+        message += (
+            f"; the {platform!r} OpenGL platform could not create an offscreen "
+            "context. Native pyglet rendering requires access to a display; "
+            "headless rendering requires a working EGL or OSMesa installation."
+        )
+
+    return message
 
 
 def _patch_numpy_removed_aliases(dependencies: TrimeshPyrenderDependencies) -> None:

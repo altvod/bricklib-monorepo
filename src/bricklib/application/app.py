@@ -65,7 +65,11 @@ from bricklib.asset_library.material import (
 from bricklib.asset_library.materialization import SingleMaterial
 from bricklib.asset_library.materialized_brick import MaterializedBrick
 from bricklib.asset_library.model import AssetLibrary
-from bricklib.cache_paths import project_documents_cache_dir, project_manuals_cache_dir
+from bricklib.cache_paths import (
+    default_cache_root_dir,
+    project_documents_cache_dir,
+    project_manuals_cache_dir,
+)
 from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.converters.assembly_to_rendering import (
     AssemblyRenderSceneBuilder,
@@ -510,11 +514,29 @@ class BricklibApplication:
         project_dir: str | Path,
         registry: Project,
         renderer_factory: RendererFactory | None = None,
+        cache_root_dir: str | Path | None = None,
     ) -> None:
         self.project_dir = Path(project_dir).expanduser().resolve()
         self.registry = registry
+        self.cache_root_dir = (
+            Path(cache_root_dir).expanduser()
+            if cache_root_dir is not None
+            else default_cache_root_dir()
+        )
         self._renderer_factory = renderer_factory or _make_default_renderer
         self._renderer: Renderer | None = None
+
+    def project_manuals_cache_dir(self) -> Path:
+        """
+        Return the compiled-manual cache directory for this project.
+        """
+        return project_manuals_cache_dir(self.registry.id.value, self.cache_root_dir)
+
+    def project_documents_cache_dir(self) -> Path:
+        """
+        Return the document cache directory for this project.
+        """
+        return project_documents_cache_dir(self.registry.id.value, self.cache_root_dir)
 
     def get_default_scene_preset_id(self) -> ScenePresetId:
         """
@@ -1222,6 +1244,7 @@ class BricklibApplication:
             self.project_dir,
             preview_registry,
             renderer_factory=self._renderer_factory,
+            cache_root_dir=self.cache_root_dir,
         )
         return preview_app.render_brick(
             RenderBrickSpec(
@@ -1277,6 +1300,7 @@ class BricklibApplication:
             self.project_dir,
             preview_registry,
             renderer_factory=self._renderer_factory,
+            cache_root_dir=self.cache_root_dir,
         )
         state = AssemblyState.empty()
         processor = AssemblyGeometryProcessor(state)
@@ -1299,17 +1323,35 @@ class BricklibApplication:
                 instance_id,
             )
             processor.register_brick(matching)
-            processor.place_brick(
-                instance_id,
-                ConnectedPlacement(
-                    moving_connection_name=match.matching_connection_name,
-                    reference=BrickConnectionReference(
-                        _BASE_INSTANCE_ID,
-                        match.target_connection_name,
-                    ),
-                    rotation=None,
-                ),
+            reference = BrickConnectionReference(
+                _BASE_INSTANCE_ID,
+                match.target_connection_name,
             )
+            if spec.enact:
+                enactment_id = _preview_match_enactment_id(index)
+                processor.place_brick(
+                    instance_id,
+                    EnactedConnectedPlacement(
+                        enactment_id=enactment_id,
+                        moving_connection_name=match.matching_connection_name,
+                        reference=reference,
+                        rotation=None,
+                    ),
+                )
+                remaining_steps = len(
+                    state.active_connection_enactments[enactment_id].remaining_steps
+                )
+                for _ in range(max(0, remaining_steps - 1)):
+                    processor.continue_enactment(enactment_id)
+            else:
+                processor.place_brick(
+                    instance_id,
+                    ConnectedPlacement(
+                        moving_connection_name=match.matching_connection_name,
+                        reference=reference,
+                        rotation=None,
+                    ),
+                )
 
         scene = preview_app._build_scene(state, instantiator, spec.options)
         return preview_app._render_scene_to_file(scene, spec.options, spec.output_file)
@@ -1354,6 +1396,7 @@ class BricklibApplication:
                 self.project_dir,
                 preview_registry,
                 renderer_factory=self._renderer_factory,
+                cache_root_dir=self.cache_root_dir,
             )
 
         if spec.asset_type == "transform-template":
@@ -1999,6 +2042,7 @@ class BricklibApplication:
             self.project_dir,
             self.registry,
             renderer_factory=self._renderer_factory,
+            cache_root_dir=self.cache_root_dir,
         )
 
     def _validate_document_config_paths(self, spec) -> None:
@@ -2024,7 +2068,7 @@ class BricklibApplication:
     def _compiled_manuals_base_dir(self, override: Path | None) -> Path:
         if override is not None:
             return Path(override)
-        return project_manuals_cache_dir(self.registry.id.value)
+        return self.project_manuals_cache_dir()
 
     def _resolve_project_file(self, path: Path) -> Path:
         if path.is_absolute():
@@ -2188,6 +2232,10 @@ def _port_preview_bricks(
 
 def _preview_match_brick_id(index: int) -> MaterializedBrickId:
     return MaterializedBrickId(f"__bricklib_preview_match_geometry_brick_{index}__")
+
+
+def _preview_match_enactment_id(index: int) -> AssemblyEnactmentId:
+    return AssemblyEnactmentId(f"port-preview-match-{index}")
 
 
 def _with_geometry_preview_assets(
@@ -2516,10 +2564,7 @@ class _ApplicationInventoryContentResolver(InventoryContentResolver):
         digest = hashlib.sha256(
             json.dumps(payload, sort_keys=True).encode("utf-8")
         ).hexdigest()
-        cache_dir = project_documents_cache_dir(
-            self.app.registry.id.value,
-            cache_root_dir=self.app.project_dir / ".bricklib-cache",
-        )
+        cache_dir = self.app.project_documents_cache_dir()
         return cache_dir / "inventory-previews" / f"{digest}.png"
 
 

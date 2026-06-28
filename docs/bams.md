@@ -249,6 +249,40 @@ line = step {
 `next(...)` expects a local variable name. If the sequence comes from an earlier
 step, first assign it to a local variable as shown above.
 
+## Arrays
+
+Array literals create ordered sequences from existing values. They may span
+multiple lines and may include a trailing comma:
+
+```bams
+ports = [
+    first_brick@top,
+    second_brick@bottom,
+]
+```
+
+Arrays must contain at least one item. Empty array literals are reserved for a
+future version and are rejected for now.
+
+Arrays must contain one kind of value. For example, an array of port references
+creates a port sequence:
+
+```bams
+base_ports = [
+    base_left@right,
+    base_right@right,
+]
+```
+
+Sequences of the same kind can be concatenated with `+`:
+
+```bams
+all_base_ports = [
+    base_left@right,
+    base_right@right,
+] + extra_base_ports
+```
+
 ## Port References
 
 Ports are referenced with `@`:
@@ -375,6 +409,32 @@ pin = connect(
 ).moving
 ```
 
+`connect(...)` also accepts port sequences for multi-connections:
+
+```bams
+attachment = connect(
+    [base_left@right, base_right@right],
+    [moving_left@left, moving_right@left],
+)
+```
+
+When either port argument is a sequence, both port arguments must be sequences
+with the same length. The result is the same kind of aggregate result returned
+by `multi_connect { ... }`. Array-form multi-connections follow the same
+placement rules as `multi_connect`: all referenced base and moving ports must
+belong to already placed subassemblies.
+
+A scalar rotation argument applies to every pair. A rotation sequence can be
+passed to choose per-pair rotations:
+
+```bams
+attachment = connect(
+    base_ports,
+    moving_ports,
+    [discrete_rotation(1), discrete_rotation(2)],
+)
+```
+
 ## Enacted Connections
 
 `enact(base_port, moving_port)` starts an explicit connection
@@ -420,6 +480,20 @@ continuation reaches the final connected state.
 
 The enactment result exposes the same connection properties as `connect`:
 `.base`, `.moving`, `.base_port`, `.moving_port`, and `.rotation`.
+
+`enact(...)` accepts port sequences in the same way as `connect(...)`, creating
+one grouped active enactment:
+
+```bams
+movement = enact(
+    [base_left@right, base_right@right],
+    [moving_left@left, moving_right@left],
+    enactment = 'slide-in',
+)
+```
+
+The returned value is the same kind of aggregate result returned by
+`multi_enact { ... }` and can be passed to `continue_enactment(...)`.
 
 ## Multi-Connections
 

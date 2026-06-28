@@ -1,5 +1,6 @@
 import ctypes
 import decimal
+import os
 import types
 import unittest
 
@@ -24,7 +25,9 @@ from bricklib.model_inspection.trimesh import TrimeshModelInspector
 from bricklib.models.reference import FileModelReference
 from bricklib.rendering.backends.trimesh_pyrender import TrimeshPyrenderRenderer
 from bricklib.rendering.backends.trimesh_pyrender.dependencies import (
+    OpenGlPlatform,
     TrimeshPyrenderDependencies,
+    pyopengl_platform_environment,
 )
 from bricklib.rendering.backends.trimesh_pyrender.material import (
     RenderMaterialResolver,
@@ -39,6 +42,7 @@ from bricklib.rendering.backends.trimesh_pyrender.renderer import (
     _effective_edge_style,
     _feature_edge_geometry,
     _feature_edges,
+    _format_pyrender_render_error,
     _make_edge_material,
     _make_edge_mesh,
     _make_floor_mesh,
@@ -576,6 +580,37 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         _patch_numpy_removed_aliases(dependencies)
 
         self.assertEqual(numpy.infty, numpy.inf)
+
+    def test_pyopengl_platform_environment_temporarily_sets_platform(self) -> None:
+        old_value = os.environ.get("PYOPENGL_PLATFORM")
+        os.environ["PYOPENGL_PLATFORM"] = "egl"
+        try:
+            with pyopengl_platform_environment(OpenGlPlatform.OSMESA):
+                self.assertEqual(os.environ["PYOPENGL_PLATFORM"], "osmesa")
+
+            self.assertEqual(os.environ["PYOPENGL_PLATFORM"], "egl")
+
+            with pyopengl_platform_environment(OpenGlPlatform.NATIVE):
+                self.assertNotIn("PYOPENGL_PLATFORM", os.environ)
+
+            self.assertEqual(os.environ["PYOPENGL_PLATFORM"], "egl")
+        finally:
+            if old_value is None:
+                os.environ.pop("PYOPENGL_PLATFORM", None)
+            else:
+                os.environ["PYOPENGL_PLATFORM"] = old_value
+
+    def test_pyrender_context_failure_message_mentions_display_and_headless(
+        self,
+    ) -> None:
+        message = _format_pyrender_render_error(
+            IndexError("list index out of range"),
+            OpenGlPlatform.NATIVE,
+        )
+
+        self.assertIn("native", message)
+        self.assertIn("display", message)
+        self.assertIn("EGL or OSMesa", message)
 
     def test_floor_mesh_uses_bounds_padding_and_material(self) -> None:
         dependencies = TrimeshPyrenderDependencies(

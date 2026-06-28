@@ -22,6 +22,13 @@ BRICKLIB_PROJECT_DIR=example/project brickcli project validate
 cd example/project && brickcli project validate
 ```
 
+Project commands that build cache artifacts also accept `--cache-root-dir`.
+Runtime cache root precedence is:
+
+1. command-level `--cache-root-dir`
+2. `BRICKLIB_CACHE_ROOT`
+3. `~/.bricklib/cache`
+
 ## Server Command
 
 ```text
@@ -37,21 +44,15 @@ Options:
   `BRICKLIB_PROJECT_DIR` when set, otherwise the current working directory.
 - `--host HOST`: bind host. Defaults to `127.0.0.1`.
 - `--port PORT`: bind port. Defaults to `8765`.
-- `--cache-root-dir DIR`: root directory for bricklib-managed server caches.
-  This overrides `server.yaml`. If omitted, `bricklib` uses
+- `--cache-root-dir DIR`: root directory for bricklib-managed caches during this
+  run. If omitted, `bricklib` uses `BRICKLIB_CACHE_ROOT` when set, otherwise
   `~/.bricklib/cache`.
 - `--render-cache-dir DIR`: explicit UI preview cache directory for
   server-generated previews. This overrides the project-first cache layout for
   previews only.
 - `--ui`: serve the bundled web UI at `/` in addition to the API.
 
-`server.yaml` may provide server defaults:
-
-```yaml
-cache-root-dir: ~/.bricklib/cache
-```
-
-By default, server caches use a project-first layout below the cache root:
+By default, caches use a project-first layout below the cache root:
 
 ```text
 <cache-root>/projects/<project-id>/previews/ui
@@ -95,6 +96,8 @@ Initial API endpoints:
 | `GET /api/previews/capabilities` | Preview availability by editor mode and resolved render cache directory. |
 | `GET /api/previews/asset` | Render or reuse cached asset previews. Supports materialized bricks and brick geometries; brick geometries accept `preview_color=#RRGGBB`. |
 | `POST /api/previews/asset/draft` | Render or reuse a cached preview from unsaved asset content. Supports materialized bricks and brick geometries. |
+| `POST /api/previews/brick-geometry/ports/options` | List compatible brick-geometry matches for a draft brick geometry's ports. |
+| `POST /api/previews/brick-geometry/ports/draft` | Render or reuse a cached draft brick-geometry port preview. Supports selected matches, opacities, colors, preview view, and `enact=true` to show matching bricks at their last enactment step. |
 | `POST /api/previews/cache/clear` | Clear server-generated UI preview images. |
 | `POST /api/operations` | Start a generic background operation, including async file exports. |
 | `GET /api/operations/{operation_id}` | Poll a background operation's status. |
@@ -280,6 +283,9 @@ These arguments are available on all render subcommands:
 - `--scene-preset ID`: choose an asset-library scene preset.
 - `--camera ID`: override the camera preset used by the scene preset.
 - `--lighting ID`: override the lighting preset used by the scene preset.
+- `--opengl-platform PLATFORM`: choose the pyrender OpenGL context platform.
+  Values are `native`, `egl`, and `osmesa`. Use `egl` or `osmesa` only on
+  systems with the corresponding system OpenGL libraries installed.
 - `--background COLOR`: set scene background color. Use `#RRGGBBAA`, or
   comma-separated RGB/RGBA float components.
 - `--margin-ratio VALUE`: frame visible objects with a proportional margin.
@@ -529,8 +535,8 @@ These arguments are available on `compile-manuals` and `render`:
   are `compile-only`, `require-compiled`, `compile-if-stale`, and
   `force-compile`.
 
-`cli.yaml` may provide `document-output-dir`, `compiled-manuals-dir`, and
-`manual-compilation` defaults. Command-line arguments override `cli.yaml`.
+`cli.yaml` may provide `document-output-dir` and `manual-compilation` defaults.
+Command-line arguments override `cli.yaml`.
 
 ### `document validate`
 

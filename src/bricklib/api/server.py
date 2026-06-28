@@ -69,7 +69,7 @@ from bricklib.assets.editing.adapters import editable_asset_adapter_for
 from bricklib.assets.editing.capabilities import asset_edit_capabilities
 from bricklib.assets.editing.tags import source_with_tags
 from bricklib.assets.references import AssetRef, EntityRef, LibraryRef, ProjectRef
-from bricklib.cache_paths import project_cache_dir
+from bricklib.cache_paths import project_cache_dir, project_manuals_cache_dir
 from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.documents.configuration import DocumentConfigSchema
 from bricklib.documents.model import ManualSection, SetInventorySection
@@ -1203,6 +1203,7 @@ def _brick_geometry_port_preview_response(
         "matching_opacity",
         default=1.0,
     )
+    enact = _bool_from_payload(payload, "enact", default=False)
     matches = _port_preview_matches_from_payload(payload)
     _validate_port_preview_matches(
         context["registry"],
@@ -1222,6 +1223,7 @@ def _brick_geometry_port_preview_response(
         matching_preview_color=matching_preview_color,
         main_opacity=main_opacity,
         matching_opacity=matching_opacity,
+        enact=enact,
         matches=matches,
         preview_view=preview_view,
     )
@@ -1240,6 +1242,7 @@ def _brick_geometry_port_preview_response(
             matching_preview_color=matching_preview_color,
             main_opacity=main_opacity,
             matching_opacity=matching_opacity,
+            enact=enact,
             matches=matches,
             preview_view=preview_view,
         )
@@ -1258,6 +1261,7 @@ def _brick_geometry_port_preview_response(
         "matching_preview_color": _rgb_color_to_hex(matching_preview_color),
         "main_opacity": main_opacity,
         "matching_opacity": matching_opacity,
+        "enact": enact,
         "matches": [_port_preview_match_response(match) for match in matches],
         "preview_view": {
             "mode": preview_view.mode,
@@ -1460,6 +1464,20 @@ def _opacity_from_payload(
     if not 0.0 <= opacity <= 1.0:
         raise ValueError(f"Expected {key!r} between 0 and 1")
     return opacity
+
+
+def _bool_from_payload(
+    payload: dict[str, object],
+    key: str,
+    *,
+    default: bool,
+) -> bool:
+    value = payload.get(key)
+    if value is None:
+        return default
+    if not isinstance(value, bool):
+        raise ValueError(f"Expected boolean field {key!r}")
+    return value
 
 
 def _port_preview_matches_from_payload(
@@ -2171,7 +2189,7 @@ def _clear_document_preview_cache_response(
         if manual_id is None:
             continue
         manual_ids.append(manual_id)
-        compiled_dir = app._compiled_manuals_base_dir(None) / manual_id
+        compiled_dir = _manuals_cache_dir(app, config) / manual_id
         if compiled_dir.exists():
             shutil.rmtree(compiled_dir)
             deleted_compiled_manuals += 1
@@ -2273,6 +2291,7 @@ def _render_document_draft_preview_images(
         target=_render_document_draft_preview_images_process,
         args=(
             str(app.project_dir),
+            str(app.cache_root_dir),
             document_id.value,
             content,
             current_set_id,
@@ -2296,6 +2315,7 @@ def _render_document_draft_preview_images(
 
 def _render_document_draft_preview_images_process(
     project_dir_text: str,
+    cache_root_dir_text: str,
     document_id_text: str,
     content: str,
     current_set_id: str | None,
@@ -2306,7 +2326,11 @@ def _render_document_draft_preview_images_process(
     try:
         project_dir = Path(project_dir_text)
         registry = ProjectLoader().load_project(str(project_dir))
-        app = BricklibApplication(project_dir, registry)
+        app = BricklibApplication(
+            project_dir,
+            registry,
+            cache_root_dir=Path(cache_root_dir_text),
+        )
         result = app.render_document_draft_images(
             RenderDocumentDraftImagesSpec(
                 document_id=DocumentId(document_id_text),
@@ -2934,6 +2958,7 @@ def _brick_geometry_port_preview_cache_key(
     matching_preview_color: RgbColor,
     main_opacity: float,
     matching_opacity: float,
+    enact: bool,
     matches: tuple[BrickGeometryPortPreviewMatch, ...],
     preview_view: _PreviewViewState,
 ) -> str:
@@ -2952,6 +2977,7 @@ def _brick_geometry_port_preview_cache_key(
         "matching_preview_color": _rgb_color_to_hex(matching_preview_color),
         "main_opacity": main_opacity,
         "matching_opacity": matching_opacity,
+        "enact": enact,
         "matches": [_port_preview_match_response(match) for match in matches],
     }
     preview_view_payload = preview_view.cache_payload()
@@ -3047,7 +3073,24 @@ def _project_cache_dir(
     app: BricklibApplication,
     config: BricklibServerConfig,
 ) -> Path:
-    return project_cache_dir(app.registry.id.value, config.cache_root_dir)
+    return project_cache_dir(
+        app.registry.id.value,
+        config.cache_root_dir
+        if config.cache_root_dir is not None
+        else app.cache_root_dir,
+    )
+
+
+def _manuals_cache_dir(
+    app: BricklibApplication,
+    config: BricklibServerConfig,
+) -> Path:
+    return project_manuals_cache_dir(
+        app.registry.id.value,
+        config.cache_root_dir
+        if config.cache_root_dir is not None
+        else app.cache_root_dir,
+    )
 
 
 def _operation_artifact_dir(
@@ -3556,6 +3599,7 @@ def _render_brick_geometry_port_draft_preview(
     matching_preview_color: RgbColor,
     main_opacity: float,
     matching_opacity: float,
+    enact: bool,
     matches: tuple[BrickGeometryPortPreviewMatch, ...],
     preview_view: _PreviewViewState,
 ) -> None:
@@ -3572,6 +3616,7 @@ def _render_brick_geometry_port_draft_preview(
             matching_preview_color=matching_preview_color,
             main_opacity=main_opacity,
             matching_opacity=matching_opacity,
+            enact=enact,
             matches=matches,
             preview_view=preview_view,
         )
@@ -3593,6 +3638,7 @@ def _render_brick_geometry_port_draft_preview(
             _rgb_color_to_hex(matching_preview_color),
             main_opacity,
             matching_opacity,
+            enact,
             [_port_preview_match_response(match) for match in matches],
             preview_view.mode,
             preview_view.yaw_degrees,
@@ -3622,6 +3668,7 @@ def _render_brick_geometry_port_draft_preview_process(
     matching_preview_color_hex: str,
     main_opacity: float,
     matching_opacity: float,
+    enact: bool,
     matches_payload: list[dict[str, object]],
     preview_view_mode: str,
     preview_yaw_degrees: int,
@@ -3644,6 +3691,7 @@ def _render_brick_geometry_port_draft_preview_process(
             matching_preview_color=_hex_color(matching_preview_color_hex),
             main_opacity=main_opacity,
             matching_opacity=matching_opacity,
+            enact=enact,
             matches=_port_preview_matches_from_payload({"matches": matches_payload}),
             preview_view=_PreviewViewState(
                 preview_view_mode,
@@ -3669,6 +3717,7 @@ def _render_brick_geometry_port_draft_preview_inline(
     matching_preview_color: RgbColor,
     main_opacity: float,
     matching_opacity: float,
+    enact: bool,
     matches: tuple[BrickGeometryPortPreviewMatch, ...],
     preview_view: _PreviewViewState,
 ) -> None:
@@ -3693,6 +3742,7 @@ def _render_brick_geometry_port_draft_preview_inline(
                     preview_scale=preview_scale,
                     preview_view=preview_view,
                 ),
+                enact=enact,
             )
         )
     finally:
@@ -4246,10 +4296,6 @@ def _project_config_group(project: Project) -> dict[str, object]:
     ]
     cli_path = Path("cli.yaml")
     children.append(_project_file_node("cli-config", "cli", "cli.yaml", cli_path))
-    server_path = Path("server.yaml")
-    children.append(
-        _project_file_node("server-config", "server", "server.yaml", server_path)
-    )
     return {
         "id": "project-config",
         "kind": "project-definition-type",
@@ -4866,7 +4912,8 @@ def _project_asset_detail_data(
             "canvas": _plain_detail_value(video.canvas),
             "clips": [_video_clip_detail_data(app, clip) for clip in video.clips],
         }
-    return {}
+    detail = _plain_detail_value(asset.value)
+    return detail if isinstance(detail, dict) else {}
 
 
 def _project_asset_source_path(app: BricklibApplication, asset) -> Path:

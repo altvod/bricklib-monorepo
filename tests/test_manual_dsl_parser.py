@@ -1,8 +1,10 @@
 import unittest
 
 from bricklib.manual.dsl.ast import (
+    ArrayLiteralExpression,
     AssignmentStatement,
     AttributeExpression,
+    ConcatExpression,
     ExpressionStatement,
     FormulaLiteralExpression,
     FunctionCallExpression,
@@ -230,6 +232,50 @@ class LarkManualDslParserTest(unittest.TestCase):
                 ),
             ),
         )
+
+    def test_parse_multiline_array_with_trailing_comma_and_concat(self) -> None:
+        document = self.parser.parse(
+            """
+            step {
+                port_arr = [
+                    first_brick@top,
+                    second_brick_bottom,
+                ] + another_array
+            }
+            """
+        )
+
+        statement = document.steps[0].statements[0]
+        self.assertEqual(
+            statement,
+            AssignmentStatement(
+                target="port_arr",
+                value=ConcatExpression(
+                    (
+                        ArrayLiteralExpression(
+                            (
+                                PortReferenceExpression(
+                                    VariableReferenceExpression("first_brick"),
+                                    "top",
+                                ),
+                                VariableReferenceExpression("second_brick_bottom"),
+                            )
+                        ),
+                        VariableReferenceExpression("another_array"),
+                    )
+                ),
+            ),
+        )
+
+    def test_parse_empty_array_literal_is_rejected(self) -> None:
+        with self.assertRaises(ManualDslParseError):
+            self.parser.parse(
+                """
+                step {
+                    ports = []
+                }
+                """
+            )
 
     def test_parse_single_quoted_strings_separately_from_formulas(self) -> None:
         document = self.parser.parse(

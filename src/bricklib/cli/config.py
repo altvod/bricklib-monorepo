@@ -13,6 +13,7 @@ from bricklib.colors.model import RgbaColor
 from bricklib.documents.sources import ManualCompilationMode
 from bricklib.ids.asset_library import CameraPresetId, LightingPresetId, ScenePresetId
 from bricklib.ids.project import DocumentExportProfileId
+from bricklib.rendering.backends.trimesh_pyrender.dependencies import OpenGlPlatform
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.output import RenderOutput
 from bricklib.serialization.schemas.color import RgbaColorSchema
@@ -48,6 +49,7 @@ class CliRenderPreset:
     output: RenderOutput | None = None
     framing: CameraFraming | None = None
     background: RgbaColor | None = None
+    opengl_platform: OpenGlPlatform | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -57,7 +59,6 @@ class BricklibCliConfig:
     """
 
     default_render_preset_name: str | None = None
-    default_compiled_manuals_dir: Path | None = None
     default_document_output_dir: Path | None = None
     default_manual_compilation_mode: ManualCompilationMode = (
         ManualCompilationMode.COMPILE_IF_STALE
@@ -141,6 +142,14 @@ class CliRenderPresetSchema(Schema):
         allow_none=True,
         load_default=None,
     )
+    opengl_platform = fields.Enum(
+        OpenGlPlatform,
+        by_value=True,
+        data_key="opengl-platform",
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
 
     @post_load
     def make_preset(self, data: dict[str, Any], **_: Any) -> CliRenderPreset:
@@ -164,12 +173,6 @@ class CliDefaultsSchema(Schema):
 
     default_render_preset_name = fields.String(
         data_key="render-preset",
-        required=False,
-        allow_none=True,
-        load_default=None,
-    )
-    default_compiled_manuals_dir = fields.String(
-        data_key="compiled-manuals-dir",
         required=False,
         allow_none=True,
         load_default=None,
@@ -234,11 +237,6 @@ class BricklibCliConfigSchema(Schema):
         defaults = data.get("defaults", {})
         return BricklibCliConfig(
             default_render_preset_name=defaults.get("default_render_preset_name"),
-            default_compiled_manuals_dir=(
-                Path(defaults["default_compiled_manuals_dir"])
-                if defaults.get("default_compiled_manuals_dir")
-                else None
-            ),
             default_document_output_dir=(
                 Path(defaults["default_document_output_dir"])
                 if defaults.get("default_document_output_dir")

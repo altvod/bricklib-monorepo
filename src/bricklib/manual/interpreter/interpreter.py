@@ -25,8 +25,10 @@ from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.ids.assembly import AssemblyEnactmentId
 from bricklib.ids.asset_library import BrickConnectionName, ConnectionEnactmentName
 from bricklib.manual.dsl.ast import (
+    ArrayLiteralExpression,
     AssignmentStatement,
     AttributeExpression,
+    ConcatExpression,
     Expression,
     ExpressionStatement,
     FormulaLiteralExpression,
@@ -332,6 +334,12 @@ class ManualDslInterpreter:
         if isinstance(expression, IntegerLiteralExpression):
             return IntegerValue(expression.value)
 
+        if isinstance(expression, ArrayLiteralExpression):
+            return self._evaluate_array_literal(expression, frame, state)
+
+        if isinstance(expression, ConcatExpression):
+            return self._evaluate_concat(expression, frame, state)
+
         if isinstance(expression, FunctionCallExpression):
             return self._evaluate_function_call(
                 expression,
@@ -594,12 +602,21 @@ class ManualDslInterpreter:
         keywords: dict[str, ManualDslValue],
         frame: _StepFrame,
         state: _InterpretationState,
-    ) -> ConnectionValue:
-        connection = self._connection_value_from_arguments(
+    ) -> ConnectionValue | MultiConnectionValue:
+        connection_items, is_grouped = self._connection_values_from_arguments(
             function_name,
             positional,
             keywords,
         )
+        if is_grouped:
+            return self._evaluate_multi_connect_items(
+                connection_items,
+                {},
+                frame,
+                state,
+            )
+
+        connection = connection_items[0]
         subassembly = self._subassembly_for_brick(connection.base.brick, state)
 
         frame.actions.append(
@@ -625,12 +642,33 @@ class ManualDslInterpreter:
         keywords: dict[str, ManualDslValue],
         frame: _StepFrame,
         state: _InterpretationState,
-    ) -> EnactmentValue:
-        connection, enactment_name = self._enactment_connection_from_arguments(
-            function_name,
-            positional,
-            keywords,
+    ) -> EnactmentValue | MultiEnactmentValue:
+        connection_items, is_grouped, enactment_name = (
+            self._enactment_connections_from_arguments(
+                function_name,
+                positional,
+                keywords,
+            )
         )
+        if is_grouped:
+            enactment_items = tuple(
+                EnactmentValue(
+                    enactment=EnactmentHandle(AssemblyEnactmentId("__multi_item__")),
+                    base=connection.base,
+                    moving=connection.moving,
+                    rotation=connection.rotation,
+                    enactment_name=enactment_name if index == 0 else None,
+                )
+                for index, connection in enumerate(connection_items)
+            )
+            return self._evaluate_multi_enact_items(
+                enactment_items,
+                {},
+                frame,
+                state,
+            )
+
+        connection = connection_items[0]
         subassembly = self._subassembly_for_brick(connection.base.brick, state)
         enactment = state.handle_generator.generate_enactment()
 
@@ -698,6 +736,73 @@ class ManualDslInterpreter:
         frame.connection_output = SubassemblyManualStepOutputSpec(subassembly)
         return enactment
 
+    def _evaluate_array_literal(
+        self,
+        expression: ArrayLiteralExpression,
+        frame: _StepFrame,
+        state: _InterpretationState,
+    ) -> ManualDslValue:
+        values = tuple(
+            self._evaluate_expression(item, frame, state, assignment_target=None)
+            for item in expression.items
+        )
+        if all(isinstance(value, BrickValue) for value in values):
+            return BrickSequenceValue(
+                tuple(value.brick for value in values if isinstance(value, BrickValue))
+            )
+        if all(isinstance(value, PortValue) for value in values):
+            return PortSequenceValue(
+                tuple(value.port for value in values if isinstance(value, PortValue))
+            )
+        if all(isinstance(value, ConnectionValue) for value in values):
+            return ConnectionSequenceValue(
+                tuple(value for value in values if isinstance(value, ConnectionValue))
+            )
+        if all(isinstance(value, EnactmentValue) for value in values):
+            return EnactmentSequenceValue(
+                tuple(value for value in values if isinstance(value, EnactmentValue))
+            )
+        if all(isinstance(value, SubassemblyValue) for value in values):
+            return SubassemblySequenceValue(
+                tuple(
+                    value.subassembly
+                    for value in values
+                    if isinstance(value, SubassemblyValue)
+                )
+            )
+        if all(isinstance(value, StepValue) for value in values):
+            return StepSequenceValue(
+                tuple(value for value in values if isinstance(value, StepValue))
+            )
+        if all(
+            isinstance(value, ConnectionRotationValue | NoValue) for value in values
+        ):
+            return RotationSequenceValue(
+                tuple(
+                    value.rotation
+                    if isinstance(value, ConnectionRotationValue)
+                    else None
+                    for value in values
+                )
+            )
+
+        raise InvalidManualDslValueError("Array literals must contain one value type")
+
+    def _evaluate_concat(
+        self,
+        expression: ConcatExpression,
+        frame: _StepFrame,
+        state: _InterpretationState,
+    ) -> ManualDslValue:
+        values = tuple(
+            self._evaluate_expression(term, frame, state, assignment_target=None)
+            for term in expression.terms
+        )
+        result = values[0]
+        for value in values[1:]:
+            result = _concat_sequence_values(result, value)
+        return result
+
     def _evaluate_multi_connection_block(
         self,
         expression: MultiConnectionBlockExpression,
@@ -753,17 +858,19 @@ class ManualDslInterpreter:
                 state,
             )
             if expression.kind == "connect":
-                connection = self._connection_value_from_arguments(
+                connection = self._single_connection_value_from_arguments(
                     expected_call,
                     positional,
                     keywords,
                 )
                 enactment_name = None
             else:
-                connection, enactment_name = self._enactment_connection_from_arguments(
-                    expected_call,
-                    positional,
-                    keywords,
+                connection, enactment_name = (
+                    self._single_enactment_connection_from_arguments(
+                        expected_call,
+                        positional,
+                        keywords,
+                    )
                 )
             if expression.kind == "connect":
                 value = connection
@@ -786,61 +893,70 @@ class ManualDslInterpreter:
                     else len(enactment_items)
                 ) - 1
 
-        primary = (
-            connection_items[0] if expression.kind == "connect" else enactment_items[0]
-        )
-        subassembly = self._subassembly_for_brick(primary.base.brick, state)
-        moving_subassembly = self._subassembly_for_brick(primary.moving.brick, state)
-        for item in (
-            connection_items if expression.kind == "connect" else enactment_items
-        ):
-            if self._subassembly_for_brick(item.base.brick, state) != subassembly:
-                raise InvalidManualDslValueError(
-                    f"multi_{expression.kind} base ports must belong to the "
-                    "same subassembly"
-                )
-            item_moving_subassembly = self._subassembly_for_brick(
-                item.moving.brick,
-                state,
-            )
-            if item_moving_subassembly != moving_subassembly:
-                raise InvalidManualDslValueError(
-                    f"multi_{expression.kind} moving ports must belong to the "
-                    "same subassembly"
-                )
-
-        self._move_brick_or_subassembly_to_subassembly(
-            primary.moving.brick,
-            subassembly,
-            state,
-        )
-
         if expression.kind == "connect":
-            frame.actions.append(
-                MultiConnectBricksAction(
-                    tuple(_connection_item_request(item) for item in connection_items)
-                )
-            )
-            state.last_brick = connection_items[-1].moving.brick
-            frame.connection_output = SubassemblyManualStepOutputSpec(subassembly)
-            return MultiConnectionValue(
-                items=tuple(connection_items),
-                variables={
+            return self._evaluate_multi_connect_items(
+                tuple(connection_items),
+                {
                     name: item
                     for name, item in named_items.items()
                     if isinstance(item, ConnectionValue)
                 },
+                frame,
+                state,
             )
 
+        return self._evaluate_multi_enact_items(
+            tuple(enactment_items),
+            named_indices,
+            frame,
+            state,
+        )
+
+    def _evaluate_multi_connect_items(
+        self,
+        connection_items: tuple[ConnectionValue, ...],
+        named_items: dict[str, ConnectionValue],
+        frame: _StepFrame,
+        state: _InterpretationState,
+    ) -> MultiConnectionValue:
+        subassembly = self._prepare_multi_connection_items(
+            "connect",
+            connection_items,
+            state,
+        )
+        frame.actions.append(
+            MultiConnectBricksAction(
+                tuple(_connection_item_request(item) for item in connection_items)
+            )
+        )
+        state.last_brick = connection_items[-1].moving.brick
+        frame.connection_output = SubassemblyManualStepOutputSpec(subassembly)
+        return MultiConnectionValue(
+            items=connection_items,
+            variables=named_items,
+        )
+
+    def _evaluate_multi_enact_items(
+        self,
+        enactment_items: tuple[EnactmentValue, ...],
+        named_indices: dict[str, int],
+        frame: _StepFrame,
+        state: _InterpretationState,
+    ) -> MultiEnactmentValue:
+        subassembly = self._prepare_multi_connection_items(
+            "enact",
+            enactment_items,
+            state,
+        )
         enactment = state.handle_generator.generate_enactment()
         for item in enactment_items[1:]:
             if item.enactment_name is not None:
                 raise InvalidManualDslCallError(
                     "Only the first multi_enact item can select an enactment"
                 )
-        enactment_items = [
+        enactment_items = tuple(
             dataclasses.replace(item, enactment=enactment) for item in enactment_items
-        ]
+        )
         named_enactment_items = {
             name: enactment_items[index] for name, index in named_indices.items()
         }
@@ -856,9 +972,39 @@ class ManualDslInterpreter:
         frame.connection_output = SubassemblyManualStepOutputSpec(subassembly)
         return MultiEnactmentValue(
             enactment=enactment,
-            items=tuple(enactment_items),
+            items=enactment_items,
             variables=named_enactment_items,
         )
+
+    def _prepare_multi_connection_items(
+        self,
+        kind: str,
+        items: tuple[ConnectionValue, ...] | tuple[EnactmentValue, ...],
+        state: _InterpretationState,
+    ) -> SubassemblyHandle:
+        primary = items[0]
+        subassembly = self._subassembly_for_brick(primary.base.brick, state)
+        moving_subassembly = self._subassembly_for_brick(primary.moving.brick, state)
+        for item in items:
+            if self._subassembly_for_brick(item.base.brick, state) != subassembly:
+                raise InvalidManualDslValueError(
+                    f"multi_{kind} base ports must belong to the same subassembly"
+                )
+            item_moving_subassembly = self._subassembly_for_brick(
+                item.moving.brick,
+                state,
+            )
+            if item_moving_subassembly != moving_subassembly:
+                raise InvalidManualDslValueError(
+                    f"multi_{kind} moving ports must belong to the same subassembly"
+                )
+
+        self._move_brick_or_subassembly_to_subassembly(
+            primary.moving.brick,
+            subassembly,
+            state,
+        )
+        return subassembly
 
     def _evaluate_assert_exhausted(
         self,
@@ -1263,37 +1409,99 @@ class ManualDslInterpreter:
             f"Cannot access attribute on value of type {type(subject).__name__}"
         )
 
-    def _connection_value_from_arguments(
+    def _single_connection_value_from_arguments(
         self,
         function_name: str,
         positional: tuple[ManualDslValue, ...],
         keywords: dict[str, ManualDslValue],
     ) -> ConnectionValue:
+        values, is_grouped = self._connection_values_from_arguments(
+            function_name,
+            positional,
+            keywords,
+        )
+        if is_grouped:
+            raise InvalidManualDslCallError(
+                f"multi_{function_name} blocks only allow scalar {function_name} calls"
+            )
+        return values[0]
+
+    def _connection_values_from_arguments(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+    ) -> tuple[tuple[ConnectionValue, ...], bool]:
         self._require_no_keywords(function_name, keywords)
         if len(positional) not in {2, 3}:
             raise InvalidManualDslCallError(
                 f"{function_name} expects base port, moving port, and optional rotation"
             )
 
-        base = self._as_port_value(positional[0], function_name)
-        moving = self._as_port_value(positional[1], function_name)
-        rotation = (
-            None
-            if len(positional) == 2
-            else self._as_connection_rotation(positional[2], function_name)
+        base_ports, base_is_sequence = self._as_port_arguments(
+            positional[0],
+            function_name,
         )
-        return ConnectionValue(
-            base=base.port,
-            moving=moving.port,
-            rotation=rotation,
+        moving_ports, moving_is_sequence = self._as_port_arguments(
+            positional[1],
+            function_name,
+        )
+        is_grouped = base_is_sequence or moving_is_sequence
+        if base_is_sequence != moving_is_sequence:
+            raise InvalidManualDslValueError(
+                f"{function_name} expects both ports to be arrays when either is"
+            )
+        if len(base_ports) != len(moving_ports):
+            raise InvalidManualDslValueError(
+                f"{function_name} port arrays must have the same length"
+            )
+
+        rotations = (
+            (None,) * len(base_ports)
+            if len(positional) == 2
+            else self._as_connection_rotation_arguments(
+                positional[2],
+                len(base_ports),
+                is_grouped,
+                function_name,
+            )
+        )
+        return (
+            tuple(
+                ConnectionValue(base=base, moving=moving, rotation=rotation)
+                for base, moving, rotation in zip(
+                    base_ports,
+                    moving_ports,
+                    rotations,
+                    strict=True,
+                )
+            ),
+            is_grouped,
         )
 
-    def _enactment_connection_from_arguments(
+    def _single_enactment_connection_from_arguments(
         self,
         function_name: str,
         positional: tuple[ManualDslValue, ...],
         keywords: dict[str, ManualDslValue],
     ) -> tuple[ConnectionValue, ConnectionEnactmentName | None]:
+        values, is_grouped, enactment_name = self._enactment_connections_from_arguments(
+            function_name,
+            positional,
+            keywords,
+        )
+        if is_grouped:
+            raise InvalidManualDslCallError(
+                f"multi_{function_name} blocks only allow scalar {function_name} calls"
+            )
+        return values[0], enactment_name
+
+    def _enactment_connections_from_arguments(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+    ) -> tuple[tuple[ConnectionValue, ...], bool, ConnectionEnactmentName | None]:
         extra = [name for name in keywords if name != "enactment"]
         if extra:
             names = ", ".join(sorted(extra))
@@ -1301,7 +1509,7 @@ class ManualDslInterpreter:
                 f"{function_name} does not accept keyword arguments: {names}"
             )
 
-        connection = self._connection_value_from_arguments(
+        connections, is_grouped = self._connection_values_from_arguments(
             function_name,
             positional,
             {},
@@ -1312,7 +1520,45 @@ class ManualDslInterpreter:
                 keywords["enactment"],
                 function_name,
             )
-        return connection, enactment_name
+        return connections, is_grouped, enactment_name
+
+    def _as_port_arguments(
+        self,
+        value: ManualDslValue,
+        context: str,
+    ) -> tuple[tuple[PortReference, ...], bool]:
+        if isinstance(value, PortValue):
+            return (value.port,), False
+        if isinstance(value, PortSequenceValue):
+            return value.ports, True
+
+        raise InvalidManualDslValueError(
+            f"{context} expects a port reference, got {type(value).__name__}"
+        )
+
+    def _as_connection_rotation_arguments(
+        self,
+        value: ManualDslValue,
+        count: int,
+        is_grouped: bool,
+        context: str,
+    ) -> tuple[ConnectionRotation | None, ...]:
+        if isinstance(value, ConnectionRotationValue):
+            return (value.rotation,) * count
+        if isinstance(value, RotationSequenceValue):
+            if not is_grouped:
+                raise InvalidManualDslValueError(
+                    f"{context} expects one connection rotation"
+                )
+            if len(value.rotations) != count:
+                raise InvalidManualDslValueError(
+                    f"{context} rotation array must match the port array length"
+                )
+            return value.rotations
+
+        raise InvalidManualDslValueError(
+            f"{context} expects a connection rotation, got {type(value).__name__}"
+        )
 
     def _resolve_variable(
         self,
@@ -1698,6 +1944,42 @@ def _index_tuple(values: tuple, index: int, context: str):
         raise InvalidManualDslValueError(
             f"{context} index {index} is out of range"
         ) from None
+
+
+def _concat_sequence_values(
+    left: ManualDslValue,
+    right: ManualDslValue,
+) -> ManualDslValue:
+    if isinstance(left, StepSequenceValue) and isinstance(right, StepSequenceValue):
+        return StepSequenceValue(left.steps + right.steps)
+    if isinstance(left, BrickSequenceValue) and isinstance(right, BrickSequenceValue):
+        return BrickSequenceValue(left.bricks + right.bricks)
+    if isinstance(left, ConnectionSequenceValue) and isinstance(
+        right,
+        ConnectionSequenceValue,
+    ):
+        return ConnectionSequenceValue(left.connections + right.connections)
+    if isinstance(left, EnactmentSequenceValue) and isinstance(
+        right,
+        EnactmentSequenceValue,
+    ):
+        return EnactmentSequenceValue(left.enactments + right.enactments)
+    if isinstance(left, PortSequenceValue) and isinstance(right, PortSequenceValue):
+        return PortSequenceValue(left.ports + right.ports)
+    if isinstance(left, RotationSequenceValue) and isinstance(
+        right,
+        RotationSequenceValue,
+    ):
+        return RotationSequenceValue(left.rotations + right.rotations)
+    if isinstance(left, SubassemblySequenceValue) and isinstance(
+        right,
+        SubassemblySequenceValue,
+    ):
+        return SubassemblySequenceValue(left.subassemblies + right.subassemblies)
+
+    raise InvalidManualDslValueError(
+        f"Cannot concatenate {type(left).__name__} and {type(right).__name__}"
+    )
 
 
 def _connection_attribute(

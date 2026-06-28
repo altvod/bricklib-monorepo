@@ -54,6 +54,10 @@ cover/
 # Local CLI render output
 out.png
 
+# Bricklib caches must stay outside project repositories by default.
+.bricklib-cache/
+**/.bricklib-cache/
+
 # Translations
 *.mo
 *.pot
@@ -225,3 +229,4 @@ __marimo__/
 .DS_Store
 reports/
 projects/
+tmp/

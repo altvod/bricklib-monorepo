@@ -22,8 +22,10 @@ from bricklib.application.manuals import (
 )
 from bricklib.application.rendering import (
     ApplicationRenderOptions,
+    BrickGeometryPortPreviewMatch,
     MaterializedBrickConnectionReference,
     RenderAllSpec,
+    RenderBrickGeometryPortPreviewSpec,
     RenderBrickGeometrySpec,
     RenderBrickSpec,
     RenderConnectionSpec,
@@ -427,6 +429,51 @@ class BricklibApplicationTest(unittest.TestCase):
             [(0.0, 0.0, 30.0), (0.0, 0.0, 30.0)],
         )
 
+    def test_brick_geometry_port_preview_can_show_last_enactment_step(self) -> None:
+        match = BrickGeometryPortPreviewMatch(
+            target_connection_name=BrickConnectionName("top"),
+            matching_brick_geometry_id="brick-02",
+            matching_connection_name=BrickConnectionName("top"),
+        )
+        with tempfile.TemporaryDirectory() as temp_dir:
+            self.app.render_brick_geometry_port_preview(
+                RenderBrickGeometryPortPreviewSpec(
+                    library_id="example",
+                    brick_geometry_id="brick-01",
+                    preview_color=RgbColor(0.8, 0.5, 0.2),
+                    matching_preview_color=RgbColor(0.2, 0.5, 0.8),
+                    main_opacity=0.5,
+                    matching_opacity=1.0,
+                    matches=(match,),
+                    output_file=Path(temp_dir) / "connected.png",
+                    options=self.options,
+                )
+            )
+            self.app.render_brick_geometry_port_preview(
+                RenderBrickGeometryPortPreviewSpec(
+                    library_id="example",
+                    brick_geometry_id="brick-01",
+                    preview_color=RgbColor(0.8, 0.5, 0.2),
+                    matching_preview_color=RgbColor(0.2, 0.5, 0.8),
+                    main_opacity=0.5,
+                    matching_opacity=1.0,
+                    matches=(match,),
+                    output_file=Path(temp_dir) / "enacted.png",
+                    options=self.options,
+                    enact=True,
+                )
+            )
+
+        connected_translation = self._object_translation(
+            self.renderer.requests[0].scene.objects,
+            "match-0",
+        )
+        enacted_translation = self._object_translation(
+            self.renderer.requests[1].scene.objects,
+            "match-0",
+        )
+        self.assertNotEqual(connected_translation, enacted_translation)
+
     def test_render_all_renders_each_materialized_brick(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:
             results = self.app.render_all(
@@ -465,6 +512,44 @@ class BricklibApplicationTest(unittest.TestCase):
             resolver._preview_output_file("brick-01-default", wide_options),
         )
 
+    def test_inventory_preview_cache_path_uses_unified_default_root(self) -> None:
+        resolver = _ApplicationInventoryContentResolver(self.app)
+        options = resolver._preview_render_options(SetInventorySection())
+
+        output_file = resolver._preview_output_file("brick-01-default", options)
+
+        self.assertEqual(
+            output_file.parent,
+            Path.home()
+            / ".bricklib"
+            / "cache"
+            / "projects"
+            / "example-project"
+            / "documents"
+            / "inventory-previews",
+        )
+
+    def test_inventory_preview_cache_path_uses_app_cache_root(self) -> None:
+        app = BricklibApplication(
+            self.project_path,
+            self.registry,
+            renderer_factory=lambda _project_dir, _registry: self.renderer,
+            cache_root_dir=Path("cache-root"),
+        )
+        resolver = _ApplicationInventoryContentResolver(app)
+        options = resolver._preview_render_options(SetInventorySection())
+
+        output_file = resolver._preview_output_file("brick-01-default", options)
+
+        self.assertEqual(
+            output_file.parent,
+            Path("cache-root")
+            / "projects"
+            / "example-project"
+            / "documents"
+            / "inventory-previews",
+        )
+
     def _reference(
         self,
         materialized_brick_id: str,
@@ -476,12 +561,19 @@ class BricklibApplicationTest(unittest.TestCase):
         )
 
     def _moving_translation(self, render_objects) -> tuple[float, float, float]:
+        return self._object_translation(render_objects, "moving")
+
+    def _object_translation(
+        self,
+        render_objects,
+        object_id: str,
+    ) -> tuple[float, float, float]:
         for render_object in render_objects:
-            if render_object.id == "moving":
+            if render_object.id == object_id:
                 matrix = transformation_to_matrix(render_object.transform)
                 return matrix[0][3], matrix[1][3], matrix[2][3]
 
-        raise AssertionError("Rendered scene has no moving object")
+        raise AssertionError(f"Rendered scene has no {object_id!r} object")
 
 
 class FakeRenderer(Renderer):

@@ -12,6 +12,7 @@ from bricklib.models.reference import (
     ModelReference,
 )
 from bricklib.rendering.backends.trimesh_pyrender.dependencies import (
+    OpenGlPlatform,
     TrimeshPyrenderDependencies,
     import_trimesh_pyrender_dependencies,
 )
@@ -29,9 +30,11 @@ class TrimeshModelCache:
         self,
         model_base_path: str | Path,
         dependencies: TrimeshPyrenderDependencies | None = None,
+        opengl_platform: OpenGlPlatform | None = None,
     ) -> None:
         self._model_base_path = Path(model_base_path)
         self._dependencies = dependencies
+        self._opengl_platform = opengl_platform
         self._cache: dict[object, Any] = {}
 
     def load(self, model_reference: ModelReference) -> Any:
@@ -77,7 +80,9 @@ class TrimeshModelCache:
         Return lazily imported backend dependencies.
         """
         if self._dependencies is None:
-            self._dependencies = import_trimesh_pyrender_dependencies()
+            self._dependencies = import_trimesh_pyrender_dependencies(
+                self._opengl_platform
+            )
 
         return self._dependencies
 

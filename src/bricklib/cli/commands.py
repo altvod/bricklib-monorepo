@@ -28,6 +28,7 @@ from bricklib.ids.project import (
     VideoId,
 )
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
+from bricklib.rendering.backends.trimesh_pyrender.dependencies import OpenGlPlatform
 from bricklib.rendering.framing import CameraFraming
 from bricklib.rendering.output import RenderOutput
 
@@ -48,6 +49,7 @@ class CliRenderOverrides:
     output: RenderOutput | None = None
     framing: CameraFraming | None = None
     background: RgbaColor | None = None
+    opengl_platform: OpenGlPlatform | None = None
 
 
 class CliCommand(abc.ABC):

@@ -11,7 +11,6 @@ from pathlib import Path
 from unittest import mock
 
 import bricklib.api.server as api_server
-from bricklib.api.config import BricklibServerDefaultsLoader
 from bricklib.api.server import BricklibApiRouter, BricklibServerConfig
 from bricklib.application.app import (
     BricklibApplication,
@@ -48,32 +47,6 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(payload["status"], "ok")
         self.assertEqual(payload["project_id"], "example-project")
         self.assertFalse(payload["ui_enabled"])
-
-    def test_server_yaml_loads_render_cache_dir_with_user_expansion(self) -> None:
-        with tempfile.TemporaryDirectory() as temporary_dir:
-            project_dir = Path(temporary_dir)
-            (project_dir / "server.yaml").write_text(
-                "render-cache-dir: ~/.bricklib/cache/projects/example/previews/ui\n"
-                "cache-root-dir: ~/.bricklib/cache\n",
-                encoding="utf-8",
-            )
-
-            defaults = BricklibServerDefaultsLoader().load(project_dir)
-
-            self.assertEqual(
-                defaults.render_cache_dir,
-                Path.home()
-                / ".bricklib"
-                / "cache"
-                / "projects"
-                / "example"
-                / "previews"
-                / "ui",
-            )
-            self.assertEqual(
-                defaults.cache_root_dir,
-                Path.home() / ".bricklib" / "cache",
-            )
 
     def test_project_endpoint_returns_overview(self) -> None:
         payload = _router(self.app).handle_get("/api/project").json()
@@ -334,6 +307,7 @@ class BricklibApiServerTest(unittest.TestCase):
                 "matching_preview_color": "#5A9CE1",
                 "main_opacity": 0.3,
                 "matching_opacity": 1.0,
+                "enact": True,
                 "matches": [
                     {
                         "target_connection_name": "top",
@@ -360,19 +334,27 @@ class BricklibApiServerTest(unittest.TestCase):
                 "/api/previews/brick-geometry/ports/draft",
                 {**payload, "matching_preview_color": "#5AE19F"},
             )
+            changed_enact = _post_json(
+                router,
+                "/api/previews/brick-geometry/ports/draft",
+                {**payload, "enact": False},
+            )
 
             self.assertEqual(first["status"], "ready")
             self.assertFalse(first["cache_hit"])
             self.assertTrue(second["cache_hit"])
             self.assertNotEqual(first["preview_url"], changed_color["preview_url"])
+            self.assertNotEqual(first["preview_url"], changed_enact["preview_url"])
             self.assertEqual(first["main_opacity"], 0.3)
             self.assertEqual(first["matching_opacity"], 1.0)
             self.assertEqual(first["matching_preview_color"], "#5A9CE1")
+            self.assertTrue(first["enact"])
             self.assertEqual(first["preview_view"]["mode"], "object")
             self.assertEqual(first["preview_view"]["yaw_degrees"], 15)
-            self.assertEqual(len(app.rendered_port_previews), 2)
+            self.assertEqual(len(app.rendered_port_previews), 3)
             spec = app.rendered_port_previews[0]
             self.assertEqual(spec.brick_geometry_id, "brick-01")
+            self.assertTrue(spec.enact)
             self.assertEqual(spec.matches[0].target_connection_name.name, "top")
             self.assertEqual(spec.matches[0].matching_brick_geometry_id, "brick-02")
             self.assertIsNotNone(app.rendered_port_preview_options[0].object_transform)
@@ -402,6 +384,26 @@ class BricklibApiServerTest(unittest.TestCase):
 
         self.assertEqual(response.status, HTTPStatus.BAD_REQUEST)
         self.assertIn("is not compatible", response.json()["error"])
+
+    def test_brick_geometry_port_preview_rejects_non_boolean_enact(self) -> None:
+        content = self._library_asset_source("brick-geometries/brick-01-block.yaml")
+
+        response = _router(
+            self.app,
+            render_cache_dir=Path("cache/previews"),
+        ).handle_post(
+            "/api/previews/brick-geometry/ports/draft",
+            json.dumps(
+                {
+                    "asset_ref": _asset_ref("example", "brick-geometry", "brick-01"),
+                    "updated_content": content,
+                    "enact": "yes",
+                }
+            ).encode("utf-8"),
+        )
+
+        self.assertEqual(response.status, HTTPStatus.BAD_REQUEST)
+        self.assertIn("Expected boolean field 'enact'", response.json()["error"])
 
     def test_default_preview_view_reuses_default_cache_key(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
@@ -746,7 +748,7 @@ class BricklibApiServerTest(unittest.TestCase):
             ["brick-01-default", "brick-02-default", "brick-03-two-color"],
         )
         project_config = payload["children"][1]["children"][0]
-        self.assertIn(
+        self.assertNotIn(
             "server",
             [item["id"] for item in project_config["children"]],
         )
@@ -848,7 +850,7 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertIn(("project", "set", "set-001"), library_assets)
         self.assertIn(("project-config", "project"), config_files)
         self.assertIn(("cli-config", "cli"), config_files)
-        self.assertIn(("server-config", "server"), config_files)
+        self.assertNotIn(("server-config", "server"), config_files)
 
     def test_browser_items_endpoint_filters_project_assets(self) -> None:
         payload = (
@@ -1402,6 +1404,25 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(payload["data"]["edge_style"]["type"], "edge-style")
         self.assertTrue(payload["data"]["environment"]["floor"]["enabled"])
         self.assertTrue(payload["data"]["environment"]["shadows"]["enabled"])
+
+    def test_asset_details_endpoint_returns_project_set_asset_data(self) -> None:
+        payload = (
+            _router(self.app)
+            .handle_get(
+                "/api/assets/details?"
+                "owner_type=project&owner_id=example-project&"
+                "kind=set&id=set-001"
+            )
+            .json()
+        )
+
+        self.assertEqual(payload["asset_type"], "set")
+        self.assertEqual(payload["data"]["slug"], "basic-bricks")
+        bricks = payload["data"]["bricks"]
+        self.assertEqual(len(bricks), 3)
+        self.assertEqual(bricks[0]["alias"], "block")
+        self.assertEqual(bricks[0]["materialized_brick_id"], "brick-01-default")
+        self.assertEqual(bricks[0]["count"], 4)
 
     def test_asset_details_endpoint_returns_project_video_asset_data(self) -> None:
         profile = (
@@ -3309,9 +3330,9 @@ class FakeDocumentPreviewProcess:
         """
         Simulate process completion.
         """
-        cache_dir = Path(self._args[4])
-        cache_key = self._args[5]
-        result_queue = self._args[6]
+        cache_dir = Path(self._args[5])
+        cache_key = self._args[6]
+        result_queue = self._args[7]
         self.exitcode = self._context.exitcode
         if self._context.error is not None:
             result_queue.put(self._context.error)
@@ -3414,6 +3435,7 @@ class FakePreviewApplication:
     def __init__(self, wrapped: BricklibApplication) -> None:
         self.project_dir = wrapped.project_dir
         self.registry = wrapped.registry
+        self.cache_root_dir = wrapped.cache_root_dir
         self.compiled_manuals_base_dir = wrapped._compiled_manuals_base_dir(None)
         self.rendered_specs: list[str] = []
         self.rendered_geometries: list[str] = []
@@ -3442,6 +3464,12 @@ class FakePreviewApplication:
         if override is not None:
             return Path(override)
         return self.compiled_manuals_base_dir
+
+    def project_documents_cache_dir(self):
+        """
+        Return the configured document cache root for endpoint tests.
+        """
+        return self.cache_root_dir / "projects" / self.registry.id.value / "documents"
 
     def get_default_scene_preset_id(self) -> ScenePresetId:
         """

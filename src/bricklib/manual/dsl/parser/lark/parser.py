@@ -10,8 +10,10 @@ from lark.exceptions import LarkError
 
 from bricklib.evaluation.nodes import FormulaSourceSpan
 from bricklib.manual.dsl.ast import (
+    ArrayLiteralExpression,
     AssignmentStatement,
     AttributeExpression,
+    ConcatExpression,
     Expression,
     ExpressionStatement,
     FormulaLiteralExpression,
@@ -170,6 +172,27 @@ class _ManualDslTransformer(Transformer):
             kind="enact",
             statements=children[0].statements,
         )
+
+    def array_literal(
+        self,
+        children: list[tuple[Expression, ...]],
+    ) -> ArrayLiteralExpression:
+        """
+        Transform an array literal expression.
+        """
+        return ArrayLiteralExpression(children[0] if children else ())
+
+    def array_items(self, children: list[Expression]) -> tuple[Expression, ...]:
+        """
+        Transform an array item sequence.
+        """
+        return tuple(children)
+
+    def concat_expression(self, children: list[Expression]) -> ConcatExpression:
+        """
+        Transform sequence concatenation.
+        """
+        return ConcatExpression(tuple(children))
 
     def arguments(
         self, children: list[FunctionArgument]
