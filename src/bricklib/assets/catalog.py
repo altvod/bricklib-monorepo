@@ -150,9 +150,12 @@ class ProjectAssetCatalog(AssetCatalog):
                 ref=AssetRef(project_ref, "video", item.id.value),
                 source_path=item.path,
                 value=item,
-                structural_parent=project_ref,
+                structural_parent=_project_asset_structural_parent(
+                    project_ref,
+                    item.owner_set_id.value if item.owner_set_id is not None else None,
+                ),
             )
-            for item in self.project.videos
+            for item in _project_videos(self.project)
         )
         for set_ in self.project.sets:
             set_ref = AssetRef(project_ref, "set", set_.id.value)
@@ -241,6 +244,13 @@ def _project_manuals(project) -> Iterable[object]:
     return (
         *project.manuals,
         *(manual for set_ in project.sets for manual in set_.manuals),
+    )
+
+
+def _project_videos(project) -> Iterable[object]:
+    return (
+        *project.videos,
+        *(video for set_ in project.sets for video in set_.videos),
     )
 
 

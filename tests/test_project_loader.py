@@ -20,6 +20,8 @@ from bricklib.asset_library.rendering import (
     LightingPresetId,
     ScenePresetId,
 )
+from bricklib.assets.catalog import ProjectAssetCatalog
+from bricklib.assets.references import AssetRef, ProjectRef
 from bricklib.formula.formula import Formula
 from bricklib.ids.asset_library import TransformTemplateId
 from bricklib.ids.project import (
@@ -118,6 +120,14 @@ class ProjectLoaderTest(unittest.TestCase):
         self.assertEqual(registry.sets[0].slug, "basic")
         self.assertEqual(registry.sets[0].bricks[0].count, 2)
         self.assertEqual(registry.sets[0].documents[0].id, DocumentId("set-book"))
+        self.assertEqual(registry.sets[0].videos[0].id, VideoId("set-video"))
+        catalog_asset = ProjectAssetCatalog(registry).resolve(
+            AssetRef(ProjectRef("test-project"), "video", "set-video")
+        )
+        self.assertEqual(
+            catalog_asset.structural_parent,
+            AssetRef(ProjectRef("test-project"), "set", "basic"),
+        )
         video = project_asset_node("test-project", "video", "build-video")
         dependencies = set(registry.dependency_index.direct_dependencies(video))
         self.assertIn(
@@ -136,6 +146,18 @@ class ProjectLoaderTest(unittest.TestCase):
             project_asset_node("test-project", "manual-animation-style", "motion"),
             dependencies,
         )
+        set_video = project_asset_node("test-project", "video", "set-video")
+        set_video_dependencies = set(
+            registry.dependency_index.direct_dependencies(set_video)
+        )
+        self.assertIn(
+            project_asset_node("test-project", "video-export-profile", "h264-1080p"),
+            set_video_dependencies,
+        )
+        self.assertIn(
+            project_asset_node("test-project", "manual", "build"),
+            set_video_dependencies,
+        )
 
     def test_rejects_duplicate_document_id_across_project_and_set(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -153,6 +175,22 @@ class ProjectLoaderTest(unittest.TestCase):
             )
 
             with self.assertRaisesRegex(ValueError, "Duplicate project document ID"):
+                ProjectLoader().load_project(str(project_path))
+
+    def test_rejects_duplicate_video_id_across_project_and_set(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            project_path = Path(temporary_directory)
+            self._write_project_fixture(project_path)
+            set_video = project_path / "sets" / "basic" / "videos" / "set-video.yaml"
+            set_video.write_text(
+                set_video.read_text(encoding="utf-8").replace(
+                    "id: set-video",
+                    "id: build-video",
+                ),
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(ValueError, "Duplicate project video ID"):
                 ProjectLoader().load_project(str(project_path))
 
     def _write_project_fixture(self, project_path: Path) -> None:
@@ -189,6 +227,7 @@ class ProjectLoaderTest(unittest.TestCase):
         (project_path / "documents").mkdir()
         (project_path / "videos").mkdir()
         (project_path / "sets" / "basic" / "documents").mkdir(parents=True)
+        (project_path / "sets" / "basic" / "videos").mkdir(parents=True)
 
         self._write(
             library_path / "connection-primitives" / "stud.yaml",
@@ -508,6 +547,20 @@ class ProjectLoaderTest(unittest.TestCase):
                     type: grid
                     columns: 1
                     rows: 1
+            """,
+        )
+        self._write(
+            project_path / "sets" / "basic" / "videos" / "set-video.yaml",
+            """
+            id: set-video
+            export_profile: h264-1080p
+            canvas:
+              aspect_ratio: "16:9"
+            clips:
+              - type: manual
+                manual: build
+                manual_style: manual
+                animation_style: motion
             """,
         )
 

@@ -414,6 +414,7 @@ class BrickSetDirectoryFSchema(Schema):
     )
     manuals = OptionalListDirectory(ManualDefinitionFile(), fs_name="manuals")
     documents = OptionalListDirectory(DocumentDefinitionFile(), fs_name="documents")
+    videos = OptionalListDirectory(VideoDefinitionFile(), fs_name="videos")
 
     def __fschema_post_load__(self, data: dict[str, Any]) -> BrickSet:
         brick_set_id = data["config"]["id"]
@@ -429,6 +430,10 @@ class BrickSetDirectoryFSchema(Schema):
                 for manual in data["manuals"]
             ),
             documents=tuple(data["documents"]),
+            videos=tuple(
+                dataclasses.replace(video, owner_set_id=brick_set_id)
+                for video in data["videos"]
+            ),
         )
 
 

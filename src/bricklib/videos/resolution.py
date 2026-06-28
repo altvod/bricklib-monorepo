@@ -401,6 +401,10 @@ class ProjectVideoResolver:
         for video in self.registry.videos:
             if video.id == video_id:
                 return video
+        for set_ in self.registry.sets:
+            for video in set_.videos:
+                if video.id == video_id:
+                    return video
         raise VideoResolutionError(f"Unknown video {video_id.value!r}")
 
     def _resolve_project_file(self, path: Path | str) -> Path:

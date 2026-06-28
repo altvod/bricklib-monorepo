@@ -279,7 +279,7 @@ def _project_asset_occurrences(
         occurrences.extend(
             _manual_animation_style_occurrences(project, manual_animation_style)
         )
-    for video in project.videos:
+    for video in _project_videos(project):
         occurrences.extend(_video_occurrences(project, video))
     for set_ in project.sets:
         source = _project_node(project, "set", set_.id.value)
@@ -407,6 +407,13 @@ def _project_documents(project: Project) -> tuple[DocumentDefinition, ...]:
     return (
         *project.documents,
         *(document for set_ in project.sets for document in set_.documents),
+    )
+
+
+def _project_videos(project: Project) -> tuple[VideoDefinition, ...]:
+    return (
+        *project.videos,
+        *(video for set_ in project.sets for video in set_.videos),
     )
 
 

@@ -103,10 +103,10 @@ Cache locations are runtime/user settings and should not be stored in project
 configuration.
 
 Project-level assets are first-class dependency-index nodes alongside
-library-level assets. Sets may structurally contain manuals and documents, but
-those contained items still use project-level asset IDs and can be resolved by
-`AssetRef(ProjectRef(project_id), kind, id)`. The containing set is recorded as
-the asset's `structural_parent`, not as its identity owner.
+library-level assets. Sets may structurally contain manuals, documents, and
+videos, but those contained items still use project-level asset IDs and can be
+resolved by `AssetRef(ProjectRef(project_id), kind, id)`. The containing set is
+recorded as the asset's `structural_parent`, not as its identity owner.
 
 Project dependency indexes are built at project load or reload time. The index
 stores direct and transitive dependencies and reverse usages for library and
@@ -126,10 +126,11 @@ should use explicit resolvers or converters, such as asset resolvers,
 instantiators, and style resolvers.
 
 Project videos, video export profiles, and manual animation styles are
-project-level assets. They are loaded and indexed like documents and manual
-styles: video assets reference manuals, manual styles, manual animation styles,
-and video export profiles, while manual animation styles may inherit a manual
-style. Video resolution compiles manual clips into manual plans and produces a
+project-level assets. Videos may be stored at the project root or structurally
+inside sets. They are loaded and indexed like documents and manual styles: video
+assets reference manuals, manual styles, manual animation styles, and video
+export profiles, while manual animation styles may inherit a manual style.
+Video resolution compiles manual clips into manual plans and produces a
 renderer-independent semantic timeline. Frame planning samples that timeline
 into concrete frame DTOs using the selected export profile and video canvas.
 Animation resolution, pre-rendering, frame composition, frame-file writing, and

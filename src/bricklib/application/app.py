@@ -576,7 +576,7 @@ class BricklibApplication:
         for export_profile in self.registry.video_export_profiles:
             self._load_video_export_profile(export_profile.id)
         video_resolver = ProjectVideoResolver(self.project_dir, self.registry)
-        for video in self.registry.videos:
+        for video in _project_videos(self.registry):
             video_resolver.resolve_timeline(video.id)
 
         instantiator = ProjectBrickInstantiator(self.registry)
@@ -613,7 +613,7 @@ class BricklibApplication:
             video_export_profiles=len(self.registry.video_export_profiles),
             manuals=len(self.registry.manuals),
             documents=len(self.registry.documents),
-            videos=len(self.registry.videos),
+            videos=len(_project_videos(self.registry)),
             sets=len(self.registry.sets),
             variable_definitions=len(asset_library.variable_definitions),
         )
@@ -2633,6 +2633,13 @@ def _hash_file(path: Path) -> str:
     digest = hashlib.sha256()
     digest.update(path.read_bytes())
     return digest.hexdigest()
+
+
+def _project_videos(project):
+    return (
+        *project.videos,
+        *(video for set_ in project.sets for video in set_.videos),
+    )
 
 
 def _compiled_manual_output_dir(base_dir: Path, reference: ManualReference) -> Path:

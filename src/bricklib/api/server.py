@@ -3932,7 +3932,7 @@ def _project_counts(project: Project) -> dict[str, int]:
         "video_export_profiles": len(project.video_export_profiles),
         "manuals": len(_project_manuals(project)),
         "documents": len(_project_documents(project)),
-        "videos": len(project.videos),
+        "videos": len(_project_videos(project)),
         "sets": len(project.sets),
     }
 
@@ -3948,6 +3948,13 @@ def _project_documents(project: Project):
     return (
         *project.documents,
         *(document for set_ in project.sets for document in set_.documents),
+    )
+
+
+def _project_videos(project: Project):
+    return (
+        *project.videos,
+        *(video for set_ in project.sets for video in set_.videos),
     )
 
 
@@ -4164,6 +4171,14 @@ def _set_definition_node(project_id: str, item) -> dict[str, object]:
             project_id,
             "document",
             item.documents,
+            structural_parent=set_ref,
+        )
+    )
+    children.append(
+        _definition_group(
+            project_id,
+            "video",
+            item.videos,
             structural_parent=set_ref,
         )
     )

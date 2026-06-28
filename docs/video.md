@@ -1,26 +1,28 @@
 # Video Configuration
 
-Project videos are YAML assets that describe a composed video timeline. The
-current implementation loads and indexes video configuration, reusable video
-export profiles, and reusable manual animation styles. It can resolve a video
-into a renderer-independent semantic timeline, sample that timeline into
-per-frame plans, pre-render static and manual-derived layers, compose real PNG
-frames, write deterministic image-sequence manifests, and encode real video
-files through FFmpeg. Manual animation rendering can interpolate connection
-enactment motion paths across video frames when the animation style uses
-animated connection motion.
+Project videos are YAML assets that describe a composed video timeline. They can
+live at the project root or inside a brick set. The current implementation loads
+and indexes video configuration, reusable video export profiles, and reusable
+manual animation styles. It can resolve a video into a renderer-independent
+semantic timeline, sample that timeline into per-frame plans, pre-render static
+and manual-derived layers, compose real PNG frames, write deterministic
+image-sequence manifests, and encode real video files through FFmpeg. Manual
+animation rendering can interpolate connection enactment motion paths across
+video frames when the animation style uses animated connection motion.
 
 ## Asset Directories
 
-Video-related project assets live in these root-level directories:
+Video-related project assets live in these directories:
 
 | Path | Contents |
 | --- | --- |
-| `videos/` | Video compositions made from ordered clips. |
+| `videos/` | Project-level video compositions made from ordered clips. |
+| `sets/<set-directory>/videos/` | Set-level video compositions made from ordered clips. |
 | `video-export-profiles/` | Reusable frame-size, frame-rate, codec, and container settings. |
 | `manual-animation-styles/` | Reusable motion and overlay settings for manual-derived clips. |
 
-Asset IDs are read from file contents, not filenames.
+Asset IDs are read from file contents, not filenames. Project-level and
+set-level videos share the same flat project video ID namespace.
 
 ## Video Assets
 

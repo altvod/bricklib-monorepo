@@ -216,11 +216,12 @@ class VideoExportProfileDefinition:
 @dataclasses.dataclass(frozen=True)
 class VideoDefinition:
     """
-    Video composition discovered in a project.
+    Video composition discovered in a project or set.
     """
 
     id: VideoId
     path: Path
+    owner_set_id: BrickSetId | None = None
     description: str | None = None
     tags: tuple[str, ...] = ()
 
@@ -240,6 +241,7 @@ class BrickSet:
     bricks: tuple[BrickSet.Brick, ...]
     manuals: tuple[ManualDefinition, ...] = dataclasses.field(default_factory=tuple)
     documents: tuple[DocumentDefinition, ...] = dataclasses.field(default_factory=tuple)
+    videos: tuple[VideoDefinition, ...] = dataclasses.field(default_factory=tuple)
     description: str | None = None
     tags: tuple[str, ...] = ()
 
@@ -251,6 +253,7 @@ class BrickSet:
         object.__setattr__(self, "bricks", tuple(self.bricks))
         object.__setattr__(self, "manuals", tuple(self.manuals))
         object.__setattr__(self, "documents", tuple(self.documents))
+        object.__setattr__(self, "videos", tuple(self.videos))
         _ensure_unique_values(
             [brick.alias.value for brick in self.bricks],
             "brick set alias",
@@ -262,6 +265,10 @@ class BrickSet:
         _ensure_unique_values(
             [manual.id.value for manual in self.manuals],
             "brick set manual ID",
+        )
+        _ensure_unique_values(
+            [video.id.value for video in self.videos],
+            "brick set video ID",
         )
 
     @dataclasses.dataclass(frozen=True)
@@ -375,8 +382,14 @@ class Project:
             "manual animation style ID",
         )
         _ensure_unique_values(
-            [video.id.value for video in self.videos],
-            "video ID",
+            [
+                video.id.value
+                for video in (
+                    *self.videos,
+                    *(video for set_ in self.sets for video in set_.videos),
+                )
+            ],
+            "project video ID",
         )
         _ensure_unique_values(
             [

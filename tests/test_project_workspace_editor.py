@@ -5,6 +5,7 @@ import unittest
 from pathlib import Path
 
 from bricklib.assets.references import AssetRef, LibraryRef, ProjectRef
+from bricklib.ids.project import BrickSetId, VideoId
 from bricklib.project.asset_dependencies import ConfigFileRef
 from bricklib.project.editor import ProjectWorkspaceEditor
 from bricklib.project.project_loader import ProjectLoader
@@ -436,6 +437,36 @@ class ProjectWorkspaceEditorTest(unittest.TestCase):
                 item.reason == "structural-parent-path-rename"
                 for item in result.affected_assets
             )
+        )
+
+    def test_create_set_contained_video_writes_under_set_directory(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            project_dir = self._copy_example_workspace(Path(temporary_dir))
+            registry = ProjectLoader().load_project(project_dir)
+            editor = ProjectWorkspaceEditor(project_dir, registry)
+            asset_ref = AssetRef(ProjectRef("example-project"), "video", "set-guide")
+            set_ref = AssetRef(ProjectRef("example-project"), "set", "set-001")
+
+            result = editor.create_asset(asset_ref, "set-guide.yaml", set_ref)
+
+            source = (
+                project_dir
+                / "sets"
+                / "set-001-basic-bricks"
+                / "videos"
+                / "set-guide.yaml"
+            )
+            source_exists = source.exists()
+            source_text = source.read_text(encoding="utf-8")
+            reloaded = ProjectLoader().load_project(project_dir)
+
+        self.assertTrue(result.can_save)
+        self.assertTrue(source_exists)
+        self.assertIn("id: set-guide", source_text)
+        self.assertEqual(VideoId("set-guide"), reloaded.sets[0].videos[0].id)
+        self.assertEqual(
+            BrickSetId("set-001"),
+            reloaded.sets[0].videos[0].owner_set_id,
         )
 
     def test_project_asset_source_update_writes_yaml_tags(self) -> None:

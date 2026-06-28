@@ -116,6 +116,37 @@ class VideoResolutionTest(unittest.TestCase):
             manual_clip.duration_seconds + 1.25,
         )
 
+    def test_resolves_set_contained_video(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            project_path = _copy_example_project(Path(temporary_directory))
+            _write_video_foundation_assets(project_path)
+            (project_path / "sets" / "set-001-basic-bricks" / "videos").mkdir()
+            _write(
+                project_path
+                / "sets"
+                / "set-001-basic-bricks"
+                / "videos"
+                / "set-guide.yaml",
+                """
+                id: set-guide
+                export_profile: h264-1080p
+                clips:
+                  - type: manual
+                    manual: set-001-three-block-line
+                    manual_style: default-manual
+                    animation_style: motion
+                """,
+            )
+            registry = ProjectLoader().load_project(project_path)
+
+            timeline = ProjectVideoResolver(project_path, registry).resolve_timeline(
+                VideoId("set-guide")
+            )
+
+        self.assertEqual(timeline.video_id, VideoId("set-guide"))
+        self.assertEqual(len(timeline.clips), 1)
+        self.assertGreater(timeline.duration_seconds, 0)
+
     def test_manual_clip_filters_steps_and_applies_tag_style_overrides(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             project_path = _copy_example_project(Path(temporary_directory))

@@ -1496,7 +1496,13 @@ def _fallback_new_asset_source(project: Project, asset_ref: AssetRef) -> str:
         )
     if asset_ref.kind == "video":
         export_profile_id = _first_project_asset_id(project, "video-export-profile")
-        return f"id: {asset_id}\nexport_profile: {export_profile_id}\nclips: []\n"
+        return (
+            f"id: {asset_id}\n"
+            f"export_profile: {export_profile_id}\n"
+            "clips:\n"
+            "  - type: hold\n"
+            "    duration_seconds: 1.0\n"
+        )
     raise ValueError(f"No new-asset template is available for {asset_ref.kind!r}")
 
 
@@ -1602,6 +1608,14 @@ def _source_path_rename_affected_assets(
                     direct=False,
                 )
                 for document in set_.documents
+            )
+            affected.extend(
+                AffectedAsset(
+                    AssetRef(asset_ref.owner, "video", video.id.value),
+                    "structural-parent-path-rename",
+                    direct=False,
+                )
+                for video in set_.videos
             )
             break
     return tuple(affected)
@@ -1759,7 +1773,7 @@ def _project_file_path(
             reference.id,
         )
     elif reference.kind == "video":
-        relative_path = _definition_path(project.videos, reference.id)
+        relative_path = _definition_path(_project_videos(project), reference.id)
     elif reference.kind == "set":
         for item in project.sets:
             if item.id.value == reference.id:
@@ -1795,6 +1809,13 @@ def _project_documents(project: Project):
     return (
         *project.documents,
         *(document for set_ in project.sets for document in set_.documents),
+    )
+
+
+def _project_videos(project: Project):
+    return (
+        *project.videos,
+        *(video for set_ in project.sets for video in set_.videos),
     )
 
 
@@ -1925,4 +1946,5 @@ _PROJECT_ASSET_DIRECTORIES = {
 _SET_CONTAINED_ASSET_DIRECTORIES = {
     "manual": "manuals",
     "document": "documents",
+    "video": "videos",
 }

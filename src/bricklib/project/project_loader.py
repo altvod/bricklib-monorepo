@@ -92,6 +92,9 @@ def _set_with_relative_paths(brick_set: BrickSet, project_root: Path) -> BrickSe
             _document_with_relative_path(item, project_root)
             for item in brick_set.documents
         ),
+        videos=tuple(
+            _video_with_relative_path(item, project_root) for item in brick_set.videos
+        ),
     )
 
 

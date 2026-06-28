@@ -737,7 +737,37 @@ class BricklibApiServerTest(unittest.TestCase):
             self.assertFalse(manual_dir.exists())
 
     def test_project_tree_endpoint_returns_library_assets(self) -> None:
-        payload = _router(self.app).handle_get("/api/project/tree").json()
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            root = Path(temporary_dir)
+            shutil.copytree(self.project_path, root / "project")
+            shutil.copytree(
+                self.project_path.parent / "asset-library",
+                root / "asset-library",
+            )
+            project_path = root / "project"
+            set_videos = project_path / "sets" / "set-001-basic-bricks" / "videos"
+            set_videos.mkdir()
+            (set_videos / "set-guide.yaml").write_text(
+                textwrap.dedent(
+                    """
+                id: set-guide
+                export_profile: screen-1080p
+                clips:
+                  - type: manual
+                    manual: set-001-three-block-line
+                    manual_style: default-manual
+                    animation_style: default-motion
+                """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+            app = BricklibApplication(
+                project_path,
+                ProjectLoader().load_project(project_path),
+            )
+
+            payload = _router(app).handle_get("/api/project/tree").json()
 
         libraries = payload["children"][0]
         self.assertEqual(libraries["kind"], "group")
@@ -768,6 +798,9 @@ class BricklibApiServerTest(unittest.TestCase):
         nested_documents = next(
             item for item in set_001["children"] if item["id"] == "document"
         )
+        nested_videos = next(
+            item for item in set_001["children"] if item["id"] == "video"
+        )
         self.assertEqual(
             [item["id"] for item in nested_manuals["children"]],
             ["set-001-three-block-line"],
@@ -775,6 +808,10 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(
             [item["id"] for item in nested_documents["children"]],
             ["instruction-book"],
+        )
+        self.assertEqual(
+            [item["id"] for item in nested_videos["children"]],
+            ["set-guide"],
         )
 
     def test_library_assets_endpoint_filters_by_tag(self) -> None:
