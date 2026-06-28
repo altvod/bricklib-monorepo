@@ -204,7 +204,7 @@ class ManualHandleGenerationTest(unittest.TestCase):
         )
         self.assertEqual(
             generator.generate_subassembly("main"),
-            SubassemblyHandle(SubassemblyId("main"), name="main"),
+            SubassemblyHandle(SubassemblyId("main-1"), name="main"),
         )
         self.assertEqual(
             generator.generate_enactment(),
@@ -250,7 +250,7 @@ class ManualPlanProcessorFoundationTest(unittest.TestCase):
                 AllocateBrickRequest(BrickHandle(block, BrickInstanceId("block-1")))
             )
 
-    def test_rejects_new_mutating_actions_while_enactment_is_active(self) -> None:
+    def test_allows_allocation_while_enactment_is_active(self) -> None:
         block = MaterializedBrickId("block")
         processor = ManualPlanProcessor(FakeInstantiator())
         processor.initialize_step(InitializeStepRequest("connect"))
@@ -287,10 +287,11 @@ class ManualPlanProcessorFoundationTest(unittest.TestCase):
             remaining_steps=(IdentityStep(),),
         )
 
-        with self.assertRaises(InvalidManualStepError):
-            processor.allocate_brick(
-                AllocateBrickRequest(BrickHandle(block, BrickInstanceId("block-1")))
-            )
+        brick = BrickHandle(block, BrickInstanceId("block-1"))
+
+        processor.allocate_brick(AllocateBrickRequest(brick))
+
+        self.assertEqual(processor.brick_buffer.handles(), (brick,))
 
     def test_initialize_step_clears_step_local_tracking(self) -> None:
         processor = ManualPlanProcessor(FakeInstantiator())

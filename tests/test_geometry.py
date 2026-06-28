@@ -12,7 +12,10 @@ from bricklib.asset_library.geometry.transformation import (
 from bricklib.asset_library.geometry.vector import RawDirectionVector, RawDistanceVector
 from bricklib.formula.formula import Formula
 from bricklib.geometry.preprocessing.frame import FrameTransformationPreprocessor
-from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
+from bricklib.geometry.preprocessing.transformation import (
+    TransformationPreprocessor,
+    transformations_are_close,
+)
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.frame import Frame
 from bricklib.geometry.primitives.point import Point
@@ -189,6 +192,46 @@ class GeometryTest(unittest.TestCase):
                 Transformation((rotation,)),
             ),
             Transformation([translation, rotation]),
+        )
+
+    def test_transformations_are_close_compares_evaluated_geometry(self) -> None:
+        zero_distance = Distance(decimal.Decimal("0"), DistanceUnit.MILLIMETERS)
+        translation_x = TranslationStep(
+            DistanceVector(self.distance, zero_distance, zero_distance)
+        )
+        translation_y = TranslationStep(
+            DistanceVector(zero_distance, self.distance, zero_distance)
+        )
+        combined_translation = TranslationStep(
+            DistanceVector(self.distance, self.distance, zero_distance)
+        )
+        rotation = RotationStep(
+            Axis(
+                Point(zero_distance, zero_distance, zero_distance),
+                DirectionVector(
+                    Number(decimal.Decimal("0")),
+                    Number(decimal.Decimal("0")),
+                    self.number,
+                ),
+            ),
+            self.angle,
+        )
+
+        self.assertNotEqual(
+            Transformation((translation_x, translation_y)),
+            Transformation((combined_translation,)),
+        )
+        self.assertTrue(
+            transformations_are_close(
+                Transformation((translation_x, translation_y)),
+                Transformation((combined_translation,)),
+            )
+        )
+        self.assertTrue(
+            transformations_are_close(
+                Transformation((rotation, rotation.invert())),
+                Transformation(()),
+            )
         )
 
     def test_frame_transformation_preprocessor_lifts_local_steps(self) -> None:

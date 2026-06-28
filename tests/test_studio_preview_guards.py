@@ -63,68 +63,50 @@ class StudioPreviewGuardTests(unittest.TestCase):
     def test_structured_editors_update_content_from_current_draft(self) -> None:
         structured_source = _function_source(self.source, "applyStructuredAssetDraft")
         snapshot_source = _function_source(self.source, "currentEditorPreviewSnapshot")
-        expected_serializers = {
-            "applySetDraft": "setSourceWithDraft(normalized)",
-            "applyDocumentDraft": "documentSourceWithDraft(normalized)",
-            "applyMaterialDraft": "materialSourceWithDraft(tab.content, normalized)",
-            "applyVariableDraft": "variableSourceWithDraft(tab.content, normalized)",
-            "applyDocumentExportProfileDraft": (
-                "documentExportProfileSourceWithDraft(tab.content, normalized)"
-            ),
-            "applyVideoExportProfileDraft": (
-                "videoExportProfileSourceWithDraft(normalized)"
-            ),
-            "applyManualAnimationStyleDraft": (
-                "manualAnimationStyleSourceWithDraft(normalized)"
-            ),
-            "applyVideoDraft": "videoSourceWithDraft(normalized)",
-            "applyManualStyleDraft": (
-                "manualStyleSourceWithDraft(tab.content, normalized)"
-            ),
-            "applyTransformTemplateDraft": (
-                "transformTemplateSourceWithDraft(tab.content, normalized)"
-            ),
-            "applyBrickGeometryDraft": (
-                "brickGeometrySourceWithDraft(tab.content, normalized)"
-            ),
-            "applyConnectionPrimitiveDraft": (
-                "connectionPrimitiveSourceWithDraft(tab.content, normalized)"
-            ),
-            "applyConnectionPortDraft": (
-                "connectionPortSourceWithDraft(tab.content, normalized)"
-            ),
-            "applyMaterializedBrickDraft": (
-                "materializedBrickSourceWithDraft(tab.content, normalized)"
-            ),
-            "applyCameraPresetDraft": (
-                "cameraPresetSourceWithDraft(tab.content, normalized)"
-            ),
-            "applyLightingPresetDraft": (
-                "lightingPresetSourceWithDraft(tab.content, normalized)"
-            ),
-            "applyScenePresetDraft": (
-                "scenePresetSourceWithDraft(tab.content, normalized)"
-            ),
-            "applyPageFormatDraft": (
-                "pageFormatSourceWithDraft(tab.content, normalized)"
-            ),
+        expected_draft_keys = {
+            "applySetDraft": 'draftKey: "set"',
+            "applyDocumentDraft": 'draftKey: "document"',
+            "applyMaterialDraft": 'draftKey: "material"',
+            "applyVariableDraft": 'draftKey: "variable-definition"',
+            "applyDocumentExportProfileDraft": 'draftKey: "document-export-profile"',
+            "applyVideoExportProfileDraft": 'draftKey: "video-export-profile"',
+            "applyManualAnimationStyleDraft": 'draftKey: "manual-animation-style"',
+            "applyVideoDraft": 'draftKey: "video"',
+            "applyManualStyleDraft": 'draftKey: "manual-style"',
+            "applyTransformTemplateDraft": 'draftKey: "transform-template"',
+            "applyBrickGeometryDraft": 'draftKey: "brick-geometry"',
+            "applyConnectionPrimitiveDraft": 'draftKey: "connection-primitive"',
+            "applyConnectionPortDraft": 'draftKey: "connection-port"',
+            "applyMaterializedBrickDraft": 'draftKey: "materialized-brick"',
+            "applyCameraPresetDraft": 'draftKey: "camera-preset"',
+            "applyLightingPresetDraft": 'draftKey: "lighting-preset"',
+            "applyScenePresetDraft": 'draftKey: "scene-preset"',
+            "applyPageFormatDraft": 'draftKey: "page-format"',
         }
 
-        self.assertIn('typeof options.updatedContent === "string"', structured_source)
-        self.assertIn("tab.content = updatedContent", structured_source)
+        self.assertIn("setPendingStructuredDraft(tab, draftKey", structured_source)
+        self.assertIn(
+            'sendJson("/api/assets/render-structured-source"',
+            structured_source,
+        )
+        self.assertIn("tab.content = result.content", structured_source)
+        self.assertIn("data: result.data || {}", structured_source)
+        self.assertIn("clearPendingStructuredDraft(tab, draftKey)", structured_source)
+        self.assertNotIn("updatedContent", structured_source)
         self.assertLess(
-            structured_source.index("tab.content = updatedContent"),
+            structured_source.index("setPendingStructuredDraft(tab, draftKey"),
             structured_source.index('sendJson("/api/assets/render-structured-source"'),
         )
         self.assertIn("content: tab.content", snapshot_source)
         self.assertNotIn("documentSourceWithDraft", snapshot_source)
 
-        for function_name, serializer in expected_serializers.items():
+        for function_name, draft_key in expected_draft_keys.items():
             with self.subTest(function_name=function_name):
                 function_source = _function_source(self.source, function_name)
                 self.assertIn("applyStructuredAssetDraft", function_source)
-                self.assertIn("updatedContent:", function_source)
-                self.assertIn(serializer, function_source)
+                self.assertIn(draft_key, function_source)
+                self.assertIn("normalizedDraft: normalized", function_source)
+                self.assertNotIn("updatedContent:", function_source)
 
         self.assertIn("/api/assets/render-structured-source", self.source)
 

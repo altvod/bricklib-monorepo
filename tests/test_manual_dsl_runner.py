@@ -25,7 +25,7 @@ class ManualDslRunnerTest(unittest.TestCase):
 
         block = BrickHandle(
             MaterializedBrickId("brick-01-default"),
-            BrickInstanceId("block"),
+            BrickInstanceId("block-1"),
         )
         self.assertEqual(len(compilation.document.steps), 1)
         self.assertEqual(

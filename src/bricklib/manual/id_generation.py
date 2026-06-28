@@ -64,9 +64,11 @@ class CounterManualHandleGenerator(ManualHandleGenerator):
     brick_prefix: str = "brick"
     subassembly_prefix: str = "subassembly"
     enactment_prefix: str = "enactment"
-    _next_brick_number: int = 1
-    _next_subassembly_number: int = 1
+    _next_brick_numbers: dict[str, int] = dataclasses.field(default_factory=dict)
+    _next_subassembly_numbers: dict[str, int] = dataclasses.field(default_factory=dict)
     _next_enactment_number: int = 1
+    _used_brick_values: set[str] = dataclasses.field(default_factory=set)
+    _used_subassembly_values: set[str] = dataclasses.field(default_factory=set)
 
     def generate_brick(
         self,
@@ -76,11 +78,10 @@ class CounterManualHandleGenerator(ManualHandleGenerator):
         """
         Generate a concrete brick handle.
         """
-        value = _next_counter_value(self.brick_prefix, self._next_brick_number)
-        self._next_brick_number += 1
+        value = self._next_brick_value(name or self.brick_prefix)
         return BrickHandle(
             materialized_brick_id=materialized_brick_id,
-            brick_instance_id=BrickInstanceId(value if name is None else name),
+            brick_instance_id=BrickInstanceId(value),
         )
 
     def generate_bricks(
@@ -99,9 +100,9 @@ class CounterManualHandleGenerator(ManualHandleGenerator):
             tuple(
                 self.generate_brick(
                     materialized_brick_id,
-                    name=f"{name}-{index + 1}" if name is not None else None,
+                    name=name,
                 )
-                for index in range(count)
+                for _ in range(count)
             )
         )
 
@@ -112,13 +113,9 @@ class CounterManualHandleGenerator(ManualHandleGenerator):
         """
         Generate a subassembly handle.
         """
-        value = _next_counter_value(
-            self.subassembly_prefix,
-            self._next_subassembly_number,
-        )
-        self._next_subassembly_number += 1
+        value = self._next_subassembly_value(name or self.subassembly_prefix)
         return SubassemblyHandle(
-            subassembly_id=SubassemblyId(value if name is None else name),
+            subassembly_id=SubassemblyId(value),
             name=name,
         )
 
@@ -130,6 +127,35 @@ class CounterManualHandleGenerator(ManualHandleGenerator):
         self._next_enactment_number += 1
         return EnactmentHandle(AssemblyEnactmentId(value))
 
+    def _next_brick_value(self, prefix: str) -> str:
+        return _next_unique_counter_value(
+            prefix,
+            self._next_brick_numbers,
+            self._used_brick_values,
+        )
+
+    def _next_subassembly_value(self, prefix: str) -> str:
+        return _next_unique_counter_value(
+            prefix,
+            self._next_subassembly_numbers,
+            self._used_subassembly_values,
+        )
+
 
 def _next_counter_value(prefix: str, number: int) -> str:
     return f"{prefix}-{number}"
+
+
+def _next_unique_counter_value(
+    prefix: str,
+    next_numbers: dict[str, int],
+    used_values: set[str],
+) -> str:
+    number = next_numbers.get(prefix, 1)
+    while True:
+        value = _next_counter_value(prefix, number)
+        number += 1
+        if value not in used_values:
+            next_numbers[prefix] = number
+            used_values.add(value)
+            return value

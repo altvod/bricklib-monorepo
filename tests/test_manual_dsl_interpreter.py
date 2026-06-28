@@ -22,10 +22,12 @@ from bricklib.ids.asset_library import (
 from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
 from bricklib.manual.handles import (
     BrickHandle,
+    BrickHandleSequence,
     EnactmentHandle,
     PortReference,
     SubassemblyHandle,
 )
+from bricklib.manual.id_generation import ManualHandleGenerator
 from bricklib.manual.interpreter.errors import (
     InvalidManualDslCallError,
     InvalidManualDslValueError,
@@ -93,13 +95,16 @@ class ManualDslInterpreterTest(unittest.TestCase):
 
         block = BrickHandle(
             MaterializedBrickId("brick-03-two-color"),
-            BrickInstanceId("block"),
+            BrickInstanceId("block-1"),
         )
         connector = BrickHandle(
             MaterializedBrickId("brick-02-default"),
-            BrickInstanceId("connector"),
+            BrickInstanceId("connector-1"),
         )
-        subassembly = SubassemblyHandle(SubassemblyId("subassembly_1"), "subassembly_1")
+        subassembly = SubassemblyHandle(
+            SubassemblyId("subassembly_1-1"),
+            "subassembly_1",
+        )
         enactment = EnactmentHandle(AssemblyEnactmentId("enactment-1"))
 
         self.assertEqual(len(plan.steps), 2)
@@ -169,14 +174,14 @@ class ManualDslInterpreterTest(unittest.TestCase):
                 base=PortReference(
                     BrickHandle(
                         MaterializedBrickId("brick-03-two-color"),
-                        BrickInstanceId("block"),
+                        BrickInstanceId("block-1"),
                     ),
                     BrickConnectionName("right"),
                 ),
                 moving=PortReference(
                     BrickHandle(
                         MaterializedBrickId("brick-02-default"),
-                        BrickInstanceId("connector"),
+                        BrickInstanceId("connector-1"),
                     ),
                     BrickConnectionName("bottom"),
                 ),
@@ -209,7 +214,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
             MaterializedBrickId("brick-03-two-color"),
             BrickInstanceId("blocks-2"),
         )
-        subassembly = SubassemblyHandle(SubassemblyId("subassembly"), "subassembly")
+        subassembly = SubassemblyHandle(SubassemblyId("subassembly-1"), "subassembly")
 
         self.assertEqual(
             plan.steps[0].actions,
@@ -252,15 +257,15 @@ class ManualDslInterpreterTest(unittest.TestCase):
 
         block = BrickHandle(
             MaterializedBrickId("brick-03-two-color"),
-            BrickInstanceId("block"),
+            BrickInstanceId("block-1"),
         )
         part = BrickHandle(
             MaterializedBrickId("brick-02-default"),
-            BrickInstanceId("part"),
+            BrickInstanceId("part-1"),
         )
         auto_part = BrickHandle(
             MaterializedBrickId("brick-02-default"),
-            BrickInstanceId("brick-3"),
+            BrickInstanceId("brick-1"),
         )
 
         self.assertEqual(
@@ -393,19 +398,19 @@ class ManualDslInterpreterTest(unittest.TestCase):
 
         base_a = BrickHandle(
             MaterializedBrickId("brick-03-two-color"),
-            BrickInstanceId("base_a"),
+            BrickInstanceId("base_a-1"),
         )
         base_b = BrickHandle(
             MaterializedBrickId("brick-03-two-color"),
-            BrickInstanceId("base_b"),
+            BrickInstanceId("base_b-1"),
         )
         moving_a = BrickHandle(
             MaterializedBrickId("brick-02-default"),
-            BrickInstanceId("moving_a"),
+            BrickInstanceId("moving_a-1"),
         )
         moving_b = BrickHandle(
             MaterializedBrickId("brick-02-default"),
-            BrickInstanceId("moving_b"),
+            BrickInstanceId("moving_b-1"),
         )
 
         self.assertEqual(
@@ -487,19 +492,19 @@ class ManualDslInterpreterTest(unittest.TestCase):
 
         base_a = BrickHandle(
             MaterializedBrickId("brick-03-two-color"),
-            BrickInstanceId("base_a"),
+            BrickInstanceId("base_a-1"),
         )
         base_b = BrickHandle(
             MaterializedBrickId("brick-03-two-color"),
-            BrickInstanceId("base_b"),
+            BrickInstanceId("base_b-1"),
         )
         moving_a = BrickHandle(
             MaterializedBrickId("brick-02-default"),
-            BrickInstanceId("moving_a"),
+            BrickInstanceId("moving_a-1"),
         )
         moving_b = BrickHandle(
             MaterializedBrickId("brick-02-default"),
-            BrickInstanceId("moving_b"),
+            BrickInstanceId("moving_b-1"),
         )
 
         self.assertEqual(
@@ -662,14 +667,129 @@ class ManualDslInterpreterTest(unittest.TestCase):
         self.assertEqual(
             plan.steps[0].actions[1],
             StartSubassemblyAction(
-                SubassemblyHandle(SubassemblyId("subassembly"), "subassembly"),
+                SubassemblyHandle(SubassemblyId("subassembly-1"), "subassembly"),
                 BrickHandle(
                     MaterializedBrickId("brick-03-two-color"),
-                    BrickInstanceId("block"),
+                    BrickInstanceId("block-1"),
                 ),
                 expected_transform,
             ),
         )
+
+    def test_step_local_allocation_names_can_be_reused(self) -> None:
+        plan = self._interpret(
+            """
+            first = step {
+                block = allocate($$brick-03-two-color)
+                connector = allocate($$brick-02-default)
+                house = new_subassembly(block)
+                connect(block@right, connector@bottom)
+            }
+
+            second = step {
+                block = allocate($$brick-03-two-color)
+                house = new_subassembly(block)
+            }
+
+            step {
+                block = allocate($$brick-03-two-color)
+                connect(first.connector@front, block@left)
+            }
+            """
+        )
+
+        self.assertEqual(
+            plan.steps[0].actions[0],
+            AllocateBrickAction(
+                BrickHandle(
+                    MaterializedBrickId("brick-03-two-color"),
+                    BrickInstanceId("block-1"),
+                )
+            ),
+        )
+        self.assertEqual(
+            plan.steps[1].actions[0],
+            AllocateBrickAction(
+                BrickHandle(
+                    MaterializedBrickId("brick-03-two-color"),
+                    BrickInstanceId("block-2"),
+                )
+            ),
+        )
+        self.assertEqual(
+            plan.steps[1].actions[1].subassembly,
+            SubassemblyHandle(SubassemblyId("house-2"), "house"),
+        )
+        self.assertEqual(
+            plan.steps[2].actions[1].moving.brick.brick_instance_id,
+            BrickInstanceId("block-3"),
+        )
+
+    def test_step_local_sequence_allocation_names_can_be_reused(self) -> None:
+        plan = self._interpret(
+            """
+            step {
+                blocks = allocate($$brick-03-two-color, 2)
+            }
+
+            step {
+                blocks = allocate($$brick-03-two-color, 2)
+            }
+            """
+        )
+
+        self.assertEqual(
+            tuple(brick.brick_instance_id for brick in plan.steps[0].actions[0].bricks),
+            (BrickInstanceId("blocks-1"), BrickInstanceId("blocks-2")),
+        )
+        self.assertEqual(
+            tuple(brick.brick_instance_id for brick in plan.steps[1].actions[0].bricks),
+            (BrickInstanceId("blocks-3"), BrickInstanceId("blocks-4")),
+        )
+
+    def test_duplicate_generated_brick_ids_raise_clear_error(self) -> None:
+        self.interpreter = ManualDslInterpreter(
+            handle_generator=CollisionManualHandleGenerator(
+                brick_value="duplicate-brick"
+            ),
+            settings=ManualPlanSettings(allow_complex_step_results=True),
+        )
+
+        with self.assertRaisesRegex(
+            InvalidManualDslValueError,
+            "Duplicate brick instance ID 'duplicate-brick'",
+        ):
+            self._interpret(
+                """
+                step {
+                    first = allocate($$brick-03-two-color)
+                    second = allocate($$brick-02-default)
+                }
+                """
+            )
+
+    def test_duplicate_generated_subassembly_ids_raise_clear_error(self) -> None:
+        self.interpreter = ManualDslInterpreter(
+            handle_generator=CollisionManualHandleGenerator(
+                subassembly_value="duplicate-subassembly"
+            ),
+            settings=ManualPlanSettings(allow_complex_step_results=True),
+        )
+
+        with self.assertRaisesRegex(
+            InvalidManualDslValueError,
+            "Duplicate subassembly ID 'duplicate-subassembly'",
+        ):
+            self._interpret(
+                """
+                step {
+                    first = allocate($$brick-03-two-color)
+                    second = allocate($$brick-03-two-color)
+                    first_subassembly = new_subassembly(first)
+                    second_subassembly = new_subassembly(second)
+                }
+                """
+            )
 
     def test_step_local_variables_do_not_leak_into_later_steps(self) -> None:
         with self.assertRaises(UnknownManualDslVariableError):
@@ -724,7 +844,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
             repetition_action.repetition.copies[0].brick_handles[
                 BrickHandle(
                     MaterializedBrickId("brick-02-default"),
-                    BrickInstanceId("connector"),
+                    BrickInstanceId("connector-1"),
                 )
             ],
         )
@@ -798,6 +918,56 @@ class ManualDslInterpreterTest(unittest.TestCase):
 
     def _mm(self, value: str) -> Distance:
         return Distance(decimal.Decimal(value), DistanceUnit.MILLIMETERS)
+
+
+class CollisionManualHandleGenerator(ManualHandleGenerator):
+    """
+    Test handle generator that can intentionally reuse runtime IDs.
+    """
+
+    def __init__(
+        self,
+        *,
+        brick_value: str | None = None,
+        subassembly_value: str | None = None,
+    ) -> None:
+        self.brick_value = brick_value
+        self.subassembly_value = subassembly_value
+        self.next_brick_number = 1
+        self.next_subassembly_number = 1
+        self.next_enactment_number = 1
+
+    def generate_brick(
+        self,
+        materialized_brick_id,
+        name: str | None = None,
+    ) -> BrickHandle:
+        value = self.brick_value or f"brick-{self.next_brick_number}"
+        self.next_brick_number += 1
+        return BrickHandle(materialized_brick_id, BrickInstanceId(value))
+
+    def generate_bricks(
+        self,
+        materialized_brick_id,
+        count: int,
+        name: str | None = None,
+    ) -> BrickHandleSequence:
+        return BrickHandleSequence(
+            tuple(self.generate_brick(materialized_brick_id) for _ in range(count))
+        )
+
+    def generate_subassembly(
+        self,
+        name: str | None = None,
+    ) -> SubassemblyHandle:
+        value = self.subassembly_value or f"subassembly-{self.next_subassembly_number}"
+        self.next_subassembly_number += 1
+        return SubassemblyHandle(SubassemblyId(value), name=name)
+
+    def generate_enactment(self) -> EnactmentHandle:
+        value = f"enactment-{self.next_enactment_number}"
+        self.next_enactment_number += 1
+        return EnactmentHandle(AssemblyEnactmentId(value))
 
 
 if __name__ == "__main__":

@@ -446,6 +446,40 @@ function sourceHasTopLevelTags(tab) {
     .some((line) => /^tags\s*:/.test(line));
 }
 
+function cloneStructuredDraft(draft) {
+  if (draft === null || draft === undefined) {
+    return null;
+  }
+  return JSON.parse(JSON.stringify(draft));
+}
+
+function pendingStructuredDraft(tab, key) {
+  return tab.companionState?.structuredDrafts?.[key] || null;
+}
+
+function setPendingStructuredDraft(tab, key, draft) {
+  if (!key) {
+    return;
+  }
+  tab.companionState = tab.companionState || {};
+  tab.companionState.structuredDrafts = tab.companionState.structuredDrafts || {};
+  tab.companionState.structuredDrafts[key] = cloneStructuredDraft(draft);
+}
+
+function clearPendingStructuredDraft(tab, key = null) {
+  if (!tab.companionState?.structuredDrafts) {
+    return;
+  }
+  if (key) {
+    delete tab.companionState.structuredDrafts[key];
+    if (Object.keys(tab.companionState.structuredDrafts).length === 0) {
+      delete tab.companionState.structuredDrafts;
+    }
+    return;
+  }
+  delete tab.companionState.structuredDrafts;
+}
+
 function applyStructuredAssetDraft(
   tab,
   sourceData,
@@ -456,22 +490,12 @@ function applyStructuredAssetDraft(
   tab.structuredRenderSequence = (tab.structuredRenderSequence || 0) + 1;
   const sequence = tab.structuredRenderSequence;
   const sourceSequence = nextSourceDraftSequence(tab);
-  const updatedContent =
-    typeof options.updatedContent === "string" ? options.updatedContent : null;
+  const draftKey = options.draftKey || null;
+  if (draftKey) {
+    setPendingStructuredDraft(tab, draftKey, options.normalizedDraft || sourceData);
+  }
   tab.status = status;
   tab.lastResult = null;
-  tab.details = {
-    ...(tab.details || {}),
-    data: {
-      ...(tab.details?.data || {}),
-      ...(detailData || {}),
-    },
-  };
-  if (updatedContent !== null) {
-    tab.content = updatedContent;
-    syncTabDirty(tab);
-    handleSourceEditorInput(tab);
-  }
   const renderPromise = sendJson("/api/assets/render-structured-source", {
     asset_ref: tab.asset.asset_ref,
     source_data: sourceDataWithEffectiveTags(tab, sourceData),
@@ -488,12 +512,9 @@ function applyStructuredAssetDraft(
       tab.content = result.content;
       tab.details = {
         ...(tab.details || {}),
-        data: {
-          ...(tab.details?.data || {}),
-          ...(result.data || {}),
-          ...(detailData || {}),
-        },
+        data: result.data || {},
       };
+      clearPendingStructuredDraft(tab, draftKey);
       syncTabDirty(tab);
       handleSourceEditorInput(tab);
       if (typeof options.onApplied === "function") {
@@ -512,6 +533,7 @@ function applyStructuredAssetDraft(
       ) {
         return;
       }
+      clearPendingStructuredDraft(tab, draftKey);
       applyRequestError(tab, error, "Structured source update failed.");
       tab.primaryView = "diagnostics";
       renderEditor();
@@ -3553,6 +3575,7 @@ function resetMetadataDrafts(tab) {
   tab.assetIdRenameName = tab.asset.asset_id;
   tab.sourcePathRenameName = assetSourceLocation(tab)?.source_name || tab.sourceFilename || "";
   delete tab.tagDraft;
+  clearPendingStructuredDraft(tab);
 }
 
 async function refreshAffectedOpenTabs(result, savedTab) {
@@ -7801,7 +7824,7 @@ function applySetDraft(tab, draft, status, options = {}) {
     setSourceObject(normalized),
     setDetailDataFromDraft(tab, normalized),
     status,
-    { ...options, updatedContent: setSourceWithDraft(normalized) },
+    { ...options, draftKey: "set", normalizedDraft: normalized },
   );
 }
 
@@ -12333,12 +12356,17 @@ function applyDocumentDraft(tab, draft, status, options = {}) {
     {
       ...options,
       rerender: shouldRerender,
-      updatedContent: documentSourceWithDraft(normalized),
+      draftKey: "document",
+      normalizedDraft: normalized,
     },
   );
 }
 
 function documentDraft(tab) {
+  const pending = pendingStructuredDraft(tab, "document");
+  if (pending) {
+    return cloneDocumentDraft(pending);
+  }
   const cached = tab.companionState?.documentDraft;
   if (cached?.content === tab.content) {
     return cloneDocumentDraft(cached.draft);
@@ -17001,6 +17029,10 @@ function renderSetInventoryItem(tab, brick) {
 }
 
 function setDraft(tab) {
+  const pending = pendingStructuredDraft(tab, "set");
+  if (pending) {
+    return normalizedSetDraft(pending, tab);
+  }
   return normalizedSetDraft(assetDetailData(tab) || {}, tab);
 }
 
@@ -17188,6 +17220,10 @@ function uniqueSetBrickCopyAlias(base, aliases) {
 }
 
 function materialDraft(tab) {
+  const pending = pendingStructuredDraft(tab, "material");
+  if (pending) {
+    return cloneMaterialDraft(pending);
+  }
   return materialFallbackDraft(tab);
 }
 
@@ -17273,7 +17309,7 @@ function applyMaterialDraft(tab, draft, status, options = {}) {
     materialSourceObject(normalized),
     materialDetailDataFromDraft(normalized),
     status,
-    { ...options, updatedContent: materialSourceWithDraft(tab.content, normalized) },
+    { ...options, draftKey: "material", normalizedDraft: normalized },
   );
   refreshMaterialPreviewSummaries(tab);
 }
@@ -17431,6 +17467,10 @@ function materialDetailDataFromDraft(draft) {
 }
 
 function variableDraft(tab) {
+  const pending = pendingStructuredDraft(tab, "variable-definition");
+  if (pending) {
+    return normalizedVariableDraft(pending);
+  }
   return variableFallbackDraft(tab);
 }
 
@@ -17455,7 +17495,7 @@ function applyVariableDraft(tab, draft, status, options = {}) {
     variableSourceObject(normalized),
     variableDetailDataFromDraft(normalized),
     status,
-    { ...options, updatedContent: variableSourceWithDraft(tab.content, normalized) },
+    { ...options, draftKey: "variable-definition", normalizedDraft: normalized },
   );
   if (options.rerender !== false) {
     captureEditorLeftScroll(tab);
@@ -17504,6 +17544,10 @@ function variableDetailDataFromDraft(draft) {
 }
 
 function documentExportProfileDraft(tab) {
+  const pending = pendingStructuredDraft(tab, "document-export-profile");
+  if (pending) {
+    return cloneDocumentExportProfileDraft(pending);
+  }
   return documentExportProfileFallbackDraft(tab);
 }
 
@@ -17611,7 +17655,8 @@ function applyDocumentExportProfileDraft(tab, draft, status, options = {}) {
     status,
     {
       ...options,
-      updatedContent: documentExportProfileSourceWithDraft(tab.content, normalized),
+      draftKey: "document-export-profile",
+      normalizedDraft: normalized,
     },
   );
 }
@@ -17716,6 +17761,10 @@ function documentExportOutputIntentDetailFromDraft(outputIntent) {
 }
 
 function videoExportProfileDraft(tab) {
+  const pending = pendingStructuredDraft(tab, "video-export-profile");
+  if (pending) {
+    return cloneVideoExportProfileDraft(pending);
+  }
   const cached = tab.companionState?.videoExportProfileDraft;
   if (cached?.content === tab.content) {
     return cloneVideoExportProfileDraft(cached.draft);
@@ -17771,7 +17820,7 @@ function applyVideoExportProfileDraft(tab, draft, status, options = {}) {
     videoExportProfileSourceObject(normalized),
     videoExportProfileDetailDataFromDraft(normalized),
     status,
-    { ...options, updatedContent: videoExportProfileSourceWithDraft(normalized) },
+    { ...options, draftKey: "video-export-profile", normalizedDraft: normalized },
   );
 }
 
@@ -17869,6 +17918,10 @@ function videoFrameSizeDetailFromDraft(value) {
 }
 
 function manualAnimationStyleDraft(tab) {
+  const pending = pendingStructuredDraft(tab, "manual-animation-style");
+  if (pending) {
+    return cloneManualAnimationStyleDraft(pending);
+  }
   const cached = tab.companionState?.manualAnimationStyleDraft;
   if (cached?.content === tab.content) {
     return cloneManualAnimationStyleDraft(cached.draft);
@@ -17929,7 +17982,8 @@ function applyManualAnimationStyleDraft(tab, draft, status, options = {}) {
     status,
     {
       ...options,
-      updatedContent: manualAnimationStyleSourceWithDraft(normalized),
+      draftKey: "manual-animation-style",
+      normalizedDraft: normalized,
     },
   );
 }
@@ -18367,6 +18421,10 @@ function manualAnimationTagOverridesSourceObject(overrides) {
 }
 
 function videoDraft(tab) {
+  const pending = pendingStructuredDraft(tab, "video");
+  if (pending) {
+    return cloneVideoDraft(pending);
+  }
   const cached = tab.companionState?.videoDraft;
   if (cached?.content === tab.content) {
     return cloneVideoDraft(cached.draft);
@@ -18423,7 +18481,7 @@ function applyVideoDraft(tab, draft, status, options = {}) {
     videoSourceObject(normalized),
     videoDetailDataFromDraft(tab, normalized),
     status,
-    { ...options, updatedContent: videoSourceWithDraft(normalized) },
+    { ...options, draftKey: "video", normalizedDraft: normalized },
   );
 }
 
@@ -18896,6 +18954,10 @@ function positiveIntegerValue(value, fallback = 1) {
 }
 
 function manualStyleDraft(tab) {
+  const pending = pendingStructuredDraft(tab, "manual-style");
+  if (pending) {
+    return cloneManualStyleDraft(pending);
+  }
   const data = assetDetailData(tab) || {};
   const fallback = manualStyleFallbackDraft(tab);
   return normalizedManualStyleDraft({
@@ -19264,7 +19326,8 @@ function applyManualStyleDraft(tab, draft, status, options = {}) {
     {
       ...options,
       rerender: shouldRerender,
-      updatedContent: manualStyleSourceWithDraft(tab.content, normalized),
+      draftKey: "manual-style",
+      normalizedDraft: normalized,
     },
   );
 }
@@ -20861,6 +20924,10 @@ function splitSimpleYamlFlowParts(body) {
 }
 
 function transformTemplateDraft(tab) {
+  const pending = pendingStructuredDraft(tab, "transform-template");
+  if (pending) {
+    return normalizedTransformTemplateDraft(pending);
+  }
   return transformTemplateFallbackDraft(tab);
 }
 
@@ -20954,7 +21021,8 @@ function applyTransformTemplateDraft(tab, draft, status, options = {}) {
     status,
     {
       ...options,
-      updatedContent: transformTemplateSourceWithDraft(tab.content, normalized),
+      draftKey: "transform-template",
+      normalizedDraft: normalized,
     },
   );
 }
@@ -21157,6 +21225,10 @@ function transformTemplatePreviewStepFromDraft(step) {
 }
 
 function brickGeometryDraft(tab) {
+  const pending = pendingStructuredDraft(tab, "brick-geometry");
+  if (pending) {
+    return cloneBrickGeometryDraft(pending);
+  }
   const cached = tab.companionState?.brickGeometryDraft;
   if (cached?.content === tab.content) {
     return cloneBrickGeometryDraft(cached.draft);
@@ -21266,7 +21338,8 @@ function applyBrickGeometryDraft(tab, draft, status, options = {}) {
     status,
     {
       ...options,
-      updatedContent: brickGeometrySourceWithDraft(tab.content, normalized),
+      draftKey: "brick-geometry",
+      normalizedDraft: normalized,
       onApplied: (result) => {
         cacheBrickGeometryDraft(tab, normalized);
         if (typeof options.onApplied === "function") {
@@ -21694,6 +21767,10 @@ function uniqueBrickGeometryConnectionCopyName(baseName, connections) {
 }
 
 function materializedBrickDraft(tab) {
+  const pending = pendingStructuredDraft(tab, "materialized-brick");
+  if (pending) {
+    return normalizedMaterializedBrickDraft(pending);
+  }
   return materializedBrickFallbackDraft(tab);
 }
 
@@ -21755,6 +21832,10 @@ function parseMaterializedBrickSource(content) {
 }
 
 function connectionPrimitiveDraft(tab) {
+  const pending = pendingStructuredDraft(tab, "connection-primitive");
+  if (pending) {
+    return normalizedConnectionPrimitiveDraft(pending);
+  }
   return connectionPrimitiveFallbackDraft(tab);
 }
 
@@ -21799,7 +21880,8 @@ function applyConnectionPrimitiveDraft(tab, draft, status) {
     { rotation_symmetry: connectionPrimitiveDetailDataFromDraft(normalized) },
     status,
     {
-      updatedContent: connectionPrimitiveSourceWithDraft(tab.content, normalized),
+      draftKey: "connection-primitive",
+      normalizedDraft: normalized,
     },
   );
 }
@@ -21868,6 +21950,10 @@ function connectionPrimitiveDetailDataFromDraft(draft) {
 }
 
 function connectionPortDraft(tab) {
+  const pending = pendingStructuredDraft(tab, "connection-port");
+  if (pending) {
+    return cloneConnectionPortDraft(pending);
+  }
   return connectionPortFallbackDraft(tab);
 }
 
@@ -21966,7 +22052,8 @@ function applyConnectionPortDraft(tab, draft, status, options = {}) {
     status,
     {
       ...options,
-      updatedContent: connectionPortSourceWithDraft(tab.content, normalized),
+      draftKey: "connection-port",
+      normalizedDraft: normalized,
     },
   );
 }
@@ -22349,7 +22436,8 @@ function applyMaterializedBrickDraft(tab, draft, status) {
     materializedBrickDetailDataFromDraft(tab, normalized),
     status,
     {
-      updatedContent: materializedBrickSourceWithDraft(tab.content, normalized),
+      draftKey: "materialized-brick",
+      normalizedDraft: normalized,
     },
   );
 }
@@ -22538,6 +22626,10 @@ function getNestedValue(target, path) {
 }
 
 function cameraPresetDraft(tab) {
+  const pending = pendingStructuredDraft(tab, "camera-preset");
+  if (pending) {
+    return cloneCameraPresetDraft(pending);
+  }
   return cameraPresetFallbackDraft(tab);
 }
 
@@ -22604,7 +22696,8 @@ function applyCameraPresetDraft(tab, draft, status, options = {}) {
     status,
     {
       ...options,
-      updatedContent: cameraPresetSourceWithDraft(tab.content, normalized),
+      draftKey: "camera-preset",
+      normalizedDraft: normalized,
     },
   );
 }
@@ -22741,6 +22834,10 @@ function cameraPresetDetailDataFromDraft(draft) {
 }
 
 function lightingPresetDraft(tab) {
+  const pending = pendingStructuredDraft(tab, "lighting-preset");
+  if (pending) {
+    return normalizedLightingPresetDraft(pending);
+  }
   return lightingPresetFallbackDraft(tab);
 }
 
@@ -22816,7 +22913,8 @@ function applyLightingPresetDraft(tab, draft, status, options = {}) {
     status,
     {
       ...options,
-      updatedContent: lightingPresetSourceWithDraft(tab.content, normalized),
+      draftKey: "lighting-preset",
+      normalizedDraft: normalized,
     },
   );
 }
@@ -22965,6 +23063,10 @@ function lightDefinitionDetailFromDraft(light) {
 }
 
 function scenePresetDraft(tab) {
+  const pending = pendingStructuredDraft(tab, "scene-preset");
+  if (pending) {
+    return cloneScenePresetDraft(pending);
+  }
   return scenePresetFallbackDraft(tab);
 }
 
@@ -23089,7 +23191,8 @@ function applyScenePresetDraft(tab, draft, status, options = {}) {
     status,
     {
       ...options,
-      updatedContent: scenePresetSourceWithDraft(tab.content, normalized),
+      draftKey: "scene-preset",
+      normalizedDraft: normalized,
     },
   );
   refreshSceneEdgeSwatches(tab);
@@ -23421,6 +23524,10 @@ function normalizeSceneEdgeShadingType(value) {
 }
 
 function pageFormatDraft(tab) {
+  const pending = pendingStructuredDraft(tab, "page-format");
+  if (pending) {
+    return clonePageFormatDraft(pending);
+  }
   const data = assetDetailData(tab) || {};
   return normalizedPageFormatDraft({
     pageSize: pageFormatSizeDraftFromDetail(data.page_size),
@@ -23558,7 +23665,8 @@ function applyPageFormatDraft(tab, draft, status, options = {}) {
     status,
     {
       ...options,
-      updatedContent: pageFormatSourceWithDraft(tab.content, normalized),
+      draftKey: "page-format",
+      normalizedDraft: normalized,
     },
   );
   refreshPageFormatPreviews(tab);

@@ -22,7 +22,7 @@ from bricklib.geometry.primitives.transformation import (
     TranslationStep,
 )
 from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
-from bricklib.ids.assembly import AssemblyEnactmentId
+from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import BrickConnectionName, ConnectionEnactmentName
 from bricklib.manual.dsl.ast import (
     ArrayLiteralExpression,
@@ -542,6 +542,7 @@ class ManualDslInterpreter:
                 materialized_brick_id,
                 name=assignment_target,
             )
+            self._register_allocated_brick(brick, state)
             frame.actions.append(AllocateBrickAction(brick))
             self._set_buffer_output(frame)
             return BrickValue(brick)
@@ -552,6 +553,8 @@ class ManualDslInterpreter:
             count=count,
             name=assignment_target,
         )
+        for brick in bricks.bricks:
+            self._register_allocated_brick(brick, state)
         frame.actions.append(AllocateBricksAction(bricks.bricks))
         self._set_buffer_output(frame)
         return BrickSequenceValue(bricks.bricks)
@@ -581,6 +584,7 @@ class ManualDslInterpreter:
         subassembly = state.handle_generator.generate_subassembly(
             name=assignment_target
         )
+        self._register_subassembly(subassembly, state)
 
         frame.actions.append(
             StartSubassemblyAction(
@@ -1251,10 +1255,13 @@ class ManualDslInterpreter:
         state: _InterpretationState,
     ) -> SubassemblyCopyPlan:
         subassembly = state.handle_generator.generate_subassembly()
+        self._register_subassembly(subassembly, state)
         brick_handles = {
             brick: state.handle_generator.generate_brick(brick.materialized_brick_id)
             for brick in source_bricks
         }
+        for brick in brick_handles.values():
+            self._register_allocated_brick(brick, state)
         state.subassembly_bricks[subassembly] = list(brick_handles.values())
         source_variables = state.subassembly_variables.get(source_subassembly, {})
         state.subassembly_variables[subassembly] = {
@@ -1686,6 +1693,30 @@ class ManualDslInterpreter:
         for moving_brick in moving_bricks:
             state.brick_subassemblies[moving_brick] = subassembly
 
+    def _register_allocated_brick(
+        self,
+        brick: BrickHandle,
+        state: _InterpretationState,
+    ) -> None:
+        brick_instance_id = brick.brick_instance_id
+        if brick_instance_id in state.allocated_brick_instance_ids:
+            raise InvalidManualDslValueError(
+                f"Duplicate brick instance ID {brick_instance_id.value!r}"
+            )
+        state.allocated_brick_instance_ids.add(brick_instance_id)
+
+    def _register_subassembly(
+        self,
+        subassembly: SubassemblyHandle,
+        state: _InterpretationState,
+    ) -> None:
+        subassembly_id = subassembly.subassembly_id
+        if subassembly_id in state.allocated_subassembly_ids:
+            raise InvalidManualDslValueError(
+                f"Duplicate subassembly ID {subassembly_id.value!r}"
+            )
+        state.allocated_subassembly_ids.add(subassembly_id)
+
     def _subassembly_for_brick(
         self,
         brick: BrickHandle,
@@ -1912,6 +1943,12 @@ class _InterpretationState:
     step_names: set[str] = dataclasses.field(default_factory=set)
     global_scope: ManualDslScope = dataclasses.field(default_factory=ManualDslScope)
     last_brick: BrickHandle | None = None
+    allocated_brick_instance_ids: set[BrickInstanceId] = dataclasses.field(
+        default_factory=set
+    )
+    allocated_subassembly_ids: set[SubassemblyId] = dataclasses.field(
+        default_factory=set
+    )
     brick_subassemblies: dict[BrickHandle, SubassemblyHandle] = dataclasses.field(
         default_factory=dict
     )

@@ -418,7 +418,7 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
             moving_style,
         )
 
-    def test_active_enactment_blocks_other_mutating_actions_but_allows_checks(
+    def test_active_enactment_allows_independent_work_but_blocks_active_motion(
         self,
     ) -> None:
         processor = self._processor()
@@ -432,27 +432,63 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
             )
         )
 
+        other_block = BrickHandle(self.block_id, BrickInstanceId("other-block"))
+        other_connector = BrickHandle(
+            self.enacted_connector_id,
+            BrickInstanceId("other-connector"),
+        )
+        other_enactment = EnactmentHandle(AssemblyEnactmentId("enactment-2"))
+        processor.allocate_brick(AllocateBrickRequest(other_block))
+        processor.start_subassembly(
+            StartSubassemblyRequest(
+                SubassemblyHandle(SubassemblyId("other-2")),
+                other_block,
+            )
+        )
+        processor.allocate_brick(AllocateBrickRequest(other_connector))
+        processor.enact_connection(
+            EnactConnectionRequest(
+                enactment=other_enactment,
+                base=self._socket(other_block),
+                moving=self._plug(other_connector),
+            )
+        )
+
+        self.assertIn(
+            self.enactment.enactment_id,
+            processor.state.active_connection_enactments,
+        )
+        self.assertIn(
+            other_enactment.enactment_id,
+            processor.state.active_connection_enactments,
+        )
+        processor.emphasize_bricks(EmphasizeBricksRequest())
+
+        blocked_connector = BrickHandle(
+            self.connector_id,
+            BrickInstanceId("blocked-connector"),
+        )
         blocked_actions = (
-            lambda: processor.allocate_brick(
-                AllocateBrickRequest(
-                    BrickHandle(self.connector_id, BrickInstanceId("blocked"))
-                )
-            ),
-            lambda: processor.start_subassembly(
-                StartSubassemblyRequest(
-                    SubassemblyHandle(SubassemblyId("other-2")),
-                    BrickHandle(self.block_id, BrickInstanceId("blocked-block")),
+            lambda: processor.connect_bricks(
+                ConnectBricksRequest(
+                    base=self._plug(self.enacted_connector),
+                    moving=self._plug(blocked_connector),
                 )
             ),
             lambda: processor.connect_bricks(
                 ConnectBricksRequest(
-                    base=self._socket(self.block),
-                    moving=self._plug(
-                        BrickHandle(self.connector_id, BrickInstanceId("blocked"))
-                    ),
+                    base=self._socket(other_block),
+                    moving=self._plug(self.enacted_connector),
                 )
             ),
-            lambda: processor.emphasize_bricks(EmphasizeBricksRequest()),
+            lambda: processor.repeat_subassembly(
+                RepeatSubassemblyRequest(
+                    SubassemblyRepetitionHandle(
+                        self.subassembly,
+                        (self._copy_plan("blocked-copy"),),
+                    )
+                )
+            ),
         )
 
         for action in blocked_actions:

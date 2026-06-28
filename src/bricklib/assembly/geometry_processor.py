@@ -57,7 +57,10 @@ from bricklib.assembly.state import (
     Subassembly,
 )
 from bricklib.geometry.preprocessing.frame import FrameTransformationPreprocessor
-from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
+from bricklib.geometry.preprocessing.transformation import (
+    TransformationPreprocessor,
+    transformations_are_close,
+)
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.quantity import (
@@ -838,7 +841,7 @@ class AssemblyGeometryProcessor:
                 self._get_placed_transform(resolved.moving_reference.brick_instance_id),
                 delta_transform,
             )
-            if transformed != resolved.final_transform:
+            if not transformations_are_close(transformed, resolved.final_transform):
                 raise InvalidSubassemblyConnectionError(
                     "Multi-connection secondary pair is outside the configured "
                     "connection tolerance"

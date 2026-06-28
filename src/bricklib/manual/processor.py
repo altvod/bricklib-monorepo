@@ -98,7 +98,6 @@ class ManualPlanProcessor:
         Instantiate one concrete brick and put it in the live buffer.
         """
         self._ensure_step_initialized()
-        self._ensure_no_active_enactments()
         self._allocate_brick(request.brick)
         return request.brick
 
@@ -110,7 +109,6 @@ class ManualPlanProcessor:
         Instantiate concrete bricks and put them in the live buffer.
         """
         self._ensure_step_initialized()
-        self._ensure_no_active_enactments()
         for brick in request.bricks:
             self._allocate_brick(brick)
 
@@ -124,7 +122,6 @@ class ManualPlanProcessor:
         Start a new subassembly with a buffered brick as its first brick.
         """
         self._ensure_step_initialized()
-        self._ensure_no_active_enactments()
         self.brick_buffer.ensure_contains(request.brick)
         self.geometry_processor.initialize_subassembly(
             request.subassembly.subassembly_id
@@ -145,7 +142,7 @@ class ManualPlanProcessor:
         Connect a moving brick or subassembly to a placed base brick.
         """
         self._ensure_step_initialized()
-        self._ensure_no_active_enactments()
+        self._ensure_connection_does_not_use_active_motion(request.base, request.moving)
         if not self.brick_buffer.contains(request.moving.brick):
             moving_brick_ids = self.geometry_processor.connect_subassemblies(
                 moving=self._connection_reference(request.moving),
@@ -175,8 +172,8 @@ class ManualPlanProcessor:
         Connect subassemblies through multiple connection pairs.
         """
         self._ensure_step_initialized()
-        self._ensure_no_active_enactments()
         self._ensure_multi_items_are_placed(request.items)
+        self._ensure_connection_items_do_not_use_active_motion(request.items)
         moving_brick_ids = self.geometry_processor.connect_subassemblies_many(
             tuple(
                 (
@@ -195,7 +192,7 @@ class ManualPlanProcessor:
         Start an enacted connection for a moving brick or subassembly.
         """
         self._ensure_step_initialized()
-        self._ensure_no_active_enactments()
+        self._ensure_connection_does_not_use_active_motion(request.base, request.moving)
         if not self.brick_buffer.contains(request.moving.brick):
             moving_brick_ids = self.geometry_processor.enact_subassembly_connection(
                 enactment_id=request.enactment.enactment_id,
@@ -224,8 +221,8 @@ class ManualPlanProcessor:
         Start one enacted connection through multiple connection pairs.
         """
         self._ensure_step_initialized()
-        self._ensure_no_active_enactments()
         self._ensure_multi_items_are_placed(request.items)
+        self._ensure_connection_items_do_not_use_active_motion(request.items)
         moving_brick_ids = self.geometry_processor.enact_subassembly_connections_many(
             request.enactment.enactment_id,
             tuple(
@@ -267,7 +264,6 @@ class ManualPlanProcessor:
         Apply render styles to newly placed bricks and optionally to older bricks.
         """
         self._ensure_step_initialized()
-        self._ensure_no_active_enactments()
         new_brick_ids = set(self.new_brick_ids)
         for brick_instance_id in self._placed_brick_ids():
             if brick_instance_id in new_brick_ids:
@@ -305,9 +301,11 @@ class ManualPlanProcessor:
         Create explicit handled copies of one subassembly.
         """
         self._ensure_step_initialized()
-        self._ensure_no_active_enactments()
         source_subassembly_id = request.repetition.source_subassembly
         self._get_subassembly(source_subassembly_id.subassembly_id)
+        self._ensure_subassembly_has_no_active_motion(
+            source_subassembly_id.subassembly_id
+        )
         for copy in request.repetition.copies:
             self._copy_subassembly(source_subassembly_id, copy)
 
@@ -353,12 +351,63 @@ class ManualPlanProcessor:
         if self.current_step_name is None:
             raise InvalidManualStepError("No manual step has been initialized")
 
-    def _ensure_no_active_enactments(self) -> None:
-        if self.state.active_connection_enactments:
+    def _ensure_connection_items_do_not_use_active_motion(
+        self,
+        items: tuple[ConnectionItemRequest, ...],
+    ) -> None:
+        for item in items:
+            self._ensure_connection_does_not_use_active_motion(item.base, item.moving)
+
+    def _ensure_connection_does_not_use_active_motion(
+        self,
+        base,
+        moving,
+    ) -> None:
+        self._ensure_brick_is_not_actively_moving(base.brick.brick_instance_id)
+        if self.brick_buffer.contains(moving.brick):
+            return
+        self._ensure_moving_subassembly_has_no_active_motion(moving.brick)
+
+    def _ensure_moving_subassembly_has_no_active_motion(
+        self, brick: BrickHandle
+    ) -> None:
+        try:
+            subassembly_id = self.state.brick_instance_subassemblies[
+                brick.brick_instance_id
+            ]
+        except KeyError:
+            return
+        self._ensure_subassembly_has_no_active_motion(subassembly_id)
+
+    def _ensure_subassembly_has_no_active_motion(
+        self,
+        subassembly_id: SubassemblyId,
+    ) -> None:
+        subassembly = self._get_subassembly(subassembly_id)
+        active_moving_ids = self._active_moving_brick_ids()
+        for brick_instance_id in subassembly.brick_instance_ids:
+            if brick_instance_id in active_moving_ids:
+                raise InvalidManualStepError(
+                    "Cannot move or copy a subassembly containing actively moving "
+                    f"brick {brick_instance_id.value!r}"
+                )
+
+    def _ensure_brick_is_not_actively_moving(
+        self,
+        brick_instance_id: BrickInstanceId,
+    ) -> None:
+        if brick_instance_id in self._active_moving_brick_ids():
             raise InvalidManualStepError(
-                "Only enactment continuation and checks are allowed while an "
-                "enactment is active"
+                f"Cannot use actively moving brick {brick_instance_id.value!r} "
+                "as a connection base"
             )
+
+    def _active_moving_brick_ids(self) -> set[BrickInstanceId]:
+        return {
+            brick_instance_id
+            for enactment in self.state.active_connection_enactments.values()
+            for brick_instance_id in enactment.moving_brick_instance_ids
+        }
 
     def _connection_reference(self, reference) -> BrickConnectionReference:
         return BrickConnectionReference(

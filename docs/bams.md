@@ -170,6 +170,10 @@ parts = step {
 }
 ```
 
+The same local variable name may be reused in later steps. Local names are not
+persistent brick or subassembly identities; generated runtime IDs remain unique
+across the whole manual.
+
 Later steps can access variables captured by a named step using attribute access:
 
 Top-level assignments create global aliases to values that already exist. They
@@ -305,6 +309,11 @@ parts = step {
 }
 ```
 
+When an allocation is assigned to a variable, the variable name is used as a
+readable generated-ID prefix only. For example, repeated `block = allocate(...)`
+assignments produce distinct brick handles such as `block-1`, `block-2`, and so
+on.
+
 `allocate(brick_reference, count)` puts several bricks into the buffer and
 returns a sequence.
 
@@ -331,6 +340,10 @@ start = step {
     subassembly = new_subassembly(parts.block)
 }
 ```
+
+As with brick allocations, assigning a subassembly to a variable uses that local
+name as a readable generated-ID prefix only. Reusing `house = new_subassembly(...)`
+in another step is valid and produces a distinct subassembly handle.
 
 An optional transformation may place the initial brick:
 
@@ -477,6 +490,12 @@ continue_enactment(start_connection.enactment, 2)
 
 Most current example enactments have one configured transformation, so one
 continuation reaches the final connected state.
+
+Multiple independent enactments may be active at the same time. While an
+enactment is active, later actions may allocate bricks, start independent
+subassemblies, and start other enactments, but they cannot use an actively
+moving brick as a connection base or move/copy a subassembly that contains an
+actively moving brick.
 
 The enactment result exposes the same connection properties as `connect`:
 `.base`, `.moving`, `.base_port`, `.moving_port`, and `.rotation`.
