@@ -3,6 +3,7 @@ from typing import Any
 from marshmallow import Schema, ValidationError, fields
 
 from bricklib.asset_library.geometry.axis import RawAxis
+from bricklib.asset_library.geometry.frame import RawFrame
 from bricklib.asset_library.geometry.point import RawPoint
 from bricklib.asset_library.geometry.transformation import (
     RawIdentityStep,
@@ -61,6 +62,18 @@ class AxisSchema(DataclassSchema):
 
     origin = fields.Nested(PointSchema, required=True)
     direction = fields.Nested(DirectionVectorSchema, required=True, data_key="vector")
+
+
+class FrameSchema(DataclassSchema):
+    """
+    Marshmallow schema for oriented frames.
+    """
+
+    dataclass_type = RawFrame
+
+    origin = fields.Nested(PointSchema, required=True)
+    direction = fields.Nested(DirectionVectorSchema, required=True)
+    reference_direction = fields.Nested(DirectionVectorSchema, required=True)
 
 
 class IdentityStepSchema(TaggedDataclassSchema):

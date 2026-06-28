@@ -19,6 +19,7 @@ from bricklib.asset_library.connection import (
     DiscreteRotationSymmetry,
 )
 from bricklib.asset_library.geometry.axis import RawAxis
+from bricklib.asset_library.geometry.frame import RawFrame
 from bricklib.asset_library.geometry.point import RawPoint
 from bricklib.asset_library.geometry.transformation import (
     RawIdentityStep,
@@ -166,6 +167,11 @@ class SerializationSchemaTest(unittest.TestCase):
         vector = RawDistanceVector(one, two, Formula("1 + 2"))
         point = RawPoint(one, two, three)
         self.axis = RawAxis(point, RawDirectionVector(one, two, three))
+        self.frame = RawFrame(
+            point,
+            RawDirectionVector(one, Formula("0"), Formula("0")),
+            RawDirectionVector(Formula("0"), Formula("0"), one),
+        )
 
         self.translation = RawTranslationStep(vector)
         self.rotation = RawRotationStep(
@@ -285,14 +291,14 @@ class SerializationSchemaTest(unittest.TestCase):
             provided_primitives=[
                 ConnectionPort.ConnectionPrimitivePlacement(
                     self.primitive_id,
-                    self.axis,
+                    self.frame,
                     Formula("0 deg"),
                 )
             ],
             accepted_primitives=[
                 ConnectionPort.ConnectionPrimitivePlacement(
                     self.primitive_id,
-                    self.axis,
+                    self.frame,
                     Formula("30 deg"),
                 )
             ],
@@ -313,6 +319,14 @@ class SerializationSchemaTest(unittest.TestCase):
         self.assertEqual(
             dumped_port["provided_primitives"][0]["primitive_id"],
             "stud",
+        )
+        self.assertEqual(
+            dumped_port["provided_primitives"][0]["frame"]["direction"]["dx"],
+            "1",
+        )
+        self.assertEqual(
+            dumped_port["provided_primitives"][0]["frame"]["reference_direction"]["dz"],
+            "1",
         )
         self.assertEqual(
             dumped_port["enactments"][0]["name"],

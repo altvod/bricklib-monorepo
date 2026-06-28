@@ -273,7 +273,7 @@ class AssetLibraryBrickInstantiator:
         return tuple(
             AssemblyConnectionPrimitivePlacement(
                 primitive_id=placement.primitive_id,
-                axis=self._geometry_evaluator.evaluate_axis(placement.axis),
+                frame=self._geometry_evaluator.evaluate_frame(placement.frame),
                 rotation_offset=(
                     self._geometry_evaluator.quantity_resolver.resolve_angle(
                         self._geometry_evaluator.formula_evaluator.evaluate(

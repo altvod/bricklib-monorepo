@@ -19,7 +19,7 @@ from bricklib.models.connection import ConnectionParticipantRole
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
 from bricklib.serialization.schemas.expression import FormulaField
 from bricklib.serialization.schemas.geometry import (
-    AxisSchema,
+    FrameSchema,
     TransformationSchema,
     TransformationStepSchema,
 )
@@ -121,7 +121,7 @@ class ConnectionPrimitivePlacementSchema(DataclassSchema):
     dataclass_type = ConnectionPort.ConnectionPrimitivePlacement
 
     primitive_id = ConnectionPrimitiveIdSchema(required=True)
-    axis = fields.Nested(AxisSchema, required=True)
+    frame = fields.Nested(FrameSchema, required=True)
     rotation_offset = FormulaField(required=True)
 
 

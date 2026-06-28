@@ -3,7 +3,7 @@ from __future__ import annotations
 import abc
 import dataclasses
 
-from bricklib.geometry.primitives.axis import Axis
+from bricklib.geometry.primitives.frame import Frame
 from bricklib.geometry.primitives.quantity import Angle
 from bricklib.geometry.primitives.transformation import (
     Transformation,
@@ -64,7 +64,7 @@ class AssemblyConnectionPrimitivePlacement:
     """
 
     primitive_id: ConnectionPrimitiveId
-    axis: Axis
+    frame: Frame
     rotation_offset: Angle
 
 

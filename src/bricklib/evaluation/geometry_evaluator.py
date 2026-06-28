@@ -1,6 +1,7 @@
 import dataclasses
 
 from bricklib.asset_library.geometry.axis import RawAxis
+from bricklib.asset_library.geometry.frame import RawFrame
 from bricklib.asset_library.geometry.geometry import RawGeometry
 from bricklib.asset_library.geometry.point import RawPoint
 from bricklib.asset_library.geometry.transformation import (
@@ -14,6 +15,7 @@ from bricklib.asset_library.geometry.vector import RawDirectionVector, RawDistan
 from bricklib.evaluation.formula_evaluator import FormulaEvaluator
 from bricklib.evaluation.quantity_resolver import QuantityResolver
 from bricklib.geometry.primitives.axis import Axis
+from bricklib.geometry.primitives.frame import Frame
 from bricklib.geometry.primitives.geometry import Geometry
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.transformation import (
@@ -52,6 +54,9 @@ class GeometryEvaluator:
 
         if isinstance(geometry, RawAxis):
             return self.evaluate_axis(geometry)
+
+        if isinstance(geometry, RawFrame):
+            return self.evaluate_frame(geometry)
 
         if isinstance(geometry, RawTransformation):
             return self.evaluate_transformation(geometry)
@@ -95,6 +100,18 @@ class GeometryEvaluator:
         return Axis(
             origin=self.evaluate_point(axis.origin),
             direction=self.evaluate_direction_vector(axis.direction),
+        )
+
+    def evaluate_frame(self, frame: RawFrame) -> Frame:
+        """
+        Evaluate a raw frame.
+        """
+        return Frame(
+            origin=self.evaluate_point(frame.origin),
+            direction=self.evaluate_direction_vector(frame.direction),
+            reference_direction=self.evaluate_direction_vector(
+                frame.reference_direction
+            ),
         )
 
     def evaluate_transformation(

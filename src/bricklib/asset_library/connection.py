@@ -3,7 +3,7 @@ from __future__ import annotations
 import abc
 import dataclasses
 
-from bricklib.asset_library.geometry.axis import RawAxis
+from bricklib.asset_library.geometry.frame import RawFrame
 from bricklib.asset_library.geometry.transformation import RawTransformationStep
 from bricklib.asset_library.tags import normalize_tags
 from bricklib.formula.formula import Formula
@@ -117,5 +117,5 @@ class ConnectionPort(IdentifiedItem[ConnectionPortId]):
         """
 
         primitive_id: ConnectionPrimitiveId
-        axis: RawAxis
+        frame: RawFrame
         rotation_offset: Formula

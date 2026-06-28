@@ -5029,7 +5029,7 @@ def _connection_primitive_placement_detail(
             "connection-primitive",
             primitive_id,
         ),
-        "axis": _plain_detail_value(placement.axis),
+        "frame": _plain_detail_value(placement.frame),
         "rotation_offset": placement.rotation_offset.body,
     }
 

@@ -204,15 +204,19 @@ class ProjectLoaderTest(unittest.TestCase):
             id: studs
             provided_primitives:
               - primitive_id: stud
-                axis:
+                frame:
                   origin:
                     x: "0"
                     y: "0"
                     z: "0"
-                  vector:
+                  direction:
                     dx: "0"
                     dy: "0"
                     dz: "1"
+                  reference_direction:
+                    dx: "1"
+                    dy: "0"
+                    dz: "0"
                 rotation_offset: 0 deg
             accepted_primitives: []
             """,

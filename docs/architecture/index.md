@@ -75,6 +75,11 @@ DTOs. Asset libraries contain user-configured reusable definitions:
 - camera, lighting, and scene presets
 - transform templates
 
+Connection port primitive placements use oriented frame values: asset-library
+configuration stores formula-based raw frames, converters evaluate those frames
+for assembly/runtime use, and API/Studio detail payloads preserve the same
+origin, direction, and reference-direction shape.
+
 The project loader reads `project.yaml`, loads linked asset libraries, and then
 adds project-local data such as manual styles, page formats, export profiles,
 project manuals, documents, and brick sets. The outer `Project` is the loaded

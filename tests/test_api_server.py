@@ -1212,8 +1212,9 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(provided[0]["primitive_id"], "keyed-star-8")
         self.assertEqual(provided[0]["primitive"]["asset_id"], "keyed-star-8")
         self.assertTrue(provided[0]["primitive"]["resolved"])
-        self.assertEqual(provided[0]["axis"]["origin"]["x"], "0")
-        self.assertEqual(provided[0]["axis"]["direction"]["dz"], "1")
+        self.assertEqual(provided[0]["frame"]["origin"]["x"], "0")
+        self.assertEqual(provided[0]["frame"]["direction"]["dz"], "1")
+        self.assertEqual(provided[0]["frame"]["reference_direction"]["dx"], "1")
         self.assertEqual(provided[0]["rotation_offset"], "0 deg")
         enactment = payload["data"]["enactments"][0]
         self.assertEqual(enactment["name"], "")

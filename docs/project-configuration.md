@@ -383,25 +383,39 @@ A connection port describes what a brick connection can provide or accept.
 id: connector-half
 provided_primitives:
   - primitive_id: keyed-star-8
-    axis:
+    frame:
       origin: {x: "0", y: "0", z: "0"}
-      vector: {dx: "0", dy: "0", dz: "1"}
+      direction: {dx: "0", dy: "0", dz: "1"}
+      reference_direction: {dx: "1", dy: "0", dz: "0"}
     rotation_offset: 0 deg
 accepted_primitives: []
 ```
 
-An accepting socket uses the same primitive under `accepted_primitives`:
+An accepting socket uses the same primitive under `accepted_primitives`. Its
+frame direction should face the matching provider direction:
 
 ```yaml
 id: block-socket
 provided_primitives: []
 accepted_primitives:
   - primitive_id: keyed-star-8
-    axis:
+    frame:
       origin: {x: "0", y: "0", z: "0"}
-      vector: {dx: "0", dy: "0", dz: "1"}
+      direction: {dx: "0", dy: "0", dz: "-1"}
+      reference_direction: {dx: "1", dy: "0", dz: "0"}
     rotation_offset: 0 deg
 ```
+
+The placement `frame` locates and orients the primitive inside the port's local
+coordinates:
+
+- `origin` is the primitive center point in port coordinates.
+- `direction` is the mating axis direction. Provider and acceptor placements for
+  the same primitive should generally point in opposite directions.
+- `reference_direction` is a second perpendicular direction that resolves the
+  port's clocking around `direction`.
+- `rotation_offset` rotates the primitive around `direction` after the frame is
+  aligned.
 
 ### Connection Enactments
 

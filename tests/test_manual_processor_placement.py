@@ -15,7 +15,7 @@ from bricklib.assembly.connection import (
 from bricklib.assembly.connection_rotation import DiscreteConnectionRotation
 from bricklib.assembly.state import BrickConnectionReference, ConnectionInstance
 from bricklib.colors.model import RgbaColor
-from bricklib.geometry.primitives.axis import Axis
+from bricklib.geometry.primitives.frame import Frame
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.quantity import (
     Angle,
@@ -143,7 +143,7 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
         )
         self.socket_port = AssemblyConnectionPort(
             provided_primitives=(),
-            accepted_primitives=(self._primitive_placement(),),
+            accepted_primitives=(self._primitive_placement("-1"),),
         )
         self.plug_port = AssemblyConnectionPort(
             provided_primitives=(self._primitive_placement(),),
@@ -665,10 +665,14 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
             connection_primitives={self.primitive_id: self.primitive},
         )
 
-    def _primitive_placement(self) -> AssemblyConnectionPrimitivePlacement:
+    def _primitive_placement(
+        self,
+        direction_z: str = "1",
+        reference_direction_x: str = "1",
+    ) -> AssemblyConnectionPrimitivePlacement:
         return AssemblyConnectionPrimitivePlacement(
             primitive_id=self.primitive_id,
-            axis=Axis(
+            frame=Frame(
                 Point(
                     self.zero_distance,
                     self.zero_distance,
@@ -677,7 +681,12 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
                 DirectionVector(
                     self.zero_number,
                     self.zero_number,
-                    Number(decimal.Decimal("1")),
+                    Number(decimal.Decimal(direction_z)),
+                ),
+                DirectionVector(
+                    Number(decimal.Decimal(reference_direction_x)),
+                    self.zero_number,
+                    self.zero_number,
                 ),
             ),
             rotation_offset=self.zero_degrees,

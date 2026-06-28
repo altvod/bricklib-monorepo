@@ -1224,24 +1224,133 @@ def _solve_connected_transform(
     rotation: ConnectionRotation | None,
     rotation_symmetry: AssemblyRotationSymmetry,
 ) -> Transformation:
+    _ensure_mating_directions_are_opposite(
+        moving_primitive_placement,
+        reference_primitive_placement,
+    )
     return _TRANSFORMATION_PREPROCESSOR.compose(
         moving_connection.offset.invert(),
-        _primitive_placement_transform(moving_primitive_placement).invert(),
-        _connection_side_flip_transform(),
+        _primitive_placement_frame_transform(moving_primitive_placement).invert(),
         _connection_rotation_transform(rotation, rotation_symmetry),
-        _primitive_placement_transform(reference_primitive_placement),
+        _primitive_placement_frame_transform(reference_primitive_placement),
         reference_connection.offset,
         reference_transform,
     )
 
 
-def _primitive_placement_transform(
+def _ensure_mating_directions_are_opposite(
+    moving_placement: AssemblyConnectionPrimitivePlacement,
+    reference_placement: AssemblyConnectionPrimitivePlacement,
+) -> None:
+    moving_direction = _normalize(_vector_to_tuple(moving_placement.frame.direction))
+    reference_direction = _normalize(
+        _vector_to_tuple(reference_placement.frame.direction)
+    )
+    if math.isclose(
+        _dot(moving_direction, reference_direction),
+        -1.0,
+        abs_tol=1e-9,
+    ):
+        return
+
+    raise IncompatibleConnectionError(
+        "Compatible connection primitive frames must have opposite directions"
+    )
+
+
+def _primitive_placement_frame_transform(
     placement: AssemblyConnectionPrimitivePlacement,
 ) -> Transformation:
     return _TRANSFORMATION_PREPROCESSOR.compose(
-        _rotation_between_vectors(_z_axis_vector(), placement.axis.direction),
-        _rotation_around_axis(placement.axis.direction, placement.rotation_offset),
-        _translation_from_point(placement.axis.origin),
+        _frame_orientation_transform(
+            placement.frame.direction,
+            placement.frame.reference_direction,
+        ),
+        _rotation_around_axis(placement.frame.direction, placement.rotation_offset),
+        _translation_from_point(placement.frame.origin),
+    )
+
+
+def _frame_orientation_transform(
+    direction: DirectionVector,
+    reference_direction: DirectionVector,
+) -> Transformation:
+    direction_tuple = _normalize(_vector_to_tuple(direction))
+    reference_tuple = _normalize(_vector_to_tuple(reference_direction))
+    _ensure_frame_reference_is_perpendicular(direction_tuple, reference_tuple)
+    alignment = _rotation_between_vectors(_z_axis_vector(), direction)
+    aligned_reference = _transform_direction(
+        _x_axis_vector(),
+        alignment,
+    )
+    reference_rotation_angle = _signed_angle_around_axis(
+        _normalize(_vector_to_tuple(aligned_reference)),
+        reference_tuple,
+        direction_tuple,
+    )
+    return _TRANSFORMATION_PREPROCESSOR.compose(
+        alignment,
+        _rotation_around_axis(direction, reference_rotation_angle),
+    )
+
+
+def _ensure_frame_reference_is_perpendicular(
+    direction: tuple[float, float, float],
+    reference_direction: tuple[float, float, float],
+) -> None:
+    if math.isclose(_dot(direction, reference_direction), 0.0, abs_tol=1e-9):
+        return
+
+    raise IncompatibleConnectionError(
+        "Connection primitive frame direction and reference_direction "
+        "must be perpendicular"
+    )
+
+
+def _signed_angle_around_axis(
+    source: tuple[float, float, float],
+    target: tuple[float, float, float],
+    axis: tuple[float, float, float],
+) -> Angle:
+    cross = _cross(source, target)
+    radians = math.atan2(_dot(axis, cross), _dot(source, target))
+    return Angle(decimal.Decimal(str(math.degrees(radians))), AngleUnit.DEGREES)
+
+
+def _transform_direction(
+    direction: DirectionVector,
+    transformation: Transformation,
+) -> DirectionVector:
+    values = _vector_to_tuple(direction)
+    for step in transformation.steps:
+        if isinstance(step, RotationStep):
+            values = _rotate_tuple_around_axis(
+                values,
+                _normalize(_vector_to_tuple(step.axis.direction)),
+                _angle_to_radians(step.angle),
+            )
+    return _tuple_to_vector(values)
+
+
+def _rotate_tuple_around_axis(
+    values: tuple[float, float, float],
+    axis: tuple[float, float, float],
+    radians: float,
+) -> tuple[float, float, float]:
+    cos_value = math.cos(radians)
+    sin_value = math.sin(radians)
+    axis_dot = _dot(axis, values)
+    cross = _cross(axis, values)
+    return (
+        values[0] * cos_value
+        + cross[0] * sin_value
+        + axis[0] * axis_dot * (1 - cos_value),
+        values[1] * cos_value
+        + cross[1] * sin_value
+        + axis[1] * axis_dot * (1 - cos_value),
+        values[2] * cos_value
+        + cross[2] * sin_value
+        + axis[2] * axis_dot * (1 - cos_value),
     )
 
 
@@ -1270,13 +1379,6 @@ def _connection_rotation_transform(
 
     raise InvalidConnectionRotationError(
         f"Unsupported connection rotation {type(rotation).__name__}"
-    )
-
-
-def _connection_side_flip_transform() -> Transformation:
-    return _rotation_around_axis(
-        _x_axis_vector(),
-        Angle(decimal.Decimal("180"), AngleUnit.DEGREES),
     )
 
 
@@ -1388,6 +1490,16 @@ def _number_to_float(number: Number) -> float:
     return float(number.value)
 
 
+def _angle_to_radians(angle: Angle) -> float:
+    if angle.unit == AngleUnit.RADIANS:
+        return float(angle.value)
+
+    if angle.unit == AngleUnit.DEGREES:
+        return math.radians(float(angle.value))
+
+    raise InvalidConnectionRotationError(f"Unsupported angle unit {angle.unit.name}")
+
+
 def _normalize(values: tuple[float, float, float]) -> tuple[float, float, float]:
     length = math.sqrt(_dot(values, values))
     if math.isclose(length, 0.0, abs_tol=1e-12):
@@ -1404,7 +1516,14 @@ def _perpendicular_axis(
     else:
         candidate = (0.0, 1.0, 0.0)
 
-    return _normalize(_cross(values, candidate))
+    projection = _dot(candidate, values)
+    return _normalize(
+        (
+            candidate[0] - projection * values[0],
+            candidate[1] - projection * values[1],
+            candidate[2] - projection * values[2],
+        )
+    )
 
 
 def _dot(

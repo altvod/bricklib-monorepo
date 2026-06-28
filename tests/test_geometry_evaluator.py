@@ -2,6 +2,7 @@ import decimal
 import unittest
 
 from bricklib.asset_library.geometry.axis import RawAxis
+from bricklib.asset_library.geometry.frame import RawFrame
 from bricklib.asset_library.geometry.point import RawPoint
 from bricklib.asset_library.geometry.transformation import (
     RawRotationStep,
@@ -13,6 +14,7 @@ from bricklib.evaluation.formula_evaluator import FormulaEvaluator
 from bricklib.evaluation.geometry_evaluator import GeometryEvaluator
 from bricklib.formula.formula import Formula
 from bricklib.geometry.primitives.axis import Axis
+from bricklib.geometry.primitives.frame import Frame
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.quantity import (
     Angle,
@@ -67,6 +69,42 @@ class GeometryEvaluatorTest(unittest.TestCase):
                     self._number("1"),
                     self._number("2"),
                     self._number("6"),
+                ),
+            ),
+        )
+
+    def test_evaluate_frame_resolves_point_and_direction_vectors(self) -> None:
+        frame = RawFrame(
+            RawPoint(
+                Formula("1 mm + 2 mm"),
+                Formula("2 mm"),
+                Formula("3 mm"),
+            ),
+            RawDirectionVector(
+                Formula("1"),
+                Formula("0"),
+                Formula("0"),
+            ),
+            RawDirectionVector(
+                Formula("0"),
+                Formula("0"),
+                Formula("1"),
+            ),
+        )
+
+        self.assertEqual(
+            self.evaluator.evaluate(frame),
+            Frame(
+                Point(self._mm("3"), self._mm("2"), self._mm("3")),
+                DirectionVector(
+                    self._number("1"),
+                    self._number("0"),
+                    self._number("0"),
+                ),
+                DirectionVector(
+                    self._number("0"),
+                    self._number("0"),
+                    self._number("1"),
                 ),
             ),
         )

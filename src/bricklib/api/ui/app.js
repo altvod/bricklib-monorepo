@@ -8266,64 +8266,96 @@ function renderConnectionPortPlacementEditor(tab, draft, listKey, placement, ind
   );
   row.appendChild(makeElement("div", { className: "connection-port-placement-separator" }));
   row.appendChild(
-    renderFormulaGroup("Axis origin", [
-      ["x", placement.axis.origin.x, (value) =>
+    renderFormulaGroup("Frame origin", [
+      ["x", placement.frame.origin.x, (value) =>
         updateConnectionPortPlacementFormula(
           tab,
           draft,
           listKey,
           index,
-          ["axis", "origin", "x"],
+          ["frame", "origin", "x"],
           value,
         )],
-      ["y", placement.axis.origin.y, (value) =>
+      ["y", placement.frame.origin.y, (value) =>
         updateConnectionPortPlacementFormula(
           tab,
           draft,
           listKey,
           index,
-          ["axis", "origin", "y"],
+          ["frame", "origin", "y"],
           value,
         )],
-      ["z", placement.axis.origin.z, (value) =>
+      ["z", placement.frame.origin.z, (value) =>
         updateConnectionPortPlacementFormula(
           tab,
           draft,
           listKey,
           index,
-          ["axis", "origin", "z"],
+          ["frame", "origin", "z"],
           value,
         )],
     ]),
   );
   row.appendChild(makeElement("div", { className: "connection-port-placement-separator" }));
   row.appendChild(
-    renderFormulaGroup("Axis direction", [
-      ["dx", placement.axis.direction.dx, (value) =>
+    renderFormulaGroup("Frame direction", [
+      ["dx", placement.frame.direction.dx, (value) =>
         updateConnectionPortPlacementFormula(
           tab,
           draft,
           listKey,
           index,
-          ["axis", "direction", "dx"],
+          ["frame", "direction", "dx"],
           value,
         )],
-      ["dy", placement.axis.direction.dy, (value) =>
+      ["dy", placement.frame.direction.dy, (value) =>
         updateConnectionPortPlacementFormula(
           tab,
           draft,
           listKey,
           index,
-          ["axis", "direction", "dy"],
+          ["frame", "direction", "dy"],
           value,
         )],
-      ["dz", placement.axis.direction.dz, (value) =>
+      ["dz", placement.frame.direction.dz, (value) =>
         updateConnectionPortPlacementFormula(
           tab,
           draft,
           listKey,
           index,
-          ["axis", "direction", "dz"],
+          ["frame", "direction", "dz"],
+          value,
+        )],
+    ]),
+  );
+  row.appendChild(makeElement("div", { className: "connection-port-placement-separator" }));
+  row.appendChild(
+    renderFormulaGroup("Reference direction", [
+      ["dx", placement.frame.referenceDirection.dx, (value) =>
+        updateConnectionPortPlacementFormula(
+          tab,
+          draft,
+          listKey,
+          index,
+          ["frame", "referenceDirection", "dx"],
+          value,
+        )],
+      ["dy", placement.frame.referenceDirection.dy, (value) =>
+        updateConnectionPortPlacementFormula(
+          tab,
+          draft,
+          listKey,
+          index,
+          ["frame", "referenceDirection", "dy"],
+          value,
+        )],
+      ["dz", placement.frame.referenceDirection.dz, (value) =>
+        updateConnectionPortPlacementFormula(
+          tab,
+          draft,
+          listKey,
+          index,
+          ["frame", "referenceDirection", "dz"],
           value,
         )],
     ]),
@@ -21872,7 +21904,7 @@ function parseConnectionPortPlacementList(lines, key) {
   }
   const placements = [];
   let current = null;
-  let axisSection = null;
+  let frameSection = null;
   for (const line of lines.slice(block.start + 1, block.end)) {
     const trimmed = stripYamlInlineComment(line).trim();
     if (!trimmed) {
@@ -21882,7 +21914,7 @@ function parseConnectionPortPlacementList(lines, key) {
     if (primitiveMatch) {
       current = defaultConnectionPortPlacement(parseYamlScalar(primitiveMatch[1]));
       placements.push(current);
-      axisSection = null;
+      frameSection = null;
       continue;
     }
     if (!current) {
@@ -21894,23 +21926,32 @@ function parseConnectionPortPlacementList(lines, key) {
     }
     const [, field, rawValue] = fieldMatch;
     if (!rawValue) {
-      if (field === "origin") {
-        axisSection = "origin";
-      } else if (field === "vector" || field === "direction") {
-        axisSection = "direction";
+      if (field === "frame") {
+        frameSection = "frame";
+      } else if (field === "origin") {
+        frameSection = "origin";
+      } else if (field === "direction") {
+        frameSection = "direction";
+      } else if (field === "reference_direction") {
+        frameSection = "referenceDirection";
       }
       continue;
     }
     const value = parseYamlScalar(rawValue);
     if (field === "rotation_offset") {
       current.rotationOffset = value;
-    } else if (axisSection === "origin" && ["x", "y", "z"].includes(field)) {
-      current.axis.origin[field] = value;
+    } else if (frameSection === "origin" && ["x", "y", "z"].includes(field)) {
+      current.frame.origin[field] = value;
     } else if (
-      axisSection === "direction" &&
+      frameSection === "direction" &&
       ["dx", "dy", "dz"].includes(field)
     ) {
-      current.axis.direction[field] = value;
+      current.frame.direction[field] = value;
+    } else if (
+      frameSection === "referenceDirection" &&
+      ["dx", "dy", "dz"].includes(field)
+    ) {
+      current.frame.referenceDirection[field] = value;
     }
   }
   return placements;
@@ -21955,25 +21996,30 @@ function normalizeConnectionPortPlacement(placement) {
       placement.primitive_id ||
       placement.primitive?.asset_id ||
       "",
-    axis: {
+    frame: {
       origin: {
-        x: placement.axis?.origin?.x || "0",
-        y: placement.axis?.origin?.y || "0",
-        z: placement.axis?.origin?.z || "0",
+        x: placement.frame?.origin?.x || "0",
+        y: placement.frame?.origin?.y || "0",
+        z: placement.frame?.origin?.z || "0",
       },
       direction: {
+        dx: placement.frame?.direction?.dx || "0",
+        dy: placement.frame?.direction?.dy || "0",
+        dz: placement.frame?.direction?.dz || "1",
+      },
+      referenceDirection: {
         dx:
-          placement.axis?.direction?.dx ||
-          placement.axis?.vector?.dx ||
-          "0",
+          placement.frame?.referenceDirection?.dx ||
+          placement.frame?.reference_direction?.dx ||
+          "1",
         dy:
-          placement.axis?.direction?.dy ||
-          placement.axis?.vector?.dy ||
+          placement.frame?.referenceDirection?.dy ||
+          placement.frame?.reference_direction?.dy ||
           "0",
         dz:
-          placement.axis?.direction?.dz ||
-          placement.axis?.vector?.dz ||
-          "1",
+          placement.frame?.referenceDirection?.dz ||
+          placement.frame?.reference_direction?.dz ||
+          "0",
       },
     },
     rotationOffset:
@@ -22061,9 +22107,10 @@ function connectionPortSourceObject(draft) {
 function connectionPortPlacementSourceObject(placement) {
   return {
     primitive_id: placement.primitiveId,
-    axis: {
-      origin: { ...placement.axis.origin },
-      vector: { ...placement.axis.direction },
+    frame: {
+      origin: { ...placement.frame.origin },
+      direction: { ...placement.frame.direction },
+      reference_direction: { ...placement.frame.referenceDirection },
     },
     rotation_offset: placement.rotationOffset,
   };
@@ -22174,15 +22221,19 @@ function serializeConnectionPortPlacementList(key, placements) {
   const lines = [`${key}:`];
   for (const placement of normalized) {
     lines.push(`  - primitive_id: ${formatYamlScalar(placement.primitiveId)}`);
-    lines.push("    axis:");
+    lines.push("    frame:");
     lines.push("      origin:");
-    lines.push(`        x: ${formatYamlScalar(placement.axis.origin.x)}`);
-    lines.push(`        y: ${formatYamlScalar(placement.axis.origin.y)}`);
-    lines.push(`        z: ${formatYamlScalar(placement.axis.origin.z)}`);
-    lines.push("      vector:");
-    lines.push(`        dx: ${formatYamlScalar(placement.axis.direction.dx)}`);
-    lines.push(`        dy: ${formatYamlScalar(placement.axis.direction.dy)}`);
-    lines.push(`        dz: ${formatYamlScalar(placement.axis.direction.dz)}`);
+    lines.push(`        x: ${formatYamlScalar(placement.frame.origin.x)}`);
+    lines.push(`        y: ${formatYamlScalar(placement.frame.origin.y)}`);
+    lines.push(`        z: ${formatYamlScalar(placement.frame.origin.z)}`);
+    lines.push("      direction:");
+    lines.push(`        dx: ${formatYamlScalar(placement.frame.direction.dx)}`);
+    lines.push(`        dy: ${formatYamlScalar(placement.frame.direction.dy)}`);
+    lines.push(`        dz: ${formatYamlScalar(placement.frame.direction.dz)}`);
+    lines.push("      reference_direction:");
+    lines.push(`        dx: ${formatYamlScalar(placement.frame.referenceDirection.dx)}`);
+    lines.push(`        dy: ${formatYamlScalar(placement.frame.referenceDirection.dy)}`);
+    lines.push(`        dz: ${formatYamlScalar(placement.frame.referenceDirection.dz)}`);
     lines.push(`    rotation_offset: ${formatYamlScalar(placement.rotationOffset)}`);
   }
   return lines;
@@ -22211,9 +22262,10 @@ function connectionPortPlacementDetailFromDraft(tab, placement) {
       "connection-primitive",
       placement.primitiveId,
     ),
-    axis: {
-      origin: { ...placement.axis.origin },
-      direction: { ...placement.axis.direction },
+    frame: {
+      origin: { ...placement.frame.origin },
+      direction: { ...placement.frame.direction },
+      reference_direction: { ...placement.frame.referenceDirection },
     },
     rotation_offset: placement.rotationOffset,
   };

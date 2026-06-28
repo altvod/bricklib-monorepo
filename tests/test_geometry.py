@@ -14,6 +14,7 @@ from bricklib.formula.formula import Formula
 from bricklib.geometry.preprocessing.frame import FrameTransformationPreprocessor
 from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
 from bricklib.geometry.primitives.axis import Axis
+from bricklib.geometry.primitives.frame import Frame
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.quantity import (
     Angle,
@@ -89,6 +90,16 @@ class GeometryTest(unittest.TestCase):
             self.point.copy(x=replacement.x),
             replacement,
         )
+
+    def test_frame_rejects_parallel_reference_direction(self) -> None:
+        direction = DirectionVector(
+            Number(decimal.Decimal("0")),
+            Number(decimal.Decimal("0")),
+            Number(decimal.Decimal("1")),
+        )
+
+        with self.assertRaises(ValueError):
+            Frame(self.point, direction, direction)
 
     def test_raw_geometry_get_nested_geometries(self) -> None:
         point = RawPoint(Formula("0 mm"), Formula("0 mm"), Formula("0 mm"))

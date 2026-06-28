@@ -44,6 +44,7 @@ from bricklib.assembly.state import (
 )
 from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
 from bricklib.geometry.primitives.axis import Axis
+from bricklib.geometry.primitives.frame import Frame
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.quantity import (
     Angle,
@@ -83,7 +84,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         self.socket_port = AssemblyConnectionPort(
             provided_primitives=[],
-            accepted_primitives=[self._primitive_placement()],
+            accepted_primitives=[self._primitive_placement("-1")],
         )
         self.plug_port = AssemblyConnectionPort(
             provided_primitives=[self._primitive_placement()],
@@ -107,7 +108,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         self.socket_port_with_provider_enactment = AssemblyConnectionPort(
             provided_primitives=[],
-            accepted_primitives=[self._primitive_placement()],
+            accepted_primitives=[self._primitive_placement("-1")],
             enactments=[
                 AssemblyConnectionEnactment(
                     name=None,
@@ -118,7 +119,7 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         )
         self.socket_port_with_acceptor_enactment = AssemblyConnectionPort(
             provided_primitives=[],
-            accepted_primitives=[self._primitive_placement()],
+            accepted_primitives=[self._primitive_placement("-1")],
             enactments=[
                 AssemblyConnectionEnactment(
                     name=None,
@@ -372,6 +373,50 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             ],
         )
 
+    def test_place_brick_connected_uses_reference_direction_for_clocking(
+        self,
+    ) -> None:
+        y_reference_socket = AssemblyConnectionPort(
+            provided_primitives=[],
+            accepted_primitives=[
+                self._primitive_placement(
+                    "-1",
+                    reference_direction_x="0",
+                    reference_direction_y="1",
+                )
+            ],
+        )
+        y_reference_instance = self._make_instance(
+            "reference-y-clock",
+            connections=(self.socket_connection,),
+            ports={self.socket_port_id: y_reference_socket},
+            primitives={self.primitive_id: self.primitive},
+        )
+        processor = self._processor_with_registered_instances(
+            y_reference_instance,
+            self.moving_plug_instance,
+        )
+        processor.place_brick(
+            y_reference_instance.id,
+            AbsolutePlacement(self.part_id, self._identity_transform()),
+        )
+
+        processor.place_brick(
+            self.moving_plug_instance.id,
+            ConnectedPlacement(
+                moving_connection_name=BrickConnectionName("plug"),
+                reference=BrickConnectionReference(
+                    y_reference_instance.id,
+                    BrickConnectionName("socket"),
+                ),
+            ),
+        )
+
+        self.assertNotEqual(
+            processor.state.brick_instance_transforms[self.moving_plug_instance.id],
+            self._rotation(self._degrees("180"), self._x_axis_vector()),
+        )
+
     def test_place_brick_connected_applies_reference_and_discrete_rotation(
         self,
     ) -> None:
@@ -404,8 +449,8 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
         self.assertEqual(
             processor.state.brick_instance_transforms[self.moving_plug_instance.id],
             TransformationPreprocessor().compose(
-                self._rotation(self._degrees("180"), self._x_axis_vector()),
                 self._rotation(self._degrees("90")),
+                self._rotation(self._degrees("180"), self._x_axis_vector()),
                 reference_transform,
             ),
         )
@@ -1440,10 +1485,16 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
             ),
         )
 
-    def _primitive_placement(self) -> AssemblyConnectionPrimitivePlacement:
+    def _primitive_placement(
+        self,
+        direction_z: str = "1",
+        reference_direction_x: str = "1",
+        reference_direction_y: str = "0",
+        reference_direction_z: str = "0",
+    ) -> AssemblyConnectionPrimitivePlacement:
         return AssemblyConnectionPrimitivePlacement(
             primitive_id=self.primitive_id,
-            axis=Axis(
+            frame=Frame(
                 Point(
                     self.zero_distance,
                     self.zero_distance,
@@ -1452,7 +1503,12 @@ class AssemblyGeometryProcessorTest(unittest.TestCase):
                 DirectionVector(
                     self.zero_number,
                     self.zero_number,
-                    Number(decimal.Decimal("1")),
+                    Number(decimal.Decimal(direction_z)),
+                ),
+                DirectionVector(
+                    Number(decimal.Decimal(reference_direction_x)),
+                    Number(decimal.Decimal(reference_direction_y)),
+                    Number(decimal.Decimal(reference_direction_z)),
                 ),
             ),
             rotation_offset=self.zero_degrees,
