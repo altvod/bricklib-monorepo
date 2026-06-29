@@ -14,6 +14,14 @@ from bricklib.rendering.framing import (
     ResolvedOrthographicCameraFrame,
     interpolate_orthographic_camera_frame,
 )
+from bricklib.rendering.incremental import (
+    AddRenderObject,
+    RemoveRenderObject,
+    RenderObjectChange,
+    RenderSceneDelta,
+    UpdateRenderObject,
+    diff_render_requests,
+)
 from bricklib.rendering.lighting import (
     AmbientLight,
     DirectionalLight,
@@ -36,7 +44,11 @@ from bricklib.rendering.output import (
     RenderOutput,
     ResolvedRenderOutput,
 )
-from bricklib.rendering.renderer import Renderer
+from bricklib.rendering.renderer import (
+    Renderer,
+    RendererSession,
+    StatelessRendererSession,
+)
 from bricklib.rendering.result import RenderResult
 from bricklib.rendering.scene import (
     EdgeShading,
@@ -62,6 +74,7 @@ from bricklib.rendering.scene import (
 
 __all__ = [
     "AmbientLight",
+    "AddRenderObject",
     "Camera",
     "CameraFraming",
     "DirectionalCamera",
@@ -92,11 +105,14 @@ __all__ = [
     "PixelRenderOutput",
     "PointLight",
     "PositionalCamera",
+    "RemoveRenderObject",
     "RenderMaterial",
     "RenderMaterialLibrary",
     "RenderEnvironment",
     "RenderObject",
+    "RenderObjectChange",
     "RenderOutput",
+    "RenderSceneDelta",
     "ScenePreset",
     "ShadowSettings",
     "RenderRequest",
@@ -105,9 +121,13 @@ __all__ = [
     "RenderStyle",
     "RelativeEdgeShading",
     "Renderer",
+    "RendererSession",
     "ResolvedRenderOutput",
     "ResolvedOrthographicCameraFrame",
+    "StatelessRendererSession",
     "TextureReference",
     "Transparent",
+    "UpdateRenderObject",
+    "diff_render_requests",
     "interpolate_orthographic_camera_frame",
 ]

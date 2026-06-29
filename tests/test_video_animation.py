@@ -11,7 +11,8 @@ from bricklib.geometry.primitives.quantity import (
     Number,
 )
 from bricklib.geometry.primitives.vector import DirectionVector
-from bricklib.ids.assembly import SubassemblyId
+from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
+from bricklib.ids.asset_library import BrickConnectionName, MaterializedBrickId
 from bricklib.ids.project import ManualAnimationStyleId
 from bricklib.manual.animation.resolution import (
     ManualAnimationTimelineRequest,
@@ -28,8 +29,17 @@ from bricklib.manual.animation.style import (
     SubassemblyRotationAnimationStyle,
     TextAnimationStyle,
 )
-from bricklib.manual.handles import SubassemblyHandle
-from bricklib.manual.plan.actions import RotateSubassemblyAction
+from bricklib.manual.handles import (
+    BrickHandle,
+    EnactmentHandle,
+    PortReference,
+    SubassemblyHandle,
+)
+from bricklib.manual.plan.actions import (
+    ContinueEnactmentAction,
+    EnactConnectionAction,
+    RotateSubassemblyAction,
+)
 from bricklib.manual.plan.model import ManualPlanStep
 from bricklib.manual.plan.output import SubassemblyManualStepOutputSpec
 from bricklib.videos.animation import (
@@ -157,6 +167,53 @@ class AnimationResolverTest(unittest.TestCase):
         self.assertEqual(event.duration_seconds, 1.4)
         self.assertEqual(event.easing, AnimationEasing.EASE_IN)
         self.assertEqual(event.motion, ConnectionAnimationMotion.ANIMATED)
+
+    def test_enactment_start_is_zero_duration_setup(self) -> None:
+        base = BrickHandle(
+            MaterializedBrickId("base"),
+            BrickInstanceId("base-1"),
+        )
+        moving = BrickHandle(
+            MaterializedBrickId("moving"),
+            BrickInstanceId("moving-1"),
+        )
+        enactment = EnactmentHandle(AssemblyEnactmentId("connection-1"))
+        step = ManualPlanStep(
+            name="connect",
+            actions=(
+                EnactConnectionAction(
+                    enactment=enactment,
+                    base=PortReference(base, BrickConnectionName("right")),
+                    moving=PortReference(moving, BrickConnectionName("left")),
+                ),
+                ContinueEnactmentAction(enactment),
+            ),
+            output=SubassemblyManualStepOutputSpec(
+                SubassemblyHandle(SubassemblyId("main"), "main")
+            ),
+        )
+        style = ManualAnimationStyle(id=ManualAnimationStyleId("motion"))
+
+        timeline = ManualAnimationTimelineResolver().resolve(
+            ManualAnimationTimelineRequest(
+                steps=(step,),
+                style=style,
+            )
+        )
+
+        start, continuation = timeline.events[:2]
+        self.assertIsInstance(start, ManualActionTimelineEvent)
+        self.assertIsInstance(continuation, ManualActionTimelineEvent)
+        self.assertEqual(start.kind, ManualAnimationActionKind.ENACTMENT_START)
+        self.assertEqual(start.duration_seconds, 0.0)
+        self.assertEqual(
+            continuation.kind,
+            ManualAnimationActionKind.ENACTMENT_CONTINUE,
+        )
+        self.assertEqual(
+            continuation.duration_seconds,
+            style.connections.enacted.timing.duration_seconds,
+        )
 
 
 def _frame_event(event, progress: float) -> FrameTimelineEvent:

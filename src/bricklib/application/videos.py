@@ -853,6 +853,8 @@ class _PendingManualAnimatedAction:
 
     step_name: str
     action_index: int
+    offset_seconds: float
+    duration_seconds: float
     motion_path: ConnectionEnactmentMotionPath
     overrides: StepOutputRenderOverrides | None = None
 
@@ -887,6 +889,7 @@ def _run_manual_plan_for_animation_sources(
                                 step.name,
                                 index,
                                 action,
+                                event,
                                 step.render_overrides,
                             )
                         )
@@ -897,6 +900,7 @@ def _run_manual_plan_for_animation_sources(
                                 step.name,
                                 index,
                                 action,
+                                event,
                                 step.render_overrides,
                             )
                         )
@@ -911,6 +915,7 @@ def _run_manual_plan_for_animation_sources(
                                 step,
                                 index,
                                 action,
+                                event,
                             )
                             if animated_source is not None:
                                 animated_actions.append(animated_source)
@@ -942,6 +947,7 @@ def _run_manual_plan_for_animation_sources(
                         runtime.processor,
                         step,
                         index,
+                        event,
                     )
                     if action_source is not None:
                         if should_emphasize_bricks and not has_enactment_action:
@@ -950,6 +956,7 @@ def _run_manual_plan_for_animation_sources(
                                 runtime.processor,
                                 step,
                                 index,
+                                event,
                             )
                         action_sources.append(action_source)
                 except Exception as exc:
@@ -1073,11 +1080,24 @@ def _should_trace_enactment_continue(
     )
 
 
+def _action_source_offset(event: ManualActionTimelineEvent | None) -> float:
+    if event is None:
+        return 0.0
+    if event.motion == ConnectionAnimationMotion.ANIMATED and event.kind in {
+        ManualAnimationActionKind.DIRECT_CONNECTION,
+        ManualAnimationActionKind.ENACTMENT_CONTINUE,
+        ManualAnimationActionKind.SUBASSEMBLY_ROTATION,
+    }:
+        return event.offset_seconds + event.duration_seconds
+    return event.offset_seconds
+
+
 def _manual_direct_connection_motion_path(
     processor,
     step_name: str,
     action_index: int,
     action: ConnectBricksAction | MultiConnectBricksAction,
+    event: ManualActionTimelineEvent,
     overrides: StepOutputRenderOverrides | None,
 ) -> _PendingManualAnimatedAction:
     try:
@@ -1094,6 +1114,8 @@ def _manual_direct_connection_motion_path(
     return _PendingManualAnimatedAction(
         step_name=step_name,
         action_index=action_index,
+        offset_seconds=event.offset_seconds,
+        duration_seconds=event.duration_seconds,
         motion_path=motion_path,
         overrides=overrides,
     )
@@ -1104,6 +1126,7 @@ def _manual_subassembly_rotation_motion_path(
     step_name: str,
     action_index: int,
     action: RotateSubassemblyAction,
+    event: ManualActionTimelineEvent,
     overrides: StepOutputRenderOverrides | None,
 ) -> _PendingManualAnimatedAction:
     rotation_step = RotationStep(action.axis, action.angle)
@@ -1112,6 +1135,8 @@ def _manual_subassembly_rotation_motion_path(
     return _PendingManualAnimatedAction(
         step_name=step_name,
         action_index=action_index,
+        offset_seconds=event.offset_seconds,
+        duration_seconds=event.duration_seconds,
         motion_path=ConnectionEnactmentMotionPath(
             moving_brick_instance_ids=tuple(
                 snapshot.brick_instance_id for snapshot in objects
@@ -1182,6 +1207,8 @@ def _manual_animated_action_source_from_motion_path(
     return ManualAnimatedActionFrameSource(
         step_name=pending.step_name,
         action_index=pending.action_index,
+        offset_seconds=pending.offset_seconds,
+        duration_seconds=pending.duration_seconds,
         output=subassembly_output,
         final_transforms=tuple(
             ManualAnimatedBrickTransform(
@@ -1200,6 +1227,7 @@ def _manual_action_source(
     processor,
     step,
     action_index: int,
+    event: ManualActionTimelineEvent | None = None,
 ) -> ManualActionFrameSource | None:
     output_spec = _main_subassembly_output_spec(step.output)
     if output_spec is None:
@@ -1213,6 +1241,7 @@ def _manual_action_source(
         step_name=step.name,
         action_index=action_index,
         output=output,
+        offset_seconds=_action_source_offset(event),
         overrides=step.render_overrides,
     )
 
@@ -1224,6 +1253,7 @@ def _manual_action_source_from_animated(
         step_name=source.step_name,
         action_index=source.action_index,
         output=source.output,
+        offset_seconds=source.offset_seconds,
         overrides=source.overrides,
     )
 
@@ -1244,6 +1274,7 @@ def _manual_animated_action_source(
     step,
     action_index: int,
     action: ContinueEnactmentAction,
+    event: ManualActionTimelineEvent,
 ) -> ManualAnimatedActionFrameSource | None:
     output_spec = _main_subassembly_output_spec(step.output)
     if output_spec is None:
@@ -1259,6 +1290,8 @@ def _manual_animated_action_source(
     return ManualAnimatedActionFrameSource(
         step_name=step.name,
         action_index=action_index,
+        offset_seconds=event.offset_seconds,
+        duration_seconds=event.duration_seconds,
         output=output,
         final_transforms=tuple(
             ManualAnimatedBrickTransform(

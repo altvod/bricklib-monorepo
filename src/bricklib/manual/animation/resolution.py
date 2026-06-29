@@ -227,7 +227,7 @@ def _action_duration_seconds(action, style: ManualAnimationStyle) -> float:
     if isinstance(action, (ConnectBricksAction, MultiConnectBricksAction)):
         return style.connections.direct.timing.duration_seconds
     if isinstance(action, (EnactConnectionAction, MultiEnactConnectionAction)):
-        return style.connections.enacted.timing.duration_seconds
+        return 0.0
     if isinstance(action, ContinueEnactmentAction):
         return style.connections.enacted.timing.duration_seconds * action.step_count
     if isinstance(action, RepeatSubassemblyAction):

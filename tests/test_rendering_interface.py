@@ -1,3 +1,4 @@
+import dataclasses
 import decimal
 import unittest
 
@@ -14,6 +15,7 @@ from bricklib.geometry.primitives.vector import DirectionVector
 from bricklib.ids.asset_library import MaterialId
 from bricklib.models.reference import FileModelReference
 from bricklib.rendering import (
+    AddRenderObject,
     AmbientLight,
     DirectionalCamera,
     EdgeShading,
@@ -38,9 +40,11 @@ from bricklib.rendering import (
     PixelPadding,
     PixelRenderOutput,
     RelativeEdgeShading,
+    RemoveRenderObject,
     RenderEnvironment,
     Renderer,
     RenderObject,
+    RenderObjectChange,
     RenderRequest,
     RenderResult,
     RenderScene,
@@ -49,6 +53,8 @@ from bricklib.rendering import (
     ScenePreset,
     ShadowSettings,
     Transparent,
+    UpdateRenderObject,
+    diff_render_requests,
     interpolate_orthographic_camera_frame,
 )
 from bricklib.rendering.errors import InvalidRenderOutputError, UnknownRenderObjectError
@@ -315,6 +321,57 @@ class RenderingInterfaceTest(unittest.TestCase):
 
         with self.assertRaises(UnknownRenderObjectError):
             scene.get_framing_objects(FrameObjects(("missing",)))
+
+    def test_render_request_diff_adds_initial_objects(self) -> None:
+        current = self._render_request(PixelRenderOutput(ImageSize(100, 50)))
+
+        delta = diff_render_requests(None, current)
+
+        self.assertFalse(delta.full_reset)
+        self.assertEqual(delta.request, current)
+        self.assertEqual(
+            [type(change) for change in delta.object_changes],
+            [AddRenderObject],
+        )
+
+    def test_render_request_diff_updates_only_changed_objects(self) -> None:
+        output = PixelRenderOutput(ImageSize(100, 50))
+        previous = self._render_request(output)
+        changed = self._render_object("brick-1", RenderStyle(Transparent(0.5)))
+        added = self._render_object("brick-2")
+        current = dataclasses.replace(
+            previous,
+            scene=dataclasses.replace(previous.scene, objects=(changed, added)),
+        )
+
+        delta = diff_render_requests(previous, current)
+
+        changes_by_type: dict[type[RenderObjectChange], int] = {}
+        for change in delta.object_changes:
+            changes_by_type[type(change)] = changes_by_type.get(type(change), 0) + 1
+        self.assertEqual(changes_by_type[UpdateRenderObject], 1)
+        self.assertEqual(changes_by_type[AddRenderObject], 1)
+
+    def test_render_request_diff_removes_missing_objects(self) -> None:
+        output = PixelRenderOutput(ImageSize(100, 50))
+        previous = dataclasses.replace(
+            self._render_request(output),
+            scene=RenderScene(
+                objects=(
+                    self._render_object("brick-1"),
+                    self._render_object("brick-2"),
+                ),
+                background=RgbaColor(0.95, 0.95, 0.95),
+            ),
+        )
+        current = self._render_request(output)
+
+        delta = diff_render_requests(previous, current)
+
+        self.assertEqual(
+            [type(change) for change in delta.object_changes],
+            [RemoveRenderObject],
+        )
 
     def _render_request(self, output) -> RenderRequest:
         return RenderRequest(

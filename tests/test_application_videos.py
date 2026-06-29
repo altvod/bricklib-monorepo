@@ -1,9 +1,11 @@
+import dataclasses
 import decimal
 import tempfile
 import textwrap
 import unittest
 from pathlib import Path
 
+from bricklib.application.manual import ProjectManualRuntimeFactory
 from bricklib.application.videos import (
     ExportVideoDraftSpec,
     ExportVideoSpec,
@@ -11,6 +13,7 @@ from bricklib.application.videos import (
     RenderVideoSpec,
     VideoApplicationError,
     _manual_camera_framing_plan,
+    _run_manual_plan_for_animation_sources,
 )
 from bricklib.asset_library.model import AssetLibrary
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
@@ -40,6 +43,7 @@ from bricklib.manual.output import (
 )
 from bricklib.manual.plan.model import ManualPlan, ManualPlanStep
 from bricklib.manual.plan.results import ManualPlanResult, ManualPlanStepResult
+from bricklib.manual.plan.runner import ManualPlanRunner
 from bricklib.manual.rendering.renderer import StepOutputRenderer
 from bricklib.manual.rendering.request import StepOutputRenderRequest
 from bricklib.models.reference import FileModelReference
@@ -48,14 +52,16 @@ from bricklib.project.model.project import (
     VideoDefinition,
     VideoExportProfileDefinition,
 )
+from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.composition.model import RasterImage
 from bricklib.rendering.framing import ResolvedOrthographicCameraFrame
+from bricklib.rendering.output import ImageSize
 from bricklib.videos.manual_rendering import (
     ManualAnimatedActionFrameSource,
     ManualAnimatedBrickTransform,
 )
 from bricklib.videos.model import ManualAnimationClip
-from bricklib.videos.resolution import ResolvedManualAnimationClip
+from bricklib.videos.resolution import ProjectVideoResolver, ResolvedManualAnimationClip
 from bricklib.videos.timeline import (
     ManualActionTimelineEvent,
     ManualAnimationActionKind,
@@ -136,6 +142,68 @@ class ApplicationVideoTest(unittest.TestCase):
                 )
 
             self.assertEqual(sentinel.read_text(encoding="utf-8"), "keep me\n")
+
+    def test_house_video_enactment_final_sources_are_timed_after_motion(self) -> None:
+        project_dir = Path("projects/at-sets/project")
+        registry = ProjectLoader().load_project(project_dir)
+        resolved = ProjectVideoResolver(project_dir, registry).resolve_video(
+            VideoId("set-001-house-video")
+        )
+        clip = resolved.clips[0]
+        self.assertIsInstance(clip, ResolvedManualAnimationClip)
+        assert isinstance(clip, ResolvedManualAnimationClip)
+        runtime = ProjectManualRuntimeFactory(
+            project_dir,
+            registry,
+            manual_style_id=clip.manual_style_id,
+        ).build_runtime()
+        renderer = NullStepOutputRenderer()
+        runtime = dataclasses.replace(
+            runtime,
+            runner=ManualPlanRunner(runtime.processor, renderer),
+            step_output_renderer=renderer,
+        )
+
+        _, action_sources, animated_actions = _run_manual_plan_for_animation_sources(
+            clip,
+            runtime,
+        )
+
+        start_events = [
+            event
+            for event in clip.events
+            if isinstance(event, ManualActionTimelineEvent)
+            and event.kind == ManualAnimationActionKind.ENACTMENT_START
+        ]
+        continuation = _manual_action_event(clip, "step-6", 0)
+        continuation_sources = [
+            source
+            for source in action_sources
+            if source.step_name == "step-6" and source.action_index == 0
+        ]
+        continuation_animation = [
+            source
+            for source in animated_actions
+            if source.step_name == "step-6" and source.action_index == 0
+        ][0]
+
+        self.assertTrue(start_events)
+        self.assertTrue(all(event.duration_seconds == 0.0 for event in start_events))
+        self.assertEqual(
+            [source.offset_seconds for source in continuation_sources],
+            [
+                continuation.offset_seconds,
+                continuation.offset_seconds + continuation.duration_seconds,
+            ],
+        )
+        self.assertEqual(
+            continuation_animation.offset_seconds,
+            continuation.offset_seconds,
+        )
+        self.assertEqual(
+            continuation_animation.duration_seconds,
+            continuation.duration_seconds,
+        )
 
     def test_key_step_camera_framing_uses_lane_final_step_without_explicit_key(
         self,
@@ -351,6 +419,8 @@ def _animated_action_source(
     return ManualAnimatedActionFrameSource(
         step_name=step_name,
         action_index=0,
+        offset_seconds=0.0,
+        duration_seconds=1.0,
         output=SubassemblyStepOutput(
             subassembly_name=subassembly_name,
             objects=(
@@ -420,6 +490,30 @@ class RecordingCameraFrameRenderer(StepOutputRenderer):
             return None
         brick_id = request.output.objects[0].brick_instance_id.value
         return self.frames_by_brick_id[brick_id]
+
+
+class NullStepOutputRenderer(StepOutputRenderer):
+    def render(self, request: StepOutputRenderRequest) -> RasterImage | None:
+        return RasterImage(
+            image=b"x",
+            mime_type="image/png",
+            pixel_size=ImageSize(1, 1),
+        )
+
+
+def _manual_action_event(
+    clip: ResolvedManualAnimationClip,
+    step_name: str,
+    action_index: int,
+) -> ManualActionTimelineEvent:
+    for event in clip.events:
+        if (
+            isinstance(event, ManualActionTimelineEvent)
+            and event.step_name == step_name
+            and event.action_index == action_index
+        ):
+            return event
+    raise AssertionError(f"Missing manual action event {step_name}:{action_index}")
 
 
 def _mm(value: str) -> Distance:

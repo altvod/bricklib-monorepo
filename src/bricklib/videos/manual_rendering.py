@@ -23,7 +23,10 @@ from bricklib.manual.output import (
     StepOutput,
     SubassemblyStepOutput,
 )
-from bricklib.manual.rendering.renderer import StepOutputRenderer
+from bricklib.manual.rendering.renderer import (
+    StepOutputRenderer,
+    StepOutputRenderSession,
+)
 from bricklib.manual.rendering.request import (
     StepOutputRenderOverrides,
     StepOutputRenderRequest,
@@ -138,6 +141,8 @@ class ManualAnimatedActionFrameSource:
 
     step_name: str
     action_index: int
+    offset_seconds: float
+    duration_seconds: float
     output: SubassemblyStepOutput
     final_transforms: tuple[ManualAnimatedBrickTransform, ...]
     remaining_steps: tuple[TransformationStep, ...]
@@ -149,6 +154,10 @@ class ManualAnimatedActionFrameSource:
             raise ValueError("Animated manual action step name cannot be empty")
         if self.action_index < 0:
             raise ValueError("Animated manual action index cannot be negative")
+        if self.offset_seconds < 0:
+            raise ValueError("Animated manual action offset cannot be negative")
+        if self.duration_seconds < 0:
+            raise ValueError("Animated manual action duration cannot be negative")
         if self.consumed_step_count <= 0:
             raise ValueError("Animated manual action step count must be positive")
         object.__setattr__(self, "final_transforms", tuple(self.final_transforms))
@@ -164,6 +173,7 @@ class ManualActionFrameSource:
     step_name: str
     action_index: int
     output: SubassemblyStepOutput
+    offset_seconds: float = 0.0
     overrides: StepOutputRenderOverrides | None = None
 
     def __post_init__(self) -> None:
@@ -171,6 +181,8 @@ class ManualActionFrameSource:
             raise ValueError("Manual action frame source step name cannot be empty")
         if self.action_index < 0:
             raise ValueError("Manual action frame source index cannot be negative")
+        if self.offset_seconds < 0:
+            raise ValueError("Manual action frame source offset cannot be negative")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -249,6 +261,55 @@ class ManualClipFrameSource:
                 return action
         return None
 
+    def find_action_source_at(
+        self,
+        step_name: str,
+        action_index: int,
+        clip_time_seconds: float,
+    ) -> ManualActionFrameSource | None:
+        """
+        Return the latest sampled source for one action at a clip time.
+        """
+        result: ManualActionFrameSource | None = None
+        for action in self.action_sources:
+            if action.step_name != step_name or action.action_index != action_index:
+                continue
+            if action.offset_seconds > clip_time_seconds + 1e-9:
+                continue
+            if result is None or action.offset_seconds >= result.offset_seconds:
+                result = action
+        return result
+
+    def assembly_state_at(
+        self,
+        clip_time_seconds: float,
+    ) -> ManualActionFrameSource | None:
+        """
+        Return the latest causally available assembly state at a clip time.
+        """
+        result: ManualActionFrameSource | None = None
+        for action in self.action_sources:
+            if action.offset_seconds > clip_time_seconds + 1e-9:
+                continue
+            if result is None or action.offset_seconds >= result.offset_seconds:
+                result = action
+        return result
+
+    def assembly_state_before(
+        self,
+        clip_time_seconds: float,
+    ) -> ManualActionFrameSource | None:
+        """
+        Return the latest assembly state strictly before a clip time.
+        """
+        result: ManualActionFrameSource | None = None
+        for action in self.action_sources:
+            if action.offset_seconds >= clip_time_seconds - 1e-9:
+                continue
+            if result is None or action.offset_seconds >= result.offset_seconds:
+                result = action
+        return result
+
     def framing_objects_for_step(
         self,
         step_name: str,
@@ -318,11 +379,32 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
         super().__init__(animation_resolver=animation_resolver, **kwargs)
         self._manual_clips = dict(manual_clips)
         self._manual_renderers = dict(manual_renderers or {})
+        self._manual_render_sessions: dict[int, StepOutputRenderSession] = {}
+        self._use_render_sessions = False
         self._frame_size = frame_size
         self._animation_resolver = animation_resolver or AnimationResolver()
         self._image_composer = image_composer or PillowImageComposer(
             import_pillow_image_composer_dependencies()
         )
+
+    def begin(self, frames: tuple[VideoFramePlan, ...]) -> None:
+        """
+        Begin sequential manual frame rendering.
+        """
+        super().begin(frames)
+        self._use_render_sessions = True
+
+    def end(self) -> None:
+        """
+        End sequential manual frame rendering and close backend sessions.
+        """
+        try:
+            for session in self._manual_render_sessions.values():
+                session.close()
+        finally:
+            self._manual_render_sessions.clear()
+            self._use_render_sessions = False
+            super().end()
 
     def pre_render(
         self,
@@ -354,9 +436,9 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
         frame: VideoFramePlan,
     ) -> tuple[VideoFrameLayer, ...]:
         layers: list[VideoFrameLayer] = []
-        selected_events: dict[tuple[int, str], FrameTimelineEvent] = {}
+        selected_events: dict[int, FrameTimelineEvent] = {}
         for frame_event in frame.active_events:
-            if not _event_uses_manual_scene(frame_event):
+            if frame_event.clip_index not in self._manual_clips:
                 continue
             if not _manual_scene_event_contains_sample_time(
                 frame_event,
@@ -364,10 +446,7 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
             ):
                 continue
 
-            step = self._manual_step(frame_event)
-            if step is None or (step.main_image is None and step.main_output is None):
-                continue
-            key = (frame_event.clip_index, step.step_name)
+            key = frame_event.clip_index
             selected = selected_events.get(key)
             if selected is None or _manual_scene_event_sort_key(
                 frame_event
@@ -375,10 +454,7 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
                 selected_events[key] = frame_event
 
         for frame_event in selected_events.values():
-            step = self._manual_step(frame_event)
-            if step is None:
-                continue
-            image = self._manual_scene_image(frame_event, step, frame.time_seconds)
+            image = self._manual_scene_image(frame_event, frame.time_seconds)
             if image is None:
                 continue
 
@@ -446,21 +522,76 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
     def _manual_scene_image(
         self,
         frame_event: FrameTimelineEvent,
-        step: ManualStepFrame,
         frame_time_seconds: float,
     ) -> RasterImage | None:
-        event = frame_event.event
+        source = self._manual_clips.get(frame_event.clip_index)
+        renderer = self._manual_renderers.get(frame_event.clip_index)
+        if source is None:
+            return None
+
         clip_time_seconds = _clip_time_seconds(frame_event, frame_time_seconds)
+        event = frame_event.event
         if (
             isinstance(event, ManualActionTimelineEvent)
             and event.action_index is not None
         ):
-            return self._action_image(frame_event, event, clip_time_seconds)
-        source = self._manual_clips.get(frame_event.clip_index)
-        renderer = self._manual_renderers.get(frame_event.clip_index)
+            if renderer is None:
+                return None
+            image = self._action_image(frame_event, event, clip_time_seconds)
+            if image is not None:
+                return image
+            if _is_animated_assembly_action(event):
+                state = source.assembly_state_before(event.offset_seconds)
+                if state is None:
+                    return None
+                return self._render_action_output(
+                    source,
+                    renderer,
+                    state.step_name,
+                    state.output.subassembly_name,
+                    state.output,
+                    state.overrides,
+                    clip_time_seconds,
+                )
+
+        state = source.assembly_state_at(clip_time_seconds)
+        if state is None:
+            return self._static_step_image(
+                source,
+                renderer,
+                frame_event,
+                clip_time_seconds,
+            )
+        if renderer is None:
+            return None
+        return self._render_action_output(
+            source,
+            renderer,
+            state.step_name,
+            state.output.subassembly_name,
+            state.output,
+            state.overrides,
+            clip_time_seconds,
+        )
+
+    def _static_step_image(
+        self,
+        source: ManualClipFrameSource,
+        renderer: StepOutputRenderer | None,
+        frame_event: FrameTimelineEvent,
+        clip_time_seconds: float,
+    ) -> RasterImage | None:
+        event = frame_event.event
+        if not isinstance(event, ManualActionTimelineEvent):
+            return None
+        if event.action_index is not None:
+            return None
+
+        step = self._manual_step(frame_event)
+        if step is None:
+            return None
         if (
-            source is not None
-            and renderer is not None
+            renderer is not None
             and step.main_output is not None
             and step.main_subassembly_name is not None
         ):
@@ -519,9 +650,10 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
                 )
             return None
 
-        action_source = source.find_action_source(
+        action_source = source.find_action_source_at(
             event.step_name,
             event.action_index,
+            clip_time_seconds,
         )
         if action_source is None:
             return None
@@ -550,17 +682,23 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
             subassembly_name,
             clip_time_seconds,
         )
-        return renderer.render(
-            StepOutputRenderRequest(
-                output=output,
-                overrides=overrides,
-                framing_objects=source.framing_objects_for_step(
-                    step_name,
-                    subassembly_name,
-                ),
-                framing=framing or source.framing,
-            )
+        request = StepOutputRenderRequest(
+            output=output,
+            overrides=overrides,
+            framing_objects=source.framing_objects_for_step(
+                step_name,
+                subassembly_name,
+            ),
+            framing=framing or source.framing,
         )
+        if not self._use_render_sessions:
+            return renderer.render(request)
+
+        session = self._manual_render_sessions.get(source.clip_index)
+        if session is None:
+            session = renderer.begin_session(request)
+            self._manual_render_sessions[source.clip_index] = session
+        return session.render(request)
 
     def _image_layer(
         self,
@@ -599,15 +737,25 @@ def _event_uses_manual_scene(frame_event: FrameTimelineEvent) -> bool:
 
 def _manual_scene_event_sort_key(
     frame_event: FrameTimelineEvent,
-) -> tuple[float, int, int]:
+) -> tuple[int, float, int, int]:
     event = frame_event.event
     duration = getattr(event, "duration_seconds", 0.0)
     action_index = getattr(event, "action_index", None)
+    is_action = isinstance(event, ManualActionTimelineEvent)
     return (
+        1 if is_action else 0,
         frame_event.start_seconds,
         1 if duration > 0.0 else 0,
-        action_index if action_index is not None else 1_000_000,
+        action_index if action_index is not None else -1,
     )
+
+
+def _is_animated_assembly_action(event: ManualActionTimelineEvent) -> bool:
+    return event.motion == ConnectionAnimationMotion.ANIMATED and event.kind in {
+        ManualAnimationActionKind.DIRECT_CONNECTION,
+        ManualAnimationActionKind.ENACTMENT_CONTINUE,
+        ManualAnimationActionKind.SUBASSEMBLY_ROTATION,
+    }
 
 
 def _manual_scene_event_contains_sample_time(

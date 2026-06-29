@@ -62,10 +62,16 @@ from bricklib.rendering.framing import (
     FixedCameraFraming,
     ResolvedOrthographicCameraFrame,
 )
+from bricklib.rendering.incremental import (
+    AddRenderObject,
+    RemoveRenderObject,
+    RenderSceneDelta,
+    UpdateRenderObject,
+)
 from bricklib.rendering.lighting import AmbientLight, DirectionalLight, PointLight
 from bricklib.rendering.material import RenderMaterialLibrary
 from bricklib.rendering.output import ResolvedRenderOutput
-from bricklib.rendering.renderer import Renderer
+from bricklib.rendering.renderer import Renderer, RendererSession
 from bricklib.rendering.result import RenderResult
 from bricklib.rendering.scene import (
     EdgeStyle,
@@ -106,6 +112,16 @@ class _LoadedObject:
     transform: Matrix4
     meshes: tuple[TrimeshLoadedMesh, ...]
     bounds: Bounds
+
+
+@dataclasses.dataclass(frozen=True)
+class _SceneObjectNodes:
+    """
+    Pyrender nodes for one render object.
+    """
+
+    object_node: Any
+    edge_node: Any | None = None
 
 
 class TrimeshPyrenderRenderer(Renderer):
@@ -150,6 +166,13 @@ class TrimeshPyrenderRenderer(Renderer):
         """
         with pyopengl_platform_environment(self._opengl_platform):
             return self._render_with_platform(request)
+
+    def begin_session(self, request: RenderRequest) -> RendererSession:
+        """
+        Begin an incremental pyrender scene session.
+        """
+        with pyopengl_platform_environment(self._opengl_platform):
+            return TrimeshPyrenderRenderSession(self, request)
 
     def _render_with_platform(self, request: RenderRequest) -> RenderResult:
         """
@@ -275,39 +298,57 @@ class TrimeshPyrenderRenderer(Renderer):
         dependencies: TrimeshPyrenderDependencies,
     ) -> None:
         for loaded_object in loaded_objects:
-            render_object = loaded_object.render_object
-            if not render_object.style.emphasis.is_visible():
-                continue
-
-            edge_style = _effective_edge_style(render_object, request.scene_preset)
-            shared_edge_keys = (
-                _shared_mesh_edge_keys(loaded_object.meshes)
-                if edge_style is not None and not _is_no_edge_shading(edge_style)
-                else set()
+            self._add_loaded_object_nodes(
+                request,
+                pyrender_scene,
+                loaded_object,
+                dependencies,
             )
-            pose = _matrix_to_numpy(loaded_object.transform, dependencies)
-            for mesh in loaded_object.meshes:
-                material = self._material_resolver.resolve(
-                    render_object.materialization,
-                    render_object.style,
-                    part_id=mesh.part_id,
-                )
-                pyrender_mesh = dependencies.pyrender.Mesh.from_trimesh(
+
+    def _add_loaded_object_nodes(
+        self,
+        request: RenderRequest,
+        pyrender_scene: Any,
+        loaded_object: _LoadedObject,
+        dependencies: TrimeshPyrenderDependencies,
+    ) -> tuple[_SceneObjectNodes, ...]:
+        render_object = loaded_object.render_object
+        if not render_object.style.emphasis.is_visible():
+            return ()
+
+        edge_style = _effective_edge_style(render_object, request.scene_preset)
+        shared_edge_keys = (
+            _shared_mesh_edge_keys(loaded_object.meshes)
+            if edge_style is not None and not _is_no_edge_shading(edge_style)
+            else set()
+        )
+        pose = _matrix_to_numpy(loaded_object.transform, dependencies)
+        nodes: list[_SceneObjectNodes] = []
+        for mesh in loaded_object.meshes:
+            material = self._material_resolver.resolve(
+                render_object.materialization,
+                render_object.style,
+                part_id=mesh.part_id,
+            )
+            pyrender_mesh = dependencies.pyrender.Mesh.from_trimesh(
+                mesh.mesh,
+                material=make_pyrender_material(dependencies.pyrender, material),
+                smooth=self._smooth,
+            )
+            object_node = pyrender_scene.add(pyrender_mesh, pose=pose)
+            edge_node = None
+            if edge_style is not None:
+                edge_mesh = _make_edge_mesh(
                     mesh.mesh,
-                    material=make_pyrender_material(dependencies.pyrender, material),
-                    smooth=self._smooth,
+                    edge_style,
+                    material,
+                    dependencies,
+                    shared_edge_keys,
                 )
-                pyrender_scene.add(pyrender_mesh, pose=pose)
-                if edge_style is not None:
-                    edge_mesh = _make_edge_mesh(
-                        mesh.mesh,
-                        edge_style,
-                        material,
-                        dependencies,
-                        shared_edge_keys,
-                    )
-                    if edge_mesh is not None:
-                        pyrender_scene.add(edge_mesh, pose=pose)
+                if edge_mesh is not None:
+                    edge_node = pyrender_scene.add(edge_mesh, pose=pose)
+            nodes.append(_SceneObjectNodes(object_node, edge_node))
+        return tuple(nodes)
 
     def _add_camera(
         self,
@@ -316,7 +357,7 @@ class TrimeshPyrenderRenderer(Renderer):
         loaded_objects: tuple[_LoadedObject, ...],
         resolved_output: ResolvedRenderOutput,
         dependencies: TrimeshPyrenderDependencies,
-    ) -> None:
+    ) -> Any:
         camera = request.scene_preset.camera
         if isinstance(request.framing, FixedCameraFraming):
             pyrender_camera, pose = _create_orthographic_camera_from_frame(
@@ -338,14 +379,18 @@ class TrimeshPyrenderRenderer(Renderer):
                 f"Unsupported camera type {type(camera).__name__}"
             )
 
-        pyrender_scene.add(pyrender_camera, pose=_matrix_to_numpy(pose, dependencies))
+        return pyrender_scene.add(
+            pyrender_camera,
+            pose=_matrix_to_numpy(pose, dependencies),
+        )
 
     def _add_lights(
         self,
         pyrender_scene: Any,
         request: RenderRequest,
         dependencies: TrimeshPyrenderDependencies,
-    ) -> None:
+    ) -> tuple[Any, ...]:
+        nodes: list[Any] = []
         for light in request.scene_preset.lights:
             if isinstance(light, AmbientLight):
                 continue
@@ -356,9 +401,11 @@ class TrimeshPyrenderRenderer(Renderer):
                     intensity=light.intensity,
                 )
                 pose = _direction_pose(direction_to_tuple(light.direction))
-                pyrender_scene.add(
-                    pyrender_light,
-                    pose=_matrix_to_numpy(pose, dependencies),
+                nodes.append(
+                    pyrender_scene.add(
+                        pyrender_light,
+                        pose=_matrix_to_numpy(pose, dependencies),
+                    )
                 )
                 continue
 
@@ -368,15 +415,18 @@ class TrimeshPyrenderRenderer(Renderer):
                     intensity=light.intensity,
                 )
                 pose = _translation_pose(point_to_tuple(light.position))
-                pyrender_scene.add(
-                    pyrender_light,
-                    pose=_matrix_to_numpy(pose, dependencies),
+                nodes.append(
+                    pyrender_scene.add(
+                        pyrender_light,
+                        pose=_matrix_to_numpy(pose, dependencies),
+                    )
                 )
                 continue
 
             raise UnsupportedRenderGeometryError(
                 f"Unsupported light type {type(light).__name__}"
             )
+        return tuple(nodes)
 
     def _add_floor_node(
         self,
@@ -384,10 +434,10 @@ class TrimeshPyrenderRenderer(Renderer):
         pyrender_scene: Any,
         loaded_objects: tuple[_LoadedObject, ...],
         dependencies: TrimeshPyrenderDependencies,
-    ) -> None:
+    ) -> Any:
         floor = request.environment.floor
         if not floor.enabled:
-            return
+            return None
 
         visible_bounds = [
             loaded_object.bounds
@@ -395,14 +445,211 @@ class TrimeshPyrenderRenderer(Renderer):
             if loaded_object.render_object.style.emphasis.is_visible()
         ]
         if not visible_bounds:
-            return
+            return None
 
         floor_mesh = _make_floor_mesh(
             floor,
             combine_bounds(visible_bounds),
             dependencies,
         )
-        pyrender_scene.add(floor_mesh)
+        return pyrender_scene.add(floor_mesh)
+
+
+class TrimeshPyrenderRenderSession(RendererSession):
+    """
+    Incremental pyrender scene session for sequential video frames.
+    """
+
+    def __init__(
+        self,
+        owner: TrimeshPyrenderRenderer,
+        request: RenderRequest,
+    ) -> None:
+        self._owner = owner
+        self._dependencies = owner.dependencies
+        _patch_numpy_removed_aliases(self._dependencies)
+        _patch_pyrender_gl_generators(self._dependencies)
+        _patch_pyrender_draw_elements_instanced(self._dependencies)
+        self._request = request
+        self._resolved_output = request.output.resolve()
+        _validate_content_area(self._resolved_output)
+        self._scene = owner._create_pyrender_scene(request, self._dependencies)
+        self._renderer = _make_offscreen_renderer(
+            self._resolved_output,
+            self._dependencies,
+        )
+        self._loaded_objects: dict[str, _LoadedObject] = {}
+        self._object_nodes: dict[str, tuple[_SceneObjectNodes, ...]] = {}
+        self._floor_node = None
+        self._camera_node = None
+        self._light_nodes: tuple[Any, ...] = ()
+        for render_object in request.scene.objects:
+            self._add_object(render_object)
+        self._floor_node = self._owner._add_floor_node(
+            request,
+            self._scene,
+            tuple(self._loaded_objects.values()),
+            self._dependencies,
+        )
+        self._camera_node = self._owner._add_camera(
+            self._scene,
+            request,
+            self._loaded_framing_objects(request),
+            self._resolved_output,
+            self._dependencies,
+        )
+        self._light_nodes = self._owner._add_lights(
+            self._scene,
+            request,
+            self._dependencies,
+        )
+
+    def apply(self, delta: RenderSceneDelta) -> None:
+        """
+        Apply object-level changes and refresh frame-dependent scene nodes.
+        """
+        with pyopengl_platform_environment(self._owner._opengl_platform):
+            if delta.full_reset:
+                self._reset(delta.request)
+                return
+
+            self._request = delta.request
+            self._scene.bg_color = _color_to_rgba(delta.request.scene.background)
+            self._scene.ambient_light = _ambient_light(delta.request)
+            for change in delta.object_changes:
+                if isinstance(change, AddRenderObject):
+                    self._add_object(change.render_object)
+                elif isinstance(change, RemoveRenderObject):
+                    self._remove_object(change.object_id)
+                elif isinstance(change, UpdateRenderObject):
+                    self._update_object(change.render_object)
+
+            self._refresh_floor(delta.request)
+            self._refresh_camera(delta.request)
+
+    def render(self) -> RenderResult:
+        """
+        Render the current pyrender scene.
+        """
+        with pyopengl_platform_environment(self._owner._opengl_platform):
+            try:
+                color, _depth = _render_with_edge_depth_bias(
+                    self._renderer,
+                    self._scene,
+                    flags=_render_flags(self._request, self._dependencies),
+                )
+                image = _encode_png(color, self._dependencies)
+            except Exception as exc:
+                raise RenderBackendError(
+                    _format_pyrender_render_error(
+                        exc,
+                        self._owner._opengl_platform,
+                    )
+                ) from exc
+
+            return RenderResult(
+                image=image,
+                mime_type="image/png",
+                pixel_size=self._resolved_output.pixel_size,
+                physical_size=self._resolved_output.physical_size,
+                resolution=self._resolved_output.resolution,
+            )
+
+    def close(self) -> None:
+        """
+        Release the reusable offscreen renderer.
+        """
+        if self._renderer is not None:
+            self._renderer.delete()
+            self._renderer = None
+
+    def _reset(self, request: RenderRequest) -> None:
+        self.close()
+        replacement = TrimeshPyrenderRenderSession(self._owner, request)
+        self.__dict__.update(replacement.__dict__)
+
+    def _add_object(self, render_object: RenderObject) -> None:
+        loaded = self._owner._load_objects((render_object,))[0]
+        self._loaded_objects[render_object.id] = loaded
+        self._object_nodes[render_object.id] = self._owner._add_loaded_object_nodes(
+            self._request,
+            self._scene,
+            loaded,
+            self._dependencies,
+        )
+
+    def _remove_object(self, object_id: str) -> None:
+        for nodes in self._object_nodes.pop(object_id, ()):
+            self._remove_node(nodes.object_node)
+            self._remove_node(nodes.edge_node)
+        self._loaded_objects.pop(object_id, None)
+
+    def _update_object(self, render_object: RenderObject) -> None:
+        loaded = self._loaded_objects.get(render_object.id)
+        if loaded is None:
+            self._add_object(render_object)
+            return
+
+        if _can_update_pose_only(loaded.render_object, render_object):
+            transform = transformation_to_matrix(render_object.transform)
+            loaded = dataclasses.replace(
+                loaded,
+                render_object=render_object,
+                transform=transform,
+                bounds=combine_bounds(
+                    [transform_bounds(mesh.bounds, transform) for mesh in loaded.meshes]
+                ),
+            )
+            self._loaded_objects[render_object.id] = loaded
+            pose = _matrix_to_numpy(transform, self._dependencies)
+            for nodes in self._object_nodes.get(render_object.id, ()):
+                self._scene.set_pose(nodes.object_node, pose=pose)
+                if nodes.edge_node is not None:
+                    self._scene.set_pose(nodes.edge_node, pose=pose)
+            return
+
+        self._remove_object(render_object.id)
+        self._add_object(render_object)
+
+    def _refresh_floor(self, request: RenderRequest) -> None:
+        self._remove_node(self._floor_node)
+        self._floor_node = self._owner._add_floor_node(
+            request,
+            self._scene,
+            tuple(self._loaded_objects.values()),
+            self._dependencies,
+        )
+
+    def _refresh_camera(self, request: RenderRequest) -> None:
+        self._remove_node(self._camera_node)
+        self._camera_node = self._owner._add_camera(
+            self._scene,
+            request,
+            self._loaded_framing_objects(request),
+            self._resolved_output,
+            self._dependencies,
+        )
+
+    def _loaded_framing_objects(
+        self,
+        request: RenderRequest,
+    ) -> tuple[_LoadedObject, ...]:
+        if request.framing_objects:
+            return self._owner._load_objects(request.framing_objects)
+        return tuple(self._loaded_objects.values())
+
+    def _remove_node(self, node) -> None:
+        if node is not None:
+            self._scene.remove_node(node)
+
+
+def _can_update_pose_only(previous: RenderObject, current: RenderObject) -> bool:
+    return (
+        previous.id == current.id
+        and previous.model == current.model
+        and previous.materialization == current.materialization
+        and previous.style == current.style
+    )
 
 
 def _create_positional_camera(

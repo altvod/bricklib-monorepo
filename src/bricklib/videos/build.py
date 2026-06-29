@@ -138,18 +138,23 @@ class VideoBuildOrchestrator:
         Build an encoded output artifact from a resolved video timeline.
         """
         frame_plan = self.frame_sampler.sample(request.timeline)
-        frame_files = tuple(
-            self._build_frame(
-                frame,
-                request.timeline,
-                request.frames_directory,
-                frame_plan.geometry.size,
-            )
-            for frame in frame_plan.frames
-        )
+        frame_files: list[VideoFrameFile] = []
+        self.pre_renderer.begin(frame_plan.frames)
+        try:
+            for frame in frame_plan.frames:
+                frame_files.append(
+                    self._build_frame(
+                        frame,
+                        request.timeline,
+                        request.frames_directory,
+                        frame_plan.geometry.size,
+                    )
+                )
+        finally:
+            self.pre_renderer.end()
         encoding = self.encoder.encode(
             VideoEncodingRequest(
-                frames=frame_files,
+                frames=tuple(frame_files),
                 export_profile=request.timeline.export_profile,
                 frame_size=frame_plan.geometry.size,
                 frame_rate=frame_plan.geometry.frame_rate,
@@ -158,7 +163,7 @@ class VideoBuildOrchestrator:
         )
         return VideoBuildResult(
             frame_plan=frame_plan,
-            frame_files=frame_files,
+            frame_files=tuple(frame_files),
             encoding=encoding,
         )
 

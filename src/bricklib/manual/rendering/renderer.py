@@ -71,13 +71,14 @@ from bricklib.rendering.framing import (
     FrameVisibleObjects,
     ResolvedOrthographicCameraFrame,
 )
+from bricklib.rendering.incremental import diff_render_requests
 from bricklib.rendering.output import (
     ImageSize,
     PixelPadding,
     PixelRenderOutput,
     RenderOutput,
 )
-from bricklib.rendering.renderer import Renderer
+from bricklib.rendering.renderer import Renderer, RendererSession
 from bricklib.rendering.result import RenderResult
 from bricklib.rendering.scene import (
     Invisible,
@@ -119,6 +120,54 @@ class StepOutputRenderer(abc.ABC):
             f"{type(self).__name__} does not support camera frame resolution"
         )
 
+    def begin_session(
+        self,
+        request: StepOutputRenderRequest,
+    ) -> StepOutputRenderSession:
+        """
+        Begin a stateful manual step-output render session.
+        """
+        return StatelessStepOutputRenderSession(self, request)
+
+
+class StepOutputRenderSession(abc.ABC):
+    """
+    Stateful renderer for a sequence of related manual step outputs.
+    """
+
+    @abc.abstractmethod
+    def render(self, request: StepOutputRenderRequest) -> RasterImage | None:
+        """
+        Render the next manual step output in the session.
+        """
+
+    def close(self) -> None:
+        """
+        Release session resources.
+        """
+        return None
+
+
+class StatelessStepOutputRenderSession(StepOutputRenderSession):
+    """
+    Compatibility session that delegates to a stateless step renderer.
+    """
+
+    def __init__(
+        self,
+        renderer: StepOutputRenderer,
+        request: StepOutputRenderRequest,
+    ) -> None:
+        self._renderer = renderer
+        self._request = request
+
+    def render(self, request: StepOutputRenderRequest) -> RasterImage | None:
+        """
+        Render one full step output independently.
+        """
+        self._request = request
+        return self._renderer.render(request)
+
 
 class DefaultStepOutputRenderer(StepOutputRenderer):
     """
@@ -158,6 +207,22 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
 
         raise StepOutputRenderError(
             f"Unsupported step output {type(request.output).__name__}"
+        )
+
+    def begin_session(
+        self,
+        request: StepOutputRenderRequest,
+    ) -> StepOutputRenderSession:
+        """
+        Begin a stateful subassembly rendering session when possible.
+        """
+        if not isinstance(request.output, SubassemblyStepOutput):
+            return super().begin_session(request)
+        render_request = self._subassembly_render_request(request)
+        return DefaultStepOutputRenderSession(
+            renderer_session=self._renderer.begin_session(render_request),
+            initial_request=render_request,
+            owner=self,
         )
 
     def resolve_camera_frame(
@@ -227,6 +292,13 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
         self,
         request: StepOutputRenderRequest,
     ) -> RasterImage:
+        render_result = self._renderer.render(self._subassembly_render_request(request))
+        return _render_result_to_raster(render_result)
+
+    def _subassembly_render_request(
+        self,
+        request: StepOutputRenderRequest,
+    ) -> RenderRequest:
         output = request.output
         if not isinstance(output, SubassemblyStepOutput):
             raise StepOutputRenderError("Expected subassembly step output")
@@ -235,7 +307,7 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
             self._config.subassembly,
             request.overrides.subassembly if request.overrides else None,
         )
-        return self._render_assembly_objects(
+        return self._assembly_render_request(
             objects=output.objects,
             styles=output.styles,
             config=config,
@@ -962,6 +1034,43 @@ def _repetition_collage_canvas(
         physical_size=resolved.physical_size,
         resolution=resolved.resolution,
     )
+
+
+class DefaultStepOutputRenderSession(StepOutputRenderSession):
+    """
+    Stateful renderer for a sequence of subassembly step outputs.
+    """
+
+    def __init__(
+        self,
+        *,
+        renderer_session: RendererSession,
+        initial_request: RenderRequest,
+        owner: DefaultStepOutputRenderer,
+    ) -> None:
+        self._renderer_session = renderer_session
+        self._previous_request: RenderRequest | None = initial_request
+        self._owner = owner
+
+    def render(self, request: StepOutputRenderRequest) -> RasterImage | None:
+        """
+        Render one subassembly output by applying a render-scene delta.
+        """
+        if not isinstance(request.output, SubassemblyStepOutput):
+            return self._owner.render(request)
+        self._apply(self._owner._subassembly_render_request(request))
+        return _render_result_to_raster(self._renderer_session.render())
+
+    def close(self) -> None:
+        """
+        Release backend session resources.
+        """
+        self._renderer_session.close()
+
+    def _apply(self, request: RenderRequest) -> None:
+        delta = diff_render_requests(self._previous_request, request)
+        self._renderer_session.apply(delta)
+        self._previous_request = request
 
 
 def _render_result_to_raster(result: RenderResult) -> RasterImage:

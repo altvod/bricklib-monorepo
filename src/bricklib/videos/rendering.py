@@ -124,6 +124,12 @@ class VideoFramePreRenderer(abc.ABC):
     Base class for turning frame plans into pre-rendered frame layers.
     """
 
+    def begin(self, frames: tuple[VideoFramePlan, ...]) -> None:
+        """
+        Prepare for rendering a sequential frame plan.
+        """
+        return None
+
     @abc.abstractmethod
     def pre_render(
         self,
@@ -132,6 +138,12 @@ class VideoFramePreRenderer(abc.ABC):
         """
         Render frame-plan events into composable layers.
         """
+
+    def end(self) -> None:
+        """
+        Release resources after sequential frame rendering.
+        """
+        return None
 
 
 class VideoFrameComposer(abc.ABC):
