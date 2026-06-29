@@ -247,9 +247,10 @@ The interpreter is responsible for script-level conveniences such as:
 - named step values
 - `.steps` and `.last`
 - brick sequence cursors
+- collector handles and extracted typed sequences
 - allocation handle generation
-- sequential global alias resolution
-- persistent subassembly-local brick-name maps, separate from active membership
+- sequential global value resolution
+- persistent subassembly-local value maps, separate from active membership
 - connection result values, enactment result values, and multi-connection block
   result objects
 - explicit subassembly repetition copy plans

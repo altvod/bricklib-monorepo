@@ -1095,6 +1095,13 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   overflow: hidden;
 }
 
+.manual-preview-modal {
+  width: min(1120px, calc(100vw - 48px));
+  max-width: min(1120px, calc(100vw - 48px));
+  grid-template-rows: auto minmax(0, 1fr);
+  overflow: hidden;
+}
+
 .document-preview-modal-header {
   grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
   align-items: start;
@@ -1159,6 +1166,8 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   display: grid;
   gap: 8px;
   min-width: 0;
+  min-height: 0;
+  overflow: auto;
 }
 
 .staged-change-list {
@@ -3543,7 +3552,18 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   overflow: hidden;
 }
 
-.document-preview-modal-image {
+.manual-preview-modal-frame {
+  display: grid;
+  align-items: center;
+  justify-items: center;
+  min-width: 0;
+  min-height: 0;
+  max-height: calc(100vh - 170px);
+  overflow: hidden;
+}
+
+.document-preview-modal-image,
+.manual-preview-modal-image {
   display: block;
   width: auto;
   max-width: 100%;
@@ -4152,6 +4172,7 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 
 .port-match-preview,
 .bams-step-preview {
+  position: relative;
   display: grid;
   justify-items: center;
   gap: 7px;
@@ -4207,7 +4228,7 @@ input[type="range"]:focus-visible::-moz-range-thumb {
 }
 
 .bams-companion-section {
-  grid-template-rows: auto minmax(0, 1fr);
+  grid-template-rows: auto auto minmax(0, 1fr);
   height: 100%;
   min-height: 0;
   padding-bottom: 0;
@@ -4218,6 +4239,12 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   display: grid;
   gap: 8px;
   min-width: 0;
+}
+
+.bams-preview-controls {
+  display: grid;
+  min-width: 0;
+  padding: 0 8px;
 }
 
 .bams-step-frame {

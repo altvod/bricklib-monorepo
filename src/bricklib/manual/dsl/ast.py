@@ -253,6 +253,22 @@ class FunctionCallExpression(Expression):
 
 
 @dataclasses.dataclass(frozen=True)
+class MethodCallExpression(Expression):
+    """
+    Expression calling a named method on another expression value.
+    """
+
+    subject: Expression
+    name: str
+    arguments: tuple[FunctionArgument, ...] = ()
+
+    def __post_init__(self) -> None:
+        if not self.name:
+            raise ValueError("Manual DSL method name cannot be empty")
+        object.__setattr__(self, "arguments", tuple(self.arguments))
+
+
+@dataclasses.dataclass(frozen=True)
 class ArrayLiteralExpression(Expression):
     """
     Expression containing an ordered non-empty sequence of values.

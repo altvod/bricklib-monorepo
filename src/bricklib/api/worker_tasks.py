@@ -35,6 +35,7 @@ from bricklib.ids.project import (
     BrickSetId,
     DocumentExportProfileId,
     DocumentId,
+    ManualStyleId,
     VideoExportProfileId,
     VideoId,
 )
@@ -292,6 +293,7 @@ def render_manual_step_previews(task: TaskSpec) -> TaskSucceeded:
     """
     payload = task.payload
     current_set_id = _optional_string(payload.get("current_set_id"))
+    manual_style_id = _optional_string(payload.get("manual_style_id"))
     outputs = tuple(
         ManualStepPreviewOutputSpec(
             step_index=_required_int(output, "step_index"),
@@ -310,6 +312,9 @@ def render_manual_step_previews(task: TaskSpec) -> TaskSucceeded:
                 * _required_int(payload, "preview_scale"),
             ),
             current_set_id=_optional_brick_set_id(current_set_id),
+            manual_style_id=(
+                ManualStyleId(manual_style_id) if manual_style_id is not None else None
+            ),
             brick_reference_mode=(
                 ManualBrickReferenceMode.SET
                 if current_set_id is not None

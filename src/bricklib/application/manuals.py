@@ -82,7 +82,7 @@ class RenderManualStepPreviewsSpec:
 
     content: str
     outputs: tuple[ManualStepPreviewOutputSpec, ...]
-    output_size: ImageSize
+    output_size: ImageSize | None = None
     manual_style_id: ManualStyleId | None = None
     brick_reference_mode: ManualBrickReferenceMode = ManualBrickReferenceMode.GLOBAL
     current_set_id: BrickSetId | None = None

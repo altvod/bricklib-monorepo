@@ -75,6 +75,19 @@ class IntegerValue(ManualDslValue):
 
 
 @dataclasses.dataclass(frozen=True)
+class CollectorValue(ManualDslValue):
+    """
+    Runtime handle for an extendable collector stored in interpreter state.
+    """
+
+    id: str
+
+    def __post_init__(self) -> None:
+        if not self.id:
+            raise ValueError("Manual DSL collector ID cannot be empty")
+
+
+@dataclasses.dataclass(frozen=True)
 class BrickValue(ManualDslValue):
     """
     Runtime value referencing one concrete brick handle.
@@ -161,9 +174,15 @@ class ConnectionSequenceValue(ManualDslValue):
     """
 
     connections: tuple[ConnectionValue, ...]
+    next_index: int = 0
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "connections", tuple(self.connections))
+        _validate_sequence_cursor(
+            self.next_index,
+            len(self.connections),
+            "Connection sequence",
+        )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -173,9 +192,15 @@ class EnactmentSequenceValue(ManualDslValue):
     """
 
     enactments: tuple[EnactmentValue, ...]
+    next_index: int = 0
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "enactments", tuple(self.enactments))
+        _validate_sequence_cursor(
+            self.next_index,
+            len(self.enactments),
+            "Enactment sequence",
+        )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -185,9 +210,11 @@ class PortSequenceValue(ManualDslValue):
     """
 
     ports: tuple[PortReference, ...]
+    next_index: int = 0
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "ports", tuple(self.ports))
+        _validate_sequence_cursor(self.next_index, len(self.ports), "Port sequence")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -197,9 +224,15 @@ class RotationSequenceValue(ManualDslValue):
     """
 
     rotations: tuple[ConnectionRotation | None, ...]
+    next_index: int = 0
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "rotations", tuple(self.rotations))
+        _validate_sequence_cursor(
+            self.next_index,
+            len(self.rotations),
+            "Rotation sequence",
+        )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -238,9 +271,15 @@ class SubassemblySequenceValue(ManualDslValue):
     """
 
     subassemblies: tuple[SubassemblyHandle, ...]
+    next_index: int = 0
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "subassemblies", tuple(self.subassemblies))
+        _validate_sequence_cursor(
+            self.next_index,
+            len(self.subassemblies),
+            "Subassembly sequence",
+        )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -266,9 +305,11 @@ class StepSequenceValue(ManualDslValue):
     """
 
     steps: tuple[StepValue, ...]
+    next_index: int = 0
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "steps", tuple(self.steps))
+        _validate_sequence_cursor(self.next_index, len(self.steps), "Step sequence")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -296,3 +337,10 @@ class ConnectionRotationValue(ManualDslValue):
     """
 
     rotation: ConnectionRotation
+
+
+def _validate_sequence_cursor(index: int, length: int, label: str) -> None:
+    if index < 0:
+        raise ValueError(f"{label} cursor cannot be negative")
+    if index > length:
+        raise ValueError(f"{label} cursor cannot exceed sequence length")

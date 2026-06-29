@@ -346,6 +346,52 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("bamsInspectionRequestId", function_source)
         self.assertIn("resetBamsStepPreviewQueue()", function_source)
 
+    def test_bams_preview_requests_are_manual_style_aware(self) -> None:
+        key_source = _function_source(self.source, "bamsStepPreviewStateKey")
+        load_source = _function_source(self.source, "loadBamsStepPreviews")
+        queue_source = _function_source(self.source, "queueBamsStepPreviews")
+        controls_source = _function_source(self.source, "renderBamsPreviewControls")
+
+        self.assertIn('assetType: "manual-style"', controls_source)
+        self.assertIn("bamsPreviewManualStyleId(tab)", key_source)
+        self.assertIn("manualStyleId", queue_source)
+        self.assertIn("payload.manual_style_id = job.manualStyleId", load_source)
+
+    def test_bams_preview_images_open_zoom_modal(self) -> None:
+        render_source = _function_source(self.source, "renderBamsStepPreviewElement")
+        modal_source = _function_source(self.source, "renderManualStepPreviewModal")
+        active_modal_source = _function_source(self.source, "renderActiveModal")
+
+        self.assertIn("bams-step-preview-zoom-button", render_source)
+        self.assertIn('createIcon("magnify"', render_source)
+        self.assertIn("openManualStepPreviewModal", render_source)
+        self.assertIn('type === "manual-step-preview-zoom"', active_modal_source)
+        self.assertIn("manual-preview-modal-image", modal_source)
+
+    def test_bams_preview_style_selector_has_own_layout_row(self) -> None:
+        style_source = (
+            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
+        ).read_text(encoding="utf-8")
+        bams_section_start = style_source.index(".bams-companion-section")
+        bams_controls_start = style_source.index(".bams-preview-controls")
+        bams_section_source = style_source[bams_section_start:bams_controls_start]
+
+        self.assertIn(
+            "grid-template-rows: auto auto minmax(0, 1fr);",
+            bams_section_source,
+        )
+
+    def test_modals_are_viewport_capped_with_scrollable_body(self) -> None:
+        style_source = (
+            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
+        ).read_text(encoding="utf-8")
+
+        self.assertIn("max-height: calc(100vh - 48px);", style_source)
+        self.assertIn(".modal-body", style_source)
+        self.assertIn("overflow: auto;", style_source)
+        self.assertIn(".manual-preview-modal", style_source)
+        self.assertIn("max-height: calc(100vh - 170px);", style_source)
+
     def test_document_editor_supports_set_inventory_sections(self) -> None:
         inventory_rendering_source = _function_source(
             self.source,

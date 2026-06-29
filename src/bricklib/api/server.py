@@ -106,6 +106,7 @@ from bricklib.ids.project import (
     BrickSetId,
     DocumentExportProfileId,
     DocumentId,
+    ManualStyleId,
     VideoExportProfileId,
     VideoId,
 )
@@ -1736,8 +1737,11 @@ def _manual_steps_preview_endpoint_response(
             "message": "Render cache directory is not configured",
         }
 
-    preview_width, preview_height, preview_scale = _preview_dimensions_from_payload(
-        payload
+    manual_style_id = _manual_style_id_from_payload(payload)
+    preview_width, preview_height, preview_scale = _manual_step_preview_dimensions(
+        app,
+        payload,
+        manual_style_id,
     )
     preview_entries = []
     missing_outputs: list[ManualStepPreviewOutputSpec] = []
@@ -1749,6 +1753,7 @@ def _manual_steps_preview_endpoint_response(
             step_index=step["step_index"],
             step_key=step["step_key"],
             current_set_id=current_set_id,
+            manual_style_id=manual_style_id,
             preview_width=preview_width,
             preview_height=preview_height,
             preview_scale=preview_scale,
@@ -1785,6 +1790,7 @@ def _manual_steps_preview_endpoint_response(
             content=content,
             outputs=tuple(missing_outputs),
             current_set_id=current_set_id,
+            manual_style_id=manual_style_id,
             preview_width=preview_width,
             preview_height=preview_height,
             preview_scale=preview_scale,
@@ -2452,6 +2458,27 @@ def _manual_step_preview_requests(
     return tuple(steps)
 
 
+def _manual_style_id_from_payload(payload: dict[str, object]) -> ManualStyleId | None:
+    value = payload.get("manual_style_id")
+    if value is None or value == "":
+        return None
+    if not isinstance(value, str):
+        raise ValueError("Expected string field 'manual_style_id'")
+    return ManualStyleId(value)
+
+
+def _manual_step_preview_dimensions(
+    app: BricklibApplication,
+    payload: dict[str, object],
+    manual_style_id: ManualStyleId | None,
+) -> tuple[int, int, int]:
+    if "preview_width" in payload or "preview_height" in payload:
+        return _preview_dimensions_from_payload(payload)
+    runtime_config = app.build_manual_runtime_config(manual_style_id)
+    size = runtime_config.render_config.subassembly.output.resolve().pixel_size
+    return size.width_px, size.height_px, 1
+
+
 def _manual_step_preview_output_file(
     app: BricklibApplication,
     config: BricklibServerConfig,
@@ -2460,6 +2487,7 @@ def _manual_step_preview_output_file(
     step_index: int,
     step_key: str | None,
     current_set_id: str | None,
+    manual_style_id: ManualStyleId | None,
     preview_width: int,
     preview_height: int,
     preview_scale: int,
@@ -2470,6 +2498,7 @@ def _manual_step_preview_output_file(
         step_index=step_index,
         step_key=step_key,
         current_set_id=current_set_id,
+        manual_style_id=manual_style_id,
         preview_width=preview_width,
         preview_height=preview_height,
         preview_scale=preview_scale,
@@ -3028,6 +3057,7 @@ def _manual_step_preview_cache_key(
     step_index: int,
     step_key: str | None,
     current_set_id: str | None,
+    manual_style_id: ManualStyleId | None,
     preview_width: int,
     preview_height: int,
     preview_scale: int,
@@ -3039,12 +3069,38 @@ def _manual_step_preview_cache_key(
         "step_index": step_index,
         "step_key": step_key,
         "current_set_id": current_set_id,
+        "manual_style": _manual_style_cache_signature(app, manual_style_id),
         "width_px": preview_width,
         "height_px": preview_height,
         "scale": preview_scale,
     }
     encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
+
+
+def _manual_style_cache_signature(
+    app: BricklibApplication,
+    manual_style_id: ManualStyleId | None,
+) -> dict[str, object] | None:
+    if manual_style_id is None:
+        if not app.registry.manual_styles:
+            return None
+        manual_style = app.registry.manual_styles[0]
+    else:
+        manual_style = next(
+            (
+                candidate
+                for candidate in app.registry.manual_styles
+                if candidate.id == manual_style_id
+            ),
+            None,
+        )
+        if manual_style is None:
+            raise ValueError(f"Unknown manual style {manual_style_id.value!r}")
+    return {
+        "id": manual_style.id.value,
+        "hash": _hash_project_file(app, manual_style.path),
+    }
 
 
 def _preview_cache_dir(config: BricklibServerConfig) -> Path:
@@ -3811,6 +3867,7 @@ def _render_manual_step_previews(
     content: str,
     outputs: tuple[ManualStepPreviewOutputSpec, ...],
     current_set_id: str | None,
+    manual_style_id: ManualStyleId | None,
     preview_width: int,
     preview_height: int,
     preview_scale: int,
@@ -3827,6 +3884,7 @@ def _render_manual_step_previews(
                 current_set_id=(
                     BrickSetId(current_set_id) if current_set_id is not None else None
                 ),
+                manual_style_id=manual_style_id,
                 brick_reference_mode=(
                     ManualBrickReferenceMode.SET
                     if current_set_id is not None
@@ -3850,6 +3908,9 @@ def _render_manual_step_previews(
                     for output in outputs
                 ],
                 "current_set_id": current_set_id,
+                "manual_style_id": (
+                    manual_style_id.value if manual_style_id is not None else None
+                ),
                 "preview_width": preview_width,
                 "preview_height": preview_height,
                 "preview_scale": preview_scale,

@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import decimal
+import enum
 
 from bricklib.assembly.connection_rotation import (
     ConnectionRotation,
@@ -39,6 +40,7 @@ from bricklib.manual.dsl.ast import (
     IntegerLiteralExpression,
     KeywordArgument,
     ManualDslDocument,
+    MethodCallExpression,
     MultiConnectionBlockExpression,
     PortReferenceExpression,
     PositionalArgument,
@@ -76,6 +78,7 @@ from bricklib.manual.interpreter.values import (
     AssetReferenceValue,
     BrickSequenceValue,
     BrickValue,
+    CollectorValue,
     ConnectionRotationValue,
     ConnectionSequenceValue,
     ConnectionValue,
@@ -125,6 +128,32 @@ from bricklib.manual.plan.settings import ManualPlanSettings
 from bricklib.manual.requests import ConnectionItemRequest
 from bricklib.manual.tags import normalize_step_tags
 from bricklib.models.asset_reference import MaterializedBrickAssetReference
+
+
+class _EvaluationContext(enum.Enum):
+    """
+    Semantic context controlling which BAMS calls may produce effects.
+    """
+
+    GLOBAL = "global"
+    STEP = "step"
+    SUBASSEMBLY_BINDING = "subassembly binding"
+    MULTI_CONNECT = "multi_connect"
+    MULTI_ENACT = "multi_enact"
+
+
+class _CollectorItemKind(enum.Enum):
+    """
+    Item kinds supported by BAMS collectors.
+    """
+
+    BRICK = "brick"
+    PORT = "port"
+    CONNECTION = "connection"
+    ENACTMENT = "enactment"
+    SUBASSEMBLY = "subassembly"
+    STEP = "step"
+    ROTATION = "rotation"
 
 
 @dataclasses.dataclass
@@ -178,10 +207,6 @@ class ManualDslInterpreter:
             raise ManualDslInterpretationError(
                 f"Duplicate global manual DSL variable {assignment.target!r}"
             )
-        if not _is_alias_expression(assignment.value):
-            raise InvalidManualDslCallError(
-                "Global assignments may only alias existing values"
-            )
 
         frame = _StepFrame(name="<global>")
         state.global_scope.set(
@@ -190,6 +215,7 @@ class ManualDslInterpreter:
                 assignment.value,
                 frame,
                 state,
+                context=_EvaluationContext.GLOBAL,
                 assignment_target=None,
             ),
         )
@@ -241,6 +267,7 @@ class ManualDslInterpreter:
                 statement.value,
                 frame,
                 state,
+                context=_EvaluationContext.STEP,
                 assignment_target=statement.target,
             )
             frame.scope.set(statement.target, value)
@@ -251,6 +278,7 @@ class ManualDslInterpreter:
                 statement.expression,
                 frame,
                 state,
+                context=_EvaluationContext.STEP,
                 assignment_target=None,
             )
             return
@@ -274,6 +302,7 @@ class ManualDslInterpreter:
                 statement.subject,
                 frame,
                 state,
+                context=_EvaluationContext.STEP,
                 assignment_target=None,
             ),
             "subassembly binding block",
@@ -284,30 +313,31 @@ class ManualDslInterpreter:
             )
 
         bindings = state.subassembly_variables.setdefault(subassembly, {})
+        binding_frame = frame.copy_without_effects()
+        for name, value in bindings.items():
+            binding_frame.scope.set(name, value)
         for binding in statement.bindings:
             if binding.target in bindings:
                 raise InvalidManualDslValueError(
                     f"Duplicate subassembly-local variable {binding.target!r}"
                 )
-            if not _is_alias_expression(binding.value):
-                raise InvalidManualDslCallError(
-                    "Subassembly-local bindings may only alias existing bricks"
-                )
-            brick = self._as_brick_value(
-                self._evaluate_expression(
-                    binding.value,
-                    frame,
-                    state,
-                    assignment_target=None,
-                ),
-                "subassembly binding",
-            ).brick
-            if state.brick_subassemblies.get(brick) != subassembly:
+            value = self._evaluate_expression(
+                binding.value,
+                binding_frame,
+                state,
+                context=_EvaluationContext.SUBASSEMBLY_BINDING,
+                assignment_target=None,
+            )
+            if (
+                isinstance(value, BrickValue)
+                and state.brick_subassemblies.get(value.brick) != subassembly
+            ):
                 raise InvalidManualDslValueError(
                     "Subassembly-local variables must reference bricks in the "
                     "bound subassembly"
                 )
-            bindings[binding.target] = brick
+            bindings[binding.target] = value
+            binding_frame.scope.set(binding.target, value)
 
     def _evaluate_expression(
         self,
@@ -315,6 +345,7 @@ class ManualDslInterpreter:
         frame: _StepFrame,
         state: _InterpretationState,
         *,
+        context: _EvaluationContext,
         assignment_target: str | None,
     ) -> ManualDslValue:
         if isinstance(expression, VariableReferenceExpression):
@@ -336,27 +367,40 @@ class ManualDslInterpreter:
             return IntegerValue(expression.value)
 
         if isinstance(expression, ArrayLiteralExpression):
-            return self._evaluate_array_literal(expression, frame, state)
+            return self._evaluate_array_literal(expression, frame, state, context)
 
         if isinstance(expression, ConcatExpression):
-            return self._evaluate_concat(expression, frame, state)
+            return self._evaluate_concat(expression, frame, state, context)
 
         if isinstance(expression, FunctionCallExpression):
             return self._evaluate_function_call(
                 expression,
                 frame,
                 state,
+                context=context,
                 assignment_target=assignment_target,
             )
 
+        if isinstance(expression, MethodCallExpression):
+            return self._evaluate_method_call(
+                expression,
+                frame,
+                state,
+                context=context,
+            )
+
         if isinstance(expression, MultiConnectionBlockExpression):
+            if context != _EvaluationContext.STEP:
+                raise InvalidManualDslCallError(
+                    f"multi_{expression.kind} blocks are only allowed in step context"
+                )
             return self._evaluate_multi_connection_block(expression, frame, state)
 
         if isinstance(expression, IndexExpression):
-            return self._evaluate_index(expression, frame, state)
+            return self._evaluate_index(expression, frame, state, context)
 
         if isinstance(expression, AttributeExpression):
-            return self._evaluate_attribute(expression, frame, state)
+            return self._evaluate_attribute(expression, frame, state, context)
 
         if isinstance(expression, PortReferenceExpression):
             brick = self._as_brick_value(
@@ -364,6 +408,7 @@ class ManualDslInterpreter:
                     expression.subject,
                     frame,
                     state,
+                    context=context,
                     assignment_target=None,
                 ),
                 "port reference",
@@ -385,19 +430,33 @@ class ManualDslInterpreter:
         frame: _StepFrame,
         state: _InterpretationState,
         *,
+        context: _EvaluationContext,
         assignment_target: str | None,
     ) -> ManualDslValue:
         if call.name == "next":
+            self._require_call_context(call.name, context, _EvaluationContext.STEP)
             return self._evaluate_next(call, frame, state)
 
-        positional, keywords = self._evaluate_arguments(call, frame, state)
+        positional, keywords = self._evaluate_arguments(call, frame, state, context)
+
+        if call.name == "collect":
+            self._require_call_context(
+                call.name,
+                context,
+                _EvaluationContext.GLOBAL,
+                _EvaluationContext.STEP,
+                _EvaluationContext.SUBASSEMBLY_BINDING,
+            )
+            return self._evaluate_collect(call.name, positional, keywords, state)
 
         if call.name == "tag":
+            self._require_call_context(call.name, context, _EvaluationContext.STEP)
             if assignment_target is not None:
                 raise InvalidManualDslCallError("tag cannot be assigned to a variable")
             return self._evaluate_tag(call.name, positional, keywords, frame)
 
         if call.name == "allocate":
+            self._require_call_context(call.name, context, _EvaluationContext.STEP)
             return self._evaluate_allocate(
                 call.name,
                 positional,
@@ -408,6 +467,7 @@ class ManualDslInterpreter:
             )
 
         if call.name == "new_subassembly":
+            self._require_call_context(call.name, context, _EvaluationContext.STEP)
             return self._evaluate_new_subassembly(
                 call.name,
                 positional,
@@ -418,9 +478,21 @@ class ManualDslInterpreter:
             )
 
         if call.name == "connect":
+            self._require_call_context(
+                call.name,
+                context,
+                _EvaluationContext.STEP,
+                _EvaluationContext.MULTI_CONNECT,
+            )
             return self._evaluate_connect(call.name, positional, keywords, frame, state)
 
         if call.name == "enact":
+            self._require_call_context(
+                call.name,
+                context,
+                _EvaluationContext.STEP,
+                _EvaluationContext.MULTI_ENACT,
+            )
             return self._evaluate_enact_connection(
                 call.name,
                 positional,
@@ -430,6 +502,7 @@ class ManualDslInterpreter:
             )
 
         if call.name == "continue_enactment":
+            self._require_call_context(call.name, context, _EvaluationContext.STEP)
             return self._evaluate_continue_enactment(
                 call.name,
                 positional,
@@ -439,6 +512,7 @@ class ManualDslInterpreter:
             )
 
         if call.name in {"assert_exhausted", "exhausted"}:
+            self._require_call_context(call.name, context, _EvaluationContext.STEP)
             return self._evaluate_assert_exhausted(
                 call.name,
                 positional,
@@ -452,7 +526,7 @@ class ManualDslInterpreter:
         if call.name == "direction":
             return self._evaluate_direction(call.name, positional, keywords, state)
 
-        if call.name in {"distance_vector", "vector"}:
+        if call.name == "distance":
             return self._evaluate_distance_vector(
                 call.name,
                 positional,
@@ -464,6 +538,12 @@ class ManualDslInterpreter:
             return self._evaluate_axis(call.name, positional, keywords)
 
         if call.name == "rotate":
+            if positional and isinstance(positional[0], SubassemblyValue):
+                self._require_call_context(
+                    call.name,
+                    context,
+                    _EvaluationContext.STEP,
+                )
             return self._evaluate_rotate(call.name, positional, keywords, frame, state)
 
         if call.name == "translate":
@@ -488,6 +568,7 @@ class ManualDslInterpreter:
             )
 
         if call.name == "repeat":
+            self._require_call_context(call.name, context, _EvaluationContext.STEP)
             return self._evaluate_repeat(
                 call.name,
                 positional,
@@ -499,6 +580,127 @@ class ManualDslInterpreter:
         raise UnknownManualDslFunctionError(
             f"Unknown manual DSL function {call.name!r}"
         )
+
+    def _evaluate_method_call(
+        self,
+        call: MethodCallExpression,
+        frame: _StepFrame,
+        state: _InterpretationState,
+        *,
+        context: _EvaluationContext,
+    ) -> ManualDslValue:
+        subject = self._evaluate_expression(
+            call.subject,
+            frame,
+            state,
+            context=context,
+            assignment_target=None,
+        )
+        if isinstance(subject, CollectorValue):
+            return self._evaluate_collector_method(
+                subject,
+                call,
+                frame,
+                state,
+                context=context,
+            )
+
+        raise InvalidManualDslValueError(
+            f"Cannot call method {call.name!r} on {type(subject).__name__}"
+        )
+
+    def _evaluate_collector_method(
+        self,
+        collector: CollectorValue,
+        call: MethodCallExpression,
+        frame: _StepFrame,
+        state: _InterpretationState,
+        *,
+        context: _EvaluationContext,
+    ) -> ManualDslValue:
+        self._require_call_context(
+            f"collector.{call.name}",
+            context,
+            _EvaluationContext.GLOBAL,
+            _EvaluationContext.STEP,
+            _EvaluationContext.SUBASSEMBLY_BINDING,
+        )
+
+        if call.name == "collect":
+            positional, keywords = self._evaluate_arguments(call, frame, state, context)
+            self._append_to_collector(collector, positional, keywords, state)
+            return NoValue()
+
+        if call.name == "extract":
+            positional, keywords = self._evaluate_arguments(call, frame, state, context)
+            self._require_argument_count(call.name, positional, keywords, 0)
+            return self._extract_collector(collector, state)
+
+        raise UnknownManualDslFunctionError(
+            f"Unknown manual DSL collector method {call.name!r}"
+        )
+
+    def _evaluate_collect(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+        state: _InterpretationState,
+    ) -> CollectorValue:
+        self._require_argument_count(function_name, positional, keywords, 1)
+        item_kind, items = _collector_items_from_value(positional[0])
+        collector = state.generate_collector()
+        state.collectors[collector.id] = _CollectorState(item_kind, list(items))
+        return collector
+
+    def _append_to_collector(
+        self,
+        collector: CollectorValue,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+        state: _InterpretationState,
+    ) -> None:
+        self._require_argument_count("collect", positional, keywords, 1)
+        collector_state = self._collector_state(collector, state)
+        item_kind, items = _collector_items_from_value(positional[0])
+        if item_kind != collector_state.item_kind:
+            raise InvalidManualDslValueError(
+                f"Cannot collect {item_kind.value} values into "
+                f"{collector_state.item_kind.value} collector"
+            )
+        collector_state.items.extend(items)
+
+    def _extract_collector(
+        self,
+        collector: CollectorValue,
+        state: _InterpretationState,
+    ) -> ManualDslValue:
+        collector_state = self._collector_state(collector, state)
+        return _collector_sequence_value(collector_state)
+
+    def _collector_state(
+        self,
+        collector: CollectorValue,
+        state: _InterpretationState,
+    ) -> _CollectorState:
+        try:
+            return state.collectors[collector.id]
+        except KeyError:
+            raise InvalidManualDslValueError(
+                f"Unknown manual DSL collector {collector.id!r}"
+            ) from None
+
+    def _require_call_context(
+        self,
+        function_name: str,
+        context: _EvaluationContext,
+        *allowed_contexts: _EvaluationContext,
+    ) -> None:
+        if context not in allowed_contexts:
+            allowed = ", ".join(item.value for item in allowed_contexts)
+            raise InvalidManualDslCallError(
+                f"{function_name} is only allowed in {allowed} context"
+            )
 
     def _evaluate_tag(
         self,
@@ -746,9 +948,16 @@ class ManualDslInterpreter:
         expression: ArrayLiteralExpression,
         frame: _StepFrame,
         state: _InterpretationState,
+        context: _EvaluationContext,
     ) -> ManualDslValue:
         values = tuple(
-            self._evaluate_expression(item, frame, state, assignment_target=None)
+            self._evaluate_expression(
+                item,
+                frame,
+                state,
+                context=context,
+                assignment_target=None,
+            )
             for item in expression.items
         )
         if all(isinstance(value, BrickValue) for value in values):
@@ -798,9 +1007,16 @@ class ManualDslInterpreter:
         expression: ConcatExpression,
         frame: _StepFrame,
         state: _InterpretationState,
+        context: _EvaluationContext,
     ) -> ManualDslValue:
         values = tuple(
-            self._evaluate_expression(term, frame, state, assignment_target=None)
+            self._evaluate_expression(
+                term,
+                frame,
+                state,
+                context=context,
+                assignment_target=None,
+            )
             for term in expression.terms
         )
         result = values[0]
@@ -861,6 +1077,11 @@ class ManualDslInterpreter:
                 value_expression,
                 frame,
                 state,
+                (
+                    _EvaluationContext.MULTI_CONNECT
+                    if expression.kind == "connect"
+                    else _EvaluationContext.MULTI_ENACT
+                ),
             )
             if expression.kind == "connect":
                 connection = self._single_connection_value_from_arguments(
@@ -1027,7 +1248,7 @@ class ManualDslInterpreter:
         call: FunctionCallExpression,
         frame: _StepFrame,
         state: _InterpretationState,
-    ) -> BrickValue:
+    ) -> ManualDslValue:
         if len(call.arguments) != 1 or not isinstance(
             call.arguments[0],
             PositionalArgument,
@@ -1036,21 +1257,12 @@ class ManualDslInterpreter:
 
         argument = call.arguments[0].value
         if not isinstance(argument, VariableReferenceExpression):
-            raise InvalidManualDslCallError("next expects a brick sequence variable")
+            raise InvalidManualDslCallError("next expects a sequence variable")
 
         value = self._resolve_variable(argument.name, frame, state)
-        if not isinstance(value, BrickSequenceValue):
-            raise InvalidManualDslValueError(
-                f"next expects a brick sequence, got {type(value).__name__}"
-            )
-
-        try:
-            brick, advanced = value.next_brick()
-        except ValueError as exc:
-            raise InvalidManualDslValueError(str(exc)) from exc
-
+        item, advanced = _next_sequence_item(value)
         frame.scope.set(argument.name, advanced)
-        return brick
+        return item
 
     def _evaluate_point(
         self,
@@ -1315,7 +1527,8 @@ class ManualDslInterpreter:
         state.subassembly_bricks[subassembly] = list(brick_handles.values())
         source_variables = state.subassembly_variables.get(source_subassembly, {})
         state.subassembly_variables[subassembly] = {
-            name: brick_handles[brick] for name, brick in source_variables.items()
+            name: _copy_subassembly_variable(value, brick_handles)
+            for name, value in source_variables.items()
         }
         for brick in brick_handles.values():
             state.brick_subassemblies[brick] = subassembly
@@ -1327,6 +1540,7 @@ class ManualDslInterpreter:
         call: FunctionCallExpression,
         frame: _StepFrame,
         state: _InterpretationState,
+        context: _EvaluationContext,
     ) -> tuple[tuple[ManualDslValue, ...], dict[str, ManualDslValue]]:
         positional: list[ManualDslValue] = []
         keywords: dict[str, ManualDslValue] = {}
@@ -1343,6 +1557,7 @@ class ManualDslInterpreter:
                         argument.value,
                         frame,
                         state,
+                        context=context,
                         assignment_target=None,
                     )
                 )
@@ -1356,6 +1571,7 @@ class ManualDslInterpreter:
                     argument.value,
                     frame,
                     state,
+                    context=context,
                     assignment_target=None,
                 )
             else:
@@ -1368,11 +1584,13 @@ class ManualDslInterpreter:
         expression: IndexExpression,
         frame: _StepFrame,
         state: _InterpretationState,
+        context: _EvaluationContext,
     ) -> ManualDslValue:
         subject = self._evaluate_expression(
             expression.subject,
             frame,
             state,
+            context=context,
             assignment_target=None,
         )
         if isinstance(subject, StepSequenceValue):
@@ -1428,11 +1646,13 @@ class ManualDslInterpreter:
         expression: AttributeExpression,
         frame: _StepFrame,
         state: _InterpretationState,
+        context: _EvaluationContext,
     ) -> ManualDslValue:
         subject = self._evaluate_expression(
             expression.subject,
             frame,
             state,
+            context=context,
             assignment_target=None,
         )
         if isinstance(subject, StepValue):
@@ -1445,11 +1665,9 @@ class ManualDslInterpreter:
 
         if isinstance(subject, SubassemblyValue):
             try:
-                return BrickValue(
-                    state.subassembly_variables[subject.subassembly][
-                        expression.attribute
-                    ]
-                )
+                return state.subassembly_variables[subject.subassembly][
+                    expression.attribute
+                ]
             except KeyError:
                 raise UnknownManualDslVariableError(
                     f"Subassembly {subject.subassembly.display_name!r} has no "
@@ -1935,6 +2153,15 @@ class _StepFrame:
     repetition_output: SubassemblyRepetitionManualStepOutputSpec | None = None
     tags: list[str] = dataclasses.field(default_factory=list)
 
+    def copy_without_effects(self) -> _StepFrame:
+        """
+        Return a frame with the same variables but no accumulated step effects.
+        """
+        frame = _StepFrame(name=self.name)
+        for name, value in self.scope.snapshot().items():
+            frame.scope.set(name, value)
+        return frame
+
     @property
     def feature_names(self) -> tuple[str, ...]:
         """
@@ -2008,12 +2235,32 @@ class _InterpretationState:
     ] = dataclasses.field(default_factory=dict)
     subassembly_variables: dict[
         SubassemblyHandle,
-        dict[str, BrickHandle],
+        dict[str, ManualDslValue],
     ] = dataclasses.field(default_factory=dict)
     enactment_subassemblies: dict[
         EnactmentHandle,
         SubassemblyHandle,
     ] = dataclasses.field(default_factory=dict)
+    next_collector_index: int = 1
+    collectors: dict[str, _CollectorState] = dataclasses.field(default_factory=dict)
+
+    def generate_collector(self) -> CollectorValue:
+        """
+        Return a new collector handle for this interpretation run.
+        """
+        collector = CollectorValue(f"collector-{self.next_collector_index}")
+        self.next_collector_index += 1
+        return collector
+
+
+@dataclasses.dataclass
+class _CollectorState:
+    """
+    Mutable storage for one manual DSL collector.
+    """
+
+    item_kind: _CollectorItemKind
+    items: list
 
 
 def _identity_transform() -> Transformation:
@@ -2067,6 +2314,235 @@ def _concat_sequence_values(
     raise InvalidManualDslValueError(
         f"Cannot concatenate {type(left).__name__} and {type(right).__name__}"
     )
+
+
+def _next_sequence_item(value: ManualDslValue) -> tuple[ManualDslValue, ManualDslValue]:
+    if isinstance(value, BrickSequenceValue):
+        return _next_item(
+            value.bricks,
+            value.next_index,
+            "Brick sequence",
+            lambda item: BrickValue(item),
+            lambda next_index: BrickSequenceValue(value.bricks, next_index),
+        )
+    if isinstance(value, PortSequenceValue):
+        return _next_item(
+            value.ports,
+            value.next_index,
+            "Port sequence",
+            lambda item: PortValue(item),
+            lambda next_index: PortSequenceValue(value.ports, next_index),
+        )
+    if isinstance(value, ConnectionSequenceValue):
+        return _next_item(
+            value.connections,
+            value.next_index,
+            "Connection sequence",
+            lambda item: item,
+            lambda next_index: ConnectionSequenceValue(
+                value.connections,
+                next_index,
+            ),
+        )
+    if isinstance(value, EnactmentSequenceValue):
+        return _next_item(
+            value.enactments,
+            value.next_index,
+            "Enactment sequence",
+            lambda item: item,
+            lambda next_index: EnactmentSequenceValue(value.enactments, next_index),
+        )
+    if isinstance(value, SubassemblySequenceValue):
+        return _next_item(
+            value.subassemblies,
+            value.next_index,
+            "Subassembly sequence",
+            lambda item: SubassemblyValue(item),
+            lambda next_index: SubassemblySequenceValue(
+                value.subassemblies,
+                next_index,
+            ),
+        )
+    if isinstance(value, StepSequenceValue):
+        return _next_item(
+            value.steps,
+            value.next_index,
+            "Step sequence",
+            lambda item: item,
+            lambda next_index: StepSequenceValue(value.steps, next_index),
+        )
+    if isinstance(value, RotationSequenceValue):
+        return _next_item(
+            value.rotations,
+            value.next_index,
+            "Rotation sequence",
+            lambda item: NoValue() if item is None else ConnectionRotationValue(item),
+            lambda next_index: RotationSequenceValue(value.rotations, next_index),
+        )
+
+    raise InvalidManualDslValueError(
+        f"next expects a sequence, got {type(value).__name__}"
+    )
+
+
+def _next_item(
+    items: tuple,
+    next_index: int,
+    label: str,
+    item_factory,
+    advanced_factory,
+) -> tuple[ManualDslValue, ManualDslValue]:
+    if next_index >= len(items):
+        raise InvalidManualDslValueError(f"{label} is exhausted")
+    return item_factory(items[next_index]), advanced_factory(next_index + 1)
+
+
+def _collector_items_from_value(
+    value: ManualDslValue,
+) -> tuple[_CollectorItemKind, tuple]:
+    if isinstance(value, BrickValue):
+        return _CollectorItemKind.BRICK, (value.brick,)
+    if isinstance(value, BrickSequenceValue):
+        return _CollectorItemKind.BRICK, value.bricks
+    if isinstance(value, PortValue):
+        return _CollectorItemKind.PORT, (value.port,)
+    if isinstance(value, PortSequenceValue):
+        return _CollectorItemKind.PORT, value.ports
+    if isinstance(value, ConnectionValue):
+        return _CollectorItemKind.CONNECTION, (value,)
+    if isinstance(value, ConnectionSequenceValue):
+        return _CollectorItemKind.CONNECTION, value.connections
+    if isinstance(value, EnactmentValue):
+        return _CollectorItemKind.ENACTMENT, (value,)
+    if isinstance(value, EnactmentSequenceValue):
+        return _CollectorItemKind.ENACTMENT, value.enactments
+    if isinstance(value, SubassemblyValue):
+        return _CollectorItemKind.SUBASSEMBLY, (value.subassembly,)
+    if isinstance(value, SubassemblySequenceValue):
+        return _CollectorItemKind.SUBASSEMBLY, value.subassemblies
+    if isinstance(value, StepValue):
+        return _CollectorItemKind.STEP, (value,)
+    if isinstance(value, StepSequenceValue):
+        return _CollectorItemKind.STEP, value.steps
+    if isinstance(value, ConnectionRotationValue):
+        return _CollectorItemKind.ROTATION, (value.rotation,)
+    if isinstance(value, RotationSequenceValue):
+        return _CollectorItemKind.ROTATION, value.rotations
+
+    raise InvalidManualDslValueError(
+        f"Cannot collect value of type {type(value).__name__}"
+    )
+
+
+def _collector_sequence_value(collector: _CollectorState) -> ManualDslValue:
+    items = tuple(collector.items)
+    if collector.item_kind == _CollectorItemKind.BRICK:
+        return BrickSequenceValue(items)
+    if collector.item_kind == _CollectorItemKind.PORT:
+        return PortSequenceValue(items)
+    if collector.item_kind == _CollectorItemKind.CONNECTION:
+        return ConnectionSequenceValue(items)
+    if collector.item_kind == _CollectorItemKind.ENACTMENT:
+        return EnactmentSequenceValue(items)
+    if collector.item_kind == _CollectorItemKind.SUBASSEMBLY:
+        return SubassemblySequenceValue(items)
+    if collector.item_kind == _CollectorItemKind.STEP:
+        return StepSequenceValue(items)
+    if collector.item_kind == _CollectorItemKind.ROTATION:
+        return RotationSequenceValue(items)
+
+    raise InvalidManualDslValueError(
+        f"Unknown collector item kind {collector.item_kind.value!r}"
+    )
+
+
+def _copy_subassembly_variable(
+    value: ManualDslValue,
+    brick_handles: dict[BrickHandle, BrickHandle],
+) -> ManualDslValue:
+    if isinstance(value, BrickValue):
+        return BrickValue(brick_handles.get(value.brick, value.brick))
+    if isinstance(value, BrickSequenceValue):
+        return BrickSequenceValue(
+            tuple(brick_handles.get(brick, brick) for brick in value.bricks),
+            value.next_index,
+        )
+    if isinstance(value, PortValue):
+        return PortValue(_copy_port_reference(value.port, brick_handles))
+    if isinstance(value, PortSequenceValue):
+        return PortSequenceValue(
+            tuple(_copy_port_reference(port, brick_handles) for port in value.ports),
+            value.next_index,
+        )
+    if isinstance(value, ConnectionValue):
+        return _copy_connection_value(value, brick_handles)
+    if isinstance(value, ConnectionSequenceValue):
+        copied_connections = tuple(
+            _copy_connection_value(item, brick_handles) for item in value.connections
+        )
+        return ConnectionSequenceValue(copied_connections, value.next_index)
+    if isinstance(value, EnactmentValue):
+        return _copy_enactment_value(value, brick_handles)
+    if isinstance(value, EnactmentSequenceValue):
+        copied_enactments = tuple(
+            _copy_enactment_value(item, brick_handles) for item in value.enactments
+        )
+        return EnactmentSequenceValue(copied_enactments, value.next_index)
+    if isinstance(value, MultiConnectionValue):
+        copied_items = tuple(
+            _copy_connection_value(item, brick_handles) for item in value.items
+        )
+        copied_variables = {
+            name: _copy_connection_value(item, brick_handles)
+            for name, item in value.variables.items()
+        }
+        return MultiConnectionValue(
+            items=copied_items,
+            variables=copied_variables,
+        )
+    if isinstance(value, MultiEnactmentValue):
+        copied_items = tuple(
+            _copy_enactment_value(item, brick_handles) for item in value.items
+        )
+        copied_variables = {
+            name: _copy_enactment_value(item, brick_handles)
+            for name, item in value.variables.items()
+        }
+        return MultiEnactmentValue(
+            enactment=value.enactment,
+            items=copied_items,
+            variables=copied_variables,
+        )
+    return value
+
+
+def _copy_connection_value(
+    value: ConnectionValue,
+    brick_handles: dict[BrickHandle, BrickHandle],
+) -> ConnectionValue:
+    return dataclasses.replace(
+        value,
+        base=_copy_port_reference(value.base, brick_handles),
+        moving=_copy_port_reference(value.moving, brick_handles),
+    )
+
+
+def _copy_enactment_value(
+    value: EnactmentValue,
+    brick_handles: dict[BrickHandle, BrickHandle],
+) -> EnactmentValue:
+    return dataclasses.replace(
+        value,
+        base=_copy_port_reference(value.base, brick_handles),
+        moving=_copy_port_reference(value.moving, brick_handles),
+    )
+
+
+def _copy_port_reference(
+    port: PortReference,
+    brick_handles: dict[BrickHandle, BrickHandle],
+) -> PortReference:
+    return dataclasses.replace(port, brick=brick_handles.get(port.brick, port.brick))
 
 
 def _connection_attribute(
@@ -2127,14 +2603,4 @@ def _connection_item_request(
         base=value.base,
         moving=value.moving,
         rotation=value.rotation,
-    )
-
-
-def _is_alias_expression(expression: Expression) -> bool:
-    return isinstance(
-        expression,
-        (VariableReferenceExpression, SpecialReferenceExpression),
-    ) or (
-        isinstance(expression, (AttributeExpression, IndexExpression))
-        and _is_alias_expression(expression.subject)
     )

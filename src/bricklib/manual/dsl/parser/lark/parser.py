@@ -26,6 +26,7 @@ from bricklib.manual.dsl.ast import (
     KeywordArgument,
     LocalAliasReferenceExpression,
     ManualDslDocument,
+    MethodCallExpression,
     MultiConnectionBlockExpression,
     PortReferenceExpression,
     PositionalArgument,
@@ -148,6 +149,25 @@ class _ManualDslTransformer(Transformer):
             arguments = typing.cast(tuple[FunctionArgument, ...], children[1])
 
         return FunctionCallExpression(name=str(children[0]), arguments=arguments)
+
+    def method_call_expression(
+        self,
+        children: list[Expression | Token | tuple[FunctionArgument, ...]],
+    ) -> MethodCallExpression:
+        """
+        Transform a method call expression.
+        """
+        arguments: tuple[FunctionArgument, ...]
+        if len(children) == 2:
+            arguments = ()
+        else:
+            arguments = typing.cast(tuple[FunctionArgument, ...], children[2])
+
+        return MethodCallExpression(
+            subject=typing.cast(Expression, children[0]),
+            name=str(children[1]),
+            arguments=arguments,
+        )
 
     def multi_connect_block(
         self,
@@ -459,4 +479,4 @@ def _should_insert_statement_separator(
     if parenthesis_depth != 0 or bracket_depth != 0:
         return False
 
-    return last_significant not in {None, "{", "}", ";", ",", "="}
+    return last_significant not in {None, "{", ";", ",", "="}

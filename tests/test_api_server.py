@@ -2482,6 +2482,78 @@ class BricklibApiServerTest(unittest.TestCase):
             self.assertEqual(image.content_type, "image/png")
             self.assertEqual(image.body, b"manual-step-preview-0")
 
+    def test_manual_step_preview_endpoint_uses_manual_style_for_cache(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            temporary_path = Path(temporary_dir)
+            example_copy = temporary_path / "example"
+            shutil.copytree(self.project_path.parent, example_copy)
+            project_path = example_copy / "project"
+            default_style_file = project_path / "manual-styles" / "default-manual.yaml"
+            alternate_style_file = (
+                project_path / "manual-styles" / "alternate-manual.yaml"
+            )
+            alternate_style_file.write_text(
+                default_style_file.read_text(encoding="utf-8").replace(
+                    "id: default-manual",
+                    "id: alternate-manual",
+                    1,
+                ),
+                encoding="utf-8",
+            )
+            registry = ProjectLoader().load_project(str(project_path))
+            selected_manual_style_id = next(
+                manual_style.id.value
+                for manual_style in registry.manual_styles
+                if manual_style.id != registry.manual_styles[0].id
+            )
+            wrapped = BricklibApplication(project_path, registry)
+            render_cache_dir = temporary_path / "render-cache"
+            app = FakePreviewApplication(wrapped)
+            router = _router(app, render_cache_dir=render_cache_dir)
+            content = (project_path / "manuals" / "three-block-line.bams").read_text(
+                encoding="utf-8"
+            )
+            base_payload = {
+                "updated_content": content,
+                "steps": [
+                    {
+                        "step_index": 0,
+                        "step_key": "named:first_connection_parts",
+                    },
+                ],
+                "preview_width": 320,
+                "preview_height": 180,
+                "preview_scale": 2,
+            }
+
+            default_style = _post_json(
+                router,
+                "/api/previews/manual-steps",
+                base_payload,
+            )
+            selected_style = _post_json(
+                router,
+                "/api/previews/manual-steps",
+                {**base_payload, "manual_style_id": selected_manual_style_id},
+            )
+            selected_style_again = _post_json(
+                router,
+                "/api/previews/manual-steps",
+                {**base_payload, "manual_style_id": selected_manual_style_id},
+            )
+
+            self.assertNotEqual(
+                default_style["previews"][0]["preview_url"],
+                selected_style["previews"][0]["preview_url"],
+            )
+            self.assertFalse(selected_style["previews"][0]["cache_hit"])
+            self.assertTrue(selected_style_again["previews"][0]["cache_hit"])
+            self.assertEqual(app.rendered_manual_step_batches, [(0,), (0,)])
+            self.assertEqual(
+                app.rendered_manual_step_style_ids,
+                [None, selected_manual_style_id],
+            )
+
     def test_manual_step_preview_endpoint_infers_set_context_from_asset_ref(
         self,
     ) -> None:
@@ -3591,6 +3663,7 @@ class FakePreviewApplication:
         self.rendered_port_preview_options = []
         self.rendered_manual_step_batches: list[tuple[int, ...]] = []
         self.rendered_manual_step_set_ids: list[str | None] = []
+        self.rendered_manual_step_style_ids: list[str | None] = []
         self.rendered_document_drafts: list[str] = []
         self.rendered_document_draft_set_ids: list[str | None] = []
         self.exported_document_drafts: list[str] = []
@@ -3710,6 +3783,9 @@ class FakePreviewApplication:
         )
         self.rendered_manual_step_set_ids.append(
             spec.current_set_id.value if spec.current_set_id is not None else None
+        )
+        self.rendered_manual_step_style_ids.append(
+            spec.manual_style_id.value if spec.manual_style_id is not None else None
         )
         for output in spec.outputs:
             output.output_file.parent.mkdir(parents=True, exist_ok=True)

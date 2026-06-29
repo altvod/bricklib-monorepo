@@ -5021,6 +5021,8 @@ function renderActiveModal() {
     modal = renderPageFormatPreviewModal(state.activeModal);
   } else if (state.activeModal.type === "document-page-preview-zoom") {
     modal = renderDocumentPagePreviewModal(state.activeModal);
+  } else if (state.activeModal.type === "manual-step-preview-zoom") {
+    modal = renderManualStepPreviewModal(state.activeModal);
   }
   if (modal) {
     document.body.appendChild(modal);
@@ -5948,6 +5950,18 @@ function openDocumentPagePreviewModal(tab, page, previewKey = null, pageIndex = 
   renderActiveModal();
 }
 
+function openManualStepPreviewModal(tab, step, previewState) {
+  state.activeModal = {
+    type: "manual-step-preview-zoom",
+    tabId: tab.tabId,
+    stepLabel: step.label,
+    previewUrl: previewState.previewUrl,
+    renderWidth: previewState.renderWidth,
+    renderHeight: previewState.renderHeight,
+  };
+  renderActiveModal();
+}
+
 function renderPageFormatPreviewModal(modalState) {
   const tab = state.openTabs.find((candidate) => candidate.tabId === modalState.tabId);
   if (!tab) {
@@ -5985,6 +5999,59 @@ function renderPageFormatPreviewModal(modalState) {
       large: true,
     }),
   );
+  dialog.appendChild(body);
+  overlay.appendChild(dialog);
+  return overlay;
+}
+
+function renderManualStepPreviewModal(modalState) {
+  const tab = state.openTabs.find((candidate) => candidate.tabId === modalState.tabId);
+  if (!tab || !modalState.previewUrl) {
+    state.activeModal = null;
+    return null;
+  }
+  const overlay = makeElement("div", { className: "modal-overlay" });
+  const dialog = makeElement("section", {
+    className: "modal-dialog manual-preview-modal",
+  });
+  dialog.setAttribute("role", "dialog");
+  dialog.setAttribute("aria-modal", "true");
+  dialog.setAttribute("aria-label", "Large manual step preview");
+  setupModalOverlayDismiss(overlay, dialog);
+
+  const header = makeElement("header", {
+    className: "modal-header modal-header-with-action",
+  });
+  const heading = makeElement("div");
+  heading.appendChild(makeElement("h2", { text: "Manual Preview" }));
+  heading.appendChild(
+    makeElement("p", {
+      text: `${tabTitle(tab)}, ${modalState.stepLabel || "step"}`,
+    }),
+  );
+  header.appendChild(heading);
+  const close = makeIconButton("close-tab", "Close preview");
+  close.addEventListener("click", () => {
+    state.activeModal = null;
+    renderActiveModal();
+  });
+  header.appendChild(close);
+  dialog.appendChild(header);
+
+  const body = makeElement("div", { className: "modal-body" });
+  const frame = makeElement("div", { className: "manual-preview-modal-frame" });
+  const image = makeElement("img", {
+    className: "manual-preview-modal-image",
+  });
+  image.src = previewImageUrl(modalState.previewUrl);
+  image.alt = modalState.stepLabel || "Manual step preview";
+  if (modalState.renderWidth && modalState.renderHeight) {
+    image.width = modalState.renderWidth;
+    image.height = modalState.renderHeight;
+    image.style.aspectRatio = `${modalState.renderWidth} / ${modalState.renderHeight}`;
+  }
+  frame.appendChild(image);
+  body.appendChild(frame);
   dialog.appendChild(body);
   overlay.appendChild(dialog);
   return overlay;
@@ -24475,6 +24542,7 @@ function renderBamsCompanion(tab) {
   summary.appendChild(renderBamsStepSummaryContent(tab));
   header.appendChild(summary);
   section.appendChild(header);
+  section.appendChild(renderBamsPreviewControls(tab));
   const frame = makeElement("div", { className: "bams-step-frame" });
   const panel = makeElement("div", { className: "bams-step-panel" });
   panel.dataset.bamsStepPanelTabId = tab.tabId;
@@ -24482,6 +24550,43 @@ function renderBamsCompanion(tab) {
   frame.appendChild(panel);
   section.appendChild(frame);
   return section;
+}
+
+function renderBamsPreviewControls(tab) {
+  const controls = makeElement("div", { className: "bams-preview-controls" });
+  controls.appendChild(
+    renderEditableAssetReference(tab, {
+      assetType: "manual-style",
+      value: bamsPreviewManualStyleId(tab),
+      placeholder: "Default manual style",
+      onChange: (assetId) => {
+        setBamsPreviewManualStyleId(tab, assetId);
+      },
+      onClear: () => {
+        setBamsPreviewManualStyleId(tab, "");
+      },
+    }),
+  );
+  return controls;
+}
+
+function bamsPreviewState(tab) {
+  tab.companionState ||= {};
+  tab.companionState.bamsPreview ||= {};
+  return tab.companionState.bamsPreview;
+}
+
+function bamsPreviewManualStyleId(tab) {
+  const value = bamsPreviewState(tab).manualStyleId;
+  return typeof value === "string" ? value : "";
+}
+
+function setBamsPreviewManualStyleId(tab, manualStyleId) {
+  bamsPreviewState(tab).manualStyleId = manualStyleId || "";
+  resetBamsStepPreviewQueue();
+  renderEditor();
+  queueBamsStepPreviews(tab);
+  saveEditorWorkspace();
 }
 
 function renderBamsStepSummaryContent(tab) {
@@ -24639,7 +24744,23 @@ function renderBamsStepPreviewElement(tab, step, preview) {
     const image = makeElement("img", { className: "bams-step-preview-image" });
     image.src = previewImageUrl(previewState.previewUrl);
     image.alt = `${step.label} preview`;
+    if (previewState.renderWidth && previewState.renderHeight) {
+      image.style.aspectRatio = `${previewState.renderWidth} / ${previewState.renderHeight}`;
+    }
     preview.appendChild(image);
+    const zoom = makeElement("button", {
+      className: "preview-zoom-button bams-step-preview-zoom-button",
+    });
+    zoom.type = "button";
+    zoom.title = "Open large preview";
+    zoom.setAttribute("aria-label", `Open large preview for ${step.label}`);
+    zoom.appendChild(createIcon("magnify", "preview-zoom-icon"));
+    zoom.addEventListener("click", (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      openManualStepPreviewModal(tab, step, previewState);
+    });
+    preview.appendChild(zoom);
     return preview;
   }
   if (previewState.status === "queued" || previewState.status === "rendering") {
@@ -24858,6 +24979,7 @@ function queueBamsStepPreviews(tab) {
     return;
   }
   const openState = bamsStepOpenState(tab);
+  const manualStyleId = bamsPreviewManualStyleId(tab);
   elements.sort((left, right) => {
     const leftOpen = openState[left.dataset.bamsStepKey] ? 0 : 1;
     const rightOpen = openState[right.dataset.bamsStepKey] ? 0 : 1;
@@ -24896,6 +25018,7 @@ function queueBamsStepPreviews(tab) {
     tabId: tab.tabId,
     assetRef: tab.asset?.asset_ref || null,
     content: inspection.content,
+    manualStyleId,
     steps,
     dimensions,
     keys,
@@ -24929,7 +25052,14 @@ function runBamsStepPreviewQueue() {
           const preview = previewsByIndex.get(step.index);
           state.bamsStepPreviewStates[key] =
             payload.status === "ready" && preview?.preview_url
-              ? { status: "ready", previewUrl: preview.preview_url }
+              ? {
+                  status: "ready",
+                  previewUrl: preview.preview_url,
+                  previewWidth: preview.preview_width,
+                  previewHeight: preview.preview_height,
+                  renderWidth: preview.render_width,
+                  renderHeight: preview.render_height,
+                }
               : {
                   status: "error",
                   message:
@@ -24987,10 +25117,10 @@ async function loadBamsStepPreviews(job) {
       step_index: step.index,
       step_key: step.key,
     })),
-    preview_width: job.dimensions.width,
-    preview_height: job.dimensions.height,
-    preview_scale: job.dimensions.scale,
   };
+  if (job.manualStyleId) {
+    payload.manual_style_id = job.manualStyleId;
+  }
   if (job.assetRef) {
     payload.asset_ref = job.assetRef;
   }
@@ -25026,7 +25156,9 @@ function bamsStepPreviewStateKey(tab, step, dimensions) {
   const inspection = bamsStepInspection(tab);
   return `${tab.tabId}:${stableStringHash(inspection.content)}:${step.index}:${
     step.key
-  }:${dimensions.width}x${dimensions.height}@${dimensions.scale}`;
+  }:style=${bamsPreviewManualStyleId(tab) || "default"}:${dimensions.width}x${
+    dimensions.height
+  }@${dimensions.scale}`;
 }
 
 function stableStringHash(value) {

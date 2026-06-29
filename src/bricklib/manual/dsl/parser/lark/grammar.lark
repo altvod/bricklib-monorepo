@@ -42,6 +42,7 @@ binding_list: assignment (";" assignment)* ";"?
 
 ?postfix: primary
         | postfix "[" SIGNED_INT "]" -> index_expression
+        | postfix "." IDENTIFIER "(" arguments? ")" -> method_call_expression
         | postfix "." IDENTIFIER -> attribute_expression
 
 ?primary: function_call

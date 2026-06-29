@@ -11,8 +11,12 @@ from bricklib.geometry.primitives.quantity import (
     DistanceUnit,
     Number,
 )
-from bricklib.geometry.primitives.transformation import RotationStep, Transformation
-from bricklib.geometry.primitives.vector import DirectionVector
+from bricklib.geometry.primitives.transformation import (
+    RotationStep,
+    Transformation,
+    TranslationStep,
+)
+from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
 from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
 from bricklib.ids.asset_library import (
     BrickConnectionName,
@@ -527,6 +531,257 @@ class ManualDslInterpreterTest(unittest.TestCase):
         )
         self.assertIsInstance(plan.steps[0].actions[-1], ConnectBricksAction)
 
+    def test_interprets_collector_across_steps(self) -> None:
+        plan = self._interpret(
+            """
+            first = step {
+                first_block = allocate($$brick-03-two-color)
+                subassembly = new_subassembly(first_block)
+                blocks = collect(first_block)
+            }
+
+            step {
+                second_block = allocate($$brick-02-default)
+                first.blocks.collect(second_block)
+            }
+
+            step {
+                blocks = first.blocks.extract()
+                base = next(blocks)
+                moving = next(blocks)
+                connect(base@right, moving@left)
+            }
+            """
+        )
+
+        self.assertEqual(
+            plan.steps[2].actions,
+            (
+                ConnectBricksAction(
+                    base=PortReference(
+                        BrickHandle(
+                            MaterializedBrickId("brick-03-two-color"),
+                            BrickInstanceId("first_block-1"),
+                        ),
+                        BrickConnectionName("right"),
+                    ),
+                    moving=PortReference(
+                        BrickHandle(
+                            MaterializedBrickId("brick-02-default"),
+                            BrickInstanceId("second_block-1"),
+                        ),
+                        BrickConnectionName("left"),
+                    ),
+                ),
+            ),
+        )
+
+    def test_interprets_collector_initialized_from_array(self) -> None:
+        plan = self._interpret(
+            """
+            step {
+                base_a = allocate($$brick-03-two-color)
+                base_b = allocate($$brick-03-two-color)
+                moving_a = allocate($$brick-02-default)
+                moving_b = allocate($$brick-02-default)
+                base = new_subassembly(base_a)
+                connect(base_a@top, base_b@bottom)
+                moving = new_subassembly(moving_a)
+                connect(moving_a@top, moving_b@bottom)
+                base_ports = collect([base_a@right])
+                base_ports.collect(base_b@right)
+                connect(base_ports.extract(), [moving_a@left, moving_b@left])
+            }
+            """
+        )
+
+        self.assertIsInstance(plan.steps[0].actions[8], MultiConnectBricksAction)
+        self.assertEqual(
+            plan.steps[0].actions[8].items,
+            (
+                ConnectionItemRequest(
+                    base=PortReference(
+                        BrickHandle(
+                            MaterializedBrickId("brick-03-two-color"),
+                            BrickInstanceId("base_a-1"),
+                        ),
+                        BrickConnectionName("right"),
+                    ),
+                    moving=PortReference(
+                        BrickHandle(
+                            MaterializedBrickId("brick-02-default"),
+                            BrickInstanceId("moving_a-1"),
+                        ),
+                        BrickConnectionName("left"),
+                    ),
+                ),
+                ConnectionItemRequest(
+                    base=PortReference(
+                        BrickHandle(
+                            MaterializedBrickId("brick-03-two-color"),
+                            BrickInstanceId("base_b-1"),
+                        ),
+                        BrickConnectionName("right"),
+                    ),
+                    moving=PortReference(
+                        BrickHandle(
+                            MaterializedBrickId("brick-02-default"),
+                            BrickInstanceId("moving_b-1"),
+                        ),
+                        BrickConnectionName("left"),
+                    ),
+                ),
+            ),
+        )
+
+    def test_next_consumes_port_sequences(self) -> None:
+        plan = self._interpret(
+            """
+            step {
+                base = allocate($$brick-03-two-color)
+                moving = allocate($$brick-02-default)
+                new_subassembly(base)
+                ports = [base@right]
+                connect(next(ports), moving@left)
+            }
+            """
+        )
+
+        self.assertEqual(
+            plan.steps[0].actions[-1],
+            ConnectBricksAction(
+                base=PortReference(
+                    BrickHandle(
+                        MaterializedBrickId("brick-03-two-color"),
+                        BrickInstanceId("base-1"),
+                    ),
+                    BrickConnectionName("right"),
+                ),
+                moving=PortReference(
+                    BrickHandle(
+                        MaterializedBrickId("brick-02-default"),
+                        BrickInstanceId("moving-1"),
+                    ),
+                    BrickConnectionName("left"),
+                ),
+            ),
+        )
+
+    def test_next_consumes_other_sequence_types(self) -> None:
+        plan = self._interpret(
+            """
+            first = step {
+                base = allocate($$brick-03-two-color)
+                moving = allocate($$brick-02-default)
+                original = new_subassembly(base)
+                connection = connect(base@right, moving@left)
+            }
+
+            second = step {
+                copy = repeat(first.original)
+            }
+
+            step {
+                connections = [first.connection]
+                rotations = [first.connection.rotation]
+                subassemblies = [second.copy]
+                steps = [.steps[0]]
+                connection = next(connections)
+                rotation = next(rotations)
+                subassembly = next(subassemblies)
+                previous = next(steps)
+                rotate(subassembly, axis=axis(
+                    origin=point("0 mm", "0 mm", "0 mm"),
+                    direction=direction("0", "0", "1"),
+                ), angle="15 deg")
+            }
+            """
+        )
+
+        self.assertIsInstance(plan.steps[2].actions[0], RotateSubassemblyAction)
+
+    def test_next_rejects_non_variable_and_exhausted_sequences(self) -> None:
+        with self.assertRaises(InvalidManualDslCallError):
+            self._interpret(
+                """
+                step {
+                    block = allocate($$brick-03-two-color)
+                    next([block])
+                }
+                """
+            )
+
+        with self.assertRaisesRegex(InvalidManualDslValueError, "exhausted"):
+            self._interpret(
+                """
+                step {
+                    block = allocate($$brick-03-two-color)
+                    blocks = [block]
+                    next(blocks)
+                    next(blocks)
+                }
+                """
+            )
+
+    def test_collectors_reject_invalid_values_and_contexts(self) -> None:
+        with self.assertRaises(InvalidManualDslValueError):
+            self._interpret(
+                """
+                step {
+                    block = allocate($$brick-03-two-color)
+                    values = collect(block)
+                    values.collect(block@right)
+                }
+                """
+            )
+
+        with self.assertRaises(InvalidManualDslValueError):
+            self._interpret(
+                """
+                step {
+                    block = allocate($$brick-03-two-color)
+                    values = collect(block)
+                    nested = collect(values)
+                }
+                """
+            )
+
+        with self.assertRaises(InvalidManualDslCallError):
+            self._interpret(
+                """
+                step {
+                    block = allocate($$brick-03-two-color)
+                    values = collect(block)
+                    values.extract(block)
+                }
+                """
+            )
+
+        with self.assertRaises(UnknownManualDslFunctionError):
+            self._interpret(
+                """
+                step {
+                    block = allocate($$brick-03-two-color)
+                    values = collect(block)
+                    values.unknown()
+                }
+                """
+            )
+
+        with self.assertRaises(InvalidManualDslCallError):
+            self._interpret(
+                """
+                step {
+                    base = allocate($$brick-03-two-color)
+                    moving = allocate($$brick-02-default)
+                    new_subassembly(base)
+                    multi_connect {
+                        connect(collect(base@right), moving@left)
+                    }
+                }
+                """
+            )
+
     def test_interprets_array_enact_with_named_enactment(self) -> None:
         plan = self._interpret(
             """
@@ -674,6 +929,78 @@ class ManualDslInterpreterTest(unittest.TestCase):
                     BrickInstanceId("block-1"),
                 ),
                 expected_transform,
+            ),
+        )
+
+    def test_interprets_global_geometry_assignments(self) -> None:
+        plan = self._interpret(
+            """
+            origin = point("0 mm", "0 mm", "0 mm")
+            z = axis(origin=origin, direction=direction("0", "0", "1"))
+
+            step {
+                block = allocate($$brick-03-two-color)
+                subassembly = new_subassembly(block)
+            }
+
+            step {
+                rotate(.steps[-1].subassembly, axis=z, angle="60 deg")
+            }
+            """
+        )
+
+        self.assertEqual(
+            plan.steps[1].actions,
+            (
+                RotateSubassemblyAction(
+                    subassembly=SubassemblyHandle(
+                        SubassemblyId("subassembly-1"),
+                        "subassembly",
+                    ),
+                    axis=Axis(
+                        Point(self._mm("0"), self._mm("0"), self._mm("0")),
+                        DirectionVector(
+                            Number(decimal.Decimal("0")),
+                            Number(decimal.Decimal("0")),
+                            Number(decimal.Decimal("1")),
+                        ),
+                    ),
+                    angle=Angle(decimal.Decimal("60"), AngleUnit.DEGREES),
+                ),
+            ),
+        )
+
+    def test_interprets_global_distance_assignment_for_translation(self) -> None:
+        plan = self._interpret(
+            """
+            lift = distance("0 mm", "0 mm", "20 mm")
+
+            step {
+                block = allocate($$brick-03-two-color)
+                subassembly = new_subassembly(block, translate(lift))
+            }
+            """
+        )
+
+        self.assertEqual(
+            plan.steps[0].actions[1],
+            StartSubassemblyAction(
+                SubassemblyHandle(SubassemblyId("subassembly-1"), "subassembly"),
+                BrickHandle(
+                    MaterializedBrickId("brick-03-two-color"),
+                    BrickInstanceId("block-1"),
+                ),
+                Transformation(
+                    (
+                        TranslationStep(
+                            DistanceVector(
+                                self._mm("0"),
+                                self._mm("0"),
+                                self._mm("20"),
+                            )
+                        ),
+                    )
+                ),
             ),
         )
 
@@ -895,6 +1222,65 @@ class ManualDslInterpreterTest(unittest.TestCase):
             ],
         )
 
+    def test_interprets_subassembly_geometry_bindings_and_remaps_repeat(self) -> None:
+        plan = self._interpret(
+            """
+            built = step {
+                block = allocate($$brick-03-two-color)
+                original = new_subassembly(block)
+                original {
+                    block = block
+                    origin = point("0 mm", "0 mm", "0 mm")
+                    z = axis(origin=origin, direction=direction("0", "0", "1"))
+                }
+            }
+            original = built.original
+
+            repeated = step {
+                copy = repeat(original)
+            }
+
+            step {
+                rotate(repeated.copy, axis=repeated.copy.z, angle="15 deg")
+                connect(original.block@right, repeated.copy.block@left)
+            }
+            """
+        )
+
+        copy = SubassemblyHandle(SubassemblyId("subassembly-1"))
+        copied_block = BrickHandle(
+            MaterializedBrickId("brick-03-two-color"),
+            BrickInstanceId("brick-1"),
+        )
+        self.assertEqual(
+            plan.steps[2].actions[0],
+            RotateSubassemblyAction(
+                subassembly=copy,
+                axis=Axis(
+                    Point(self._mm("0"), self._mm("0"), self._mm("0")),
+                    DirectionVector(
+                        Number(decimal.Decimal("0")),
+                        Number(decimal.Decimal("0")),
+                        Number(decimal.Decimal("1")),
+                    ),
+                ),
+                angle=Angle(decimal.Decimal("15"), AngleUnit.DEGREES),
+            ),
+        )
+        self.assertEqual(
+            plan.steps[2].actions[1],
+            ConnectBricksAction(
+                base=PortReference(
+                    BrickHandle(
+                        MaterializedBrickId("brick-03-two-color"),
+                        BrickInstanceId("block-1"),
+                    ),
+                    BrickConnectionName("right"),
+                ),
+                moving=PortReference(copied_block, BrickConnectionName("left")),
+            ),
+        )
+
     def test_repeat_single_copy_returns_repeatable_subassembly(self) -> None:
         plan = self._interpret(
             """
@@ -911,7 +1297,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
         self.assertIsInstance(plan.steps[1].actions[0], RepeatSubassemblyAction)
         self.assertIsInstance(plan.steps[2].actions[0], RepeatSubassemblyAction)
 
-    def test_repeat_rejects_merged_subassembly_and_non_alias_global_call(self) -> None:
+    def test_repeat_rejects_merged_subassembly_and_illegal_global_calls(self) -> None:
         with self.assertRaises(InvalidManualDslValueError):
             self._interpret(
                 """
@@ -931,6 +1317,36 @@ class ManualDslInterpreterTest(unittest.TestCase):
                 """
                 step { block = allocate($$brick-03-two-color) }
                 invalid = allocate($$brick-03-two-color)
+                """
+            )
+
+        with self.assertRaises(InvalidManualDslCallError):
+            self._interpret(
+                """
+                built = step {
+                    block = allocate($$brick-03-two-color)
+                    original = new_subassembly(block)
+                }
+                invalid = repeat(built.original)
+                """
+            )
+
+        with self.assertRaises(InvalidManualDslCallError):
+            self._interpret(
+                """
+                invalid = tag('important')
+                """
+            )
+
+        with self.assertRaises(InvalidManualDslCallError):
+            self._interpret(
+                """
+                built = step {
+                    base = allocate($$brick-03-two-color)
+                    moving = allocate($$brick-02-default)
+                    original = new_subassembly(base)
+                }
+                invalid = connect(built.base@right, built.moving@left)
                 """
             )
 

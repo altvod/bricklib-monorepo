@@ -174,27 +174,36 @@ The same local variable name may be reused in later steps. Local names are not
 persistent brick or subassembly identities; generated runtime IDs remain unique
 across the whole manual.
 
-Later steps can access variables captured by a named step using attribute access:
+Later steps can access variables captured by a named step using attribute access.
 
-Top-level assignments create global aliases to values that already exist. They
-are evaluated in document order and cannot call action-producing functions:
+Top-level assignments create global values. They are evaluated in document order
+and can use value-producing helpers such as `point(...)`, `direction(...)`,
+`distance(...)`, `axis(...)`, `translate(...)`, and pure `rotate(...)` calls.
+They cannot call action-producing functions such as `allocate(...)`,
+`connect(...)`, `repeat(...)`, or `tag(...)`:
 
 ```bams
+origin = point("0 mm", "0 mm", "0 mm")
+z_axis = axis(origin=origin, direction=direction("0", "0", "1"))
 original_subassembly = subassembly_step.original_subassembly
 ```
 
-Subassemblies can assign persistent local names to their bricks:
+Subassemblies can assign persistent local values to their bricks and reusable
+geometry:
 
 ```bams
 original_subassembly {
     block = allocation_step.block
     connector = allocation_step.connector
+    origin = point("0 mm", "0 mm", "0 mm")
+    z_axis = axis(origin=origin, direction=direction("0", "0", "1"))
 }
 ```
 
-The named bricks remain accessible through the subassembly handle after that
-subassembly is merged into another one. A merged subassembly can still be used
-for brick references, but it cannot be passed to `repeat()`.
+The stored values remain accessible through the subassembly handle after that
+subassembly is merged into another one. Brick values are remapped when a
+subassembly is repeated. A merged subassembly can still be used for brick
+references, but it cannot be passed to `repeat()`.
 
 ```bams
 subassembly_step = step {
@@ -239,8 +248,9 @@ first_block = parts.blocks[0]
 last_block = parts.blocks[-1]
 ```
 
-Use `next(sequence_variable)` to consume the next brick from a local sequence
-variable:
+Use `next(sequence_variable)` to consume the next value from a local sequence
+variable. It works with all sequence types, including brick, port, connection,
+enactment, subassembly, step, and rotation sequences:
 
 ```bams
 line = step {
@@ -250,8 +260,9 @@ line = step {
 }
 ```
 
-`next(...)` expects a local variable name. If the sequence comes from an earlier
-step, first assign it to a local variable as shown above.
+`next(...)` expects a local variable name because it advances that variable's
+sequence cursor. If the sequence comes from an earlier step, first assign it to
+a local variable as shown above.
 
 ## Arrays
 
@@ -286,6 +297,36 @@ all_base_ports = [
     base_right@right,
 ] + extra_base_ports
 ```
+
+## Collectors
+
+Collectors are extendable typed sequences. They are useful when values are
+discovered across multiple steps and need to be used together later.
+
+Create a collector from one value or from an existing sequence:
+
+```bams
+sockets = collect(first_brick@right)
+more_sockets = collect([second_brick@right, third_brick@right])
+```
+
+Append values with method-call syntax:
+
+```bams
+sockets.collect(next_brick@right)
+sockets.collect(more_sockets.extract())
+```
+
+Extract a regular sequence with `extract()`:
+
+```bams
+base_ports = sockets.extract()
+connect(base_ports, moving_ports)
+```
+
+Collectors hold one kind of value. Appending a sequence extends the collector
+with that sequence's items; sequences are not stored as nested items. Mixed value
+kinds are rejected.
 
 ## Port References
 
@@ -640,12 +681,14 @@ Supported helpers:
 
 - `point(x, y, z)` or `point(x=..., y=..., z=...)`
 - `direction(dx, dy, dz)` or `direction(dx=..., dy=..., dz=...)`
-- `vector(dx, dy, dz)` / `distance_vector(dx, dy, dz)`
+- `distance(dx, dy, dz)` or `distance(dx=..., dy=..., dz=...)`
 - `axis(origin, direction)` or `axis(origin=..., direction=...)`
-- `translate(vector)` or `translate(dx=..., dy=..., dz=...)`
+- `translate(distance)` or `translate(dx=..., dy=..., dz=...)`
 - `rotate(axis, angle)` or `rotate(axis=..., angle=...)`
 - `compose(...)` / `transform(...)`
 - `identity_transform()` / `identity_transformation()`
+
+Directions are unitless orientation values. Distances are dimensional offsets.
 
 ## Repeating Subassemblies
 

@@ -15,6 +15,7 @@ from bricklib.manual.dsl.ast import (
     KeywordArgument,
     LocalAliasReferenceExpression,
     ManualDslNode,
+    MethodCallExpression,
     PortReferenceExpression,
     PositionalArgument,
     SetAliasReferenceExpression,
@@ -330,6 +331,94 @@ class LarkManualDslParserTest(unittest.TestCase):
                 AttributeExpression(
                     VariableReferenceExpression("built"),
                     "subassembly",
+                ),
+            ),
+        )
+
+    def test_parse_subassembly_binding_before_following_assignment(self) -> None:
+        document = self.parser.parse(
+            """
+            step {
+                win_assembly = new_subassembly(window)
+
+                win_assembly {
+                    connector = window@connector
+                }
+
+                connection_1 = enact(window@left, next(glass)@back)
+            }
+            """
+        )
+
+        self.assertIsInstance(document.steps[0].statements[0], AssignmentStatement)
+        self.assertIsInstance(
+            document.steps[0].statements[1],
+            SubassemblyBindingsStatement,
+        )
+        self.assertIsInstance(document.steps[0].statements[2], AssignmentStatement)
+
+    def test_parse_block_expression_before_following_assignment(self) -> None:
+        document = self.parser.parse(
+            """
+            step {
+                group = multi_connect {
+                    connect(base@right, moving@left)
+                }
+
+                next_statement = allocate($brick)
+            }
+            """
+        )
+
+        self.assertIsInstance(document.steps[0].statements[0], AssignmentStatement)
+        self.assertIsInstance(document.steps[0].statements[1], AssignmentStatement)
+
+    def test_parse_method_calls(self) -> None:
+        document = self.parser.parse(
+            """
+            step {
+                coll.collect(brick)
+                arr = coll.extract()
+                other = previous.collector.extract()
+            }
+            """
+        )
+
+        statement = document.steps[0].statements[0]
+        self.assertEqual(
+            statement,
+            ExpressionStatement(
+                MethodCallExpression(
+                    subject=VariableReferenceExpression("coll"),
+                    name="collect",
+                    arguments=(
+                        PositionalArgument(VariableReferenceExpression("brick")),
+                    ),
+                )
+            ),
+        )
+        assignment = document.steps[0].statements[1]
+        self.assertEqual(
+            assignment,
+            AssignmentStatement(
+                "arr",
+                MethodCallExpression(
+                    subject=VariableReferenceExpression("coll"),
+                    name="extract",
+                ),
+            ),
+        )
+        attribute_assignment = document.steps[0].statements[2]
+        self.assertEqual(
+            attribute_assignment,
+            AssignmentStatement(
+                "other",
+                MethodCallExpression(
+                    subject=AttributeExpression(
+                        VariableReferenceExpression("previous"),
+                        "collector",
+                    ),
+                    name="extract",
                 ),
             ),
         )

@@ -781,7 +781,11 @@ class BricklibApplication:
             ),
         )
         runtime_config = base_factory.build_runtime_config()
-        output = PixelRenderOutput(spec.output_size)
+        output = (
+            PixelRenderOutput(spec.output_size)
+            if spec.output_size is not None
+            else runtime_config.render_config.subassembly.output
+        )
         runtime = ProjectManualRuntimeFactory(
             self.project_dir,
             self.registry,
@@ -828,6 +832,20 @@ class BricklibApplication:
             if len(rendered_steps) == len(outputs_by_index):
                 break
         return ManualStepPreviewsRenderResult(tuple(rendered_steps))
+
+    def build_manual_runtime_config(
+        self,
+        manual_style_id: ManualStyleId | None = None,
+    ):
+        """
+        Resolve manual plan and render configuration for a project manual style.
+        """
+        return ProjectManualRuntimeFactory(
+            self.project_dir,
+            self.registry,
+            renderer_factory=self._renderer_factory,
+            manual_style_id=manual_style_id,
+        ).build_runtime_config()
 
     def _make_compiled_manual_build_info(
         self,
