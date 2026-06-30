@@ -25,7 +25,6 @@ from bricklib.manual.output import (
     BufferStepOutput,
     ComplexStepOutput,
     CountedBrickTypeBufferView,
-    HorizontalBufferLayout,
     ManualPlanProcessorStepResult,
     NoStepOutput,
     SubassemblyRepetitionStepOutput,
@@ -51,9 +50,7 @@ class ManualCompilerTest(unittest.TestCase):
                                 items=(
                                     BufferedBrickItem(MaterializedBrickId("block"), 1),
                                 ),
-                                view=CountedBrickTypeBufferView(
-                                    HorizontalBufferLayout()
-                                ),
+                                view=CountedBrickTypeBufferView(),
                             ),
                         ),
                         image=RasterImage(
@@ -170,7 +167,7 @@ class ManualCompilerTest(unittest.TestCase):
             step_output_kind(
                 BufferStepOutput(
                     items=(BufferedBrickItem(MaterializedBrickId("block"), 1),),
-                    view=CountedBrickTypeBufferView(HorizontalBufferLayout()),
+                    view=CountedBrickTypeBufferView(),
                 )
             ),
             StepOutputKind.BUFFER,
@@ -181,7 +178,7 @@ class ManualCompilerTest(unittest.TestCase):
                     connection=SubassemblyStepOutput("main", (snapshot,)),
                     buffer=BufferStepOutput(
                         items=(BufferedBrickItem(MaterializedBrickId("block"), 1),),
-                        view=CountedBrickTypeBufferView(HorizontalBufferLayout()),
+                        view=CountedBrickTypeBufferView(),
                     ),
                 )
             ),
@@ -222,7 +219,7 @@ class FailingStreamingPlanRunner:
                 step_name="first",
                 output=BufferStepOutput(
                     items=(BufferedBrickItem(MaterializedBrickId("block"), 1),),
-                    view=CountedBrickTypeBufferView(HorizontalBufferLayout()),
+                    view=CountedBrickTypeBufferView(),
                 ),
             ),
             image=RasterImage(

@@ -80,11 +80,20 @@ from bricklib.asset_library.model import AssetLibrary
 from bricklib.assets.catalog import ProjectAssetCatalog, workspace_asset_catalog
 from bricklib.assets.editing.adapters import editable_asset_adapter_for
 from bricklib.assets.editing.capabilities import asset_edit_capabilities
+from bricklib.assets.editing.dtos import (
+    detail_data_for,
+    source_text_from_detail,
+)
 from bricklib.assets.editing.tags import source_with_tags
 from bricklib.assets.references import AssetRef, EntityRef, LibraryRef, ProjectRef
 from bricklib.cache_paths import project_cache_dir, project_manuals_cache_dir
 from bricklib.colors.model import RgbaColor, RgbColor
-from bricklib.documents.configuration import DocumentConfigSchema
+from bricklib.documents.configuration import (
+    DocumentConfigLoader,
+    DocumentConfigSchema,
+    PageFormatConfigLoader,
+)
+from bricklib.documents.export_profiles import DocumentExportProfileLoader
 from bricklib.documents.model import ManualSection, SetInventorySection
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
@@ -4657,13 +4666,15 @@ def _asset_detail_data(
     if asset_type == "materialized-brick":
         return _materialized_brick_detail_data(app, library_id, asset)
     if asset_type == "material":
-        return _material_detail_data(asset)
+        return _material_detail_data(library_id, asset)
     if asset_type == "camera-preset":
-        return _camera_preset_detail_data(asset)
+        return _camera_preset_detail_data(library_id, asset)
     if asset_type == "lighting-preset":
-        return _lighting_preset_detail_data(asset)
+        return _lighting_preset_detail_data(library_id, asset)
     if asset_type == "scene-preset":
+        detail = _schema_detail_data(library_id, asset_type, asset)
         return {
+            **detail,
             "camera": _maybe_library_asset_ref_response(
                 app.registry,
                 library_id,
@@ -4676,24 +4687,36 @@ def _asset_detail_data(
                 "lighting-preset",
                 asset.lighting_preset_id.value,
             ),
-            "edge_style": _plain_detail_value(asset.edge_style),
-            "environment": _plain_detail_value(asset.environment),
         }
     if asset_type == "variable":
+        detail = _schema_detail_data(library_id, asset_type, asset)
         return {
+            **detail,
             "formula": asset.value.body,
             "preview": _variable_preview_response(app, asset),
         }
     if asset_type == "transform-template":
+        detail = _schema_detail_data(library_id, asset_type, asset)
         return {
-            "transformation": _plain_detail_value(asset.transformation),
+            **detail,
             "transformation_steps": [
                 _raw_transformation_step_detail(step)
                 for step in asset.transformation.steps
             ],
             "preview": _transform_template_preview_response(asset),
         }
-    return {}
+    return _schema_detail_data(library_id, asset_type, asset)
+
+
+def _schema_detail_data(
+    library_id: AssetLibraryReferenceId,
+    asset_type: str,
+    asset,
+) -> dict[str, object]:
+    return detail_data_for(
+        AssetRef(LibraryRef(library_id.value), asset_type, asset.id.value),
+        asset,
+    )
 
 
 def _project_asset_detail_data(
@@ -4701,54 +4724,80 @@ def _project_asset_detail_data(
     asset_type: str,
     asset,
 ) -> dict[str, object]:
-    if asset_type == "video-export-profile":
-        profile = VideoExportProfileLoader().load(
-            _project_asset_source_path(app, asset)
-        )
-        return {
-            "id": profile.id.value,
-            "description": profile.description,
-            "tags": list(profile.tags),
-            "frame_size": _plain_detail_value(profile.frame_size),
-            "frame_rate": profile.frame_rate,
-            "container": profile.container,
-            "codec": profile.codec,
-            "bitrate": profile.bitrate,
-            "pixel_format": profile.pixel_format,
-        }
+    value = _project_editable_asset_value(app, asset_type, asset)
+    if value is None:
+        return {}
+    return _project_asset_detail_data_for_value(app, asset_type, value)
+
+
+def _project_asset_detail_data_for_value(
+    app: BricklibApplication,
+    asset_type: str,
+    value,
+) -> dict[str, object]:
+    asset_id = getattr(getattr(value, "id", None), "value", None)
+    if not isinstance(asset_id, str):
+        return {}
+    asset_ref = AssetRef(ProjectRef(app.registry.id.value), asset_type, asset_id)
+    detail = detail_data_for(asset_ref, value)
     if asset_type == "manual-animation-style":
-        style = ManualAnimationStyleLoader().load(
-            _project_asset_source_path(app, asset)
-        )
+        style = value
+        manual_style_id = getattr(style, "manual_style_id", None)
         return {
-            "id": style.id.value,
-            "description": style.description,
-            "tags": list(style.tags),
+            **detail,
             "manual_style": _maybe_project_asset_ref_response(
                 app.registry,
                 "manual-style",
-                style.manual_style_id.value if style.manual_style_id else "",
+                manual_style_id.value if manual_style_id else "",
             )
-            if style.manual_style_id is not None
+            if manual_style_id is not None
             else None,
-            "connections": _plain_detail_value(style.connections),
-            "subassembly_rotation": _plain_detail_value(style.subassembly_rotation),
-            "buffer_popup": _plain_detail_value(style.buffer_popup),
-            "overlay_text": _plain_detail_value(style.overlay_text),
-            "camera": _plain_detail_value(style.camera),
-            "tag_overrides": _plain_detail_value(dict(style.tag_overrides)),
         }
     if asset_type == "video":
-        video = VideoConfigLoader().load(_project_asset_source_path(app, asset))
+        video = value
+        schema_clips = detail.get("clips")
+        schema_clips = schema_clips if isinstance(schema_clips, list) else []
         return {
-            "id": video.id.value,
-            "description": video.description,
-            "tags": list(video.tags),
-            "canvas": _plain_detail_value(video.canvas),
-            "clips": [_video_clip_detail_data(app, clip) for clip in video.clips],
+            **detail,
+            "clips": [
+                _video_clip_detail_data(
+                    app,
+                    clip,
+                    schema_clips[index]
+                    if index < len(schema_clips)
+                    and isinstance(schema_clips[index], dict)
+                    else {},
+                )
+                for index, clip in enumerate(video.clips)
+            ],
         }
-    detail = _plain_detail_value(asset.value)
-    return detail if isinstance(detail, dict) else {}
+    return detail
+
+
+def _project_editable_asset_value(
+    app: BricklibApplication,
+    asset_type: str,
+    asset,
+):
+    if asset_type == "manual-style":
+        return asset.value.style
+    if asset_type == "page-format":
+        return PageFormatConfigLoader().load(_project_asset_source_path(app, asset))
+    if asset_type == "document-export-profile":
+        return DocumentExportProfileLoader().load(
+            _project_asset_source_path(app, asset)
+        )
+    if asset_type == "video-export-profile":
+        return VideoExportProfileLoader().load(_project_asset_source_path(app, asset))
+    if asset_type == "manual-animation-style":
+        return ManualAnimationStyleLoader().load(_project_asset_source_path(app, asset))
+    if asset_type == "document":
+        return DocumentConfigLoader().load(_project_asset_source_path(app, asset))
+    if asset_type == "video":
+        return VideoConfigLoader().load(_project_asset_source_path(app, asset))
+    if asset_type == "set":
+        return asset.value
+    return None
 
 
 def _project_asset_source_path(app: BricklibApplication, asset) -> Path:
@@ -4762,10 +4811,12 @@ def _project_asset_source_path(app: BricklibApplication, asset) -> Path:
     return app.project_dir / source_path
 
 
-def _video_clip_detail_data(app: BricklibApplication, clip) -> dict[str, object]:
-    detail = _plain_detail_value(clip)
-    if not isinstance(detail, dict):
-        return {"value": detail}
+def _video_clip_detail_data(
+    app: BricklibApplication,
+    clip,
+    schema_value: dict[str, object],
+) -> dict[str, object]:
+    detail = dict(schema_value)
     manual_id = getattr(clip, "manual_id", None)
     if manual_id is not None:
         detail["manual"] = _maybe_project_asset_ref_response(
@@ -4795,15 +4846,26 @@ def _brick_geometry_detail_data(
     library_id: AssetLibraryReferenceId,
     asset,
 ) -> dict[str, object]:
+    detail = _schema_detail_data(library_id, "brick-geometry", asset)
+    schema_connections = detail.get("connections")
+    schema_connections = (
+        schema_connections if isinstance(schema_connections, list) else []
+    )
     return {
+        **detail,
         "model_file": asset.filename,
         "filename": asset.filename,
-        "offset": _plain_detail_value(asset.offset),
         "offset_steps": [
             _raw_transformation_step_detail(step) for step in asset.offset.steps
         ],
         "connections": [
             {
+                **(
+                    schema_connections[index]
+                    if index < len(schema_connections)
+                    and isinstance(schema_connections[index], dict)
+                    else {}
+                ),
                 "name": connection.name.name,
                 "connection_port_id": connection.connection_port_id.value,
                 "port": _maybe_library_asset_ref_response(
@@ -4812,13 +4874,12 @@ def _brick_geometry_detail_data(
                     "connection-port",
                     connection.connection_port_id.value,
                 ),
-                "offset": _plain_detail_value(connection.offset),
                 "offset_steps": [
                     _raw_transformation_step_detail(step)
                     for step in connection.offset.steps
                 ],
             }
-            for connection in asset.connections
+            for index, connection in enumerate(asset.connections)
         ],
     }
 
@@ -4828,15 +4889,23 @@ def _connection_port_detail_data(
     library_id: AssetLibraryReferenceId,
     asset,
 ) -> dict[str, object]:
+    detail = _schema_detail_data(library_id, "connection-port", asset)
+    provided = _connection_primitive_placement_details(
+        app,
+        library_id,
+        asset.provided_primitives,
+        detail.get("provided_primitives"),
+    )
+    accepted = _connection_primitive_placement_details(
+        app,
+        library_id,
+        asset.accepted_primitives,
+        detail.get("accepted_primitives"),
+    )
     return {
-        "provided_primitives": [
-            _connection_primitive_placement_detail(app, library_id, placement)
-            for placement in asset.provided_primitives
-        ],
-        "accepted_primitives": [
-            _connection_primitive_placement_detail(app, library_id, placement)
-            for placement in asset.accepted_primitives
-        ],
+        **detail,
+        "provided_primitives": provided,
+        "accepted_primitives": accepted,
         "enactments": [
             {
                 "name": enactment.name.value if enactment.name is not None else "",
@@ -4850,13 +4919,35 @@ def _connection_port_detail_data(
     }
 
 
+def _connection_primitive_placement_details(
+    app: BricklibApplication,
+    library_id: AssetLibraryReferenceId,
+    placements,
+    schema_values,
+) -> list[dict[str, object]]:
+    schema_values = schema_values if isinstance(schema_values, list) else []
+    return [
+        _connection_primitive_placement_detail(
+            app,
+            library_id,
+            placement,
+            schema_values[index]
+            if index < len(schema_values) and isinstance(schema_values[index], dict)
+            else {},
+        )
+        for index, placement in enumerate(placements)
+    ]
+
+
 def _connection_primitive_placement_detail(
     app: BricklibApplication,
     library_id: AssetLibraryReferenceId,
     placement,
+    schema_value: dict[str, object],
 ) -> dict[str, object]:
     primitive_id = placement.primitive_id.value
     return {
+        **schema_value,
         "primitive_id": primitive_id,
         "primitive": _maybe_library_asset_ref_response(
             app.registry,
@@ -4864,7 +4955,6 @@ def _connection_primitive_placement_detail(
             "connection-primitive",
             primitive_id,
         ),
-        "frame": _plain_detail_value(placement.frame),
         "rotation_offset": placement.rotation_offset.body,
     }
 
@@ -4874,6 +4964,7 @@ def _materialized_brick_detail_data(
     library_id: AssetLibraryReferenceId,
     asset,
 ) -> dict[str, object]:
+    detail = _schema_detail_data(library_id, "materialized-brick", asset)
     materialization = asset.materialization
     if hasattr(materialization, "material_id"):
         materialization_type = "single"
@@ -4897,6 +4988,7 @@ def _materialized_brick_detail_data(
             for part in materialization.materialized_parts
         ]
     return {
+        **detail,
         "geometry": _maybe_library_asset_ref_response(
             app.registry,
             library_id,
@@ -4925,7 +5017,7 @@ def _material_assignment_detail(
         material_library_id = AssetLibraryReferenceId(str(material_ref["library_id"]))
         project_library = _project_library(app.registry, material_library_id)
         material = _find_asset(project_library.library, "material", material_id)
-        material_summary = _material_detail_data(material)
+        material_summary = _material_detail_data(material_library_id, material)
     else:
         material_summary = {}
     return {
@@ -4935,8 +5027,13 @@ def _material_assignment_detail(
     }
 
 
-def _material_detail_data(asset) -> dict[str, object]:
+def _material_detail_data(
+    library_id: AssetLibraryReferenceId,
+    asset,
+) -> dict[str, object]:
+    detail = _schema_detail_data(library_id, "material", asset)
     return {
+        **detail,
         "type": _plain_detail_value(asset.type),
         "color": _rgb_color_to_hex(asset.representation.color),
         "opacity": asset.representation.opacity,
@@ -4946,38 +5043,43 @@ def _material_detail_data(asset) -> dict[str, object]:
     }
 
 
-def _camera_preset_detail_data(asset) -> dict[str, object]:
-    camera = _editor_definition_detail(asset.camera, "-camera")
-    camera_type = _object_type_label(asset.camera).removesuffix("-camera")
+def _camera_preset_detail_data(
+    library_id: AssetLibraryReferenceId,
+    asset,
+) -> dict[str, object]:
+    detail = _schema_detail_data(library_id, "camera-preset", asset)
+    camera = detail.get("camera")
+    camera = camera if isinstance(camera, dict) else {}
+    camera_type = str(camera.get("type", ""))
     return {
+        **detail,
         "camera_type": camera_type,
         "camera": camera,
         "camera_definition": camera,
     }
 
 
-def _lighting_preset_detail_data(asset) -> dict[str, object]:
+def _lighting_preset_detail_data(
+    library_id: AssetLibraryReferenceId,
+    asset,
+) -> dict[str, object]:
+    detail = _schema_detail_data(library_id, "lighting-preset", asset)
+    lights = detail.get("lights")
+    schema_lights = lights if isinstance(lights, list) else []
     return {
+        **detail,
         "lights": [
             {
                 "index": index,
-                "type": _object_type_label(light).removesuffix("-light"),
-                "light_type": _object_type_label(light).removesuffix("-light"),
-                "definition": _editor_definition_detail(light, "-light"),
+                "type": str(light.get("type", "")) if isinstance(light, dict) else "",
+                "light_type": (
+                    str(light.get("type", "")) if isinstance(light, dict) else ""
+                ),
+                "definition": light if isinstance(light, dict) else {},
             }
-            for index, light in enumerate(asset.lights)
+            for index, light in enumerate(schema_lights)
         ],
     }
-
-
-def _editor_definition_detail(value, type_suffix: str) -> dict[str, object]:
-    detail = _plain_detail_value(value)
-    if isinstance(detail, dict):
-        return {
-            **detail,
-            "type": str(detail.get("type", "")).removesuffix(type_suffix),
-        }
-    return {"type": _object_type_label(value).removesuffix(type_suffix)}
 
 
 def _maybe_project_asset_ref_response(
@@ -5317,17 +5419,15 @@ def _asset_structured_source_response(
     asset_ref = payload.get("asset_ref")
     if not isinstance(asset_ref, dict):
         raise ValueError("Expected object field 'asset_ref'")
-    source_data = payload.get("source_data")
-    if not isinstance(source_data, dict):
-        raise ValueError("Expected object field 'source_data'")
+    detail_data = payload.get("detail_data", payload.get("source_data"))
+    if not isinstance(detail_data, dict):
+        raise ValueError("Expected object field 'detail_data'")
 
     parsed_ref = _asset_ref_from_payload(asset_ref)
     if parsed_ref.kind == "manual":
         raise ValueError("Structured YAML source rendering does not support manuals")
 
-    data = dict(source_data)
-    data["id"] = parsed_ref.id
-    content = yaml.safe_dump(data, sort_keys=False)
+    content = source_text_from_detail(parsed_ref, detail_data)
     parsed = editable_asset_adapter_for(parsed_ref).parse_source(parsed_ref, content)
     if parsed.asset_id != parsed_ref.id:
         raise ValueError("Structured source rendering cannot change asset IDs")
@@ -5347,8 +5447,7 @@ def _structured_asset_detail_data(
     if isinstance(asset_ref.owner, LibraryRef):
         library_id = AssetLibraryReferenceId(asset_ref.owner.library_id)
         return _asset_detail_data(app, library_id, asset_ref.kind, value)
-    detail = _plain_detail_value(value)
-    return detail if isinstance(detail, dict) else {}
+    return _project_asset_detail_data_for_value(app, asset_ref.kind, value)
 
 
 def _asset_tags_update_response(

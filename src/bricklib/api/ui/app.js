@@ -498,7 +498,7 @@ function applyStructuredAssetDraft(
   tab.lastResult = null;
   const renderPromise = sendJson("/api/assets/render-structured-source", {
     asset_ref: tab.asset.asset_ref,
-    source_data: sourceDataWithEffectiveTags(tab, sourceData),
+    detail_data: sourceDataWithEffectiveTags(tab, sourceData),
   });
   tab.pendingStructuredSourcePromise = renderPromise;
   renderPromise
@@ -9699,7 +9699,11 @@ function renderManualAnimationStyleEditor(tab) {
 }
 
 function renderVideoConnectionAnimationStylesEditor(tab, title, value, onChange) {
-  const normalized = normalizeVideoConnectionStylesDraft(value);
+  let current = normalizeVideoConnectionStylesDraft(value);
+  const emit = (patch, status, options = {}) => {
+    current = normalizeVideoConnectionStylesDraft({ ...current, ...patch });
+    onChange(current, status, options);
+  };
   const section = makeCompanionSection(title);
   const editor = makeElement("div", {
     className: "manual-style-block-editor video-animation-connections-editor",
@@ -9711,16 +9715,9 @@ function renderVideoConnectionAnimationStylesEditor(tab, title, value, onChange)
     editor.appendChild(
       renderVideoConnectionAnimationStyleEditor(
         `${label} connection`,
-        normalized[key],
+        current[key],
         (connection, status, options) =>
-          onChange(
-            {
-              ...normalized,
-              [key]: connection,
-            },
-            status,
-            options,
-          ),
+          emit({ [key]: connection }, status, options),
       ),
     );
   }
@@ -9741,7 +9738,14 @@ function renderVideoSubassemblyRotationStyleEditor(value, onChange) {
 }
 
 function renderVideoConnectionAnimationStyleEditor(title, value, onChange) {
-  const normalized = normalizeVideoConnectionStyleDraft(value);
+  let current = normalizeVideoConnectionStyleDraft(value);
+  const emit = (patch, status, options = { rerender: false }) => {
+    current = normalizeVideoConnectionStyleDraft({ ...current, ...patch });
+    onChange(current, status, options);
+  };
+  const emitTiming = (patch, status, options = { rerender: false }) => {
+    emit({ timing: { ...current.timing, ...patch } }, status, options);
+  };
   const group = makeElement("div", { className: "manual-style-inline-section" });
   group.appendChild(makeElement("h4", { text: title }));
   const controls = makeElement("div", { className: "manual-style-grid" });
@@ -9749,48 +9753,27 @@ function renderVideoConnectionAnimationStyleEditor(title, value, onChange) {
     renderManualEnumSelect(
       "Motion",
       ["static", "animated"],
-      normalized.motion,
+      current.motion,
       (value) =>
-        onChange(
-          { ...normalized, motion: value },
-          `${title} motion updated.`,
-          { rerender: false },
-        ),
+        emit({ motion: value }, `${title} motion updated.`),
     ),
   );
   controls.appendChild(
     renderStructuredNumberInput(
       "Duration seconds",
-      normalized.timing.durationSeconds,
+      current.timing.durationSeconds,
       { min: "0", step: "0.01" },
       (value) =>
-        onChange(
-          {
-            ...normalized,
-            timing: {
-              ...normalized.timing,
-              durationSeconds: value,
-            },
-          },
-          `${title} duration updated.`,
-          { rerender: false },
-        ),
+        emitTiming({ durationSeconds: value }, `${title} duration updated.`),
     ),
   );
   controls.appendChild(
     renderManualEnumSelect(
       "Easing",
       ["linear", "ease-in", "ease-out", "ease-in-out"],
-      normalized.timing.easing,
+      current.timing.easing,
       (value) =>
-        onChange(
-          {
-            ...normalized,
-            timing: { ...normalized.timing, easing: value },
-          },
-          `${title} easing updated.`,
-          { rerender: false },
-        ),
+        emitTiming({ easing: value }, `${title} easing updated.`),
     ),
   );
   group.appendChild(controls);
@@ -9798,7 +9781,14 @@ function renderVideoConnectionAnimationStyleEditor(title, value, onChange) {
 }
 
 function renderVideoTransitionAnimationEditor(title, animation, onChange) {
-  const normalized = normalizeVideoTransitionAnimationDraft(animation);
+  let current = normalizeVideoTransitionAnimationDraft(animation);
+  const emit = (patch, status, options = { rerender: false }) => {
+    current = normalizeVideoTransitionAnimationDraft({ ...current, ...patch });
+    onChange(current, status, options);
+  };
+  const emitTiming = (patch, status, options = { rerender: false }) => {
+    emit({ timing: { ...current.timing, ...patch } }, status, options);
+  };
   const group = makeElement("div", { className: "manual-style-inline-section" });
   group.appendChild(makeElement("h4", { text: title }));
   const controls = makeElement("div", { className: "manual-style-grid" });
@@ -9806,61 +9796,36 @@ function renderVideoTransitionAnimationEditor(title, animation, onChange) {
     renderManualEnumSelect(
       "Enter",
       ["cut", "dissolve", "fade", "slide"],
-      normalized.enter,
+      current.enter,
       (value) =>
-        onChange(
-          { ...normalized, enter: value },
-          `${title} enter transition updated.`,
-          { rerender: false },
-        ),
+        emit({ enter: value }, `${title} enter transition updated.`),
     ),
   );
   controls.appendChild(
     renderManualEnumSelect(
       "Exit",
       ["cut", "dissolve", "fade", "slide"],
-      normalized.exit,
+      current.exit,
       (value) =>
-        onChange(
-          { ...normalized, exit: value },
-          `${title} exit transition updated.`,
-          { rerender: false },
-        ),
+        emit({ exit: value }, `${title} exit transition updated.`),
     ),
   );
   controls.appendChild(
     renderStructuredNumberInput(
       "Duration seconds",
-      normalized.timing.durationSeconds,
+      current.timing.durationSeconds,
       { min: "0", step: "0.01" },
       (value) =>
-        onChange(
-          {
-            ...normalized,
-            timing: {
-              ...normalized.timing,
-              durationSeconds: value,
-            },
-          },
-          `${title} duration updated.`,
-          { rerender: false },
-        ),
+        emitTiming({ durationSeconds: value }, `${title} duration updated.`),
     ),
   );
   controls.appendChild(
     renderManualEnumSelect(
       "Easing",
       ["linear", "ease-in", "ease-out", "ease-in-out"],
-      normalized.timing.easing,
+      current.timing.easing,
       (value) =>
-        onChange(
-          {
-            ...normalized,
-            timing: { ...normalized.timing, easing: value },
-          },
-          `${title} easing updated.`,
-          { rerender: false },
-        ),
+        emitTiming({ easing: value }, `${title} easing updated.`),
     ),
   );
   group.appendChild(controls);
@@ -9868,24 +9833,28 @@ function renderVideoTransitionAnimationEditor(title, animation, onChange) {
 }
 
 function renderVideoBufferPopupStyleEditor(tab, value, onChange) {
-  const normalized = normalizeVideoBufferPopupDraft(value);
+  let current = normalizeVideoBufferPopupDraft(value);
+  const emit = (patch, status, options = {}) => {
+    current = normalizeVideoBufferPopupDraft({ ...current, ...patch });
+    onChange(current, status, options);
+  };
   const section = makeCompanionSection("Buffer popup");
   const editor = makeElement("div", {
     className: "manual-style-block-editor video-buffer-popup-editor",
   });
   editor.appendChild(
-    renderVideoImagePlacementEditor(normalized.placement, (placement, status, options) =>
-      onChange({ ...normalized, placement }, status, options),
+    renderVideoImagePlacementEditor(current.placement, (placement, status, options) =>
+      emit({ placement }, status, options),
     ),
   );
   editor.appendChild(
-    renderVideoTransitionAnimationEditor("Popup animation", normalized.animation, (animation, status, options) =>
-      onChange({ ...normalized, animation }, status, options),
+    renderVideoTransitionAnimationEditor("Popup animation", current.animation, (animation, status, options) =>
+      emit({ animation }, status, options),
     ),
   );
   editor.appendChild(
-    renderManualOptionalRgbaColorEditor(tab, "Popup background", normalized.background, (background, status, options) =>
-      onChange({ ...normalized, background }, status, options),
+    renderManualOptionalRgbaColorEditor(tab, "Popup background", current.background, (background, status, options) =>
+      emit({ background }, status, options),
     ),
   );
   section.appendChild(editor);
@@ -9893,24 +9862,28 @@ function renderVideoBufferPopupStyleEditor(tab, value, onChange) {
 }
 
 function renderVideoOverlayTextStyleEditor(tab, value, onChange) {
-  const normalized = normalizeVideoOverlayTextDraft(value);
+  let current = normalizeVideoOverlayTextDraft(value);
+  const emit = (patch, status, options = {}) => {
+    current = normalizeVideoOverlayTextDraft({ ...current, ...patch });
+    onChange(current, status, options);
+  };
   const section = makeCompanionSection("Overlay text");
   const editor = makeElement("div", {
     className: "manual-style-block-editor video-overlay-text-editor",
   });
   editor.appendChild(
-    renderManualTextStyleEditor(tab, normalized.style, (style, status, options) =>
-      onChange({ ...normalized, style }, status, options),
+    renderManualTextStyleEditor(tab, current.style, (style, status, options) =>
+      emit({ style }, status, options),
     ),
   );
   editor.appendChild(
-    renderManualTextPlacementEditor(normalized.placement, (placement, status, options) =>
-      onChange({ ...normalized, placement }, status, options),
+    renderManualTextPlacementEditor(current.placement, (placement, status, options) =>
+      emit({ placement }, status, options),
     ),
   );
   editor.appendChild(
-    renderVideoTransitionAnimationEditor("Text animation", normalized.animation, (animation, status, options) =>
-      onChange({ ...normalized, animation }, status, options),
+    renderVideoTransitionAnimationEditor("Text animation", current.animation, (animation, status, options) =>
+      emit({ animation }, status, options),
     ),
   );
   section.appendChild(editor);
@@ -9918,7 +9891,14 @@ function renderVideoOverlayTextStyleEditor(tab, value, onChange) {
 }
 
 function renderVideoCameraAnimationStyleEditor(tab, value, onChange) {
-  const normalized = normalizeVideoCameraDraft(value);
+  let current = normalizeVideoCameraDraft(value);
+  const emit = (patch, status, options = {}) => {
+    current = normalizeVideoCameraDraft({ ...current, ...patch });
+    onChange(current, status, options);
+  };
+  const emitTiming = (patch, status, options = { rerender: false }) => {
+    emit({ timing: { ...current.timing, ...patch } }, status, options);
+  };
   const section = makeCompanionSection("Camera");
   const editor = makeElement("div", {
     className: "structured-editor-controls video-camera-animation-editor",
@@ -9927,48 +9907,31 @@ function renderVideoCameraAnimationStyleEditor(tab, value, onChange) {
     renderManualEnumSelect(
       "Transition",
       ["cut", "dissolve", "reposition"],
-      normalized.mode,
-      (value) => onChange({ ...normalized, mode: value }, "Camera mode updated."),
+      current.mode,
+      (value) => emit({ mode: value }, "Camera mode updated."),
     ),
   );
   editor.appendChild(
     renderStructuredNumberInput(
       "Duration seconds",
-      normalized.timing.durationSeconds,
+      current.timing.durationSeconds,
       { min: "0", step: "0.01" },
       (value) =>
-        onChange(
-          {
-            ...normalized,
-            timing: {
-              ...normalized.timing,
-              durationSeconds: value,
-            },
-          },
-          "Camera duration updated.",
-          { rerender: false },
-        ),
+        emitTiming({ durationSeconds: value }, "Camera duration updated."),
     ),
   );
   editor.appendChild(
     renderManualEnumSelect(
       "Easing",
       ["linear", "ease-in", "ease-out", "ease-in-out"],
-      normalized.timing.easing,
+      current.timing.easing,
       (value) =>
-        onChange(
-          {
-            ...normalized,
-            timing: { ...normalized.timing, easing: value },
-          },
-          "Camera easing updated.",
-          { rerender: false },
-        ),
+        emitTiming({ easing: value }, "Camera easing updated."),
     ),
   );
   editor.appendChild(
-    renderVideoCameraFramingStyleEditor(normalized.framing, (framing, status, options) =>
-      onChange({ ...normalized, framing }, status, options),
+    renderVideoCameraFramingStyleEditor(current.framing, (framing, status, options) =>
+      emit({ framing }, status, options),
     ),
   );
   section.appendChild(editor);
@@ -9976,7 +9939,14 @@ function renderVideoCameraAnimationStyleEditor(tab, value, onChange) {
 }
 
 function renderVideoCameraFramingStyleEditor(value, onChange) {
-  const normalized = normalizeVideoCameraFramingDraft(value);
+  let current = normalizeVideoCameraFramingDraft(value);
+  const emit = (patch, status, options = { rerender: false }) => {
+    current = normalizeVideoCameraFramingDraft({ ...current, ...patch });
+    onChange(current, status, options);
+  };
+  const emitTransition = (patch, status, options = { rerender: false }) => {
+    emit({ transition: { ...current.transition, ...patch } }, status, options);
+  };
   const group = makeElement("div", { className: "manual-style-inline-section" });
   group.appendChild(makeElement("h4", { text: "Framing" }));
   const controls = makeElement("div", { className: "manual-style-grid" });
@@ -9984,53 +9954,38 @@ function renderVideoCameraFramingStyleEditor(value, onChange) {
     renderManualEnumSelect(
       "Mode",
       ["dynamic-step", "static-step", "key-step"],
-      normalized.mode,
+      current.mode,
       (value) =>
-        onChange(
-          { ...normalized, mode: value },
-          "Camera framing mode updated.",
-        ),
+        emit({ mode: value }, "Camera framing mode updated.", {}),
     ),
   );
-  if (normalized.mode === "key-step") {
+  if (current.mode === "key-step") {
     controls.appendChild(
       renderStructuredTextInput(
         "Key tags",
-        normalized.keyTags.join(", "),
+        current.keyTags.join(", "),
         (value) =>
-          onChange(
-            {
-              ...normalized,
-              keyTags: splitTagList(value),
-            },
-            "Camera framing key tags updated.",
-            { rerender: false },
-          ),
+          emit({ keyTags: splitTagList(value) }, "Camera framing key tags updated."),
       ),
     );
   }
   controls.appendChild(
     renderStructuredNumberInput(
       "Margin ratio",
-      normalized.marginRatio,
+      current.marginRatio,
       { min: "0", step: "0.01" },
       (value) =>
-        onChange(
-          { ...normalized, marginRatio: value },
-          "Camera framing margin updated.",
-          { rerender: false },
-        ),
+        emit({ marginRatio: value }, "Camera framing margin updated."),
     ),
   );
   controls.appendChild(
     renderStructuredCheckbox(
       "Include motion extents",
-      normalized.includeMotionExtents,
+      current.includeMotionExtents,
       (value) =>
-        onChange(
-          { ...normalized, includeMotionExtents: value },
+        emit(
+          { includeMotionExtents: value },
           "Camera framing motion extents updated.",
-          { rerender: false },
         ),
     ),
   );
@@ -10038,53 +9993,39 @@ function renderVideoCameraFramingStyleEditor(value, onChange) {
     renderManualEnumSelect(
       "Transition",
       ["cut", "linear"],
-      normalized.transition.mode,
+      current.transition.mode,
       (value) =>
-        onChange(
+        emit(
           {
-            ...normalized,
-            transition: defaultVideoCameraFramingTransitionDraft(value, normalized.transition),
+            transition: defaultVideoCameraFramingTransitionDraft(value, current.transition),
           },
           "Camera framing transition updated.",
+          {},
         ),
     ),
   );
-  if (normalized.transition.mode === "linear") {
+  if (current.transition.mode === "linear") {
     controls.appendChild(
       renderStructuredNumberInput(
         "Duration seconds",
-        normalized.transition.durationSeconds,
+        current.transition.durationSeconds,
         { min: "0", step: "0.01" },
         (value) =>
-          onChange(
-            {
-              ...normalized,
-              transition: {
-                ...normalized.transition,
-                durationSeconds: value,
-              },
-            },
+          emitTransition(
+            { durationSeconds: value },
             "Camera framing transition duration updated.",
-            { rerender: false },
           ),
       ),
     );
     controls.appendChild(
       renderStructuredNumberInput(
         "Lead seconds",
-        normalized.transition.leadSeconds,
+        current.transition.leadSeconds,
         { min: "0", step: "0.01" },
         (value) =>
-          onChange(
-            {
-              ...normalized,
-              transition: {
-                ...normalized.transition,
-                leadSeconds: value,
-              },
-            },
+          emitTransition(
+            { leadSeconds: value },
             "Camera framing transition lead updated.",
-            { rerender: false },
           ),
       ),
     );
@@ -10249,7 +10190,11 @@ function renderManualAnimationTagOverrideEditor(tab, override, index) {
 }
 
 function renderVideoImagePlacementEditor(placement, onChange) {
-  const normalized = normalizeVideoImagePlacementDraft(placement);
+  let current = normalizeVideoImagePlacementDraft(placement);
+  const emit = (patch, status) => {
+    current = normalizeVideoImagePlacementDraft({ ...current, ...patch });
+    onChange(current, status, { rerender: false });
+  };
   const group = makeElement("div", { className: "manual-style-inline-section" });
   group.appendChild(makeElement("h4", { text: "Placement" }));
   const controls = makeElement("div", { className: "manual-style-grid" });
@@ -10257,39 +10202,24 @@ function renderVideoImagePlacementEditor(placement, onChange) {
     renderManualEnumSelect(
       "Anchor",
       ["top-left", "top-right", "bottom-left", "bottom-right", "center"],
-      normalized.anchor,
-      (value) =>
-        onChange(
-          { ...normalized, anchor: value },
-          "Image anchor updated.",
-          { rerender: false },
-        ),
+      current.anchor,
+      (value) => emit({ anchor: value }, "Image anchor updated."),
     ),
   );
   controls.appendChild(
     renderStructuredNumberInput(
       "Offset X px",
-      normalized.offsetXPx,
+      current.offsetXPx,
       { step: "1" },
-      (value) =>
-        onChange(
-          { ...normalized, offsetXPx: value },
-          "Image X offset updated.",
-          { rerender: false },
-        ),
+      (value) => emit({ offsetXPx: value }, "Image X offset updated."),
     ),
   );
   controls.appendChild(
     renderStructuredNumberInput(
       "Offset Y px",
-      normalized.offsetYPx,
+      current.offsetYPx,
       { step: "1" },
-      (value) =>
-        onChange(
-          { ...normalized, offsetYPx: value },
-          "Image Y offset updated.",
-          { rerender: false },
-        ),
+      (value) => emit({ offsetYPx: value }, "Image Y offset updated."),
     ),
   );
   group.appendChild(controls);
@@ -10812,44 +10742,38 @@ function renderVideoLayerEditor(tab, layer, clipIndex, layerIndex, totalCount) {
 }
 
 function renderVideoTargetSizeEditor(value, onChange) {
-  const normalized = value ? normalizeVideoTargetSizeDraft(value) : null;
+  let current = value ? normalizeVideoTargetSizeDraft(value) : null;
+  const emit = (patch, status, options = { rerender: false }) => {
+    current = normalizeVideoTargetSizeDraft({ ...current, ...patch });
+    onChange(current, status, options);
+  };
   const group = makeElement("div", { className: "manual-style-optional-section" });
   group.appendChild(
-    renderStructuredCheckbox("Target size", Boolean(normalized), (checked) =>
+    renderStructuredCheckbox("Target size", Boolean(current), (checked) =>
       onChange(
         checked ? defaultVideoTargetSizeDraft() : null,
         `Target size ${checked ? "enabled" : "disabled"}.`,
       ),
     ),
   );
-  if (!normalized) {
+  if (!current) {
     return group;
   }
   const controls = makeElement("div", { className: "manual-style-grid" });
   controls.appendChild(
     renderStructuredNumberInput(
       "Width px",
-      normalized.widthPx,
+      current.widthPx,
       { min: "1", step: "1" },
-      (value) =>
-        onChange(
-          { ...normalized, widthPx: value },
-          "Target width updated.",
-          { rerender: false },
-        ),
+      (value) => emit({ widthPx: value }, "Target width updated."),
     ),
   );
   controls.appendChild(
     renderStructuredNumberInput(
       "Height px",
-      normalized.heightPx,
+      current.heightPx,
       { min: "1", step: "1" },
-      (value) =>
-        onChange(
-          { ...normalized, heightPx: value },
-          "Target height updated.",
-          { rerender: false },
-        ),
+      (value) => emit({ heightPx: value }, "Target height updated."),
     ),
   );
   group.appendChild(controls);
@@ -13043,7 +12967,23 @@ function renderManualStyleEditor(tab) {
   const fragment = document.createDocumentFragment();
   fragment.appendChild(renderManualSubassemblyEditor(tab, draft));
   fragment.appendChild(renderManualBufferEditor(tab, draft));
+  fragment.appendChild(
+    renderManualBufferEditor(tab, draft, {
+      path: "complex.buffer",
+      sectionId: "manual-style:complex-buffer",
+      title: "Complex buffer",
+      statusPrefix: "Complex buffer",
+    }),
+  );
   fragment.appendChild(renderManualRepetitionEditor(tab, draft));
+  fragment.appendChild(
+    renderManualRepetitionEditor(tab, draft, {
+      path: "complex.repetition",
+      sectionId: "manual-style:complex-repetition",
+      title: "Complex repetition",
+      statusPrefix: "Complex repetition",
+    }),
+  );
   fragment.appendChild(renderManualComplexEditor(tab, draft));
   fragment.appendChild(renderManualRenderStyleSetEditor(tab, draft));
   return fragment;
@@ -13154,17 +13094,38 @@ function renderManualSubassemblyEditor(tab, draft) {
   return section;
 }
 
-function renderManualBufferEditor(tab, draft) {
+function manualBufferAt(draft, path = "buffer") {
+  return path === "complex.buffer" ? draft.complex.buffer : draft.buffer;
+}
+
+function updateManualBufferAt(next, path, updater) {
+  updater(manualBufferAt(next, path), next);
+}
+
+function manualRepetitionAt(draft, path = "repetition") {
+  return path === "complex.repetition" ? draft.complex.repetition : draft.repetition;
+}
+
+function updateManualRepetitionAt(next, path, updater) {
+  updater(manualRepetitionAt(next, path), next);
+}
+
+function renderManualBufferEditor(tab, draft, options = {}) {
+  const bufferPath = options.path || "buffer";
+  const buffer = manualBufferAt(draft, bufferPath);
+  const title = options.title || "Buffer";
+  const statusPrefix = options.statusPrefix || title;
+  const sectionId = options.sectionId || "manual-style:buffer";
   const { section, body, expanded } = makeCollapsibleCompanionSection(
     tab,
-    "manual-style:buffer",
-    "Buffer",
+    sectionId,
+    title,
   );
   if (!expanded) {
     return section;
   }
   const editor = makeElement("div", { className: "manual-style-block-editor" });
-  editor.appendChild(renderManualBufferViewEditor(tab, draft));
+  editor.appendChild(renderManualBufferViewEditor(tab, draft, options));
   const sceneEnvironmentRow = makeElement("div", {
     className: "manual-style-compact-grid",
   });
@@ -13172,35 +13133,41 @@ function renderManualBufferEditor(tab, draft) {
     renderManualScenePresetReference(
       tab,
       "Scene preset override",
-      draft.buffer.scenePresetId,
+      buffer.scenePresetId,
       true,
       (assetId) =>
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.buffer.scenePresetId = assetId;
+            updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+              bufferDraft.scenePresetId = assetId;
+            });
           },
-          "Buffer scene preset override updated.",
+          `${statusPrefix} scene preset override updated.`,
         ),
       () =>
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.buffer.scenePresetId = "";
+            updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+              bufferDraft.scenePresetId = "";
+            });
           },
-          "Buffer scene preset override cleared.",
+          `${statusPrefix} scene preset override cleared.`,
         ),
     ),
   );
   sceneEnvironmentRow.appendChild(
     renderManualEnvironmentOverrideEditor(
       tab,
-      draft.buffer.environment,
+      buffer.environment,
       (environment, status, options = {}) =>
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.buffer.environment = environment;
+            updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+              bufferDraft.environment = environment;
+            });
           },
           status,
           options,
@@ -13208,14 +13175,17 @@ function renderManualBufferEditor(tab, draft) {
     ),
   );
   editor.appendChild(sceneEnvironmentRow);
-  editor.appendChild(renderManualBufferPresentationEditor(tab, draft));
-  const presentation = draft.buffer.presentation;
+  editor.appendChild(renderManualBufferPresentationEditor(tab, draft, options));
+  editor.appendChild(renderManualBufferPresentationLayoutEditor(tab, draft, options));
+  const presentation = buffer.presentation;
   editor.appendChild(
     renderManualCountLabelEditor(tab, "Count label", presentation.countLabel, (value, status, options = {}) =>
       updateManualStyleDraft(
         tab,
         (next) => {
-          next.buffer.presentation.countLabel = value;
+          updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+            bufferDraft.presentation.countLabel = value;
+          });
         },
         status,
         options,
@@ -13227,29 +13197,33 @@ function renderManualBufferEditor(tab, draft) {
     renderManualOptionalRenderOutputEditor(
       tab,
       "Tile output",
-      draft.buffer.tileOutput,
+      buffer.tileOutput,
       (output, status, options = {}) =>
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.buffer.tileOutput = output;
+            updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+              bufferDraft.tileOutput = output;
+            });
           },
           status,
           options,
         ),
-      "buffer.tile_output",
+      `${bufferPath}.tile_output`,
     ),
   );
   compact.appendChild(
     renderManualOptionalRgbaColorEditor(
       tab,
       "Tile background",
-      draft.buffer.tileBackground,
+      buffer.tileBackground,
       (color, status, options = {}) =>
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.buffer.tileBackground = color;
+            updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+              bufferDraft.tileBackground = color;
+            });
           },
           status,
           options,
@@ -13260,20 +13234,22 @@ function renderManualBufferEditor(tab, draft) {
     renderManualFramingEditor(
       tab,
       "Tile framing",
-      draft.buffer.tileFraming,
+      buffer.tileFraming,
       true,
       (framing, status, options = {}) =>
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.buffer.tileFraming = framing;
+            updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+              bufferDraft.tileFraming = framing;
+            });
           },
           status,
           options,
         ),
     ),
   );
-  compact.appendChild(renderManualBufferTileScaleEditor(tab, draft));
+  compact.appendChild(renderManualBufferTileScaleEditor(tab, draft, options));
   compact.appendChild(
     renderManualOptionalRenderOutputEditor(
       tab,
@@ -13283,12 +13259,14 @@ function renderManualBufferEditor(tab, draft) {
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.buffer.presentation.collageOutput = output;
+            updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+              bufferDraft.presentation.collageOutput = output;
+            });
           },
           status,
           options,
         ),
-      "buffer.presentation.collage_output",
+      `${bufferPath}.presentation.collage_output`,
     ),
   );
   compact.appendChild(
@@ -13297,7 +13275,9 @@ function renderManualBufferEditor(tab, draft) {
       "buffer",
       presentation,
       (next, value) => {
-        next.buffer.presentation.collageContentFit = value;
+        updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+          bufferDraft.presentation.collageContentFit = value;
+        });
       },
     ),
   );
@@ -13310,7 +13290,9 @@ function renderManualBufferEditor(tab, draft) {
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.buffer.presentation.collageBackground = color;
+            updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+              bufferDraft.presentation.collageBackground = color;
+            });
           },
           status,
           options,
@@ -13325,7 +13307,9 @@ function renderManualBufferEditor(tab, draft) {
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.buffer.presentation.collagePadding = padding;
+            updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+              bufferDraft.presentation.collagePadding = padding;
+            });
           },
           status,
           options,
@@ -13333,6 +13317,24 @@ function renderManualBufferEditor(tab, draft) {
     ),
   );
   editor.appendChild(compact);
+  editor.appendChild(
+    renderManualComplexFrameEditor(
+      tab,
+      "Buffer composition",
+      presentation.frame || null,
+      (frame, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+              bufferDraft.presentation.frame = frame;
+            });
+          },
+          status,
+          options,
+        ),
+    ),
+  );
   if (presentation.type === "framed-tiles") {
     editor.appendChild(
       renderManualComplexFrameEditor(
@@ -13343,7 +13345,9 @@ function renderManualBufferEditor(tab, draft) {
           updateManualStyleDraft(
             tab,
             (next) => {
-              next.buffer.presentation.tile.frame = frame;
+              updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+                bufferDraft.presentation.tile.frame = frame;
+              });
             },
             status,
             options,
@@ -13355,8 +13359,10 @@ function renderManualBufferEditor(tab, draft) {
   return section;
 }
 
-function renderManualBufferPresentationEditor(tab, draft) {
-  const presentation = draft.buffer.presentation;
+function renderManualBufferPresentationEditor(tab, draft, options = {}) {
+  const bufferPath = options.path || "buffer";
+  const statusPrefix = options.statusPrefix || "Buffer";
+  const presentation = manualBufferAt(draft, bufferPath).presentation;
   const group = makeElement("div", { className: "manual-style-compact-grid" });
   group.appendChild(
     renderManualEnumSelect(
@@ -13367,30 +13373,149 @@ function renderManualBufferPresentationEditor(tab, draft) {
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.buffer.presentation = defaultManualBufferPresentation(
-              value,
-              next.buffer.presentation,
-            );
+            updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+              bufferDraft.presentation = defaultManualBufferPresentation(
+                value,
+                bufferDraft.presentation,
+              );
+            });
           },
-          "Buffer presentation updated.",
+          `${statusPrefix} presentation updated.`,
         ),
     ),
   );
   return group;
 }
 
-function renderManualRepetitionEditor(tab, draft) {
+function renderManualBufferPresentationLayoutEditor(tab, draft, options = {}) {
+  const bufferPath = options.path || "buffer";
+  const statusPrefix = options.statusPrefix || "Buffer";
+  const presentation = manualBufferAt(draft, bufferPath).presentation;
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: "Tile layout" }));
+  const controls = makeElement("div", { className: "manual-style-grid" });
+  const isFramed = presentation.type === "framed-tiles";
+  const layout = isFramed
+    ? presentation.layout || defaultManualFramedTileLayout("horizontal")
+    : presentation.layout || defaultManualBufferLayout("horizontal");
+  controls.appendChild(
+    renderManualEnumSelect(
+      "Layout",
+      ["horizontal", "vertical", "grid"],
+      layout.type,
+      (value) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+              bufferDraft.presentation.layout = isFramed
+                ? defaultManualFramedTileLayout(value, bufferDraft.presentation.layout)
+                : defaultManualBufferLayout(value, bufferDraft.presentation.layout);
+            });
+          },
+          `${statusPrefix} tile layout updated.`,
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Spacing px",
+      layout.spacingPx,
+      { min: "0", step: "1" },
+      (value) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+              bufferDraft.presentation.layout.spacingPx = value;
+            });
+          },
+          `${statusPrefix} tile spacing updated.`,
+          { rerender: false },
+        ),
+    ),
+  );
+  if (!isFramed && layout.type === "grid") {
+    controls.appendChild(
+      renderStructuredNumberInput(
+        "Columns",
+        layout.columns,
+        { min: "1", step: "1" },
+        (value) =>
+          updateManualStyleDraft(
+            tab,
+            (next) => {
+              updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+                bufferDraft.presentation.layout.columns = value;
+              });
+            },
+            `${statusPrefix} tile column count updated.`,
+            { rerender: false },
+          ),
+      ),
+    );
+  }
+  if (isFramed) {
+    controls.appendChild(
+      renderManualEnumSelect(
+        "Horizontal align",
+        ["left", "center", "right", "stretch"],
+        layout.horizontalAlignment || "center",
+        (value) =>
+          updateManualStyleDraft(
+            tab,
+            (next) => {
+              updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+                bufferDraft.presentation.layout.horizontalAlignment = value;
+              });
+            },
+            `${statusPrefix} framed tile horizontal alignment updated.`,
+            { rerender: false },
+          ),
+      ),
+    );
+  }
+  if (isFramed) {
+    controls.appendChild(
+      renderManualEnumSelect(
+        "Vertical align",
+        ["top", "center", "bottom", "stretch"],
+        layout.verticalAlignment || "center",
+        (value) =>
+          updateManualStyleDraft(
+            tab,
+            (next) => {
+              updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+                bufferDraft.presentation.layout.verticalAlignment = value;
+              });
+            },
+            `${statusPrefix} framed tile vertical alignment updated.`,
+            { rerender: false },
+          ),
+      ),
+    );
+  }
+  group.appendChild(controls);
+  return group;
+}
+
+function renderManualRepetitionEditor(tab, draft, options = {}) {
+  const repetitionPath = options.path || "repetition";
+  const repetition = manualRepetitionAt(draft, repetitionPath);
+  const title = options.title || "Repetition";
+  const statusPrefix = options.statusPrefix || title;
+  const sectionId = options.sectionId || "manual-style:repetition";
   const { section, body, expanded } = makeCollapsibleCompanionSection(
     tab,
-    "manual-style:repetition",
-    "Repetition",
+    sectionId,
+    title,
   );
   if (!expanded) {
     return section;
   }
   const editor = makeElement("div", { className: "manual-style-block-editor" });
-  editor.appendChild(renderManualRepetitionPresentationEditor(tab, draft));
-  editor.appendChild(renderManualRepetitionHideOriginalEditor(tab, draft));
+  editor.appendChild(renderManualRepetitionPresentationEditor(tab, draft, options));
+  editor.appendChild(renderManualRepetitionHideOriginalEditor(tab, draft, options));
   const sceneEnvironmentRow = makeElement("div", {
     className: "manual-style-compact-grid",
   });
@@ -13398,35 +13523,41 @@ function renderManualRepetitionEditor(tab, draft) {
     renderManualScenePresetReference(
       tab,
       "Scene preset override",
-      draft.repetition.scenePresetId,
+      repetition.scenePresetId,
       true,
       (assetId) =>
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.repetition.scenePresetId = assetId;
+            updateManualRepetitionAt(next, repetitionPath, (repetitionDraft) => {
+              repetitionDraft.scenePresetId = assetId;
+            });
           },
-          "Repetition scene preset override updated.",
+          `${statusPrefix} scene preset override updated.`,
         ),
       () =>
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.repetition.scenePresetId = "";
+            updateManualRepetitionAt(next, repetitionPath, (repetitionDraft) => {
+              repetitionDraft.scenePresetId = "";
+            });
           },
-          "Repetition scene preset override cleared.",
+          `${statusPrefix} scene preset override cleared.`,
         ),
     ),
   );
   sceneEnvironmentRow.appendChild(
     renderManualEnvironmentOverrideEditor(
       tab,
-      draft.repetition.environment,
+      repetition.environment,
       (environment, status, options = {}) =>
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.repetition.environment = environment;
+            updateManualRepetitionAt(next, repetitionPath, (repetitionDraft) => {
+              repetitionDraft.environment = environment;
+            });
           },
           status,
           options,
@@ -13435,11 +13566,13 @@ function renderManualRepetitionEditor(tab, draft) {
   );
   editor.appendChild(sceneEnvironmentRow);
   editor.appendChild(
-    renderManualCountLabelEditor(tab, "Count label", draft.repetition.countLabel, (value, status, options = {}) =>
+    renderManualCountLabelEditor(tab, "Count label", repetition.countLabel, (value, status, options = {}) =>
       updateManualStyleDraft(
         tab,
         (next) => {
-          next.repetition.countLabel = value;
+          updateManualRepetitionAt(next, repetitionPath, (repetitionDraft) => {
+            repetitionDraft.countLabel = value;
+          });
         },
         status,
         options,
@@ -13447,36 +13580,40 @@ function renderManualRepetitionEditor(tab, draft) {
     ),
   );
   editor.appendChild(
-    renderManualAdditionSymbolEditor(tab, draft.repetition.additionSymbol),
+    renderManualAdditionSymbolEditor(tab, repetition.additionSymbol, options),
   );
   const compact = makeElement("div", { className: "manual-style-compact-grid" });
   compact.appendChild(
     renderManualOptionalRenderOutputEditor(
       tab,
       "Tile output",
-      draft.repetition.tileOutput,
+      repetition.tileOutput,
       (output, status, options = {}) =>
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.repetition.tileOutput = output;
+            updateManualRepetitionAt(next, repetitionPath, (repetitionDraft) => {
+              repetitionDraft.tileOutput = output;
+            });
           },
           status,
           options,
         ),
-      "repetition.tile_output",
+      `${repetitionPath}.tile_output`,
     ),
   );
   compact.appendChild(
     renderManualOptionalRgbaColorEditor(
       tab,
       "Tile background",
-      draft.repetition.tileBackground,
+      repetition.tileBackground,
       (color, status, options = {}) =>
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.repetition.tileBackground = color;
+            updateManualRepetitionAt(next, repetitionPath, (repetitionDraft) => {
+              repetitionDraft.tileBackground = color;
+            });
           },
           status,
           options,
@@ -13487,13 +13624,15 @@ function renderManualRepetitionEditor(tab, draft) {
     renderManualFramingEditor(
       tab,
       "Tile framing",
-      draft.repetition.tileFraming,
+      repetition.tileFraming,
       true,
       (framing, status, options = {}) =>
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.repetition.tileFraming = framing;
+            updateManualRepetitionAt(next, repetitionPath, (repetitionDraft) => {
+              repetitionDraft.tileFraming = framing;
+            });
           },
           status,
           options,
@@ -13504,32 +13643,45 @@ function renderManualRepetitionEditor(tab, draft) {
     renderManualOptionalRenderOutputEditor(
       tab,
       "Collage output",
-      draft.repetition.collageOutput,
+      repetition.collageOutput,
       (output, status, options = {}) =>
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.repetition.collageOutput = output;
+            updateManualRepetitionAt(next, repetitionPath, (repetitionDraft) => {
+              repetitionDraft.collageOutput = output;
+            });
           },
           status,
           options,
         ),
-      "repetition.collage_output",
+      `${repetitionPath}.collage_output`,
     ),
   );
   compact.appendChild(
-    renderManualCollageContentFitEditor(tab, "repetition", draft.repetition),
+    renderManualCollageContentFitEditor(
+      tab,
+      "repetition",
+      repetition,
+      (next, value) => {
+        updateManualRepetitionAt(next, repetitionPath, (repetitionDraft) => {
+          repetitionDraft.collageContentFit = value;
+        });
+      },
+    ),
   );
   compact.appendChild(
     renderManualOptionalRgbaColorEditor(
       tab,
       "Collage background",
-      draft.repetition.collageBackground,
+      repetition.collageBackground,
       (color, status, options = {}) =>
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.repetition.collageBackground = color;
+            updateManualRepetitionAt(next, repetitionPath, (repetitionDraft) => {
+              repetitionDraft.collageBackground = color;
+            });
           },
           status,
           options,
@@ -13539,12 +13691,14 @@ function renderManualRepetitionEditor(tab, draft) {
   compact.appendChild(
     renderManualPixelPaddingEditor(
       "Collage padding",
-      draft.repetition.collagePadding,
+      repetition.collagePadding,
       (padding, status, options = {}) =>
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.repetition.collagePadding = padding;
+            updateManualRepetitionAt(next, repetitionPath, (repetitionDraft) => {
+              repetitionDraft.collagePadding = padding;
+            });
           },
           status,
           options,
@@ -13552,6 +13706,24 @@ function renderManualRepetitionEditor(tab, draft) {
     ),
   );
   editor.appendChild(compact);
+  editor.appendChild(
+    renderManualComplexFrameEditor(
+      tab,
+      `${statusPrefix} composition`,
+      repetition.frame || null,
+      (frame, status, options = {}) =>
+        updateManualStyleDraft(
+          tab,
+          (next) => {
+            updateManualRepetitionAt(next, repetitionPath, (repetitionDraft) => {
+              repetitionDraft.frame = frame;
+            });
+          },
+          status,
+          options,
+        ),
+    ),
+  );
   body.appendChild(editor);
   return section;
 }
@@ -13632,88 +13804,73 @@ function renderManualComplexEditor(tab, draft) {
 }
 
 function renderManualComplexOverlayEditor(tab, title, overlay, onChange) {
-  const normalized = normalizeManualComplexOverlay(overlay);
+  let current = normalizeManualComplexOverlay(overlay);
+  const emit = (patch, status, options = { rerender: false }) => {
+    current = normalizeManualComplexOverlay({ ...current, ...patch });
+    onChange(current, status, options);
+  };
+  const emitPlacement = (patch, status) => {
+    emit(
+      { placement: { ...current.placement, ...patch } },
+      status,
+      { rerender: false },
+    );
+  };
   const group = makeElement("div", { className: "manual-style-inline-section" });
   group.appendChild(makeElement("h4", { text: title }));
   const controls = makeElement("div", { className: "manual-style-grid" });
   controls.appendChild(
     renderManualEnumSelect(
       "Anchor",
-      ["top-left", "top-right", "bottom-left", "bottom-right", "center"],
-      normalized.placement.anchor,
-      (value) =>
-        onChange(
-          {
-            ...normalized,
-            placement: { ...normalized.placement, anchor: value },
-          },
-          `${title} anchor updated.`,
-          { rerender: false },
-        ),
+      [
+        "top-left",
+        "top-center",
+        "top-right",
+        "center-left",
+        "center",
+        "center-right",
+        "bottom-left",
+        "bottom-center",
+        "bottom-right",
+      ],
+      current.placement.anchor,
+      (value) => emitPlacement({ anchor: value }, `${title} anchor updated.`),
     ),
   );
   controls.appendChild(
     renderStructuredNumberInput(
       "Offset X px",
-      normalized.placement.offsetXPx,
+      current.placement.offsetXPx,
       { step: "1" },
-      (value) =>
-        onChange(
-          {
-            ...normalized,
-            placement: { ...normalized.placement, offsetXPx: value },
-          },
-          `${title} X offset updated.`,
-          { rerender: false },
-        ),
+      (value) => emitPlacement({ offsetXPx: value }, `${title} X offset updated.`),
     ),
   );
   controls.appendChild(
     renderStructuredNumberInput(
       "Offset Y px",
-      normalized.placement.offsetYPx,
+      current.placement.offsetYPx,
       { step: "1" },
-      (value) =>
-        onChange(
-          {
-            ...normalized,
-            placement: { ...normalized.placement, offsetYPx: value },
-          },
-          `${title} Y offset updated.`,
-          { rerender: false },
-        ),
+      (value) => emitPlacement({ offsetYPx: value }, `${title} Y offset updated.`),
     ),
   );
   controls.appendChild(
     renderStructuredNumberInput(
       "Scale",
-      normalized.scale,
+      current.scale,
       { min: "0.01", step: "0.01" },
-      (value) =>
-        onChange({ ...normalized, scale: value }, `${title} scale updated.`, {
-          rerender: false,
-        }),
+      (value) => emit({ scale: value }, `${title} scale updated.`),
     ),
   );
   controls.appendChild(
     renderStructuredNumberInput(
       "Aspect ratio",
-      normalized.aspectRatio ?? "",
+      current.aspectRatio ?? "",
       { min: "0.01", step: "0.01", placeholder: "auto" },
       (value) =>
-        onChange(
-          { ...normalized, aspectRatio: nullableTextValue(value) },
-          `${title} aspect ratio updated.`,
-          { rerender: false },
-        ),
+        emit({ aspectRatio: nullableTextValue(value) }, `${title} aspect ratio updated.`),
     ),
   );
   group.appendChild(controls);
-  group.appendChild(
-    renderManualComplexFrameEditor(tab, title, normalized.frame, (frame, status, options) =>
-      onChange({ ...normalized, frame }, status, options),
-    ),
-  );
   return group;
 }
 
@@ -13731,82 +13888,55 @@ function renderManualComplexFrameEditor(tab, title, frame, onChange) {
   if (!frame) {
     return group;
   }
-  const normalized = normalizeManualComplexFrame(frame);
+  let current = normalizeManualComplexFrame(frame);
+  const emit = (patch, status, options = { rerender: false }) => {
+    current = normalizeManualComplexFrame({ ...current, ...patch });
+    onChange(current, status, options);
+  };
+  const emitBorder = (patch, status, options = { rerender: false }) => {
+    emit({ border: { ...current.border, ...patch } }, status, options);
+  };
+  const emitCorners = (patch, status, options = { rerender: false }) => {
+    emit({ corners: { ...current.corners, ...patch } }, status, options);
+  };
   const controls = makeElement("div", {
     className: "manual-complex-frame-grid",
   });
   controls.appendChild(
     renderStructuredNumberInput(
       "Border px",
-      normalized.border.thicknessPx,
+      current.border.thicknessPx,
       { min: "0", step: "1" },
-      (value) =>
-        onChange(
-          {
-            ...normalized,
-            border: { ...normalized.border, thicknessPx: value },
-          },
-          `${title} border thickness updated.`,
-          { rerender: false },
-        ),
+      (value) => emitBorder({ thicknessPx: value }, `${title} border thickness updated.`),
     ),
   );
   controls.appendChild(
-    renderManualRgbaColorEditor(tab, "Border", normalized.border.color, (color, status, options) =>
-      onChange(
-        {
-          ...normalized,
-          border: { ...normalized.border, color },
-        },
-        status,
-        options,
-      ),
+    renderManualRgbaColorEditor(tab, "Border", current.border.color, (color, status, options) =>
+      emitBorder({ color }, status, options),
     ),
   );
   controls.appendChild(
     renderManualEnumSelect(
       "Border style",
       ["solid", "dotted", "dashed", "long-dashed", "dash-dot", "dash-dot-dot"],
-      normalized.border.style,
-      (value) =>
-        onChange(
-          {
-            ...normalized,
-            border: { ...normalized.border, style: value },
-          },
-          `${title} border style updated.`,
-        ),
+      current.border.style,
+      (value) => emitBorder({ style: value }, `${title} border style updated.`),
     ),
   );
   controls.appendChild(
     renderManualEnumSelect(
       "Corners",
       ["square", "rounded", "cut"],
-      normalized.corners.shape,
-      (value) =>
-        onChange(
-          {
-            ...normalized,
-            corners: { ...normalized.corners, shape: value },
-          },
-          `${title} corners updated.`,
-        ),
+      current.corners.shape,
+      (value) => emitCorners({ shape: value }, `${title} corners updated.`),
     ),
   );
   controls.appendChild(
     renderStructuredNumberInput(
       "Corner px",
-      normalized.corners.sizePx,
+      current.corners.sizePx,
       { min: "0", step: "1" },
-      (value) =>
-        onChange(
-          {
-            ...normalized,
-            corners: { ...normalized.corners, sizePx: value },
-          },
-          `${title} corner size updated.`,
-          { rerender: false },
-        ),
+      (value) => emitCorners({ sizePx: value }, `${title} corner size updated.`),
     ),
   );
   group.appendChild(controls);
@@ -13848,7 +13978,10 @@ function renderManualInlineSection(title, content) {
   return group;
 }
 
-function renderManualBufferViewEditor(tab, draft) {
+function renderManualBufferViewEditor(tab, draft, options = {}) {
+  const bufferPath = options.path || "buffer";
+  const statusPrefix = options.statusPrefix || "Buffer";
+  const buffer = manualBufferAt(draft, bufferPath);
   const group = makeElement("div", { className: "manual-style-inline-section" });
   group.appendChild(makeElement("h4", { text: "View" }));
   const controls = makeElement("div", { className: "manual-style-grid" });
@@ -13858,96 +13991,45 @@ function renderManualBufferViewEditor(tab, draft) {
   for (const value of ["loose", "counted"]) {
     kindSelect.appendChild(new Option(titleCase(value), value));
   }
-  kindSelect.value = draft.buffer.view.kind;
+  kindSelect.value = buffer.view.kind;
   kindSelect.addEventListener("change", () => {
     updateManualStyleDraft(
       tab,
       (next) => {
-        next.buffer.view.kind = kindSelect.value;
+        updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+          bufferDraft.view.kind = kindSelect.value;
+        });
       },
-      "Buffer view kind updated.",
+      `${statusPrefix} view kind updated.`,
       { rerender: false },
     );
   });
   kindField.appendChild(kindSelect);
   controls.appendChild(kindField);
-
-  const layoutField = makeElement("label", { className: "structured-field" });
-  layoutField.appendChild(makeElement("span", { text: "Layout" }));
-  const layoutSelect = makeElement("select", { className: "structured-select" });
-  for (const value of ["horizontal", "vertical", "grid"]) {
-    layoutSelect.appendChild(new Option(titleCase(value), value));
-  }
-  layoutSelect.value = draft.buffer.view.layout.type;
-  layoutSelect.addEventListener("change", () => {
-    updateManualStyleDraft(
-      tab,
-      (next) => {
-        next.buffer.view.layout = defaultManualBufferLayout(
-          layoutSelect.value,
-          next.buffer.view.layout,
-        );
-      },
-      "Buffer layout updated.",
-    );
-  });
-  layoutField.appendChild(layoutSelect);
-  controls.appendChild(layoutField);
-  controls.appendChild(
-    renderStructuredNumberInput(
-      "Spacing px",
-      draft.buffer.view.layout.spacingPx,
-      { min: "0", step: "1" },
-      (value) => {
-        updateManualStyleDraft(
-          tab,
-          (next) => {
-            next.buffer.view.layout.spacingPx = value;
-          },
-          "Buffer spacing updated.",
-          { rerender: false },
-        );
-      },
-    ),
-  );
-  if (draft.buffer.view.layout.type === "grid") {
-    controls.appendChild(
-      renderStructuredNumberInput(
-        "Columns",
-        draft.buffer.view.layout.columns,
-        { min: "1", step: "1" },
-        (value) => {
-          updateManualStyleDraft(
-            tab,
-            (next) => {
-              next.buffer.view.layout.columns = value;
-            },
-            "Buffer column count updated.",
-            { rerender: false },
-          );
-        },
-      ),
-    );
-  }
   group.appendChild(controls);
   return group;
 }
 
-function renderManualBufferTileScaleEditor(tab, draft) {
+function renderManualBufferTileScaleEditor(tab, draft, options = {}) {
+  const bufferPath = options.path || "buffer";
+  const statusPrefix = options.statusPrefix || "Buffer";
+  const buffer = manualBufferAt(draft, bufferPath);
   const field = makeElement("label", { className: "structured-field" });
   field.appendChild(makeElement("span", { text: "Mode" }));
   const select = makeElement("select", { className: "structured-select" });
   for (const value of ["fit-each", "same-scale-step"]) {
     select.appendChild(new Option(titleCase(value.replaceAll("-", " ")), value));
   }
-  select.value = draft.buffer.tileScaleMode;
+  select.value = buffer.tileScaleMode;
   select.addEventListener("change", () => {
     updateManualStyleDraft(
       tab,
       (next) => {
-        next.buffer.tileScaleMode = select.value;
+        updateManualBufferAt(next, bufferPath, (bufferDraft) => {
+          bufferDraft.tileScaleMode = select.value;
+        });
       },
-      "Buffer tile scale mode updated.",
+      `${statusPrefix} tile scale mode updated.`,
       { rerender: false },
     );
   });
@@ -13981,21 +14063,26 @@ function renderManualCollageContentFitEditor(tab, sectionKey, draftSection, appl
   return renderManualInlineSection("Collage content fit", field);
 }
 
-function renderManualRepetitionPresentationEditor(tab, draft) {
+function renderManualRepetitionPresentationEditor(tab, draft, options = {}) {
+  const repetitionPath = options.path || "repetition";
+  const statusPrefix = options.statusPrefix || "Repetition";
+  const repetition = manualRepetitionAt(draft, repetitionPath);
   const field = makeElement("label", { className: "structured-field" });
   field.appendChild(makeElement("span", { text: "Mode" }));
   const select = makeElement("select", { className: "structured-select" });
   for (const value of ["multiplication", "counted-addition", "loose-addition"]) {
     select.appendChild(new Option(titleCase(value.replaceAll("-", " ")), value));
   }
-  select.value = draft.repetition.presentation;
+  select.value = repetition.presentation;
   select.addEventListener("change", () => {
     updateManualStyleDraft(
       tab,
       (next) => {
-        next.repetition.presentation = select.value;
+        updateManualRepetitionAt(next, repetitionPath, (repetitionDraft) => {
+          repetitionDraft.presentation = select.value;
+        });
       },
-      "Repetition presentation updated.",
+      `${statusPrefix} presentation updated.`,
       { rerender: false },
     );
   });
@@ -14003,17 +14090,21 @@ function renderManualRepetitionPresentationEditor(tab, draft) {
   return renderManualInlineSection("Presentation", field);
 }
 
-function renderManualRepetitionHideOriginalEditor(tab, draft) {
+function renderManualRepetitionHideOriginalEditor(tab, draft, options = {}) {
+  const repetitionPath = options.path || "repetition";
+  const repetition = manualRepetitionAt(draft, repetitionPath);
   return renderManualInlineSection(
     "Addition modes",
     renderStructuredCheckbox(
       "Hide original",
-      draft.repetition.hideOriginal,
+      repetition.hideOriginal,
       (checked) =>
         updateManualStyleDraft(
           tab,
           (next) => {
-            next.repetition.hideOriginal = checked;
+            updateManualRepetitionAt(next, repetitionPath, (repetitionDraft) => {
+              repetitionDraft.hideOriginal = checked;
+            });
           },
           `Hide original ${checked ? "enabled" : "disabled"}.`,
           { rerender: false },
@@ -14056,12 +14147,23 @@ function renderManualRenderOutputEditor(
   stateKey = title,
   options = {},
 ) {
-  const normalized = normalizeManualRenderOutput(output);
-  rememberManualRenderOutputDraft(tab, stateKey, normalized);
+  let current = normalizeManualRenderOutput(output);
+  rememberManualRenderOutputDraft(tab, stateKey, current);
+  const currentOutput = () => current;
   const applyOutput = (nextOutput, status, options = {}) => {
-    const next = normalizeManualRenderOutput(nextOutput);
-    rememberManualRenderOutputDraft(tab, stateKey, next);
-    onChange(next, status, options);
+    current = normalizeManualRenderOutput(nextOutput);
+    rememberManualRenderOutputDraft(tab, stateKey, current);
+    onChange(current, status, options);
+  };
+  const applyOutputPatch = (patch, status, options = { rerender: false }) => {
+    applyOutput({ ...current, ...patch }, status, options);
+  };
+  const applySizePatch = (patch, status, options = { rerender: false }) => {
+    applyOutput(
+      { ...current, size: { ...current.size, ...patch } },
+      status,
+      options,
+    );
   };
   const group = makeElement("div", {
     className: "manual-style-inline-section manual-style-output-section",
@@ -14070,21 +14172,48 @@ function renderManualRenderOutputEditor(
     group.appendChild(makeElement("h4", { text: title }));
   }
   const controls = makeElement("div", { className: "manual-style-output-editor" });
-  const lengthUnit = manualRenderOutputLengthUnit(normalized);
+  const lengthUnit = manualRenderOutputLengthUnit(current);
   controls.appendChild(
-    renderManualOutputUnitsBox(tab, title, normalized, lengthUnit, stateKey, applyOutput),
+    renderManualOutputUnitsBox(
+      tab,
+      title,
+      current,
+      lengthUnit,
+      stateKey,
+      applyOutput,
+      currentOutput,
+      applyOutputPatch,
+    ),
   );
-  controls.appendChild(renderManualOutputBoxBox(title, normalized, lengthUnit, applyOutput));
   controls.appendChild(
-    renderManualOutputPaddingBox(title, normalized, lengthUnit, (padding, status, options) =>
-      applyOutput({ ...normalized, padding }, status, options),
+    renderManualOutputBoxBox(
+      title,
+      current,
+      lengthUnit,
+      currentOutput,
+      applyOutput,
+      applySizePatch,
+    ),
+  );
+  controls.appendChild(
+    renderManualOutputPaddingBox(title, current, lengthUnit, (padding, status, options) =>
+      applyOutputPatch({ padding }, status, options),
     ),
   );
   group.appendChild(controls);
   return group;
 }
 
-function renderManualOutputUnitsBox(tab, title, output, lengthUnit, stateKey, applyOutput) {
+function renderManualOutputUnitsBox(
+  tab,
+  title,
+  output,
+  lengthUnit,
+  stateKey,
+  applyOutput,
+  currentOutput,
+  applyOutputPatch,
+) {
   const typeSelect = renderManualOutputSelectControl(
     "Type",
     [
@@ -14112,7 +14241,7 @@ function renderManualOutputUnitsBox(tab, title, output, lengthUnit, stateKey, ap
         lengthUnit,
         (value) =>
           applyOutput(
-            manualRenderOutputWithLengthUnit(output, value),
+            manualRenderOutputWithLengthUnit(currentOutput(), value),
             `${title} length unit updated.`,
           ),
       ),
@@ -14124,18 +14253,21 @@ function renderManualOutputUnitsBox(tab, title, output, lengthUnit, stateKey, ap
         output.resolutionDpi,
         { min: "1", step: "1" },
         (value) =>
-          applyOutput(
-            { ...output, resolutionDpi: value },
-            `${title} resolution updated.`,
-            { rerender: false },
-          ),
+          applyOutputPatch({ resolutionDpi: value }, `${title} resolution updated.`),
       ),
     });
   }
   return renderManualOutputSubBox("Units", fields);
 }
 
-function renderManualOutputBoxBox(title, output, lengthUnit, applyOutput) {
+function renderManualOutputBoxBox(
+  title,
+  output,
+  lengthUnit,
+  currentOutput,
+  applyOutput,
+  applySizePatch,
+) {
   if (output.type === "physical") {
     return renderManualOutputSubBox("Box", [
       {
@@ -14145,16 +14277,14 @@ function renderManualOutputBoxBox(title, output, lengthUnit, applyOutput) {
           output.size.width.value,
           { min: "0", step: "0.1" },
           (value) =>
-            applyOutput(
+            applySizePatch(
               {
-                ...output,
-                size: {
-                  ...output.size,
-                  width: sceneDistance(value, lengthUnit),
-                },
+                width: sceneDistance(
+                  value,
+                  manualRenderOutputLengthUnit(currentOutput()),
+                ),
               },
               `${title} width updated.`,
-              { rerender: false },
             ),
         ),
       },
@@ -14165,16 +14295,14 @@ function renderManualOutputBoxBox(title, output, lengthUnit, applyOutput) {
           output.size.height.value,
           { min: "0", step: "0.1" },
           (value) =>
-            applyOutput(
+            applySizePatch(
               {
-                ...output,
-                size: {
-                  ...output.size,
-                  height: sceneDistance(value, lengthUnit),
-                },
+                height: sceneDistance(
+                  value,
+                  manualRenderOutputLengthUnit(currentOutput()),
+                ),
               },
               `${title} height updated.`,
-              { rerender: false },
             ),
         ),
       },
@@ -14188,11 +14316,7 @@ function renderManualOutputBoxBox(title, output, lengthUnit, applyOutput) {
         output.size.widthPx,
         { min: "1", step: "1" },
         (value) =>
-          applyOutput(
-            { ...output, size: { ...output.size, widthPx: value } },
-            `${title} width updated.`,
-            { rerender: false },
-          ),
+          applySizePatch({ widthPx: value }, `${title} width updated.`),
       ),
     },
     {
@@ -14202,11 +14326,7 @@ function renderManualOutputBoxBox(title, output, lengthUnit, applyOutput) {
         output.size.heightPx,
         { min: "1", step: "1" },
         (value) =>
-          applyOutput(
-            { ...output, size: { ...output.size, heightPx: value } },
-            `${title} height updated.`,
-            { rerender: false },
-          ),
+          applySizePatch({ heightPx: value }, `${title} height updated.`),
       ),
     },
   ]);
@@ -14214,7 +14334,11 @@ function renderManualOutputBoxBox(title, output, lengthUnit, applyOutput) {
 
 function renderManualOutputPaddingBox(title, output, lengthUnit, onChange) {
   if (output.type === "physical") {
-    const padding = normalizeManualPhysicalPadding(output.padding);
+    let current = normalizeManualPhysicalPadding(output.padding);
+    const emit = (patch) => {
+      current = normalizeManualPhysicalPadding({ ...current, ...patch });
+      onChange(current, `${title} padding updated.`, { rerender: false });
+    };
     return renderManualOutputSubBox("Padding", [
       ...[
         ["Top", "top"],
@@ -14225,19 +14349,19 @@ function renderManualOutputPaddingBox(title, output, lengthUnit, onChange) {
         label,
         control: renderManualOutputNumberControl(
           label,
-          padding[key].value,
+          current[key].value,
           { min: "0", step: "0.1" },
           (value) =>
-            onChange(
-              { ...padding, [key]: sceneDistance(value, lengthUnit) },
-              `${title} padding updated.`,
-              { rerender: false },
-            ),
+            emit({ [key]: sceneDistance(value, manualRenderOutputLengthUnit(output)) }),
         ),
       })),
     ]);
   }
-  const padding = normalizeManualPixelPadding(output.padding);
+  let current = normalizeManualPixelPadding(output.padding);
+  const emit = (patch) => {
+    current = normalizeManualPixelPadding({ ...current, ...patch });
+    onChange(current, `${title} padding updated.`, { rerender: false });
+  };
   return renderManualOutputSubBox("Padding", [
     ...[
       ["Top", "topPx"],
@@ -14245,17 +14369,12 @@ function renderManualOutputPaddingBox(title, output, lengthUnit, onChange) {
       ["Bottom", "bottomPx"],
       ["Left", "leftPx"],
     ].map(([label, key]) => ({
-      label,
-      control: renderManualOutputNumberControl(
         label,
-        padding[key],
-        { min: "0", step: "1" },
-        (value) =>
-          onChange(
-            { ...padding, [key]: value },
-            `${title} padding updated.`,
-            { rerender: false },
-          ),
+        control: renderManualOutputNumberControl(
+          label,
+          current[key],
+          { min: "0", step: "1" },
+          (value) => emit({ [key]: value }),
       ),
     })),
   ]);
@@ -14458,7 +14577,11 @@ function renderManualEnvironmentOverrideEditor(tab, environment, onChange) {
 }
 
 function renderManualFramingEditor(tab, title, framing, optional, onChange) {
-  const normalized = normalizeManualFraming(framing);
+  let current = normalizeManualFraming(framing);
+  const emit = (patch, status, options = { rerender: false }) => {
+    current = normalizeManualFraming({ ...current, ...patch });
+    onChange(current, status, options);
+  };
   const wrapper = makeElement("div", { className: "manual-style-inline-section" });
   wrapper.appendChild(makeElement("h4", { text: title }));
   if (optional) {
@@ -14481,14 +14604,14 @@ function renderManualFramingEditor(tab, title, framing, optional, onChange) {
   for (const value of ["visible-objects", "whole-scene", "objects"]) {
     targetSelect.appendChild(new Option(titleCase(value.replaceAll("-", " ")), value));
   }
-  targetSelect.value = normalized.target.type;
+  targetSelect.value = current.target.type;
   targetSelect.addEventListener("change", () => {
-    onChange(
+    emit(
       {
-        ...normalized,
-        target: defaultManualFramingTarget(targetSelect.value, normalized.target),
+        target: defaultManualFramingTarget(targetSelect.value, current.target),
       },
       `${title} target updated.`,
+      {},
     );
   });
   targetField.appendChild(targetSelect);
@@ -14496,22 +14619,16 @@ function renderManualFramingEditor(tab, title, framing, optional, onChange) {
   fields.appendChild(
     renderStructuredNumberInput(
       "Margin ratio",
-      normalized.marginRatio,
+      current.marginRatio,
       { min: "0", step: "0.01" },
-      (value) =>
-        onChange(
-          { ...normalized, marginRatio: value },
-          `${title} margin updated.`,
-          { rerender: false },
-        ),
+      (value) => emit({ marginRatio: value }, `${title} margin updated.`),
     ),
   );
-  if (normalized.target.type === "objects") {
+  if (current.target.type === "objects") {
     fields.appendChild(
-      renderStructuredTextInput("Object IDs", normalized.target.objectIds.join(", "), (value) =>
-        onChange(
+      renderStructuredTextInput("Object IDs", current.target.objectIds.join(", "), (value) =>
+        emit(
           {
-            ...normalized,
             target: {
               type: "objects",
               objectIds: value
@@ -14521,7 +14638,6 @@ function renderManualFramingEditor(tab, title, framing, optional, onChange) {
             },
           },
           `${title} object IDs updated.`,
-          { rerender: false },
         ),
       ),
     );
@@ -14531,7 +14647,11 @@ function renderManualFramingEditor(tab, title, framing, optional, onChange) {
 }
 
 function renderManualCountLabelEditor(tab, title, value, onChange) {
-  const normalized = normalizeManualCountLabel(value);
+  let current = normalizeManualCountLabel(value);
+  const emit = (patch, status, options = { rerender: false }) => {
+    current = normalizeManualCountLabel({ ...current, ...patch });
+    onChange(current, status, options);
+  };
   const group = makeElement("div", { className: "manual-style-inline-section" });
   group.appendChild(makeElement("h4", { text: title }));
   const controls = makeElement("div", { className: "manual-style-count-label-editor" });
@@ -14541,31 +14661,28 @@ function renderManualCountLabelEditor(tab, title, value, onChange) {
   for (const value of ["always", "only-multiple"]) {
     modeSelect.appendChild(new Option(titleCase(value.replaceAll("-", " ")), value));
   }
-  modeSelect.value = normalized.mode;
+  modeSelect.value = current.mode;
   modeSelect.addEventListener("change", () => {
-    onChange(
-      { ...normalized, mode: modeSelect.value },
-      `${title} mode updated.`,
-      { rerender: false },
-    );
+    emit({ mode: modeSelect.value }, `${title} mode updated.`);
   });
   modeField.appendChild(modeSelect);
   controls.appendChild(modeField);
   controls.appendChild(
-    renderManualTextStyleEditor(tab, normalized.style, (style, status, options) =>
-      onChange({ ...normalized, style }, status, options),
+    renderManualTextStyleEditor(tab, current.style, (style, status, options) =>
+      emit({ style }, status, options),
     ),
   );
   controls.appendChild(
-    renderManualTextPlacementEditor(normalized.placement, (placement, status, options) =>
-      onChange({ ...normalized, placement }, status, options),
+    renderManualTextPlacementEditor(current.placement, (placement, status, options) =>
+      emit({ placement }, status, options),
     ),
   );
   group.appendChild(controls);
   return group;
 }
 
-function renderManualAdditionSymbolEditor(tab, value) {
+function renderManualAdditionSymbolEditor(tab, value, options = {}) {
+  const repetitionPath = options.path || "repetition";
   const normalized = normalizeManualAdditionSymbol(value);
   const group = makeElement("div", { className: "manual-style-inline-section" });
   group.appendChild(makeElement("h4", { text: "Addition symbol" }));
@@ -14575,7 +14692,9 @@ function renderManualAdditionSymbolEditor(tab, value) {
       updateManualStyleDraft(
         tab,
         (next) => {
-          next.repetition.additionSymbol.text = text;
+          updateManualRepetitionAt(next, repetitionPath, (repetitionDraft) => {
+            repetitionDraft.additionSymbol.text = text;
+          });
         },
         "Addition symbol updated.",
         { rerender: false },
@@ -14587,7 +14706,9 @@ function renderManualAdditionSymbolEditor(tab, value) {
       updateManualStyleDraft(
         tab,
         (next) => {
-          next.repetition.additionSymbol.style = style;
+          updateManualRepetitionAt(next, repetitionPath, (repetitionDraft) => {
+            repetitionDraft.additionSymbol.style = style;
+          });
         },
         status,
         options,
@@ -14599,21 +14720,28 @@ function renderManualAdditionSymbolEditor(tab, value) {
 }
 
 function renderManualTextStyleEditor(tab, style, onChange) {
-  const normalized = normalizeManualTextStyle(style);
+  let current = normalizeManualTextStyle(style);
+  const emit = (patch, status, options = { rerender: false }) => {
+    current = normalizeManualTextStyle({ ...current, ...patch });
+    onChange(current, status, options);
+  };
+  const emitFont = (patch, status, options = { rerender: false }) => {
+    emit({ font: { ...current.font, ...patch } }, status, options);
+  };
   const group = makeElement("div", { className: "manual-style-inline-section manual-text-style-editor" });
   group.appendChild(makeElement("h4", { text: "Text style" }));
   const controls = makeElement("div", { className: "manual-style-grid" });
   controls.appendChild(
-    renderManualRgbaColorEditor(tab, "Text", normalized.color, (color, status, options) =>
-      onChange({ ...normalized, color }, status, options),
+    renderManualRgbaColorEditor(tab, "Text", current.color, (color, status, options) =>
+      emit({ color }, status, options),
     ),
   );
   controls.appendChild(
     renderStructuredNumberInput(
       "Font size px",
-      normalized.fontSizePx,
+      current.fontSizePx,
       { min: "1", step: "1" },
-      (value) => onChange({ ...normalized, fontSizePx: value }, "Font size updated.", { rerender: false }),
+      (value) => emit({ fontSizePx: value }, "Font size updated."),
     ),
   );
   const typeField = makeElement("label", { className: "structured-field" });
@@ -14622,57 +14750,44 @@ function renderManualTextStyleEditor(tab, style, onChange) {
   for (const value of ["default", "system", "file"]) {
     typeSelect.appendChild(new Option(titleCase(value), value));
   }
-  typeSelect.value = normalized.font.type;
+  typeSelect.value = current.font.type;
   typeSelect.addEventListener("change", () => {
-    onChange(
-      { ...normalized, font: defaultManualFont(typeSelect.value, normalized.font) },
+    emit(
+      { font: defaultManualFont(typeSelect.value, current.font) },
       "Font type updated.",
     );
   });
   typeField.appendChild(typeSelect);
   controls.appendChild(typeField);
-  if (normalized.font.type === "system") {
+  if (current.font.type === "system") {
     controls.appendChild(
-      renderStructuredTextInput("Family", normalized.font.family, (value) =>
-        onChange(
-          { ...normalized, font: { ...normalized.font, family: value } },
-          "Font family updated.",
-          { rerender: false },
-        ),
+      renderStructuredTextInput("Family", current.font.family, (value) =>
+        emitFont({ family: value }, "Font family updated."),
       ),
     );
     controls.appendChild(
-      renderStructuredTextInput("Fallbacks", normalized.font.fallbacks.join(", "), (value) =>
-        onChange(
+      renderStructuredTextInput("Fallbacks", current.font.fallbacks.join(", "), (value) =>
+        emitFont(
           {
-            ...normalized,
-            font: {
-              ...normalized.font,
-              fallbacks: value
-                .split(",")
-                .map((item) => item.trim())
-                .filter(Boolean),
-            },
+            fallbacks: value
+              .split(",")
+              .map((item) => item.trim())
+              .filter(Boolean),
           },
           "Font fallbacks updated.",
-          { rerender: false },
         ),
       ),
     );
-    controls.appendChild(renderManualEnumSelect("Weight", ["normal", "bold"], normalized.font.weight, (value) =>
-      onChange({ ...normalized, font: { ...normalized.font, weight: value } }, "Font weight updated.", { rerender: false }),
+    controls.appendChild(renderManualEnumSelect("Weight", ["normal", "bold"], current.font.weight, (value) =>
+      emitFont({ weight: value }, "Font weight updated."),
     ));
-    controls.appendChild(renderManualEnumSelect("Slant", ["roman", "italic", "oblique"], normalized.font.slant, (value) =>
-      onChange({ ...normalized, font: { ...normalized.font, slant: value } }, "Font slant updated.", { rerender: false }),
+    controls.appendChild(renderManualEnumSelect("Slant", ["roman", "italic", "oblique"], current.font.slant, (value) =>
+      emitFont({ slant: value }, "Font slant updated."),
     ));
-  } else if (normalized.font.type === "file") {
+  } else if (current.font.type === "file") {
     controls.appendChild(
-      renderStructuredTextInput("Path", normalized.font.path, (value) =>
-        onChange(
-          { ...normalized, font: { ...normalized.font, path: value } },
-          "Font path updated.",
-          { rerender: false },
-        ),
+      renderStructuredTextInput("Path", current.font.path, (value) =>
+        emitFont({ path: value }, "Font path updated."),
       ),
     );
   }
@@ -14694,7 +14809,11 @@ function renderManualEnumSelect(label, values, currentValue, onChange) {
 }
 
 function renderManualTextPlacementEditor(placement, onChange) {
-  const normalized = normalizeManualTextPlacement(placement);
+  let current = normalizeManualTextPlacement(placement);
+  const emit = (patch, status) => {
+    current = normalizeManualTextPlacement({ ...current, ...patch });
+    onChange(current, status, { rerender: false });
+  };
   const group = makeElement("div", { className: "manual-style-inline-section" });
   group.appendChild(makeElement("h4", { text: "Placement" }));
   const controls = makeElement("div", { className: "manual-style-grid" });
@@ -14711,23 +14830,23 @@ function renderManualTextPlacementEditor(placement, onChange) {
       "bottom-center",
       "bottom-right",
     ],
-    normalized.anchor,
-    (value) => onChange({ ...normalized, anchor: value }, "Text anchor updated.", { rerender: false }),
+    current.anchor,
+    (value) => emit({ anchor: value }, "Text anchor updated."),
   ));
   controls.appendChild(
     renderStructuredNumberInput(
       "Offset X px",
-      normalized.offsetXPx,
+      current.offsetXPx,
       { step: "1" },
-      (value) => onChange({ ...normalized, offsetXPx: value }, "Text X offset updated.", { rerender: false }),
+      (value) => emit({ offsetXPx: value }, "Text X offset updated."),
     ),
   );
   controls.appendChild(
     renderStructuredNumberInput(
       "Offset Y px",
-      normalized.offsetYPx,
+      current.offsetYPx,
       { step: "1" },
-      (value) => onChange({ ...normalized, offsetYPx: value }, "Text Y offset updated.", { rerender: false }),
+      (value) => emit({ offsetYPx: value }, "Text Y offset updated."),
     ),
   );
   group.appendChild(controls);
@@ -14743,7 +14862,11 @@ function renderManualPixelPaddingEditor(title, padding, onChange) {
 }
 
 function renderManualPixelPaddingControls(title, padding, onChange) {
-  const normalized = normalizeManualPixelPadding(padding);
+  let current = normalizeManualPixelPadding(padding);
+  const emit = (patch) => {
+    current = normalizeManualPixelPadding({ ...current, ...patch });
+    onChange(current, `${title} updated.`, { rerender: false });
+  };
   const controls = makeElement("div", { className: "manual-style-padding-row" });
   for (const [label, key] of [
     ["Top", "topPx"],
@@ -14754,14 +14877,9 @@ function renderManualPixelPaddingControls(title, padding, onChange) {
     controls.appendChild(
       renderStructuredNumberInput(
         `${label} px`,
-        normalized[key],
+        current[key],
         { min: "0", step: "1" },
-        (value) =>
-          onChange(
-            { ...normalized, [key]: value },
-            `${title} updated.`,
-            { rerender: false },
-          ),
+        (value) => emit({ [key]: value }),
       ),
     );
   }
@@ -14859,7 +14977,14 @@ function renderManualRenderStyleEditor(tab, key, label, style, optional) {
 }
 
 function renderManualEmphasisEditor(tab, emphasis, onChange) {
-  const normalized = normalizeManualEmphasis(emphasis);
+  let current = normalizeManualEmphasis(emphasis);
+  const apply = (next, status, options = {}) => {
+    current = normalizeManualEmphasis(next);
+    onChange(current, status, options);
+  };
+  const emit = (patch, status, options = { rerender: false }) => {
+    apply({ ...current, ...patch }, status, options);
+  };
   const group = makeElement("div", { className: "manual-style-inline-section" });
   group.appendChild(makeElement("h4", { text: "Emphasis" }));
   const controls = makeElement("div", { className: "manual-style-grid" });
@@ -14867,28 +14992,28 @@ function renderManualEmphasisEditor(tab, emphasis, onChange) {
     renderManualEnumSelect(
       "Type",
       ["normal", "faded", "transparent", "invisible"],
-      normalized.type,
-      (value) => onChange(defaultManualEmphasis(value, normalized), "Emphasis updated."),
+      current.type,
+      (value) => apply(defaultManualEmphasis(value, current), "Emphasis updated."),
     ),
   );
-  if (normalized.type === "faded") {
+  if (current.type === "faded") {
     controls.appendChild(
-      renderManualRgbColorEditor("Target color", normalized.targetColor, (color, status, options) =>
-        onChange({ ...normalized, targetColor: color }, status, options),
+      renderManualRgbColorEditor("Target color", current.targetColor, (color, status, options) =>
+        emit({ targetColor: color }, status, options),
       ),
     );
     controls.appendChild(
       renderStructuredNumberInput(
         "Coefficient",
-        normalized.coefficient,
+        current.coefficient,
         { min: "0", max: "1", step: "0.05" },
-        (value) => onChange({ ...normalized, coefficient: value }, "Fade coefficient updated.", { rerender: false }),
+        (value) => emit({ coefficient: value }, "Fade coefficient updated."),
       ),
     );
-  } else if (normalized.type === "transparent") {
+  } else if (current.type === "transparent") {
     controls.appendChild(
-      renderSceneOpacityEditor(tab, normalized.opacity, (opacity) =>
-        onChange({ ...normalized, opacity }, "Transparency updated.", { rerender: false }),
+      renderSceneOpacityEditor(tab, current.opacity, (opacity) =>
+        emit({ opacity }, "Transparency updated."),
       ),
     );
   }
@@ -14910,70 +15035,79 @@ function renderManualEdgeStyleEditor(tab, edgeStyle, onChange) {
   if (!edgeStyle) {
     return wrapper;
   }
-  const normalized = normalizedSceneEdgeStyleDraft(edgeStyle);
+  let current = normalizedSceneEdgeStyleDraft(edgeStyle);
+  const apply = (next, status, options = {}) => {
+    current = normalizedSceneEdgeStyleDraft(next);
+    onChange(current, status, options);
+  };
+  const emit = (patch, status, options = { rerender: false }) => {
+    apply({ ...current, ...patch }, status, options);
+  };
   const controls = makeElement("div", { className: "scene-edge-editor manual-edge-style-editor" });
   const typeCell = makeElement("div", { className: "preset-type-cell" });
   typeCell.appendChild(
     renderManualEnumSelect(
       "Type",
       sceneEdgeShadingTypes(),
-      normalized.shadingType,
+      current.shadingType,
       (value) =>
-        onChange(
-          normalizedSceneEdgeStyleDraft({ ...normalized, shadingType: value }),
-          "Edge shading updated.",
-        ),
+        apply({ ...current, shadingType: value }, "Edge shading updated."),
     ),
   );
   controls.appendChild(typeCell);
   const detailFields = makeElement("div", { className: "scene-edge-detail-fields" });
-  if (normalized.shadingType === "fixed") {
+  if (current.shadingType === "fixed") {
     detailFields.appendChild(
-      renderManualRgbColorEditor("Color", normalized.fixedColor, (color, status, options) =>
-        onChange({ ...normalized, fixedColor: color }, status, options),
+      renderManualRgbColorEditor("Color", current.fixedColor, (color, status, options) =>
+        emit({ fixedColor: color }, status, options),
       ),
     );
     detailFields.appendChild(
-      renderSceneOpacityEditor(tab, normalized.fixedOpacity, (opacity) =>
-        onChange({ ...normalized, fixedOpacity: opacity }, "Edge opacity updated.", { rerender: false }),
+      renderSceneOpacityEditor(tab, current.fixedOpacity, (opacity) =>
+        emit({ fixedOpacity: opacity }, "Edge opacity updated."),
       ),
     );
-  } else if (normalized.shadingType === "relative") {
+  } else if (current.shadingType === "relative") {
     detailFields.appendChild(
       renderStructuredNumberInput(
         "Lightness delta",
-        normalized.lightnessDelta,
+        current.lightnessDelta,
         { min: "-1", max: "1", step: "0.05" },
-        (value) => onChange({ ...normalized, lightnessDelta: value }, "Edge lightness updated.", { rerender: false }),
+        (value) => emit({ lightnessDelta: value }, "Edge lightness updated."),
       ),
     );
   }
-  detailFields.appendChild(renderSceneEdgeCommonFieldsForManual(normalized, onChange));
+  detailFields.appendChild(renderSceneEdgeCommonFieldsForManual(current, apply));
   controls.appendChild(detailFields);
   wrapper.appendChild(controls);
   return wrapper;
 }
 
 function renderSceneEdgeCommonFieldsForManual(edgeStyle, onChange) {
+  let current = normalizedSceneEdgeStyleDraft(edgeStyle);
+  const emit = (patch, status) => {
+    current = normalizedSceneEdgeStyleDraft({ ...current, ...patch });
+    onChange(current, status, { rerender: false });
+  };
   const fields = makeElement("div", { className: "scene-edge-common-fields" });
   fields.appendChild(
-    renderStructuredNumberInput("Crease angle", edgeStyle.creaseAngleDegrees, { min: "0", max: "180", step: "1" }, (value) =>
-      onChange({ ...edgeStyle, creaseAngleDegrees: value }, "Edge crease angle updated.", { rerender: false }),
+    renderStructuredNumberInput("Crease angle", current.creaseAngleDegrees, { min: "0", max: "180", step: "1" }, (value) =>
+      emit({ creaseAngleDegrees: value }, "Edge crease angle updated."),
     ),
   );
   fields.appendChild(
-    renderStructuredCheckbox("Boundary edges", edgeStyle.includeBoundaryEdges, (checked) =>
-      onChange({ ...edgeStyle, includeBoundaryEdges: checked }, "Boundary edge setting updated.", { rerender: false }),
+    renderStructuredCheckbox("Boundary edges", current.includeBoundaryEdges, (checked) =>
+      emit({ includeBoundaryEdges: checked }, "Boundary edge setting updated."),
     ),
   );
   fields.appendChild(
-    renderStructuredNumberInput("Surface offset", edgeStyle.surfaceOffsetMm, { min: "0", step: "0.01" }, (value) =>
-      onChange({ ...edgeStyle, surfaceOffsetMm: value }, "Edge surface offset updated.", { rerender: false }),
+    renderStructuredNumberInput("Surface offset", current.surfaceOffsetMm, { min: "0", step: "0.01" }, (value) =>
+      emit({ surfaceOffsetMm: value }, "Edge surface offset updated."),
     ),
   );
   fields.appendChild(
-    renderStructuredNumberInput("Width", edgeStyle.widthMm ?? "", { min: "0", step: "0.01", placeholder: "none" }, (value) =>
-      onChange({ ...edgeStyle, widthMm: nullableTextValue(value) }, "Edge width updated.", { rerender: false }),
+    renderStructuredNumberInput("Width", current.widthMm ?? "", { min: "0", step: "0.01", placeholder: "none" }, (value) =>
+      emit({ widthMm: nullableTextValue(value) }, "Edge width updated."),
     ),
   );
   return fields;
@@ -19177,6 +19311,10 @@ function positiveIntegerValue(value, fallback = 1) {
   return Math.max(1, integerValue(value, fallback));
 }
 
+function nonNegativeIntegerValue(value, fallback = 0) {
+  return Math.max(0, integerValue(value, fallback));
+}
+
 function manualStyleDraft(tab) {
   const pending = pendingStructuredDraft(tab, "manual-style");
   if (pending) {
@@ -19184,15 +19322,19 @@ function manualStyleDraft(tab) {
   }
   const data = assetDetailData(tab) || {};
   const fallback = manualStyleFallbackDraft(tab);
+  const buffer = data.buffer ? manualBufferDraftFromYaml(data.buffer) : fallback.buffer;
+  const repetition = data.repetition
+    ? manualRepetitionDraftFromYaml(data.repetition)
+    : fallback.repetition;
   return normalizedManualStyleDraft({
     subassembly: data.subassembly
       ? manualSubassemblyDraftFromYaml(data.subassembly)
       : fallback.subassembly,
-    buffer: data.buffer ? manualBufferDraftFromYaml(data.buffer) : fallback.buffer,
-    repetition: data.repetition
-      ? manualRepetitionDraftFromYaml(data.repetition)
-      : fallback.repetition,
-    complex: data.complex ? manualComplexDraftFromYaml(data.complex) : fallback.complex,
+    buffer,
+    repetition,
+    complex: data.complex
+      ? manualComplexDraftFromYaml(data.complex, buffer, repetition)
+      : fallback.complex,
     renderStyle: data.render_style
       ? manualRenderStyleSetFromYaml(data.render_style)
       : fallback.renderStyle,
@@ -19212,7 +19354,6 @@ function manualStyleFallbackDraft(tab) {
     buffer: {
       view: {
         kind: "counted",
-        layout: defaultManualBufferLayout("horizontal"),
       },
       scenePresetId: scenePresetId ? `${scenePresetId}-flat` : "",
       environment: { floorColor: null },
@@ -19235,6 +19376,7 @@ function manualStyleFallbackDraft(tab) {
       tileOutput: null,
       tileBackground: null,
       tileFraming: null,
+      frame: null,
       collageOutput: defaultManualRenderOutput(),
       collageContentFit: "shrink-to-fit",
       collageBackground: null,
@@ -19271,15 +19413,19 @@ function defaultManualScenePresetId(tab) {
 
 function parseManualStyleSource(content) {
   const document = parseSimpleYamlDocument(content);
+  const buffer = document.buffer ? manualBufferDraftFromYaml(document.buffer) : null;
+  const repetition = document.repetition
+    ? manualRepetitionDraftFromYaml(document.repetition)
+    : null;
   return {
     subassembly: document.subassembly
       ? manualSubassemblyDraftFromYaml(document.subassembly)
       : null,
-    buffer: document.buffer ? manualBufferDraftFromYaml(document.buffer) : null,
-    repetition: document.repetition
-      ? manualRepetitionDraftFromYaml(document.repetition)
+    buffer,
+    repetition,
+    complex: document.complex
+      ? manualComplexDraftFromYaml(document.complex, buffer, repetition)
       : null,
-    complex: document.complex ? manualComplexDraftFromYaml(document.complex) : null,
     renderStyle: document.render_style
       ? manualRenderStyleSetFromYaml(document.render_style)
       : null,
@@ -19301,7 +19447,6 @@ function manualBufferDraftFromYaml(value = {}) {
   return {
     view: {
       kind: view.kind || "counted",
-      layout: manualBufferLayoutFromYaml(view.layout),
     },
     scenePresetId: value.scene_preset_id || "",
     environment: manualEnvironmentOverrideFromYaml(value.environment),
@@ -19309,18 +19454,24 @@ function manualBufferDraftFromYaml(value = {}) {
     tileBackground: value.tile_background || null,
     tileFraming: manualFramingFromYaml(value.tile_framing),
     tileScaleMode: value.tile_scale_mode || "same-scale-step",
-    presentation: manualBufferPresentationFromYaml(value.presentation || value),
+    presentation: manualBufferPresentationFromYaml(value.presentation || value, view),
   };
 }
 
-function manualBufferPresentationFromYaml(value = {}) {
+function manualBufferPresentationFromYaml(value = {}, legacyView = {}) {
   const type = value.type === "framed-tiles" ? "framed-tiles" : "collage";
+  const layout = value.layout || legacyView.layout;
   return defaultManualBufferPresentation(type, {
     tile: value.tile
       ? {
           frame: value.tile.frame ? manualComplexFrameFromYaml(value.tile.frame) : null,
         }
       : null,
+    layout:
+      type === "framed-tiles"
+        ? manualFramedTileLayoutFromYaml(layout)
+        : manualBufferLayoutFromYaml(layout),
+    frame: value.frame ? manualComplexFrameFromYaml(value.frame) : null,
     countLabel: manualCountLabelFromYaml(value.count_label),
     collageOutput: manualRenderOutputFromYaml(value.collage_output, null),
     collageContentFit: value.collage_content_fit || "shrink-to-fit",
@@ -19340,6 +19491,7 @@ function manualRepetitionDraftFromYaml(value = {}) {
     tileOutput: manualRenderOutputFromYaml(value.tile_output, null),
     tileBackground: value.tile_background || null,
     tileFraming: manualFramingFromYaml(value.tile_framing),
+    frame: value.frame ? manualComplexFrameFromYaml(value.frame) : null,
     collageOutput: manualRenderOutputFromYaml(value.collage_output, null),
     collageContentFit: value.collage_content_fit || "shrink-to-fit",
     collageBackground: value.collage_background || null,
@@ -19347,9 +19499,15 @@ function manualRepetitionDraftFromYaml(value = {}) {
   };
 }
 
-function manualComplexDraftFromYaml(value = {}) {
+function manualComplexDraftFromYaml(value = {}, fallbackBuffer = null, fallbackRepetition = null) {
   return {
     allow: Boolean(value.allow),
+    buffer: value.buffer
+      ? manualBufferDraftFromYaml(value.buffer)
+      : cloneStructuredDraft(fallbackBuffer),
+    repetition: value.repetition
+      ? manualRepetitionDraftFromYaml(value.repetition)
+      : cloneStructuredDraft(fallbackRepetition),
     baseMarginRatio: value.base_margin_ratio ?? "0.1",
     bufferOverlay: manualComplexOverlayFromYaml(value.buffer_overlay, "buffer"),
     repetitionOverlay: manualComplexOverlayFromYaml(
@@ -19365,7 +19523,6 @@ function manualComplexOverlayFromYaml(value = {}, kind = "buffer") {
     placement: manualImagePlacementFromYaml(value?.placement, fallback.placement),
     scale: value?.scale ?? fallback.scale,
     aspectRatio: value?.aspect_ratio ?? fallback.aspectRatio,
-    frame: value?.frame ? manualComplexFrameFromYaml(value.frame) : null,
   });
 }
 
@@ -19427,8 +19584,8 @@ function manualRenderOutputFromYaml(value, fallback = defaultManualRenderOutput(
   return normalizeManualRenderOutput({
     type: "pixel",
     size: {
-      widthPx: value.size?.width_px || "640",
-      heightPx: value.size?.height_px || "480",
+      widthPx: value.size?.width_px ?? "640",
+      heightPx: value.size?.height_px ?? "480",
     },
     padding: manualPixelPaddingFromYaml(value.padding),
   });
@@ -19436,8 +19593,16 @@ function manualRenderOutputFromYaml(value, fallback = defaultManualRenderOutput(
 
 function manualBufferLayoutFromYaml(value = {}) {
   return defaultManualBufferLayout(value.type || "horizontal", {
-    spacingPx: value.spacing_px || "24",
-    columns: value.columns || "2",
+    spacingPx: value.spacing_px ?? "24",
+    columns: value.columns ?? "2",
+  });
+}
+
+function manualFramedTileLayoutFromYaml(value = {}) {
+  return defaultManualFramedTileLayout(value?.type || "horizontal", {
+    spacingPx: value?.spacing_px ?? "24",
+    horizontalAlignment: value?.horizontal_alignment || "center",
+    verticalAlignment: value?.vertical_alignment || "center",
   });
 }
 
@@ -19462,7 +19627,7 @@ function manualAdditionSymbolFromYaml(value = {}) {
 function manualTextStyleFromYaml(value = {}, fallback = {}) {
   return normalizeManualTextStyle({
     color: value?.color || fallback.color || "#000000FF",
-    fontSizePx: value?.font_size_px || fallback.fontSizePx || "24",
+    fontSizePx: value?.font_size_px ?? fallback.fontSizePx ?? "24",
     font: manualFontFromYaml(value?.font),
   });
 }
@@ -19488,8 +19653,8 @@ function manualFontFromYaml(value = {}) {
 function manualTextPlacementFromYaml(value = {}) {
   return normalizeManualTextPlacement({
     anchor: value?.anchor || "bottom-right",
-    offsetXPx: value?.offset_x_px || "-12",
-    offsetYPx: value?.offset_y_px || "-10",
+    offsetXPx: value?.offset_x_px ?? "-12",
+    offsetYPx: value?.offset_y_px ?? "-10",
   });
 }
 
@@ -19510,7 +19675,7 @@ function manualFramingFromYaml(value = null) {
       type: target.type || "visible-objects",
       objectIds: Array.isArray(target.object_ids) ? target.object_ids : [],
     },
-    marginRatio: value.margin_ratio || "0.1",
+    marginRatio: value.margin_ratio ?? "0.1",
   });
 }
 
@@ -19525,7 +19690,7 @@ function manualEmphasisFromYaml(value = {}) {
   return normalizeManualEmphasis({
     type: value?.type || "normal",
     targetColor: value?.target_color || "#DBDBDB",
-    coefficient: value?.coefficient || "0.7",
+    coefficient: value?.coefficient ?? "0.7",
     opacity: value?.opacity ?? 0.5,
   });
 }
@@ -19561,11 +19726,13 @@ function cloneManualStyleDraft(draft) {
 }
 
 function normalizedManualStyleDraft(draft = {}) {
+  const buffer = normalizeManualBuffer(draft.buffer);
+  const repetition = normalizeManualRepetition(draft.repetition);
   return {
     subassembly: normalizeManualSubassembly(draft.subassembly),
-    buffer: normalizeManualBuffer(draft.buffer),
-    repetition: normalizeManualRepetition(draft.repetition),
-    complex: normalizeManualComplex(draft.complex),
+    buffer,
+    repetition,
+    complex: normalizeManualComplex(draft.complex, buffer, repetition),
     renderStyle: normalizeManualRenderStyleSet(draft.renderStyle),
   };
 }
@@ -19581,10 +19748,10 @@ function normalizeManualSubassembly(value = {}) {
 }
 
 function normalizeManualBuffer(value = {}) {
+  value ||= {};
   return {
     view: {
       kind: value.view?.kind === "loose" ? "loose" : "counted",
-      layout: defaultManualBufferLayout(value.view?.layout?.type, value.view?.layout),
     },
     scenePresetId: value.scenePresetId || "",
     environment: normalizeManualEnvironmentOverride(value.environment),
@@ -19612,6 +19779,11 @@ function normalizeManualBufferPresentation(value = {}) {
               : null,
           }
         : null,
+    layout:
+      type === "framed-tiles"
+        ? defaultManualFramedTileLayout(value.layout?.type, value.layout)
+        : defaultManualBufferLayout(value.layout?.type, value.layout),
+    frame: value.frame ? normalizeManualComplexFrame(value.frame) : null,
     countLabel: normalizeManualCountLabel(value.countLabel),
     collageOutput: value.collageOutput
       ? normalizeManualRenderOutput(value.collageOutput)
@@ -19625,6 +19797,7 @@ function normalizeManualBufferPresentation(value = {}) {
 }
 
 function normalizeManualRepetition(value = {}) {
+  value ||= {};
   const presentation = [
     "multiplication",
     "counted-addition",
@@ -19644,6 +19817,7 @@ function normalizeManualRepetition(value = {}) {
       ? normalizeRgbaHexColor(value.tileBackground) || "#FFFFFFFF"
       : null,
     tileFraming: value.tileFraming ? normalizeManualFraming(value.tileFraming) : null,
+    frame: value.frame ? normalizeManualComplexFrame(value.frame) : null,
     collageOutput: value.collageOutput
       ? normalizeManualRenderOutput(value.collageOutput)
       : null,
@@ -19655,19 +19829,25 @@ function normalizeManualRepetition(value = {}) {
   };
 }
 
-function defaultManualComplex() {
+function defaultManualComplex(buffer = null, repetition = null) {
   return normalizeManualComplex({
     allow: false,
+    buffer,
+    repetition,
     baseMarginRatio: "0.1",
     bufferOverlay: defaultManualComplexOverlay("buffer"),
     repetitionOverlay: defaultManualComplexOverlay("repetition"),
   });
 }
 
-function normalizeManualComplex(value = {}) {
+function normalizeManualComplex(value = {}, fallbackBuffer = null, fallbackRepetition = null) {
   value ||= {};
   return {
     allow: Boolean(value.allow),
+    buffer: normalizeManualBuffer(value.buffer || cloneStructuredDraft(fallbackBuffer)),
+    repetition: normalizeManualRepetition(
+      value.repetition || cloneStructuredDraft(fallbackRepetition),
+    ),
     baseMarginRatio: String(value.baseMarginRatio ?? "0.1"),
     bufferOverlay: normalizeManualComplexOverlay(
       value.bufferOverlay || defaultManualComplexOverlay("buffer"),
@@ -19686,7 +19866,6 @@ function defaultManualComplexOverlay(kind = "buffer") {
         : { anchor: "top-left", offsetXPx: "16", offsetYPx: "16" },
     scale: "0.35",
     aspectRatio: null,
-    frame: null,
   });
 }
 
@@ -19699,7 +19878,6 @@ function normalizeManualComplexOverlay(value = {}) {
       value.aspectRatio === null || value.aspectRatio === undefined
         ? null
         : String(value.aspectRatio),
-    frame: value.frame ? normalizeManualComplexFrame(value.frame) : null,
   };
 }
 
@@ -19841,6 +20019,27 @@ function defaultManualBufferLayout(type = "horizontal", previous = {}) {
   };
 }
 
+function defaultManualFramedTileLayout(type = "horizontal", previous = {}) {
+  previous ||= {};
+  const normalizedType = ["horizontal", "vertical", "grid"].includes(type)
+    ? type
+    : "horizontal";
+  return {
+    type: normalizedType,
+    spacingPx: String(previous?.spacingPx ?? "24"),
+    horizontalAlignment: ["left", "center", "right", "stretch"].includes(
+      previous?.horizontalAlignment,
+    )
+      ? previous.horizontalAlignment
+      : "center",
+    verticalAlignment: ["top", "center", "bottom", "stretch"].includes(
+      previous?.verticalAlignment,
+    )
+      ? previous.verticalAlignment
+      : "center",
+  };
+}
+
 function defaultManualBufferPresentation(type = "collage", previous = {}) {
   previous ||= {};
   const normalizedType = type === "framed-tiles" ? "framed-tiles" : "collage";
@@ -19850,6 +20049,11 @@ function defaultManualBufferPresentation(type = "collage", previous = {}) {
       normalizedType === "framed-tiles"
         ? previous.tile || { frame: null }
         : null,
+    layout:
+      normalizedType === "framed-tiles"
+        ? defaultManualFramedTileLayout(previous.layout?.type, previous.layout)
+        : defaultManualBufferLayout(previous.layout?.type, previous.layout),
+    frame: previous.frame || null,
     countLabel: previous.countLabel || defaultManualCountLabel(),
     collageOutput:
       previous.collageOutput === undefined
@@ -20022,10 +20226,10 @@ function zeroManualPixelPadding() {
 
 function manualPixelPaddingFromYaml(value = {}) {
   return normalizeManualPixelPadding({
-    topPx: value?.top_px || "0",
-    rightPx: value?.right_px || "0",
-    bottomPx: value?.bottom_px || "0",
-    leftPx: value?.left_px || "0",
+    topPx: value?.top_px ?? "0",
+    rightPx: value?.right_px ?? "0",
+    bottomPx: value?.bottom_px ?? "0",
+    leftPx: value?.left_px ?? "0",
   });
 }
 
@@ -20104,7 +20308,7 @@ function defaultManualEmphasis(type, previous = {}) {
     return normalizeManualEmphasis({
       type,
       targetColor: previous.targetColor || "#DBDBDB",
-      coefficient: previous.coefficient || "0.7",
+      coefficient: previous.coefficient ?? "0.7",
     });
   }
   if (type === "transparent") {
@@ -20148,7 +20352,6 @@ function manualBufferSourceObject(value) {
   return {
     view: {
       kind: value.view.kind,
-      layout: manualBufferLayoutSourceObject(value.view.layout),
     },
     scene_preset_id: nullableTextValue(value.scenePresetId),
     environment: manualEnvironmentOverrideSourceObject(value.environment),
@@ -20178,7 +20381,13 @@ function manualBufferPresentationSourceObject(value) {
         ? manualComplexFrameSourceObject(normalized.tile.frame)
         : null,
     };
+    source.layout = manualFramedTileLayoutSourceObject(normalized.layout);
+  } else {
+    source.layout = manualBufferLayoutSourceObject(normalized.layout);
   }
+  source.frame = normalized.frame
+    ? manualComplexFrameSourceObject(normalized.frame)
+    : null;
   return source;
 }
 
@@ -20193,6 +20402,7 @@ function manualRepetitionSourceObject(value) {
     tile_output: value.tileOutput ? manualRenderOutputSourceObject(value.tileOutput) : null,
     tile_background: value.tileBackground,
     tile_framing: value.tileFraming ? manualFramingSourceObject(value.tileFraming) : null,
+    frame: value.frame ? manualComplexFrameSourceObject(value.frame) : null,
     collage_output: value.collageOutput
       ? manualRenderOutputSourceObject(value.collageOutput)
       : null,
@@ -20206,6 +20416,8 @@ function manualComplexSourceObject(value) {
   const normalized = normalizeManualComplex(value);
   return {
     allow: normalized.allow,
+    buffer: manualBufferSourceObject(normalized.buffer),
+    repetition: manualRepetitionSourceObject(normalized.repetition),
     base_margin_ratio: numberValue(normalized.baseMarginRatio, 0.1),
     buffer_overlay: manualComplexOverlaySourceObject(normalized.bufferOverlay),
     repetition_overlay: manualComplexOverlaySourceObject(
@@ -20223,7 +20435,6 @@ function manualComplexOverlaySourceObject(value) {
       normalized.aspectRatio === null
         ? null
         : numberValue(normalized.aspectRatio, 1),
-    frame: normalized.frame ? manualComplexFrameSourceObject(normalized.frame) : null,
   };
 }
 
@@ -20269,11 +20480,22 @@ function manualBufferLayoutSourceObject(value) {
   const normalized = defaultManualBufferLayout(value.type, value);
   const result = {
     type: normalized.type,
-    spacing_px: positiveIntegerValue(normalized.spacingPx, 24),
+    spacing_px: nonNegativeIntegerValue(normalized.spacingPx, 24),
   };
   if (normalized.type === "grid") {
     result.columns = positiveIntegerValue(normalized.columns, 2);
   }
+  return result;
+}
+
+function manualFramedTileLayoutSourceObject(value) {
+  const normalized = defaultManualFramedTileLayout(value?.type, value);
+  const result = {
+    type: normalized.type,
+    spacing_px: nonNegativeIntegerValue(normalized.spacingPx, 24),
+  };
+  result.horizontal_alignment = normalized.horizontalAlignment;
+  result.vertical_alignment = normalized.verticalAlignment;
   return result;
 }
 
@@ -20475,12 +20697,6 @@ function serializeManualSubassemblyBlock(value) {
 function serializeManualBufferBlock(value) {
   const lines = ["buffer:", "  view:"];
   lines.push(`    kind: ${formatYamlScalar(value.view.kind)}`);
-  lines.push("    layout:");
-  lines.push(`      type: ${formatYamlScalar(value.view.layout.type)}`);
-  lines.push(`      spacing_px: ${formatYamlNumberScalar(value.view.layout.spacingPx)}`);
-  if (value.view.layout.type === "grid") {
-    lines.push(`      columns: ${formatYamlNumberScalar(value.view.layout.columns)}`);
-  }
   if (value.scenePresetId) {
     lines.push(`  scene_preset_id: ${formatYamlScalar(value.scenePresetId)}`);
   }
@@ -20514,6 +20730,12 @@ function serializeManualBufferPresentationBlock(value, indent) {
     } else {
       lines.push(`${" ".repeat(indent + 4)}frame: null`);
     }
+    lines.push(...serializeManualFramedTileLayoutBlock(normalized.layout, indent + 2));
+  } else {
+    lines.push(...serializeManualBufferLayoutBlock(normalized.layout, indent + 2));
+  }
+  if (normalized.frame) {
+    lines.push(...serializeManualComplexFrameBlock(normalized.frame, indent + 2));
   }
   lines.push(
     ...serializeManualCountLabelBlock(
@@ -20553,6 +20775,43 @@ function serializeManualBufferPresentationBlock(value, indent) {
   return lines;
 }
 
+function serializeManualBufferLayoutBlock(value, indent) {
+  const normalized = defaultManualBufferLayout(value?.type, value);
+  const prefix = " ".repeat(indent);
+  const nested = " ".repeat(indent + 2);
+  const lines = [
+    `${prefix}layout:`,
+    `${nested}type: ${formatYamlScalar(normalized.type)}`,
+    `${nested}spacing_px: ${formatYamlNumberScalar(normalized.spacingPx)}`,
+  ];
+  if (normalized.type === "grid") {
+    lines.push(`${nested}columns: ${formatYamlNumberScalar(normalized.columns)}`);
+  }
+  return lines;
+}
+
+function serializeManualFramedTileLayoutBlock(value, indent) {
+  const normalized = defaultManualFramedTileLayout(value?.type, value);
+  const prefix = " ".repeat(indent);
+  const nested = " ".repeat(indent + 2);
+  const lines = [
+    `${prefix}layout:`,
+    `${nested}type: ${formatYamlScalar(normalized.type)}`,
+    `${nested}spacing_px: ${formatYamlNumberScalar(normalized.spacingPx)}`,
+  ];
+  lines.push(
+    `${nested}horizontal_alignment: ${formatYamlScalar(
+      normalized.horizontalAlignment,
+    )}`,
+  );
+  lines.push(
+    `${nested}vertical_alignment: ${formatYamlScalar(
+      normalized.verticalAlignment,
+    )}`,
+  );
+  return lines;
+}
+
 function serializeManualRepetitionBlock(value) {
   const lines = ["repetition:"];
   lines.push(`  presentation: ${formatYamlScalar(value.presentation)}`);
@@ -20574,6 +20833,9 @@ function serializeManualRepetitionBlock(value) {
   if (value.tileFraming) {
     lines.push(...serializeManualFramingBlock("tile_framing", value.tileFraming, 2));
   }
+  if (value.frame) {
+    lines.push(...serializeManualComplexFrameBlock(value.frame, 2));
+  }
   if (value.collageOutput) {
     lines.push(...serializeManualRenderOutputBlock("collage_output", value.collageOutput, 2));
   }
@@ -20589,6 +20851,12 @@ function serializeManualComplexBlock(value) {
   const normalized = normalizeManualComplex(value);
   const lines = ["complex:"];
   lines.push(`  allow: ${formatYamlBoolean(normalized.allow)}`);
+  lines.push(...serializeManualBufferBlock(normalized.buffer).map((line, index) =>
+    index === 0 ? "  buffer:" : `  ${line}`,
+  ));
+  lines.push(...serializeManualRepetitionBlock(normalized.repetition).map((line, index) =>
+    index === 0 ? "  repetition:" : `  ${line}`,
+  ));
   lines.push(
     `  base_margin_ratio: ${formatYamlNumberScalar(
       normalized.baseMarginRatio,
@@ -20635,9 +20903,6 @@ function serializeManualComplexOverlayBlock(key, overlay, indent) {
         normalized.aspectRatio,
       )}`,
     );
-  }
-  if (normalized.frame) {
-    lines.push(...serializeManualComplexFrameBlock(normalized.frame, indent + 2));
   }
   return lines;
 }
@@ -20950,9 +21215,12 @@ function manualStyleDetailDataFromDraft(tab, draft) {
         : null,
       presentation: normalized.repetition.presentation,
       hide_original: normalized.repetition.hideOriginal,
+      frame: normalized.repetition.frame,
     },
     complex: {
       allow: normalized.complex.allow,
+      buffer: normalized.complex.buffer,
+      repetition: normalized.complex.repetition,
       base_margin_ratio: normalized.complex.baseMarginRatio,
       buffer_overlay: normalized.complex.bufferOverlay,
       repetition_overlay: normalized.complex.repetitionOverlay,

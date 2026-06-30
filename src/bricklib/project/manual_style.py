@@ -60,6 +60,28 @@ class ManualCollageContentFitMode(enum.Enum):
     FIT_TO_CANVAS = "fit-to-canvas"
 
 
+class ManualBufferTileHorizontalAlignment(enum.Enum):
+    """
+    Horizontal alignment choices for framed buffer tile compositions.
+    """
+
+    LEFT = "left"
+    CENTER = "center"
+    RIGHT = "right"
+    STRETCH = "stretch"
+
+
+class ManualBufferTileVerticalAlignment(enum.Enum):
+    """
+    Vertical alignment choices for framed buffer tile compositions.
+    """
+
+    TOP = "top"
+    CENTER = "center"
+    BOTTOM = "bottom"
+    STRETCH = "stretch"
+
+
 class ManualBufferLayoutDefinition(abc.ABC):
     """
     Base class for user-defined manual buffer layouts.
@@ -118,7 +140,72 @@ class ManualBufferViewDefinition:
     """
 
     kind: ManualBufferViewKind
-    layout: ManualBufferLayoutDefinition
+
+
+class ManualFramedTileLayoutDefinition(abc.ABC):
+    """
+    Base class for user-defined framed buffer tile layouts.
+    """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize a framed tile layout definition.
+        """
+
+
+@dataclasses.dataclass(frozen=True)
+class HorizontalManualFramedTileLayout(ManualFramedTileLayoutDefinition):
+    """
+    Place framed buffer tiles in one horizontal row.
+    """
+
+    spacing_px: int = 24
+    horizontal_alignment: ManualBufferTileHorizontalAlignment = (
+        ManualBufferTileHorizontalAlignment.CENTER
+    )
+    vertical_alignment: ManualBufferTileVerticalAlignment = (
+        ManualBufferTileVerticalAlignment.CENTER
+    )
+
+    def __post_init__(self) -> None:
+        _validate_spacing(self.spacing_px)
+
+
+@dataclasses.dataclass(frozen=True)
+class VerticalManualFramedTileLayout(ManualFramedTileLayoutDefinition):
+    """
+    Place framed buffer tiles in one vertical column.
+    """
+
+    spacing_px: int = 24
+    horizontal_alignment: ManualBufferTileHorizontalAlignment = (
+        ManualBufferTileHorizontalAlignment.CENTER
+    )
+    vertical_alignment: ManualBufferTileVerticalAlignment = (
+        ManualBufferTileVerticalAlignment.CENTER
+    )
+
+    def __post_init__(self) -> None:
+        _validate_spacing(self.spacing_px)
+
+
+@dataclasses.dataclass(frozen=True)
+class GridManualFramedTileLayout(ManualFramedTileLayoutDefinition):
+    """
+    Place framed buffer tiles in an automatically sized grid.
+    """
+
+    spacing_px: int = 24
+    horizontal_alignment: ManualBufferTileHorizontalAlignment = (
+        ManualBufferTileHorizontalAlignment.CENTER
+    )
+    vertical_alignment: ManualBufferTileVerticalAlignment = (
+        ManualBufferTileVerticalAlignment.CENTER
+    )
+
+    def __post_init__(self) -> None:
+        _validate_spacing(self.spacing_px)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -169,6 +256,10 @@ class CollageManualBufferPresentation(ManualBufferPresentation):
     Present rendered buffer item images directly in a collage.
     """
 
+    layout: ManualBufferLayoutDefinition = dataclasses.field(
+        default_factory=HorizontalManualBufferLayout
+    )
+    frame: ImageLayerFrame | None = None
     count_label: ManualCountLabel = dataclasses.field(default_factory=ManualCountLabel)
     collage_output: RenderOutput | None = None
     collage_content_fit: ManualCollageContentFitMode = (
@@ -187,6 +278,10 @@ class FramedTilesManualBufferPresentation(ManualBufferPresentation):
     tile: ManualBufferTileStyle = dataclasses.field(
         default_factory=ManualBufferTileStyle
     )
+    layout: ManualFramedTileLayoutDefinition = dataclasses.field(
+        default_factory=HorizontalManualFramedTileLayout
+    )
+    frame: ImageLayerFrame | None = None
     count_label: ManualCountLabel = dataclasses.field(default_factory=ManualCountLabel)
     collage_output: RenderOutput | None = None
     collage_content_fit: ManualCollageContentFitMode = (
@@ -290,6 +385,7 @@ class ManualSubassemblyRepetitionStyle:
     tile_output: RenderOutput | None = None
     tile_background: RgbaColor | None = None
     tile_framing: CameraFraming | None = None
+    frame: ImageLayerFrame | None = None
     collage_output: RenderOutput | None = None
     collage_content_fit: ManualCollageContentFitMode = (
         ManualCollageContentFitMode.SHRINK_TO_FIT
@@ -307,7 +403,6 @@ class ManualComplexStepOverlayStyle:
     placement: ImagePlacement
     scale: float = 0.35
     aspect_ratio: float | None = None
-    frame: ImageLayerFrame | None = None
 
     def __post_init__(self) -> None:
         if self.scale <= 0.0:
@@ -343,6 +438,8 @@ class ManualComplexStepStyle:
     """
 
     allow: bool = False
+    buffer: ManualBufferStyle | None = None
+    repetition: ManualSubassemblyRepetitionStyle | None = None
     base_margin_ratio: float = 0.1
     buffer_overlay: ManualComplexStepOverlayStyle = dataclasses.field(
         default_factory=_default_complex_buffer_overlay

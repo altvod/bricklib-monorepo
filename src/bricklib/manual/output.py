@@ -175,16 +175,12 @@ class LooseBrickBufferView(BufferView):
     Render every buffered brick as a separate composed item.
     """
 
-    layout: BufferLayout
-
 
 @dataclasses.dataclass(frozen=True)
 class CountedBrickTypeBufferView(BufferView):
     """
     Render each buffered brick type once with an optional quantity label.
     """
-
-    layout: BufferLayout
 
 
 @dataclasses.dataclass(frozen=True)

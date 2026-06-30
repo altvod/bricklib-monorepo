@@ -68,10 +68,14 @@ from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.ids.asset_library import TransformTemplateId
 from bricklib.models.connection import ConnectionParticipantRole
 from bricklib.project.manual_style import (
+    CollageManualBufferPresentation,
     FramedTilesManualBufferPresentation,
-    HorizontalManualBufferLayout,
+    GridManualFramedTileLayout,
+    HorizontalManualFramedTileLayout,
     ManualBufferStyle,
+    ManualBufferTileHorizontalAlignment,
     ManualBufferTileStyle,
+    ManualBufferTileVerticalAlignment,
     ManualBufferViewDefinition,
     ManualBufferViewKind,
     ManualCollageContentFitMode,
@@ -86,6 +90,7 @@ from bricklib.project.manual_style import (
     ManualStyleId,
     ManualSubassemblyRepetitionStyle,
     ManualSubassemblyStyle,
+    VerticalManualFramedTileLayout,
 )
 from bricklib.rendering.composition.model import (
     BorderLineStyle,
@@ -134,6 +139,10 @@ from bricklib.serialization.schemas import (
 )
 from bricklib.serialization.schemas.color import RgbaColorSchema, RgbColorSchema
 from bricklib.serialization.schemas.composition import TextPlacementSchema
+from bricklib.serialization.schemas.manual import (
+    HorizontalManualFramedTileLayoutSchema,
+    VerticalManualFramedTileLayoutSchema,
+)
 from bricklib.serialization.schemas.rendering import (
     PhysicalPaddingSchema,
     PhysicalSizeSchema,
@@ -155,6 +164,64 @@ class SerializationSchemaTest(unittest.TestCase):
         self.assertIsInstance(center_right.anchor, CenterRightTextAnchor)
         self.assertEqual(center_right.offset_x_px, -4)
         self.assertEqual(center_right.offset_y_px, 5)
+
+    def test_framed_tile_layout_schemas_support_two_axis_stretch_alignment(
+        self,
+    ) -> None:
+        horizontal_schema = HorizontalManualFramedTileLayoutSchema()
+        vertical_schema = VerticalManualFramedTileLayoutSchema()
+
+        horizontal = HorizontalManualFramedTileLayout(
+            spacing_px=6,
+            horizontal_alignment=ManualBufferTileHorizontalAlignment.STRETCH,
+            vertical_alignment=ManualBufferTileVerticalAlignment.BOTTOM,
+        )
+        vertical = VerticalManualFramedTileLayout(
+            spacing_px=8,
+            horizontal_alignment=ManualBufferTileHorizontalAlignment.RIGHT,
+            vertical_alignment=ManualBufferTileVerticalAlignment.STRETCH,
+        )
+
+        self.assertEqual(
+            horizontal_schema.dump(horizontal),
+            {
+                "type": "horizontal",
+                "spacing_px": 6,
+                "horizontal_alignment": "stretch",
+                "vertical_alignment": "bottom",
+            },
+        )
+        self.assertEqual(
+            vertical_schema.dump(vertical),
+            {
+                "type": "vertical",
+                "spacing_px": 8,
+                "horizontal_alignment": "right",
+                "vertical_alignment": "stretch",
+            },
+        )
+        self.assertEqual(
+            horizontal_schema.load(
+                {
+                    "type": "horizontal",
+                    "spacing_px": 6,
+                    "horizontal_alignment": "stretch",
+                    "vertical_alignment": "bottom",
+                }
+            ),
+            horizontal,
+        )
+        self.assertEqual(
+            vertical_schema.load(
+                {
+                    "type": "vertical",
+                    "spacing_px": 8,
+                    "horizontal_alignment": "right",
+                    "vertical_alignment": "stretch",
+                }
+            ),
+            vertical,
+        )
 
     def setUp(self) -> None:
         self.material_id = MaterialId("mat-red")
@@ -593,7 +660,6 @@ class SerializationSchemaTest(unittest.TestCase):
             buffer=ManualBufferStyle(
                 view=ManualBufferViewDefinition(
                     kind=ManualBufferViewKind.COUNTED,
-                    layout=HorizontalManualBufferLayout(spacing_px=12),
                 ),
                 presentation=FramedTilesManualBufferPresentation(
                     tile=ManualBufferTileStyle(
@@ -612,6 +678,17 @@ class SerializationSchemaTest(unittest.TestCase):
                                 shape=CornerShape.ROUNDED,
                                 size_px=10,
                             ),
+                        ),
+                    ),
+                    layout=GridManualFramedTileLayout(
+                        spacing_px=8,
+                        horizontal_alignment=ManualBufferTileHorizontalAlignment.RIGHT,
+                        vertical_alignment=ManualBufferTileVerticalAlignment.TOP,
+                    ),
+                    frame=ImageLayerFrame(
+                        corners=ImageLayerCorners(
+                            shape=CornerShape.CUT,
+                            size_px=6,
                         ),
                     ),
                     count_label=ManualCountLabel(
@@ -638,6 +715,37 @@ class SerializationSchemaTest(unittest.TestCase):
             repetition=ManualSubassemblyRepetitionStyle(),
             complex=ManualComplexStepStyle(
                 allow=True,
+                buffer=ManualBufferStyle(
+                    view=ManualBufferViewDefinition(
+                        kind=ManualBufferViewKind.LOOSE,
+                    ),
+                    presentation=CollageManualBufferPresentation(
+                        frame=ImageLayerFrame(
+                            border=ImageLayerBorder(
+                                thickness_px=4,
+                                color=RgbaColor(0.0, 0.0, 0.0, 1.0),
+                                style=BorderLineStyle.DASH_DOT_DOT,
+                            ),
+                            corners=ImageLayerCorners(
+                                shape=CornerShape.CUT,
+                                size_px=12,
+                            ),
+                        ),
+                    ),
+                ),
+                repetition=ManualSubassemblyRepetitionStyle(
+                    frame=ImageLayerFrame(
+                        border=ImageLayerBorder(
+                            thickness_px=2,
+                            color=RgbaColor(0.0, 0.0, 0.0, 1.0),
+                            style=BorderLineStyle.DASHED,
+                        ),
+                        corners=ImageLayerCorners(
+                            shape=CornerShape.ROUNDED,
+                            size_px=8,
+                        ),
+                    ),
+                ),
                 base_margin_ratio=0.28,
                 buffer_overlay=ManualComplexStepOverlayStyle(
                     placement=ImagePlacement(
@@ -647,17 +755,6 @@ class SerializationSchemaTest(unittest.TestCase):
                     ),
                     scale=0.25,
                     aspect_ratio=1.5,
-                    frame=ImageLayerFrame(
-                        border=ImageLayerBorder(
-                            thickness_px=4,
-                            color=RgbaColor(0.0, 0.0, 0.0, 1.0),
-                            style=BorderLineStyle.DASH_DOT_DOT,
-                        ),
-                        corners=ImageLayerCorners(
-                            shape=CornerShape.CUT,
-                            size_px=12,
-                        ),
-                    ),
                 ),
             ),
             render_style=ManualRenderStyleSet(
@@ -684,6 +781,20 @@ class SerializationSchemaTest(unittest.TestCase):
         self.assertEqual(
             dumped["buffer"]["presentation"]["tile"]["frame"]["border"]["style"],
             "dashed",
+        )
+        self.assertNotIn("aspect_ratio", dumped["buffer"]["presentation"]["tile"])
+        self.assertEqual(
+            dumped["buffer"]["presentation"]["layout"],
+            {
+                "type": "grid",
+                "spacing_px": 8,
+                "horizontal_alignment": "right",
+                "vertical_alignment": "top",
+            },
+        )
+        self.assertEqual(
+            dumped["buffer"]["presentation"]["frame"]["corners"]["shape"],
+            "cut",
         )
         self.assertEqual(
             dumped["buffer"]["presentation"]["count_label"]["style"]["color"],
@@ -712,19 +823,29 @@ class SerializationSchemaTest(unittest.TestCase):
             640,
         )
         self.assertTrue(dumped["complex"]["allow"])
+        self.assertEqual(dumped["complex"]["buffer"]["view"]["kind"], "loose")
+        self.assertEqual(
+            dumped["complex"]["buffer"]["presentation"]["frame"]["border"]["style"],
+            "dash-dot-dot",
+        )
+        self.assertEqual(
+            dumped["complex"]["buffer"]["presentation"]["frame"]["corners"]["shape"],
+            "cut",
+        )
+        self.assertEqual(
+            dumped["complex"]["repetition"]["frame"]["border"]["style"],
+            "dashed",
+        )
+        self.assertEqual(
+            dumped["complex"]["repetition"]["frame"]["corners"]["shape"],
+            "rounded",
+        )
         self.assertEqual(dumped["complex"]["base_margin_ratio"], 0.28)
         self.assertEqual(
             dumped["complex"]["buffer_overlay"]["placement"]["anchor"],
             "bottom-right",
         )
-        self.assertEqual(
-            dumped["complex"]["buffer_overlay"]["frame"]["border"]["style"],
-            "dash-dot-dot",
-        )
-        self.assertEqual(
-            dumped["complex"]["buffer_overlay"]["frame"]["corners"]["shape"],
-            "cut",
-        )
+        self.assertNotIn("frame", dumped["complex"]["buffer_overlay"])
         self.assertEqual(
             dumped["render_style"]["default"]["edge_style"]["shading"]["type"],
             "no-lines",

@@ -6,13 +6,16 @@ from marshmallow import Schema, ValidationError, fields, validate
 
 from bricklib.rendering.composition.model import (
     BorderLineStyle,
+    BottomCenterImageAnchor,
     BottomCenterTextAnchor,
     BottomLeftImageAnchor,
     BottomLeftTextAnchor,
     BottomRightImageAnchor,
     BottomRightTextAnchor,
     CenterImageAnchor,
+    CenterLeftImageAnchor,
     CenterLeftTextAnchor,
+    CenterRightImageAnchor,
     CenterRightTextAnchor,
     CenterTextAnchor,
     CornerShape,
@@ -30,6 +33,7 @@ from bricklib.rendering.composition.model import (
     TextAnchor,
     TextPlacement,
     TextStyle,
+    TopCenterImageAnchor,
     TopCenterTextAnchor,
     TopLeftImageAnchor,
     TopLeftTextAnchor,
@@ -118,15 +122,23 @@ class ImageAnchorSchema(fields.Field):
 
     _dump_values: dict[type[ImageAnchor], str] = {
         TopLeftImageAnchor: "top-left",
+        TopCenterImageAnchor: "top-center",
         TopRightImageAnchor: "top-right",
+        CenterLeftImageAnchor: "center-left",
         BottomLeftImageAnchor: "bottom-left",
+        CenterRightImageAnchor: "center-right",
+        BottomCenterImageAnchor: "bottom-center",
         BottomRightImageAnchor: "bottom-right",
         CenterImageAnchor: "center",
     }
     _load_types = {
         "top-left": TopLeftImageAnchor,
+        "top-center": TopCenterImageAnchor,
         "top-right": TopRightImageAnchor,
+        "center-left": CenterLeftImageAnchor,
         "bottom-left": BottomLeftImageAnchor,
+        "center-right": CenterRightImageAnchor,
+        "bottom-center": BottomCenterImageAnchor,
         "bottom-right": BottomRightImageAnchor,
         "center": CenterImageAnchor,
     }

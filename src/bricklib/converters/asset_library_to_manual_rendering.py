@@ -22,18 +22,23 @@ from bricklib.manual.rendering.assets import StepRenderAsset, StepRenderAssetRes
 from bricklib.manual.rendering.config import (
     AdditionSymbolConfig,
     BufferOutputRenderConfig,
+    BufferTileHorizontalAlignment,
     BufferTileScaleMode,
     BufferTileStyleConfig,
+    BufferTileVerticalAlignment,
     CollageBufferPresentationConfig,
     ComplexStepOutputRenderConfig,
     ComplexStepOverlayConfig,
     CountLabelConfig,
     CountLabelMode,
     FramedTilesBufferPresentationConfig,
+    GridFramedTileLayoutConfig,
+    HorizontalFramedTileLayoutConfig,
     StepOutputRendererConfig,
     SubassemblyOutputRenderConfig,
     SubassemblyRepetitionOutputRenderConfig,
     SubassemblyRepetitionPresentation,
+    VerticalFramedTileLayoutConfig,
 )
 from bricklib.models.asset_reference import (
     MaterializedBrickAssetReference,
@@ -49,8 +54,13 @@ from bricklib.project.manual_style import (
     CollageManualBufferPresentation,
     FramedTilesManualBufferPresentation,
     GridManualBufferLayout,
+    GridManualFramedTileLayout,
     HorizontalManualBufferLayout,
+    HorizontalManualFramedTileLayout,
+    ManualBufferStyle,
+    ManualBufferTileHorizontalAlignment,
     ManualBufferTileScaleMode,
+    ManualBufferTileVerticalAlignment,
     ManualBufferViewDefinition,
     ManualBufferViewKind,
     ManualCollageContentFitMode,
@@ -59,7 +69,9 @@ from bricklib.project.manual_style import (
     ManualEnvironmentOverride,
     ManualStyle,
     ManualSubassemblyRepetitionPresentation,
+    ManualSubassemblyRepetitionStyle,
     VerticalManualBufferLayout,
+    VerticalManualFramedTileLayout,
 )
 from bricklib.project.model.project import Project
 from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
@@ -207,42 +219,15 @@ class ProjectManualStyleResolver:
         Resolve a selected manual style, or the first configured style.
         """
         style = self._get_manual_style(manual_style_id)
+        complex_buffer_style = style.complex.buffer or style.buffer
+        complex_repetition_style = style.complex.repetition or style.repetition
         subassembly_scene_preset = self._scene_resolver.resolve_scene_preset(
             style.subassembly.scene_preset_id
-        )
-        buffer_scene_preset = self._scene_resolver.resolve_scene_preset(
-            style.buffer.scene_preset_id or style.subassembly.scene_preset_id
-        )
-        repetition_scene_preset = self._scene_resolver.resolve_scene_preset(
-            style.repetition.scene_preset_id or style.subassembly.scene_preset_id
-        )
-        buffer_background = style.buffer.tile_background or style.subassembly.background
-        repetition_background = (
-            style.repetition.tile_background or style.subassembly.background
-        )
-        repetition_collage_background = (
-            style.repetition.collage_background or style.subassembly.background
         )
         subassembly_environment = self._scene_resolver.resolve_environment(
             style.subassembly.scene_preset_id,
             style.subassembly.background,
             _floor_color_override(style.subassembly.environment),
-        )
-        buffer_environment_override = (
-            style.buffer.environment or style.subassembly.environment
-        )
-        buffer_environment = self._scene_resolver.resolve_environment(
-            style.buffer.scene_preset_id or style.subassembly.scene_preset_id,
-            buffer_background,
-            _floor_color_override(buffer_environment_override),
-        )
-        repetition_environment_override = (
-            style.repetition.environment or style.subassembly.environment
-        )
-        repetition_environment = self._scene_resolver.resolve_environment(
-            style.repetition.scene_preset_id or style.subassembly.scene_preset_id,
-            repetition_background,
-            _floor_color_override(repetition_environment_override),
         )
 
         return ProjectManualStyleRuntimeConfig(
@@ -254,63 +239,21 @@ class ProjectManualStyleResolver:
                     framing=style.subassembly.framing,
                     environment=subassembly_environment,
                 ),
-                buffer=BufferOutputRenderConfig(
-                    scene_preset=buffer_scene_preset,
-                    tile_output=style.buffer.tile_output,
-                    tile_background=buffer_background,
-                    tile_framing=(
-                        style.buffer.tile_framing
-                        if style.buffer.tile_framing is not None
-                        else style.subassembly.framing
-                    ),
-                    environment=buffer_environment,
-                    tile_scale_mode=_convert_tile_scale_mode(
-                        style.buffer.tile_scale_mode
-                    ),
-                    presentation=_convert_buffer_presentation(
-                        style.buffer.presentation,
-                        style.subassembly.output,
-                        style.subassembly.background,
-                        self._project_dir,
-                    ),
+                buffer=self._convert_buffer_style(
+                    style.buffer,
+                    style,
                 ),
-                subassembly_repetition=(
-                    SubassemblyRepetitionOutputRenderConfig(
-                        scene_preset=repetition_scene_preset,
-                        tile_output=(
-                            style.repetition.tile_output or style.subassembly.output
-                        ),
-                        tile_background=(repetition_background),
-                        presentation=_convert_repetition_presentation(
-                            style.repetition.presentation
-                        ),
-                        hide_original=style.repetition.hide_original,
-                        tile_framing=(
-                            style.repetition.tile_framing
-                            if style.repetition.tile_framing is not None
-                            else style.subassembly.framing
-                        ),
-                        environment=repetition_environment,
-                        collage_output=(
-                            style.repetition.collage_output or style.subassembly.output
-                        ),
-                        collage_content_fit=_convert_collage_content_fit(
-                            style.repetition.collage_content_fit
-                        ),
-                        collage_background=repetition_collage_background,
-                        collage_padding=style.repetition.collage_padding,
-                        count_label=_convert_count_label(
-                            style.repetition.count_label,
-                            self._project_dir,
-                        ),
-                        addition_symbol=AdditionSymbolConfig(
-                            text=style.repetition.addition_symbol.text,
-                            style=_convert_text_style(
-                                style.repetition.addition_symbol.style,
-                                self._project_dir,
-                            ),
-                        ),
-                    )
+                complex_buffer=self._convert_buffer_style(
+                    complex_buffer_style,
+                    style,
+                ),
+                subassembly_repetition=self._convert_repetition_style(
+                    style.repetition,
+                    style,
+                ),
+                complex_subassembly_repetition=self._convert_repetition_style(
+                    complex_repetition_style,
+                    style,
                 ),
                 complex=ComplexStepOutputRenderConfig(
                     base_margin_ratio=style.complex.base_margin_ratio,
@@ -325,11 +268,104 @@ class ProjectManualStyleResolver:
             ),
             plan_settings=ManualPlanSettings(
                 default_buffer_view=_convert_buffer_view(style.buffer.view),
+                complex_buffer_view=_convert_buffer_view(complex_buffer_style.view),
                 new_brick_style=style.render_style.new,
                 old_brick_style=style.render_style.old,
                 enactment_base_style=style.render_style.enactment_base,
                 enactment_moving_style=style.render_style.enactment_moving,
                 allow_complex_step_results=style.complex.allow,
+            ),
+        )
+
+    def _convert_buffer_style(
+        self,
+        buffer_style: ManualBufferStyle,
+        style: ManualStyle,
+    ) -> BufferOutputRenderConfig:
+        scene_preset_id = (
+            buffer_style.scene_preset_id or style.subassembly.scene_preset_id
+        )
+        scene_preset = self._scene_resolver.resolve_scene_preset(scene_preset_id)
+        tile_background = buffer_style.tile_background or style.subassembly.background
+        environment_override = buffer_style.environment or style.subassembly.environment
+        environment = self._scene_resolver.resolve_environment(
+            scene_preset_id,
+            tile_background,
+            _floor_color_override(environment_override),
+        )
+        return BufferOutputRenderConfig(
+            scene_preset=scene_preset,
+            tile_output=buffer_style.tile_output,
+            tile_background=tile_background,
+            tile_framing=(
+                buffer_style.tile_framing
+                if buffer_style.tile_framing is not None
+                else style.subassembly.framing
+            ),
+            environment=environment,
+            tile_scale_mode=_convert_tile_scale_mode(buffer_style.tile_scale_mode),
+            presentation=_convert_buffer_presentation(
+                buffer_style.presentation,
+                style.subassembly.output,
+                style.subassembly.background,
+                self._project_dir,
+            ),
+        )
+
+    def _convert_repetition_style(
+        self,
+        repetition_style: ManualSubassemblyRepetitionStyle,
+        style: ManualStyle,
+    ) -> SubassemblyRepetitionOutputRenderConfig:
+        scene_preset_id = (
+            repetition_style.scene_preset_id or style.subassembly.scene_preset_id
+        )
+        scene_preset = self._scene_resolver.resolve_scene_preset(scene_preset_id)
+        tile_background = (
+            repetition_style.tile_background or style.subassembly.background
+        )
+        collage_background = (
+            repetition_style.collage_background or style.subassembly.background
+        )
+        environment_override = (
+            repetition_style.environment or style.subassembly.environment
+        )
+        environment = self._scene_resolver.resolve_environment(
+            scene_preset_id,
+            tile_background,
+            _floor_color_override(environment_override),
+        )
+        return SubassemblyRepetitionOutputRenderConfig(
+            scene_preset=scene_preset,
+            tile_output=repetition_style.tile_output or style.subassembly.output,
+            tile_background=tile_background,
+            presentation=_convert_repetition_presentation(
+                repetition_style.presentation
+            ),
+            hide_original=repetition_style.hide_original,
+            tile_framing=(
+                repetition_style.tile_framing
+                if repetition_style.tile_framing is not None
+                else style.subassembly.framing
+            ),
+            frame=repetition_style.frame,
+            environment=environment,
+            collage_output=repetition_style.collage_output or style.subassembly.output,
+            collage_content_fit=_convert_collage_content_fit(
+                repetition_style.collage_content_fit
+            ),
+            collage_background=collage_background,
+            collage_padding=repetition_style.collage_padding,
+            count_label=_convert_count_label(
+                repetition_style.count_label,
+                self._project_dir,
+            ),
+            addition_symbol=AdditionSymbolConfig(
+                text=repetition_style.addition_symbol.text,
+                style=_convert_text_style(
+                    repetition_style.addition_symbol.style,
+                    self._project_dir,
+                ),
             ),
         )
 
@@ -348,12 +384,11 @@ class ProjectManualStyleResolver:
 
 
 def _convert_buffer_view(view: ManualBufferViewDefinition):
-    layout = _convert_buffer_layout(view)
     if view.kind == ManualBufferViewKind.LOOSE:
-        return LooseBrickBufferView(layout)
+        return LooseBrickBufferView()
 
     if view.kind == ManualBufferViewKind.COUNTED:
-        return CountedBrickTypeBufferView(layout=layout)
+        return CountedBrickTypeBufferView()
 
     raise ManualStyleResolutionError(f"Unsupported buffer view kind {view.kind!r}")
 
@@ -367,8 +402,7 @@ def _floor_color_override(
     return environment.floor.color
 
 
-def _convert_buffer_layout(view: ManualBufferViewDefinition):
-    layout = view.layout
+def _convert_buffer_layout(layout):
     if isinstance(layout, HorizontalManualBufferLayout):
         return HorizontalBufferLayout(spacing_px=layout.spacing_px)
 
@@ -420,6 +454,8 @@ def _convert_buffer_presentation(
 ):
     if isinstance(presentation, CollageManualBufferPresentation):
         return CollageBufferPresentationConfig(
+            layout=_convert_buffer_layout(presentation.layout),
+            frame=presentation.frame,
             collage_output=presentation.collage_output or default_output,
             collage_content_fit=_convert_collage_content_fit(
                 presentation.collage_content_fit
@@ -431,8 +467,12 @@ def _convert_buffer_presentation(
 
     if isinstance(presentation, FramedTilesManualBufferPresentation):
         return FramedTilesBufferPresentationConfig(
-            tile=BufferTileStyleConfig(frame=presentation.tile.frame),
-            collage_output=presentation.collage_output or default_output,
+            tile=BufferTileStyleConfig(
+                frame=presentation.tile.frame,
+            ),
+            layout=_convert_framed_tile_layout(presentation.layout),
+            frame=presentation.frame,
+            collage_output=presentation.collage_output,
             collage_content_fit=_convert_collage_content_fit(
                 presentation.collage_content_fit
             ),
@@ -446,12 +486,59 @@ def _convert_buffer_presentation(
     )
 
 
+def _convert_framed_tile_layout(layout):
+    if isinstance(layout, HorizontalManualFramedTileLayout):
+        return HorizontalFramedTileLayoutConfig(
+            spacing_px=layout.spacing_px,
+            horizontal_alignment=_convert_tile_horizontal_alignment(
+                layout.horizontal_alignment
+            ),
+            vertical_alignment=_convert_tile_vertical_alignment(
+                layout.vertical_alignment
+            ),
+        )
+    if isinstance(layout, VerticalManualFramedTileLayout):
+        return VerticalFramedTileLayoutConfig(
+            spacing_px=layout.spacing_px,
+            horizontal_alignment=_convert_tile_horizontal_alignment(
+                layout.horizontal_alignment
+            ),
+            vertical_alignment=_convert_tile_vertical_alignment(
+                layout.vertical_alignment
+            ),
+        )
+    if isinstance(layout, GridManualFramedTileLayout):
+        return GridFramedTileLayoutConfig(
+            spacing_px=layout.spacing_px,
+            horizontal_alignment=_convert_tile_horizontal_alignment(
+                layout.horizontal_alignment
+            ),
+            vertical_alignment=_convert_tile_vertical_alignment(
+                layout.vertical_alignment
+            ),
+        )
+    raise ManualStyleResolutionError(
+        f"Unsupported framed tile layout {type(layout).__name__}"
+    )
+
+
+def _convert_tile_horizontal_alignment(
+    alignment: ManualBufferTileHorizontalAlignment,
+) -> BufferTileHorizontalAlignment:
+    return BufferTileHorizontalAlignment(alignment.value)
+
+
+def _convert_tile_vertical_alignment(
+    alignment: ManualBufferTileVerticalAlignment,
+) -> BufferTileVerticalAlignment:
+    return BufferTileVerticalAlignment(alignment.value)
+
+
 def _convert_complex_overlay(overlay) -> ComplexStepOverlayConfig:
     return ComplexStepOverlayConfig(
         placement=overlay.placement,
         scale=overlay.scale,
         aspect_ratio=overlay.aspect_ratio,
-        frame=overlay.frame,
     )
 
 

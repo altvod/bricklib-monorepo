@@ -5,7 +5,6 @@ import dataclasses
 from bricklib.manual.output import (
     BufferView,
     CountedBrickTypeBufferView,
-    HorizontalBufferLayout,
 )
 from bricklib.manual.rendering.config import (
     BufferOutputRenderOverrides,
@@ -18,7 +17,7 @@ from bricklib.rendering.scene import RenderStyle
 
 
 def _default_buffer_view() -> BufferView:
-    return CountedBrickTypeBufferView(HorizontalBufferLayout())
+    return CountedBrickTypeBufferView()
 
 
 @dataclasses.dataclass(frozen=True)
@@ -29,6 +28,9 @@ class ManualPlanSettings:
 
     render_overrides: StepOutputRenderOverrides | None = None
     default_buffer_view: BufferView = dataclasses.field(
+        default_factory=_default_buffer_view
+    )
+    complex_buffer_view: BufferView = dataclasses.field(
         default_factory=_default_buffer_view
     )
     new_brick_style: RenderStyle | None = None

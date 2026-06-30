@@ -5,6 +5,7 @@ import dataclasses
 import enum
 
 from bricklib.colors.model import RgbaColor
+from bricklib.manual.output import BufferLayout, HorizontalBufferLayout
 from bricklib.rendering.composition.model import (
     BottomRightImageAnchor,
     BottomRightTextAnchor,
@@ -82,6 +83,28 @@ class CountLabelMode(enum.Enum):
     ONLY_MULTIPLE = "only-multiple"
 
 
+class BufferTileHorizontalAlignment(enum.Enum):
+    """
+    Horizontal alignment choices for framed buffer tile compositions.
+    """
+
+    LEFT = "left"
+    CENTER = "center"
+    RIGHT = "right"
+    STRETCH = "stretch"
+
+
+class BufferTileVerticalAlignment(enum.Enum):
+    """
+    Vertical alignment choices for framed buffer tile compositions.
+    """
+
+    TOP = "top"
+    CENTER = "center"
+    BOTTOM = "bottom"
+    STRETCH = "stretch"
+
+
 @dataclasses.dataclass(frozen=True)
 class CountLabelConfig:
     """
@@ -116,12 +139,74 @@ class BufferTileStyleConfig:
     frame: ImageLayerFrame | None = None
 
 
+class FramedTileLayoutConfig(abc.ABC):
+    """
+    Base class for renderer-facing framed buffer tile layouts.
+    """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize a framed tile layout config.
+        """
+
+
+@dataclasses.dataclass(frozen=True)
+class HorizontalFramedTileLayoutConfig(FramedTileLayoutConfig):
+    """
+    Place framed buffer tiles in one horizontal row.
+    """
+
+    spacing_px: int = 24
+    horizontal_alignment: BufferTileHorizontalAlignment = (
+        BufferTileHorizontalAlignment.CENTER
+    )
+    vertical_alignment: BufferTileVerticalAlignment = BufferTileVerticalAlignment.CENTER
+
+    def __post_init__(self) -> None:
+        _validate_spacing(self.spacing_px, "Framed tile layout spacing")
+
+
+@dataclasses.dataclass(frozen=True)
+class VerticalFramedTileLayoutConfig(FramedTileLayoutConfig):
+    """
+    Place framed buffer tiles in one vertical column.
+    """
+
+    spacing_px: int = 24
+    horizontal_alignment: BufferTileHorizontalAlignment = (
+        BufferTileHorizontalAlignment.CENTER
+    )
+    vertical_alignment: BufferTileVerticalAlignment = BufferTileVerticalAlignment.CENTER
+
+    def __post_init__(self) -> None:
+        _validate_spacing(self.spacing_px, "Framed tile layout spacing")
+
+
+@dataclasses.dataclass(frozen=True)
+class GridFramedTileLayoutConfig(FramedTileLayoutConfig):
+    """
+    Place framed buffer tiles in an automatically sized grid.
+    """
+
+    spacing_px: int = 24
+    horizontal_alignment: BufferTileHorizontalAlignment = (
+        BufferTileHorizontalAlignment.CENTER
+    )
+    vertical_alignment: BufferTileVerticalAlignment = BufferTileVerticalAlignment.CENTER
+
+    def __post_init__(self) -> None:
+        _validate_spacing(self.spacing_px, "Framed tile layout spacing")
+
+
 @dataclasses.dataclass(frozen=True)
 class CollageBufferPresentationConfig(BufferPresentationConfig):
     """
     Present rendered buffer item images directly in a collage.
     """
 
+    layout: BufferLayout = dataclasses.field(default_factory=HorizontalBufferLayout)
+    frame: ImageLayerFrame | None = None
     collage_output: RenderOutput | None = None
     collage_content_fit: CollageContentFitMode = CollageContentFitMode.SHRINK_TO_FIT
     collage_background: RgbaColor = dataclasses.field(
@@ -140,6 +225,10 @@ class FramedTilesBufferPresentationConfig(BufferPresentationConfig):
     tile: BufferTileStyleConfig = dataclasses.field(
         default_factory=BufferTileStyleConfig
     )
+    layout: FramedTileLayoutConfig = dataclasses.field(
+        default_factory=HorizontalFramedTileLayoutConfig
+    )
+    frame: ImageLayerFrame | None = None
     collage_output: RenderOutput | None = None
     collage_content_fit: CollageContentFitMode = CollageContentFitMode.SHRINK_TO_FIT
     collage_background: RgbaColor = dataclasses.field(
@@ -221,6 +310,7 @@ class SubassemblyRepetitionOutputRenderConfig:
     )
     hide_original: bool = False
     tile_framing: CameraFraming | None = None
+    frame: ImageLayerFrame | None = None
     environment: RenderEnvironment = dataclasses.field(
         default_factory=RenderEnvironment
     )
@@ -266,7 +356,6 @@ class ComplexStepOverlayConfig:
     placement: ImagePlacement
     scale: float = 0.35
     aspect_ratio: float | None = None
-    frame: ImageLayerFrame | None = None
 
     def __post_init__(self) -> None:
         if self.scale <= 0.0:
@@ -323,7 +412,6 @@ class ComplexStepOverlayOverrides:
     placement: ImagePlacement | None = None
     scale: float | None = None
     aspect_ratio: float | None = None
-    frame: ImageLayerFrame | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -379,7 +467,6 @@ def _merge_overlay_config(
             if overrides.aspect_ratio is not None
             else config.aspect_ratio
         ),
-        frame=overrides.frame or config.frame,
     )
 
 
@@ -392,6 +479,10 @@ class StepOutputRendererConfig:
     subassembly: SubassemblyOutputRenderConfig
     buffer: BufferOutputRenderConfig
     subassembly_repetition: SubassemblyRepetitionOutputRenderConfig
+    complex_buffer: BufferOutputRenderConfig | None = None
+    complex_subassembly_repetition: SubassemblyRepetitionOutputRenderConfig | None = (
+        None
+    )
     complex: ComplexStepOutputRenderConfig = dataclasses.field(
         default_factory=ComplexStepOutputRenderConfig
     )
@@ -451,6 +542,8 @@ def _merge_buffer_presentation_config(
 ) -> BufferPresentationConfig:
     if isinstance(config, CollageBufferPresentationConfig):
         return CollageBufferPresentationConfig(
+            layout=config.layout,
+            frame=config.frame,
             collage_output=overrides.collage_output or config.collage_output,
             collage_content_fit=(
                 overrides.collage_content_fit
@@ -467,6 +560,8 @@ def _merge_buffer_presentation_config(
     if isinstance(config, FramedTilesBufferPresentationConfig):
         return FramedTilesBufferPresentationConfig(
             tile=config.tile,
+            layout=config.layout,
+            frame=config.frame,
             collage_output=overrides.collage_output or config.collage_output,
             collage_content_fit=(
                 overrides.collage_content_fit
@@ -481,6 +576,11 @@ def _merge_buffer_presentation_config(
         )
 
     raise ValueError(f"Unsupported buffer presentation {type(config).__name__}")
+
+
+def _validate_spacing(value: int, label: str) -> None:
+    if value < 0:
+        raise ValueError(f"{label} cannot be negative")
 
 
 def merge_subassembly_repetition_config(
@@ -508,6 +608,7 @@ def merge_subassembly_repetition_config(
             if overrides.tile_framing is not None
             else config.tile_framing
         ),
+        frame=config.frame,
         environment=overrides.environment or config.environment,
         collage_background=overrides.collage_background or config.collage_background,
         collage_output=overrides.collage_output or config.collage_output,

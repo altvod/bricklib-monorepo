@@ -18,9 +18,16 @@ the source update.
 ## Structured Editors
 
 Studio structured editors operate on JSON draft data. When a visual edit needs
-to update source text, the UI sends schema-shaped draft data to the backend. The
-backend owns YAML emission, validates the result through the normal editable
-asset adapter, and returns updated source text plus structured detail data.
+to update source text, the UI sends schema-shaped detail data to the backend.
+Editable asset detail data is produced from Marshmallow schema dumps, including
+one-of `type` discriminator values. The backend converts detail data to
+source-format DTOs, owns YAML emission, validates the result through the normal
+editable asset adapter, and returns updated source text plus schema-shaped
+detail data.
+
+Detail payloads must not use generic Python dataclass labels as type values.
+Polymorphic values exposed through Studio APIs use the same finite `type` enum
+values as the relevant Marshmallow one-of schema.
 
 The browser must not parse YAML source text or build YAML source text for visual
 editors. Raw source edits remain text edits and are validated by the backend

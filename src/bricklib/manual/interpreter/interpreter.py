@@ -252,7 +252,10 @@ class ManualDslInterpreter:
         return ManualPlanStep(
             name=step_name,
             actions=tuple(frame.actions),
-            output=frame.output_spec(self.settings.allow_complex_step_results),
+            output=frame.output_spec(
+                self.settings.allow_complex_step_results,
+                self.settings.complex_buffer_view,
+            ),
             tags=tuple(frame.tags),
         )
 
@@ -2176,7 +2179,11 @@ class _StepFrame:
             names.append("subassembly repetitions")
         return tuple(names)
 
-    def output_spec(self, allow_complex_step_results: bool) -> ManualStepOutputSpec:
+    def output_spec(
+        self,
+        allow_complex_step_results: bool,
+        complex_buffer_view=None,
+    ) -> ManualStepOutputSpec:
         """
         Return the single or complex output declaration for this step.
         """
@@ -2200,9 +2207,15 @@ class _StepFrame:
                 f"({features}), but the selected manual style does not allow "
                 "complex step results"
             )
+        buffer_output = self.buffer_output
+        if buffer_output is not None and complex_buffer_view is not None:
+            buffer_output = dataclasses.replace(
+                buffer_output,
+                view=complex_buffer_view,
+            )
         return ComplexManualStepOutputSpec(
             connection=self.connection_output,
-            buffer=self.buffer_output,
+            buffer=buffer_output,
             repetition=self.repetition_output,
         )
 

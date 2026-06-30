@@ -50,7 +50,6 @@ from bricklib.manual.handles import (
 from bricklib.manual.output import (
     BufferStepOutput,
     CountedBrickTypeBufferView,
-    HorizontalBufferLayout,
     NoStepOutput,
     SubassemblyRepetitionStepOutput,
     SubassemblyStepOutput,
@@ -581,11 +580,7 @@ class ManualPlanProcessorPlacementTest(unittest.TestCase):
         )
 
         result = processor.finalize_step(
-            FinalizeStepRequest(
-                BufferStepOutputRequest(
-                    CountedBrickTypeBufferView(HorizontalBufferLayout())
-                )
-            )
+            FinalizeStepRequest(BufferStepOutputRequest(CountedBrickTypeBufferView()))
         )
 
         self.assertIsInstance(result.output, BufferStepOutput)

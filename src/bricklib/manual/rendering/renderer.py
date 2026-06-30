@@ -4,6 +4,7 @@ import abc
 import dataclasses
 from collections.abc import Mapping
 
+from bricklib.colors.model import RgbaColor
 from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
 from bricklib.geometry.primitives.transformation import Transformation
 from bricklib.ids.assembly import BrickInstanceId
@@ -26,30 +27,46 @@ from bricklib.manual.rendering.assets import StepRenderAssetResolver
 from bricklib.manual.rendering.config import (
     BufferOutputRenderConfig,
     BufferPresentationConfig,
+    BufferTileHorizontalAlignment,
     BufferTileScaleMode,
+    BufferTileVerticalAlignment,
     CollageBufferPresentationConfig,
     ComplexStepOverlayConfig,
     CountLabelMode,
     FramedTilesBufferPresentationConfig,
+    GridFramedTileLayoutConfig,
+    HorizontalFramedTileLayoutConfig,
     StepOutputRendererConfig,
     SubassemblyOutputRenderConfig,
     SubassemblyRepetitionOutputRenderConfig,
     SubassemblyRepetitionPresentation,
+    VerticalFramedTileLayoutConfig,
     merge_buffer_config,
     merge_complex_config,
     merge_subassembly_config,
     merge_subassembly_repetition_config,
 )
-from bricklib.manual.rendering.request import StepOutputRenderRequest
+from bricklib.manual.rendering.request import (
+    StepOutputRenderContext,
+    StepOutputRenderRequest,
+)
 from bricklib.models.asset_reference import (
     MaterializedBrickAssetReference,
     materialized_brick_reference_name,
 )
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
+    BottomCenterImageAnchor,
+    BottomLeftImageAnchor,
+    BottomRightImageAnchor,
     CanvasSpec,
+    CenterImageAnchor,
+    CenterLeftImageAnchor,
+    CenterRightImageAnchor,
     CenterTextAnchor,
+    CollageHorizontalAlignment,
     CollageLayout,
+    CollageVerticalAlignment,
     GridCollageLayout,
     HorizontalCollageLayout,
     ImageCollageRequest,
@@ -61,6 +78,9 @@ from bricklib.rendering.composition.model import (
     RasterImage,
     TextAnnotation,
     TextPlacement,
+    TopCenterImageAnchor,
+    TopLeftImageAnchor,
+    TopRightImageAnchor,
     VerticalCollageLayout,
 )
 from bricklib.rendering.errors import RenderingError
@@ -119,6 +139,13 @@ class StepOutputRenderer(abc.ABC):
         raise StepOutputRenderError(
             f"{type(self).__name__} does not support camera frame resolution"
         )
+
+    def supports_render_session(self, request: StepOutputRenderRequest) -> bool:
+        """
+        Return whether this renderer can advance the output in a stateful session.
+        """
+        del request
+        return False
 
     def begin_session(
         self,
@@ -214,16 +241,22 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
         request: StepOutputRenderRequest,
     ) -> StepOutputRenderSession:
         """
-        Begin a stateful subassembly rendering session when possible.
+        Begin a stateful main-assembly rendering session when possible.
         """
-        if not isinstance(request.output, SubassemblyStepOutput):
+        render_request = self._main_assembly_render_request(request)
+        if render_request is None:
             return super().begin_session(request)
-        render_request = self._subassembly_render_request(request)
         return DefaultStepOutputRenderSession(
             renderer_session=self._renderer.begin_session(render_request),
             initial_request=render_request,
             owner=self,
         )
+
+    def supports_render_session(self, request: StepOutputRenderRequest) -> bool:
+        """
+        Return whether this output has a main assembly image for session rendering.
+        """
+        return self._main_assembly_render_request(request) is not None
 
     def resolve_camera_frame(
         self,
@@ -324,7 +357,7 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
             raise StepOutputRenderError("Expected buffer step output")
 
         config = merge_buffer_config(
-            self._config.buffer,
+            self._buffer_render_config(request),
             request.overrides.buffer if request.overrides else None,
         )
         presentation = config.presentation
@@ -333,15 +366,44 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
         result = self._image_composer.compose_collage(
             ImageCollageRequest(
                 tiles=tiles,
-                layout=_map_buffer_layout(output.view.layout),
+                layout=_buffer_collage_layout(output, presentation),
                 background=presentation.collage_background,
                 canvas=_collage_canvas(presentation),
                 padding=_collage_padding(presentation),
+                content_anchor=_buffer_content_anchor(presentation),
+                content_horizontal_alignment=(
+                    _buffer_content_horizontal_alignment(presentation)
+                ),
+                content_vertical_alignment=(
+                    _buffer_content_vertical_alignment(presentation)
+                ),
                 content_fit=presentation.collage_content_fit,
                 tile_label_style=presentation.count_label.style,
             )
         )
-        return _composition_result_to_raster(result)
+        return self._apply_image_frame(
+            _composition_result_to_raster(result),
+            _buffer_presentation_frame(presentation),
+        )
+
+    def _buffer_render_config(
+        self,
+        request: StepOutputRenderRequest,
+    ) -> BufferOutputRenderConfig:
+        if request.context == StepOutputRenderContext.COMPLEX:
+            return self._config.complex_buffer or self._config.buffer
+        return self._config.buffer
+
+    def _subassembly_repetition_render_config(
+        self,
+        request: StepOutputRenderRequest,
+    ) -> SubassemblyRepetitionOutputRenderConfig:
+        if request.context == StepOutputRenderContext.COMPLEX:
+            return (
+                self._config.complex_subassembly_repetition
+                or self._config.subassembly_repetition
+            )
+        return self._config.subassembly_repetition
 
     def _render_subassembly_repetition_output(
         self,
@@ -352,7 +414,7 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
             raise StepOutputRenderError("Expected subassembly repetition step output")
 
         config = merge_subassembly_repetition_config(
-            self._config.subassembly_repetition,
+            self._subassembly_repetition_render_config(request),
             request.overrides.subassembly_repetition if request.overrides else None,
         )
         source = None
@@ -380,11 +442,15 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
                 tile_label_style=config.count_label.style,
             )
         )
-        return _composition_result_to_raster(result)
+        return self._apply_image_frame(
+            _composition_result_to_raster(result),
+            config.frame,
+        )
 
     def _render_complex_output(
         self,
         request: StepOutputRenderRequest,
+        base: RasterImage | None = None,
     ) -> RasterImage:
         output = request.output
         if not isinstance(output, ComplexStepOutput):
@@ -395,26 +461,10 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
             self._config.complex,
             overrides.complex if overrides else None,
         )
-        base = None
-        if output.connection is not None:
-            subassembly_config = merge_subassembly_config(
-                self._config.subassembly,
-                overrides.subassembly if overrides else None,
-            )
-            base_config = dataclasses.replace(
-                subassembly_config,
-                framing=_complex_base_framing(
-                    subassembly_config.framing,
-                    config.base_margin_ratio,
-                ),
-            )
-            base = self._render_assembly_objects(
-                objects=output.connection.objects,
-                styles=output.connection.styles,
-                config=base_config,
-                framing_objects=request.framing_objects,
-                framing=request.framing,
-            )
+        if base is None and output.connection is not None:
+            base_request = self._complex_base_render_request(request)
+            if base_request is not None:
+                base = _render_result_to_raster(self._renderer.render(base_request))
         if base is None:
             resolved_output = self._config.subassembly.output.resolve()
             base = _composition_result_to_raster(
@@ -441,7 +491,11 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
             layers.append(
                 self._make_complex_overlay_layer(
                     self._render_buffer_output(
-                        StepOutputRenderRequest(output.buffer, overrides)
+                        StepOutputRenderRequest(
+                            output.buffer,
+                            overrides,
+                            context=StepOutputRenderContext.COMPLEX,
+                        )
                     ),
                     config.buffer_overlay,
                     canvas_size,
@@ -451,7 +505,11 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
             layers.append(
                 self._make_complex_overlay_layer(
                     self._render_subassembly_repetition_output(
-                        StepOutputRenderRequest(output.repetition, overrides)
+                        StepOutputRenderRequest(
+                            output.repetition,
+                            overrides,
+                            context=StepOutputRenderContext.COMPLEX,
+                        )
                     ),
                     config.repetition_overlay,
                     canvas_size,
@@ -471,6 +529,77 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
         )
         return _composition_result_to_raster(result)
 
+    def _main_assembly_render_request(
+        self,
+        request: StepOutputRenderRequest,
+    ) -> RenderRequest | None:
+        output = request.output
+        if isinstance(output, SubassemblyStepOutput):
+            return self._subassembly_render_request(request)
+        if isinstance(output, ComplexStepOutput):
+            return self._complex_base_render_request(request)
+        return None
+
+    def _complex_base_render_request(
+        self,
+        request: StepOutputRenderRequest,
+    ) -> RenderRequest | None:
+        output = request.output
+        if not isinstance(output, ComplexStepOutput):
+            raise StepOutputRenderError("Expected complex step output")
+        if output.connection is None:
+            return None
+
+        overrides = request.overrides
+        complex_config = merge_complex_config(
+            self._config.complex,
+            overrides.complex if overrides else None,
+        )
+        subassembly_config = merge_subassembly_config(
+            self._config.subassembly,
+            overrides.subassembly if overrides else None,
+        )
+        base_config = dataclasses.replace(
+            subassembly_config,
+            framing=_complex_base_framing(
+                subassembly_config.framing,
+                complex_config.base_margin_ratio,
+            ),
+        )
+        return self._assembly_render_request(
+            objects=output.connection.objects,
+            styles=output.connection.styles,
+            config=base_config,
+            framing_objects=request.framing_objects,
+            framing=request.framing,
+        )
+
+    def _apply_image_frame(
+        self,
+        image: RasterImage,
+        frame,
+    ) -> RasterImage:
+        if frame is None:
+            return image
+
+        result = self._image_composer.compose(
+            ImageCompositionRequest(
+                canvas=CanvasSpec(
+                    size=image.pixel_size,
+                    background=RgbaColor(0.0, 0.0, 0.0, 0.0),
+                    physical_size=image.physical_size,
+                    resolution=image.resolution,
+                ),
+                layers=(
+                    ImageLayer(
+                        image=image,
+                        frame=frame,
+                    ),
+                ),
+            )
+        )
+        return _composition_result_to_raster(result)
+
     def _make_complex_overlay_layer(
         self,
         image: RasterImage,
@@ -486,7 +615,6 @@ class DefaultStepOutputRenderer(StepOutputRenderer):
             image=image,
             placement=config.placement,
             target_size=target_size,
-            frame=config.frame,
         )
 
     def _make_repetition_tiles(
@@ -788,6 +916,34 @@ def _map_buffer_layout(layout: BufferLayout) -> CollageLayout:
     raise StepOutputRenderError(f"Unsupported buffer layout {type(layout).__name__}")
 
 
+def _buffer_collage_layout(
+    output: BufferStepOutput,
+    presentation: BufferPresentationConfig,
+) -> CollageLayout:
+    if isinstance(presentation, CollageBufferPresentationConfig):
+        return _map_buffer_layout(presentation.layout)
+
+    if not isinstance(presentation, FramedTilesBufferPresentationConfig):
+        raise StepOutputRenderError(
+            f"Unsupported buffer presentation {type(presentation).__name__}"
+        )
+
+    layout = presentation.layout
+    if isinstance(layout, HorizontalFramedTileLayoutConfig):
+        return HorizontalCollageLayout(spacing_px=layout.spacing_px)
+    if isinstance(layout, VerticalFramedTileLayoutConfig):
+        return VerticalCollageLayout(spacing_px=layout.spacing_px)
+    if isinstance(layout, GridFramedTileLayoutConfig):
+        return GridCollageLayout(
+            columns=_framed_tile_grid_columns(output, presentation),
+            spacing_px=layout.spacing_px,
+        )
+
+    raise StepOutputRenderError(
+        f"Unsupported framed tile layout {type(layout).__name__}"
+    )
+
+
 def _compose_transformations(
     first: Transformation,
     *others: Transformation,
@@ -816,13 +972,146 @@ def _buffer_tile_output(
         raise StepOutputRenderError("Buffer collage padding leaves no tile area")
 
     tile_count = _buffer_tile_count(output)
+    if isinstance(presentation, FramedTilesBufferPresentationConfig):
+        width_px, height_px = _framed_tile_size(
+            tile_count,
+            presentation,
+            content_width,
+            content_height,
+        )
+        return PixelRenderOutput(ImageSize(width_px=width_px, height_px=height_px))
+
     width_px, height_px = _layout_cell_size(
-        output.view.layout,
+        presentation.layout,
         tile_count,
         content_width,
         content_height,
     )
     return PixelRenderOutput(ImageSize(width_px=width_px, height_px=height_px))
+
+
+def _framed_tile_size(
+    tile_count: int,
+    presentation: FramedTilesBufferPresentationConfig,
+    content_width: int,
+    content_height: int,
+) -> tuple[int, int]:
+    layout = presentation.layout
+    if isinstance(layout, HorizontalFramedTileLayoutConfig):
+        cell_size = _spaced_cell_size(
+            total_width=content_width,
+            total_height=content_height,
+            columns=tile_count,
+            rows=1,
+            spacing_px=layout.spacing_px,
+        )
+        return _square_cell_size(cell_size)
+
+    if isinstance(layout, VerticalFramedTileLayoutConfig):
+        cell_size = _spaced_cell_size(
+            total_width=content_width,
+            total_height=content_height,
+            columns=1,
+            rows=tile_count,
+            spacing_px=layout.spacing_px,
+        )
+        return _square_cell_size(cell_size)
+
+    if isinstance(layout, GridFramedTileLayoutConfig):
+        columns = _best_grid_columns(
+            tile_count=tile_count,
+            content_width=content_width,
+            content_height=content_height,
+            spacing_px=layout.spacing_px,
+        )
+        rows = (tile_count + columns - 1) // columns
+        return _square_cell_size(
+            _spaced_cell_size(
+                total_width=content_width,
+                total_height=content_height,
+                columns=columns,
+                rows=rows,
+                spacing_px=layout.spacing_px,
+            ),
+        )
+
+    raise StepOutputRenderError(
+        f"Unsupported framed tile layout {type(layout).__name__}"
+    )
+
+
+def _framed_tile_grid_columns(
+    output: BufferStepOutput,
+    presentation: FramedTilesBufferPresentationConfig,
+) -> int:
+    tile_count = _buffer_tile_count(output)
+    canvas = _collage_canvas(presentation)
+    if canvas is None:
+        return max(1, round(tile_count**0.5))
+
+    padding = _collage_padding(presentation)
+    content_width = canvas.size.width_px - padding.left_px - padding.right_px
+    content_height = canvas.size.height_px - padding.top_px - padding.bottom_px
+    if content_width <= 0 or content_height <= 0:
+        raise StepOutputRenderError("Buffer collage padding leaves no tile area")
+
+    layout = presentation.layout
+    if not isinstance(layout, GridFramedTileLayoutConfig):
+        raise StepOutputRenderError("Expected framed tile grid layout")
+    return _best_grid_columns(
+        tile_count=tile_count,
+        content_width=content_width,
+        content_height=content_height,
+        spacing_px=layout.spacing_px,
+    )
+
+
+def _best_grid_columns(
+    *,
+    tile_count: int,
+    content_width: int,
+    content_height: int,
+    spacing_px: int,
+) -> int:
+    content_aspect = content_width / content_height
+    best: tuple[int, float, int] | None = None
+    best_columns = 1
+    for columns in range(1, tile_count + 1):
+        rows = (tile_count + columns - 1) // columns
+        try:
+            cell_size = _spaced_cell_size(
+                total_width=content_width,
+                total_height=content_height,
+                columns=columns,
+                rows=rows,
+                spacing_px=spacing_px,
+            )
+        except StepOutputRenderError:
+            continue
+        width_px, height_px = _square_cell_size(cell_size)
+        used_width = columns * width_px + (columns - 1) * spacing_px
+        used_height = rows * height_px + (rows - 1) * spacing_px
+        used_aspect = used_width / used_height
+        score = (
+            width_px * height_px,
+            -abs(used_aspect - content_aspect),
+            columns,
+        )
+        if best is None or score > best:
+            best = score
+            best_columns = columns
+
+    if best is None:
+        raise StepOutputRenderError("Buffer layout leaves no tile area")
+    return best_columns
+
+
+def _square_cell_size(cell_size: tuple[int, int]) -> tuple[int, int]:
+    max_width, max_height = cell_size
+    size_px = min(max_width, max_height)
+    if size_px <= 0:
+        raise StepOutputRenderError("Buffer layout leaves no tile area")
+    return size_px, size_px
 
 
 def _buffer_tile_count(output: BufferStepOutput) -> int:
@@ -932,6 +1221,161 @@ def _buffer_tile_frame(config: BufferPresentationConfig):
     )
 
 
+def _buffer_presentation_frame(config: BufferPresentationConfig):
+    if isinstance(
+        config,
+        CollageBufferPresentationConfig | FramedTilesBufferPresentationConfig,
+    ):
+        return config.frame
+    raise StepOutputRenderError(
+        f"Unsupported buffer presentation {type(config).__name__}"
+    )
+
+
+def _buffer_content_anchor(config: BufferPresentationConfig):
+    if isinstance(config, CollageBufferPresentationConfig):
+        return CenterImageAnchor()
+    if not isinstance(config, FramedTilesBufferPresentationConfig):
+        raise StepOutputRenderError(
+            f"Unsupported buffer presentation {type(config).__name__}"
+        )
+
+    layout = config.layout
+    if isinstance(layout, HorizontalFramedTileLayoutConfig):
+        if layout.vertical_alignment == BufferTileVerticalAlignment.TOP:
+            return TopCenterImageAnchor()
+        if layout.vertical_alignment == BufferTileVerticalAlignment.CENTER:
+            return CenterImageAnchor()
+        if layout.vertical_alignment == BufferTileVerticalAlignment.BOTTOM:
+            return BottomCenterImageAnchor()
+        if layout.vertical_alignment == BufferTileVerticalAlignment.STRETCH:
+            return CenterImageAnchor()
+
+    if isinstance(layout, VerticalFramedTileLayoutConfig):
+        if layout.horizontal_alignment == BufferTileHorizontalAlignment.LEFT:
+            return CenterLeftImageAnchor()
+        if layout.horizontal_alignment == BufferTileHorizontalAlignment.CENTER:
+            return CenterImageAnchor()
+        if layout.horizontal_alignment == BufferTileHorizontalAlignment.RIGHT:
+            return CenterRightImageAnchor()
+        if layout.horizontal_alignment == BufferTileHorizontalAlignment.STRETCH:
+            return CenterImageAnchor()
+
+    if isinstance(layout, GridFramedTileLayoutConfig):
+        return _grid_content_anchor(
+            layout.horizontal_alignment,
+            layout.vertical_alignment,
+        )
+
+    raise StepOutputRenderError(
+        f"Unsupported framed tile layout {type(layout).__name__}"
+    )
+
+
+def _buffer_content_horizontal_alignment(config: BufferPresentationConfig):
+    if isinstance(config, CollageBufferPresentationConfig):
+        return None
+    if not isinstance(config, FramedTilesBufferPresentationConfig):
+        raise StepOutputRenderError(
+            f"Unsupported buffer presentation {type(config).__name__}"
+        )
+
+    layout = config.layout
+    if isinstance(
+        layout,
+        HorizontalFramedTileLayoutConfig
+        | VerticalFramedTileLayoutConfig
+        | GridFramedTileLayoutConfig,
+    ):
+        return _collage_horizontal_alignment(layout.horizontal_alignment)
+
+    raise StepOutputRenderError(
+        f"Unsupported framed tile layout {type(layout).__name__}"
+    )
+
+
+def _buffer_content_vertical_alignment(config: BufferPresentationConfig):
+    if isinstance(config, CollageBufferPresentationConfig):
+        return None
+    if not isinstance(config, FramedTilesBufferPresentationConfig):
+        raise StepOutputRenderError(
+            f"Unsupported buffer presentation {type(config).__name__}"
+        )
+
+    layout = config.layout
+    if isinstance(
+        layout,
+        HorizontalFramedTileLayoutConfig
+        | VerticalFramedTileLayoutConfig
+        | GridFramedTileLayoutConfig,
+    ):
+        return _collage_vertical_alignment(layout.vertical_alignment)
+
+    raise StepOutputRenderError(
+        f"Unsupported framed tile layout {type(layout).__name__}"
+    )
+
+
+def _collage_horizontal_alignment(
+    alignment: BufferTileHorizontalAlignment,
+) -> CollageHorizontalAlignment:
+    if alignment == BufferTileHorizontalAlignment.LEFT:
+        return CollageHorizontalAlignment.LEFT
+    if alignment == BufferTileHorizontalAlignment.CENTER:
+        return CollageHorizontalAlignment.CENTER
+    if alignment == BufferTileHorizontalAlignment.RIGHT:
+        return CollageHorizontalAlignment.RIGHT
+    if alignment == BufferTileHorizontalAlignment.STRETCH:
+        return CollageHorizontalAlignment.STRETCH
+    raise StepOutputRenderError("Unsupported framed tile horizontal alignment")
+
+
+def _collage_vertical_alignment(
+    alignment: BufferTileVerticalAlignment,
+) -> CollageVerticalAlignment:
+    if alignment == BufferTileVerticalAlignment.TOP:
+        return CollageVerticalAlignment.TOP
+    if alignment == BufferTileVerticalAlignment.CENTER:
+        return CollageVerticalAlignment.CENTER
+    if alignment == BufferTileVerticalAlignment.BOTTOM:
+        return CollageVerticalAlignment.BOTTOM
+    if alignment == BufferTileVerticalAlignment.STRETCH:
+        return CollageVerticalAlignment.STRETCH
+    raise StepOutputRenderError("Unsupported framed tile vertical alignment")
+
+
+def _grid_content_anchor(
+    horizontal_alignment: BufferTileHorizontalAlignment,
+    vertical_alignment: BufferTileVerticalAlignment,
+):
+    if horizontal_alignment == BufferTileHorizontalAlignment.STRETCH:
+        horizontal_alignment = BufferTileHorizontalAlignment.CENTER
+    if vertical_alignment == BufferTileVerticalAlignment.STRETCH:
+        vertical_alignment = BufferTileVerticalAlignment.CENTER
+    if vertical_alignment == BufferTileVerticalAlignment.TOP:
+        if horizontal_alignment == BufferTileHorizontalAlignment.LEFT:
+            return TopLeftImageAnchor()
+        if horizontal_alignment == BufferTileHorizontalAlignment.CENTER:
+            return TopCenterImageAnchor()
+        if horizontal_alignment == BufferTileHorizontalAlignment.RIGHT:
+            return TopRightImageAnchor()
+    if vertical_alignment == BufferTileVerticalAlignment.CENTER:
+        if horizontal_alignment == BufferTileHorizontalAlignment.LEFT:
+            return CenterLeftImageAnchor()
+        if horizontal_alignment == BufferTileHorizontalAlignment.CENTER:
+            return CenterImageAnchor()
+        if horizontal_alignment == BufferTileHorizontalAlignment.RIGHT:
+            return CenterRightImageAnchor()
+    if vertical_alignment == BufferTileVerticalAlignment.BOTTOM:
+        if horizontal_alignment == BufferTileHorizontalAlignment.LEFT:
+            return BottomLeftImageAnchor()
+        if horizontal_alignment == BufferTileHorizontalAlignment.CENTER:
+            return BottomCenterImageAnchor()
+        if horizontal_alignment == BufferTileHorizontalAlignment.RIGHT:
+            return BottomRightImageAnchor()
+    raise StepOutputRenderError("Unsupported framed tile alignment")
+
+
 def _complex_overlay_target_size(
     image_size: ImageSize,
     canvas_size: ImageSize,
@@ -952,6 +1396,21 @@ def _complex_overlay_target_size(
             else max(1, round(height_px * image_size.width_px / image_size.height_px))
         )
 
+    if config.aspect_ratio is not None:
+        return _fit_image_size_to_box(image_size, width_px, height_px)
+    return ImageSize(width_px=width_px, height_px=height_px)
+
+
+def _fit_image_size_to_box(
+    image_size: ImageSize,
+    box_width_px: int,
+    box_height_px: int,
+) -> ImageSize:
+    width_px = max(1, box_width_px)
+    height_px = max(1, round(width_px * image_size.height_px / image_size.width_px))
+    if height_px > box_height_px:
+        height_px = max(1, box_height_px)
+        width_px = max(1, round(height_px * image_size.width_px / image_size.height_px))
     return ImageSize(width_px=width_px, height_px=height_px)
 
 
@@ -1038,7 +1497,7 @@ def _repetition_collage_canvas(
 
 class DefaultStepOutputRenderSession(StepOutputRenderSession):
     """
-    Stateful renderer for a sequence of subassembly step outputs.
+    Stateful renderer for a sequence of main assembly step outputs.
     """
 
     def __init__(
@@ -1054,12 +1513,16 @@ class DefaultStepOutputRenderSession(StepOutputRenderSession):
 
     def render(self, request: StepOutputRenderRequest) -> RasterImage | None:
         """
-        Render one subassembly output by applying a render-scene delta.
+        Render one output by applying a main-assembly render-scene delta.
         """
-        if not isinstance(request.output, SubassemblyStepOutput):
+        render_request = self._owner._main_assembly_render_request(request)
+        if render_request is None:
             return self._owner.render(request)
-        self._apply(self._owner._subassembly_render_request(request))
-        return _render_result_to_raster(self._renderer_session.render())
+        self._apply(render_request)
+        base = _render_result_to_raster(self._renderer_session.render())
+        if isinstance(request.output, ComplexStepOutput):
+            return self._owner._render_complex_output(request, base=base)
+        return base
 
     def close(self) -> None:
         """

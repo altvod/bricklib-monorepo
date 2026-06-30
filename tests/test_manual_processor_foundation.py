@@ -33,7 +33,6 @@ from bricklib.manual.id_generation import (
 from bricklib.manual.output import (
     ComplexStepOutput,
     CountedBrickTypeBufferView,
-    HorizontalBufferLayout,
 )
 from bricklib.manual.processor import ManualPlanProcessor
 from bricklib.manual.requests import (
@@ -153,7 +152,7 @@ class ManualRequestDtoTest(unittest.TestCase):
 
     def test_buffer_output_request_keeps_item_override_snapshot(self) -> None:
         request = BufferStepOutputRequest(
-            view=CountedBrickTypeBufferView(HorizontalBufferLayout()),
+            view=CountedBrickTypeBufferView(),
             items_override=[],
         )
 
@@ -323,9 +322,7 @@ class ManualPlanProcessorFoundationTest(unittest.TestCase):
             FinalizeStepRequest(
                 ComplexStepOutputRequest(
                     connection=SubassemblyStepOutputRequest(subassembly),
-                    buffer=BufferStepOutputRequest(
-                        CountedBrickTypeBufferView(HorizontalBufferLayout())
-                    ),
+                    buffer=BufferStepOutputRequest(CountedBrickTypeBufferView()),
                 )
             )
         )

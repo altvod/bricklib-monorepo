@@ -13,6 +13,7 @@ from bricklib.colors.model import RgbaColor
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
     BorderLineStyle,
+    BottomCenterImageAnchor,
     BottomCenterTextAnchor,
     BottomLeftImageAnchor,
     BottomLeftTextAnchor,
@@ -20,11 +21,15 @@ from bricklib.rendering.composition.model import (
     BottomRightTextAnchor,
     CanvasSpec,
     CenterImageAnchor,
+    CenterLeftImageAnchor,
     CenterLeftTextAnchor,
+    CenterRightImageAnchor,
     CenterRightTextAnchor,
     CenterTextAnchor,
     CollageContentFitMode,
+    CollageHorizontalAlignment,
     CollageLayout,
+    CollageVerticalAlignment,
     CornerShape,
     DefaultFont,
     FontFile,
@@ -45,6 +50,7 @@ from bricklib.rendering.composition.model import (
     TextAnnotation,
     TextPlacement,
     TextStyle,
+    TopCenterImageAnchor,
     TopCenterTextAnchor,
     TopLeftImageAnchor,
     TopLeftTextAnchor,
@@ -139,24 +145,51 @@ class PillowImageComposer(ImageComposer):
         content_area = _content_area(request, canvas)
         scale = _collage_scale(request, content_size, content_area)
         scaled_content_size = _scale_image_size(content_size, scale)
-        content_x, content_y = _resolve_image_position(
-            container_origin=(content_area.x_px, content_area.y_px),
-            container_size=(
-                content_area.width_px,
-                content_area.height_px,
-            ),
-            image_size=(
-                scaled_content_size.width_px,
-                scaled_content_size.height_px,
-            ),
-            placement=ImagePlacement(anchor=request.content_anchor),
+        horizontal_alignment, vertical_alignment = _collage_alignments(request)
+        content_x = _collage_content_x(
+            horizontal_alignment,
+            request.layout,
+            len(request.tiles),
+            content_area,
+            scaled_content_size,
+        )
+        content_y = _collage_content_y(
+            vertical_alignment,
+            request.layout,
+            len(request.tiles),
+            content_area,
+            scaled_content_size,
         )
         layers = []
         annotations = []
-        for tile, position in zip(request.tiles, tile_positions, strict=True):
+        for index, (tile, position) in enumerate(
+            zip(request.tiles, tile_positions, strict=True)
+        ):
             tile_size = _scale_image_size(tile.image.pixel_size, scale)
-            tile_x = content_x + _scale_coordinate(position.x_px, scale)
-            tile_y = content_y + _scale_coordinate(position.y_px, scale)
+            tile_x = (
+                content_x
+                + _scale_coordinate(position.x_px, scale)
+                + _collage_stretch_x_offset(
+                    horizontal_alignment,
+                    request.layout,
+                    len(request.tiles),
+                    index,
+                    content_area,
+                    scaled_content_size,
+                )
+            )
+            tile_y = (
+                content_y
+                + _scale_coordinate(position.y_px, scale)
+                + _collage_stretch_y_offset(
+                    vertical_alignment,
+                    request.layout,
+                    len(request.tiles),
+                    index,
+                    content_area,
+                    scaled_content_size,
+                )
+            )
             layers.append(
                 ImageLayer(
                     image=tile.image,
@@ -904,6 +937,157 @@ def _collage_scale(
     )
 
 
+def _collage_alignments(
+    request: ImageCollageRequest,
+) -> tuple[CollageHorizontalAlignment, CollageVerticalAlignment]:
+    return (
+        request.content_horizontal_alignment
+        or _horizontal_alignment_from_anchor(request.content_anchor),
+        request.content_vertical_alignment
+        or _vertical_alignment_from_anchor(request.content_anchor),
+    )
+
+
+def _horizontal_alignment_from_anchor(anchor) -> CollageHorizontalAlignment:
+    if isinstance(
+        anchor,
+        TopLeftImageAnchor | CenterLeftImageAnchor | BottomLeftImageAnchor,
+    ):
+        return CollageHorizontalAlignment.LEFT
+    if isinstance(
+        anchor,
+        TopRightImageAnchor | CenterRightImageAnchor | BottomRightImageAnchor,
+    ):
+        return CollageHorizontalAlignment.RIGHT
+    return CollageHorizontalAlignment.CENTER
+
+
+def _vertical_alignment_from_anchor(anchor) -> CollageVerticalAlignment:
+    if isinstance(
+        anchor,
+        TopLeftImageAnchor | TopCenterImageAnchor | TopRightImageAnchor,
+    ):
+        return CollageVerticalAlignment.TOP
+    if isinstance(
+        anchor,
+        BottomLeftImageAnchor | BottomCenterImageAnchor | BottomRightImageAnchor,
+    ):
+        return CollageVerticalAlignment.BOTTOM
+    return CollageVerticalAlignment.CENTER
+
+
+def _collage_content_x(
+    alignment: CollageHorizontalAlignment,
+    layout: CollageLayout,
+    tile_count: int,
+    content_area: _ContentArea,
+    content_size: ImageSize,
+) -> int:
+    if (
+        alignment == CollageHorizontalAlignment.STRETCH
+        and _collage_axis_item_count(layout, tile_count, "horizontal") > 1
+    ):
+        return content_area.x_px
+    if alignment == CollageHorizontalAlignment.LEFT:
+        return content_area.x_px
+    if alignment == CollageHorizontalAlignment.RIGHT:
+        return content_area.x_px + content_area.width_px - content_size.width_px
+    return content_area.x_px + (content_area.width_px - content_size.width_px) // 2
+
+
+def _collage_content_y(
+    alignment: CollageVerticalAlignment,
+    layout: CollageLayout,
+    tile_count: int,
+    content_area: _ContentArea,
+    content_size: ImageSize,
+) -> int:
+    if (
+        alignment == CollageVerticalAlignment.STRETCH
+        and _collage_axis_item_count(layout, tile_count, "vertical") > 1
+    ):
+        return content_area.y_px
+    if alignment == CollageVerticalAlignment.TOP:
+        return content_area.y_px
+    if alignment == CollageVerticalAlignment.BOTTOM:
+        return content_area.y_px + content_area.height_px - content_size.height_px
+    return content_area.y_px + (content_area.height_px - content_size.height_px) // 2
+
+
+def _collage_stretch_x_offset(
+    alignment: CollageHorizontalAlignment,
+    layout: CollageLayout,
+    tile_count: int,
+    tile_index: int,
+    content_area: _ContentArea,
+    content_size: ImageSize,
+) -> int:
+    if alignment != CollageHorizontalAlignment.STRETCH:
+        return 0
+    intervals = _collage_axis_item_count(layout, tile_count, "horizontal") - 1
+    if intervals <= 0:
+        return 0
+    extra_px = max(0, content_area.width_px - content_size.width_px)
+    item_index = _collage_axis_item_index(layout, tile_count, tile_index, "horizontal")
+    return _distributed_extra_offset(extra_px, item_index, intervals)
+
+
+def _collage_stretch_y_offset(
+    alignment: CollageVerticalAlignment,
+    layout: CollageLayout,
+    tile_count: int,
+    tile_index: int,
+    content_area: _ContentArea,
+    content_size: ImageSize,
+) -> int:
+    if alignment != CollageVerticalAlignment.STRETCH:
+        return 0
+    intervals = _collage_axis_item_count(layout, tile_count, "vertical") - 1
+    if intervals <= 0:
+        return 0
+    extra_px = max(0, content_area.height_px - content_size.height_px)
+    item_index = _collage_axis_item_index(layout, tile_count, tile_index, "vertical")
+    return _distributed_extra_offset(extra_px, item_index, intervals)
+
+
+def _collage_axis_item_count(
+    layout: CollageLayout,
+    tile_count: int,
+    axis: str,
+) -> int:
+    if isinstance(layout, HorizontalCollageLayout):
+        return tile_count if axis == "horizontal" else 1
+    if isinstance(layout, VerticalCollageLayout):
+        return 1 if axis == "horizontal" else tile_count
+    if isinstance(layout, GridCollageLayout):
+        columns = min(layout.columns, tile_count)
+        rows = (tile_count + columns - 1) // columns
+        return columns if axis == "horizontal" else rows
+    raise ImageCompositionError(f"Unsupported collage layout {type(layout).__name__}")
+
+
+def _collage_axis_item_index(
+    layout: CollageLayout,
+    tile_count: int,
+    tile_index: int,
+    axis: str,
+) -> int:
+    if isinstance(layout, HorizontalCollageLayout):
+        return tile_index if axis == "horizontal" else 0
+    if isinstance(layout, VerticalCollageLayout):
+        return 0 if axis == "horizontal" else tile_index
+    if isinstance(layout, GridCollageLayout):
+        columns = min(layout.columns, tile_count)
+        return tile_index % columns if axis == "horizontal" else tile_index // columns
+    raise ImageCompositionError(f"Unsupported collage layout {type(layout).__name__}")
+
+
+def _distributed_extra_offset(extra_px: int, item_index: int, intervals: int) -> int:
+    if intervals <= 0:
+        return 0
+    return extra_px * item_index // intervals
+
+
 def _scale_image_size(size: ImageSize, scale: float) -> ImageSize:
     return ImageSize(
         width_px=max(1, round(size.width_px * scale)),
@@ -930,22 +1114,22 @@ def _resolve_position(
     if isinstance(anchor, TopLeftImageAnchor | TopLeftTextAnchor):
         x_px = origin_x
         y_px = origin_y
-    elif isinstance(anchor, TopCenterTextAnchor):
+    elif isinstance(anchor, TopCenterImageAnchor | TopCenterTextAnchor):
         x_px = origin_x + (container_width - object_width) // 2
         y_px = origin_y
     elif isinstance(anchor, TopRightImageAnchor | TopRightTextAnchor):
         x_px = origin_x + container_width - object_width
         y_px = origin_y
-    elif isinstance(anchor, CenterLeftTextAnchor):
+    elif isinstance(anchor, CenterLeftImageAnchor | CenterLeftTextAnchor):
         x_px = origin_x
         y_px = origin_y + (container_height - object_height) // 2
-    elif isinstance(anchor, CenterRightTextAnchor):
+    elif isinstance(anchor, CenterRightImageAnchor | CenterRightTextAnchor):
         x_px = origin_x + container_width - object_width
         y_px = origin_y + (container_height - object_height) // 2
     elif isinstance(anchor, BottomLeftImageAnchor | BottomLeftTextAnchor):
         x_px = origin_x
         y_px = origin_y + container_height - object_height
-    elif isinstance(anchor, BottomCenterTextAnchor):
+    elif isinstance(anchor, BottomCenterImageAnchor | BottomCenterTextAnchor):
         x_px = origin_x + (container_width - object_width) // 2
         y_px = origin_y + container_height - object_height
     elif isinstance(anchor, BottomRightImageAnchor | BottomRightTextAnchor):

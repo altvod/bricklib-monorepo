@@ -33,7 +33,10 @@ from bricklib.manual.rendering.config import (
     CountLabelMode,
     SubassemblyOutputRenderOverrides,
 )
-from bricklib.manual.rendering.renderer import StepOutputRenderer
+from bricklib.manual.rendering.renderer import (
+    StepOutputRenderer,
+    StepOutputRenderSession,
+)
 from bricklib.manual.rendering.request import (
     StepOutputRenderOverrides,
     StepOutputRenderRequest,
@@ -176,6 +179,41 @@ class ManualPlanRunnerTest(unittest.TestCase):
         with self.assertRaises(StopIteration):
             next(iterator)
 
+    def test_reuses_render_session_across_steps(self) -> None:
+        processor = FakeManualPlanProcessor()
+        output_renderer = SessionCapableStepOutputRenderer()
+        plan = ManualPlan(
+            steps=(
+                ManualPlanStep(name="first"),
+                ManualPlanStep(name="second"),
+            )
+        )
+
+        result = ManualPlanRunner(processor, output_renderer).run(plan)
+
+        self.assertEqual([step.step_name for step in result.steps], ["first", "second"])
+        self.assertEqual(len(output_renderer.begin_requests), 1)
+        self.assertEqual(output_renderer.requests, [])
+        self.assertEqual(len(output_renderer.sessions), 1)
+        self.assertEqual(len(output_renderer.sessions[0].requests), 2)
+        self.assertTrue(output_renderer.sessions[0].closed)
+
+    def test_closes_render_session_when_later_step_fails(self) -> None:
+        processor = FakeManualPlanProcessor()
+        output_renderer = SessionCapableStepOutputRenderer()
+        plan = ManualPlan(
+            steps=(
+                ManualPlanStep(name="first"),
+                ManualPlanStep(name="broken", actions=(FailingAction(),)),
+            )
+        )
+
+        with self.assertRaises(ManualPlanExecutionError):
+            ManualPlanRunner(processor, output_renderer).run(plan)
+
+        self.assertEqual(len(output_renderer.sessions), 1)
+        self.assertTrue(output_renderer.sessions[0].closed)
+
     def test_wraps_action_errors_with_step_and_action_context(self) -> None:
         processor = FakeManualPlanProcessor()
         output_renderer = FakeStepOutputRenderer()
@@ -238,6 +276,12 @@ class ProjectManualRuntimeTest(unittest.TestCase):
             config.buffer.presentation,
             CollageBufferPresentationConfig,
         )
+        self.assertIsNotNone(config.complex_buffer)
+        self.assertIsInstance(
+            config.complex_buffer.presentation,
+            CollageBufferPresentationConfig,
+        )
+        self.assertIsNotNone(config.complex_subassembly_repetition)
         self.assertIsNone(config.buffer.tile_output)
         self.assertEqual(
             config.buffer.tile_scale_mode,
@@ -249,6 +293,10 @@ class ProjectManualRuntimeTest(unittest.TestCase):
         )
         buffer_view = runtime.dsl_runner.interpreter.settings.default_buffer_view
         self.assertIsInstance(buffer_view, CountedBrickTypeBufferView)
+        complex_buffer_view = (
+            runtime.dsl_runner.interpreter.settings.complex_buffer_view
+        )
+        self.assertIsInstance(complex_buffer_view, CountedBrickTypeBufferView)
         self.assertEqual(
             config.buffer.presentation.count_label.mode,
             CountLabelMode.ONLY_MULTIPLE,
@@ -350,6 +398,63 @@ class FakeStepOutputRenderer(StepOutputRenderer):
             mime_type="image/png",
             pixel_size=ImageSize(10, 10),
         )
+
+
+class SessionCapableStepOutputRenderer(FakeStepOutputRenderer):
+    """
+    Step output renderer test double with a stateful session.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.begin_requests: list[StepOutputRenderRequest] = []
+        self.sessions: list[FakeStepOutputRenderSession] = []
+
+    def supports_render_session(self, request: StepOutputRenderRequest) -> bool:
+        """
+        Claim session support for every request so the runner path is exercised.
+        """
+        del request
+        return True
+
+    def begin_session(
+        self,
+        request: StepOutputRenderRequest,
+    ) -> StepOutputRenderSession:
+        """
+        Record the initial request and return a fake render session.
+        """
+        self.begin_requests.append(request)
+        session = FakeStepOutputRenderSession()
+        self.sessions.append(session)
+        return session
+
+
+class FakeStepOutputRenderSession(StepOutputRenderSession):
+    """
+    Stateful manual step-output render session test double.
+    """
+
+    def __init__(self) -> None:
+        self.requests: list[StepOutputRenderRequest] = []
+        self.closed = False
+
+    def render(self, request: StepOutputRenderRequest) -> RasterImage | None:
+        """
+        Record a session render request and return fake image bytes.
+        """
+        self.requests.append(request)
+        return RasterImage(
+            image=f"manual-session-{len(self.requests)}".encode(),
+            mime_type="image/png",
+            pixel_size=ImageSize(10, 10),
+        )
+
+    def close(self) -> None:
+        """
+        Record session closure.
+        """
+        self.closed = True
 
 
 class FailingAction(ManualStepAction):

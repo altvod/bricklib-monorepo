@@ -21,6 +21,7 @@ from bricklib.manual.plan.settings import ManualPlanSettings
 from bricklib.manual.processor import ManualPlanProcessor
 from bricklib.manual.rendering.config import (
     BufferOutputRenderConfig,
+    BufferPresentationConfig,
     BufferTileScaleMode,
     CollageBufferPresentationConfig,
     StepOutputRendererConfig,
@@ -167,6 +168,25 @@ class ProjectManualRuntimeFactory:
         subassembly_output = PixelRenderOutput(ImageSize(width_px=1200, height_px=900))
         white = RgbaColor(1.0, 1.0, 1.0, 1.0)
         environment = scene_resolver.resolve_environment(scene_preset_id, white)
+        buffer_config = BufferOutputRenderConfig(
+            scene_preset=scene_preset,
+            tile_background=white,
+            tile_framing=framing,
+            environment=environment,
+            tile_scale_mode=BufferTileScaleMode.SAME_SCALE_STEP,
+            presentation=CollageBufferPresentationConfig(
+                collage_output=subassembly_output,
+                collage_background=white,
+            ),
+        )
+        repetition_config = SubassemblyRepetitionOutputRenderConfig(
+            scene_preset=scene_preset,
+            tile_output=PixelRenderOutput(ImageSize(width_px=1200, height_px=900)),
+            tile_background=white,
+            tile_framing=framing,
+            environment=environment,
+            collage_background=white,
+        )
         return StepOutputRendererConfig(
             subassembly=SubassemblyOutputRenderConfig(
                 scene_preset=scene_preset,
@@ -175,25 +195,10 @@ class ProjectManualRuntimeFactory:
                 framing=framing,
                 environment=environment,
             ),
-            buffer=BufferOutputRenderConfig(
-                scene_preset=scene_preset,
-                tile_background=white,
-                tile_framing=framing,
-                environment=environment,
-                tile_scale_mode=BufferTileScaleMode.SAME_SCALE_STEP,
-                presentation=CollageBufferPresentationConfig(
-                    collage_output=subassembly_output,
-                    collage_background=white,
-                ),
-            ),
-            subassembly_repetition=SubassemblyRepetitionOutputRenderConfig(
-                scene_preset=scene_preset,
-                tile_output=PixelRenderOutput(ImageSize(width_px=1200, height_px=900)),
-                tile_background=white,
-                tile_framing=framing,
-                environment=environment,
-                collage_background=white,
-            ),
+            buffer=buffer_config,
+            complex_buffer=buffer_config,
+            subassembly_repetition=repetition_config,
+            complex_subassembly_repetition=repetition_config,
         )
 
     def _default_scene_preset(self) -> ScenePreset:
@@ -246,16 +251,75 @@ def resize_step_output_render_config(
         ),
         buffer=dataclasses.replace(
             config.buffer,
-            tile_output=output,
-            presentation=dataclasses.replace(
-                config.buffer.presentation,
-                collage_output=output,
+            tile_output=_resize_optional_tile_output(
+                config.buffer.tile_output,
+                output,
             ),
+            presentation=_resize_buffer_presentation(config.buffer, output),
+        ),
+        complex_buffer=(
+            dataclasses.replace(
+                config.complex_buffer,
+                tile_output=_resize_optional_tile_output(
+                    config.complex_buffer.tile_output,
+                    output,
+                ),
+                presentation=_resize_buffer_presentation(
+                    config.complex_buffer,
+                    output,
+                ),
+            )
+            if config.complex_buffer is not None
+            else None
         ),
         subassembly_repetition=dataclasses.replace(
             config.subassembly_repetition,
-            tile_output=output,
+            tile_output=_resize_defaulted_tile_output(
+                config.subassembly_repetition.tile_output,
+                config.subassembly.output,
+                output,
+            ),
             collage_output=output,
         ),
+        complex_subassembly_repetition=(
+            dataclasses.replace(
+                config.complex_subassembly_repetition,
+                tile_output=_resize_defaulted_tile_output(
+                    config.complex_subassembly_repetition.tile_output,
+                    config.subassembly.output,
+                    output,
+                ),
+                collage_output=output,
+            )
+            if config.complex_subassembly_repetition is not None
+            else None
+        ),
+        complex=config.complex,
         default_style=config.default_style,
     )
+
+
+def _resize_optional_tile_output(
+    tile_output: RenderOutput | None,
+    output: RenderOutput,
+) -> RenderOutput:
+    return tile_output or output
+
+
+def _resize_buffer_presentation(
+    config: BufferOutputRenderConfig,
+    output: RenderOutput,
+) -> BufferPresentationConfig:
+    if config.tile_output is not None and config.presentation.collage_output is None:
+        return config.presentation
+    return dataclasses.replace(config.presentation, collage_output=output)
+
+
+def _resize_defaulted_tile_output(
+    tile_output: RenderOutput,
+    default_output: RenderOutput,
+    output: RenderOutput,
+) -> RenderOutput:
+    if tile_output == default_output:
+        return output
+    return tile_output

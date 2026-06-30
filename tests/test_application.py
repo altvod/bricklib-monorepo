@@ -14,6 +14,7 @@ from bricklib.application.app import (
     _ApplicationManualCompilerService,
     _ProjectManualFreshnessChecker,
 )
+from bricklib.application.manual import resize_step_output_render_config
 from bricklib.application.manuals import (
     CompileManualSpec,
     ManualStepPreviewOutputSpec,
@@ -46,6 +47,7 @@ from bricklib.manual.compilation.filesystem import FileSystemCompiledManualStore
 from bricklib.manual.compilation.model import CompiledManualDependencyInfo
 from bricklib.manual.compilation.store import LoadCompiledManualManifestRequest
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
+from bricklib.manual.rendering.config import FramedTilesBufferPresentationConfig
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.backends.trimesh_pyrender.matrix import transformation_to_matrix
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
@@ -222,6 +224,70 @@ class BricklibApplicationTest(unittest.TestCase):
             self.assertGreater(len(output_file.read_bytes()), 0)
             self.assertGreater(len(second_output_file.read_bytes()), 0)
             self.assertGreater(len(self.renderer.requests), 0)
+
+    def test_resized_manual_preview_config_preserves_complex_settings(self) -> None:
+        runtime_config = self.app.build_manual_runtime_config()
+        preview_output = PixelRenderOutput(ImageSize(160, 90))
+        defaulted = resize_step_output_render_config(
+            runtime_config.render_config,
+            preview_output,
+        )
+
+        self.assertEqual(defaulted.buffer.tile_output, preview_output)
+        self.assertEqual(defaulted.subassembly_repetition.tile_output, preview_output)
+
+        complex_config = dataclasses.replace(
+            runtime_config.render_config.complex,
+            base_margin_ratio=0.5,
+        )
+        explicit_buffer_tile_output = PixelRenderOutput(ImageSize(40, 40))
+        explicit_complex_buffer_tile_output = PixelRenderOutput(ImageSize(48, 48))
+        explicit_complex_repetition_tile_output = PixelRenderOutput(ImageSize(32, 32))
+        complex_buffer = runtime_config.render_config.complex_buffer
+        complex_repetition = runtime_config.render_config.complex_subassembly_repetition
+        self.assertIsNotNone(complex_buffer)
+        self.assertIsNotNone(complex_repetition)
+        render_config = dataclasses.replace(
+            runtime_config.render_config,
+            complex=complex_config,
+            buffer=dataclasses.replace(
+                runtime_config.render_config.buffer,
+                tile_output=explicit_buffer_tile_output,
+            ),
+            complex_buffer=dataclasses.replace(
+                complex_buffer,
+                tile_output=explicit_complex_buffer_tile_output,
+                presentation=FramedTilesBufferPresentationConfig(),
+            ),
+            complex_subassembly_repetition=dataclasses.replace(
+                complex_repetition,
+                tile_output=explicit_complex_repetition_tile_output,
+            ),
+        )
+
+        resized = resize_step_output_render_config(
+            render_config,
+            preview_output,
+        )
+
+        self.assertIs(resized.complex, complex_config)
+        self.assertEqual(resized.complex.base_margin_ratio, 0.5)
+        self.assertEqual(resized.buffer.tile_output, explicit_buffer_tile_output)
+        self.assertIsNotNone(resized.complex_buffer)
+        self.assertEqual(
+            resized.complex_buffer.tile_output,
+            explicit_complex_buffer_tile_output,
+        )
+        self.assertIsNone(resized.complex_buffer.presentation.collage_output)
+        self.assertIsNotNone(resized.complex_subassembly_repetition)
+        self.assertEqual(
+            resized.complex_subassembly_repetition.tile_output,
+            explicit_complex_repetition_tile_output,
+        )
+        self.assertEqual(
+            resized.complex_subassembly_repetition.collage_output,
+            preview_output,
+        )
 
     def test_compile_manual_manifest_records_project_dependency_hashes(self) -> None:
         with tempfile.TemporaryDirectory() as temp_dir:

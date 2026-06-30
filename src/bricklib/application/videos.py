@@ -58,6 +58,7 @@ from bricklib.manual.plan.runner import ManualPlanExecutionContext
 from bricklib.manual.plan.settings import merge_step_render_overrides
 from bricklib.manual.rendering.renderer import StepOutputRenderer
 from bricklib.manual.rendering.request import (
+    StepOutputRenderContext,
     StepOutputRenderOverrides,
     StepOutputRenderRequest,
 )
@@ -1362,11 +1363,17 @@ def _manual_step_frame(
                 if isinstance(main_output, SubassemblyStepOutput)
                 else None
             ),
-            buffer_image=_render_optional_output(output.buffer, renderer, overrides),
+            buffer_image=_render_optional_output(
+                output.buffer,
+                renderer,
+                overrides,
+                context=StepOutputRenderContext.COMPLEX,
+            ),
             repetition_image=_render_optional_output(
                 output.repetition,
                 renderer,
                 overrides,
+                context=StepOutputRenderContext.COMPLEX,
             ),
         )
 
@@ -1375,7 +1382,13 @@ def _manual_step_frame(
             step_name=result.step_name,
             tags=result.tags,
             main_image=None,
-            buffer_image=result.image,
+            buffer_image=_render_optional_output(
+                output,
+                renderer,
+                overrides,
+                context=StepOutputRenderContext.COMPLEX,
+            )
+            or result.image,
         )
 
     if isinstance(output, SubassemblyRepetitionStepOutput):
@@ -1396,7 +1409,13 @@ def _manual_step_frame(
             main_subassembly_name=main_output.subassembly_name
             if main_output is not None
             else None,
-            repetition_image=result.image,
+            repetition_image=_render_optional_output(
+                output,
+                renderer,
+                overrides,
+                context=StepOutputRenderContext.COMPLEX,
+            )
+            or result.image,
         )
 
     if isinstance(output, SubassemblyStepOutput) and framing_objects:
@@ -1433,6 +1452,7 @@ def _render_optional_output(
     overrides: StepOutputRenderOverrides | None,
     framing_objects: tuple[AssemblyObjectSnapshot, ...] = (),
     framing: CameraFraming | None = None,
+    context: StepOutputRenderContext = StepOutputRenderContext.STANDALONE,
 ) -> RasterImage | None:
     if output is None:
         return None
@@ -1442,6 +1462,7 @@ def _render_optional_output(
             overrides=overrides,
             framing_objects=framing_objects,
             framing=framing,
+            context=context,
         )
     )
 

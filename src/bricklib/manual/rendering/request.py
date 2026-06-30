@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import enum
 
 from bricklib.manual.output import AssemblyObjectSnapshot, StepOutput
 from bricklib.manual.rendering.config import (
@@ -10,6 +11,15 @@ from bricklib.manual.rendering.config import (
     SubassemblyRepetitionOutputRenderOverrides,
 )
 from bricklib.rendering.framing import CameraFraming
+
+
+class StepOutputRenderContext(enum.Enum):
+    """
+    Manual step-output rendering context.
+    """
+
+    STANDALONE = "standalone"
+    COMPLEX = "complex"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -34,6 +44,7 @@ class StepOutputRenderRequest:
     overrides: StepOutputRenderOverrides | None = None
     framing_objects: tuple[AssemblyObjectSnapshot, ...] = ()
     framing: CameraFraming | None = None
+    context: StepOutputRenderContext = StepOutputRenderContext.STANDALONE
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "framing_objects", tuple(self.framing_objects))

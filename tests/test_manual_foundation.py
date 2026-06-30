@@ -212,16 +212,16 @@ class ManualOutputTest(unittest.TestCase):
 
         loose_output = BufferStepOutput(
             items=[BufferedBrickItem(block, 3)],
-            view=LooseBrickBufferView(HorizontalBufferLayout(spacing_px=12)),
+            view=LooseBrickBufferView(),
         )
         counted_output = BufferStepOutput(
             items=[BufferedBrickItem(block, 3)],
-            view=CountedBrickTypeBufferView(VerticalBufferLayout(spacing_px=8)),
+            view=CountedBrickTypeBufferView(),
         )
 
         self.assertEqual(loose_output.items, (BufferedBrickItem(block, 3),))
-        self.assertEqual(loose_output.view.layout.spacing_px, 12)
-        self.assertEqual(counted_output.view.layout.spacing_px, 8)
+        self.assertIsInstance(loose_output.view, LooseBrickBufferView)
+        self.assertIsInstance(counted_output.view, CountedBrickTypeBufferView)
 
     def test_layouts_validate_their_dimensions(self) -> None:
         self.assertEqual(GridBufferLayout(columns=3, spacing_px=4).columns, 3)

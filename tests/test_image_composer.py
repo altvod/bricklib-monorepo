@@ -9,7 +9,9 @@ from bricklib.rendering.composition.model import (
     BottomRightTextAnchor,
     CanvasSpec,
     CollageContentFitMode,
+    CollageHorizontalAlignment,
     CollageLayout,
+    CollageVerticalAlignment,
     CornerShape,
     FontFile,
     FontSelector,
@@ -339,6 +341,56 @@ class ImageComposerTest(unittest.TestCase):
         self.assertEqual(image.getpixel((0, 0)), (0, 0, 255, 255))
         self.assertEqual(image.getpixel((20, 15)), (255, 0, 0, 255))
         self.assertEqual(image.getpixel((29, 24)), (255, 0, 0, 255))
+
+    def test_stretches_horizontal_collage_positions_without_resizing_tiles(
+        self,
+    ) -> None:
+        red = self._solid_raster(10, 10, (255, 0, 0, 255))
+        blue = self._solid_raster(10, 10, (0, 0, 255, 255))
+
+        result = self.composer.compose_collage(
+            ImageCollageRequest(
+                tiles=(ImageTile(red), ImageTile(blue)),
+                layout=HorizontalCollageLayout(spacing_px=5),
+                background=RgbaColor(1.0, 1.0, 1.0),
+                canvas=CanvasSpec(
+                    size=ImageSize(50, 20),
+                    background=RgbaColor(1.0, 1.0, 1.0),
+                ),
+                content_horizontal_alignment=CollageHorizontalAlignment.STRETCH,
+                content_vertical_alignment=CollageVerticalAlignment.CENTER,
+            )
+        )
+
+        image = self._open_rgba(result.image)
+        self.assertEqual(image.getpixel((0, 5)), (255, 0, 0, 255))
+        self.assertEqual(image.getpixel((9, 14)), (255, 0, 0, 255))
+        self.assertEqual(image.getpixel((10, 5)), (255, 255, 255, 255))
+        self.assertEqual(image.getpixel((40, 5)), (0, 0, 255, 255))
+        self.assertEqual(image.getpixel((49, 14)), (0, 0, 255, 255))
+
+    def test_single_item_stretch_collage_behaves_like_center(self) -> None:
+        red = self._solid_raster(10, 10, (255, 0, 0, 255))
+
+        result = self.composer.compose_collage(
+            ImageCollageRequest(
+                tiles=(ImageTile(red),),
+                layout=HorizontalCollageLayout(spacing_px=5),
+                background=RgbaColor(1.0, 1.0, 1.0),
+                canvas=CanvasSpec(
+                    size=ImageSize(50, 20),
+                    background=RgbaColor(1.0, 1.0, 1.0),
+                ),
+                content_horizontal_alignment=CollageHorizontalAlignment.STRETCH,
+                content_vertical_alignment=CollageVerticalAlignment.STRETCH,
+            )
+        )
+
+        image = self._open_rgba(result.image)
+        self.assertEqual(image.getpixel((20, 5)), (255, 0, 0, 255))
+        self.assertEqual(image.getpixel((29, 14)), (255, 0, 0, 255))
+        self.assertEqual(image.getpixel((19, 5)), (255, 255, 255, 255))
+        self.assertEqual(image.getpixel((30, 14)), (255, 255, 255, 255))
 
     def test_shrinks_fixed_canvas_collage_to_fit(self) -> None:
         red = self._solid_raster(100, 50, (255, 0, 0, 255))

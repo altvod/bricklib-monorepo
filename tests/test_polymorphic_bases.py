@@ -39,7 +39,10 @@ from bricklib.manual.references import BrickReference
 from bricklib.manual.rendering.assets import StepRenderAssetResolver
 from bricklib.manual.rendering.renderer import StepOutputRenderer
 from bricklib.manual.requests import ManualProcessorRequest, StepOutputRequest
-from bricklib.project.manual_style import ManualBufferLayoutDefinition
+from bricklib.project.manual_style import (
+    ManualBufferLayoutDefinition,
+    ManualFramedTileLayoutDefinition,
+)
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
     CollageLayout,
@@ -106,6 +109,7 @@ class PolymorphicBasesTest(unittest.TestCase):
             CompiledManualStore,
             CompiledManualWriteSession,
             ManualBufferLayoutDefinition,
+            ManualFramedTileLayoutDefinition,
             VideoEncoder,
             FfmpegCommandRunner,
             VideoFrameLayer,

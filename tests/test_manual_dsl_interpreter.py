@@ -43,7 +43,6 @@ from bricklib.manual.interpreter.interpreter import ManualDslInterpreter
 from bricklib.manual.interpreter.values import ManualDslValue
 from bricklib.manual.output import (
     CountedBrickTypeBufferView,
-    HorizontalBufferLayout,
 )
 from bricklib.manual.plan.actions import (
     AllocateBrickAction,
@@ -140,9 +139,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
         )
         self.assertEqual(
             plan.steps[0].output.buffer,
-            BufferManualStepOutputSpec(
-                CountedBrickTypeBufferView(HorizontalBufferLayout())
-            ),
+            BufferManualStepOutputSpec(CountedBrickTypeBufferView()),
         )
         self.assertEqual(
             plan.steps[1].actions,
@@ -227,9 +224,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
         )
         self.assertEqual(
             plan.steps[0].output,
-            BufferManualStepOutputSpec(
-                CountedBrickTypeBufferView(HorizontalBufferLayout())
-            ),
+            BufferManualStepOutputSpec(CountedBrickTypeBufferView()),
         )
         self.assertEqual(
             plan.steps[1].actions,

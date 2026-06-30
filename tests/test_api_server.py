@@ -1270,7 +1270,7 @@ class BricklibApiServerTest(unittest.TestCase):
                     "connection-port",
                     "connector-half",
                 ),
-                "source_data": {
+                "detail_data": {
                     "provided_primitives": [],
                     "accepted_primitives": [],
                     "enactments": [
@@ -1439,7 +1439,8 @@ class BricklibApiServerTest(unittest.TestCase):
 
         self.assertEqual(payload["data"]["camera"]["asset_id"], "default-trimetric")
         self.assertEqual(payload["data"]["lighting"]["asset_id"], "default-studio")
-        self.assertEqual(payload["data"]["edge_style"]["type"], "edge-style")
+        self.assertIn("shading", payload["data"]["edge_style"])
+        self.assertNotIn("edge-style", payload["data"]["edge_style"].values())
         self.assertTrue(payload["data"]["environment"]["floor"]["enabled"])
         self.assertTrue(payload["data"]["environment"]["shadows"]["enabled"])
 
@@ -1493,7 +1494,7 @@ class BricklibApiServerTest(unittest.TestCase):
 
         self.assertEqual(
             profile["data"]["frame_size"]["type"],
-            "height-video-frame-size",
+            "height",
         )
         self.assertEqual(profile["data"]["frame_size"]["height_px"], 1080)
         self.assertEqual(profile["data"]["codec"], "h264")
@@ -1507,8 +1508,8 @@ class BricklibApiServerTest(unittest.TestCase):
             "animated",
         )
         self.assertNotIn("export_profile", video["data"])
-        self.assertEqual(video["data"]["canvas"]["aspect_ratio"]["width"], 16)
-        self.assertEqual(video["data"]["clips"][0]["type"], "composition-clip")
+        self.assertEqual(video["data"]["canvas"]["aspect_ratio"], "16:9")
+        self.assertEqual(video["data"]["clips"][0]["type"], "composition")
 
     def test_asset_check_source_update_reports_diagnostics(self) -> None:
         payload = _post_json(
@@ -2235,6 +2236,71 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(payload["source_filename"], "default-manual.yaml")
         self.assertIn("id: default-manual", payload["content"])
         self.assertTrue(payload["capabilities"]["tags"])
+        self.assertEqual(payload["data"]["buffer"]["presentation"]["type"], "collage")
+
+    def test_manual_style_structured_source_uses_schema_detail_types(self) -> None:
+        router = _router(self.app)
+        content_payload = router.handle_get(
+            "/api/assets/content?"
+            "owner_type=project&owner_id=example-project&"
+            "kind=manual-style&id=default-manual"
+        ).json()
+        detail_data = content_payload["data"]
+        detail_data["buffer"]["presentation"] = {
+            **detail_data["buffer"]["presentation"],
+            "type": "framed-tiles",
+            "tile": {"frame": None},
+        }
+        detail_data["buffer"]["presentation"]["count_label"]["placement"] = {
+            "anchor": "bottom-right",
+            "offset_x_px": -8,
+            "offset_y_px": -8,
+        }
+        detail_data["subassembly"]["output"] = {
+            **detail_data["subassembly"]["output"],
+            "size": {
+                "width_px": 1200,
+                "height_px": 800,
+            },
+        }
+
+        payload = _post_json(
+            router,
+            "/api/assets/render-structured-source",
+            {
+                "asset_ref": _project_asset_ref(
+                    "example-project",
+                    "manual-style",
+                    "default-manual",
+                ),
+                "detail_data": detail_data,
+            },
+        )
+
+        presentation = payload["data"]["buffer"]["presentation"]
+        self.assertEqual(presentation["type"], "framed-tiles")
+        self.assertNotIn("manual-buffer-presentation", presentation["type"])
+        self.assertEqual(
+            presentation["count_label"]["placement"]["offset_x_px"],
+            -8,
+        )
+        self.assertEqual(
+            presentation["count_label"]["placement"]["offset_y_px"],
+            -8,
+        )
+        self.assertEqual(
+            payload["data"]["subassembly"]["output"]["size"]["width_px"],
+            1200,
+        )
+        self.assertEqual(
+            payload["data"]["subassembly"]["output"]["size"]["height_px"],
+            800,
+        )
+        self.assertIn("type: framed-tiles", payload["content"])
+        self.assertIn("offset_x_px: -8", payload["content"])
+        self.assertIn("offset_y_px: -8", payload["content"])
+        self.assertIn("width_px: 1200", payload["content"])
+        self.assertIn("height_px: 800", payload["content"])
 
     def test_manual_project_asset_content_endpoint_disables_tags(self) -> None:
         payload = (

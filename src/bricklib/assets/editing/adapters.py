@@ -102,7 +102,7 @@ class YamlEditableAssetAdapter(EditableAssetAdapter):
         """
         Parse YAML source with the schema for the asset kind.
         """
-        schema = _schema_for_kind(asset_ref.kind)
+        schema = schema_for_kind(asset_ref.kind)
         try:
             data = yaml.safe_load(source)
         except yaml.YAMLError as exc:
@@ -315,7 +315,10 @@ def editable_asset_adapter_for(asset_ref: AssetRef) -> EditableAssetAdapter:
     return YamlEditableAssetAdapter()
 
 
-def _schema_for_kind(kind: str) -> Schema:
+def schema_for_kind(kind: str) -> Schema:
+    """
+    Return the Marshmallow schema for an editable asset kind.
+    """
     try:
         schema_type = _SCHEMAS_BY_KIND[kind]
     except KeyError:

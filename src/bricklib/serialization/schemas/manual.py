@@ -1,20 +1,25 @@
 from __future__ import annotations
 
+import copy
 from typing import Any
 
-from marshmallow import Schema, ValidationError, fields, validate
+from marshmallow import EXCLUDE, Schema, ValidationError, fields, pre_load, validate
 
 from bricklib.project.manual_style import (
     CollageManualBufferPresentation,
     FramedTilesManualBufferPresentation,
     GridManualBufferLayout,
+    GridManualFramedTileLayout,
     HorizontalManualBufferLayout,
+    HorizontalManualFramedTileLayout,
     ManualAdditionSymbol,
     ManualBufferLayoutDefinition,
     ManualBufferPresentation,
     ManualBufferStyle,
+    ManualBufferTileHorizontalAlignment,
     ManualBufferTileScaleMode,
     ManualBufferTileStyle,
+    ManualBufferTileVerticalAlignment,
     ManualBufferViewDefinition,
     ManualBufferViewKind,
     ManualCollageContentFitMode,
@@ -24,12 +29,14 @@ from bricklib.project.manual_style import (
     ManualCountLabelMode,
     ManualEnvironmentOverride,
     ManualFloorEnvironmentOverride,
+    ManualFramedTileLayoutDefinition,
     ManualRenderStyleSet,
     ManualStyle,
     ManualSubassemblyRepetitionPresentation,
     ManualSubassemblyRepetitionStyle,
     ManualSubassemblyStyle,
     VerticalManualBufferLayout,
+    VerticalManualFramedTileLayout,
 )
 from bricklib.rendering.output import PixelPadding
 from bricklib.rendering.scene import RenderStyle
@@ -144,8 +151,147 @@ class ManualBufferViewDefinitionSchema(DataclassSchema):
 
     dataclass_type = ManualBufferViewDefinition
 
+    class Meta:
+        """
+        Ignore legacy view-layout fields while loading buffer views.
+        """
+
+        unknown = EXCLUDE
+
     kind = fields.Enum(ManualBufferViewKind, by_value=True, required=True)
-    layout = ManualBufferLayoutSchema(required=True)
+
+
+class HorizontalManualFramedTileLayoutSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for horizontal framed buffer tile layouts.
+    """
+
+    dataclass_type = HorizontalManualFramedTileLayout
+
+    type = fields.Constant("horizontal", dump_only=True)
+    spacing_px = fields.Integer(
+        required=False,
+        load_default=24,
+        validate=validate.Range(min=0),
+    )
+    horizontal_alignment = fields.Enum(
+        ManualBufferTileHorizontalAlignment,
+        by_value=True,
+        required=False,
+        load_default=ManualBufferTileHorizontalAlignment.CENTER,
+    )
+    vertical_alignment = fields.Enum(
+        ManualBufferTileVerticalAlignment,
+        by_value=True,
+        required=False,
+        load_default=ManualBufferTileVerticalAlignment.CENTER,
+    )
+
+
+class VerticalManualFramedTileLayoutSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for vertical framed buffer tile layouts.
+    """
+
+    dataclass_type = VerticalManualFramedTileLayout
+
+    type = fields.Constant("vertical", dump_only=True)
+    spacing_px = fields.Integer(
+        required=False,
+        load_default=24,
+        validate=validate.Range(min=0),
+    )
+    horizontal_alignment = fields.Enum(
+        ManualBufferTileHorizontalAlignment,
+        by_value=True,
+        required=False,
+        load_default=ManualBufferTileHorizontalAlignment.CENTER,
+    )
+    vertical_alignment = fields.Enum(
+        ManualBufferTileVerticalAlignment,
+        by_value=True,
+        required=False,
+        load_default=ManualBufferTileVerticalAlignment.CENTER,
+    )
+
+
+class GridManualFramedTileLayoutSchema(TaggedDataclassSchema):
+    """
+    Marshmallow schema for automatic grid framed buffer tile layouts.
+    """
+
+    dataclass_type = GridManualFramedTileLayout
+
+    type = fields.Constant("grid", dump_only=True)
+    spacing_px = fields.Integer(
+        required=False,
+        load_default=24,
+        validate=validate.Range(min=0),
+    )
+    horizontal_alignment = fields.Enum(
+        ManualBufferTileHorizontalAlignment,
+        by_value=True,
+        required=False,
+        load_default=ManualBufferTileHorizontalAlignment.CENTER,
+    )
+    vertical_alignment = fields.Enum(
+        ManualBufferTileVerticalAlignment,
+        by_value=True,
+        required=False,
+        load_default=ManualBufferTileVerticalAlignment.CENTER,
+    )
+
+
+class ManualFramedTileLayoutSchema(fields.Field):
+    """
+    Polymorphic field for framed buffer tile layout definitions.
+    """
+
+    _dump_schemas: dict[type[ManualFramedTileLayoutDefinition], type[Schema]] = {
+        HorizontalManualFramedTileLayout: HorizontalManualFramedTileLayoutSchema,
+        VerticalManualFramedTileLayout: VerticalManualFramedTileLayoutSchema,
+        GridManualFramedTileLayout: GridManualFramedTileLayoutSchema,
+    }
+    _load_schemas = {
+        "horizontal": HorizontalManualFramedTileLayoutSchema,
+        "vertical": VerticalManualFramedTileLayoutSchema,
+        "grid": GridManualFramedTileLayoutSchema,
+    }
+
+    def _serialize(
+        self,
+        value: ManualFramedTileLayoutDefinition,
+        attr: str,
+        obj: Any,
+        **kwargs: Any,
+    ) -> Any:
+        for layout_type, schema_type in self._dump_schemas.items():
+            if isinstance(value, layout_type):
+                return schema_type().dump(value)
+
+        raise ValidationError(
+            f"Unsupported manual framed tile layout {type(value).__name__}"
+        )
+
+    def _deserialize(
+        self,
+        value: Any,
+        attr: str | None,
+        data: Any,
+        **kwargs: Any,
+    ) -> ManualFramedTileLayoutDefinition:
+        if not isinstance(value, dict):
+            raise ValidationError("Expected manual framed tile layout object")
+
+        layout_type = value.get("type")
+        try:
+            schema_type = self._load_schemas[layout_type]
+        except KeyError:
+            raise ValidationError(
+                f"Unsupported manual framed tile layout {layout_type!r}"
+            ) from None
+
+        return schema_type().load(value)
 
 
 class ManualCountLabelSchema(DataclassSchema):
@@ -196,6 +342,16 @@ class CollageManualBufferPresentationSchema(TaggedDataclassSchema):
     dataclass_type = CollageManualBufferPresentation
 
     type = fields.Constant("collage", dump_only=True)
+    layout = ManualBufferLayoutSchema(
+        required=False,
+        load_default=HorizontalManualBufferLayout,
+    )
+    frame = fields.Nested(
+        ImageLayerFrameSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
     count_label = fields.Nested(
         ManualCountLabelSchema,
         required=False,
@@ -236,6 +392,16 @@ class FramedTilesManualBufferPresentationSchema(TaggedDataclassSchema):
         ManualBufferTileStyleSchema,
         required=False,
         load_default=ManualBufferTileStyle,
+    )
+    layout = ManualFramedTileLayoutSchema(
+        required=False,
+        load_default=HorizontalManualFramedTileLayout,
+    )
+    frame = fields.Nested(
+        ImageLayerFrameSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
     )
     count_label = fields.Nested(
         ManualCountLabelSchema,
@@ -315,6 +481,41 @@ class ManualBufferPresentationSchema(fields.Field):
         return schema_type().load(value)
 
 
+def _framed_tile_layout_from_legacy_layout(layout: Any) -> Any:
+    if not isinstance(layout, dict):
+        return layout
+
+    layout_type = layout.get("type")
+    if layout_type == "vertical":
+        return {
+            "type": "vertical",
+            "spacing_px": layout.get("spacing_px", 24),
+            "horizontal_alignment": "center",
+            "vertical_alignment": "center",
+        }
+    if layout_type == "grid":
+        return {
+            "type": "grid",
+            "spacing_px": layout.get("spacing_px", 24),
+            "horizontal_alignment": "center",
+            "vertical_alignment": "center",
+        }
+    return {
+        "type": "horizontal",
+        "spacing_px": layout.get("spacing_px", 24),
+        "horizontal_alignment": "center",
+        "vertical_alignment": "center",
+    }
+
+
+def _set_buffer_presentation_frame(buffer_style: dict[str, Any], frame: Any) -> None:
+    presentation = buffer_style.get("presentation")
+    if not isinstance(presentation, dict):
+        presentation = {"type": "collage"}
+        buffer_style["presentation"] = presentation
+    presentation["frame"] = frame
+
+
 class ManualFloorEnvironmentOverrideSchema(DataclassSchema):
     """
     Marshmallow schema for manual-style floor color overrides.
@@ -365,6 +566,35 @@ class ManualBufferStyleSchema(DataclassSchema):
     """
 
     dataclass_type = ManualBufferStyle
+
+    @pre_load
+    def migrate_view_layout(self, data: Any, **_: Any) -> Any:
+        """
+        Move legacy view-owned layout fields to the presentation.
+        """
+        if not isinstance(data, dict):
+            return data
+
+        result = copy.deepcopy(data)
+        view = result.get("view")
+        legacy_layout = None
+        if isinstance(view, dict):
+            legacy_layout = view.pop("layout", None)
+
+        if legacy_layout is not None:
+            presentation = result.get("presentation")
+            if not isinstance(presentation, dict):
+                presentation = {"type": "collage"}
+                result["presentation"] = presentation
+            if "layout" not in presentation:
+                if presentation.get("type") == "framed-tiles":
+                    presentation["layout"] = _framed_tile_layout_from_legacy_layout(
+                        legacy_layout
+                    )
+                else:
+                    presentation["layout"] = legacy_layout
+
+        return result
 
     view = fields.Nested(ManualBufferViewDefinitionSchema, required=True)
     scene_preset_id = ScenePresetIdSchema(
@@ -460,6 +690,12 @@ class ManualSubassemblyRepetitionStyleSchema(DataclassSchema):
         allow_none=True,
         load_default=None,
     )
+    frame = fields.Nested(
+        ImageLayerFrameSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
     collage_output = RenderOutputSchema(
         required=False,
         allow_none=True,
@@ -490,6 +726,13 @@ class ManualComplexStepOverlayStyleSchema(DataclassSchema):
 
     dataclass_type = ManualComplexStepOverlayStyle
 
+    class Meta:
+        """
+        Ignore legacy overlay-frame fields after parent migration.
+        """
+
+        unknown = EXCLUDE
+
     placement = fields.Nested(ImagePlacementSchema, required=True)
     scale = fields.Float(
         required=False,
@@ -502,12 +745,6 @@ class ManualComplexStepOverlayStyleSchema(DataclassSchema):
         load_default=None,
         validate=validate.Range(min=0, min_inclusive=False),
     )
-    frame = fields.Nested(
-        ImageLayerFrameSchema,
-        required=False,
-        allow_none=True,
-        load_default=None,
-    )
 
 
 class ManualComplexStepStyleSchema(DataclassSchema):
@@ -518,6 +755,18 @@ class ManualComplexStepStyleSchema(DataclassSchema):
     dataclass_type = ManualComplexStepStyle
 
     allow = fields.Boolean(required=False, load_default=False)
+    buffer = fields.Nested(
+        ManualBufferStyleSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    repetition = fields.Nested(
+        ManualSubassemblyRepetitionStyleSchema,
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
     base_margin_ratio = fields.Float(
         required=False,
         load_default=0.1,
@@ -568,6 +817,41 @@ class ManualStyleSchema(DataclassSchema):
     """
 
     dataclass_type = ManualStyle
+
+    @pre_load
+    def migrate_complex_component_frames(self, data: Any, **_: Any) -> Any:
+        """
+        Move legacy overlay frame fields to component-level styles.
+        """
+        if not isinstance(data, dict):
+            return data
+
+        result = copy.deepcopy(data)
+        complex_style = result.get("complex")
+        if not isinstance(complex_style, dict):
+            return result
+
+        buffer_overlay = complex_style.get("buffer_overlay")
+        if isinstance(buffer_overlay, dict):
+            frame = buffer_overlay.pop("frame", None)
+            if frame is not None:
+                buffer_style = complex_style.get("buffer")
+                if not isinstance(buffer_style, dict):
+                    buffer_style = copy.deepcopy(result.get("buffer") or {})
+                    complex_style["buffer"] = buffer_style
+                _set_buffer_presentation_frame(buffer_style, frame)
+
+        repetition_overlay = complex_style.get("repetition_overlay")
+        if isinstance(repetition_overlay, dict):
+            frame = repetition_overlay.pop("frame", None)
+            if frame is not None:
+                repetition_style = complex_style.get("repetition")
+                if not isinstance(repetition_style, dict):
+                    repetition_style = copy.deepcopy(result.get("repetition") or {})
+                    complex_style["repetition"] = repetition_style
+                repetition_style["frame"] = frame
+
+        return result
 
     id = ManualStyleIdSchema(required=True)
     tags = TagsField(load_default=tuple, dump_default=tuple)

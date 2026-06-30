@@ -1,3 +1,4 @@
+import dataclasses
 import decimal
 import unittest
 
@@ -30,12 +31,14 @@ from bricklib.manual.rendering.config import (
     BufferOutputRenderOverrides,
     BufferTileScaleMode,
     BufferTileStyleConfig,
+    BufferTileVerticalAlignment,
     CollageBufferPresentationConfig,
     ComplexStepOutputRenderConfig,
     ComplexStepOverlayConfig,
     CountLabelConfig,
     CountLabelMode,
     FramedTilesBufferPresentationConfig,
+    HorizontalFramedTileLayoutConfig,
     StepOutputRendererConfig,
     SubassemblyOutputRenderConfig,
     SubassemblyOutputRenderOverrides,
@@ -56,6 +59,8 @@ from bricklib.rendering.composition.model import (
     BottomRightImageAnchor,
     CanvasSpec,
     CollageContentFitMode,
+    CollageHorizontalAlignment,
+    CollageVerticalAlignment,
     CornerShape,
     GridCollageLayout,
     HorizontalCollageLayout,
@@ -69,6 +74,7 @@ from bricklib.rendering.composition.model import (
     RasterImage,
     TextPlacement,
     TextStyle,
+    TopCenterImageAnchor,
     TopLeftImageAnchor,
 )
 from bricklib.rendering.framing import (
@@ -77,10 +83,11 @@ from bricklib.rendering.framing import (
     FrameVisibleObjects,
     ResolvedOrthographicCameraFrame,
 )
+from bricklib.rendering.incremental import RenderSceneDelta
 from bricklib.rendering.lighting import AmbientLight
 from bricklib.rendering.materialization import SingleRenderMaterial
 from bricklib.rendering.output import ImageSize, PixelPadding, PixelRenderOutput
-from bricklib.rendering.renderer import Renderer
+from bricklib.rendering.renderer import Renderer, RendererSession
 from bricklib.rendering.result import RenderResult
 from bricklib.rendering.scene import (
     FloorSettings,
@@ -133,6 +140,64 @@ class FakeRenderer(Renderer):
             znear=0.01,
             zfar=1000,
         )
+
+
+class SessionRecordingRenderer(FakeRenderer):
+    """
+    Renderer test double that records stateful render sessions.
+    """
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.begin_requests: list[RenderRequest] = []
+        self.sessions: list[RecordingRendererSession] = []
+
+    def begin_session(self, request: RenderRequest) -> RendererSession:
+        """
+        Begin a fake render session and record the initial request.
+        """
+        self.begin_requests.append(request)
+        session = RecordingRendererSession(request)
+        self.sessions.append(session)
+        return session
+
+
+class RecordingRendererSession(RendererSession):
+    """
+    Renderer session test double that records deltas and returns unique rasters.
+    """
+
+    def __init__(self, request: RenderRequest) -> None:
+        self.initial_request = request
+        self.deltas: list[RenderSceneDelta] = []
+        self.render_count = 0
+        self.closed = False
+
+    def apply(self, delta: RenderSceneDelta) -> None:
+        """
+        Record one render-scene delta.
+        """
+        self.deltas.append(delta)
+
+    def render(self) -> RenderResult:
+        """
+        Return a fake session render result.
+        """
+        self.render_count += 1
+        resolved_output = self.initial_request.output.resolve()
+        return RenderResult(
+            image=f"session-render-{self.render_count}".encode(),
+            mime_type="image/png",
+            pixel_size=resolved_output.pixel_size,
+            physical_size=resolved_output.physical_size,
+            resolution=resolved_output.resolution,
+        )
+
+    def close(self) -> None:
+        """
+        Record session closure.
+        """
+        self.closed = True
 
 
 class FakeImageComposer(ImageComposer):
@@ -347,7 +412,7 @@ class StepOutputRendererTest(unittest.TestCase):
             StepOutputRenderRequest(
                 BufferStepOutput(
                     items=(BufferedBrickItem(self.block_id, 1),),
-                    view=LooseBrickBufferView(HorizontalBufferLayout()),
+                    view=LooseBrickBufferView(),
                 )
             )
         )
@@ -362,7 +427,7 @@ class StepOutputRendererTest(unittest.TestCase):
             StepOutputRenderRequest(
                 BufferStepOutput(
                     items=(BufferedBrickItem(self.block_id, 1),),
-                    view=LooseBrickBufferView(HorizontalBufferLayout()),
+                    view=LooseBrickBufferView(),
                 ),
                 overrides=StepOutputRenderOverrides(
                     buffer=BufferOutputRenderOverrides(
@@ -414,16 +479,29 @@ class StepOutputRendererTest(unittest.TestCase):
         tile_output = PixelRenderOutput(ImageSize(64, 64))
         padding = PixelPadding(top_px=4, right_px=5, bottom_px=6, left_px=7)
 
-        result = self.step_renderer.render(
+        step_renderer = DefaultStepOutputRenderer(
+            renderer=self.renderer,
+            image_composer=self.image_composer,
+            asset_resolver=self.asset_resolver,
+            config=dataclasses.replace(
+                self.config,
+                buffer=dataclasses.replace(
+                    self.config.buffer,
+                    presentation=CollageBufferPresentationConfig(
+                        layout=GridBufferLayout(columns=2, spacing_px=9)
+                    ),
+                ),
+            ),
+        )
+
+        result = step_renderer.render(
             StepOutputRenderRequest(
                 BufferStepOutput(
                     items=(
                         BufferedBrickItem(self.block_id, 3),
                         BufferedBrickItem(self.connector_id, 1),
                     ),
-                    view=CountedBrickTypeBufferView(
-                        GridBufferLayout(columns=2, spacing_px=9)
-                    ),
+                    view=CountedBrickTypeBufferView(),
                 ),
                 overrides=StepOutputRenderOverrides(
                     buffer=BufferOutputRenderOverrides(
@@ -507,7 +585,7 @@ class StepOutputRendererTest(unittest.TestCase):
                                 BufferedBrickItem(self.block_id, 3),
                                 BufferedBrickItem(self.connector_id, 1),
                             ),
-                            view=CountedBrickTypeBufferView(HorizontalBufferLayout()),
+                            view=CountedBrickTypeBufferView(),
                         )
                     )
                 )
@@ -552,7 +630,7 @@ class StepOutputRendererTest(unittest.TestCase):
             StepOutputRenderRequest(
                 BufferStepOutput(
                     items=(BufferedBrickItem(self.block_id, 2),),
-                    view=CountedBrickTypeBufferView(HorizontalBufferLayout()),
+                    view=CountedBrickTypeBufferView(),
                 )
             )
         )
@@ -596,13 +674,103 @@ class StepOutputRendererTest(unittest.TestCase):
                         BufferedBrickItem(self.block_id, 2),
                         BufferedBrickItem(self.connector_id, 1),
                     ),
-                    view=LooseBrickBufferView(HorizontalBufferLayout()),
+                    view=LooseBrickBufferView(),
                 )
             )
         )
 
         collage_request = self.image_composer.collage_requests[0]
         self.assertEqual([tile.frame for tile in collage_request.tiles], [frame] * 3)
+
+    def test_framed_tiles_buffer_derives_square_tiles_and_alignment(self) -> None:
+        step_renderer = DefaultStepOutputRenderer(
+            renderer=self.renderer,
+            image_composer=self.image_composer,
+            asset_resolver=self.asset_resolver,
+            config=StepOutputRendererConfig(
+                subassembly=self.config.subassembly,
+                buffer=BufferOutputRenderConfig(
+                    scene_preset=self.default_scene_preset,
+                    tile_background=RgbaColor(1.0, 1.0, 1.0),
+                    tile_scale_mode=BufferTileScaleMode.FIT_EACH,
+                    presentation=FramedTilesBufferPresentationConfig(
+                        layout=HorizontalFramedTileLayoutConfig(
+                            spacing_px=10,
+                            vertical_alignment=BufferTileVerticalAlignment.TOP,
+                        ),
+                        collage_output=PixelRenderOutput(ImageSize(100, 100)),
+                    ),
+                ),
+                subassembly_repetition=(self.config.subassembly_repetition),
+            ),
+        )
+
+        step_renderer.render(
+            StepOutputRenderRequest(
+                BufferStepOutput(
+                    items=(
+                        BufferedBrickItem(self.block_id, 1),
+                        BufferedBrickItem(self.connector_id, 1),
+                    ),
+                    view=CountedBrickTypeBufferView(),
+                )
+            )
+        )
+
+        self.assertEqual(
+            [request.output for request in self.renderer.requests],
+            [
+                PixelRenderOutput(ImageSize(45, 45)),
+                PixelRenderOutput(ImageSize(45, 45)),
+            ],
+        )
+        collage_request = self.image_composer.collage_requests[0]
+        self.assertEqual(collage_request.layout, HorizontalCollageLayout(10))
+        self.assertIsInstance(collage_request.content_anchor, TopCenterImageAnchor)
+        self.assertEqual(
+            collage_request.content_horizontal_alignment,
+            CollageHorizontalAlignment.CENTER,
+        )
+        self.assertEqual(
+            collage_request.content_vertical_alignment,
+            CollageVerticalAlignment.TOP,
+        )
+
+    def test_buffer_presentation_frame_wraps_composed_collage(self) -> None:
+        frame = ImageLayerFrame(
+            border=ImageLayerBorder(
+                thickness_px=2,
+                color=RgbaColor(0.0, 0.0, 0.0),
+            )
+        )
+        step_renderer = DefaultStepOutputRenderer(
+            renderer=self.renderer,
+            image_composer=self.image_composer,
+            asset_resolver=self.asset_resolver,
+            config=StepOutputRendererConfig(
+                subassembly=self.config.subassembly,
+                buffer=BufferOutputRenderConfig(
+                    scene_preset=self.default_scene_preset,
+                    tile_output=PixelRenderOutput(ImageSize(48, 48)),
+                    tile_background=RgbaColor(1.0, 1.0, 1.0),
+                    tile_scale_mode=BufferTileScaleMode.FIT_EACH,
+                    presentation=CollageBufferPresentationConfig(frame=frame),
+                ),
+                subassembly_repetition=(self.config.subassembly_repetition),
+            ),
+        )
+
+        step_renderer.render(
+            StepOutputRenderRequest(
+                BufferStepOutput(
+                    items=(BufferedBrickItem(self.block_id, 1),),
+                    view=CountedBrickTypeBufferView(),
+                )
+            )
+        )
+
+        composition_request = self.image_composer.composition_requests[-1]
+        self.assertEqual(composition_request.layers[0].frame, frame)
 
     def test_renders_buffer_collage_on_fixed_output_canvas(self) -> None:
         collage_output = PixelRenderOutput(
@@ -615,9 +783,7 @@ class StepOutputRendererTest(unittest.TestCase):
             StepOutputRenderRequest(
                 BufferStepOutput(
                     items=(BufferedBrickItem(self.block_id, 1),),
-                    view=CountedBrickTypeBufferView(
-                        GridBufferLayout(columns=1, spacing_px=0)
-                    ),
+                    view=CountedBrickTypeBufferView(),
                 ),
                 overrides=StepOutputRenderOverrides(
                     buffer=BufferOutputRenderOverrides(
@@ -658,9 +824,7 @@ class StepOutputRendererTest(unittest.TestCase):
                         BufferedBrickItem(self.block_id, 1),
                         BufferedBrickItem(self.connector_id, 1),
                     ),
-                    view=CountedBrickTypeBufferView(
-                        GridBufferLayout(columns=2, spacing_px=0)
-                    ),
+                    view=CountedBrickTypeBufferView(),
                 ),
                 overrides=StepOutputRenderOverrides(
                     buffer=BufferOutputRenderOverrides(
@@ -703,6 +867,7 @@ class StepOutputRendererTest(unittest.TestCase):
                     tile_background=RgbaColor(1.0, 1.0, 1.0),
                     tile_scale_mode=BufferTileScaleMode.FIT_EACH,
                     presentation=CollageBufferPresentationConfig(
+                        layout=HorizontalBufferLayout(spacing_px=24),
                         collage_output=PixelRenderOutput(ImageSize(1200, 900)),
                     ),
                 ),
@@ -714,9 +879,7 @@ class StepOutputRendererTest(unittest.TestCase):
             StepOutputRenderRequest(
                 BufferStepOutput(
                     items=(BufferedBrickItem(self.block_id, 1),),
-                    view=CountedBrickTypeBufferView(
-                        HorizontalBufferLayout(spacing_px=24)
-                    ),
+                    view=CountedBrickTypeBufferView(),
                 )
             )
         )
@@ -743,6 +906,7 @@ class StepOutputRendererTest(unittest.TestCase):
                     tile_background=RgbaColor(1.0, 1.0, 1.0),
                     tile_scale_mode=BufferTileScaleMode.FIT_EACH,
                     presentation=CollageBufferPresentationConfig(
+                        layout=HorizontalBufferLayout(spacing_px=24),
                         collage_output=PixelRenderOutput(ImageSize(1200, 900)),
                     ),
                 ),
@@ -757,9 +921,7 @@ class StepOutputRendererTest(unittest.TestCase):
                         BufferedBrickItem(self.block_id, 1),
                         BufferedBrickItem(self.connector_id, 1),
                     ),
-                    view=CountedBrickTypeBufferView(
-                        HorizontalBufferLayout(spacing_px=24)
-                    ),
+                    view=CountedBrickTypeBufferView(),
                 )
             )
         )
@@ -773,11 +935,26 @@ class StepOutputRendererTest(unittest.TestCase):
         )
 
     def test_renders_loose_buffer_as_repeated_unlabeled_tiles(self) -> None:
-        result = self.step_renderer.render(
+        step_renderer = DefaultStepOutputRenderer(
+            renderer=self.renderer,
+            image_composer=self.image_composer,
+            asset_resolver=self.asset_resolver,
+            config=dataclasses.replace(
+                self.config,
+                buffer=dataclasses.replace(
+                    self.config.buffer,
+                    presentation=CollageBufferPresentationConfig(
+                        layout=HorizontalBufferLayout(spacing_px=5)
+                    ),
+                ),
+            ),
+        )
+
+        result = step_renderer.render(
             StepOutputRenderRequest(
                 BufferStepOutput(
                     items=(BufferedBrickItem(self.block_id, 2),),
-                    view=LooseBrickBufferView(HorizontalBufferLayout(spacing_px=5)),
+                    view=LooseBrickBufferView(),
                 )
             )
         )
@@ -835,6 +1012,46 @@ class StepOutputRendererTest(unittest.TestCase):
         self.assertEqual(len(collage_request.tiles), 3)
         self.assertEqual(collage_request.tiles[0].image.image, b"render-1")
         self.assertEqual(collage_request.tiles[2].label, "x 3")
+
+    def test_repetition_frame_wraps_composed_collage(self) -> None:
+        snapshot = self._snapshot(
+            brick_instance_id=BrickInstanceId("brick-1"),
+            materialized_brick_id=self.block_id,
+            model=FileModelReference("snapshots/block.3mf"),
+        )
+        frame = ImageLayerFrame(
+            border=ImageLayerBorder(
+                thickness_px=2,
+                color=RgbaColor(0.0, 0.0, 0.0),
+            )
+        )
+        step_renderer = DefaultStepOutputRenderer(
+            renderer=self.renderer,
+            image_composer=self.image_composer,
+            asset_resolver=self.asset_resolver,
+            config=dataclasses.replace(
+                self.config,
+                subassembly_repetition=dataclasses.replace(
+                    self.config.subassembly_repetition,
+                    frame=frame,
+                ),
+            ),
+        )
+
+        result = step_renderer.render(
+            StepOutputRenderRequest(
+                SubassemblyRepetitionStepOutput(
+                    subassembly_name="main",
+                    source_objects=(snapshot,),
+                    copy_objects=(snapshot,),
+                    copy_count=2,
+                )
+            )
+        )
+
+        self.assertEqual(result.image, b"compose-2")
+        composition_request = self.image_composer.composition_requests[-1]
+        self.assertEqual(composition_request.layers[0].frame, frame)
 
     def test_repetition_presentation_modes_control_tiles_and_labels(self) -> None:
         snapshot = self._snapshot(
@@ -1073,7 +1290,7 @@ class StepOutputRendererTest(unittest.TestCase):
         self.assertEqual(collage_request.tiles[0].image.image, b"render-1")
         self.assertEqual(collage_request.tiles[0].label, "x 4")
 
-    def test_renders_complex_output_with_framed_overlays(self) -> None:
+    def test_renders_complex_output_with_component_framed_overlays(self) -> None:
         connection_snapshot = self._snapshot(
             brick_instance_id=BrickInstanceId("connection"),
             materialized_brick_id=self.block_id,
@@ -1101,6 +1318,10 @@ class StepOutputRendererTest(unittest.TestCase):
             config=StepOutputRendererConfig(
                 subassembly=self.config.subassembly,
                 buffer=self.config.buffer,
+                complex_buffer=dataclasses.replace(
+                    self.config.buffer,
+                    presentation=CollageBufferPresentationConfig(frame=frame),
+                ),
                 subassembly_repetition=self.config.subassembly_repetition,
                 complex=ComplexStepOutputRenderConfig(
                     base_margin_ratio=0.28,
@@ -1108,7 +1329,6 @@ class StepOutputRendererTest(unittest.TestCase):
                         placement=ImagePlacement(anchor=TopLeftImageAnchor()),
                         scale=0.25,
                         aspect_ratio=2.0,
-                        frame=frame,
                     ),
                     repetition_overlay=ComplexStepOverlayConfig(
                         placement=ImagePlacement(anchor=BottomRightImageAnchor()),
@@ -1127,7 +1347,7 @@ class StepOutputRendererTest(unittest.TestCase):
                     ),
                     buffer=BufferStepOutput(
                         items=(BufferedBrickItem(self.block_id, 1),),
-                        view=CountedBrickTypeBufferView(HorizontalBufferLayout()),
+                        view=CountedBrickTypeBufferView(),
                     ),
                     repetition=SubassemblyRepetitionStepOutput(
                         "main",
@@ -1149,14 +1369,172 @@ class StepOutputRendererTest(unittest.TestCase):
         self.assertEqual(base_layer.image.image, b"render-1")
         self.assertEqual(base_layer.placement.offset_x_px, 0)
         self.assertEqual(base_layer.placement.offset_y_px, 0)
-        self.assertEqual(buffer_layer.frame, frame)
-        self.assertEqual(buffer_layer.target_size, ImageSize(25, 12))
+        self.assertEqual(image_composer.composition_requests[0].layers[0].frame, frame)
+        self.assertIsNone(buffer_layer.frame)
+        self.assertEqual(buffer_layer.image.image, b"compose-1")
+        self.assertEqual(buffer_layer.target_size, ImageSize(16, 12))
         self.assertIsInstance(buffer_layer.placement.anchor, TopLeftImageAnchor)
         self.assertEqual(repetition_layer.target_size, ImageSize(20, 15))
         self.assertIsInstance(
             repetition_layer.placement.anchor,
             BottomRightImageAnchor,
         )
+
+    def test_session_renders_complex_base_and_composes_overlays(self) -> None:
+        connection_snapshot = self._snapshot(
+            brick_instance_id=BrickInstanceId("connection"),
+            materialized_brick_id=self.block_id,
+            model=FileModelReference("snapshots/connection.3mf"),
+        )
+        renderer = SessionRecordingRenderer()
+        image_composer = FakeImageComposer()
+        step_renderer = DefaultStepOutputRenderer(
+            renderer=renderer,
+            image_composer=image_composer,
+            asset_resolver=self.asset_resolver,
+            config=self.config,
+        )
+        request = StepOutputRenderRequest(
+            ComplexStepOutput(
+                connection=SubassemblyStepOutput(
+                    "main",
+                    (connection_snapshot,),
+                ),
+                buffer=BufferStepOutput(
+                    items=(BufferedBrickItem(self.connector_id, 1),),
+                    view=CountedBrickTypeBufferView(),
+                ),
+            )
+        )
+
+        self.assertTrue(step_renderer.supports_render_session(request))
+
+        session = step_renderer.begin_session(request)
+        try:
+            result = session.render(request)
+        finally:
+            session.close()
+
+        self.assertIsInstance(result, RasterImage)
+        self.assertEqual(len(renderer.begin_requests), 1)
+        self.assertEqual(renderer.begin_requests[0].scene.objects[0].id, "connection")
+        self.assertEqual(len(renderer.sessions), 1)
+        self.assertEqual(len(renderer.sessions[0].deltas), 1)
+        self.assertTrue(renderer.sessions[0].closed)
+        composition_request = image_composer.composition_requests[-1]
+        base_layer, buffer_layer = composition_request.layers
+        self.assertEqual(base_layer.image.image, b"session-render-1")
+        self.assertEqual(buffer_layer.image.image, b"collage-1")
+
+    def test_complex_output_uses_complex_buffer_render_config(self) -> None:
+        connection_snapshot = self._snapshot(
+            brick_instance_id=BrickInstanceId("connection"),
+            materialized_brick_id=self.block_id,
+            model=FileModelReference("snapshots/connection.3mf"),
+        )
+        complex_background = RgbaColor(0.2, 0.3, 0.4)
+        renderer = FakeRenderer()
+        image_composer = FakeImageComposer()
+        step_renderer = DefaultStepOutputRenderer(
+            renderer=renderer,
+            image_composer=image_composer,
+            asset_resolver=self.asset_resolver,
+            config=StepOutputRendererConfig(
+                subassembly=self.config.subassembly,
+                buffer=self.config.buffer,
+                complex_buffer=BufferOutputRenderConfig(
+                    scene_preset=self.alt_scene_preset,
+                    tile_output=PixelRenderOutput(ImageSize(32, 24)),
+                    tile_background=complex_background,
+                    tile_scale_mode=BufferTileScaleMode.FIT_EACH,
+                    presentation=CollageBufferPresentationConfig(
+                        collage_background=RgbaColor(0.5, 0.6, 0.7),
+                    ),
+                ),
+                subassembly_repetition=self.config.subassembly_repetition,
+            ),
+        )
+
+        step_renderer.render(
+            StepOutputRenderRequest(
+                ComplexStepOutput(
+                    connection=SubassemblyStepOutput(
+                        "main",
+                        (connection_snapshot,),
+                    ),
+                    buffer=BufferStepOutput(
+                        items=(BufferedBrickItem(self.connector_id, 1),),
+                        view=CountedBrickTypeBufferView(),
+                    ),
+                )
+            )
+        )
+
+        buffer_request = renderer.requests[1]
+        self.assertEqual(buffer_request.scene_preset, self.alt_scene_preset)
+        self.assertEqual(buffer_request.output, PixelRenderOutput(ImageSize(32, 24)))
+        self.assertEqual(buffer_request.scene.background, complex_background)
+        self.assertEqual(
+            image_composer.collage_requests[0].background,
+            RgbaColor(0.5, 0.6, 0.7),
+        )
+
+    def test_complex_output_uses_complex_repetition_render_config(self) -> None:
+        connection_snapshot = self._snapshot(
+            brick_instance_id=BrickInstanceId("connection"),
+            materialized_brick_id=self.block_id,
+            model=FileModelReference("snapshots/connection.3mf"),
+        )
+        copy_snapshot = self._snapshot(
+            brick_instance_id=BrickInstanceId("copy"),
+            materialized_brick_id=self.connector_id,
+            model=FileModelReference("snapshots/copy.3mf"),
+        )
+        complex_background = RgbaColor(0.4, 0.3, 0.2)
+        renderer = FakeRenderer()
+        image_composer = FakeImageComposer()
+        step_renderer = DefaultStepOutputRenderer(
+            renderer=renderer,
+            image_composer=image_composer,
+            asset_resolver=self.asset_resolver,
+            config=StepOutputRendererConfig(
+                subassembly=self.config.subassembly,
+                buffer=self.config.buffer,
+                subassembly_repetition=self.config.subassembly_repetition,
+                complex_subassembly_repetition=SubassemblyRepetitionOutputRenderConfig(
+                    scene_preset=self.alt_scene_preset,
+                    tile_output=PixelRenderOutput(ImageSize(32, 24)),
+                    tile_background=complex_background,
+                    environment=self.buffer_environment,
+                ),
+            ),
+        )
+
+        step_renderer.render(
+            StepOutputRenderRequest(
+                ComplexStepOutput(
+                    connection=SubassemblyStepOutput(
+                        "main",
+                        (connection_snapshot,),
+                    ),
+                    repetition=SubassemblyRepetitionStepOutput(
+                        "main",
+                        (connection_snapshot,),
+                        (copy_snapshot,),
+                        copy_count=1,
+                    ),
+                )
+            )
+        )
+
+        repetition_source_request = renderer.requests[1]
+        self.assertEqual(repetition_source_request.scene_preset, self.alt_scene_preset)
+        self.assertEqual(
+            repetition_source_request.output,
+            PixelRenderOutput(ImageSize(32, 24)),
+        )
+        self.assertEqual(repetition_source_request.scene.background, complex_background)
+        self.assertEqual(repetition_source_request.environment, self.buffer_environment)
 
     def _snapshot(
         self,

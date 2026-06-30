@@ -131,6 +131,8 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("tab.content = result.content", structured_source)
         self.assertIn("data: result.data || {}", structured_source)
         self.assertIn("clearPendingStructuredDraft(tab, draftKey)", structured_source)
+        self.assertIn("detail_data: sourceDataWithEffectiveTags", structured_source)
+        self.assertNotIn("source_data:", structured_source)
         self.assertNotIn("updatedContent", structured_source)
         self.assertLess(
             structured_source.index("setPendingStructuredDraft(tab, draftKey"),
@@ -443,6 +445,235 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn('"center-left"', function_source)
         self.assertIn('"center-right"', function_source)
         self.assertIn('"bottom-center"', function_source)
+
+    def test_manual_text_placement_editor_merges_sequential_field_edits(self) -> None:
+        placement_source = _function_source(
+            self.source, "renderManualTextPlacementEditor"
+        )
+        count_label_source = _function_source(
+            self.source, "renderManualCountLabelEditor"
+        )
+
+        self.assertIn(
+            "let current = normalizeManualTextPlacement(placement)",
+            placement_source,
+        )
+        self.assertIn(
+            "current = normalizeManualTextPlacement({ ...current, ...patch })",
+            placement_source,
+        )
+        self.assertNotIn("{ ...normalized, offsetXPx: value }", placement_source)
+        self.assertNotIn("{ ...normalized, offsetYPx: value }", placement_source)
+        self.assertIn(
+            "let current = normalizeManualCountLabel(value)",
+            count_label_source,
+        )
+        self.assertIn(
+            "current = normalizeManualCountLabel({ ...current, ...patch })",
+            count_label_source,
+        )
+
+    def test_manual_compound_editors_avoid_stale_render_snapshots(self) -> None:
+        text_style_source = _function_source(self.source, "renderManualTextStyleEditor")
+        overlay_source = _function_source(
+            self.source, "renderManualComplexOverlayEditor"
+        )
+        padding_source = _function_source(
+            self.source, "renderManualPixelPaddingControls"
+        )
+
+        self.assertIn(
+            "let current = normalizeManualTextStyle(style)", text_style_source
+        )
+        self.assertIn("emitFont", text_style_source)
+        self.assertNotIn("{ ...normalized, fontSizePx: value }", text_style_source)
+        self.assertIn(
+            "let current = normalizeManualComplexOverlay(overlay)",
+            overlay_source,
+        )
+        self.assertIn("emitPlacement", overlay_source)
+        self.assertNotIn(
+            "placement: { ...normalized.placement, offsetXPx: value }",
+            overlay_source,
+        )
+        self.assertIn(
+            "let current = normalizeManualPixelPadding(padding)", padding_source
+        )
+        self.assertIn(
+            "current = normalizeManualPixelPadding({ ...current, ...patch })",
+            padding_source,
+        )
+
+    def test_manual_render_output_editor_merges_sequential_field_edits(self) -> None:
+        output_source = _function_source(
+            self.source,
+            "renderManualRenderOutputEditor",
+        )
+        box_source = _function_source(self.source, "renderManualOutputBoxBox")
+        padding_source = _function_source(
+            self.source,
+            "renderManualOutputPaddingBox",
+        )
+
+        self.assertIn(
+            "let current = normalizeManualRenderOutput(output)",
+            output_source,
+        )
+        self.assertIn("const applySizePatch", output_source)
+        self.assertIn("applySizePatch({ widthPx: value }", box_source)
+        self.assertIn("applySizePatch({ heightPx: value }", box_source)
+        self.assertNotIn("...output.size", box_source)
+        self.assertIn(
+            "let current = normalizeManualPhysicalPadding(output.padding)",
+            padding_source,
+        )
+        self.assertIn(
+            "let current = normalizeManualPixelPadding(output.padding)",
+            padding_source,
+        )
+
+    def test_manual_render_style_editors_merge_sequential_field_edits(self) -> None:
+        framing_source = _function_source(self.source, "renderManualFramingEditor")
+        emphasis_source = _function_source(self.source, "renderManualEmphasisEditor")
+        edge_source = _function_source(self.source, "renderManualEdgeStyleEditor")
+        common_edge_source = _function_source(
+            self.source,
+            "renderSceneEdgeCommonFieldsForManual",
+        )
+
+        self.assertIn("let current = normalizeManualFraming(framing)", framing_source)
+        self.assertNotIn("{ ...normalized, marginRatio: value }", framing_source)
+        self.assertIn(
+            "let current = normalizeManualEmphasis(emphasis)",
+            emphasis_source,
+        )
+        self.assertNotIn("{ ...normalized, coefficient: value }", emphasis_source)
+        self.assertIn(
+            "let current = normalizedSceneEdgeStyleDraft(edgeStyle)",
+            edge_source,
+        )
+        self.assertNotIn("{ ...edgeStyle, widthMm", common_edge_source)
+        self.assertIn(
+            "current = normalizedSceneEdgeStyleDraft({ ...current, ...patch })",
+            common_edge_source,
+        )
+
+    def test_video_compound_editors_merge_sequential_field_edits(self) -> None:
+        connection_styles_source = _function_source(
+            self.source,
+            "renderVideoConnectionAnimationStylesEditor",
+        )
+        connection_source = _function_source(
+            self.source,
+            "renderVideoConnectionAnimationStyleEditor",
+        )
+        transition_source = _function_source(
+            self.source,
+            "renderVideoTransitionAnimationEditor",
+        )
+        popup_source = _function_source(
+            self.source,
+            "renderVideoBufferPopupStyleEditor",
+        )
+        overlay_source = _function_source(
+            self.source,
+            "renderVideoOverlayTextStyleEditor",
+        )
+        camera_source = _function_source(
+            self.source,
+            "renderVideoCameraAnimationStyleEditor",
+        )
+        framing_source = _function_source(
+            self.source,
+            "renderVideoCameraFramingStyleEditor",
+        )
+        target_size_source = _function_source(
+            self.source,
+            "renderVideoTargetSizeEditor",
+        )
+
+        self.assertIn(
+            "let current = normalizeVideoConnectionStylesDraft(value)",
+            connection_styles_source,
+        )
+        self.assertIn(
+            "let current = normalizeVideoConnectionStyleDraft(value)",
+            connection_source,
+        )
+        self.assertIn("const emitTiming", connection_source)
+        self.assertIn(
+            "let current = normalizeVideoTransitionAnimationDraft(animation)",
+            transition_source,
+        )
+        self.assertIn("const emitTiming", transition_source)
+        self.assertIn(
+            "let current = normalizeVideoBufferPopupDraft(value)",
+            popup_source,
+        )
+        self.assertIn(
+            "let current = normalizeVideoOverlayTextDraft(value)",
+            overlay_source,
+        )
+        self.assertIn("let current = normalizeVideoCameraDraft(value)", camera_source)
+        self.assertIn(
+            "let current = normalizeVideoCameraFramingDraft(value)",
+            framing_source,
+        )
+        self.assertIn(
+            "let current = value ? normalizeVideoTargetSizeDraft(value) : null",
+            target_size_source,
+        )
+        self.assertNotIn("...normalized.timing", connection_source)
+        self.assertNotIn("...normalized.timing", transition_source)
+        self.assertNotIn("{ ...normalized, widthPx: value }", target_size_source)
+        self.assertNotIn("{ ...normalized, heightPx: value }", target_size_source)
+
+    def test_manual_style_numeric_detail_loaders_preserve_zero(self) -> None:
+        placement_source = _function_source(self.source, "manualTextPlacementFromYaml")
+        buffer_layout_source = _function_source(
+            self.source, "manualBufferLayoutFromYaml"
+        )
+        framed_layout_source = _function_source(
+            self.source, "manualFramedTileLayoutFromYaml"
+        )
+        padding_source = _function_source(self.source, "manualPixelPaddingFromYaml")
+
+        self.assertIn('offsetXPx: value?.offset_x_px ?? "-12"', placement_source)
+        self.assertIn('offsetYPx: value?.offset_y_px ?? "-10"', placement_source)
+        self.assertIn('spacingPx: value.spacing_px ?? "24"', buffer_layout_source)
+        self.assertIn('spacingPx: value?.spacing_px ?? "24"', framed_layout_source)
+        self.assertIn('topPx: value?.top_px ?? "0"', padding_source)
+        self.assertIn('leftPx: value?.left_px ?? "0"', padding_source)
+
+    def test_manual_framed_tile_editor_exposes_two_axis_stretch_alignment(self) -> None:
+        layout_editor_source = _function_source(
+            self.source,
+            "renderManualBufferPresentationLayoutEditor",
+        )
+        default_layout_source = _function_source(
+            self.source,
+            "defaultManualFramedTileLayout",
+        )
+        source_object_source = _function_source(
+            self.source,
+            "manualFramedTileLayoutSourceObject",
+        )
+
+        self.assertIn('"Horizontal align"', layout_editor_source)
+        self.assertIn('"Vertical align"', layout_editor_source)
+        self.assertIn('"stretch"', layout_editor_source)
+        self.assertNotIn('layout.type === "horizontal"', layout_editor_source)
+        self.assertNotIn('layout.type === "vertical"', layout_editor_source)
+        self.assertIn('"right", "stretch"', default_layout_source)
+        self.assertIn('"bottom", "stretch"', default_layout_source)
+        self.assertIn(
+            "result.horizontal_alignment = normalized.horizontalAlignment",
+            source_object_source,
+        )
+        self.assertIn(
+            "result.vertical_alignment = normalized.verticalAlignment",
+            source_object_source,
+        )
 
     def test_document_editor_separates_manual_and_gallery_sources(self) -> None:
         section_editor_source = _function_source(

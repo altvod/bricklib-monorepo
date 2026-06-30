@@ -58,26 +58,6 @@ subassembly:
 buffer:
   view:
     kind: counted
-    layout:
-      type: horizontal
-      spacing_px: 24
-  count_label:
-    mode: only-multiple
-    style:
-      color: "#262626FF"
-      font_size_px: 28
-      font:
-        type: system
-        family: system-sans
-        fallbacks:
-          - Arial
-          - DejaVu Sans
-        weight: bold
-        slant: roman
-    placement:
-      anchor: bottom-right
-      offset_x_px: -16
-      offset_y_px: -14
   scene_preset_id: default-trimetric
   environment:
     shadows:
@@ -86,18 +66,40 @@ buffer:
       enabled: false
   tile_background: "#F5FAFFFF"
   tile_scale_mode: same-scale-step
-  collage_output:
-    type: pixel
-    size:
-      width_px: 1200
-      height_px: 900
-  collage_content_fit: shrink-to-fit
-  collage_background: "#F5FAFFFF"
-  collage_padding:
-    top_px: 0
-    right_px: 0
-    bottom_px: 0
-    left_px: 0
+  presentation:
+    type: collage
+    layout:
+      type: horizontal
+      spacing_px: 24
+    count_label:
+      mode: only-multiple
+      style:
+        color: "#262626FF"
+        font_size_px: 28
+        font:
+          type: system
+          family: system-sans
+          fallbacks:
+            - Arial
+            - DejaVu Sans
+          weight: bold
+          slant: roman
+      placement:
+        anchor: bottom-right
+        offset_x_px: -16
+        offset_y_px: -14
+    collage_output:
+      type: pixel
+      size:
+        width_px: 1200
+        height_px: 900
+    collage_content_fit: shrink-to-fit
+    collage_background: "#F5FAFFFF"
+    collage_padding:
+      top_px: 0
+      right_px: 0
+      bottom_px: 0
+      left_px: 0
 repetition:
   presentation: counted-addition
   count_label:
@@ -109,14 +111,25 @@ repetition:
       font_size_px: 640
 complex:
   allow: true
-  base_margin_ratio: 0.28
-  buffer_overlay:
-    placement:
-      anchor: top-left
-      offset_x_px: 16
-      offset_y_px: 16
-    scale: 0.3
-    aspect_ratio: 1.5
+  buffer:
+    view:
+      kind: counted
+    tile_scale_mode: same-scale-step
+    presentation:
+      type: framed-tiles
+      tile:
+        frame:
+          corners:
+            shape: cut
+            size_px: 8
+      layout:
+        type: horizontal
+        spacing_px: 8
+        horizontal_alignment: stretch
+        vertical_alignment: top
+      collage_content_fit: shrink-to-fit
+  repetition:
+    presentation: counted-addition
     frame:
       border:
         thickness_px: 2
@@ -125,6 +138,14 @@ complex:
       corners:
         shape: cut
         size_px: 12
+  base_margin_ratio: 0.28
+  buffer_overlay:
+    placement:
+      anchor: top-left
+      offset_x_px: 16
+      offset_y_px: 16
+    scale: 0.3
+    aspect_ratio: 1.5
   repetition_overlay:
     placement:
       anchor: bottom-right
@@ -201,7 +222,9 @@ does not affect fit-camera framing.
 
 ## Buffer Settings
 
-`buffer` controls steps that show allocated bricks before they are assembled:
+`buffer` controls independent steps that show allocated bricks before they are
+assembled. Complex steps have their own `complex.buffer` with the same structure,
+so buffer images can be styled differently when they are used as overlays:
 
 - `view`: how the buffer contents are represented.
 - `scene_preset_id`: optional scene preset for buffer tiles. If omitted, the
@@ -209,7 +232,9 @@ does not affect fit-camera framing.
 - `environment`: optional shadows and floor settings for rendered buffer tiles.
   If omitted, the subassembly environment is used.
 - `tile_output`: optional per-tile render size. If omitted, it is derived from
-  `collage_output`.
+  `collage_output`. Framed-tile presentations derive square tiles. When
+  `tile_output` is configured and `collage_output` is omitted, the composed
+  buffer image uses the natural tile layout size.
 - `tile_background`: background used while rendering each brick tile.
 - `tile_framing`: optional framing for individual tiles.
 - `tile_scale_mode`: `same-scale-step` or `fit-each`.
@@ -225,6 +250,8 @@ Buffer layouts support:
 - `type: horizontal`
 - `type: vertical`
 - `type: grid`, with a required `columns` value
+
+Layouts are configured under `presentation.layout`, not under `view`.
 
 Count labels are used only by counted buffer views:
 
@@ -242,7 +269,11 @@ Buffer presentations support:
 
 Both presentations support:
 
+- `layout`: how rendered buffer item images are arranged in the composed buffer
+  image.
 - `count_label`: count-label mode, text style, and placement for counted views.
+- `frame`: optional border and corner styling for the whole composed buffer
+  image.
 - `collage_output`: final buffer image size.
 - `collage_content_fit`: `none`, `shrink-to-fit`, or `fit-to-canvas`.
 - `collage_background`: background used for the composed buffer image.
@@ -251,10 +282,25 @@ Both presentations support:
 `framed-tiles` additionally supports:
 
 - `tile.frame`: optional border and corner styling for each buffer tile.
+- `layout.type: horizontal`: place all tiles in one row.
+- `layout.type: vertical`: place all tiles in one column.
+- `layout.type: grid`: choose a row/column grid that best fits the collage
+  aspect ratio, square tile size, spacing, and padding.
+- `layout.spacing_px`: one spacing value used between adjacent tiles.
+- `layout.horizontal_alignment`: for all framed tile layouts, one of `left`,
+  `center`, `right`, or `stretch`.
+- `layout.vertical_alignment`: for all framed tile layouts, one of `top`,
+  `center`, `bottom`, or `stretch`.
+
+`stretch` distributes tile positions across the available axis. It does not
+resize rendered tile images; when there is only one tile, column, or row along
+the stretched axis, `stretch` behaves like `center`.
 
 Framed-tile buffer images already contain tile-level frames, so manual document
 sections that include them usually should not add an extra grid `tile_border`
-around the rendered step image.
+around the rendered step image. Complex-step buffer overlays use
+`complex.buffer`, and animated manuals use the same complex buffer style for
+buffer images.
 
 ## Repetition Settings
 
@@ -266,6 +312,8 @@ around the rendered step image.
   setting.
 - `scene_preset_id`, `environment`, `tile_output`, `tile_background`, and
   `tile_framing`: optional tile settings that fall back to `subassembly`.
+- `frame`: optional border and corner styling for the whole composed repetition
+  image.
 - `collage_output`, `collage_content_fit`, `collage_background`, and
   `collage_padding`: composed repetition image settings.
 - `count_label`: count-label mode, style, and placement. Loose addition ignores it.
@@ -301,36 +349,29 @@ images are placed over it. If a complex step has no connection/subassembly
 component, the renderer uses a blank base with the normal subassembly output size
 and background.
 
+`buffer` has the same structure as the top-level `buffer` section, but applies
+only to buffer images rendered inside complex steps and animated manual buffer
+frames. When omitted, it falls back to the top-level buffer settings.
+
+`repetition` has the same structure as the top-level `repetition` section, but
+applies only to repetition images rendered inside complex steps and animated
+manual repetition frames. When omitted, it falls back to the top-level repetition
+settings.
+
 `buffer_overlay` and `repetition_overlay` control the secondary images:
 
-- `placement.anchor`: `top-left`, `top-right`, `bottom-left`, `bottom-right`, or
-  `center`.
+- `placement.anchor`: `top-left`, `top-center`, `top-right`, `center-left`,
+  `center`, `center-right`, `bottom-left`, `bottom-center`, or `bottom-right`.
 - `placement.offset_x_px` and `placement.offset_y_px`: pixel offset from the
   selected anchor.
 - `scale`: target overlay width as a fraction of the complex canvas width.
-- `aspect_ratio`: optional target width-to-height ratio. If omitted, the
-  rendered overlay image keeps its original ratio.
-- `frame`: optional border and corner styling.
+- `aspect_ratio`: optional width-to-height ratio for the overlay sizing box. The
+  rendered overlay image is fit inside that box without distortion. If omitted,
+  the rendered overlay image keeps its original ratio.
 
-Overlay borders support:
-
-- `style: solid`
-- `style: dotted`
-- `style: dashed`
-- `style: long-dashed`
-- `style: dash-dot`
-- `style: dash-dot-dot`
-
-Overlay corners support:
-
-- `shape: square`
-- `shape: rounded`
-- `shape: cut`
-
-For rounded and cut corners, the corner area is transparent, so the main image
-behind the overlay remains visible.
-- `loose-addition`: `+` and three individually rendered copy tiles separated
-  by `+`.
+Secondary-image border and corner styling is configured on the component style:
+`complex.buffer.presentation.frame` for buffer images and
+`complex.repetition.frame` for repetition images.
 
 The count-label `placement.anchor` values are `top-left`, `top-right`,
 `bottom-left`, `bottom-right`, and `center`. Offsets are pixels relative to that

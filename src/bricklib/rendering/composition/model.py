@@ -64,9 +64,30 @@ class TopLeftImageAnchor(ImageAnchor):
 
 
 @dataclasses.dataclass(frozen=True)
+class TopCenterImageAnchor(ImageAnchor):
+    """
+    Anchor an image layer to a container's top edge center.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
 class TopRightImageAnchor(ImageAnchor):
     """
     Anchor an image layer to a container's top-right corner.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class CenterLeftImageAnchor(ImageAnchor):
+    """
+    Anchor an image layer to a container's left edge center.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class CenterRightImageAnchor(ImageAnchor):
+    """
+    Anchor an image layer to a container's right edge center.
     """
 
 
@@ -78,16 +99,23 @@ class BottomLeftImageAnchor(ImageAnchor):
 
 
 @dataclasses.dataclass(frozen=True)
-class BottomRightImageAnchor(ImageAnchor):
+class CenterImageAnchor(ImageAnchor):
     """
-    Anchor an image layer to a container's bottom-right corner.
+    Anchor an image layer to a container's center.
     """
 
 
 @dataclasses.dataclass(frozen=True)
-class CenterImageAnchor(ImageAnchor):
+class BottomCenterImageAnchor(ImageAnchor):
     """
-    Anchor an image layer to a container's center.
+    Anchor an image layer to a container's bottom edge center.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class BottomRightImageAnchor(ImageAnchor):
+    """
+    Anchor an image layer to a container's bottom-right corner.
     """
 
 
@@ -434,6 +462,28 @@ class CollageContentFitMode(enum.Enum):
     FIT_TO_CANVAS = "fit-to-canvas"
 
 
+class CollageHorizontalAlignment(enum.Enum):
+    """
+    Horizontal placement for collage content inside a fixed canvas.
+    """
+
+    LEFT = "left"
+    CENTER = "center"
+    RIGHT = "right"
+    STRETCH = "stretch"
+
+
+class CollageVerticalAlignment(enum.Enum):
+    """
+    Vertical placement for collage content inside a fixed canvas.
+    """
+
+    TOP = "top"
+    CENTER = "center"
+    BOTTOM = "bottom"
+    STRETCH = "stretch"
+
+
 @dataclasses.dataclass(frozen=True)
 class HorizontalCollageLayout(CollageLayout):
     """
@@ -507,6 +557,8 @@ class ImageCollageRequest:
     padding: PixelPadding = dataclasses.field(default_factory=PixelPadding.zero)
     canvas: CanvasSpec | None = None
     content_anchor: ImageAnchor = dataclasses.field(default_factory=CenterImageAnchor)
+    content_horizontal_alignment: CollageHorizontalAlignment | None = None
+    content_vertical_alignment: CollageVerticalAlignment | None = None
     content_fit: CollageContentFitMode = CollageContentFitMode.SHRINK_TO_FIT
     tile_label_style: TextStyle = dataclasses.field(
         default_factory=lambda: TextStyle(
