@@ -83,6 +83,8 @@ from bricklib.models.connection import ConnectionParticipantRole
 
 _TRANSFORMATION_PREPROCESSOR = TransformationPreprocessor()
 _FRAME_TRANSFORMATION_PREPROCESSOR = FrameTransformationPreprocessor()
+_GEOMETRY_TOLERANCE = 1e-9
+_ANGLE_TOLERANCE_DEGREES = 1e-6
 
 
 @dataclasses.dataclass(frozen=True)
@@ -259,6 +261,9 @@ class AssemblyGeometryProcessor:
         Move one subassembly and connect it through multiple port pairs.
         """
         resolved_items = self._resolve_multi_connected_placements(items)
+        resolved_items = self._resolve_automatic_multi_connection_rotations(
+            resolved_items
+        )
         primary = resolved_items[0]
         moving_subassembly_id = self._get_brick_subassembly(
             primary.moving_reference.brick_instance_id
@@ -394,6 +399,9 @@ class AssemblyGeometryProcessor:
         Resolve transient enactment motion for grouped direct subassembly connections.
         """
         resolved_items = self._resolve_multi_connected_placements(items)
+        resolved_items = self._resolve_automatic_multi_connection_rotations(
+            resolved_items
+        )
         primary = resolved_items[0]
         moving_subassembly_id = self._get_brick_subassembly(
             primary.moving_reference.brick_instance_id
@@ -501,6 +509,9 @@ class AssemblyGeometryProcessor:
             )
 
         resolved_items = self._resolve_multi_connected_placements(items)
+        resolved_items = self._resolve_automatic_multi_connection_rotations(
+            resolved_items
+        )
         primary = resolved_items[0]
         moving_subassembly_id = self._get_brick_subassembly(
             primary.moving_reference.brick_instance_id
@@ -857,6 +868,200 @@ class AssemblyGeometryProcessor:
 
         return resolved_items
 
+    def _resolve_automatic_multi_connection_rotations(
+        self,
+        resolved_items: tuple[_ResolvedConnectedPlacement, ...],
+    ) -> tuple[_ResolvedConnectedPlacement, ...]:
+        if len(resolved_items) == 1:
+            return resolved_items
+
+        resolved_items = self._resolve_primary_multi_connection_rotation(resolved_items)
+        primary = resolved_items[0]
+        delta_transform = self._subassembly_connection_delta(primary)
+        return self._resolve_secondary_multi_connection_rotations(
+            resolved_items,
+            delta_transform,
+        )
+
+    def _resolve_primary_multi_connection_rotation(
+        self,
+        resolved_items: tuple[_ResolvedConnectedPlacement, ...],
+    ) -> tuple[_ResolvedConnectedPlacement, ...]:
+        primary = resolved_items[0]
+        if primary.pending_connection.rotation is not None:
+            return resolved_items
+
+        candidate_angle = self._infer_primary_multi_connection_angle(resolved_items)
+        if candidate_angle is None:
+            return resolved_items
+
+        for angle in (candidate_angle, -candidate_angle):
+            valid, rotation = _connection_rotation_from_angle_degrees(
+                angle,
+                primary.compatible.primitive.rotation_symmetry,
+            )
+            if not valid:
+                continue
+
+            candidate_primary = self._resolve_connected_placement_with_rotation(
+                primary,
+                rotation,
+            )
+            candidate_delta = self._subassembly_connection_delta(candidate_primary)
+            if self._primary_rotation_matches_secondary_positions(
+                resolved_items,
+                candidate_delta,
+            ):
+                return (candidate_primary, *resolved_items[1:])
+
+        raise InvalidSubassemblyConnectionError(
+            "Multi-connection primary pair requires a coupling rotation that is "
+            "outside the port rotation freedom"
+        )
+
+    def _infer_primary_multi_connection_angle(
+        self,
+        resolved_items: tuple[_ResolvedConnectedPlacement, ...],
+    ) -> float | None:
+        primary = resolved_items[0]
+        baseline_delta = self._subassembly_connection_delta(primary)
+        primary_frame = _reference_primitive_world_frame(primary)
+        inferred_angle: float | None = None
+
+        for resolved in resolved_items[1:]:
+            moving_transform = _compose_transformations(
+                self._get_placed_transform(resolved.moving_reference.brick_instance_id),
+                baseline_delta,
+            )
+            moving_frame = _moving_primitive_world_frame(resolved, moving_transform)
+            reference_frame = _reference_primitive_world_frame(resolved)
+            angle = _angle_between_radial_offsets(
+                primary_frame.origin,
+                primary_frame.direction,
+                moving_frame.origin,
+                reference_frame.origin,
+            )
+            if angle is None:
+                continue
+            if inferred_angle is None:
+                inferred_angle = angle
+                continue
+            if not _angles_are_close_modulo(inferred_angle, angle):
+                raise InvalidSubassemblyConnectionError(
+                    "Multi-connection secondary pairs require inconsistent primary "
+                    "coupling rotations"
+                )
+
+        return inferred_angle
+
+    def _primary_rotation_matches_secondary_positions(
+        self,
+        resolved_items: tuple[_ResolvedConnectedPlacement, ...],
+        delta_transform: Transformation,
+    ) -> bool:
+        for resolved in resolved_items[1:]:
+            moving_transform = _compose_transformations(
+                self._get_placed_transform(resolved.moving_reference.brick_instance_id),
+                delta_transform,
+            )
+            moving_frame = _moving_primitive_world_frame(resolved, moving_transform)
+            reference_frame = _reference_primitive_world_frame(resolved)
+            if not _points_are_close(moving_frame.origin, reference_frame.origin):
+                return False
+
+        return True
+
+    def _resolve_secondary_multi_connection_rotations(
+        self,
+        resolved_items: tuple[_ResolvedConnectedPlacement, ...],
+        delta_transform: Transformation,
+    ) -> tuple[_ResolvedConnectedPlacement, ...]:
+        updated_items = [resolved_items[0]]
+        for resolved in resolved_items[1:]:
+            transformed = _compose_transformations(
+                self._get_placed_transform(resolved.moving_reference.brick_instance_id),
+                delta_transform,
+            )
+            if transformations_are_close(transformed, resolved.final_transform):
+                updated_items.append(resolved)
+                continue
+            if resolved.pending_connection.rotation is not None:
+                updated_items.append(resolved)
+                continue
+
+            inferred = self._infer_secondary_multi_connection_rotation(
+                resolved,
+                transformed,
+            )
+            updated_items.append(inferred or resolved)
+
+        return tuple(updated_items)
+
+    def _infer_secondary_multi_connection_rotation(
+        self,
+        resolved: _ResolvedConnectedPlacement,
+        actual_transform: Transformation,
+    ) -> _ResolvedConnectedPlacement | None:
+        moving_frame = _moving_primitive_world_frame(resolved, actual_transform)
+        reference_frame = _reference_primitive_world_frame(resolved)
+        if not _points_are_close(moving_frame.origin, reference_frame.origin):
+            return None
+        if not _directions_are_same(
+            moving_frame.direction,
+            reference_frame.direction,
+        ):
+            return None
+
+        angle = _signed_angle_degrees_around_axis(
+            moving_frame.reference_direction,
+            reference_frame.reference_direction,
+            reference_frame.direction,
+        )
+        for candidate_angle in (angle, -angle):
+            valid, rotation = _connection_rotation_from_angle_degrees(
+                candidate_angle,
+                resolved.compatible.primitive.rotation_symmetry,
+            )
+            if not valid:
+                continue
+
+            candidate = self._resolve_connected_placement_with_rotation(
+                resolved,
+                rotation,
+            )
+            if transformations_are_close(actual_transform, candidate.final_transform):
+                return candidate
+
+        return None
+
+    def _resolve_connected_placement_with_rotation(
+        self,
+        resolved: _ResolvedConnectedPlacement,
+        rotation: ConnectionRotation | None,
+    ) -> _ResolvedConnectedPlacement:
+        _validate_connection_rotation(
+            rotation,
+            resolved.compatible.primitive.rotation_symmetry,
+        )
+        final_transform = _solve_connected_transform(
+            reference_transform=resolved.reference_transform,
+            reference_connection=resolved.reference_connection,
+            reference_primitive_placement=resolved.compatible.reference_placement,
+            moving_connection=resolved.moving_connection,
+            moving_primitive_placement=resolved.compatible.moving_placement,
+            rotation=rotation,
+            rotation_symmetry=resolved.compatible.primitive.rotation_symmetry,
+        )
+        return dataclasses.replace(
+            resolved,
+            pending_connection=ConnectionInstance(
+                first=resolved.moving_reference,
+                second=resolved.reference,
+                rotation=rotation,
+            ),
+            final_transform=final_transform,
+        )
+
     def _validate_multi_secondary_transforms(
         self,
         resolved_items: tuple[_ResolvedConnectedPlacement, ...],
@@ -1134,6 +1339,17 @@ class _ResolvedConnectedPlacement:
 
 
 @dataclasses.dataclass(frozen=True)
+class _PrimitiveWorldFrame:
+    """
+    Primitive frame resolved in scene coordinates.
+    """
+
+    origin: tuple[float, float, float]
+    direction: tuple[float, float, float]
+    reference_direction: tuple[float, float, float]
+
+
+@dataclasses.dataclass(frozen=True)
 class _ResolvedConnectionEnactment:
     """
     Connection enactment with the frame of the port that defined it.
@@ -1287,6 +1503,124 @@ def _ensure_mating_directions_are_opposite(
     )
 
 
+def _moving_primitive_world_frame(
+    resolved: _ResolvedConnectedPlacement,
+    brick_transform: Transformation,
+) -> _PrimitiveWorldFrame:
+    return _primitive_world_frame(
+        resolved.moving_connection,
+        resolved.compatible.moving_placement,
+        brick_transform,
+    )
+
+
+def _reference_primitive_world_frame(
+    resolved: _ResolvedConnectedPlacement,
+) -> _PrimitiveWorldFrame:
+    return _primitive_world_frame(
+        resolved.reference_connection,
+        resolved.compatible.reference_placement,
+        resolved.reference_transform,
+    )
+
+
+def _primitive_world_frame(
+    connection: AssemblyOffsetConnection,
+    primitive_placement: AssemblyConnectionPrimitivePlacement,
+    brick_transform: Transformation,
+) -> _PrimitiveWorldFrame:
+    frame_transform = _TRANSFORMATION_PREPROCESSOR.compose(
+        _primitive_placement_frame_transform(primitive_placement),
+        connection.offset,
+        brick_transform,
+    )
+    return _PrimitiveWorldFrame(
+        origin=_transform_point_tuple((0.0, 0.0, 0.0), frame_transform),
+        direction=_normalize(
+            _transform_direction_tuple((0.0, 0.0, 1.0), frame_transform)
+        ),
+        reference_direction=_normalize(
+            _transform_direction_tuple((1.0, 0.0, 0.0), frame_transform)
+        ),
+    )
+
+
+def _angle_between_radial_offsets(
+    center: tuple[float, float, float],
+    axis: tuple[float, float, float],
+    source_point: tuple[float, float, float],
+    target_point: tuple[float, float, float],
+) -> float | None:
+    source_offset = _subtract(source_point, center)
+    target_offset = _subtract(target_point, center)
+    source_axial = _dot(source_offset, axis)
+    target_axial = _dot(target_offset, axis)
+    if not math.isclose(
+        source_axial,
+        target_axial,
+        abs_tol=_GEOMETRY_TOLERANCE,
+    ):
+        raise InvalidSubassemblyConnectionError(
+            "Multi-connection secondary pair is outside the configured connection "
+            "tolerance"
+        )
+
+    source_radial = _subtract(source_offset, _scale(axis, source_axial))
+    target_radial = _subtract(target_offset, _scale(axis, target_axial))
+    source_radius = _length(source_radial)
+    target_radius = _length(target_radial)
+    if not math.isclose(
+        source_radius,
+        target_radius,
+        abs_tol=_GEOMETRY_TOLERANCE,
+    ):
+        raise InvalidSubassemblyConnectionError(
+            "Multi-connection secondary pair is outside the configured connection "
+            "tolerance"
+        )
+    if math.isclose(source_radius, 0.0, abs_tol=_GEOMETRY_TOLERANCE):
+        return None
+
+    return _signed_angle_degrees_around_axis(source_radial, target_radial, axis)
+
+
+def _connection_rotation_from_angle_degrees(
+    angle_degrees: float,
+    symmetry: AssemblyRotationSymmetry,
+) -> tuple[bool, ConnectionRotation | None]:
+    if _angle_is_zero_modulo(angle_degrees):
+        return True, None
+
+    if isinstance(symmetry, ContinuousAssemblyRotationSymmetry):
+        return (
+            True,
+            ContinuousConnectionRotation(
+                Angle(
+                    decimal.Decimal(str(_normalize_signed_degrees(angle_degrees))),
+                    AngleUnit.DEGREES,
+                )
+            ),
+        )
+
+    if isinstance(symmetry, DiscreteAssemblyRotationSymmetry):
+        step_degrees = 360.0 / symmetry.rotation_count
+        normalized = angle_degrees % 360.0
+        index = round(normalized / step_degrees) % symmetry.rotation_count
+        if not math.isclose(
+            _angular_distance_degrees(normalized, index * step_degrees),
+            0.0,
+            abs_tol=_ANGLE_TOLERANCE_DEGREES,
+        ):
+            return False, None
+        if index == 0:
+            return True, None
+        return True, DiscreteConnectionRotation(index)
+
+    raise InvalidConnectionRotationError(
+        f"Unsupported rotation symmetry {type(symmetry).__name__}"
+    )
+
+
 def _primitive_placement_frame_transform(
     placement: AssemblyConnectionPrimitivePlacement,
 ) -> Transformation:
@@ -1359,6 +1693,43 @@ def _transform_direction(
                 _angle_to_radians(step.angle),
             )
     return _tuple_to_vector(values)
+
+
+def _transform_point_tuple(
+    point: tuple[float, float, float],
+    transformation: Transformation,
+) -> tuple[float, float, float]:
+    values = point
+    for step in transformation.steps:
+        if isinstance(step, TranslationStep):
+            offset = _distance_vector_to_tuple(step.vector)
+            values = _add(values, offset)
+        if isinstance(step, RotationStep):
+            origin = _point_to_tuple(step.axis.origin)
+            values = _add(
+                origin,
+                _rotate_tuple_around_axis(
+                    _subtract(values, origin),
+                    _normalize(_vector_to_tuple(step.axis.direction)),
+                    _angle_to_radians(step.angle),
+                ),
+            )
+    return values
+
+
+def _transform_direction_tuple(
+    direction: tuple[float, float, float],
+    transformation: Transformation,
+) -> tuple[float, float, float]:
+    values = direction
+    for step in transformation.steps:
+        if isinstance(step, RotationStep):
+            values = _rotate_tuple_around_axis(
+                values,
+                _normalize(_vector_to_tuple(step.axis.direction)),
+                _angle_to_radians(step.angle),
+            )
+    return values
 
 
 def _rotate_tuple_around_axis(
@@ -1515,6 +1886,26 @@ def _vector_to_tuple(vector: DirectionVector) -> tuple[float, float, float]:
     )
 
 
+def _distance_vector_to_tuple(vector: DistanceVector) -> tuple[float, float, float]:
+    return (
+        _distance_to_float(vector.dx),
+        _distance_to_float(vector.dy),
+        _distance_to_float(vector.dz),
+    )
+
+
+def _point_to_tuple(point: Point) -> tuple[float, float, float]:
+    return (
+        _distance_to_float(point.x),
+        _distance_to_float(point.y),
+        _distance_to_float(point.z),
+    )
+
+
+def _distance_to_float(distance: Distance) -> float:
+    return float(distance.value)
+
+
 def _number_to_float(number: Number) -> float:
     return float(number.value)
 
@@ -1535,6 +1926,101 @@ def _normalize(values: tuple[float, float, float]) -> tuple[float, float, float]
         raise IncompatibleConnectionError("Cannot use zero-length vector as an axis")
 
     return (values[0] / length, values[1] / length, values[2] / length)
+
+
+def _points_are_close(
+    left: tuple[float, float, float],
+    right: tuple[float, float, float],
+) -> bool:
+    return _length(_subtract(left, right)) <= _GEOMETRY_TOLERANCE
+
+
+def _directions_are_opposite(
+    left: tuple[float, float, float],
+    right: tuple[float, float, float],
+) -> bool:
+    return math.isclose(
+        _dot(_normalize(left), _normalize(right)),
+        -1.0,
+        abs_tol=_GEOMETRY_TOLERANCE,
+    )
+
+
+def _directions_are_same(
+    left: tuple[float, float, float],
+    right: tuple[float, float, float],
+) -> bool:
+    return math.isclose(
+        _dot(_normalize(left), _normalize(right)),
+        1.0,
+        abs_tol=_GEOMETRY_TOLERANCE,
+    )
+
+
+def _signed_angle_degrees_around_axis(
+    source: tuple[float, float, float],
+    target: tuple[float, float, float],
+    axis: tuple[float, float, float],
+) -> float:
+    source_normalized = _normalize(source)
+    target_normalized = _normalize(target)
+    axis_normalized = _normalize(axis)
+    cross = _cross(source_normalized, target_normalized)
+    return math.degrees(
+        math.atan2(
+            _dot(axis_normalized, cross),
+            _dot(source_normalized, target_normalized),
+        )
+    )
+
+
+def _angles_are_close_modulo(left: float, right: float) -> bool:
+    return math.isclose(
+        _angular_distance_degrees(left, right),
+        0.0,
+        abs_tol=_ANGLE_TOLERANCE_DEGREES,
+    )
+
+
+def _angle_is_zero_modulo(angle_degrees: float) -> bool:
+    return math.isclose(
+        _angular_distance_degrees(angle_degrees, 0.0),
+        0.0,
+        abs_tol=_ANGLE_TOLERANCE_DEGREES,
+    )
+
+
+def _angular_distance_degrees(left: float, right: float) -> float:
+    return abs((left - right + 180.0) % 360.0 - 180.0)
+
+
+def _normalize_signed_degrees(angle_degrees: float) -> float:
+    return (angle_degrees + 180.0) % 360.0 - 180.0
+
+
+def _length(values: tuple[float, float, float]) -> float:
+    return math.sqrt(_dot(values, values))
+
+
+def _add(
+    left: tuple[float, float, float],
+    right: tuple[float, float, float],
+) -> tuple[float, float, float]:
+    return (left[0] + right[0], left[1] + right[1], left[2] + right[2])
+
+
+def _subtract(
+    left: tuple[float, float, float],
+    right: tuple[float, float, float],
+) -> tuple[float, float, float]:
+    return (left[0] - right[0], left[1] - right[1], left[2] - right[2])
+
+
+def _scale(
+    values: tuple[float, float, float],
+    factor: float,
+) -> tuple[float, float, float]:
+    return (values[0] * factor, values[1] * factor, values[2] * factor)
 
 
 def _perpendicular_axis(
