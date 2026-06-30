@@ -34,6 +34,37 @@ class OperationArtifact:
 
 
 @dataclasses.dataclass(frozen=True)
+class OperationProgress:
+    """
+    User-visible progress for one background API operation stage.
+    """
+
+    stage_id: str
+    stage_label: str
+    stage_completed: int | None = None
+    stage_total: int | None = None
+    overall_completed: int | None = None
+    overall_total: int | None = None
+    message: str | None = None
+
+    def __post_init__(self) -> None:
+        if not self.stage_id:
+            raise ValueError("Operation progress stage ID cannot be empty")
+        if not self.stage_label:
+            raise ValueError("Operation progress stage label cannot be empty")
+        _validate_progress_count(
+            self.stage_completed,
+            self.stage_total,
+            "stage",
+        )
+        _validate_progress_count(
+            self.overall_completed,
+            self.overall_total,
+            "overall",
+        )
+
+
+@dataclasses.dataclass(frozen=True)
 class OperationSnapshot:
     """
     Immutable status snapshot returned to API clients.
@@ -48,6 +79,7 @@ class OperationSnapshot:
     finished_at: float | None = None
     error: str | None = None
     artifact: OperationArtifact | None = None
+    progress: OperationProgress | None = None
 
 
 @dataclasses.dataclass
@@ -61,6 +93,7 @@ class _OperationState:
     finished_at: float | None = None
     error: str | None = None
     artifact: OperationArtifact | None = None
+    progress: OperationProgress | None = None
 
     def snapshot(self) -> OperationSnapshot:
         """
@@ -76,6 +109,52 @@ class _OperationState:
             finished_at=self.finished_at,
             error=self.error,
             artifact=self.artifact,
+            progress=self.progress,
+        )
+
+
+OperationWorker = Callable[[Path, "OperationProgressReporter"], OperationArtifact]
+
+
+class OperationProgressReporter:
+    """
+    Thread-safe progress sink for one operation.
+    """
+
+    def __init__(self, manager: OperationManager, operation_id: str) -> None:
+        self._manager = manager
+        self._operation_id = operation_id
+
+    def update(self, progress: OperationProgress) -> None:
+        """
+        Replace the operation's latest progress snapshot.
+        """
+        self._manager._update_progress(self._operation_id, progress)
+
+    def stage(
+        self,
+        stage_id: str,
+        stage_label: str,
+        *,
+        stage_completed: int | None = None,
+        stage_total: int | None = None,
+        overall_completed: int | None = None,
+        overall_total: int | None = None,
+        message: str | None = None,
+    ) -> None:
+        """
+        Convenience wrapper for reporting one progress stage.
+        """
+        self.update(
+            OperationProgress(
+                stage_id=stage_id,
+                stage_label=stage_label,
+                stage_completed=stage_completed,
+                stage_total=stage_total,
+                overall_completed=overall_completed,
+                overall_total=overall_total,
+                message=message,
+            )
         )
 
 
@@ -104,7 +183,7 @@ class OperationManager:
         self,
         operation_type: str,
         label: str,
-        worker: Callable[[Path], OperationArtifact],
+        worker: OperationWorker,
     ) -> OperationSnapshot:
         """
         Queue one background operation and return its initial status.
@@ -129,6 +208,28 @@ class OperationManager:
         with self._lock:
             return self._require_state(operation_id).snapshot()
 
+    def get_many(
+        self,
+        operation_ids: tuple[str, ...] | list[str],
+    ) -> tuple[tuple[OperationSnapshot, ...], tuple[str, ...]]:
+        """
+        Return snapshots and unknown IDs for a batch of operation IDs.
+        """
+        seen: set[str] = set()
+        snapshots: list[OperationSnapshot] = []
+        missing: list[str] = []
+        with self._lock:
+            for operation_id in operation_ids:
+                if operation_id in seen:
+                    continue
+                seen.add(operation_id)
+                state = self._operations.get(operation_id)
+                if state is None:
+                    missing.append(operation_id)
+                    continue
+                snapshots.append(state.snapshot())
+        return tuple(snapshots), tuple(missing)
+
     def artifact(self, operation_id: str) -> OperationArtifact:
         """
         Return the file artifact for a completed operation.
@@ -143,12 +244,15 @@ class OperationManager:
         self,
         operation_id: str,
         operation_dir: Path,
-        worker: Callable[[Path], OperationArtifact],
+        worker: OperationWorker,
     ) -> None:
         self._mark_running(operation_id)
         try:
             operation_dir.mkdir(parents=True, exist_ok=True)
-            artifact = worker(operation_dir)
+            artifact = worker(
+                operation_dir,
+                OperationProgressReporter(self, operation_id),
+            )
         except Exception as exc:
             self._mark_failed(operation_id, str(exc))
             return
@@ -159,6 +263,17 @@ class OperationManager:
             state = self._require_state(operation_id)
             state.status = OperationStatus.RUNNING
             state.started_at = time.time()
+
+    def _update_progress(
+        self,
+        operation_id: str,
+        progress: OperationProgress,
+    ) -> None:
+        with self._lock:
+            state = self._require_state(operation_id)
+            if state.status in {OperationStatus.SUCCEEDED, OperationStatus.FAILED}:
+                return
+            state.progress = progress
 
     def _mark_succeeded(
         self,
@@ -183,3 +298,16 @@ class OperationManager:
             return self._operations[operation_id]
         except KeyError:
             raise KeyError(f"Unknown operation {operation_id!r}") from None
+
+
+def _validate_progress_count(
+    completed: int | None,
+    total: int | None,
+    label: str,
+) -> None:
+    if completed is not None and completed < 0:
+        raise ValueError(f"Operation progress {label} completed cannot be negative")
+    if total is not None and total <= 0:
+        raise ValueError(f"Operation progress {label} total must be positive")
+    if completed is not None and total is not None and completed > total:
+        raise ValueError(f"Operation progress {label} completed cannot exceed total")

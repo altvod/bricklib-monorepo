@@ -16,6 +16,7 @@ from bricklib.manual.compilation.store import (
     LoadCompiledManualManifestRequest,
     LoadCompiledStepImageRequest,
 )
+from bricklib.manual.progress import ManualProgressReporter, NullManualProgressReporter
 from bricklib.manual.tags import normalize_step_tags
 from bricklib.rendering.composition.model import RasterImage
 from bricklib.rendering.composition.pillow import (
@@ -183,6 +184,7 @@ class ManualCompilerService(abc.ABC):
         output_dir: Path,
         *,
         manual_style: ManualStyleReference | None = None,
+        progress_reporter: ManualProgressReporter | None = None,
     ) -> None:
         """
         Compile the referenced manual into the given output directory.
@@ -312,11 +314,16 @@ class DocumentSourceResolver:
         manual: ManualReference,
         *,
         manual_style: ManualStyleReference | None = None,
+        progress_reporter: ManualProgressReporter | None = None,
     ) -> ResolvedSectionContent:
         """
         Resolve a project manual reference into ordered rendered page images.
         """
-        return self._resolve_manual(manual, manual_style=manual_style)
+        return self._resolve_manual(
+            manual,
+            manual_style=manual_style,
+            progress_reporter=progress_reporter or NullManualProgressReporter(),
+        )
 
     def resolve_image_path(self, path: Path | str) -> ResolvedDocumentImage:
         """
@@ -335,9 +342,11 @@ class DocumentSourceResolver:
         manual: ManualReference,
         *,
         manual_style: ManualStyleReference | None = None,
+        progress_reporter: ManualProgressReporter | None = None,
     ) -> ResolvedSectionContent:
         if self.build_options is None:
             raise DocumentSourceError("Manual document sections require build options")
+        progress_reporter = progress_reporter or NullManualProgressReporter()
 
         output_dir = _compiled_manual_output_dir(
             self.build_options.compiled_manuals_base_dir,
@@ -362,7 +371,12 @@ class DocumentSourceResolver:
                     f"Compiled manual {output_dir} is stale for {manual.id.value}"
                 )
         elif mode == ManualCompilationMode.COMPILE_ONLY:
-            self._compile_manual(manual, output_dir, manual_style=manual_style)
+            self._compile_manual(
+                manual,
+                output_dir,
+                manual_style=manual_style,
+                progress_reporter=progress_reporter,
+            )
             return ResolvedSectionContent()
         elif mode == ManualCompilationMode.COMPILE_IF_STALE:
             should_compile = manifest is None or not self.freshness_checker.is_fresh(
@@ -372,7 +386,12 @@ class DocumentSourceResolver:
             )
 
         if should_compile:
-            self._compile_manual(manual, output_dir, manual_style=manual_style)
+            self._compile_manual(
+                manual,
+                output_dir,
+                manual_style=manual_style,
+                progress_reporter=progress_reporter,
+            )
             manifest = store.load_manifest(LoadCompiledManualManifestRequest())
 
         if manifest is None:
@@ -431,6 +450,7 @@ class DocumentSourceResolver:
         output_dir: Path,
         *,
         manual_style: ManualStyleReference | None = None,
+        progress_reporter: ManualProgressReporter | None = None,
     ) -> None:
         if self.manual_compiler is None:
             raise DocumentSourceError("Manual compilation requires a compiler service")
@@ -438,6 +458,7 @@ class DocumentSourceResolver:
             reference,
             output_dir,
             manual_style=manual_style,
+            progress_reporter=progress_reporter or NullManualProgressReporter(),
         )
 
     def _load_manifest_if_present(

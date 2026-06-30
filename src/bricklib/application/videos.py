@@ -105,6 +105,11 @@ from bricklib.videos.manual_rendering import (
     sample_manual_animated_action_output,
 )
 from bricklib.videos.model import Video
+from bricklib.videos.progress import (
+    NullVideoProgressReporter,
+    VideoProgress,
+    VideoProgressReporter,
+)
 from bricklib.videos.resolution import (
     ProjectVideoResolver,
     ResolvedManualAnimationClip,
@@ -136,6 +141,9 @@ class RenderVideoSpec:
     frames_directory: Path | None = None
     keep_frames: bool = False
     ffmpeg_executable: str | None = None
+    progress_reporter: VideoProgressReporter = dataclasses.field(
+        default_factory=NullVideoProgressReporter
+    )
 
     def __post_init__(self) -> None:
         if self.output_path is not None:
@@ -186,6 +194,9 @@ class ExportVideoSpec:
     frames_directory: Path | None = None
     keep_frames: bool = False
     ffmpeg_executable: str | None = None
+    progress_reporter: VideoProgressReporter = dataclasses.field(
+        default_factory=NullVideoProgressReporter
+    )
 
     def __post_init__(self) -> None:
         if self.output_path is not None and self.output_directory is not None:
@@ -222,6 +233,9 @@ class ExportVideoDraftSpec:
     frames_directory: Path | None = None
     keep_frames: bool = False
     ffmpeg_executable: str | None = None
+    progress_reporter: VideoProgressReporter = dataclasses.field(
+        default_factory=NullVideoProgressReporter
+    )
 
     def __post_init__(self) -> None:
         if self.output_path is not None and self.output_directory is not None:
@@ -1513,6 +1527,12 @@ class ProjectVideoBuildService:
         """
         Render one configured project video.
         """
+        spec.progress_reporter.update(
+            VideoProgress(
+                stage_id="prepare_video",
+                stage_label="Preparing video",
+            )
+        )
         resolver = ProjectVideoResolver(self.project_dir, self.registry)
         resolved = resolver.resolve_video(spec.video_id)
         export_profile = resolver.load_video_export_profile(spec.export_profile_id)
@@ -1524,12 +1544,19 @@ class ProjectVideoBuildService:
             frames_directory=spec.frames_directory,
             keep_frames=spec.keep_frames,
             ffmpeg_executable=spec.ffmpeg_executable,
+            progress_reporter=spec.progress_reporter,
         )
 
     def export_video(self, spec: ExportVideoSpec) -> VideoExportResult:
         """
         Export one saved project video as a single-file artifact.
         """
+        spec.progress_reporter.update(
+            VideoProgress(
+                stage_id="prepare_video",
+                stage_label="Preparing video",
+            )
+        )
         resolver = ProjectVideoResolver(self.project_dir, self.registry)
         resolved = resolver.resolve_video(spec.video_id)
         export_profile = resolver.load_video_export_profile(spec.export_profile_id)
@@ -1552,6 +1579,7 @@ class ProjectVideoBuildService:
             frames_directory=spec.frames_directory,
             keep_frames=spec.keep_frames,
             ffmpeg_executable=spec.ffmpeg_executable,
+            progress_reporter=spec.progress_reporter,
         )
         return VideoExportResult(
             video_id=result.video_id,
@@ -1574,6 +1602,12 @@ class ProjectVideoBuildService:
         """
         Export one unsaved video configuration as a single-file artifact.
         """
+        spec.progress_reporter.update(
+            VideoProgress(
+                stage_id="prepare_video",
+                stage_label="Preparing video",
+            )
+        )
         video = _load_video_from_content(spec.content)
         if video.id != spec.video_id:
             raise VideoApplicationError(
@@ -1602,6 +1636,7 @@ class ProjectVideoBuildService:
             frames_directory=spec.frames_directory,
             keep_frames=spec.keep_frames,
             ffmpeg_executable=spec.ffmpeg_executable,
+            progress_reporter=spec.progress_reporter,
         )
         return VideoDraftExportResult(
             video_id=result.video_id,
@@ -1627,6 +1662,7 @@ class ProjectVideoBuildService:
         frames_directory: Path | None,
         keep_frames: bool,
         ffmpeg_executable: str | None,
+        progress_reporter: VideoProgressReporter,
     ) -> RenderVideoResult:
         if frames_directory is not None and not keep_frames:
             raise VideoApplicationError(
@@ -1660,6 +1696,7 @@ class ProjectVideoBuildService:
                 frames_directory=frames_directory,
                 frames_directory_result=frames_directory,
                 encoder=encoder,
+                progress_reporter=progress_reporter,
             )
 
         with tempfile.TemporaryDirectory(prefix="bricklib-video-frames-") as temp_dir:
@@ -1671,6 +1708,7 @@ class ProjectVideoBuildService:
                 frames_directory=Path(temp_dir) / "frames",
                 frames_directory_result=None,
                 encoder=encoder,
+                progress_reporter=progress_reporter,
             )
             return result
 
@@ -1684,6 +1722,7 @@ class ProjectVideoBuildService:
         frames_directory: Path,
         frames_directory_result: Path | None,
         encoder: VideoEncoder,
+        progress_reporter: VideoProgressReporter,
     ) -> RenderVideoResult:
         pre_renderer = ProjectManualAnimationFramePreRendererFactory(
             self.project_dir,
@@ -1703,6 +1742,7 @@ class ProjectVideoBuildService:
                 timeline=timeline,
                 frames_directory=frames_directory,
                 output_path=output_path,
+                progress_reporter=progress_reporter,
             )
         )
         return RenderVideoResult(

@@ -30,6 +30,7 @@ from bricklib.application.rendering import (
     RenderGeneratedObjectAssetPreviewSpec,
 )
 from bricklib.application.videos import ExportVideoDraftSpec, ExportVideoSpec
+from bricklib.documents.progress import DocumentProgress, DocumentProgressReporter
 from bricklib.ids.project import (
     AssetLibraryReferenceId,
     BrickSetId,
@@ -41,10 +42,12 @@ from bricklib.ids.project import (
 )
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.models.reference import GeneratedRegularObjectType
-from bricklib.orchestration.model import TaskSpec, TaskSucceeded
+from bricklib.orchestration.model import TaskProgress, TaskSpec, TaskSucceeded
+from bricklib.orchestration.progress import report_task_progress
 from bricklib.orchestration.registry import register_task_handler
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.output import ImageSize
+from bricklib.videos.progress import VideoProgress, VideoProgressReporter
 
 
 @register_task_handler(TASK_DOCUMENT_DRAFT_PREVIEW)
@@ -59,6 +62,7 @@ def render_document_draft_preview(task: TaskSpec) -> TaskSucceeded:
             document_id=DocumentId(_required_string(payload, "document_id")),
             content=_required_string(payload, "content"),
             brick_set_id=_optional_brick_set_id(payload.get("current_set_id")),
+            progress_reporter=_DocumentTaskProgressReporter(),
         )
     )
     pages = server_helpers._write_document_draft_preview_pages(
@@ -123,6 +127,7 @@ def export_video(task: TaskSpec) -> TaskSucceeded:
                 frames_directory=frames_directory,
                 keep_frames=_bool_value(payload.get("keep_frames")),
                 ffmpeg_executable=_optional_string(payload.get("ffmpeg_executable")),
+                progress_reporter=_VideoTaskProgressReporter(),
             )
         )
     elif mode == "saved":
@@ -137,6 +142,7 @@ def export_video(task: TaskSpec) -> TaskSucceeded:
                 frames_directory=frames_directory,
                 keep_frames=_bool_value(payload.get("keep_frames")),
                 ffmpeg_executable=_optional_string(payload.get("ffmpeg_executable")),
+                progress_reporter=_VideoTaskProgressReporter(),
             )
         )
     else:
@@ -148,6 +154,50 @@ def export_video(task: TaskSpec) -> TaskSucceeded:
             "output_path": str(result.output_path),
         }
     )
+
+
+class _DocumentTaskProgressReporter(DocumentProgressReporter):
+    """
+    Copies document progress into the current orchestration task context.
+    """
+
+    def update(self, progress: DocumentProgress) -> None:
+        """
+        Forward one document progress update to the task runner.
+        """
+        report_task_progress(
+            TaskProgress(
+                stage_id=progress.stage_id,
+                stage_label=progress.stage_label,
+                stage_completed=progress.stage_completed,
+                stage_total=progress.stage_total,
+                overall_completed=progress.overall_completed,
+                overall_total=progress.overall_total,
+                message=progress.message,
+            )
+        )
+
+
+class _VideoTaskProgressReporter(VideoProgressReporter):
+    """
+    Copies video progress into the current orchestration task context.
+    """
+
+    def update(self, progress: VideoProgress) -> None:
+        """
+        Forward one video progress update to the task runner.
+        """
+        report_task_progress(
+            TaskProgress(
+                stage_id=progress.stage_id,
+                stage_label=progress.stage_label,
+                stage_completed=progress.stage_completed,
+                stage_total=progress.stage_total,
+                overall_completed=progress.overall_completed,
+                overall_total=progress.overall_total,
+                message=progress.message,
+            )
+        )
 
 
 @register_task_handler(TASK_RENDER_ASSET_DRAFT_PREVIEW)

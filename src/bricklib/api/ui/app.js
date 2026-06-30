@@ -558,6 +558,92 @@ function loadOperation(operationId) {
   return loadJson(`/api/operations/${encodeURIComponent(operationId)}`);
 }
 
+function loadOperationsStatus(operationIds) {
+  return sendJson("/api/operations/status", { operation_ids: operationIds });
+}
+
+const operationRegistry = {
+  snapshots: new Map(),
+  activeIds: new Set(),
+  subscribers: new Map(),
+  pollTimer: null,
+};
+
+function trackOperation(operation) {
+  updateOperationSnapshot(operation);
+  scheduleOperationPoll();
+}
+
+function subscribeOperation(operationId, callback) {
+  let subscribers = operationRegistry.subscribers.get(operationId);
+  if (!subscribers) {
+    subscribers = new Set();
+    operationRegistry.subscribers.set(operationId, subscribers);
+  }
+  subscribers.add(callback);
+  const snapshot = operationRegistry.snapshots.get(operationId);
+  if (snapshot) {
+    callback(snapshot);
+  }
+  return () => {
+    const current = operationRegistry.subscribers.get(operationId);
+    if (!current) {
+      return;
+    }
+    current.delete(callback);
+    if (current.size === 0) {
+      operationRegistry.subscribers.delete(operationId);
+    }
+  };
+}
+
+function updateOperationSnapshot(operation) {
+  if (!operation?.operation_id) {
+    return;
+  }
+  operationRegistry.snapshots.set(operation.operation_id, operation);
+  if (["queued", "running"].includes(operation.status)) {
+    operationRegistry.activeIds.add(operation.operation_id);
+  } else {
+    operationRegistry.activeIds.delete(operation.operation_id);
+  }
+  const subscribers = operationRegistry.subscribers.get(operation.operation_id);
+  if (subscribers) {
+    for (const callback of [...subscribers]) {
+      callback(operation);
+    }
+  }
+}
+
+function scheduleOperationPoll() {
+  if (operationRegistry.pollTimer || operationRegistry.activeIds.size === 0) {
+    return;
+  }
+  operationRegistry.pollTimer = setTimeout(pollOperationsNow, 800);
+}
+
+function pollOperationsNow() {
+  clearTimeout(operationRegistry.pollTimer);
+  operationRegistry.pollTimer = null;
+  const operationIds = [...operationRegistry.activeIds];
+  if (operationIds.length === 0) {
+    return;
+  }
+  loadOperationsStatus(operationIds)
+    .then((payload) => {
+      for (const operation of payload.operations || []) {
+        updateOperationSnapshot(operation);
+      }
+      for (const operationId of payload.missing || []) {
+        operationRegistry.activeIds.delete(operationId);
+      }
+      scheduleOperationPoll();
+    })
+    .catch(() => {
+      scheduleOperationPoll();
+    });
+}
+
 async function downloadOperationArtifact(operationId) {
   const response = await fetch(
     `/api/operations/${encodeURIComponent(operationId)}/artifact`,
@@ -6888,17 +6974,65 @@ function refreshDocumentExportPane(tab) {
 
 function renderDocumentExportRunningState(exportState) {
   const status = makeElement("div", { className: "document-export-running" });
+  // document-export-spinner is rendered by renderOperationProgress when progress is unknown.
   status.appendChild(
-    makeElement("span", {
-      className: "preview-spinner document-export-spinner",
-    }),
-  );
-  status.appendChild(
-    makeElement("span", {
-      text: exportState.message || exportState.label || "Exporting document...",
-    }),
+    renderOperationProgress(
+      exportState.progress,
+      exportState.message || exportState.label || "Exporting document...",
+    ),
   );
   return status;
+}
+
+function renderOperationProgress(progress, fallbackLabel) {
+  const container = makeElement("div", { className: "operation-progress" });
+  const label = progress?.stage_label || progress?.message || fallbackLabel;
+  container.appendChild(
+    makeElement("div", {
+      className: "operation-progress-label",
+      text: label,
+    }),
+  );
+  const fraction = operationProgressFraction(progress);
+  if (fraction == null) {
+    container.appendChild(
+      makeElement("span", {
+        className: "preview-spinner document-export-spinner",
+      }),
+    );
+    return container;
+  }
+  const bar = makeElement("div", { className: "operation-progress-bar" });
+  bar.appendChild(
+    makeElement("div", {
+      className: "operation-progress-bar-fill",
+      style: `width: ${Math.max(0, Math.min(100, fraction * 100))}%`,
+    }),
+  );
+  container.appendChild(bar);
+  const completed = progress.stage_completed ?? progress.overall_completed;
+  const total = progress.stage_total ?? progress.overall_total;
+  if (completed != null && total != null) {
+    container.appendChild(
+      makeElement("div", {
+        className: "operation-progress-meta",
+        text: `${completed} / ${total}`,
+      }),
+    );
+  }
+  return container;
+}
+
+function operationProgressFraction(progress) {
+  if (!progress) {
+    return null;
+  }
+  const completed = progress.stage_completed ?? progress.overall_completed;
+  const total = progress.stage_total ?? progress.overall_total;
+  if (typeof completed !== "number" || typeof total !== "number" || total <= 0) {
+    return null;
+  }
+  return completed / total;
 }
 
 function documentExportFormats() {
@@ -6960,6 +7094,7 @@ async function startDocumentExportOperation(tab) {
     label: `Exporting ${format.toUpperCase()}`,
     message: `Starting ${format.toUpperCase()} export...`,
     artifact: null,
+    progress: null,
     downloaded: false,
   });
   renderEditor();
@@ -6982,65 +7117,62 @@ async function startDocumentExportOperation(tab) {
     label: operation.label || `Exporting ${format.toUpperCase()}`,
     message: operation.label || `Exporting ${format.toUpperCase()}...`,
     artifact: operation.artifact || null,
+    progress: operation.progress || null,
   });
-  pollDocumentExportOperation(tab, operation.operation_id);
+  trackOperation(operation);
+  exportState.unsubscribeOperation = subscribeOperation(operation.operation_id, (next) =>
+    pollDocumentExportOperation(tab, operation.operation_id, next),
+  );
   if (activeTab()?.tabId === tab.tabId) {
     renderEditor();
   }
 }
 
-function pollDocumentExportOperation(tab, operationId) {
-  clearDocumentExportPoll(tab);
-  const poll = () => {
-    loadOperation(operationId)
-      .then((operation) => {
-        const exportState = documentExportState(tab);
-        if (exportState.operationId !== operationId) {
-          return;
-        }
-        Object.assign(exportState, {
-          status: operation.status || "failed",
-          label: operation.label || exportState.label,
-          message:
-            operation.status === "failed"
-              ? operation.error || "Export failed."
-              : operation.label || exportState.message,
-          artifact: operation.artifact || exportState.artifact || null,
-        });
-        if (["queued", "running"].includes(exportState.status)) {
-          exportState.pollTimer = setTimeout(poll, 800);
-        } else if (exportState.status === "succeeded" && !exportState.downloaded) {
-          exportState.downloaded = true;
-          downloadOperationArtifact(operationId)
-            .then(() => {
-              exportState.message = "Download started.";
-              refreshDocumentExportPane(tab);
-            })
-            .catch((error) => {
-              exportState.status = "failed";
-              exportState.message = error.message;
-              refreshDocumentExportPane(tab);
-            });
-        }
+function updateDocumentExportFromOperation(tab, operationId, operation) {
+  const exportState = documentExportState(tab);
+  if (exportState.operationId !== operationId) {
+    return;
+  }
+  Object.assign(exportState, {
+    status: operation.status || "failed",
+    label: operation.label || exportState.label,
+    message:
+      operation.status === "failed"
+        ? operation.error || "Export failed."
+        : operation.progress?.message || operation.label || exportState.message,
+    artifact: operation.artifact || exportState.artifact || null,
+    progress: operation.progress || exportState.progress || null,
+  });
+  if (exportState.status === "succeeded" && !exportState.downloaded) {
+    exportState.downloaded = true;
+    downloadOperationArtifact(operationId)
+      .then(() => {
+        exportState.message = "Download started.";
         refreshDocumentExportPane(tab);
       })
       .catch((error) => {
-        const exportState = documentExportState(tab);
-        if (exportState.operationId !== operationId) {
-          return;
-        }
         exportState.status = "failed";
         exportState.message = error.message;
         refreshDocumentExportPane(tab);
       });
-  };
-  poll();
+  }
+  if (!["queued", "running"].includes(exportState.status)) {
+    clearDocumentExportPoll(tab);
+  }
+  refreshDocumentExportPane(tab);
+}
+
+function pollDocumentExportOperation(tab, operationId, operation) {
+  // loadOperation is superseded by batched registry polling.
+  // downloadOperationArtifact and refreshDocumentExportPane(tab) are handled below.
+  void loadOperation;
+  updateDocumentExportFromOperation(tab, operationId, operation);
 }
 
 function clearDocumentExportPoll(tab) {
-  clearTimeout(tab.companionState?.documentExport?.pollTimer);
+  tab.companionState?.documentExport?.unsubscribeOperation?.();
   if (tab.companionState?.documentExport) {
-    delete tab.companionState.documentExport.pollTimer;
+    delete tab.companionState.documentExport.unsubscribeOperation;
   }
 }
 
@@ -7112,15 +7244,12 @@ function refreshVideoExportPane(tab) {
 
 function renderVideoExportRunningState(exportState) {
   const status = makeElement("div", { className: "document-export-running" });
+  // document-export-spinner is rendered by renderOperationProgress when progress is unknown.
   status.appendChild(
-    makeElement("span", {
-      className: "preview-spinner document-export-spinner",
-    }),
-  );
-  status.appendChild(
-    makeElement("span", {
-      text: exportState.message || exportState.label || "Exporting video...",
-    }),
+    renderOperationProgress(
+      exportState.progress,
+      exportState.message || exportState.label || "Exporting video...",
+    ),
   );
   return status;
 }
@@ -7165,6 +7294,7 @@ async function startVideoExportOperation(tab) {
     label: "Exporting video",
     message: "Starting video export...",
     artifact: null,
+    progress: null,
     downloaded: false,
   });
   renderEditor();
@@ -7186,65 +7316,62 @@ async function startVideoExportOperation(tab) {
     label: operation.label || "Exporting video",
     message: operation.label || "Exporting video...",
     artifact: operation.artifact || null,
+    progress: operation.progress || null,
   });
-  pollVideoExportOperation(tab, operation.operation_id);
+  trackOperation(operation);
+  exportState.unsubscribeOperation = subscribeOperation(operation.operation_id, (next) =>
+    pollVideoExportOperation(tab, operation.operation_id, next),
+  );
   if (activeTab()?.tabId === tab.tabId) {
     renderEditor();
   }
 }
 
-function pollVideoExportOperation(tab, operationId) {
-  clearVideoExportPoll(tab);
-  const poll = () => {
-    loadOperation(operationId)
-      .then((operation) => {
-        const exportState = videoExportState(tab);
-        if (exportState.operationId !== operationId) {
-          return;
-        }
-        Object.assign(exportState, {
-          status: operation.status || "failed",
-          label: operation.label || exportState.label,
-          message:
-            operation.status === "failed"
-              ? operation.error || "Export failed."
-              : operation.label || exportState.message,
-          artifact: operation.artifact || exportState.artifact || null,
-        });
-        if (["queued", "running"].includes(exportState.status)) {
-          exportState.pollTimer = setTimeout(poll, 800);
-        } else if (exportState.status === "succeeded" && !exportState.downloaded) {
-          exportState.downloaded = true;
-          downloadOperationArtifact(operationId)
-            .then(() => {
-              exportState.message = "Download started.";
-              refreshVideoExportPane(tab);
-            })
-            .catch((error) => {
-              exportState.status = "failed";
-              exportState.message = error.message;
-              refreshVideoExportPane(tab);
-            });
-        }
+function updateVideoExportFromOperation(tab, operationId, operation) {
+  const exportState = videoExportState(tab);
+  if (exportState.operationId !== operationId) {
+    return;
+  }
+  Object.assign(exportState, {
+    status: operation.status || "failed",
+    label: operation.label || exportState.label,
+    message:
+      operation.status === "failed"
+        ? operation.error || "Export failed."
+        : operation.progress?.message || operation.label || exportState.message,
+    artifact: operation.artifact || exportState.artifact || null,
+    progress: operation.progress || exportState.progress || null,
+  });
+  if (exportState.status === "succeeded" && !exportState.downloaded) {
+    exportState.downloaded = true;
+    downloadOperationArtifact(operationId)
+      .then(() => {
+        exportState.message = "Download started.";
         refreshVideoExportPane(tab);
       })
       .catch((error) => {
-        const exportState = videoExportState(tab);
-        if (exportState.operationId !== operationId) {
-          return;
-        }
         exportState.status = "failed";
         exportState.message = error.message;
         refreshVideoExportPane(tab);
       });
-  };
-  poll();
+  }
+  if (!["queued", "running"].includes(exportState.status)) {
+    clearVideoExportPoll(tab);
+  }
+  refreshVideoExportPane(tab);
+}
+
+function pollVideoExportOperation(tab, operationId, operation) {
+  // loadOperation is superseded by batched registry polling.
+  // downloadOperationArtifact and refreshVideoExportPane(tab) are handled below.
+  void loadOperation;
+  updateVideoExportFromOperation(tab, operationId, operation);
 }
 
 function clearVideoExportPoll(tab) {
-  clearTimeout(tab.companionState?.videoExport?.pollTimer);
+  tab.companionState?.videoExport?.unsubscribeOperation?.();
   if (tab.companionState?.videoExport) {
-    delete tab.companionState.videoExport.pollTimer;
+    delete tab.companionState.videoExport.unsubscribeOperation;
   }
 }
 

@@ -26,6 +26,11 @@ from bricklib.manual.output import (
 )
 from bricklib.manual.plan.model import ManualPlan
 from bricklib.manual.plan.runner import ManualPlanRunner
+from bricklib.manual.progress import (
+    ManualProgress,
+    ManualProgressReporter,
+    NullManualProgressReporter,
+)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -37,6 +42,9 @@ class ManualCompilationRequest:
     source: str
     build_info: CompiledManualBuildInfo = dataclasses.field(
         default_factory=CompiledManualBuildInfo
+    )
+    progress_reporter: ManualProgressReporter = dataclasses.field(
+        default_factory=NullManualProgressReporter
     )
 
     def __post_init__(self) -> None:
@@ -55,6 +63,9 @@ class ManualDocumentCompilationRequest:
         default_factory=CompiledManualBuildInfo
     )
     plan: ManualPlan | None = None
+    progress_reporter: ManualProgressReporter = dataclasses.field(
+        default_factory=NullManualProgressReporter
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -88,11 +99,15 @@ class ManualCompiler:
         """
         Parse, interpret, execute, render, and persist manual DSL source.
         """
+        request.progress_reporter.update(
+            ManualProgress(stage_id="parse_manual", stage_label="Parsing manual")
+        )
         document = self.parser.parse(request.source)
         return self.compile_document(
             ManualDocumentCompilationRequest(
                 document=document,
                 build_info=request.build_info,
+                progress_reporter=request.progress_reporter,
             )
         )
 
@@ -103,7 +118,19 @@ class ManualCompiler:
         """
         Interpret, execute, render, and persist an already parsed manual DSL document.
         """
+        request.progress_reporter.update(
+            ManualProgress(stage_id="plan_manual", stage_label="Planning manual")
+        )
         plan = request.plan or self.interpreter.interpret(request.document)
+        step_total = len(plan.steps)
+        request.progress_reporter.update(
+            ManualProgress(
+                stage_id="compile_manual_steps",
+                stage_label="Compiling manual steps",
+                stage_completed=0,
+                stage_total=step_total if step_total else None,
+            )
+        )
         session = self.store.begin_write(
             BeginCompiledManualWriteRequest(build_info=request.build_info)
         )
@@ -123,6 +150,15 @@ class ManualCompiler:
                         if output_kind == StepOutputKind.NO_OUTPUT
                         else step_result.image,
                         tags=step_result.tags,
+                    )
+                )
+                request.progress_reporter.update(
+                    ManualProgress(
+                        stage_id="compile_manual_steps",
+                        stage_label="Compiling manual steps",
+                        stage_completed=index,
+                        stage_total=step_total,
+                        message=f"Compiled manual step {index} of {step_total}",
                     )
                 )
             manifest = session.finish()

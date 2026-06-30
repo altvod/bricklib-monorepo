@@ -8,9 +8,11 @@ from bricklib.orchestration.model import (
     TaskDeferred,
     TaskExecutionError,
     TaskFailed,
+    TaskProgressCallback,
     TaskSpec,
     TaskSucceeded,
 )
+from bricklib.orchestration.progress import task_progress_context
 from bricklib.orchestration.registry import handler_for_task, load_task_modules
 
 
@@ -20,7 +22,11 @@ class WorkerOrchestrator(abc.ABC):
     """
 
     @abc.abstractmethod
-    def run(self, task: TaskSpec) -> Mapping[str, object]:
+    def run(
+        self,
+        task: TaskSpec,
+        progress_callback: TaskProgressCallback | None = None,
+    ) -> Mapping[str, object]:
         """
         Run one task to completion and return its payload.
         """
@@ -46,12 +52,17 @@ class InlineWorkerOrchestrator(WorkerOrchestrator):
         self._config = config or OrchestrationConfig.default()
         load_task_modules(task_modules)
 
-    def run(self, task: TaskSpec) -> Mapping[str, object]:
+    def run(
+        self,
+        task: TaskSpec,
+        progress_callback: TaskProgressCallback | None = None,
+    ) -> Mapping[str, object]:
         """
         Run one task in the current process.
         """
         try:
-            result = handler_for_task(task.task_type)(task)
+            with task_progress_context(progress_callback):
+                result = handler_for_task(task.task_type)(task)
         except Exception as exc:
             raise TaskExecutionError(str(exc)) from exc
         if isinstance(result, TaskSucceeded):
@@ -59,10 +70,16 @@ class InlineWorkerOrchestrator(WorkerOrchestrator):
         if isinstance(result, TaskFailed):
             raise TaskExecutionError(_format_task_failure(result))
         if isinstance(result, TaskDeferred):
-            child_results = [self.run(child) for child in result.children]
+            child_results = [
+                self.run(child, progress_callback=progress_callback)
+                for child in result.children
+            ]
             resume_payload = dict(result.resume_task.payload)
             resume_payload["child_results"] = child_results
-            return self.run(result.resume_task.with_payload(resume_payload))
+            return self.run(
+                result.resume_task.with_payload(resume_payload),
+                progress_callback=progress_callback,
+            )
         raise TaskExecutionError(f"Unsupported task result {type(result).__name__}")
 
 

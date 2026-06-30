@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import decimal
+import inspect
 
 from bricklib.colors.model import RgbaColor
 from bricklib.documents.errors import DocumentLayoutError
@@ -25,6 +26,11 @@ from bricklib.documents.model import (
     TileLabelPlacement,
 )
 from bricklib.documents.pagination import DocumentPaginator, ResolvedDocumentSection
+from bricklib.documents.progress import (
+    DocumentProgress,
+    DocumentProgressReporter,
+    NullDocumentProgressReporter,
+)
 from bricklib.documents.sources import (
     DocumentSourceError,
     DocumentSourceResolver,
@@ -33,6 +39,7 @@ from bricklib.documents.sources import (
     ResolvedSectionContent,
 )
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
+from bricklib.manual.progress import ManualProgress, ManualProgressReporter
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
     BorderLineStyle as CompositionBorderLineStyle,
@@ -77,6 +84,9 @@ class BuildPagedDocumentRequest:
 
     spec: PagedDocumentSpec
     current_set_id: str | None = None
+    progress_reporter: DocumentProgressReporter = dataclasses.field(
+        default_factory=NullDocumentProgressReporter
+    )
 
 
 class PagedDocumentBuilder:
@@ -103,11 +113,36 @@ class PagedDocumentBuilder:
         Resolve all section content and paginate the document.
         """
         resolved_sections = []
-        for section in request.spec.sections:
+        section_total = len(request.spec.sections)
+        request.progress_reporter.update(
+            DocumentProgress(
+                stage_id="resolve_sections",
+                stage_label="Resolving document sections",
+                stage_completed=0,
+                stage_total=section_total if section_total else None,
+            )
+        )
+        for section_index, section in enumerate(request.spec.sections, start=1):
+            request.progress_reporter.update(
+                DocumentProgress(
+                    stage_id="resolve_sections",
+                    stage_label=f"Resolving section {section_index} of {section_total}",
+                    stage_completed=section_index - 1,
+                    stage_total=section_total,
+                )
+            )
             if isinstance(section, ManualSection):
-                content = self._source_resolver.resolve_manual(
+                manual_label = section.manual.id.value
+                content = _resolve_manual_section(
+                    self._source_resolver,
                     section.manual,
                     manual_style=section.manual_style,
+                    progress_reporter=_DocumentSectionManualProgressReporter(
+                        request.progress_reporter,
+                        section_index=section_index,
+                        section_total=section_total,
+                        manual_label=manual_label,
+                    ),
                 )
             elif isinstance(section, GallerySection):
                 content = self._source_resolver.resolve(section.source)
@@ -143,11 +178,89 @@ class PagedDocumentBuilder:
                     content=content,
                 )
             )
+            request.progress_reporter.update(
+                DocumentProgress(
+                    stage_id="resolve_sections",
+                    stage_label=f"Resolved section {section_index} of {section_total}",
+                    stage_completed=section_index,
+                    stage_total=section_total,
+                )
+            )
 
-        return self._paginator.paginate(
+        request.progress_reporter.update(
+            DocumentProgress(
+                stage_id="paginate_document",
+                stage_label="Paginating document",
+                stage_completed=0,
+                stage_total=1,
+            )
+        )
+        document = self._paginator.paginate(
             request.spec,
             tuple(resolved_sections),
         )
+        request.progress_reporter.update(
+            DocumentProgress(
+                stage_id="paginate_document",
+                stage_label="Paginated document",
+                stage_completed=1,
+                stage_total=1,
+            )
+        )
+        return document
+
+
+class _DocumentSectionManualProgressReporter(ManualProgressReporter):
+    """
+    Copies manual progress into the active document section stage.
+    """
+
+    def __init__(
+        self,
+        document_progress_reporter: DocumentProgressReporter,
+        *,
+        section_index: int,
+        section_total: int,
+        manual_label: str,
+    ) -> None:
+        self._document_progress_reporter = document_progress_reporter
+        self._section_index = section_index
+        self._section_total = section_total
+        self._manual_label = manual_label
+
+    def update(self, progress: ManualProgress) -> None:
+        """
+        Forward one manual progress update as document section progress.
+        """
+        self._document_progress_reporter.update(
+            DocumentProgress(
+                stage_id="resolve_sections",
+                stage_label=(
+                    f"Section {self._section_index} of {self._section_total}: "
+                    f"{self._manual_label}"
+                ),
+                stage_completed=progress.stage_completed,
+                stage_total=progress.stage_total,
+                message=progress.message or progress.stage_label,
+            )
+        )
+
+
+def _resolve_manual_section(
+    source_resolver: DocumentSourceResolver,
+    manual,
+    *,
+    manual_style,
+    progress_reporter: ManualProgressReporter,
+):
+    resolve_manual = source_resolver.resolve_manual
+    if "progress_reporter" in inspect.signature(resolve_manual).parameters:
+        return resolve_manual(
+            manual,
+            manual_style=manual_style,
+            progress_reporter=progress_reporter,
+        )
+    return resolve_manual(manual, manual_style=manual_style)
 
 
 class InventoryTileImageComposer:

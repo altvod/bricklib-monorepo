@@ -18,6 +18,11 @@ from bricklib.videos.frames import (
     VideoFramePlanSequence,
     VideoFrameSampler,
 )
+from bricklib.videos.progress import (
+    NullVideoProgressReporter,
+    VideoProgress,
+    VideoProgressReporter,
+)
 from bricklib.videos.rendering import (
     VideoFrameComposer,
     VideoFrameCompositionRequest,
@@ -44,6 +49,9 @@ class VideoBuildRequest:
     timeline: VideoTimeline
     frames_directory: Path
     output_path: Path
+    progress_reporter: VideoProgressReporter = dataclasses.field(
+        default_factory=NullVideoProgressReporter
+    )
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "frames_directory", Path(self.frames_directory))
@@ -137,11 +145,30 @@ class VideoBuildOrchestrator:
         """
         Build an encoded output artifact from a resolved video timeline.
         """
+        request.progress_reporter.update(
+            VideoProgress(
+                stage_id="sample_frames",
+                stage_label="Preparing video frames",
+            )
+        )
         frame_plan = self.frame_sampler.sample(request.timeline)
+        frame_count = len(frame_plan.frames)
+        overall_total = frame_count * 2
         frame_files: list[VideoFrameFile] = []
+        request.progress_reporter.update(
+            VideoProgress(
+                stage_id="render_frames",
+                stage_label="Rendering frames",
+                stage_completed=0,
+                stage_total=frame_count,
+                overall_completed=0,
+                overall_total=overall_total,
+                message=f"Rendering frame 0 of {frame_count}",
+            )
+        )
         self.pre_renderer.begin(frame_plan.frames)
         try:
-            for frame in frame_plan.frames:
+            for rendered_count, frame in enumerate(frame_plan.frames, start=1):
                 frame_files.append(
                     self._build_frame(
                         frame,
@@ -150,8 +177,30 @@ class VideoBuildOrchestrator:
                         frame_plan.geometry.size,
                     )
                 )
+                request.progress_reporter.update(
+                    VideoProgress(
+                        stage_id="render_frames",
+                        stage_label="Rendering frames",
+                        stage_completed=rendered_count,
+                        stage_total=frame_count,
+                        overall_completed=rendered_count,
+                        overall_total=overall_total,
+                        message=f"Rendering frame {rendered_count} of {frame_count}",
+                    )
+                )
         finally:
             self.pre_renderer.end()
+        request.progress_reporter.update(
+            VideoProgress(
+                stage_id="encode_video",
+                stage_label="Encoding video",
+                stage_completed=0,
+                stage_total=frame_count,
+                overall_completed=frame_count,
+                overall_total=overall_total,
+                message=f"Encoding frame 0 of {frame_count}",
+            )
+        )
         encoding = self.encoder.encode(
             VideoEncodingRequest(
                 frames=tuple(frame_files),
@@ -159,6 +208,18 @@ class VideoBuildOrchestrator:
                 frame_size=frame_plan.geometry.size,
                 frame_rate=frame_plan.geometry.frame_rate,
                 output_path=request.output_path,
+                progress_reporter=request.progress_reporter,
+            )
+        )
+        request.progress_reporter.update(
+            VideoProgress(
+                stage_id="encode_video",
+                stage_label="Encoding video",
+                stage_completed=frame_count,
+                stage_total=frame_count,
+                overall_completed=overall_total,
+                overall_total=overall_total,
+                message=f"Encoded {frame_count} frames",
             )
         )
         return VideoBuildResult(

@@ -2,9 +2,12 @@ from __future__ import annotations
 
 import abc
 import dataclasses
+import inspect
 import re
 import shlex
 import subprocess
+import threading
+from collections.abc import Callable
 from pathlib import Path
 
 from bricklib.rendering.output import ImageSize
@@ -16,6 +19,7 @@ from bricklib.videos.encoding import (
     VideoFrameFile,
 )
 from bricklib.videos.export_profiles import VideoExportProfile
+from bricklib.videos.progress import VideoProgress
 
 _CODEC_ALIASES = {
     "avc": "libx264",
@@ -60,7 +64,12 @@ class FfmpegCommandRunner(abc.ABC):
     """
 
     @abc.abstractmethod
-    def run(self, command: tuple[str, ...]) -> FfmpegCommandResult:
+    def run(
+        self,
+        command: tuple[str, ...],
+        *,
+        progress_callback: Callable[[int], None] | None = None,
+    ) -> FfmpegCommandResult:
         """
         Execute one FFmpeg command and return its process result.
         """
@@ -71,25 +80,49 @@ class SubprocessFfmpegCommandRunner(FfmpegCommandRunner):
     Executes FFmpeg commands through ``subprocess``.
     """
 
-    def run(self, command: tuple[str, ...]) -> FfmpegCommandResult:
+    def run(
+        self,
+        command: tuple[str, ...],
+        *,
+        progress_callback: Callable[[int], None] | None = None,
+    ) -> FfmpegCommandResult:
         """
         Execute one FFmpeg command without invoking a shell.
         """
         try:
-            completed = subprocess.run(
+            process = subprocess.Popen(
                 list(command),
-                check=False,
-                capture_output=True,
+                stdout=subprocess.PIPE,
+                stderr=subprocess.PIPE,
                 text=True,
             )
         except OSError as exc:
             raise VideoEncodingError(
                 f"Could not execute FFmpeg command {command[0]!r}: {exc}"
             ) from exc
+        stderr_lines: list[str] = []
+
+        def collect_stderr() -> None:
+            if process.stderr is None:
+                return
+            for line in process.stderr:
+                stderr_lines.append(line)
+
+        stderr_thread = threading.Thread(target=collect_stderr, daemon=True)
+        stderr_thread.start()
+        stdout_lines: list[str] = []
+        if process.stdout is not None:
+            for line in process.stdout:
+                stdout_lines.append(line)
+                frame_count = _progress_frame_count(line)
+                if frame_count is not None and progress_callback is not None:
+                    progress_callback(frame_count)
+        return_code = process.wait()
+        stderr_thread.join(timeout=1)
         return FfmpegCommandResult(
-            return_code=completed.returncode,
-            stdout=completed.stdout,
-            stderr=completed.stderr,
+            return_code=return_code,
+            stdout="".join(stdout_lines),
+            stderr="".join(stderr_lines),
         )
 
 
@@ -128,8 +161,30 @@ class FfmpegVideoEncoder(VideoEncoder):
         """
         Encode rendered frame files using FFmpeg.
         """
-        command = self.build_command(request)
-        result = self.runner.run(command)
+        supports_progress = (
+            "progress_callback" in inspect.signature(self.runner.run).parameters
+        )
+        command = self.build_command(request, include_progress=supports_progress)
+        frame_total = len(request.frames)
+
+        def report_frame(frame_count: int) -> None:
+            completed = min(max(frame_count, 0), frame_total)
+            request.progress_reporter.update(
+                VideoProgress(
+                    stage_id="encode_video",
+                    stage_label="Encoding video",
+                    stage_completed=completed,
+                    stage_total=frame_total,
+                    overall_completed=frame_total + completed,
+                    overall_total=frame_total * 2,
+                    message=f"Encoding frame {completed} of {frame_total}",
+                )
+            )
+
+        if supports_progress:
+            result = self.runner.run(command, progress_callback=report_frame)
+        else:
+            result = self.runner.run(command)
         if result.return_code != 0:
             raise VideoEncodingError(_failure_message(command, result.stderr))
         return VideoEncodingResult(
@@ -139,7 +194,12 @@ class FfmpegVideoEncoder(VideoEncoder):
             codec=_resolved_codec(request.export_profile),
         )
 
-    def build_command(self, request: VideoEncodingRequest) -> tuple[str, ...]:
+    def build_command(
+        self,
+        request: VideoEncodingRequest,
+        *,
+        include_progress: bool = True,
+    ) -> tuple[str, ...]:
         """
         Build the FFmpeg command for a request without executing it.
         """
@@ -161,6 +221,8 @@ class FfmpegVideoEncoder(VideoEncoder):
             "-c:v",
             _resolved_codec(request.export_profile),
         ]
+        if include_progress:
+            command[4:4] = ["-nostats", "-progress", "pipe:1"]
         if request.export_profile.bitrate is not None:
             command.extend(("-b:v", request.export_profile.bitrate))
         if pixel_format is not None:
@@ -170,6 +232,16 @@ class FfmpegVideoEncoder(VideoEncoder):
         command.extend(("-f", _normalized_container(request.export_profile)))
         command.append(str(request.output_path))
         return tuple(command)
+
+
+def _progress_frame_count(line: str) -> int | None:
+    key, separator, value = line.strip().partition("=")
+    if separator != "=" or key != "frame":
+        return None
+    try:
+        return int(value)
+    except ValueError:
+        return None
 
 
 def _prepare_output_path(output_path: Path) -> None:

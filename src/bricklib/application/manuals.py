@@ -5,6 +5,10 @@ from pathlib import Path
 
 from bricklib.ids.project import BrickSetId, ManualId, ManualStyleId
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
+from bricklib.manual.progress import (
+    ManualProgressReporter,
+    NullManualProgressReporter,
+)
 from bricklib.manual.rendering.renderer import StepOutputRenderer
 from bricklib.manual.rendering.request import StepOutputRenderRequest
 from bricklib.rendering.composition.model import RasterImage
@@ -48,6 +52,9 @@ class CompileManualSpec:
     manual_style_id: ManualStyleId | None = None
     brick_reference_mode: ManualBrickReferenceMode = ManualBrickReferenceMode.GLOBAL
     current_set_id: BrickSetId | None = None
+    progress_reporter: ManualProgressReporter = dataclasses.field(
+        default_factory=NullManualProgressReporter
+    )
 
 
 @dataclasses.dataclass(frozen=True)

@@ -4,6 +4,7 @@ import dataclasses
 import decimal
 import enum
 import hashlib
+import inspect
 import json
 import math
 import mimetypes
@@ -21,6 +22,8 @@ import yaml
 from bricklib.api.operations import (
     OperationArtifact,
     OperationManager,
+    OperationProgress,
+    OperationProgressReporter,
     OperationSnapshot,
 )
 from bricklib.api.worker_task_types import (
@@ -95,6 +98,7 @@ from bricklib.documents.configuration import (
 )
 from bricklib.documents.export_profiles import DocumentExportProfileLoader
 from bricklib.documents.model import ManualSection, SetInventorySection
+from bricklib.documents.progress import DocumentProgress, DocumentProgressReporter
 from bricklib.geometry.primitives.axis import Axis
 from bricklib.geometry.primitives.point import Point
 from bricklib.geometry.primitives.quantity import (
@@ -125,7 +129,7 @@ from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMod
 from bricklib.models.reference import GeneratedRegularObjectType
 from bricklib.orchestration.config import OrchestrationConfig
 from bricklib.orchestration.local import LocalProcessWorkerOrchestrator
-from bricklib.orchestration.model import TaskExecutionError, TaskSpec
+from bricklib.orchestration.model import TaskExecutionError, TaskProgress, TaskSpec
 from bricklib.orchestration.orchestrator import WorkerOrchestrator
 from bricklib.project.asset_context import (
     AssetOperationContext,
@@ -149,6 +153,7 @@ from bricklib.rendering.camera import Camera, DirectionalCamera, PositionalCamer
 from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
 from bricklib.rendering.output import ImageSize, PixelPadding, PixelRenderOutput
 from bricklib.videos.loaders import VideoConfigLoader, VideoExportProfileLoader
+from bricklib.videos.progress import VideoProgress, VideoProgressReporter
 
 _ASSET_TYPES = (
     "connection-primitive",
@@ -468,6 +473,13 @@ class BricklibApiRouter:
                         self._operation_manager,
                         body,
                         self._worker_orchestrator,
+                    )
+                )
+            if parsed.path == "/api/operations/status":
+                return _json_response(
+                    _operation_batch_status_response(
+                        self._operation_manager,
+                        body,
                     )
                 )
             if parsed.path == "/api/previews/asset/draft":
@@ -1902,10 +1914,14 @@ def _start_document_draft_export_operation(
         context.effective_set_id.value if context.effective_set_id is not None else None
     )
 
-    def export_document(operation_dir: Path) -> OperationArtifact:
+    def export_document(
+        operation_dir: Path,
+        progress_reporter: OperationProgressReporter,
+    ) -> OperationArtifact:
         if worker_orchestrator is not None:
             return _operation_artifact_from_payload(
-                worker_orchestrator.run(
+                _run_worker_task(
+                    worker_orchestrator,
                     TaskSpec(
                         task_type=TASK_DOCUMENT_DRAFT_EXPORT,
                         payload={
@@ -1922,7 +1938,8 @@ def _start_document_draft_export_operation(
                             "operation_dir": str(operation_dir),
                         },
                         required_capabilities=DOCUMENT_EXPORT_CAPABILITIES,
-                    )
+                    ),
+                    progress_callback=_task_progress_forwarder(progress_reporter),
                 )
             )
         result = app.export_document_draft(
@@ -1934,6 +1951,7 @@ def _start_document_draft_export_operation(
                 brick_set_id=(
                     BrickSetId(current_set_id) if current_set_id is not None else None
                 ),
+                progress_reporter=_DocumentOperationProgressReporter(progress_reporter),
             )
         )
         artifact_path = operation_dir / result.filename
@@ -1969,7 +1987,10 @@ def _start_video_export_operation(
         _required_string(payload, "export_profile_id")
     )
 
-    def export_video(operation_dir: Path) -> OperationArtifact:
+    def export_video(
+        operation_dir: Path,
+        progress_reporter: OperationProgressReporter,
+    ) -> OperationArtifact:
         return _export_video_artifact(
             app,
             config,
@@ -1978,7 +1999,9 @@ def _start_video_export_operation(
                 video_id=VideoId(asset_ref.id),
                 export_profile_id=export_profile_id,
                 output_directory=operation_dir,
+                progress_reporter=_VideoOperationProgressReporter(progress_reporter),
             ),
+            progress_reporter,
         )
 
     snapshot = operation_manager.start(
@@ -2009,7 +2032,10 @@ def _start_video_draft_export_operation(
         _required_string(payload, "export_profile_id")
     )
 
-    def export_video(operation_dir: Path) -> OperationArtifact:
+    def export_video(
+        operation_dir: Path,
+        progress_reporter: OperationProgressReporter,
+    ) -> OperationArtifact:
         return _export_video_artifact(
             app,
             config,
@@ -2019,7 +2045,9 @@ def _start_video_draft_export_operation(
                 content=content,
                 export_profile_id=export_profile_id,
                 output_directory=operation_dir,
+                progress_reporter=_VideoOperationProgressReporter(progress_reporter),
             ),
+            progress_reporter,
         )
 
     snapshot = operation_manager.start(
@@ -2035,9 +2063,11 @@ def _export_video_artifact(
     config: BricklibServerConfig,
     worker_orchestrator: WorkerOrchestrator | None,
     spec: ExportVideoSpec | ExportVideoDraftSpec,
+    progress_reporter: OperationProgressReporter | None = None,
 ) -> OperationArtifact:
     if worker_orchestrator is not None:
-        payload = worker_orchestrator.run(
+        payload = _run_worker_task(
+            worker_orchestrator,
             TaskSpec(
                 task_type=TASK_VIDEO_EXPORT,
                 payload={
@@ -2067,7 +2097,12 @@ def _export_video_artifact(
                     "ffmpeg_executable": spec.ffmpeg_executable,
                 },
                 required_capabilities=VIDEO_EXPORT_CAPABILITIES,
-            )
+            ),
+            progress_callback=(
+                _task_progress_forwarder(progress_reporter)
+                if progress_reporter is not None
+                else None
+            ),
         )
         return _video_export_artifact_from_payload(payload)
 
@@ -2092,6 +2127,84 @@ def _video_export_artifact_from_payload(payload) -> OperationArtifact:
         mime_type=str(payload["mime_type"]),
         path=Path(str(payload["output_path"])),
     )
+
+
+def _task_progress_forwarder(progress_reporter: OperationProgressReporter):
+    def forward(progress: TaskProgress) -> None:
+        progress_reporter.update(
+            OperationProgress(
+                stage_id=progress.stage_id,
+                stage_label=progress.stage_label,
+                stage_completed=progress.stage_completed,
+                stage_total=progress.stage_total,
+                overall_completed=progress.overall_completed,
+                overall_total=progress.overall_total,
+                message=progress.message,
+            )
+        )
+
+    return forward
+
+
+def _run_worker_task(
+    worker_orchestrator: WorkerOrchestrator,
+    task: TaskSpec,
+    *,
+    progress_callback=None,
+):
+    if "progress_callback" in inspect.signature(worker_orchestrator.run).parameters:
+        return worker_orchestrator.run(task, progress_callback=progress_callback)
+    return worker_orchestrator.run(task)
+
+
+class _VideoOperationProgressReporter(VideoProgressReporter):
+    """
+    Copies video progress updates into an API operation reporter.
+    """
+
+    def __init__(self, progress_reporter: OperationProgressReporter) -> None:
+        self._progress_reporter = progress_reporter
+
+    def update(self, progress: VideoProgress) -> None:
+        """
+        Forward one video progress update to the operation snapshot.
+        """
+        self._progress_reporter.update(
+            OperationProgress(
+                stage_id=progress.stage_id,
+                stage_label=progress.stage_label,
+                stage_completed=progress.stage_completed,
+                stage_total=progress.stage_total,
+                overall_completed=progress.overall_completed,
+                overall_total=progress.overall_total,
+                message=progress.message,
+            )
+        )
+
+
+class _DocumentOperationProgressReporter(DocumentProgressReporter):
+    """
+    Copies document progress updates into an API operation reporter.
+    """
+
+    def __init__(self, progress_reporter: OperationProgressReporter) -> None:
+        self._progress_reporter = progress_reporter
+
+    def update(self, progress: DocumentProgress) -> None:
+        """
+        Forward one document progress update to the operation snapshot.
+        """
+        self._progress_reporter.update(
+            OperationProgress(
+                stage_id=progress.stage_id,
+                stage_label=progress.stage_label,
+                stage_completed=progress.stage_completed,
+                stage_total=progress.stage_total,
+                overall_completed=progress.overall_completed,
+                overall_total=progress.overall_total,
+                message=progress.message,
+            )
+        )
 
 
 def _operation_artifact_from_payload(payload) -> OperationArtifact:
@@ -2126,6 +2239,28 @@ def _operation_get_response(
     return _error_response(HTTPStatus.NOT_FOUND, "Not found")
 
 
+def _operation_batch_status_response(
+    operation_manager: OperationManager,
+    body: bytes,
+) -> dict[str, object]:
+    payload = _json_request(body)
+    operation_ids = payload.get("operation_ids")
+    if not isinstance(operation_ids, list):
+        raise ValueError("Expected list field 'operation_ids'")
+    normalized_ids = []
+    for operation_id in operation_ids:
+        if not isinstance(operation_id, str) or not operation_id:
+            raise ValueError("Expected non-empty string operation IDs")
+        normalized_ids.append(operation_id)
+    snapshots, missing = operation_manager.get_many(normalized_ids)
+    return {
+        "operations": [
+            _operation_snapshot_response(snapshot) for snapshot in snapshots
+        ],
+        "missing": list(missing),
+    }
+
+
 def _operation_snapshot_response(snapshot: OperationSnapshot) -> dict[str, object]:
     response: dict[str, object] = {
         "operation_id": snapshot.operation_id,
@@ -2144,6 +2279,26 @@ def _operation_snapshot_response(snapshot: OperationSnapshot) -> dict[str, objec
             "mime_type": snapshot.artifact.mime_type,
             "artifact_url": f"/api/operations/{snapshot.operation_id}/artifact",
         }
+    if snapshot.progress is not None:
+        response["progress"] = _operation_progress_response(snapshot.progress)
+    return response
+
+
+def _operation_progress_response(progress: OperationProgress) -> dict[str, object]:
+    response: dict[str, object] = {
+        "stage_id": progress.stage_id,
+        "stage_label": progress.stage_label,
+    }
+    if progress.stage_completed is not None:
+        response["stage_completed"] = progress.stage_completed
+    if progress.stage_total is not None:
+        response["stage_total"] = progress.stage_total
+    if progress.overall_completed is not None:
+        response["overall_completed"] = progress.overall_completed
+    if progress.overall_total is not None:
+        response["overall_total"] = progress.overall_total
+    if progress.message is not None:
+        response["message"] = progress.message
     return response
 
 

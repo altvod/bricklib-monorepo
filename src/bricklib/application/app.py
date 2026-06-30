@@ -105,6 +105,10 @@ from bricklib.documents.model import (
     ManualSection,
     SetInventorySection,
 )
+from bricklib.documents.progress import (
+    DocumentProgressReporter,
+    NullDocumentProgressReporter,
+)
 from bricklib.documents.rendering import BuildPagedDocumentRequest, PagedDocumentBuilder
 from bricklib.documents.sources import (
     DocumentBuildOptions,
@@ -170,6 +174,7 @@ from bricklib.manual.output import NoStepOutput
 from bricklib.manual.plan.model import ManualPlan
 from bricklib.manual.plan.runner import ManualPlanRunner
 from bricklib.manual.processor import ManualPlanProcessor
+from bricklib.manual.progress import ManualProgressReporter, NullManualProgressReporter
 from bricklib.models.asset_reference import (
     ResolvedMaterializedBrickReference,
     materialized_brick_reference_name,
@@ -318,6 +323,9 @@ class RenderDocumentImagesSpec:
     manual_compilation_mode: ManualCompilationMode = (
         ManualCompilationMode.COMPILE_IF_STALE
     )
+    progress_reporter: DocumentProgressReporter = dataclasses.field(
+        default_factory=NullDocumentProgressReporter
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -344,6 +352,9 @@ class RenderDocumentDraftImagesSpec:
     manual_compilation_mode: ManualCompilationMode = (
         ManualCompilationMode.COMPILE_IF_STALE
     )
+    progress_reporter: DocumentProgressReporter = dataclasses.field(
+        default_factory=NullDocumentProgressReporter
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -360,6 +371,9 @@ class ExportDocumentDraftSpec:
     compiled_manuals_base_dir: Path | None = None
     manual_compilation_mode: ManualCompilationMode = (
         ManualCompilationMode.COMPILE_IF_STALE
+    )
+    progress_reporter: DocumentProgressReporter = dataclasses.field(
+        default_factory=NullDocumentProgressReporter
     )
 
 
@@ -738,6 +752,7 @@ class BricklibApplication:
                     manual_style_id=spec.manual_style_id,
                     current_set_id=current_set_id,
                 ),
+                progress_reporter=spec.progress_reporter,
             )
         )
         return ManualCompilationFileResult(
@@ -946,12 +961,14 @@ class BricklibApplication:
                 current_set_id=(
                     spec.brick_set_id.value if spec.brick_set_id is not None else None
                 ),
+                progress_reporter=spec.progress_reporter,
             )
         )
         PageImageExporter().export_to_directory(
             PageImageExportRequest(
                 document=document,
                 raster_image_policy=document_config.spec.raster_image_policy,
+                progress_reporter=spec.progress_reporter,
             ),
             spec.output_dir,
         )
@@ -974,11 +991,13 @@ class BricklibApplication:
             brick_set_id=spec.brick_set_id,
             compiled_manuals_base_dir=spec.compiled_manuals_base_dir,
             manual_compilation_mode=spec.manual_compilation_mode,
+            progress_reporter=spec.progress_reporter,
         )
         result = PageImageExporter().export(
             PageImageExportRequest(
                 document=document,
                 raster_image_policy=resolved_config.spec.raster_image_policy,
+                progress_reporter=spec.progress_reporter,
             )
         )
         return DocumentDraftImagesRenderResult(
@@ -1003,6 +1022,7 @@ class BricklibApplication:
             brick_set_id=spec.brick_set_id,
             compiled_manuals_base_dir=spec.compiled_manuals_base_dir,
             manual_compilation_mode=spec.manual_compilation_mode,
+            progress_reporter=spec.progress_reporter,
         )
         document_format, pdf_profile = self._resolve_document_export_choice(
             document_format=spec.document_format,
@@ -1013,6 +1033,7 @@ class BricklibApplication:
                 DocxExportRequest(
                     document=document,
                     raster_image_policy=resolved_config.spec.raster_image_policy,
+                    progress_reporter=spec.progress_reporter,
                 )
             )
         elif document_format == DocumentOutputFormat.PDF:
@@ -1021,6 +1042,7 @@ class BricklibApplication:
                     document=document,
                     raster_image_policy=resolved_config.spec.raster_image_policy,
                     profile=pdf_profile or ResolvedPdfExportProfile(),
+                    progress_reporter=spec.progress_reporter,
                 )
             )
         else:
@@ -1911,6 +1933,7 @@ class BricklibApplication:
         brick_set_id: BrickSetId | None,
         compiled_manuals_base_dir: Path | None,
         manual_compilation_mode: ManualCompilationMode,
+        progress_reporter: DocumentProgressReporter,
     ):
         document_config = self._load_document_draft_config(document_id, content)
         resolved_config = dataclasses.replace(
@@ -1931,6 +1954,7 @@ class BricklibApplication:
                 current_set_id=(
                     brick_set_id.value if brick_set_id is not None else None
                 ),
+                progress_reporter=progress_reporter,
             )
         )
         return document_config, resolved_config, document
@@ -2481,6 +2505,7 @@ class _ApplicationManualCompilerService(ManualCompilerService):
         output_dir: Path,
         *,
         manual_style: ManualStyleReference | None = None,
+        progress_reporter: ManualProgressReporter | None = None,
     ) -> None:
         """
         Compile the referenced manual through the application service.
@@ -2496,6 +2521,7 @@ class _ApplicationManualCompilerService(ManualCompilerService):
                     else ManualBrickReferenceMode.GLOBAL
                 ),
                 current_set_id=self.brick_set_id,
+                progress_reporter=(progress_reporter or NullManualProgressReporter()),
             )
         )
 

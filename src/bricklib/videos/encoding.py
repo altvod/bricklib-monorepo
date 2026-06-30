@@ -8,6 +8,11 @@ import yaml
 
 from bricklib.rendering.output import ImageSize
 from bricklib.videos.export_profiles import VideoExportProfile
+from bricklib.videos.progress import (
+    NullVideoProgressReporter,
+    VideoProgress,
+    VideoProgressReporter,
+)
 
 
 class VideoEncodingError(ValueError):
@@ -42,6 +47,9 @@ class VideoEncodingRequest:
     frame_size: ImageSize
     frame_rate: float
     output_path: Path
+    progress_reporter: VideoProgressReporter = dataclasses.field(
+        default_factory=NullVideoProgressReporter
+    )
 
     def __post_init__(self) -> None:
         frames = tuple(sorted(self.frames, key=lambda frame: frame.frame_index))
@@ -117,6 +125,18 @@ class ImageSequenceVideoEncoder(VideoEncoder):
                 sort_keys=False,
             ),
             encoding="utf-8",
+        )
+        frame_count = len(request.frames)
+        request.progress_reporter.update(
+            VideoProgress(
+                stage_id="encode_video",
+                stage_label="Encoding video",
+                stage_completed=frame_count,
+                stage_total=frame_count,
+                overall_completed=frame_count * 2,
+                overall_total=frame_count * 2,
+                message=f"Encoded {frame_count} frames",
+            )
         )
         return VideoEncodingResult(
             output_path=output_directory,

@@ -20,14 +20,19 @@ from bricklib.orchestration.model import (
     TaskDeferred,
     TaskExecutionError,
     TaskFailed,
+    TaskProgress,
+    TaskProgressCallback,
     TaskResult,
     TaskSpec,
     TaskSucceeded,
 )
 from bricklib.orchestration.orchestrator import WorkerOrchestrator, compatible_pool_ids
+from bricklib.orchestration.progress import task_progress_context
 from bricklib.orchestration.registry import handler_for_task, load_task_modules
 
 _STOP = "__bricklib_worker_stop__"
+_WORKER_MESSAGE_PROGRESS = "progress"
+_WORKER_MESSAGE_RESULT = "result"
 _PYOPENGL_PLATFORM_ENV = "PYOPENGL_PLATFORM"
 _STDERR_TAIL_BYTES = 8000
 _PARENT_WATCHDOG_INTERVAL_SECONDS = 0.5
@@ -75,7 +80,11 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
             ]
         atexit.register(self.shutdown)
 
-    def run(self, task: TaskSpec) -> Mapping[str, object]:
+    def run(
+        self,
+        task: TaskSpec,
+        progress_callback: TaskProgressCallback | None = None,
+    ) -> Mapping[str, object]:
         """
         Run one task on a compatible worker process.
         """
@@ -87,16 +96,22 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
         )
         while True:
             try:
-                result = self._run_once(task)
+                result = self._run_once(task, progress_callback)
                 if isinstance(result, TaskSucceeded):
                     return result.payload
                 if isinstance(result, TaskFailed):
                     raise TaskExecutionError(_format_task_failure(result))
                 if isinstance(result, TaskDeferred):
-                    child_results = [self.run(child) for child in result.children]
+                    child_results = [
+                        self.run(child, progress_callback=progress_callback)
+                        for child in result.children
+                    ]
                     resume_payload = dict(result.resume_task.payload)
                     resume_payload["child_results"] = child_results
-                    return self.run(result.resume_task.with_payload(resume_payload))
+                    return self.run(
+                        result.resume_task.with_payload(resume_payload),
+                        progress_callback=progress_callback,
+                    )
                 raise TaskExecutionError(
                     f"Unsupported task result {type(result).__name__}"
                 )
@@ -121,12 +136,16 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
         for worker in workers:
             self._stop_worker(worker)
 
-    def _run_once(self, task: TaskSpec) -> TaskResult:
+    def _run_once(
+        self,
+        task: TaskSpec,
+        progress_callback: TaskProgressCallback | None,
+    ) -> TaskResult:
         worker = self._acquire_worker(task)
         sequence = task.task_id
         try:
             worker.task_queue.put((sequence, task))
-            return self._wait_for_result(worker, sequence, task)
+            return self._wait_for_result(worker, sequence, task, progress_callback)
         finally:
             with self._condition:
                 if not self._shutdown:
@@ -163,13 +182,14 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
         worker: _WorkerRecord,
         sequence: str,
         task: TaskSpec,
+        progress_callback: TaskProgressCallback | None,
     ) -> TaskResult:
         deadline = _deadline(task, worker.pool, self._config)
         while True:
             if not self._worker_alive(worker):
                 raise TaskExecutionError(_worker_exited_message(worker, task))
             try:
-                result_sequence, result = worker.result_queue.get(timeout=0.1)
+                message = worker.result_queue.get(timeout=0.1)
             except queue.Empty as exc:
                 if deadline is not None and time.monotonic() >= deadline:
                     self._terminate_worker(worker)
@@ -177,12 +197,21 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
                         f"Task {task.task_type!r} exceeded timeout"
                     ) from exc
                 continue
+            message_kind, result_sequence, payload = _worker_message_parts(message)
             if result_sequence != sequence:
                 raise TaskExecutionError(
                     f"Worker returned unexpected task sequence {result_sequence!r}"
                 )
+            if message_kind == _WORKER_MESSAGE_PROGRESS:
+                if progress_callback is not None:
+                    progress_callback(payload)
+                continue
+            if message_kind != _WORKER_MESSAGE_RESULT:
+                raise TaskExecutionError(
+                    f"Worker returned unexpected message kind {message_kind!r}"
+                )
             worker.tasks_completed += 1
-            return result
+            return payload
 
     def _start_worker(self, pool: WorkerPoolConfig, index: int) -> _WorkerRecord:
         stderr_log_file = _worker_stderr_log_file(self._worker_log_dir, pool, index)
@@ -257,14 +286,41 @@ def _worker_main(
         if message == _STOP:
             return
         sequence, task = message
-        result_queue.put((sequence, _execute_worker_task(task)))
+        progress_callback = _worker_progress_callback(result_queue, sequence)
+        result_queue.put(
+            (
+                _WORKER_MESSAGE_RESULT,
+                sequence,
+                _execute_worker_task(task, progress_callback),
+            )
+        )
 
 
-def _execute_worker_task(task: TaskSpec) -> TaskResult:
+def _execute_worker_task(
+    task: TaskSpec,
+    progress_callback: TaskProgressCallback | None = None,
+) -> TaskResult:
     try:
-        return handler_for_task(task.task_type)(task)
+        with task_progress_context(progress_callback):
+            return handler_for_task(task.task_type)(task)
     except Exception as exc:
         return TaskFailed(str(exc), traceback.format_exc())
+
+
+def _worker_progress_callback(result_queue, sequence: str) -> TaskProgressCallback:
+    def report(progress: TaskProgress) -> None:
+        result_queue.put((_WORKER_MESSAGE_PROGRESS, sequence, progress))
+
+    return report
+
+
+def _worker_message_parts(message) -> tuple[str, str, TaskResult | TaskProgress]:
+    if not isinstance(message, tuple) or len(message) != 3:
+        raise TaskExecutionError("Worker returned malformed message")
+    message_kind, sequence, payload = message
+    if not isinstance(message_kind, str) or not isinstance(sequence, str):
+        raise TaskExecutionError("Worker returned malformed message")
+    return message_kind, sequence, payload
 
 
 def _start_parent_death_watchdog(

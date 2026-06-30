@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import uuid
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from typing import Any
 
 
@@ -57,6 +57,32 @@ class TaskSucceeded:
 
 
 @dataclasses.dataclass(frozen=True)
+class TaskProgress:
+    """
+    Serializable progress update emitted while a task is running.
+    """
+
+    stage_id: str
+    stage_label: str
+    stage_completed: int | None = None
+    stage_total: int | None = None
+    overall_completed: int | None = None
+    overall_total: int | None = None
+    message: str | None = None
+
+    def __post_init__(self) -> None:
+        if not self.stage_id:
+            raise ValueError("Task progress stage ID cannot be empty")
+        if not self.stage_label:
+            raise ValueError("Task progress stage label cannot be empty")
+        _validate_progress_count(self.stage_completed, self.stage_total, "stage")
+        _validate_progress_count(self.overall_completed, self.overall_total, "overall")
+
+
+TaskProgressCallback = Callable[[TaskProgress], None]
+
+
+@dataclasses.dataclass(frozen=True)
 class TaskFailed:
     """
     Failed task result with user-facing details.
@@ -80,3 +106,16 @@ class TaskDeferred:
 
 
 TaskResult = TaskSucceeded | TaskFailed | TaskDeferred
+
+
+def _validate_progress_count(
+    completed: int | None,
+    total: int | None,
+    label: str,
+) -> None:
+    if completed is not None and completed < 0:
+        raise ValueError(f"Task progress {label} completed cannot be negative")
+    if total is not None and total <= 0:
+        raise ValueError(f"Task progress {label} total must be positive")
+    if completed is not None and total is not None and completed > total:
+        raise ValueError(f"Task progress {label} completed cannot exceed total")

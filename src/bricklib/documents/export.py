@@ -29,6 +29,11 @@ from bricklib.documents.model import (
     PhysicalBox,
     RasterImagePolicy,
 )
+from bricklib.documents.progress import (
+    DocumentProgress,
+    DocumentProgressReporter,
+    NullDocumentProgressReporter,
+)
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.rendering.composition.model import (
     FontFile,
@@ -58,6 +63,9 @@ class PageImageExportRequest:
     raster_image_policy: RasterImagePolicy = dataclasses.field(
         default_factory=RasterImagePolicy
     )
+    progress_reporter: DocumentProgressReporter = dataclasses.field(
+        default_factory=NullDocumentProgressReporter
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -84,9 +92,27 @@ class PageImageExporter:
         """
         Rasterize every page in the document.
         """
+        page_total = len(request.document.pages)
+        request.progress_reporter.update(
+            DocumentProgress(
+                stage_id="render_pages",
+                stage_label="Rendering document pages",
+                stage_completed=0,
+                stage_total=page_total if page_total else None,
+            )
+        )
         images = []
-        for page in request.document.pages:
+        for page_index, page in enumerate(request.document.pages, start=1):
             images.append(self._render_page(request, page))
+            request.progress_reporter.update(
+                DocumentProgress(
+                    stage_id="render_pages",
+                    stage_label="Rendering document pages",
+                    stage_completed=page_index,
+                    stage_total=page_total,
+                    message=f"Rendered page {page_index} of {page_total}",
+                )
+            )
         return PageImageExportResult(tuple(images))
 
     def export_to_directory(
@@ -492,6 +518,9 @@ class PdfExportRequest:
     profile: ResolvedPdfExportProfile = dataclasses.field(
         default_factory=ResolvedPdfExportProfile
     )
+    progress_reporter: DocumentProgressReporter = dataclasses.field(
+        default_factory=NullDocumentProgressReporter
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -545,7 +574,16 @@ class PdfDocumentExporter:
         }
         pages_id = builder.reserve_object()
         page_ids = []
-        for page in request.document.pages:
+        page_total = len(request.document.pages)
+        request.progress_reporter.update(
+            DocumentProgress(
+                stage_id="export_pdf",
+                stage_label="Writing PDF",
+                stage_completed=0,
+                stage_total=page_total if page_total else None,
+            )
+        )
+        for page_index, page in enumerate(request.document.pages, start=1):
             page_ids.append(
                 self._add_page(
                     builder,
@@ -554,6 +592,15 @@ class PdfDocumentExporter:
                     font_ids,
                     pages_id,
                     srgb_profile_id,
+                )
+            )
+            request.progress_reporter.update(
+                DocumentProgress(
+                    stage_id="export_pdf",
+                    stage_label="Writing PDF",
+                    stage_completed=page_index,
+                    stage_total=page_total,
+                    message=f"Wrote PDF page {page_index} of {page_total}",
                 )
             )
 
@@ -592,10 +639,20 @@ class PdfDocumentExporter:
             PageImageExportRequest(
                 document=request.document,
                 raster_image_policy=request.raster_image_policy,
+                progress_reporter=request.progress_reporter,
             )
         )
         page_ids = []
-        for raster_page in rasterized.pages:
+        page_total = len(rasterized.pages)
+        request.progress_reporter.update(
+            DocumentProgress(
+                stage_id="export_pdf",
+                stage_label="Writing PDF",
+                stage_completed=0,
+                stage_total=page_total if page_total else None,
+            )
+        )
+        for page_index, raster_page in enumerate(rasterized.pages, start=1):
             image = self._dependencies.image.open(
                 io.BytesIO(raster_page.image)
             ).convert("RGB")
@@ -611,6 +668,15 @@ class PdfDocumentExporter:
                     request,
                     pages_id,
                     image_id,
+                )
+            )
+            request.progress_reporter.update(
+                DocumentProgress(
+                    stage_id="export_pdf",
+                    stage_label="Writing PDF",
+                    stage_completed=page_index,
+                    stage_total=page_total,
+                    message=f"Wrote PDF page {page_index} of {page_total}",
                 )
             )
 
@@ -1256,6 +1322,9 @@ class DocxExportRequest:
     raster_image_policy: RasterImagePolicy = dataclasses.field(
         default_factory=RasterImagePolicy
     )
+    progress_reporter: DocumentProgressReporter = dataclasses.field(
+        default_factory=NullDocumentProgressReporter
+    )
 
 
 @dataclasses.dataclass(frozen=True)
@@ -1284,6 +1353,15 @@ class DocxDocumentExporter:
         body_parts = []
         relationship_index = 1
         media_index = 1
+        page_total = len(request.document.pages)
+        request.progress_reporter.update(
+            DocumentProgress(
+                stage_id="export_docx",
+                stage_label="Writing DOCX",
+                stage_completed=0,
+                stage_total=page_total if page_total else None,
+            )
+        )
         for page_index, page in enumerate(request.document.pages, start=1):
             page_runs = []
             background = page.background or request.document.background
@@ -1332,6 +1410,15 @@ class DocxDocumentExporter:
                 _docx_page_anchor_paragraph(
                     "".join(page_runs),
                     include_page_break=page_index < len(request.document.pages),
+                )
+            )
+            request.progress_reporter.update(
+                DocumentProgress(
+                    stage_id="export_docx",
+                    stage_label="Writing DOCX",
+                    stage_completed=page_index,
+                    stage_total=page_total,
+                    message=f"Wrote DOCX page {page_index} of {page_total}",
                 )
             )
 
