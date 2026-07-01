@@ -342,10 +342,12 @@ const elements = {
   overviewTab: document.querySelector("#overview-tab"),
   structureTab: document.querySelector("#structure-tab"),
   assetsTab: document.querySelector("#assets-tab"),
+  operationsTab: document.querySelector("#operations-tab"),
   settingsTab: document.querySelector("#settings-tab"),
   overviewPanel: document.querySelector("#overview-panel"),
   structurePanel: document.querySelector("#structure-panel"),
   assetsPanel: document.querySelector("#assets-panel"),
+  operationsPanel: document.querySelector("#operations-panel"),
   settingsPanel: document.querySelector("#settings-panel"),
   workspace: document.querySelector(".workspace"),
   editorTabs: document.querySelector("#editor-tabs"),
@@ -356,6 +358,7 @@ const elements = {
   assetTypeFilter: document.querySelector("#asset-type-filter"),
   tagFilter: document.querySelector("#tag-filter"),
   clearAssetFilters: document.querySelector("#clear-asset-filters"),
+  clearCompletedOperations: document.querySelector("#clear-completed-operations"),
   refreshAssets: document.querySelector("#refresh-assets"),
   themeSelect: document.querySelector("#theme-select"),
   assetPreviewHeight: document.querySelector("#asset-preview-height"),
@@ -558,14 +561,23 @@ function loadOperation(operationId) {
   return loadJson(`/api/operations/${encodeURIComponent(operationId)}`);
 }
 
+function loadOperations() {
+  return loadJson("/api/operations");
+}
+
 function loadOperationsStatus(operationIds) {
   return sendJson("/api/operations/status", { operation_ids: operationIds });
+}
+
+function requestOperationCancel(operationId) {
+  return sendJson(`/api/operations/${encodeURIComponent(operationId)}/cancel`, {});
 }
 
 const operationRegistry = {
   snapshots: new Map(),
   activeIds: new Set(),
   subscribers: new Map(),
+  globalSubscribers: new Set(),
   pollTimer: null,
 };
 
@@ -597,12 +609,20 @@ function subscribeOperation(operationId, callback) {
   };
 }
 
+function subscribeOperations(callback) {
+  operationRegistry.globalSubscribers.add(callback);
+  callback();
+  return () => {
+    operationRegistry.globalSubscribers.delete(callback);
+  };
+}
+
 function updateOperationSnapshot(operation) {
   if (!operation?.operation_id) {
     return;
   }
   operationRegistry.snapshots.set(operation.operation_id, operation);
-  if (["queued", "running"].includes(operation.status)) {
+  if (operationIsActive(operation)) {
     operationRegistry.activeIds.add(operation.operation_id);
   } else {
     operationRegistry.activeIds.delete(operation.operation_id);
@@ -613,6 +633,65 @@ function updateOperationSnapshot(operation) {
       callback(operation);
     }
   }
+  notifyOperationRegistrySubscribers();
+}
+
+function hydrateOperationRegistry(operations) {
+  operationRegistry.snapshots.clear();
+  operationRegistry.activeIds.clear();
+  for (const operation of operations || []) {
+    if (!operation?.operation_id) {
+      continue;
+    }
+    operationRegistry.snapshots.set(operation.operation_id, operation);
+    if (operationIsActive(operation)) {
+      operationRegistry.activeIds.add(operation.operation_id);
+    }
+  }
+  notifyOperationRegistrySubscribers();
+  scheduleOperationPoll();
+}
+
+function notifyOperationRegistrySubscribers() {
+  for (const callback of [...operationRegistry.globalSubscribers]) {
+    callback();
+  }
+}
+
+function operationIsActive(operation) {
+  return ["queued", "running", "cancelling"].includes(operation?.status);
+}
+
+function operationRegistrySnapshots() {
+  return [...operationRegistry.snapshots.values()].sort(compareOperationSnapshots);
+}
+
+function compareOperationSnapshots(left, right) {
+  const statusOrder = {
+    running: 0,
+    queued: 1,
+    cancelling: 2,
+    failed: 3,
+    cancelled: 4,
+    succeeded: 5,
+  };
+  const leftOrder = statusOrder[left.status] ?? 4;
+  const rightOrder = statusOrder[right.status] ?? 4;
+  if (leftOrder !== rightOrder) {
+    return leftOrder - rightOrder;
+  }
+  return (right.created_at || 0) - (left.created_at || 0);
+}
+
+function clearCompletedOperations() {
+  for (const [operationId, operation] of operationRegistry.snapshots) {
+    if (!operationIsActive(operation)) {
+      operationRegistry.snapshots.delete(operationId);
+      operationRegistry.activeIds.delete(operationId);
+    }
+  }
+  notifyOperationRegistrySubscribers();
+  renderOperationsPanel();
 }
 
 function scheduleOperationPoll() {
@@ -785,6 +864,7 @@ function setMainPanelMode(mode) {
     overview: [elements.overviewTab, elements.overviewPanel],
     structure: [elements.structureTab, elements.structurePanel],
     assets: [elements.assetsTab, elements.assetsPanel],
+    operations: [elements.operationsTab, elements.operationsPanel],
     settings: [elements.settingsTab, elements.settingsPanel],
   };
   for (const [name, [tab, panel]] of Object.entries(modes)) {
@@ -816,6 +896,180 @@ function renderOverview() {
 
   elements.overviewPanel.appendChild(grid);
   attachPanelScroller("overview", grid);
+}
+
+function renderOperationsPanel() {
+  const content = elements.operationsPanel.querySelector(".operations-content");
+  if (!content) {
+    return;
+  }
+  const operations = operationRegistrySnapshots();
+  elements.clearCompletedOperations.disabled = !operations.some(
+    (operation) => !operationIsActive(operation),
+  );
+  content.replaceChildren();
+  if (operations.length === 0) {
+    content.appendChild(
+      makeElement("p", {
+        className: "operations-empty",
+        text: "No operations yet. Exports and background jobs will appear here.",
+      }),
+    );
+    return;
+  }
+  const list = makeElement("div", { className: "operations-list" });
+  for (const operation of operations) {
+    list.appendChild(renderOperationCard(operation));
+  }
+  content.appendChild(list);
+}
+
+function renderOperationCard(operation) {
+  const card = makeElement("article", {
+    className: `operation-card operation-card-${operation.status || "unknown"}`,
+  });
+  const header = makeElement("div", { className: "operation-card-header" });
+  header.appendChild(
+    makeElement("div", {
+      className: "operation-card-title",
+      text: operation.label || operation.type || "Operation",
+    }),
+  );
+  const cancel = makeIconButton("close-tab", "Cancel operation");
+  cancel.classList.add("operation-card-cancel");
+  cancel.disabled = !operationCanCancel(operation);
+  cancel.title =
+    operation.status === "cancelling" ? "Cancelling operation..." : "Cancel operation";
+  cancel.addEventListener("click", () => cancelOperation(operation.operation_id));
+  header.appendChild(cancel);
+  card.appendChild(header);
+
+  card.appendChild(
+    makeElement("div", {
+      className: "operation-card-meta",
+      text: `${operationStatusLabel(operation)} · ${operationDurationLabel(operation)}`,
+    }),
+  );
+
+  if (operation.status === "failed") {
+    card.appendChild(
+      makeElement("div", {
+        className: "operation-card-error",
+        text: operation.error || "Operation failed.",
+      }),
+    );
+    return card;
+  }
+
+  card.appendChild(renderOperationCardStageRow(operation));
+  card.appendChild(renderCompactOperationProgressBar(operation));
+  if (operation.artifact?.filename) {
+    card.appendChild(
+      makeElement("div", {
+        className: "operation-card-artifact",
+        text: operation.artifact.filename,
+      }),
+    );
+  }
+  return card;
+}
+
+function operationStatusLabel(operation) {
+  switch (operation.status) {
+    case "queued":
+      return "Queued";
+    case "running":
+      return "Running";
+    case "cancelling":
+      return "Cancelling";
+    case "cancelled":
+      return "Cancelled";
+    case "succeeded":
+      return "Complete";
+    case "failed":
+      return "Failed";
+    default:
+      return "Unknown";
+  }
+}
+
+function operationDurationLabel(operation) {
+  const start = operation.started_at || operation.created_at;
+  if (!start) {
+    return "Queued";
+  }
+  const end = operation.finished_at || Date.now() / 1000;
+  return formatOperationDuration(Math.max(0, end - start));
+}
+
+function formatOperationDuration(seconds) {
+  const totalSeconds = Math.floor(seconds);
+  const minutes = Math.floor(totalSeconds / 60);
+  const remainingSeconds = totalSeconds % 60;
+  return `${String(minutes).padStart(2, "0")}:${String(remainingSeconds).padStart(
+    2,
+    "0",
+  )}`;
+}
+
+function renderOperationCardStageRow(operation) {
+  const row = makeElement("div", { className: "operation-card-stage-row" });
+  row.appendChild(
+    makeElement("div", {
+      className: "operation-card-stage",
+      text: operation.progress?.stage_label || operation.progress?.message || "Waiting",
+    }),
+  );
+  const count = operationProgressCountText(operation.progress);
+  if (count) {
+    row.appendChild(
+      makeElement("div", {
+        className: "operation-card-progress-count",
+        text: count,
+      }),
+    );
+  }
+  return row;
+}
+
+function renderCompactOperationProgressBar(operation) {
+  const progress = operation.progress;
+  const wrapper = makeElement("div", { className: "operation-card-progress" });
+  const fraction = operationProgressFraction(progress);
+  const bar = makeElement("div", {
+    className: `operation-card-progress-bar${fraction == null ? " indeterminate" : ""}`,
+  });
+  if (fraction != null) {
+    const fill = makeElement("div", {
+      className: "operation-card-progress-fill",
+    });
+    fill.style.width = `${Math.max(0, Math.min(100, fraction * 100))}%`;
+    bar.appendChild(fill);
+  }
+  wrapper.appendChild(bar);
+  return wrapper;
+}
+
+function operationProgressCountText(progress) {
+  if (!progress) {
+    return "";
+  }
+  const completed = progress.stage_completed ?? progress.overall_completed;
+  const total = progress.stage_total ?? progress.overall_total;
+  if (typeof completed !== "number" || typeof total !== "number") {
+    return "";
+  }
+  return `${completed} / ${total}`;
+}
+
+function cancelOperation(operationId) {
+  requestOperationCancel(operationId)
+    .then((operation) => updateOperationSnapshot(operation))
+    .catch(showError);
+}
+
+function operationCanCancel(operation) {
+  return ["queued", "running"].includes(operation?.status);
 }
 
 function renderTree() {
@@ -6895,7 +7149,9 @@ function renderDocumentExportPane(tab) {
     return pane;
   }
   const exportState = documentExportState(tab);
-  const running = ["queued", "running", "starting"].includes(exportState.status);
+  const running = ["queued", "running", "cancelling", "starting"].includes(
+    exportState.status,
+  );
   const controls = makeElement("div", { className: "document-export-controls" });
   const formatField = makeElement("label", { className: "structured-field" });
   formatField.appendChild(makeElement("span", { text: "Document type" }));
@@ -6948,6 +7204,13 @@ function renderDocumentExportPane(tab) {
       makeElement("p", {
         className: "document-export-status error",
         text: exportState.message || "Export failed.",
+      }),
+    );
+  } else if (exportState.status === "cancelled") {
+    pane.appendChild(
+      makeElement("p", {
+        className: "document-export-status",
+        text: exportState.message || "Export cancelled.",
       }),
     );
   } else if (exportState.status === "succeeded") {
@@ -7003,12 +7266,11 @@ function renderOperationProgress(progress, fallbackLabel) {
     return container;
   }
   const bar = makeElement("div", { className: "operation-progress-bar" });
-  bar.appendChild(
-    makeElement("div", {
-      className: "operation-progress-bar-fill",
-      style: `width: ${Math.max(0, Math.min(100, fraction * 100))}%`,
-    }),
-  );
+  const fill = makeElement("div", {
+    className: "operation-progress-bar-fill",
+  });
+  fill.style.width = `${Math.max(0, Math.min(100, fraction * 100))}%`;
+  bar.appendChild(fill);
   container.appendChild(bar);
   const completed = progress.stage_completed ?? progress.overall_completed;
   const total = progress.stage_total ?? progress.overall_total;
@@ -7139,8 +7401,13 @@ function updateDocumentExportFromOperation(tab, operationId, operation) {
     message:
       operation.status === "failed"
         ? operation.error || "Export failed."
+        : operation.status === "cancelled"
+          ? "Export cancelled."
         : operation.progress?.message || operation.label || exportState.message,
-    artifact: operation.artifact || exportState.artifact || null,
+    artifact:
+      operation.status === "cancelled"
+        ? null
+        : operation.artifact || exportState.artifact || null,
     progress: operation.progress || exportState.progress || null,
   });
   if (exportState.status === "succeeded" && !exportState.downloaded) {
@@ -7156,7 +7423,7 @@ function updateDocumentExportFromOperation(tab, operationId, operation) {
         refreshDocumentExportPane(tab);
       });
   }
-  if (!["queued", "running"].includes(exportState.status)) {
+  if (!operationIsActive(exportState)) {
     clearDocumentExportPoll(tab);
   }
   refreshDocumentExportPane(tab);
@@ -7189,7 +7456,9 @@ function renderVideoExportPane(tab) {
     return pane;
   }
   const exportState = videoExportState(tab);
-  const running = ["queued", "running", "starting"].includes(exportState.status);
+  const running = ["queued", "running", "cancelling", "starting"].includes(
+    exportState.status,
+  );
   const controls = makeElement("div", { className: "document-export-controls" });
   controls.appendChild(
     renderEditableAssetReference(tab, {
@@ -7218,6 +7487,13 @@ function renderVideoExportPane(tab) {
       makeElement("p", {
         className: "document-export-status error",
         text: exportState.message || "Export failed.",
+      }),
+    );
+  } else if (exportState.status === "cancelled") {
+    pane.appendChild(
+      makeElement("p", {
+        className: "document-export-status",
+        text: exportState.message || "Export cancelled.",
       }),
     );
   } else if (exportState.status === "succeeded") {
@@ -7338,8 +7614,13 @@ function updateVideoExportFromOperation(tab, operationId, operation) {
     message:
       operation.status === "failed"
         ? operation.error || "Export failed."
+        : operation.status === "cancelled"
+          ? "Export cancelled."
         : operation.progress?.message || operation.label || exportState.message,
-    artifact: operation.artifact || exportState.artifact || null,
+    artifact:
+      operation.status === "cancelled"
+        ? null
+        : operation.artifact || exportState.artifact || null,
     progress: operation.progress || exportState.progress || null,
   });
   if (exportState.status === "succeeded" && !exportState.downloaded) {
@@ -7355,7 +7636,7 @@ function updateVideoExportFromOperation(tab, operationId, operation) {
         refreshVideoExportPane(tab);
       });
   }
-  if (!["queued", "running"].includes(exportState.status)) {
+  if (!operationIsActive(exportState)) {
     clearVideoExportPoll(tab);
   }
   refreshVideoExportPane(tab);
@@ -26635,11 +26916,15 @@ function bindEvents() {
   elements.overviewTab.addEventListener("click", () => setMainPanelMode("overview"));
   elements.structureTab.addEventListener("click", () => setMainPanelMode("structure"));
   elements.assetsTab.addEventListener("click", () => setMainPanelMode("assets"));
+  elements.operationsTab.addEventListener("click", () =>
+    setMainPanelMode("operations"),
+  );
   elements.settingsTab.addEventListener("click", () => setMainPanelMode("settings"));
   elements.refreshAssets.addEventListener("click", () =>
     loadBrowserItems().catch(showError),
   );
   elements.clearAssetFilters.addEventListener("click", clearAssetFilters);
+  elements.clearCompletedOperations.addEventListener("click", clearCompletedOperations);
   elements.libraryFilter.addEventListener("change", () =>
     loadBrowserItems().catch(showError),
   );
@@ -26769,6 +27054,10 @@ async function start() {
     elements.assetsPanel.querySelector(".main-section-content"),
   );
   attachPanelScroller(
+    "operations",
+    elements.operationsPanel.querySelector(".main-section-content"),
+  );
+  attachPanelScroller(
     "settings",
     elements.settingsPanel.querySelector(".main-section-content"),
   );
@@ -26780,6 +27069,11 @@ async function start() {
   state.project = project;
   state.tree = tree;
   renderOverview();
+  renderOperationsPanel();
+  subscribeOperations(renderOperationsPanel);
+  loadOperations()
+    .then((payload) => hydrateOperationRegistry(payload.operations))
+    .catch(() => {});
   renderTree();
   fillFilters();
   restoreAssetFilters();

@@ -1,8 +1,10 @@
 from __future__ import annotations
 
 import os
+import queue
 import sys
 import tempfile
+import threading
 import time
 import unittest
 from multiprocessing import get_context
@@ -10,6 +12,7 @@ from pathlib import Path
 
 import yaml
 
+from bricklib.orchestration.cancellation import CancellationToken, TaskCancelledError
 from bricklib.orchestration.config import (
     OrchestrationConfig,
     OrchestrationConfigError,
@@ -173,6 +176,38 @@ class OrchestrationTest(unittest.TestCase):
 
         self.assertEqual(result, {"value": "osmesa"})
 
+    def test_local_process_orchestrator_cancels_running_task(self) -> None:
+        _add_tests_dir_to_path()
+        config = OrchestrationConfig(
+            pools={
+                "basic": WorkerPoolConfig(
+                    pool_id="basic",
+                    capabilities=("basic",),
+                )
+            },
+            worker_shutdown_grace_seconds=1,
+        )
+        orchestrator = LocalProcessWorkerOrchestrator(
+            config,
+            task_modules=("orchestration_worker_tasks",),
+        )
+        token = CancellationToken()
+        try:
+            thread_result = _run_orchestrator_in_thread(
+                orchestrator,
+                TaskSpec(
+                    task_type="test.wait-for-cancel",
+                    required_capabilities=("basic",),
+                    timeout_seconds=5,
+                ),
+                token,
+            )
+            token.cancel()
+            with self.assertRaises(TaskCancelledError):
+                thread_result()
+        finally:
+            orchestrator.shutdown()
+
     def test_local_process_orchestrator_reports_crashed_worker_stderr(self) -> None:
         _add_tests_dir_to_path()
         with tempfile.TemporaryDirectory() as temporary_dir:
@@ -230,6 +265,39 @@ def _add_tests_dir_to_path() -> None:
     tests_dir = str(Path(__file__).resolve().parent)
     if tests_dir not in sys.path:
         sys.path.insert(0, tests_dir)
+
+
+def _run_orchestrator_in_thread(
+    orchestrator: LocalProcessWorkerOrchestrator,
+    task: TaskSpec,
+    cancellation_token: CancellationToken,
+):
+    result_queue = queue.Queue()
+
+    def run() -> None:
+        try:
+            result_queue.put(
+                (
+                    "result",
+                    orchestrator.run(task, cancellation_token=cancellation_token),
+                )
+            )
+        except Exception as exc:
+            result_queue.put(("error", exc))
+
+    thread = threading.Thread(target=run)
+    thread.start()
+
+    def wait():
+        thread.join(timeout=5)
+        if thread.is_alive():
+            raise AssertionError("Orchestrator task did not finish")
+        kind, value = result_queue.get_nowait()
+        if kind == "error":
+            raise value
+        return value
+
+    return wait
 
 
 def _run_parent_watchdog(log_file: Path) -> None:

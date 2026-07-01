@@ -13,6 +13,12 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.source = (
             Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "app.js"
         ).read_text(encoding="utf-8")
+        self.index = (
+            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "index.html"
+        ).read_text(encoding="utf-8")
+        self.styles = (
+            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
+        ).read_text(encoding="utf-8")
 
     def test_document_preview_waits_for_source_before_snapshot(self) -> None:
         function_source = _function_source(self.source, "renderDocumentPreviewPane")
@@ -98,6 +104,108 @@ class StudioPreviewGuardTests(unittest.TestCase):
         )
         self.assertIn("refreshVideoExportPane(tab)", video_poll_source)
         self.assertNotIn("renderEditor()", video_poll_source)
+
+    def test_operations_main_panel_tab_is_registered(self) -> None:
+        elements_source = self.source[
+            self.source.index("const elements = {") : self.source.index(
+                "function makeElement"
+            )
+        ]
+        mode_source = _function_source(self.source, "setMainPanelMode")
+        bind_source = _function_source(self.source, "bindEvents")
+
+        self.assertIn('id="operations-tab"', self.index)
+        self.assertIn('id="operations-panel"', self.index)
+        self.assertIn("#operations-tab", elements_source)
+        self.assertIn("#operations-panel", elements_source)
+        self.assertIn("operations:", mode_source)
+        self.assertIn('setMainPanelMode("operations")', bind_source)
+
+    def test_operations_panel_uses_operation_registry(self) -> None:
+        registry_source = self.source[
+            self.source.index("const operationRegistry = {") : self.source.index(
+                "async function downloadOperationArtifact"
+            )
+        ]
+        render_source = _function_source(self.source, "renderOperationsPanel")
+        card_source = _function_source(self.source, "renderOperationCard")
+        cancel_source = _function_source(self.source, "cancelOperation")
+        can_cancel_source = _function_source(self.source, "operationCanCancel")
+        active_source = _function_source(self.source, "operationIsActive")
+        status_source = _function_source(self.source, "operationStatusLabel")
+
+        self.assertIn("globalSubscribers", registry_source)
+        self.assertIn("subscribeOperations", registry_source)
+        self.assertIn("hydrateOperationRegistry", registry_source)
+        self.assertIn("operationIsActive", registry_source)
+        self.assertIn("notifyOperationRegistrySubscribers", registry_source)
+        self.assertIn("scheduleOperationPoll", registry_source)
+        self.assertIn("operationRegistrySnapshots()", render_source)
+        self.assertIn("renderOperationCard", render_source)
+        self.assertIn("operation-card-cancel", card_source)
+        self.assertIn("operationCanCancel(operation)", card_source)
+        self.assertIn("requestOperationCancel(operationId)", cancel_source)
+        self.assertIn('["queued", "running"]', can_cancel_source)
+        self.assertIn('["queued", "running", "cancelling"]', active_source)
+        self.assertIn('case "cancelling"', status_source)
+        self.assertIn('case "cancelled"', status_source)
+
+    def test_operations_panel_loads_backend_operation_list_on_startup(self) -> None:
+        api_source = self.source[
+            self.source.index("function loadOperation") : self.source.index(
+                "const operationRegistry = {"
+            )
+        ]
+        start_marker = "async function start()"
+        start_position = self.source.index(start_marker)
+        start_call_position = self.source.index(
+            "start().catch(showError)",
+            start_position,
+        )
+        start_source = self.source[start_position:start_call_position]
+        hydrate_source = _function_source(self.source, "hydrateOperationRegistry")
+
+        self.assertIn('return loadJson("/api/operations")', api_source)
+        self.assertIn("subscribeOperations(renderOperationsPanel)", start_source)
+        self.assertIn("loadOperations()", start_source)
+        self.assertLess(
+            start_source.index("subscribeOperations(renderOperationsPanel)"),
+            start_source.index("loadOperations()"),
+        )
+        self.assertIn("hydrateOperationRegistry(payload.operations)", start_source)
+        self.assertIn("operationRegistry.snapshots.clear()", hydrate_source)
+        self.assertIn("operationRegistry.activeIds.clear()", hydrate_source)
+        self.assertIn("scheduleOperationPoll()", hydrate_source)
+
+    def test_operation_progress_widths_are_applied_directly(self) -> None:
+        export_progress_source = _function_source(
+            self.source, "renderOperationProgress"
+        )
+        compact_progress_source = _function_source(
+            self.source,
+            "renderCompactOperationProgressBar",
+        )
+
+        self.assertIn("fill.style.width", export_progress_source)
+        self.assertIn("fill.style.width", compact_progress_source)
+        self.assertNotIn("style: `width", export_progress_source)
+        self.assertNotIn("style: `width", compact_progress_source)
+
+    def test_operations_panel_progress_layout_keeps_bar_full_width(self) -> None:
+        card_source = _function_source(self.source, "renderOperationCard")
+        stage_source = _function_source(self.source, "renderOperationCardStageRow")
+
+        self.assertIn("renderOperationCardStageRow", card_source)
+        self.assertIn("renderCompactOperationProgressBar", card_source)
+        self.assertIn("operation-card-stage-row", stage_source)
+        self.assertIn("font-variant-numeric: tabular-nums", self.styles)
+        self.assertIn(".operation-card-progress {\n  display: block;", self.styles)
+        self.assertNotIn(
+            ".operation-card-progress {\n"
+            "  display: grid;\n"
+            "  grid-template-columns: minmax(0, 1fr) auto;",
+            self.styles,
+        )
 
     def test_structured_editors_update_content_from_current_draft(self) -> None:
         structured_source = _function_source(self.source, "applyStructuredAssetDraft")
@@ -305,13 +413,9 @@ class StudioPreviewGuardTests(unittest.TestCase):
             self.source,
             "renderDocumentExportRunningState",
         )
-        style_source = (
-            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
-        ).read_text(encoding="utf-8")
-
         self.assertIn("document-export-spinner", function_source)
-        self.assertIn(".document-export-spinner", style_source)
-        self.assertIn("52px", style_source)
+        self.assertIn(".document-export-spinner", self.styles)
+        self.assertIn("52px", self.styles)
 
     def test_preview_image_urls_use_refreshable_seed(self) -> None:
         helper_source = _function_source(self.source, "previewImageUrl")

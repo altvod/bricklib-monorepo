@@ -7,8 +7,14 @@ import threading
 import time
 import uuid
 from collections.abc import Callable
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import Future, ThreadPoolExecutor
 from pathlib import Path
+
+from bricklib.orchestration.cancellation import (
+    CancellationToken,
+    TaskCancelledError,
+    task_cancellation_context,
+)
 
 
 class OperationStatus(enum.Enum):
@@ -18,6 +24,8 @@ class OperationStatus(enum.Enum):
 
     QUEUED = "queued"
     RUNNING = "running"
+    CANCELLING = "cancelling"
+    CANCELLED = "cancelled"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
 
@@ -94,6 +102,8 @@ class _OperationState:
     error: str | None = None
     artifact: OperationArtifact | None = None
     progress: OperationProgress | None = None
+    future: Future | None = None
+    cancellation_token: CancellationToken | None = None
 
     def snapshot(self) -> OperationSnapshot:
         """
@@ -113,7 +123,12 @@ class _OperationState:
         )
 
 
-OperationWorker = Callable[[Path, "OperationProgressReporter"], OperationArtifact]
+OperationCancellationToken = CancellationToken
+OperationCancelledError = TaskCancelledError
+OperationWorker = Callable[
+    [Path, "OperationProgressReporter", OperationCancellationToken],
+    OperationArtifact,
+]
 
 
 class OperationProgressReporter:
@@ -194,11 +209,14 @@ class OperationManager:
             operation_type=operation_type,
             label=label,
             created_at=time.time(),
+            cancellation_token=OperationCancellationToken(),
         )
         with self._lock:
             self._operations[operation_id] = state
         operation_dir = self._artifact_dir / operation_id
-        self._executor.submit(self._run, operation_id, operation_dir, worker)
+        future = self._executor.submit(self._run, operation_id, operation_dir, worker)
+        with self._lock:
+            state.future = future
         return state.snapshot()
 
     def get(self, operation_id: str) -> OperationSnapshot:
@@ -230,6 +248,20 @@ class OperationManager:
                 snapshots.append(state.snapshot())
         return tuple(snapshots), tuple(missing)
 
+    def list(self) -> tuple[OperationSnapshot, ...]:
+        """
+        Return snapshots for all operations currently remembered by the manager.
+        """
+        with self._lock:
+            return tuple(
+                state.snapshot()
+                for state in sorted(
+                    self._operations.values(),
+                    key=lambda item: item.created_at,
+                    reverse=True,
+                )
+            )
+
     def artifact(self, operation_id: str) -> OperationArtifact:
         """
         Return the file artifact for a completed operation.
@@ -240,6 +272,27 @@ class OperationManager:
             raise ValueError(f"Operation {operation_id!r} has no completed artifact")
         return snapshot.artifact
 
+    def cancel(self, operation_id: str) -> OperationSnapshot:
+        """
+        Request cancellation for one queued or running operation.
+        """
+        with self._lock:
+            state = self._require_state(operation_id)
+            if _operation_status_terminal(state.status):
+                return state.snapshot()
+            if state.cancellation_token is not None:
+                state.cancellation_token.cancel()
+            future = state.future
+            if state.status == OperationStatus.QUEUED:
+                if future is not None and future.cancel():
+                    self._mark_cancelled_locked(state)
+                    return state.snapshot()
+                state.status = OperationStatus.CANCELLING
+                return state.snapshot()
+            if state.status == OperationStatus.RUNNING:
+                state.status = OperationStatus.CANCELLING
+            return state.snapshot()
+
     def _run(
         self,
         operation_id: str,
@@ -249,10 +302,18 @@ class OperationManager:
         self._mark_running(operation_id)
         try:
             operation_dir.mkdir(parents=True, exist_ok=True)
-            artifact = worker(
-                operation_dir,
-                OperationProgressReporter(self, operation_id),
-            )
+            cancellation_token = self._cancellation_token(operation_id)
+            cancellation_token.raise_if_cancelled()
+            with task_cancellation_context(cancellation_token):
+                artifact = worker(
+                    operation_dir,
+                    OperationProgressReporter(self, operation_id),
+                    cancellation_token,
+                )
+            cancellation_token.raise_if_cancelled()
+        except OperationCancelledError:
+            self._mark_cancelled(operation_id)
+            return
         except Exception as exc:
             self._mark_failed(operation_id, str(exc))
             return
@@ -261,6 +322,8 @@ class OperationManager:
     def _mark_running(self, operation_id: str) -> None:
         with self._lock:
             state = self._require_state(operation_id)
+            if state.status == OperationStatus.CANCELLING:
+                return
             state.status = OperationStatus.RUNNING
             state.started_at = time.time()
 
@@ -271,7 +334,7 @@ class OperationManager:
     ) -> None:
         with self._lock:
             state = self._require_state(operation_id)
-            if state.status in {OperationStatus.SUCCEEDED, OperationStatus.FAILED}:
+            if _operation_status_terminal(state.status):
                 return
             state.progress = progress
 
@@ -282,6 +345,9 @@ class OperationManager:
     ) -> None:
         with self._lock:
             state = self._require_state(operation_id)
+            if state.status == OperationStatus.CANCELLING:
+                self._mark_cancelled_locked(state)
+                return
             state.status = OperationStatus.SUCCEEDED
             state.finished_at = time.time()
             state.artifact = artifact
@@ -293,11 +359,37 @@ class OperationManager:
             state.finished_at = time.time()
             state.error = error or "Operation failed"
 
+    def _mark_cancelled(self, operation_id: str) -> None:
+        with self._lock:
+            self._mark_cancelled_locked(self._require_state(operation_id))
+
+    def _mark_cancelled_locked(self, state: _OperationState) -> None:
+        state.status = OperationStatus.CANCELLED
+        state.finished_at = time.time()
+        state.artifact = None
+
+    def _cancellation_token(self, operation_id: str) -> OperationCancellationToken:
+        with self._lock:
+            state = self._require_state(operation_id)
+            if state.cancellation_token is None:
+                raise RuntimeError(
+                    f"Operation {operation_id!r} has no cancellation token"
+                )
+            return state.cancellation_token
+
     def _require_state(self, operation_id: str) -> _OperationState:
         try:
             return self._operations[operation_id]
         except KeyError:
             raise KeyError(f"Unknown operation {operation_id!r}") from None
+
+
+def _operation_status_terminal(status: OperationStatus) -> bool:
+    return status in {
+        OperationStatus.SUCCEEDED,
+        OperationStatus.FAILED,
+        OperationStatus.CANCELLED,
+    }
 
 
 def _validate_progress_count(

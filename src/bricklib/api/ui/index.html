@@ -320,6 +320,13 @@
         <path d="M10.5 14.5L18 6"></path>
         <path d="M14 6h4v4"></path>
       </symbol>
+      <symbol id="icon-operations" viewBox="0 0 24 24">
+        <path d="M5 5h14"></path>
+        <path d="M5 12h14"></path>
+        <path d="M5 19h14"></path>
+        <path d="M8 5v14"></path>
+        <path d="M16 5v14"></path>
+      </symbol>
       <symbol id="icon-close-tab" viewBox="0 0 24 24">
         <path d="M7.5 7.5l9 9"></path>
         <path d="M16.5 7.5l-9 9"></path>
@@ -335,6 +342,7 @@
             <button id="overview-tab" class="main-tab active" type="button"><span class="main-tab-label"><svg class="ui-icon main-tab-icon"><use href="#icon-overview"></use></svg><span>Overview</span></span></button>
             <button id="structure-tab" class="main-tab" type="button"><span class="main-tab-label"><svg class="ui-icon main-tab-icon"><use href="#icon-structure"></use></svg><span>Structure</span></span></button>
             <button id="assets-tab" class="main-tab" type="button"><span class="main-tab-label"><svg class="ui-icon main-tab-icon"><use href="#icon-assets"></use></svg><span>Assets</span></span></button>
+            <button id="operations-tab" class="main-tab" type="button"><span class="main-tab-label"><svg class="ui-icon main-tab-icon"><use href="#icon-operations"></use></svg><span>Operations</span></span></button>
             <button id="settings-tab" class="main-tab" type="button"><span class="main-tab-label"><svg class="ui-icon main-tab-icon"><use href="#icon-settings"></use></svg><span>Settings</span></span></button>
           </div>
           <div class="main-content">
@@ -357,6 +365,13 @@
                 <div id="active-asset-filters" class="filter-chip-list"></div>
                 <div id="asset-list" class="asset-list"></div>
               </div>
+            </section>
+            <section id="operations-panel" class="main-section">
+              <header class="main-section-heading">
+                <h2 class="main-section-title">Operations</h2>
+                <button id="clear-completed-operations" class="action-button secondary compact" type="button">Clear</button>
+              </header>
+              <div class="main-section-content operations-content"></div>
             </section>
             <section id="settings-panel" class="main-section">
               <header class="main-section-heading">

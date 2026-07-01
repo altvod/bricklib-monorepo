@@ -21,6 +21,7 @@ import yaml
 
 from bricklib.api.operations import (
     OperationArtifact,
+    OperationCancellationToken,
     OperationManager,
     OperationProgress,
     OperationProgressReporter,
@@ -359,6 +360,8 @@ class BricklibApiRouter:
                 )
             if parsed.path.startswith("/api/previews/cache/"):
                 return self._preview_cache_response(self._config, parsed.path)
+            if parsed.path == "/api/operations":
+                return _json_response(_operation_list_response(self._operation_manager))
             if parsed.path.startswith("/api/operations/"):
                 return _operation_get_response(self._operation_manager, parsed.path)
             if parsed.path == "/api/libraries/assets":
@@ -481,6 +484,12 @@ class BricklibApiRouter:
                         self._operation_manager,
                         body,
                     )
+                )
+            if parsed.path.startswith("/api/operations/") and parsed.path.endswith(
+                "/cancel"
+            ):
+                return _json_response(
+                    _operation_cancel_response(self._operation_manager, parsed.path)
                 )
             if parsed.path == "/api/previews/asset/draft":
                 return _json_response(
@@ -1917,6 +1926,7 @@ def _start_document_draft_export_operation(
     def export_document(
         operation_dir: Path,
         progress_reporter: OperationProgressReporter,
+        cancellation_token: OperationCancellationToken,
     ) -> OperationArtifact:
         if worker_orchestrator is not None:
             return _operation_artifact_from_payload(
@@ -1940,6 +1950,7 @@ def _start_document_draft_export_operation(
                         required_capabilities=DOCUMENT_EXPORT_CAPABILITIES,
                     ),
                     progress_callback=_task_progress_forwarder(progress_reporter),
+                    cancellation_token=cancellation_token,
                 )
             )
         result = app.export_document_draft(
@@ -1990,6 +2001,7 @@ def _start_video_export_operation(
     def export_video(
         operation_dir: Path,
         progress_reporter: OperationProgressReporter,
+        cancellation_token: OperationCancellationToken,
     ) -> OperationArtifact:
         return _export_video_artifact(
             app,
@@ -2002,6 +2014,7 @@ def _start_video_export_operation(
                 progress_reporter=_VideoOperationProgressReporter(progress_reporter),
             ),
             progress_reporter,
+            cancellation_token,
         )
 
     snapshot = operation_manager.start(
@@ -2035,6 +2048,7 @@ def _start_video_draft_export_operation(
     def export_video(
         operation_dir: Path,
         progress_reporter: OperationProgressReporter,
+        cancellation_token: OperationCancellationToken,
     ) -> OperationArtifact:
         return _export_video_artifact(
             app,
@@ -2048,6 +2062,7 @@ def _start_video_draft_export_operation(
                 progress_reporter=_VideoOperationProgressReporter(progress_reporter),
             ),
             progress_reporter,
+            cancellation_token,
         )
 
     snapshot = operation_manager.start(
@@ -2064,6 +2079,7 @@ def _export_video_artifact(
     worker_orchestrator: WorkerOrchestrator | None,
     spec: ExportVideoSpec | ExportVideoDraftSpec,
     progress_reporter: OperationProgressReporter | None = None,
+    cancellation_token: OperationCancellationToken | None = None,
 ) -> OperationArtifact:
     if worker_orchestrator is not None:
         payload = _run_worker_task(
@@ -2103,6 +2119,7 @@ def _export_video_artifact(
                 if progress_reporter is not None
                 else None
             ),
+            cancellation_token=cancellation_token,
         )
         return _video_export_artifact_from_payload(payload)
 
@@ -2151,9 +2168,16 @@ def _run_worker_task(
     task: TaskSpec,
     *,
     progress_callback=None,
+    cancellation_token=None,
 ):
-    if "progress_callback" in inspect.signature(worker_orchestrator.run).parameters:
-        return worker_orchestrator.run(task, progress_callback=progress_callback)
+    parameters = inspect.signature(worker_orchestrator.run).parameters
+    kwargs = {}
+    if "progress_callback" in parameters:
+        kwargs["progress_callback"] = progress_callback
+    if "cancellation_token" in parameters:
+        kwargs["cancellation_token"] = cancellation_token
+    if kwargs:
+        return worker_orchestrator.run(task, **kwargs)
     return worker_orchestrator.run(task)
 
 
@@ -2258,6 +2282,27 @@ def _operation_batch_status_response(
             _operation_snapshot_response(snapshot) for snapshot in snapshots
         ],
         "missing": list(missing),
+    }
+
+
+def _operation_cancel_response(
+    operation_manager: OperationManager,
+    path: str,
+) -> dict[str, object]:
+    parts = path.removeprefix("/api/operations/").split("/")
+    if len(parts) != 2 or not parts[0] or parts[1] != "cancel":
+        raise KeyError("Unknown operation cancel endpoint")
+    return _operation_snapshot_response(operation_manager.cancel(parts[0]))
+
+
+def _operation_list_response(
+    operation_manager: OperationManager,
+) -> dict[str, object]:
+    return {
+        "operations": [
+            _operation_snapshot_response(snapshot)
+            for snapshot in operation_manager.list()
+        ],
     }
 
 

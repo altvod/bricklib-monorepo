@@ -1,7 +1,9 @@
 from __future__ import annotations
 
 import os
+import time
 
+from bricklib.orchestration.cancellation import raise_if_cancelled
 from bricklib.orchestration.model import TaskDeferred, TaskSpec, TaskSucceeded
 from bricklib.orchestration.registry import register_task_handler
 
@@ -59,3 +61,13 @@ def crash(_task: TaskSpec) -> TaskSucceeded:
     """
     os.write(2, b"worker crash marker\\n")
     os._exit(17)
+
+
+@register_task_handler("test.wait-for-cancel")
+def wait_for_cancel(_task: TaskSpec) -> TaskSucceeded:
+    """
+    Run until the orchestration cancellation context is signalled.
+    """
+    while True:
+        raise_if_cancelled()
+        time.sleep(0.01)

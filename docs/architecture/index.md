@@ -246,7 +246,7 @@ The interpreter is responsible for script-level conveniences such as:
 
 - named step values
 - `.steps` and `.last`
-- brick sequence cursors
+- explicit iterators over sequences
 - collector handles and extracted typed sequences
 - allocation handle generation
 - sequential global value resolution

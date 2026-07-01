@@ -10,6 +10,10 @@ import threading
 from collections.abc import Callable
 from pathlib import Path
 
+from bricklib.orchestration.cancellation import (
+    CancellationToken,
+    current_cancellation_token,
+)
 from bricklib.rendering.output import ImageSize
 from bricklib.videos.encoding import (
     VideoEncoder,
@@ -45,6 +49,7 @@ _EVEN_DIMENSION_PIXEL_FORMATS = frozenset(
 _FRAME_STEM_RE = re.compile(r"^(?P<prefix>.*?)(?P<number>\d+)$")
 _FFMPEG_STDERR_TAIL_LINES = 24
 _FFMPEG_STDERR_TAIL_CHARS = 4000
+_FFMPEG_CANCEL_GRACE_SECONDS = 1.0
 
 
 @dataclasses.dataclass(frozen=True)
@@ -69,6 +74,7 @@ class FfmpegCommandRunner(abc.ABC):
         command: tuple[str, ...],
         *,
         progress_callback: Callable[[int], None] | None = None,
+        cancellation_token: CancellationToken | None = None,
     ) -> FfmpegCommandResult:
         """
         Execute one FFmpeg command and return its process result.
@@ -85,6 +91,7 @@ class SubprocessFfmpegCommandRunner(FfmpegCommandRunner):
         command: tuple[str, ...],
         *,
         progress_callback: Callable[[int], None] | None = None,
+        cancellation_token: CancellationToken | None = None,
     ) -> FfmpegCommandResult:
         """
         Execute one FFmpeg command without invoking a shell.
@@ -113,10 +120,16 @@ class SubprocessFfmpegCommandRunner(FfmpegCommandRunner):
         stdout_lines: list[str] = []
         if process.stdout is not None:
             for line in process.stdout:
+                if cancellation_token is not None and cancellation_token.cancelled:
+                    _terminate_cancelled_process(process)
+                    cancellation_token.raise_if_cancelled()
                 stdout_lines.append(line)
                 frame_count = _progress_frame_count(line)
                 if frame_count is not None and progress_callback is not None:
                     progress_callback(frame_count)
+        if cancellation_token is not None and cancellation_token.cancelled:
+            _terminate_cancelled_process(process)
+            cancellation_token.raise_if_cancelled()
         return_code = process.wait()
         stderr_thread.join(timeout=1)
         return FfmpegCommandResult(
@@ -164,6 +177,9 @@ class FfmpegVideoEncoder(VideoEncoder):
         supports_progress = (
             "progress_callback" in inspect.signature(self.runner.run).parameters
         )
+        supports_cancellation = (
+            "cancellation_token" in inspect.signature(self.runner.run).parameters
+        )
         command = self.build_command(request, include_progress=supports_progress)
         frame_total = len(request.frames)
 
@@ -182,9 +198,22 @@ class FfmpegVideoEncoder(VideoEncoder):
             )
 
         if supports_progress:
-            result = self.runner.run(command, progress_callback=report_frame)
+            if supports_cancellation:
+                result = self.runner.run(
+                    command,
+                    progress_callback=report_frame,
+                    cancellation_token=current_cancellation_token(),
+                )
+            else:
+                result = self.runner.run(command, progress_callback=report_frame)
         else:
-            result = self.runner.run(command)
+            if supports_cancellation:
+                result = self.runner.run(
+                    command,
+                    cancellation_token=current_cancellation_token(),
+                )
+            else:
+                result = self.runner.run(command)
         if result.return_code != 0:
             raise VideoEncodingError(_failure_message(command, result.stderr))
         return VideoEncodingResult(
@@ -242,6 +271,17 @@ def _progress_frame_count(line: str) -> int | None:
         return int(value)
     except ValueError:
         return None
+
+
+def _terminate_cancelled_process(process: subprocess.Popen) -> None:
+    if process.poll() is not None:
+        return
+    process.terminate()
+    try:
+        process.wait(timeout=_FFMPEG_CANCEL_GRACE_SECONDS)
+    except subprocess.TimeoutExpired:
+        process.kill()
+        process.wait(timeout=1)
 
 
 def _prepare_output_path(output_path: Path) -> None:

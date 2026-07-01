@@ -15,6 +15,11 @@ from multiprocessing.context import BaseContext
 from pathlib import Path
 from typing import Any
 
+from bricklib.orchestration.cancellation import (
+    CancellationToken,
+    TaskCancelledError,
+    task_cancellation_context,
+)
 from bricklib.orchestration.config import OrchestrationConfig, WorkerPoolConfig
 from bricklib.orchestration.model import (
     TaskDeferred,
@@ -43,6 +48,7 @@ class _WorkerRecord:
     pool: WorkerPoolConfig
     index: int
     task_queue: Any
+    cancel_queue: Any
     result_queue: Any
     process: Any
     stderr_log_file: Path
@@ -84,6 +90,7 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
         self,
         task: TaskSpec,
         progress_callback: TaskProgressCallback | None = None,
+        cancellation_token: CancellationToken | None = None,
     ) -> Mapping[str, object]:
         """
         Run one task on a compatible worker process.
@@ -96,14 +103,22 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
         )
         while True:
             try:
-                result = self._run_once(task, progress_callback)
+                if cancellation_token is not None:
+                    cancellation_token.raise_if_cancelled()
+                result = self._run_once(task, progress_callback, cancellation_token)
                 if isinstance(result, TaskSucceeded):
                     return result.payload
                 if isinstance(result, TaskFailed):
+                    if cancellation_token is not None and cancellation_token.cancelled:
+                        raise TaskCancelledError(result.message)
                     raise TaskExecutionError(_format_task_failure(result))
                 if isinstance(result, TaskDeferred):
                     child_results = [
-                        self.run(child, progress_callback=progress_callback)
+                        self.run(
+                            child,
+                            progress_callback=progress_callback,
+                            cancellation_token=cancellation_token,
+                        )
                         for child in result.children
                     ]
                     resume_payload = dict(result.resume_task.payload)
@@ -111,6 +126,7 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
                     return self.run(
                         result.resume_task.with_payload(resume_payload),
                         progress_callback=progress_callback,
+                        cancellation_token=cancellation_token,
                     )
                 raise TaskExecutionError(
                     f"Unsupported task result {type(result).__name__}"
@@ -140,12 +156,19 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
         self,
         task: TaskSpec,
         progress_callback: TaskProgressCallback | None,
+        cancellation_token: CancellationToken | None,
     ) -> TaskResult:
         worker = self._acquire_worker(task)
         sequence = task.task_id
         try:
             worker.task_queue.put((sequence, task))
-            return self._wait_for_result(worker, sequence, task, progress_callback)
+            return self._wait_for_result(
+                worker,
+                sequence,
+                task,
+                progress_callback,
+                cancellation_token,
+            )
         finally:
             with self._condition:
                 if not self._shutdown:
@@ -183,9 +206,18 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
         sequence: str,
         task: TaskSpec,
         progress_callback: TaskProgressCallback | None,
+        cancellation_token: CancellationToken | None,
     ) -> TaskResult:
         deadline = _deadline(task, worker.pool, self._config)
+        cancel_sent = False
         while True:
+            if (
+                cancellation_token is not None
+                and cancellation_token.cancelled
+                and not cancel_sent
+            ):
+                worker.cancel_queue.put(sequence)
+                cancel_sent = True
             if not self._worker_alive(worker):
                 raise TaskExecutionError(_worker_exited_message(worker, task))
             try:
@@ -216,12 +248,14 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
     def _start_worker(self, pool: WorkerPoolConfig, index: int) -> _WorkerRecord:
         stderr_log_file = _worker_stderr_log_file(self._worker_log_dir, pool, index)
         task_queue = self._context.Queue()
+        cancel_queue = self._context.Queue()
         result_queue = self._context.Queue()
         parent_pid = os.getpid()
         process = self._context.Process(
             target=_worker_main,
             args=(
                 task_queue,
+                cancel_queue,
                 result_queue,
                 parent_pid,
                 self._task_modules,
@@ -235,6 +269,7 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
             pool=pool,
             index=index,
             task_queue=task_queue,
+            cancel_queue=cancel_queue,
             result_queue=result_queue,
             process=process,
             stderr_log_file=stderr_log_file,
@@ -271,6 +306,7 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
 
 def _worker_main(
     task_queue,
+    cancel_queue,
     result_queue,
     parent_pid: int,
     task_modules: tuple[str, ...],
@@ -286,25 +322,63 @@ def _worker_main(
         if message == _STOP:
             return
         sequence, task = message
-        progress_callback = _worker_progress_callback(result_queue, sequence)
-        result_queue.put(
-            (
-                _WORKER_MESSAGE_RESULT,
-                sequence,
-                _execute_worker_task(task, progress_callback),
-            )
+        task_cancel_event = threading.Event()
+        cancel_watcher_stop = threading.Event()
+        cancel_watcher = threading.Thread(
+            target=_watch_task_cancellation,
+            args=(cancel_queue, sequence, task_cancel_event, cancel_watcher_stop),
+            daemon=True,
         )
+        cancel_watcher.start()
+        progress_callback = _worker_progress_callback(result_queue, sequence)
+        try:
+            result_queue.put(
+                (
+                    _WORKER_MESSAGE_RESULT,
+                    sequence,
+                    _execute_worker_task(task, progress_callback, task_cancel_event),
+                )
+            )
+        finally:
+            cancel_watcher_stop.set()
 
 
 def _execute_worker_task(
     task: TaskSpec,
     progress_callback: TaskProgressCallback | None = None,
+    task_cancel_event=None,
 ) -> TaskResult:
     try:
-        with task_progress_context(progress_callback):
+        cancellation_token = (
+            CancellationToken(task_cancel_event)
+            if task_cancel_event is not None
+            else None
+        )
+        with (
+            task_progress_context(progress_callback),
+            task_cancellation_context(cancellation_token),
+        ):
             return handler_for_task(task.task_type)(task)
+    except TaskCancelledError as exc:
+        return TaskFailed(str(exc), traceback.format_exc())
     except Exception as exc:
         return TaskFailed(str(exc), traceback.format_exc())
+
+
+def _watch_task_cancellation(
+    cancel_queue,
+    sequence: str,
+    task_cancel_event: threading.Event,
+    stop_event: threading.Event,
+) -> None:
+    while not stop_event.is_set():
+        try:
+            cancel_sequence = cancel_queue.get(timeout=0.05)
+        except queue.Empty:
+            continue
+        if cancel_sequence == sequence:
+            task_cancel_event.set()
+            return
 
 
 def _worker_progress_callback(result_queue, sequence: str) -> TaskProgressCallback:

@@ -201,8 +201,9 @@ class ManualDslInterpreterTest(unittest.TestCase):
 
             step {
                 blocks = .steps[-1].blocks
-                subassembly = new_subassembly(next(blocks))
-                connect(.last@right, next(blocks)@left)
+                blocks_it = iter(blocks)
+                subassembly = new_subassembly(next(blocks_it))
+                connect(.last@right, next(blocks_it)@left)
                 assert_exhausted()
             }
             """
@@ -542,8 +543,9 @@ class ManualDslInterpreterTest(unittest.TestCase):
 
             step {
                 blocks = first.blocks.extract()
-                base = next(blocks)
-                moving = next(blocks)
+                blocks_it = iter(blocks)
+                base = next(blocks_it)
+                moving = next(blocks_it)
                 connect(base@right, moving@left)
             }
             """
@@ -629,7 +631,7 @@ class ManualDslInterpreterTest(unittest.TestCase):
             ),
         )
 
-    def test_next_consumes_port_sequences(self) -> None:
+    def test_next_consumes_port_iterators(self) -> None:
         plan = self._interpret(
             """
             step {
@@ -637,7 +639,8 @@ class ManualDslInterpreterTest(unittest.TestCase):
                 moving = allocate($$brick-02-default)
                 new_subassembly(base)
                 ports = [base@right]
-                connect(next(ports), moving@left)
+                ports_it = iter(ports)
+                connect(next(ports_it), moving@left)
             }
             """
         )
@@ -662,7 +665,30 @@ class ManualDslInterpreterTest(unittest.TestCase):
             ),
         )
 
-    def test_next_consumes_other_sequence_types(self) -> None:
+    def test_iter_creates_fresh_iterator_from_previous_step_sequence(self) -> None:
+        plan = self._interpret(
+            """
+            first = step {
+                blocks = allocate($$brick-03-two-color, 2)
+                blocks_it = iter(blocks)
+                original_first = next(blocks_it)
+                original_second = next(blocks_it)
+            }
+
+            step {
+                blocks_it = iter(first.blocks)
+                repeated_first = next(blocks_it)
+                repeated_second = next(blocks_it)
+            }
+            """
+        )
+
+        self.assertEqual(
+            plan.steps[1].actions,
+            (),
+        )
+
+    def test_next_consumes_other_iterator_types(self) -> None:
         plan = self._interpret(
             """
             first = step {
@@ -681,10 +707,14 @@ class ManualDslInterpreterTest(unittest.TestCase):
                 rotations = [first.connection.rotation]
                 subassemblies = [second.copy]
                 steps = [.steps[0]]
-                connection = next(connections)
-                rotation = next(rotations)
-                subassembly = next(subassemblies)
-                previous = next(steps)
+                connections_it = iter(connections)
+                rotations_it = iter(rotations)
+                subassemblies_it = iter(subassemblies)
+                steps_it = iter(steps)
+                connection = next(connections_it)
+                rotation = next(rotations_it)
+                subassembly = next(subassemblies_it)
+                previous = next(steps_it)
                 rotate(subassembly, axis=axis(
                     origin=point("0 mm", "0 mm", "0 mm"),
                     direction=direction("0", "0", "1"),
@@ -695,13 +725,25 @@ class ManualDslInterpreterTest(unittest.TestCase):
 
         self.assertIsInstance(plan.steps[2].actions[0], RotateSubassemblyAction)
 
-    def test_next_rejects_non_variable_and_exhausted_sequences(self) -> None:
+    def test_next_rejects_non_variable_sequence_and_exhausted_iterators(self) -> None:
         with self.assertRaises(InvalidManualDslCallError):
             self._interpret(
                 """
                 step {
                     block = allocate($$brick-03-two-color)
-                    next([block])
+                    blocks = [block]
+                    next(iter(blocks))
+                }
+                """
+            )
+
+        with self.assertRaisesRegex(InvalidManualDslValueError, "iterator"):
+            self._interpret(
+                """
+                step {
+                    block = allocate($$brick-03-two-color)
+                    blocks = [block]
+                    next(blocks)
                 }
                 """
             )
@@ -712,8 +754,9 @@ class ManualDslInterpreterTest(unittest.TestCase):
                 step {
                     block = allocate($$brick-03-two-color)
                     blocks = [block]
-                    next(blocks)
-                    next(blocks)
+                    blocks_it = iter(blocks)
+                    next(blocks_it)
+                    next(blocks_it)
                 }
                 """
             )

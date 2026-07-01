@@ -6,6 +6,7 @@ from pathlib import Path
 
 import yaml
 
+from bricklib.orchestration.cancellation import raise_if_cancelled
 from bricklib.rendering.output import ImageSize
 from bricklib.videos.export_profiles import VideoExportProfile
 from bricklib.videos.progress import (
@@ -116,6 +117,7 @@ class ImageSequenceVideoEncoder(VideoEncoder):
         """
         Write an image-sequence manifest for rendered frame files.
         """
+        raise_if_cancelled()
         output_directory = request.output_path
         output_directory.mkdir(parents=True, exist_ok=True)
         manifest_path = output_directory / self.manifest_filename

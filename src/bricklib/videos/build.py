@@ -5,6 +5,7 @@ import dataclasses
 from pathlib import Path
 
 from bricklib.colors.model import RgbaColor
+from bricklib.orchestration.cancellation import raise_if_cancelled
 from bricklib.rendering.composition.model import CanvasSpec, ImageCompositionResult
 from bricklib.rendering.output import ImageSize
 from bricklib.videos.encoding import (
@@ -169,6 +170,7 @@ class VideoBuildOrchestrator:
         self.pre_renderer.begin(frame_plan.frames)
         try:
             for rendered_count, frame in enumerate(frame_plan.frames, start=1):
+                raise_if_cancelled()
                 frame_files.append(
                     self._build_frame(
                         frame,
@@ -188,6 +190,7 @@ class VideoBuildOrchestrator:
                         message=f"Rendering frame {rendered_count} of {frame_count}",
                     )
                 )
+                raise_if_cancelled()
         finally:
             self.pre_renderer.end()
         request.progress_reporter.update(

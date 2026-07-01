@@ -76,12 +76,15 @@ from bricklib.manual.interpreter.errors import (
 from bricklib.manual.interpreter.scope import ManualDslScope
 from bricklib.manual.interpreter.values import (
     AssetReferenceValue,
+    BrickIteratorValue,
     BrickSequenceValue,
     BrickValue,
     CollectorValue,
+    ConnectionIteratorValue,
     ConnectionRotationValue,
     ConnectionSequenceValue,
     ConnectionValue,
+    EnactmentIteratorValue,
     EnactmentSequenceValue,
     EnactmentValue,
     FormulaValue,
@@ -91,12 +94,16 @@ from bricklib.manual.interpreter.values import (
     MultiConnectionValue,
     MultiEnactmentValue,
     NoValue,
+    PortIteratorValue,
     PortSequenceValue,
     PortValue,
+    RotationIteratorValue,
     RotationSequenceValue,
+    StepIteratorValue,
     StepSequenceValue,
     StepValue,
     StringValue,
+    SubassemblyIteratorValue,
     SubassemblySequenceValue,
     SubassemblyValue,
     TransformationValue,
@@ -439,6 +446,11 @@ class ManualDslInterpreter:
         if call.name == "next":
             self._require_call_context(call.name, context, _EvaluationContext.STEP)
             return self._evaluate_next(call, frame, state)
+
+        if call.name == "iter":
+            self._require_call_context(call.name, context, _EvaluationContext.STEP)
+            positional, keywords = self._evaluate_arguments(call, frame, state, context)
+            return self._evaluate_iter(call.name, positional, keywords)
 
         positional, keywords = self._evaluate_arguments(call, frame, state, context)
 
@@ -1256,16 +1268,25 @@ class ManualDslInterpreter:
             call.arguments[0],
             PositionalArgument,
         ):
-            raise InvalidManualDslCallError("next expects one sequence variable")
+            raise InvalidManualDslCallError("next expects one iterator variable")
 
         argument = call.arguments[0].value
         if not isinstance(argument, VariableReferenceExpression):
-            raise InvalidManualDslCallError("next expects a sequence variable")
+            raise InvalidManualDslCallError("next expects an iterator variable")
 
         value = self._resolve_variable(argument.name, frame, state)
-        item, advanced = _next_sequence_item(value)
+        item, advanced = _next_iterator_item(value)
         frame.scope.set(argument.name, advanced)
         return item
+
+    def _evaluate_iter(
+        self,
+        function_name: str,
+        positional: tuple[ManualDslValue, ...],
+        keywords: dict[str, ManualDslValue],
+    ) -> ManualDslValue:
+        self._require_argument_count(function_name, positional, keywords, 1)
+        return _iterator_from_sequence(positional[0])
 
     def _evaluate_point(
         self,
@@ -2329,72 +2350,93 @@ def _concat_sequence_values(
     )
 
 
-def _next_sequence_item(value: ManualDslValue) -> tuple[ManualDslValue, ManualDslValue]:
+def _iterator_from_sequence(value: ManualDslValue) -> ManualDslValue:
     if isinstance(value, BrickSequenceValue):
+        return BrickIteratorValue(value.bricks)
+    if isinstance(value, PortSequenceValue):
+        return PortIteratorValue(value.ports)
+    if isinstance(value, ConnectionSequenceValue):
+        return ConnectionIteratorValue(value.connections)
+    if isinstance(value, EnactmentSequenceValue):
+        return EnactmentIteratorValue(value.enactments)
+    if isinstance(value, SubassemblySequenceValue):
+        return SubassemblyIteratorValue(value.subassemblies)
+    if isinstance(value, StepSequenceValue):
+        return StepIteratorValue(value.steps)
+    if isinstance(value, RotationSequenceValue):
+        return RotationIteratorValue(value.rotations)
+
+    raise InvalidManualDslValueError(
+        f"iter expects a sequence, got {type(value).__name__}"
+    )
+
+
+def _next_iterator_item(value: ManualDslValue) -> tuple[ManualDslValue, ManualDslValue]:
+    if isinstance(value, BrickIteratorValue):
         return _next_item(
             value.bricks,
             value.next_index,
-            "Brick sequence",
+            "Brick iterator",
             lambda item: BrickValue(item),
-            lambda next_index: BrickSequenceValue(value.bricks, next_index),
+            lambda next_index: BrickIteratorValue(value.bricks, next_index),
         )
-    if isinstance(value, PortSequenceValue):
+    if isinstance(value, PortIteratorValue):
         return _next_item(
             value.ports,
             value.next_index,
-            "Port sequence",
+            "Port iterator",
             lambda item: PortValue(item),
-            lambda next_index: PortSequenceValue(value.ports, next_index),
+            lambda next_index: PortIteratorValue(value.ports, next_index),
         )
-    if isinstance(value, ConnectionSequenceValue):
+    if isinstance(value, ConnectionIteratorValue):
         return _next_item(
             value.connections,
             value.next_index,
-            "Connection sequence",
+            "Connection iterator",
             lambda item: item,
-            lambda next_index: ConnectionSequenceValue(
+            lambda next_index: ConnectionIteratorValue(
                 value.connections,
                 next_index,
             ),
         )
-    if isinstance(value, EnactmentSequenceValue):
+    if isinstance(value, EnactmentIteratorValue):
         return _next_item(
             value.enactments,
             value.next_index,
-            "Enactment sequence",
+            "Enactment iterator",
             lambda item: item,
-            lambda next_index: EnactmentSequenceValue(value.enactments, next_index),
+            lambda next_index: EnactmentIteratorValue(value.enactments, next_index),
         )
-    if isinstance(value, SubassemblySequenceValue):
+    if isinstance(value, SubassemblyIteratorValue):
         return _next_item(
             value.subassemblies,
             value.next_index,
-            "Subassembly sequence",
+            "Subassembly iterator",
             lambda item: SubassemblyValue(item),
-            lambda next_index: SubassemblySequenceValue(
+            lambda next_index: SubassemblyIteratorValue(
                 value.subassemblies,
                 next_index,
             ),
         )
-    if isinstance(value, StepSequenceValue):
+    if isinstance(value, StepIteratorValue):
         return _next_item(
             value.steps,
             value.next_index,
-            "Step sequence",
+            "Step iterator",
             lambda item: item,
-            lambda next_index: StepSequenceValue(value.steps, next_index),
+            lambda next_index: StepIteratorValue(value.steps, next_index),
         )
-    if isinstance(value, RotationSequenceValue):
+    if isinstance(value, RotationIteratorValue):
         return _next_item(
             value.rotations,
             value.next_index,
-            "Rotation sequence",
+            "Rotation iterator",
             lambda item: NoValue() if item is None else ConnectionRotationValue(item),
-            lambda next_index: RotationSequenceValue(value.rotations, next_index),
+            lambda next_index: RotationIteratorValue(value.rotations, next_index),
         )
 
     raise InvalidManualDslValueError(
-        f"next expects a sequence, got {type(value).__name__}"
+        f"next expects an iterator, got {type(value).__name__}"
     )
 
 
@@ -2477,6 +2519,10 @@ def _copy_subassembly_variable(
         return BrickValue(brick_handles.get(value.brick, value.brick))
     if isinstance(value, BrickSequenceValue):
         return BrickSequenceValue(
+            tuple(brick_handles.get(brick, brick) for brick in value.bricks)
+        )
+    if isinstance(value, BrickIteratorValue):
+        return BrickIteratorValue(
             tuple(brick_handles.get(brick, brick) for brick in value.bricks),
             value.next_index,
         )
@@ -2484,6 +2530,10 @@ def _copy_subassembly_variable(
         return PortValue(_copy_port_reference(value.port, brick_handles))
     if isinstance(value, PortSequenceValue):
         return PortSequenceValue(
+            tuple(_copy_port_reference(port, brick_handles) for port in value.ports)
+        )
+    if isinstance(value, PortIteratorValue):
+        return PortIteratorValue(
             tuple(_copy_port_reference(port, brick_handles) for port in value.ports),
             value.next_index,
         )
@@ -2493,14 +2543,30 @@ def _copy_subassembly_variable(
         copied_connections = tuple(
             _copy_connection_value(item, brick_handles) for item in value.connections
         )
-        return ConnectionSequenceValue(copied_connections, value.next_index)
+        return ConnectionSequenceValue(copied_connections)
+    if isinstance(value, ConnectionIteratorValue):
+        copied_connections = tuple(
+            _copy_connection_value(item, brick_handles) for item in value.connections
+        )
+        return ConnectionIteratorValue(copied_connections, value.next_index)
     if isinstance(value, EnactmentValue):
         return _copy_enactment_value(value, brick_handles)
     if isinstance(value, EnactmentSequenceValue):
         copied_enactments = tuple(
             _copy_enactment_value(item, brick_handles) for item in value.enactments
         )
-        return EnactmentSequenceValue(copied_enactments, value.next_index)
+        return EnactmentSequenceValue(copied_enactments)
+    if isinstance(value, EnactmentIteratorValue):
+        copied_enactments = tuple(
+            _copy_enactment_value(item, brick_handles) for item in value.enactments
+        )
+        return EnactmentIteratorValue(copied_enactments, value.next_index)
+    if isinstance(value, RotationIteratorValue):
+        return RotationIteratorValue(value.rotations, value.next_index)
+    if isinstance(value, SubassemblyIteratorValue):
+        return SubassemblyIteratorValue(value.subassemblies, value.next_index)
+    if isinstance(value, StepIteratorValue):
+        return StepIteratorValue(value.steps, value.next_index)
     if isinstance(value, MultiConnectionValue):
         copied_items = tuple(
             _copy_connection_value(item, brick_handles) for item in value.items

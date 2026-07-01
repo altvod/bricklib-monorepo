@@ -31,6 +31,7 @@ from bricklib.manual.progress import (
     ManualProgressReporter,
     NullManualProgressReporter,
 )
+from bricklib.orchestration.cancellation import raise_if_cancelled
 
 
 @dataclasses.dataclass(frozen=True)
@@ -139,6 +140,7 @@ class ManualCompiler:
                 self.plan_runner.iter_steps(plan),
                 start=1,
             ):
+                raise_if_cancelled()
                 output_kind = step_output_kind(step_result.processor_result.output)
                 session.write_step(
                     WriteCompiledManualStepRequest(
@@ -161,6 +163,7 @@ class ManualCompiler:
                         message=f"Compiled manual step {index} of {step_total}",
                     )
                 )
+                raise_if_cancelled()
             manifest = session.finish()
         except Exception:
             session.abort()

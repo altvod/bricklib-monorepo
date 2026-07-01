@@ -4,6 +4,7 @@ import json
 import shutil
 import tempfile
 import textwrap
+import threading
 import time
 import unittest
 from http import HTTPStatus
@@ -2751,6 +2752,81 @@ class BricklibApiServerTest(unittest.TestCase):
             self.assertEqual(app.exported_document_drafts, ["instruction-book"])
             self.assertEqual(app.exported_document_draft_formats, ["pdf"])
 
+    def test_operations_endpoint_lists_remembered_operations(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            app = FakePreviewApplication(self.app)
+            router = _router(app, cache_root_dir=Path(temporary_dir) / "cache")
+            content = (
+                self.project_path
+                / "sets"
+                / "set-001-basic-bricks"
+                / "documents"
+                / "instruction-book.yaml"
+            ).read_text(encoding="utf-8")
+
+            operation = _post_json(
+                router,
+                "/api/operations",
+                {
+                    "type": "file-export",
+                    "export": {
+                        "kind": "document-draft",
+                        "asset_ref": _project_asset_ref(
+                            "example-project",
+                            "document",
+                            "instruction-book",
+                        ),
+                        "updated_content": content,
+                        "format": "pdf",
+                    },
+                },
+            )
+            status = _wait_for_operation(router, operation["operation_id"])
+
+            payload = router.handle_get("/api/operations").json()
+
+            self.assertEqual(len(payload["operations"]), 1)
+            listed = payload["operations"][0]
+            self.assertEqual(listed["operation_id"], operation["operation_id"])
+            self.assertEqual(listed["type"], "file-export")
+            self.assertEqual(listed["status"], "succeeded")
+            self.assertEqual(listed["label"], status["label"])
+            self.assertEqual(listed["artifact"], status["artifact"])
+
+    def test_operation_cancel_endpoint_cancels_running_operation(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            manager = api_server.OperationManager(Path(temporary_dir) / "operations")
+            router = BricklibApiRouter(
+                self.app,
+                BricklibServerConfig(
+                    "127.0.0.1",
+                    8765,
+                    cache_root_dir=Path(temporary_dir) / "cache",
+                ),
+                operation_manager=manager,
+            )
+            worker_started = threading.Event()
+
+            def worker(operation_dir, progress_reporter, cancellation_token):
+                worker_started.set()
+                while True:
+                    cancellation_token.raise_if_cancelled()
+                    time.sleep(0.01)
+
+            snapshot = manager.start("file-export", "Exporting", worker)
+            self.assertTrue(worker_started.wait(timeout=1))
+
+            cancelling = _post_json(
+                router,
+                f"/api/operations/{snapshot.operation_id}/cancel",
+                {},
+            )
+            status = _wait_for_operation(router, snapshot.operation_id)
+
+            self.assertEqual(cancelling["status"], "cancelling")
+            self.assertEqual(status["status"], "cancelled")
+            self.assertNotIn("artifact", status)
+
     def test_file_export_operation_exports_document_draft_docx_artifact(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             app = FakePreviewApplication(self.app)
@@ -3469,7 +3545,7 @@ def _wait_for_operation(
 ):
     for _ in range(100):
         payload = router.handle_get(f"/api/operations/{operation_id}").json()
-        if payload["status"] in {"succeeded", "failed"}:
+        if payload["status"] in {"succeeded", "failed", "cancelled"}:
             return payload
         time.sleep(0.01)
     raise AssertionError(f"Operation {operation_id} did not finish")

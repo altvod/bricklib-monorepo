@@ -40,6 +40,7 @@ from bricklib.documents.sources import (
 )
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib.manual.progress import ManualProgress, ManualProgressReporter
+from bricklib.orchestration.cancellation import raise_if_cancelled
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
     BorderLineStyle as CompositionBorderLineStyle,
@@ -123,6 +124,7 @@ class PagedDocumentBuilder:
             )
         )
         for section_index, section in enumerate(request.spec.sections, start=1):
+            raise_if_cancelled()
             request.progress_reporter.update(
                 DocumentProgress(
                     stage_id="resolve_sections",
@@ -186,6 +188,7 @@ class PagedDocumentBuilder:
                     stage_total=section_total,
                 )
             )
+            raise_if_cancelled()
 
         request.progress_reporter.update(
             DocumentProgress(
@@ -199,6 +202,7 @@ class PagedDocumentBuilder:
             request.spec,
             tuple(resolved_sections),
         )
+        raise_if_cancelled()
         request.progress_reporter.update(
             DocumentProgress(
                 stage_id="paginate_document",

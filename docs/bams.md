@@ -248,21 +248,34 @@ first_block = parts.blocks[0]
 last_block = parts.blocks[-1]
 ```
 
-Use `next(sequence_variable)` to consume the next value from a local sequence
-variable. It works with all sequence types, including brick, port, connection,
-enactment, subassembly, step, and rotation sequences:
+Use `iter(sequence)` to create a consumable iterator over a sequence, then use
+`next(iterator_variable)` to consume values from that iterator. This works with
+all sequence types, including brick, port, connection, enactment, subassembly,
+step, and rotation sequences:
 
 ```bams
 line = step {
     blocks = parts.blocks
-    first = next(blocks)
-    second = next(blocks)
+    blocks_it = iter(blocks)
+    first = next(blocks_it)
+    second = next(blocks_it)
 }
 ```
 
-`next(...)` expects a local variable name because it advances that variable's
-sequence cursor. If the sequence comes from an earlier step, first assign it to
-a local variable as shown above.
+Sequences are reusable ordered values. Iterators are consumable cursors. Calling
+`iter(sequence)` creates a fresh iterator at the beginning of the sequence, so
+previous-step sequences can be iterated again:
+
+```bams
+step {
+    blocks_it = iter(.steps[-1].blocks)
+    first = next(blocks_it)
+}
+```
+
+`next(...)` expects an iterator variable name because it advances that variable's
+cursor. Referencing a previous step's iterator preserves the captured cursor
+position, while calling `iter(...)` on a previous step's sequence starts fresh.
 
 ## Arrays
 
@@ -794,4 +807,4 @@ top_attachment_finished = step {
 - BAMS has built-in functions only; user-defined functions are not implemented
   yet.
 - BAMS has no syntax for per-step render settings yet.
-- `next(...)` only accepts a local sequence variable.
+- `next(...)` only accepts an iterator variable.

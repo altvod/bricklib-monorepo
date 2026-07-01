@@ -35,6 +35,7 @@ from bricklib.documents.progress import (
     NullDocumentProgressReporter,
 )
 from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
+from bricklib.orchestration.cancellation import raise_if_cancelled
 from bricklib.rendering.composition.model import (
     FontFile,
     RasterImage,
@@ -103,6 +104,7 @@ class PageImageExporter:
         )
         images = []
         for page_index, page in enumerate(request.document.pages, start=1):
+            raise_if_cancelled()
             images.append(self._render_page(request, page))
             request.progress_reporter.update(
                 DocumentProgress(
@@ -127,6 +129,7 @@ class PageImageExporter:
         output_path = Path(output_dir)
         output_path.mkdir(parents=True, exist_ok=True)
         for index, page in enumerate(result.pages, start=1):
+            raise_if_cancelled()
             (output_path / f"{index:04d}.png").write_bytes(page.image)
         return result
 
@@ -584,6 +587,7 @@ class PdfDocumentExporter:
             )
         )
         for page_index, page in enumerate(request.document.pages, start=1):
+            raise_if_cancelled()
             page_ids.append(
                 self._add_page(
                     builder,
@@ -653,6 +657,7 @@ class PdfDocumentExporter:
             )
         )
         for page_index, raster_page in enumerate(rasterized.pages, start=1):
+            raise_if_cancelled()
             image = self._dependencies.image.open(
                 io.BytesIO(raster_page.image)
             ).convert("RGB")
@@ -1363,6 +1368,7 @@ class DocxDocumentExporter:
             )
         )
         for page_index, page in enumerate(request.document.pages, start=1):
+            raise_if_cancelled()
             page_runs = []
             background = page.background or request.document.background
             if isinstance(background, ColorPageBackground):

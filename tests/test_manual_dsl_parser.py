@@ -160,7 +160,8 @@ class LarkManualDslParserTest(unittest.TestCase):
             """
             step {
                 blocks = .steps[-1].blocks
-                first_block = connect(.last@top, next(blocks)@left)
+                blocks_it = iter(blocks)
+                first_block = connect(.last@top, next(blocks_it)@left)
             }
             """
         )
@@ -180,7 +181,7 @@ class LarkManualDslParserTest(unittest.TestCase):
             ),
         )
 
-        connect_assignment = document.steps[0].statements[1]
+        connect_assignment = document.steps[0].statements[2]
         self.assertIsInstance(connect_assignment, AssignmentStatement)
         connect = connect_assignment.value
         self.assertIsInstance(connect, FunctionCallExpression)
@@ -200,7 +201,9 @@ class LarkManualDslParserTest(unittest.TestCase):
                     FunctionCallExpression(
                         name="next",
                         arguments=(
-                            PositionalArgument(VariableReferenceExpression("blocks")),
+                            PositionalArgument(
+                                VariableReferenceExpression("blocks_it")
+                            ),
                         ),
                     ),
                     "left",
@@ -345,7 +348,8 @@ class LarkManualDslParserTest(unittest.TestCase):
                     connector = window@connector
                 }
 
-                connection_1 = enact(window@left, next(glass)@back)
+                glass_it = iter(glass)
+                connection_1 = enact(window@left, next(glass_it)@back)
             }
             """
         )
