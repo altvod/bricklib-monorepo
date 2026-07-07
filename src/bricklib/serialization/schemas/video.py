@@ -2,7 +2,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from marshmallow import EXCLUDE, Schema, ValidationError, fields, pre_load, validate
+from marshmallow import (
+    EXCLUDE,
+    Schema,
+    ValidationError,
+    fields,
+    pre_load,
+    validate,
+    validates_schema,
+)
 
 from bricklib.serialization.schemas.base import DataclassSchema, TaggedDataclassSchema
 from bricklib.serialization.schemas.color import RgbaColorSchema
@@ -33,6 +41,7 @@ from bricklib.videos.model import (
     CompositionClip,
     HoldClip,
     ManualAnimationClip,
+    ManualStepRange,
     Video,
     VideoCanvas,
     VideoClip,
@@ -186,6 +195,38 @@ class VideoLayerSchema(fields.Field):
         return schema_type().load(value)
 
 
+class ManualStepRangeSchema(DataclassSchema):
+    """
+    Marshmallow schema for one-based inclusive manual clip step ranges.
+    """
+
+    dataclass_type = ManualStepRange
+
+    from_step = fields.Integer(
+        data_key="from",
+        required=True,
+        validate=validate.Range(min=1),
+    )
+    to_step = fields.Integer(
+        data_key="to",
+        required=True,
+        validate=validate.Range(min=1),
+    )
+
+    @validates_schema
+    def validate_range_order(self, data: dict[str, Any], **_: Any) -> None:
+        """
+        Require the inclusive end step to be after the start step.
+        """
+        from_step = data.get("from_step")
+        to_step = data.get("to_step")
+        if isinstance(from_step, int) and isinstance(to_step, int):
+            if to_step < from_step:
+                raise ValidationError(
+                    {"to": ["Step range to must be greater than or equal to from."]}
+                )
+
+
 class ManualAnimationClipSchema(TaggedDataclassSchema):
     """
     Marshmallow schema for clips generated from manual assets.
@@ -203,6 +244,12 @@ class ManualAnimationClipSchema(TaggedDataclassSchema):
     )
     animation_style_id = ManualAnimationStyleIdSchema(
         data_key="animation_style",
+        required=False,
+        allow_none=True,
+        load_default=None,
+    )
+    step_range = fields.Nested(
+        ManualStepRangeSchema,
         required=False,
         allow_none=True,
         load_default=None,

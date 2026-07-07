@@ -236,6 +236,9 @@ class VideoConfigurationTest(unittest.TestCase):
                         manual: build
                         manual_style: clean
                         animation_style: motion
+                        step_range:
+                          from: 2
+                          to: 5
                         exclude_tags: [hidden]
                       - type: composition
                         duration_seconds: 1
@@ -260,6 +263,9 @@ class VideoConfigurationTest(unittest.TestCase):
             video.clips[0].animation_style_id,
             ManualAnimationStyleId("motion"),
         )
+        self.assertIsNotNone(video.clips[0].step_range)
+        self.assertEqual(video.clips[0].step_range.from_step, 2)
+        self.assertEqual(video.clips[0].step_range.to_step, 5)
         self.assertEqual(video.clips[0].exclude_tags, ("hidden",))
         self.assertIsInstance(video.clips[1], CompositionClip)
         self.assertEqual(video.clips[1].duration_seconds, 1)
@@ -284,6 +290,28 @@ class VideoConfigurationTest(unittest.TestCase):
             )
 
             with self.assertRaisesRegex(ValidationError, "include_tags"):
+                VideoConfigLoader().load(path)
+
+    def test_rejects_manual_clip_step_range_with_to_before_from(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "video.yaml"
+            path.write_text(
+                textwrap.dedent(
+                    """
+                    id: guide
+                    clips:
+                      - type: manual
+                        manual: build
+                        step_range:
+                          from: 4
+                          to: 3
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+
+            with self.assertRaisesRegex(ValidationError, "greater than or equal"):
                 VideoConfigLoader().load(path)
 
 

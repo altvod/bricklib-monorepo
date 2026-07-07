@@ -251,7 +251,9 @@ last_block = parts.blocks[-1]
 Use `iter(sequence)` to create a consumable iterator over a sequence, then use
 `next(iterator_variable)` to consume values from that iterator. This works with
 all sequence types, including brick, port, connection, enactment, subassembly,
-step, and rotation sequences:
+step, and rotation sequences. Iterators can be created and consumed anywhere
+BAMS expressions are allowed, including global assignments, steps, subassembly
+bindings, and multi-connection blocks:
 
 ```bams
 line = step {
@@ -262,9 +264,10 @@ line = step {
 }
 ```
 
-Sequences are reusable ordered values. Iterators are consumable cursors. Calling
-`iter(sequence)` creates a fresh iterator at the beginning of the sequence, so
-previous-step sequences can be iterated again:
+Sequences are reusable ordered values. Iterators are mutable consumable cursors.
+Calling `next(iterator_variable)` advances the iterator variable in place.
+Calling `iter(sequence)` creates a fresh iterator at the beginning of the
+sequence, so previous-step sequences can be iterated again:
 
 ```bams
 step {
@@ -274,8 +277,7 @@ step {
 ```
 
 `next(...)` expects an iterator variable name because it advances that variable's
-cursor. Referencing a previous step's iterator preserves the captured cursor
-position, while calling `iter(...)` on a previous step's sequence starts fresh.
+cursor.
 
 ## Arrays
 

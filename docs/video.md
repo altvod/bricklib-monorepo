@@ -69,7 +69,7 @@ Supported clip types:
 
 | Type | Fields |
 | --- | --- |
-| `manual` | `manual`, optional `manual_style`, optional `animation_style`, optional `exclude_tags`, optional shared `background`, optional shared `layers`. |
+| `manual` | `manual`, optional `manual_style`, optional `animation_style`, optional `step_range`, optional `exclude_tags`, optional shared `background`, optional shared `layers`. |
 | `composition` | `duration_seconds`, optional `background`, optional `layers`. This is the static clip type for title cards, still images, text cards, and other non-manual compositions. |
 | `hold` | `duration_seconds`, optional `background`, optional `layers`. |
 
@@ -82,6 +82,22 @@ All clip types can carry layered overlays:
 
 Manual, manual style, and manual animation style references are flat project
 asset IDs.
+
+Manual clip `step_range` limits which manual steps are visible in the video:
+
+```yaml
+clips:
+  - type: manual
+    manual: build
+    step_range:
+      from: 2
+      to: 5
+```
+
+Step ranges use one-based inclusive step numbers. The `to` value may exceed the
+manual's total step count, but it must be greater than or equal to `from`. If
+`from` is greater than the total step count, the manual clip is empty. When
+`step_range` is omitted, the whole manual is rendered.
 
 ## Video Export Profiles
 
@@ -231,12 +247,13 @@ Tag overrides use manual step tags and are applied during timeline resolution.
 ## Timeline Resolution
 
 Video resolution compiles manual clips into BAMS `ManualPlan` objects, applies
-manual animation style defaults and tag overrides, hides steps matching
-`exclude_tags`, and produces semantic timeline events. Excluded steps are still
-executed internally so later assembly state remains valid; they are only omitted
-from the visible video timeline. These events describe manual actions, buffer
-popups, camera transitions, overlay text, static compositions, reusable text/image
-layers, and holds without rendering pixels.
+manual animation style defaults and tag overrides, applies optional
+`step_range`, hides steps matching `exclude_tags`, and produces semantic timeline
+events. Steps outside the visible range and excluded steps are still executed
+internally so later assembly state remains valid; they are only omitted from the
+visible video timeline and skipped for animation and rendering work. These events
+describe manual actions, buffer popups, camera transitions, overlay text, static
+compositions, reusable text/image layers, and holds without rendering pixels.
 
 The timeline layer is intentionally renderer-independent. Frame planning samples
 these events at the selected export profile frame rate and turns them into

@@ -10931,6 +10931,7 @@ function renderVideoManualClipFields(tab, clip, index) {
   }
   editor.appendChild(references);
   const filters = makeElement("div", { className: "video-manual-step-filter" });
+  filters.appendChild(renderVideoManualStepRangeEditor(tab, clip, index));
   filters.appendChild(
     renderStructuredTextInput("Exclude step tags", clip.excludeTags.join(", "), (value) => {
       updateVideoClip(
@@ -10946,6 +10947,80 @@ function renderVideoManualClipFields(tab, clip, index) {
   );
   editor.appendChild(filters);
   return editor;
+}
+
+function renderVideoManualStepRangeEditor(tab, clip, index) {
+  const range = normalizeVideoStepRangeDraft(clip.stepRange);
+  const box = makeElement("div", {
+    className: "manual-output-subbox video-manual-step-range-box",
+  });
+  box.appendChild(
+    renderStructuredCheckbox("Step range", range.enabled, (checked) => {
+      updateVideoClip(
+        tab,
+        index,
+        (next) => {
+          next.stepRange = {
+            ...(next.stepRange || {}),
+            enabled: checked,
+            fromStep: next.stepRange?.fromStep || range.fromStep || "1",
+            toStep: next.stepRange?.toStep || range.toStep || "1",
+          };
+        },
+        checked ? "Step range enabled." : "Step range disabled.",
+      );
+    }),
+  );
+  const fields = makeElement("div", { className: "manual-style-grid" });
+  const fromField = renderStructuredNumberInput(
+    "From step",
+    range.fromStep,
+    { min: "1", step: "1" },
+    (value) => {
+      updateVideoClip(
+        tab,
+        index,
+        (next) => {
+          next.stepRange = {
+            ...normalizeVideoStepRangeDraft(next.stepRange),
+            enabled: true,
+            fromStep: value,
+          };
+        },
+        "Step range updated.",
+        { rerender: false },
+      );
+    },
+  );
+  const toField = renderStructuredNumberInput(
+    "To step",
+    range.toStep,
+    { min: "1", step: "1" },
+    (value) => {
+      updateVideoClip(
+        tab,
+        index,
+        (next) => {
+          next.stepRange = {
+            ...normalizeVideoStepRangeDraft(next.stepRange),
+            enabled: true,
+            toStep: value,
+          };
+        },
+        "Step range updated.",
+        { rerender: false },
+      );
+    },
+  );
+  for (const field of [fromField, toField]) {
+    const input = field.querySelector("input");
+    if (input) {
+      input.disabled = !range.enabled;
+    }
+    fields.appendChild(field);
+  }
+  box.appendChild(fields);
+  return box;
 }
 
 function renderVideoLayersEditor(tab, layers, clipIndex) {
@@ -19377,6 +19452,7 @@ function videoClipFromYaml(value = {}) {
     animationStyleId: videoAssetReferenceIdValue(
       value.animation_style || value.animation_style_id,
     ),
+    stepRange: videoStepRangeFromYaml(value.step_range),
     excludeTags: Array.isArray(value.exclude_tags) ? value.exclude_tags : [],
     durationSeconds: value.duration_seconds || "1",
     background: value.background || null,
@@ -19402,6 +19478,7 @@ function normalizeVideoClipDraft(value = {}) {
       manualId: videoAssetReferenceIdValue(value.manualId),
       manualStyleId: videoAssetReferenceIdValue(value.manualStyleId),
       animationStyleId: videoAssetReferenceIdValue(value.animationStyleId),
+      stepRange: normalizeVideoStepRangeDraft(value.stepRange),
       excludeTags: Array.isArray(value.excludeTags) ? value.excludeTags : [],
     };
   }
@@ -19420,6 +19497,7 @@ function defaultVideoClipDraft(type = "composition", previous = {}) {
       manualId: previous.manualId || "",
       manualStyleId: previous.manualStyleId || "",
       animationStyleId: previous.animationStyleId || "",
+      stepRange: previous.stepRange || null,
       excludeTags: previous.excludeTags || [],
       layers: previous.layers || [],
     });
@@ -19462,6 +19540,7 @@ function videoClipSourceObject(value) {
       manual_style: nullableTextValue(normalized.manualStyleId) || undefined,
       animation_style:
         nullableTextValue(normalized.animationStyleId) || undefined,
+      step_range: videoStepRangeSourceObject(normalized.stepRange),
       exclude_tags:
         normalized.excludeTags.length > 0 ? normalized.excludeTags : undefined,
       background: common.background,
@@ -19493,8 +19572,44 @@ function videoClipDetailFromDraft(tab, value) {
           normalized.animationStyleId,
         )
       : null;
+    detail.step_range = videoStepRangeDetailFromDraft(normalized.stepRange);
   }
   return detail;
+}
+
+function videoStepRangeFromYaml(value) {
+  if (!value || typeof value !== "object") {
+    return normalizeVideoStepRangeDraft({ enabled: false });
+  }
+  return normalizeVideoStepRangeDraft({
+    enabled: true,
+    fromStep: value.from ?? value.from_step ?? "1",
+    toStep: value.to ?? value.to_step ?? "1",
+  });
+}
+
+function normalizeVideoStepRangeDraft(value = {}) {
+  const enabled = Boolean(value?.enabled);
+  return {
+    enabled,
+    fromStep: String(value?.fromStep ?? value?.from ?? "1"),
+    toStep: String(value?.toStep ?? value?.to ?? "1"),
+  };
+}
+
+function videoStepRangeSourceObject(value) {
+  const normalized = normalizeVideoStepRangeDraft(value);
+  if (!normalized.enabled) {
+    return undefined;
+  }
+  return {
+    from: positiveIntegerValue(normalized.fromStep, 1),
+    to: positiveIntegerValue(normalized.toStep, 1),
+  };
+}
+
+function videoStepRangeDetailFromDraft(value) {
+  return videoStepRangeSourceObject(value) || null;
 }
 
 function videoLayerFromYaml(value = {}) {

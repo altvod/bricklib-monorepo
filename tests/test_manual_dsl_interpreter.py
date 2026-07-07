@@ -761,6 +761,125 @@ class ManualDslInterpreterTest(unittest.TestCase):
                 """
             )
 
+    def test_next_advances_global_iterator_from_global_and_step_contexts(
+        self,
+    ) -> None:
+        plan = self._interpret(
+            """
+            rotations = [discrete_rotation(0), discrete_rotation(1)]
+            rotations_it = iter(rotations)
+            first_rotation = next(rotations_it)
+
+            step {
+                base = allocate($$brick-03-two-color)
+                moving = allocate($$brick-02-default)
+                subassembly = new_subassembly(base)
+                connect(base@right, moving@left, next(rotations_it))
+            }
+            """
+        )
+
+        self.assertEqual(
+            plan.steps[0].actions[3],
+            ConnectBricksAction(
+                base=PortReference(
+                    BrickHandle(
+                        MaterializedBrickId("brick-03-two-color"),
+                        BrickInstanceId("base-1"),
+                    ),
+                    BrickConnectionName("right"),
+                ),
+                moving=PortReference(
+                    BrickHandle(
+                        MaterializedBrickId("brick-02-default"),
+                        BrickInstanceId("moving-1"),
+                    ),
+                    BrickConnectionName("left"),
+                ),
+                rotation=DiscreteConnectionRotation(1),
+            ),
+        )
+
+    def test_next_is_allowed_in_subassembly_binding_context(self) -> None:
+        self._interpret(
+            """
+            step {
+                first = allocate($$brick-03-two-color)
+                second = allocate($$brick-02-default)
+                subassembly = new_subassembly(first)
+                connect(first@right, second@left)
+                bricks_it = iter([first, second])
+                subassembly {
+                    first_brick = next(bricks_it)
+                    second_brick = next(bricks_it)
+                }
+            }
+            """
+        )
+
+    def test_next_is_allowed_in_multi_connect_context(self) -> None:
+        plan = self._interpret(
+            """
+            step {
+                base_a = allocate($$brick-03-two-color)
+                base_b = allocate($$brick-03-two-color)
+                moving_a = allocate($$brick-02-default)
+                moving_b = allocate($$brick-02-default)
+                base = new_subassembly(base_a)
+                connect(base_a@top, base_b@bottom)
+                moving = new_subassembly(moving_a)
+                connect(moving_a@top, moving_b@bottom)
+                rotations_it = iter([discrete_rotation(0), discrete_rotation(1)])
+                group = multi_connect {
+                    connect(base_a@right, moving_a@left, next(rotations_it))
+                    connect(base_b@right, moving_b@left, next(rotations_it))
+                }
+            }
+            """
+        )
+
+        self.assertEqual(
+            plan.steps[0].actions[8],
+            MultiConnectBricksAction(
+                (
+                    ConnectionItemRequest(
+                        base=PortReference(
+                            BrickHandle(
+                                MaterializedBrickId("brick-03-two-color"),
+                                BrickInstanceId("base_a-1"),
+                            ),
+                            BrickConnectionName("right"),
+                        ),
+                        moving=PortReference(
+                            BrickHandle(
+                                MaterializedBrickId("brick-02-default"),
+                                BrickInstanceId("moving_a-1"),
+                            ),
+                            BrickConnectionName("left"),
+                        ),
+                        rotation=DiscreteConnectionRotation(0),
+                    ),
+                    ConnectionItemRequest(
+                        base=PortReference(
+                            BrickHandle(
+                                MaterializedBrickId("brick-03-two-color"),
+                                BrickInstanceId("base_b-1"),
+                            ),
+                            BrickConnectionName("right"),
+                        ),
+                        moving=PortReference(
+                            BrickHandle(
+                                MaterializedBrickId("brick-02-default"),
+                                BrickInstanceId("moving_b-1"),
+                            ),
+                            BrickConnectionName("left"),
+                        ),
+                        rotation=DiscreteConnectionRotation(1),
+                    ),
+                )
+            ),
+        )
+
     def test_collectors_reject_invalid_values_and_contexts(self) -> None:
         with self.assertRaises(InvalidManualDslValueError):
             self._interpret(

@@ -42,6 +42,7 @@ from bricklib.videos.model import (
     CompositionClip,
     HoldClip,
     ManualAnimationClip,
+    ManualStepRange,
     Video,
     VideoClip,
     VideoImageLayer,
@@ -244,6 +245,7 @@ class ProjectVideoResolver:
         plan = self._compile_manual_plan(manual, manual_style_id)
         selected_steps = _filter_manual_steps(
             plan.steps,
+            step_range=clip.step_range,
             exclude_tags=clip.exclude_tags,
         )
         timeline_plan = ManualAnimationTimelineResolver().resolve(
@@ -489,11 +491,15 @@ def _layer_timeline_events(
 def _filter_manual_steps(
     steps: tuple[ManualPlanStep, ...],
     *,
+    step_range: ManualStepRange | None,
     exclude_tags: tuple[str, ...],
 ) -> tuple[ManualPlanStep, ...]:
     result: list[ManualPlanStep] = []
     exclude_tags = tuple(exclude_tags)
-    for step in steps:
+    for index, step in enumerate(steps, start=1):
+        if step_range is not None:
+            if index < step_range.from_step or index > step_range.to_step:
+                continue
         step_tags = set(step.tags)
         if exclude_tags and step_tags.intersection(exclude_tags):
             continue

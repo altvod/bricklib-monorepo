@@ -198,7 +198,7 @@ class RotationSequenceValue(ManualDslValue):
         object.__setattr__(self, "rotations", tuple(self.rotations))
 
 
-@dataclasses.dataclass(frozen=True)
+@dataclasses.dataclass
 class BrickIteratorValue(ManualDslValue):
     """
     Runtime cursor over an ordered sequence of concrete brick handles.
@@ -212,7 +212,7 @@ class BrickIteratorValue(ManualDslValue):
         _validate_iterator_cursor(self.next_index, len(self.bricks), "Brick iterator")
 
 
-@dataclasses.dataclass(frozen=True)
+@dataclasses.dataclass
 class PortIteratorValue(ManualDslValue):
     """
     Runtime cursor over an ordered sequence of port references.
@@ -226,7 +226,7 @@ class PortIteratorValue(ManualDslValue):
         _validate_iterator_cursor(self.next_index, len(self.ports), "Port iterator")
 
 
-@dataclasses.dataclass(frozen=True)
+@dataclasses.dataclass
 class ConnectionIteratorValue(ManualDslValue):
     """
     Runtime cursor over an ordered sequence of connection results.
@@ -244,7 +244,7 @@ class ConnectionIteratorValue(ManualDslValue):
         )
 
 
-@dataclasses.dataclass(frozen=True)
+@dataclasses.dataclass
 class EnactmentIteratorValue(ManualDslValue):
     """
     Runtime cursor over an ordered sequence of enactment item results.
@@ -262,7 +262,7 @@ class EnactmentIteratorValue(ManualDslValue):
         )
 
 
-@dataclasses.dataclass(frozen=True)
+@dataclasses.dataclass
 class RotationIteratorValue(ManualDslValue):
     """
     Runtime cursor over ordered connection rotation choices.
@@ -321,7 +321,7 @@ class SubassemblySequenceValue(ManualDslValue):
         object.__setattr__(self, "subassemblies", tuple(self.subassemblies))
 
 
-@dataclasses.dataclass(frozen=True)
+@dataclasses.dataclass
 class SubassemblyIteratorValue(ManualDslValue):
     """
     Runtime cursor over an ordered sequence of subassemblies.
@@ -367,7 +367,7 @@ class StepSequenceValue(ManualDslValue):
         object.__setattr__(self, "steps", tuple(self.steps))
 
 
-@dataclasses.dataclass(frozen=True)
+@dataclasses.dataclass
 class StepIteratorValue(ManualDslValue):
     """
     Runtime cursor over already interpreted manual steps.

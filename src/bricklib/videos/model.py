@@ -106,6 +106,26 @@ class VideoImageLayer(VideoLayer):
 
 
 @dataclasses.dataclass(frozen=True)
+class ManualStepRange:
+    """
+    Inclusive one-based step range for a manual animation clip.
+    """
+
+    from_step: int
+    to_step: int
+
+    def __post_init__(self) -> None:
+        if self.from_step <= 0:
+            raise ValueError("Manual clip from step must be positive")
+        if self.to_step <= 0:
+            raise ValueError("Manual clip to step must be positive")
+        if self.to_step < self.from_step:
+            raise ValueError(
+                "Manual clip to step must be greater than or equal to from step"
+            )
+
+
+@dataclasses.dataclass(frozen=True)
 class ManualAnimationClip(VideoClip):
     """
     Clip generated from a project manual and animation style settings.
@@ -114,6 +134,7 @@ class ManualAnimationClip(VideoClip):
     manual_id: ManualId
     manual_style_id: ManualStyleId | None = None
     animation_style_id: ManualAnimationStyleId | None = None
+    step_range: ManualStepRange | None = None
     exclude_tags: tuple[str, ...] = ()
     name: str | None = None
     background: RgbaColor | None = None

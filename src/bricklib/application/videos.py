@@ -378,6 +378,8 @@ class ProjectManualAnimationFramePreRendererFactory:
         frames: list[ManualStepFrame] = []
         last_main_image: RasterImage | None = None
         for step_result in plan_result.steps:
+            if step_result.step_name not in selected_names:
+                continue
             frame = _manual_step_frame(
                 step_result,
                 renderer=runtime.step_output_renderer,
@@ -391,8 +393,6 @@ class ProjectManualAnimationFramePreRendererFactory:
             )
             if frame.main_image is not None:
                 last_main_image = frame.main_image
-            if step_result.step_name not in selected_names:
-                continue
             frames.append(
                 dataclasses.replace(
                     frame,
@@ -887,8 +887,11 @@ def _run_manual_plan_for_animation_sources(
     action_sources: list[ManualActionFrameSource] = []
     animated_actions: list[ManualAnimatedActionFrameSource] = []
     action_events = _manual_action_events_by_step_action(clip.events)
+    selected_names = {step.name for step in clip.steps}
+    step_start_offsets = _step_start_offsets(clip)
 
     for step in clip.plan.steps:
+        selected_step = step.name in selected_names
         try:
             runtime.processor.initialize_step(InitializeStepRequest(step.name))
             should_emphasize_bricks = False
@@ -958,11 +961,15 @@ def _run_manual_plan_for_animation_sources(
                     ):
                         should_emphasize_bricks = True
 
-                    action_source = _manual_action_source(
-                        runtime.processor,
-                        step,
-                        index,
-                        event,
+                    action_source = (
+                        _manual_action_source(
+                            runtime.processor,
+                            step,
+                            index,
+                            event,
+                        )
+                        if event is not None
+                        else None
                     )
                     if action_source is not None:
                         if should_emphasize_bricks and not has_enactment_action:
@@ -1002,15 +1009,29 @@ def _run_manual_plan_for_animation_sources(
                 )
                 if animated_source is not None:
                     animated_actions.append(animated_source)
-            image = runtime.step_output_renderer.render(
-                StepOutputRenderRequest(
-                    output=processor_result.output,
-                    overrides=merge_step_render_overrides(
-                        clip.plan.settings.render_overrides,
-                        step.render_overrides,
-                    ),
+            if selected_step:
+                state_source = _manual_step_state_source(
+                    step,
+                    processor_result.output,
+                    step_start_offsets.get(step.name, 0.0),
                 )
-            )
+                if state_source is not None and not _has_action_source_for_step(
+                    action_sources,
+                    step.name,
+                ):
+                    action_sources.append(state_source)
+
+            image = None
+            if selected_step:
+                image = runtime.step_output_renderer.render(
+                    StepOutputRenderRequest(
+                        output=processor_result.output,
+                        overrides=merge_step_render_overrides(
+                            clip.plan.settings.render_overrides,
+                            step.render_overrides,
+                        ),
+                    )
+                )
             step_results.append(
                 ManualPlanStepResult(
                     step_name=step.name,
@@ -1043,6 +1064,13 @@ def _manual_action_events_by_step_action(
         if isinstance(event, ManualActionTimelineEvent)
         and event.action_index is not None
     }
+
+
+def _has_action_source_for_step(
+    sources: list[ManualActionFrameSource],
+    step_name: str,
+) -> bool:
+    return any(source.step_name == step_name for source in sources)
 
 
 def _step_has_enactment_action(step) -> bool:
@@ -1270,6 +1298,23 @@ def _manual_action_source_from_animated(
         output=source.output,
         offset_seconds=source.offset_seconds,
         overrides=source.overrides,
+    )
+
+
+def _manual_step_state_source(
+    step,
+    output: StepOutput,
+    offset_seconds: float,
+) -> ManualActionFrameSource | None:
+    subassembly_output = _main_subassembly_step_output(output)
+    if subassembly_output is None:
+        return None
+    return ManualActionFrameSource(
+        step_name=step.name,
+        action_index=0,
+        output=subassembly_output,
+        offset_seconds=offset_seconds,
+        overrides=step.render_overrides,
     )
 
 

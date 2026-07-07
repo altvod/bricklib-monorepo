@@ -210,6 +210,95 @@ class VideoResolutionTest(unittest.TestCase):
         self.assertEqual(len(direct_events), 1)
         self.assertEqual(direct_events[0].duration_seconds, 2.0)
 
+    def test_manual_clip_step_range_selects_one_based_inclusive_steps(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            project_path = _copy_example_project(Path(temporary_directory))
+            _write_video_foundation_assets(project_path)
+            _write(
+                project_path / "manuals" / "ranged.bams",
+                """
+                id = $$ranged
+
+                setup = step {
+                    first = allocate($$brick-01-default)
+                }
+
+                middle = step {
+                    second = allocate($$brick-01-default)
+                }
+
+                final = step {
+                    third = allocate($$brick-01-default)
+                }
+                """,
+            )
+            _write(
+                project_path / "videos" / "ranged-guide.yaml",
+                """
+                id: ranged-guide
+                clips:
+                  - type: manual
+                    manual: ranged
+                    animation_style: motion
+                    step_range:
+                      from: 2
+                      to: 99
+                """,
+            )
+            registry = ProjectLoader().load_project(project_path)
+            resolver = ProjectVideoResolver(project_path, registry)
+
+            resolved = resolver.resolve_video(VideoId("ranged-guide"))
+            timeline = resolver.resolve_timeline(
+                VideoId("ranged-guide"),
+                VideoExportProfileId("h264-1080p"),
+            )
+
+        manual_resolution = resolved.clips[0]
+        self.assertIsInstance(manual_resolution, ResolvedManualAnimationClip)
+        self.assertEqual(
+            [step.name for step in manual_resolution.steps],
+            ["middle", "final"],
+        )
+        event_step_names = {
+            event.step_name
+            for event in timeline.clips[0].events
+            if isinstance(event, ManualActionTimelineEvent)
+        }
+        self.assertEqual(event_step_names, {"middle", "final"})
+
+    def test_manual_clip_step_range_after_total_steps_is_empty(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            project_path = _copy_example_project(Path(temporary_directory))
+            _write_video_foundation_assets(project_path)
+            _write(
+                project_path / "videos" / "empty-guide.yaml",
+                """
+                id: empty-guide
+                clips:
+                  - type: manual
+                    manual: three-block-line
+                    animation_style: motion
+                    step_range:
+                      from: 999
+                      to: 1000
+                """,
+            )
+            registry = ProjectLoader().load_project(project_path)
+            resolver = ProjectVideoResolver(project_path, registry)
+
+            resolved = resolver.resolve_video(VideoId("empty-guide"))
+            timeline = resolver.resolve_timeline(
+                VideoId("empty-guide"),
+                VideoExportProfileId("h264-1080p"),
+            )
+
+        manual_resolution = resolved.clips[0]
+        self.assertIsInstance(manual_resolution, ResolvedManualAnimationClip)
+        self.assertEqual(manual_resolution.steps, ())
+        self.assertEqual(manual_resolution.events, ())
+        self.assertEqual(timeline.clips[0].duration_seconds, 0.0)
+
 
 def _copy_example_project(temporary_directory: Path) -> Path:
     source = Path(__file__).resolve().parents[1] / "example"

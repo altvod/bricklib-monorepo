@@ -1512,6 +1512,41 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(video["data"]["canvas"]["aspect_ratio"], "16:9")
         self.assertEqual(video["data"]["clips"][0]["type"], "composition")
 
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            project_root = Path(temporary_directory) / "example"
+            shutil.copytree(self.project_path.parent, project_root)
+            project_path = project_root / "project"
+            video_source = project_path / "videos" / "three-block-line-guide.yaml"
+            video_source.write_text(
+                video_source.read_text(encoding="utf-8").replace(
+                    "    animation_style: default-motion\n",
+                    "    animation_style: default-motion\n"
+                    "    step_range:\n"
+                    "      from: 2\n"
+                    "      to: 4\n",
+                ),
+                encoding="utf-8",
+            )
+            ranged_app = BricklibApplication(
+                project_path,
+                ProjectLoader().load_project(project_path),
+            )
+
+            ranged_video = (
+                _router(ranged_app)
+                .handle_get(
+                    "/api/assets/details?"
+                    "owner_type=project&owner_id=example-project&"
+                    "kind=video&id=three-block-line-guide"
+                )
+                .json()
+            )
+
+        self.assertEqual(
+            ranged_video["data"]["clips"][1]["step_range"],
+            {"from": 2, "to": 4},
+        )
+
     def test_asset_check_source_update_reports_diagnostics(self) -> None:
         payload = _post_json(
             _router(self.app),

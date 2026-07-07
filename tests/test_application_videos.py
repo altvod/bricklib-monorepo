@@ -1,5 +1,6 @@
 import dataclasses
 import decimal
+import shutil
 import tempfile
 import textwrap
 import unittest
@@ -203,6 +204,82 @@ class ApplicationVideoTest(unittest.TestCase):
         self.assertEqual(
             continuation_animation.duration_seconds,
             continuation.duration_seconds,
+        )
+
+    def test_manual_clip_step_range_replays_prior_steps_without_rendering_them(
+        self,
+    ) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            project_dir = Path(temporary_directory) / "example" / "project"
+            source = Path(__file__).resolve().parents[1] / "example"
+            target = Path(temporary_directory) / "example"
+
+            shutil.copytree(source, target)
+            (project_dir / "videos").mkdir(exist_ok=True)
+            (project_dir / "manuals" / "range-replay.bams").write_text(
+                textwrap.dedent(
+                    """
+                    id = $$range-replay
+
+                    setup = step {
+                        block = allocate($$brick-01-default)
+                    }
+
+                    visible = step {
+                        subassembly = new_subassembly(setup.block)
+                    }
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+            (project_dir / "videos" / "range-replay.yaml").write_text(
+                textwrap.dedent(
+                    """
+                    id: range-replay
+                    clips:
+                      - type: manual
+                        manual: range-replay
+                        step_range:
+                          from: 2
+                          to: 2
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+            registry = ProjectLoader().load_project(project_dir)
+            resolved = ProjectVideoResolver(project_dir, registry).resolve_video(
+                VideoId("range-replay")
+            )
+            clip = resolved.clips[0]
+            self.assertIsInstance(clip, ResolvedManualAnimationClip)
+            assert isinstance(clip, ResolvedManualAnimationClip)
+            renderer = RecordingNullStepOutputRenderer()
+            runtime = ProjectManualRuntimeFactory(project_dir, registry).build_runtime()
+            runtime = dataclasses.replace(
+                runtime,
+                runner=ManualPlanRunner(runtime.processor, renderer),
+                step_output_renderer=renderer,
+            )
+
+            plan_result, action_sources, _ = _run_manual_plan_for_animation_sources(
+                clip,
+                runtime,
+            )
+
+        self.assertEqual([step.name for step in clip.steps], ["visible"])
+        self.assertEqual(
+            [result.step_name for result in plan_result.steps],
+            [
+                "setup",
+                "visible",
+            ],
+        )
+        self.assertEqual(renderer.render_count, 1)
+        self.assertEqual(
+            [source.step_name for source in action_sources],
+            ["visible"],
         )
 
     def test_key_step_camera_framing_uses_lane_final_step_without_explicit_key(
@@ -499,6 +576,15 @@ class NullStepOutputRenderer(StepOutputRenderer):
             mime_type="image/png",
             pixel_size=ImageSize(1, 1),
         )
+
+
+class RecordingNullStepOutputRenderer(NullStepOutputRenderer):
+    def __init__(self) -> None:
+        self.render_count = 0
+
+    def render(self, request: StepOutputRenderRequest) -> RasterImage | None:
+        self.render_count += 1
+        return super().render(request)
 
 
 def _manual_action_event(

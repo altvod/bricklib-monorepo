@@ -251,7 +251,7 @@ class ManualDslInterpreter:
             ) from exc
 
         state.step_names.add(step_name)
-        step_value = StepValue(step_name, frame.scope.snapshot())
+        step_value = StepValue(step_name, _snapshot_scope_values(frame.scope))
         state.completed_steps.append(step_value)
         if step.name is not None:
             state.global_scope.set(step.name, step_value)
@@ -444,11 +444,9 @@ class ManualDslInterpreter:
         assignment_target: str | None,
     ) -> ManualDslValue:
         if call.name == "next":
-            self._require_call_context(call.name, context, _EvaluationContext.STEP)
             return self._evaluate_next(call, frame, state)
 
         if call.name == "iter":
-            self._require_call_context(call.name, context, _EvaluationContext.STEP)
             positional, keywords = self._evaluate_arguments(call, frame, state, context)
             return self._evaluate_iter(call.name, positional, keywords)
 
@@ -1275,9 +1273,7 @@ class ManualDslInterpreter:
             raise InvalidManualDslCallError("next expects an iterator variable")
 
         value = self._resolve_variable(argument.name, frame, state)
-        item, advanced = _next_iterator_item(value)
-        frame.scope.set(argument.name, advanced)
-        return item
+        return _next_iterator_item(value)
 
     def _evaluate_iter(
         self,
@@ -2371,68 +2367,55 @@ def _iterator_from_sequence(value: ManualDslValue) -> ManualDslValue:
     )
 
 
-def _next_iterator_item(value: ManualDslValue) -> tuple[ManualDslValue, ManualDslValue]:
+def _next_iterator_item(value: ManualDslValue) -> ManualDslValue:
     if isinstance(value, BrickIteratorValue):
         return _next_item(
+            value,
             value.bricks,
-            value.next_index,
             "Brick iterator",
             lambda item: BrickValue(item),
-            lambda next_index: BrickIteratorValue(value.bricks, next_index),
         )
     if isinstance(value, PortIteratorValue):
         return _next_item(
+            value,
             value.ports,
-            value.next_index,
             "Port iterator",
             lambda item: PortValue(item),
-            lambda next_index: PortIteratorValue(value.ports, next_index),
         )
     if isinstance(value, ConnectionIteratorValue):
         return _next_item(
+            value,
             value.connections,
-            value.next_index,
             "Connection iterator",
             lambda item: item,
-            lambda next_index: ConnectionIteratorValue(
-                value.connections,
-                next_index,
-            ),
         )
     if isinstance(value, EnactmentIteratorValue):
         return _next_item(
+            value,
             value.enactments,
-            value.next_index,
             "Enactment iterator",
             lambda item: item,
-            lambda next_index: EnactmentIteratorValue(value.enactments, next_index),
         )
     if isinstance(value, SubassemblyIteratorValue):
         return _next_item(
+            value,
             value.subassemblies,
-            value.next_index,
             "Subassembly iterator",
             lambda item: SubassemblyValue(item),
-            lambda next_index: SubassemblyIteratorValue(
-                value.subassemblies,
-                next_index,
-            ),
         )
     if isinstance(value, StepIteratorValue):
         return _next_item(
+            value,
             value.steps,
-            value.next_index,
             "Step iterator",
             lambda item: item,
-            lambda next_index: StepIteratorValue(value.steps, next_index),
         )
     if isinstance(value, RotationIteratorValue):
         return _next_item(
+            value,
             value.rotations,
-            value.next_index,
             "Rotation iterator",
             lambda item: NoValue() if item is None else ConnectionRotationValue(item),
-            lambda next_index: RotationIteratorValue(value.rotations, next_index),
         )
 
     raise InvalidManualDslValueError(
@@ -2441,15 +2424,16 @@ def _next_iterator_item(value: ManualDslValue) -> tuple[ManualDslValue, ManualDs
 
 
 def _next_item(
+    iterator,
     items: tuple,
-    next_index: int,
     label: str,
     item_factory,
-    advanced_factory,
-) -> tuple[ManualDslValue, ManualDslValue]:
-    if next_index >= len(items):
+) -> ManualDslValue:
+    if iterator.next_index >= len(items):
         raise InvalidManualDslValueError(f"{label} is exhausted")
-    return item_factory(items[next_index]), advanced_factory(next_index + 1)
+    item = item_factory(items[iterator.next_index])
+    iterator.next_index += 1
+    return item
 
 
 def _collector_items_from_value(
@@ -2509,6 +2493,30 @@ def _collector_sequence_value(collector: _CollectorState) -> ManualDslValue:
     raise InvalidManualDslValueError(
         f"Unknown collector item kind {collector.item_kind.value!r}"
     )
+
+
+def _snapshot_scope_values(scope: ManualDslScope) -> dict[str, ManualDslValue]:
+    return {
+        name: _snapshot_manual_value(value) for name, value in scope.snapshot().items()
+    }
+
+
+def _snapshot_manual_value(value: ManualDslValue) -> ManualDslValue:
+    if isinstance(value, BrickIteratorValue):
+        return BrickIteratorValue(value.bricks, value.next_index)
+    if isinstance(value, PortIteratorValue):
+        return PortIteratorValue(value.ports, value.next_index)
+    if isinstance(value, ConnectionIteratorValue):
+        return ConnectionIteratorValue(value.connections, value.next_index)
+    if isinstance(value, EnactmentIteratorValue):
+        return EnactmentIteratorValue(value.enactments, value.next_index)
+    if isinstance(value, RotationIteratorValue):
+        return RotationIteratorValue(value.rotations, value.next_index)
+    if isinstance(value, SubassemblyIteratorValue):
+        return SubassemblyIteratorValue(value.subassemblies, value.next_index)
+    if isinstance(value, StepIteratorValue):
+        return StepIteratorValue(value.steps, value.next_index)
+    return value
 
 
 def _copy_subassembly_variable(
