@@ -2,9 +2,16 @@ from __future__ import annotations
 
 import os
 import time
+from pathlib import Path
 
 from bricklib.orchestration.cancellation import raise_if_cancelled
-from bricklib.orchestration.model import TaskDeferred, TaskSpec, TaskSucceeded
+from bricklib.orchestration.model import (
+    TaskDeferred,
+    TaskProgress,
+    TaskSpec,
+    TaskSucceeded,
+)
+from bricklib.orchestration.progress import report_task_progress
 from bricklib.orchestration.registry import register_task_handler
 
 
@@ -52,6 +59,39 @@ def environment(task: TaskSpec) -> TaskSucceeded:
     Return one environment variable from the worker process.
     """
     return TaskSucceeded({"value": os.environ.get(str(task.payload["name"]))})
+
+
+@register_task_handler("test.sleep")
+def sleep(task: TaskSpec) -> TaskSucceeded:
+    """
+    Sleep for a requested duration and return the submitted value.
+    """
+    time.sleep(float(task.payload["seconds"]))
+    return TaskSucceeded({"value": task.payload["value"]})
+
+
+@register_task_handler("test.progress")
+def progress(task: TaskSpec) -> TaskSucceeded:
+    """Report deterministic task progress before succeeding."""
+    report_task_progress(
+        TaskProgress(
+            stage_id="work",
+            stage_label="Working",
+            stage_completed=int(task.payload["completed"]),
+            stage_total=int(task.payload["total"]),
+        )
+    )
+    return TaskSucceeded({"value": task.payload["value"]})
+
+
+@register_task_handler("test.fail-once")
+def fail_once(task: TaskSpec) -> TaskSucceeded:
+    """Fail once using a file marker, then succeed on retry."""
+    marker = Path(os.fspath(task.payload["marker"]))
+    if not marker.exists():
+        marker.write_text("failed", encoding="utf-8")
+        raise RuntimeError("first attempt failed")
+    return TaskSucceeded({"value": "retried"})
 
 
 @register_task_handler("test.crash")

@@ -12,7 +12,14 @@ connections:
     timing:
       duration_seconds: 1.2
       easing: ease-in-out
+subassembly_rotation:
+  motion: animated
+  pause_seconds: 0
+  timing:
+    duration_seconds: 0.75
+    easing: ease-in-out
 buffer_popup:
+  max_frame_ratio: 0.35
   animation:
     enter: slide
     exit: fade

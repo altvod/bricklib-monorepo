@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import abc
 import dataclasses
 import enum
 import tempfile
@@ -15,6 +16,11 @@ from bricklib.orchestration.cancellation import (
     TaskCancelledError,
     task_cancellation_context,
 )
+from bricklib.orchestration.model import TaskProgress, TaskSpec
+from bricklib.orchestration.observer import (
+    TaskExecutionObserver,
+    TaskWorkerAssignment,
+)
 
 
 class OperationStatus(enum.Enum):
@@ -25,6 +31,20 @@ class OperationStatus(enum.Enum):
     QUEUED = "queued"
     RUNNING = "running"
     CANCELLING = "cancelling"
+    CANCELLED = "cancelled"
+    SUCCEEDED = "succeeded"
+    FAILED = "failed"
+
+
+class OperationTaskStatus(enum.Enum):
+    """
+    Lifecycle state for one task belonging to an API operation.
+    """
+
+    QUEUED = "queued"
+    RUNNING = "running"
+    WAITING = "waiting"
+    RETRYING = "retrying"
     CANCELLED = "cancelled"
     SUCCEEDED = "succeeded"
     FAILED = "failed"
@@ -73,6 +93,43 @@ class OperationProgress:
 
 
 @dataclasses.dataclass(frozen=True)
+class OperationTaskSnapshot:
+    """
+    Immutable lifecycle snapshot for one orchestrated operation task.
+    """
+
+    task_id: str
+    parent_task_id: str | None
+    task_type: str
+    label: str
+    status: OperationTaskStatus
+    created_at: float
+    started_at: float | None = None
+    finished_at: float | None = None
+    attempt: int = 0
+    max_attempts: int = 1
+    pool_id: str | None = None
+    worker_id: str | None = None
+    worker_pid: int | None = None
+    error: str | None = None
+    progress: TaskProgress | None = None
+
+
+class OperationTaskProgressAggregator(abc.ABC):
+    """
+    Derives operation-wide progress from task lifecycle snapshots.
+    """
+
+    @abc.abstractmethod
+    def aggregate(
+        self,
+        tasks: tuple[OperationTaskSnapshot, ...],
+    ) -> OperationProgress | None:
+        """Return the current operation-wide progress snapshot."""
+        raise NotImplementedError
+
+
+@dataclasses.dataclass(frozen=True)
 class OperationSnapshot:
     """
     Immutable status snapshot returned to API clients.
@@ -88,6 +145,46 @@ class OperationSnapshot:
     error: str | None = None
     artifact: OperationArtifact | None = None
     progress: OperationProgress | None = None
+    tasks: tuple[OperationTaskSnapshot, ...] = ()
+
+
+@dataclasses.dataclass
+class _OperationTaskState:
+    task_id: str
+    parent_task_id: str | None
+    task_type: str
+    label: str
+    status: OperationTaskStatus
+    created_at: float
+    started_at: float | None = None
+    finished_at: float | None = None
+    attempt: int = 0
+    max_attempts: int = 1
+    pool_id: str | None = None
+    worker_id: str | None = None
+    worker_pid: int | None = None
+    error: str | None = None
+    progress: TaskProgress | None = None
+
+    def snapshot(self) -> OperationTaskSnapshot:
+        """Return an immutable copy of this task state."""
+        return OperationTaskSnapshot(
+            task_id=self.task_id,
+            parent_task_id=self.parent_task_id,
+            task_type=self.task_type,
+            label=self.label,
+            status=self.status,
+            created_at=self.created_at,
+            started_at=self.started_at,
+            finished_at=self.finished_at,
+            attempt=self.attempt,
+            max_attempts=self.max_attempts,
+            pool_id=self.pool_id,
+            worker_id=self.worker_id,
+            worker_pid=self.worker_pid,
+            error=self.error,
+            progress=self.progress,
+        )
 
 
 @dataclasses.dataclass
@@ -102,6 +199,8 @@ class _OperationState:
     error: str | None = None
     artifact: OperationArtifact | None = None
     progress: OperationProgress | None = None
+    tasks: dict[str, _OperationTaskState] = dataclasses.field(default_factory=dict)
+    task_progress_aggregator: OperationTaskProgressAggregator | None = None
     future: Future | None = None
     cancellation_token: CancellationToken | None = None
 
@@ -120,6 +219,7 @@ class _OperationState:
             error=self.error,
             artifact=self.artifact,
             progress=self.progress,
+            tasks=tuple(task.snapshot() for task in self.tasks.values()),
         )
 
 
@@ -139,6 +239,7 @@ class OperationProgressReporter:
     def __init__(self, manager: OperationManager, operation_id: str) -> None:
         self._manager = manager
         self._operation_id = operation_id
+        self.task_observer = OperationTaskReporter(manager, operation_id)
 
     def update(self, progress: OperationProgress) -> None:
         """
@@ -173,6 +274,89 @@ class OperationProgressReporter:
         )
 
 
+class OperationTaskReporter(TaskExecutionObserver):
+    """
+    Copies orchestration lifecycle events into one API operation.
+    """
+
+    def __init__(self, manager: OperationManager, operation_id: str) -> None:
+        self._manager = manager
+        self._operation_id = operation_id
+
+    def queued(self, task: TaskSpec, parent_task_id: str | None) -> None:
+        """Record a queued task."""
+        self._manager._task_queued(self._operation_id, task, parent_task_id)
+
+    def started(
+        self,
+        task: TaskSpec,
+        assignment: TaskWorkerAssignment,
+        attempt: int,
+        max_attempts: int,
+    ) -> None:
+        """Record a task attempt starting."""
+        self._manager._task_started(
+            self._operation_id,
+            task,
+            assignment,
+            attempt,
+            max_attempts,
+        )
+
+    def progress(self, task: TaskSpec, progress: TaskProgress) -> None:
+        """Record task-scoped progress."""
+        self._manager._task_progress(self._operation_id, task, progress)
+
+    def waiting(self, task: TaskSpec) -> None:
+        """Record a deferred task waiting for children."""
+        self._manager._task_status(
+            self._operation_id,
+            task,
+            OperationTaskStatus.WAITING,
+        )
+
+    def retrying(
+        self,
+        task: TaskSpec,
+        attempt: int,
+        max_attempts: int,
+        error: str,
+    ) -> None:
+        """Record a task waiting to retry."""
+        self._manager._task_retrying(
+            self._operation_id,
+            task,
+            attempt,
+            max_attempts,
+            error,
+        )
+
+    def succeeded(self, task: TaskSpec) -> None:
+        """Record successful task completion."""
+        self._manager._task_status(
+            self._operation_id,
+            task,
+            OperationTaskStatus.SUCCEEDED,
+        )
+
+    def failed(self, task: TaskSpec, error: str) -> None:
+        """Record terminal task failure."""
+        self._manager._task_status(
+            self._operation_id,
+            task,
+            OperationTaskStatus.FAILED,
+            error=error,
+        )
+
+    def cancelled(self, task: TaskSpec) -> None:
+        """Record terminal task cancellation."""
+        self._manager._task_status(
+            self._operation_id,
+            task,
+            OperationTaskStatus.CANCELLED,
+        )
+
+
 class OperationManager:
     """
     Runs background operations and stores their file artifacts.
@@ -199,6 +383,8 @@ class OperationManager:
         operation_type: str,
         label: str,
         worker: OperationWorker,
+        *,
+        task_progress_aggregator: OperationTaskProgressAggregator | None = None,
     ) -> OperationSnapshot:
         """
         Queue one background operation and return its initial status.
@@ -210,6 +396,7 @@ class OperationManager:
             label=label,
             created_at=time.time(),
             cancellation_token=OperationCancellationToken(),
+            task_progress_aggregator=task_progress_aggregator,
         )
         with self._lock:
             self._operations[operation_id] = state
@@ -338,6 +525,128 @@ class OperationManager:
                 return
             state.progress = progress
 
+    def _task_queued(
+        self,
+        operation_id: str,
+        task: TaskSpec,
+        parent_task_id: str | None,
+    ) -> None:
+        with self._lock:
+            operation = self._require_state(operation_id)
+            if _operation_status_terminal(operation.status):
+                return
+            if task.task_id in operation.tasks:
+                return
+            operation.tasks[task.task_id] = _OperationTaskState(
+                task_id=task.task_id,
+                parent_task_id=parent_task_id,
+                task_type=task.task_type,
+                label=task.label or task.task_type,
+                status=OperationTaskStatus.QUEUED,
+                created_at=time.time(),
+            )
+            self._refresh_task_progress_locked(operation)
+
+    def _task_started(
+        self,
+        operation_id: str,
+        task: TaskSpec,
+        assignment: TaskWorkerAssignment,
+        attempt: int,
+        max_attempts: int,
+    ) -> None:
+        with self._lock:
+            operation = self._require_state(operation_id)
+            state = operation.tasks.get(task.task_id)
+            if (
+                _operation_status_terminal(operation.status)
+                or state is None
+                or _operation_task_status_terminal(state.status)
+            ):
+                return
+            state.status = OperationTaskStatus.RUNNING
+            state.started_at = state.started_at or time.time()
+            state.attempt = attempt
+            state.max_attempts = max_attempts
+            state.pool_id = assignment.pool_id
+            state.worker_id = assignment.worker_id
+            state.worker_pid = assignment.worker_pid
+            state.error = None
+            state.progress = None
+            self._refresh_task_progress_locked(operation)
+
+    def _task_progress(
+        self,
+        operation_id: str,
+        task: TaskSpec,
+        progress: TaskProgress,
+    ) -> None:
+        with self._lock:
+            operation = self._require_state(operation_id)
+            state = operation.tasks.get(task.task_id)
+            if (
+                _operation_status_terminal(operation.status)
+                or state is None
+                or _operation_task_status_terminal(state.status)
+            ):
+                return
+            state.progress = progress
+            self._refresh_task_progress_locked(operation)
+
+    def _task_retrying(
+        self,
+        operation_id: str,
+        task: TaskSpec,
+        attempt: int,
+        max_attempts: int,
+        error: str,
+    ) -> None:
+        with self._lock:
+            operation = self._require_state(operation_id)
+            state = operation.tasks.get(task.task_id)
+            if (
+                _operation_status_terminal(operation.status)
+                or state is None
+                or _operation_task_status_terminal(state.status)
+            ):
+                return
+            state.status = OperationTaskStatus.RETRYING
+            state.attempt = attempt
+            state.max_attempts = max_attempts
+            state.error = error
+            self._refresh_task_progress_locked(operation)
+
+    def _task_status(
+        self,
+        operation_id: str,
+        task: TaskSpec,
+        status: OperationTaskStatus,
+        *,
+        error: str | None = None,
+    ) -> None:
+        with self._lock:
+            operation = self._require_state(operation_id)
+            state = operation.tasks.get(task.task_id)
+            if (
+                _operation_status_terminal(operation.status)
+                or state is None
+                or _operation_task_status_terminal(state.status)
+            ):
+                return
+            state.status = status
+            state.error = error
+            if _operation_task_status_terminal(status):
+                state.finished_at = time.time()
+            self._refresh_task_progress_locked(operation)
+
+    def _refresh_task_progress_locked(self, operation: _OperationState) -> None:
+        aggregator = operation.task_progress_aggregator
+        if aggregator is None:
+            return
+        operation.progress = aggregator.aggregate(
+            tuple(task.snapshot() for task in operation.tasks.values())
+        )
+
     def _mark_succeeded(
         self,
         operation_id: str,
@@ -367,6 +676,10 @@ class OperationManager:
         state.status = OperationStatus.CANCELLED
         state.finished_at = time.time()
         state.artifact = None
+        for task in state.tasks.values():
+            if not _operation_task_status_terminal(task.status):
+                task.status = OperationTaskStatus.CANCELLED
+                task.finished_at = state.finished_at
 
     def _cancellation_token(self, operation_id: str) -> OperationCancellationToken:
         with self._lock:
@@ -389,6 +702,14 @@ def _operation_status_terminal(status: OperationStatus) -> bool:
         OperationStatus.SUCCEEDED,
         OperationStatus.FAILED,
         OperationStatus.CANCELLED,
+    }
+
+
+def _operation_task_status_terminal(status: OperationTaskStatus) -> bool:
+    return status in {
+        OperationTaskStatus.CANCELLED,
+        OperationTaskStatus.SUCCEEDED,
+        OperationTaskStatus.FAILED,
     }
 
 

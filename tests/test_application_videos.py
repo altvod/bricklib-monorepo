@@ -5,15 +5,21 @@ import tempfile
 import textwrap
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 from bricklib.application.manual import ProjectManualRuntimeFactory
 from bricklib.application.videos import (
     ExportVideoDraftSpec,
     ExportVideoSpec,
+    ProjectManualAnimationFramePreRendererFactory,
     ProjectVideoBuildService,
+    RenderVideoFrameRangeSpec,
     RenderVideoSpec,
     VideoApplicationError,
+    _frame_files_from_directory,
     _manual_camera_framing_plan,
+    _manual_clip_frame_selection,
+    _ManualClipFrameSelection,
     _run_manual_plan_for_animation_sources,
 )
 from bricklib.asset_library.model import AssetLibrary
@@ -48,6 +54,11 @@ from bricklib.manual.plan.runner import ManualPlanRunner
 from bricklib.manual.rendering.renderer import StepOutputRenderer
 from bricklib.manual.rendering.request import StepOutputRenderRequest
 from bricklib.models.reference import FileModelReference
+from bricklib.orchestration.cancellation import (
+    CancellationToken,
+    TaskCancelledError,
+    task_cancellation_context,
+)
 from bricklib.project.model.project import (
     Project,
     VideoDefinition,
@@ -57,11 +68,13 @@ from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.composition.model import RasterImage
 from bricklib.rendering.framing import ResolvedOrthographicCameraFrame
 from bricklib.rendering.output import ImageSize
+from bricklib.videos.frames import FrameTimelineEvent, VideoFramePlan
 from bricklib.videos.manual_rendering import (
     ManualAnimatedActionFrameSource,
     ManualAnimatedBrickTransform,
 )
 from bricklib.videos.model import ManualAnimationClip
+from bricklib.videos.progress import VideoProgress, VideoProgressReporter
 from bricklib.videos.resolution import ProjectVideoResolver, ResolvedManualAnimationClip
 from bricklib.videos.timeline import (
     ManualActionTimelineEvent,
@@ -70,6 +83,66 @@ from bricklib.videos.timeline import (
 
 
 class ApplicationVideoTest(unittest.TestCase):
+    def test_manual_frame_selection_replays_only_required_prefix(self) -> None:
+        steps = tuple(ManualPlanStep(f"step-{index}") for index in range(1, 5))
+        clip = _resolved_manual_clip(
+            steps,
+            ManualAnimationStyle(ManualAnimationStyleId("style")),
+        )
+        event = ManualActionTimelineEvent(
+            offset_seconds=1.0,
+            duration_seconds=1.0,
+            step_name="step-2",
+            step_tags=(),
+            kind=ManualAnimationActionKind.HOLD,
+        )
+        selection = _manual_clip_frame_selection(
+            0,
+            clip,
+            (
+                VideoFramePlan(
+                    frame_index=0,
+                    time_seconds=1.0,
+                    duration_seconds=1.0,
+                    active_events=(
+                        FrameTimelineEvent(
+                            event=event,
+                            clip_index=0,
+                            event_index=0,
+                            clip_name=None,
+                            start_seconds=1.0,
+                            end_seconds=2.0,
+                            progress=0.0,
+                        ),
+                    ),
+                ),
+            ),
+        )
+
+        self.assertIsNotNone(selection)
+        assert selection is not None
+        self.assertEqual(selection.replay_step_count, 2)
+        self.assertEqual(selection.captured_step_names, ("step-1", "step-2"))
+
+    def test_rendered_frame_validation_reports_progress_and_missing_frame(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            frames_directory = Path(temporary_directory)
+            (frames_directory / "frame-000000.png").write_bytes(b"frame")
+            progress = RecordingVideoProgressReporter()
+
+            with self.assertRaisesRegex(
+                VideoApplicationError,
+                "Missing rendered video frame 1",
+            ):
+                _frame_files_from_directory(frames_directory, 2, progress)
+
+        validation = [
+            item for item in progress.updates if item.stage_id == "validate_frames"
+        ]
+        self.assertEqual(validation[0].stage_completed, 0)
+        self.assertEqual(validation[-1].stage_completed, 1)
+        self.assertEqual(validation[-1].stage_total, 2)
+
     def test_renders_configured_composition_video_to_image_sequence_manifest(
         self,
     ) -> None:
@@ -91,6 +164,86 @@ class ApplicationVideoTest(unittest.TestCase):
             self.assertEqual(result.container, "image-sequence")
             self.assertEqual(result.codec, "manifest")
             self.assertTrue((project_dir / "out" / "manifest.yaml").exists())
+
+    def test_plans_and_renders_process_frame_ranges(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            project_dir = Path(temporary_directory)
+            registry = _make_video_project(project_dir)
+            (project_dir / "videos" / "guide.yaml").write_text(
+                textwrap.dedent(
+                    """
+                    id: guide
+                    clips:
+                      - type: composition
+                        duration_seconds: 4
+                        layers:
+                          - type: text
+                            text: Build
+                    """
+                ).strip()
+                + "\n",
+                encoding="utf-8",
+            )
+
+            service = ProjectVideoBuildService(
+                project_dir,
+                registry,
+                video_frame_range_size=2,
+            )
+            progress = RecordingVideoProgressReporter()
+            with patch.object(
+                ProjectManualAnimationFramePreRendererFactory,
+                "build",
+                side_effect=AssertionError("Planning initialized a renderer"),
+            ):
+                plan = service.plan_video_frame_ranges(
+                    ExportVideoSpec(
+                        video_id=VideoId("guide"),
+                        export_profile_id=VideoExportProfileId("mp4"),
+                        output_path=project_dir / "out",
+                        progress_reporter=progress,
+                    ),
+                    project_dir / "frames",
+                )
+            for frame_range in plan.ranges:
+                service.render_video_frame_range(
+                    RenderVideoFrameRangeSpec(
+                        video_id=VideoId("guide"),
+                        export_profile_id=VideoExportProfileId("mp4"),
+                        frames_directory=plan.frames_directory,
+                        start_index=frame_range.start_index,
+                        end_index=frame_range.end_index,
+                    )
+                )
+            frame_names = sorted(
+                path.name for path in plan.frames_directory.glob("frame-*.png")
+            )
+
+        self.assertEqual(plan.frame_count, 4)
+        self.assertEqual(
+            [item.stage_id for item in progress.updates],
+            [
+                "load_video",
+                "assemble_timeline",
+                "sample_timeline",
+                "plan_frame_ranges",
+                "plan_frame_ranges",
+            ],
+        )
+        self.assertEqual(progress.updates[-1].overall_total, 4)
+        self.assertEqual(
+            [(item.start_index, item.end_index) for item in plan.ranges],
+            [(0, 2), (2, 4)],
+        )
+        self.assertEqual(
+            frame_names,
+            [
+                "frame-000000.png",
+                "frame-000001.png",
+                "frame-000002.png",
+                "frame-000003.png",
+            ],
+        )
 
     def test_rejects_image_sequence_draft_as_single_file_export(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -249,13 +402,17 @@ class ApplicationVideoTest(unittest.TestCase):
                 encoding="utf-8",
             )
             registry = ProjectLoader().load_project(project_dir)
-            resolved = ProjectVideoResolver(project_dir, registry).resolve_video(
-                VideoId("range-replay")
-            )
+            resolution_progress = RecordingVideoProgressReporter()
+            resolved = ProjectVideoResolver(
+                project_dir,
+                registry,
+                progress_reporter=resolution_progress,
+            ).resolve_video(VideoId("range-replay"))
             clip = resolved.clips[0]
             self.assertIsInstance(clip, ResolvedManualAnimationClip)
             assert isinstance(clip, ResolvedManualAnimationClip)
             renderer = RecordingNullStepOutputRenderer()
+            progress = RecordingVideoProgressReporter()
             runtime = ProjectManualRuntimeFactory(project_dir, registry).build_runtime()
             runtime = dataclasses.replace(
                 runtime,
@@ -266,9 +423,68 @@ class ApplicationVideoTest(unittest.TestCase):
             plan_result, action_sources, _ = _run_manual_plan_for_animation_sources(
                 clip,
                 runtime,
+                progress_reporter=progress,
             )
 
+            source_renderer = RecordingNullStepOutputRenderer()
+            source_runtime_factory = ProjectManualRuntimeFactory(project_dir, registry)
+            source_runtime_config = source_runtime_factory.build_runtime_config()
+            source_runtime = source_runtime_factory.build_runtime()
+            source_runtime = dataclasses.replace(
+                source_runtime,
+                runner=ManualPlanRunner(source_runtime.processor, source_renderer),
+                step_output_renderer=source_renderer,
+            )
+            source_progress = RecordingVideoProgressReporter()
+            frame_factory = ProjectManualAnimationFramePreRendererFactory(
+                project_dir,
+                registry,
+            )
+            with patch(
+                "bricklib.application.videos.ProjectManualRuntimeFactory",
+                return_value=_StubManualRuntimeFactory(
+                    source_runtime_config,
+                    source_runtime,
+                ),
+            ):
+                frame_factory._compile_manual_clip(
+                    0,
+                    clip,
+                    _ManualClipFrameSelection(
+                        replay_step_count=2,
+                        captured_step_names=("visible",),
+                        buffer_overlay_events=(),
+                    ),
+                    ImageSize(96, 54),
+                    progress_reporter=source_progress,
+                    progress_context="frames 1-2",
+                    replay_total=2,
+                )
+
+            cancelled_runtime = ProjectManualRuntimeFactory(
+                project_dir,
+                registry,
+            ).build_runtime()
+            cancellation_token = CancellationToken()
+            cancellation_token.cancel()
+            with (
+                task_cancellation_context(cancellation_token),
+                self.assertRaises(TaskCancelledError),
+            ):
+                _run_manual_plan_for_animation_sources(
+                    clip,
+                    cancelled_runtime,
+                    progress_reporter=RecordingVideoProgressReporter(),
+                )
+
         self.assertEqual([step.name for step in clip.steps], ["visible"])
+        compilation = [
+            item
+            for item in resolution_progress.updates
+            if item.stage_id == "compile_manuals"
+        ]
+        self.assertEqual(compilation[-1].stage_completed, 1)
+        self.assertEqual(compilation[-1].stage_total, 1)
         self.assertEqual(
             [result.step_name for result in plan_result.steps],
             [
@@ -276,7 +492,24 @@ class ApplicationVideoTest(unittest.TestCase):
                 "visible",
             ],
         )
-        self.assertEqual(renderer.render_count, 1)
+        self.assertEqual(renderer.render_count, 0)
+        self.assertEqual(source_renderer.render_count, 0)
+        replay = [item for item in progress.updates if item.stage_id == "replay_manual"]
+        self.assertEqual(replay[-1].stage_completed, 2)
+        self.assertEqual(replay[-1].stage_total, 2)
+        source_stage_ids = [item.stage_id for item in source_progress.updates]
+        self.assertLess(
+            source_stage_ids.index("initialize_range"),
+            source_stage_ids.index("replay_manual"),
+        )
+        self.assertLess(
+            source_stage_ids.index("replay_manual"),
+            source_stage_ids.index("prepare_camera"),
+        )
+        self.assertLess(
+            source_stage_ids.index("prepare_camera"),
+            source_stage_ids.index("compile_manual_animation"),
+        )
         self.assertEqual(
             [source.step_name for source in action_sources],
             ["visible"],
@@ -587,6 +820,31 @@ class RecordingNullStepOutputRenderer(NullStepOutputRenderer):
         return super().render(request)
 
 
+class RecordingVideoProgressReporter(VideoProgressReporter):
+    """Collects video progress updates for application service tests."""
+
+    def __init__(self) -> None:
+        self.updates: list[VideoProgress] = []
+
+    def update(self, progress: VideoProgress) -> None:
+        """Retain one progress update."""
+        self.updates.append(progress)
+
+
+class _StubManualRuntimeFactory:
+    """Returns deterministic runtime objects for progress-boundary tests."""
+
+    def __init__(self, runtime_config, runtime) -> None:
+        self._runtime_config = runtime_config
+        self._runtime = runtime
+
+    def build_runtime_config(self):
+        return self._runtime_config
+
+    def build_runtime(self):
+        return self._runtime
+
+
 def _manual_action_event(
     clip: ResolvedManualAnimationClip,
     step_name: str,
@@ -625,6 +883,22 @@ def _make_video_project(project_dir: Path) -> Project:
         + "\n",
         encoding="utf-8",
     )
+    (project_dir / "video-export-profiles" / "mp4.yaml").write_text(
+        textwrap.dedent(
+            """
+            id: mp4
+            frame_size:
+              type: fixed
+              width_px: 96
+              height_px: 54
+            frame_rate: 1
+            container: mp4
+            codec: h264
+            """
+        ).strip()
+        + "\n",
+        encoding="utf-8",
+    )
     (project_dir / "videos" / "guide.yaml").write_text(
         textwrap.dedent(
             """
@@ -658,6 +932,10 @@ def _make_video_project(project_dir: Path) -> Project:
             VideoExportProfileDefinition(
                 id=VideoExportProfileId("frames"),
                 path=Path("video-export-profiles") / "frames.yaml",
+            ),
+            VideoExportProfileDefinition(
+                id=VideoExportProfileId("mp4"),
+                path=Path("video-export-profiles") / "mp4.yaml",
             ),
         ),
         videos=(

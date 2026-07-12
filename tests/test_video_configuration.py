@@ -75,10 +75,12 @@ class VideoConfigurationTest(unittest.TestCase):
                         motion: animated
                     subassembly_rotation:
                       motion: static
+                      pause_seconds: 0.4
                       timing:
                         duration_seconds: 0.9
                         easing: linear
                     buffer_popup:
+                      max_frame_ratio: 0.5
                       animation:
                         enter: slide
                         exit: fade
@@ -97,6 +99,8 @@ class VideoConfigurationTest(unittest.TestCase):
                           mode: cut
                     tag_overrides:
                       delicate:
+                        buffer_popup:
+                          max_frame_ratio: 0.6
                         connections:
                           enacted:
                             motion: static
@@ -105,6 +109,7 @@ class VideoConfigurationTest(unittest.TestCase):
                               easing: ease-in-out
                         subassembly_rotation:
                           motion: animated
+                          pause_seconds: 0.8
                           timing:
                             duration_seconds: 2.5
                     """
@@ -135,6 +140,7 @@ class VideoConfigurationTest(unittest.TestCase):
             ConnectionAnimationMotion.STATIC,
         )
         self.assertEqual(style.subassembly_rotation.timing.duration_seconds, 0.9)
+        self.assertEqual(style.subassembly_rotation.pause_seconds, 0.4)
         self.assertEqual(
             style.subassembly_rotation.timing.easing,
             AnimationEasing.LINEAR,
@@ -143,6 +149,7 @@ class VideoConfigurationTest(unittest.TestCase):
             style.buffer_popup.animation.enter,
             AnimationTransitionKind.SLIDE,
         )
+        self.assertEqual(style.buffer_popup.max_frame_ratio, 0.5)
         self.assertEqual(style.camera.mode, CameraTransitionMode.DISSOLVE)
         self.assertEqual(style.camera.framing.mode, ManualCameraFramingMode.KEY_STEP)
         self.assertEqual(style.camera.framing.key_tags, ("milestone",))
@@ -167,6 +174,31 @@ class VideoConfigurationTest(unittest.TestCase):
             ].subassembly_rotation.timing.duration_seconds,
             2.5,
         )
+        self.assertEqual(
+            style.tag_overrides["delicate"].subassembly_rotation.pause_seconds,
+            0.8,
+        )
+        self.assertEqual(
+            style.tag_overrides["delicate"].buffer_popup.max_frame_ratio,
+            0.6,
+        )
+
+    def test_manual_animation_buffer_popup_ratio_defaults_and_validates(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "style.yaml"
+            path.write_text("id: motion\n", encoding="utf-8")
+            style = ManualAnimationStyleLoader().load(path)
+
+            self.assertEqual(style.buffer_popup.max_frame_ratio, 0.35)
+
+            for value in (0, -0.1, 1.1):
+                with self.subTest(value=value):
+                    path.write_text(
+                        f"id: motion\nbuffer_popup:\n  max_frame_ratio: {value}\n",
+                        encoding="utf-8",
+                    )
+                    with self.assertRaises(ValidationError):
+                        ManualAnimationStyleLoader().load(path)
 
     def test_enacted_connection_and_subassembly_rotation_default_to_animated(
         self,
@@ -197,6 +229,18 @@ class VideoConfigurationTest(unittest.TestCase):
             style.subassembly_rotation.motion,
             ConnectionAnimationMotion.ANIMATED,
         )
+        self.assertEqual(style.subassembly_rotation.pause_seconds, 0.0)
+
+    def test_rejects_negative_subassembly_rotation_pause(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "style.yaml"
+            path.write_text(
+                "id: motion\nsubassembly_rotation:\n  pause_seconds: -0.1\n",
+                encoding="utf-8",
+            )
+
+            with self.assertRaises(ValidationError):
+                ManualAnimationStyleLoader().load(path)
 
     def test_rejects_camera_framing_transition_lead_longer_than_duration(
         self,

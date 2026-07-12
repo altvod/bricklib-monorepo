@@ -13,6 +13,10 @@ from bricklib.api.worker_task_types import (
     TASK_RENDER_MANUAL_STEP_PREVIEWS,
     TASK_RENDER_MATERIALIZED_BRICK_PREVIEW,
     TASK_VIDEO_EXPORT,
+    TASK_VIDEO_EXPORT_RESUME,
+    TASK_VIDEO_RENDER_FRAME_RANGE,
+    VIDEO_EXPORT_CAPABILITIES,
+    VIDEO_FRAME_RENDER_CAPABILITIES,
 )
 from bricklib.application.app import (
     BricklibApplication,
@@ -29,7 +33,14 @@ from bricklib.application.rendering import (
     RenderBrickSpec,
     RenderGeneratedObjectAssetPreviewSpec,
 )
-from bricklib.application.videos import ExportVideoDraftSpec, ExportVideoSpec
+from bricklib.application.videos import (
+    EncodeRenderedVideoDraftFramesSpec,
+    EncodeRenderedVideoFramesSpec,
+    ExportVideoDraftSpec,
+    ExportVideoSpec,
+    RenderVideoDraftFrameRangeSpec,
+    RenderVideoFrameRangeSpec,
+)
 from bricklib.documents.progress import DocumentProgress, DocumentProgressReporter
 from bricklib.ids.project import (
     AssetLibraryReferenceId,
@@ -42,7 +53,12 @@ from bricklib.ids.project import (
 )
 from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
 from bricklib.models.reference import GeneratedRegularObjectType
-from bricklib.orchestration.model import TaskProgress, TaskSpec, TaskSucceeded
+from bricklib.orchestration.model import (
+    TaskDeferred,
+    TaskProgress,
+    TaskSpec,
+    TaskSucceeded,
+)
 from bricklib.orchestration.progress import report_task_progress
 from bricklib.orchestration.registry import register_task_handler
 from bricklib.project.project_loader import ProjectLoader
@@ -104,46 +120,145 @@ def export_document_draft(task: TaskSpec) -> TaskSucceeded:
 
 
 @register_task_handler(TASK_VIDEO_EXPORT)
-def export_video(task: TaskSpec) -> TaskSucceeded:
+def export_video(task: TaskSpec) -> TaskDeferred:
     """
-    Export a saved or draft video in a worker process.
+    Plan a saved or draft video export and defer frame ranges to render workers.
     """
     payload = task.payload
+    report_task_progress(
+        TaskProgress(
+            stage_id="load_project",
+            stage_label="Loading video project",
+        )
+    )
+    app = _load_app(payload)
+    output_directory = _optional_path(payload.get("output_directory"))
+    output_path = _optional_path(payload.get("output_path"))
+    frames_directory = _optional_path(payload.get("frames_directory"))
+    if frames_directory is None:
+        if output_directory is not None:
+            frames_directory = output_directory / ".frames"
+        elif output_path is not None:
+            frames_directory = output_path.parent / f".{output_path.stem}-frames"
+        else:
+            raise ValueError("Video export worker payload must set an output target")
+    spec = _video_export_spec_from_payload(payload)
+    plan = app.plan_video_frame_ranges(spec, frames_directory)
+    child_tasks = tuple(
+        TaskSpec(
+            task_type=TASK_VIDEO_RENDER_FRAME_RANGE,
+            label=(
+                f"Render frames {frame_range.start_index + 1}-{frame_range.end_index}"
+            ),
+            payload={
+                **payload,
+                "output_path": str(plan.output_path),
+                "frames_directory": str(plan.frames_directory),
+                "start_index": frame_range.start_index,
+                "end_index": frame_range.end_index,
+            },
+            required_capabilities=VIDEO_FRAME_RENDER_CAPABILITIES,
+        )
+        for frame_range in plan.ranges
+    )
+    return TaskDeferred(
+        children=child_tasks,
+        resume_task=TaskSpec(
+            task_type=TASK_VIDEO_EXPORT_RESUME,
+            label="Encode video",
+            payload={
+                **payload,
+                "output_path": str(plan.output_path),
+                "frames_directory": str(plan.frames_directory),
+            },
+            required_capabilities=VIDEO_EXPORT_CAPABILITIES,
+        ),
+    )
+
+
+@register_task_handler(TASK_VIDEO_RENDER_FRAME_RANGE)
+def render_video_frame_range(task: TaskSpec) -> TaskSucceeded:
+    """
+    Render one video frame range in a render worker process.
+    """
+    payload = task.payload
+    start_index = _required_int(payload, "start_index")
+    end_index = _required_int(payload, "end_index")
+    report_task_progress(
+        TaskProgress(
+            stage_id="load_project",
+            stage_label="Loading video project",
+            message=f"Loading project for frames {start_index + 1}-{end_index}",
+        )
+    )
     app = _load_app(payload)
     mode = _required_string(payload, "mode")
-    output_path = _optional_path(payload.get("output_path"))
-    output_directory = _optional_path(payload.get("output_directory"))
-    frames_directory = _optional_path(payload.get("frames_directory"))
+    base_kwargs = {
+        "video_id": VideoId(_required_string(payload, "video_id")),
+        "export_profile_id": VideoExportProfileId(
+            _required_string(payload, "export_profile_id")
+        ),
+        "frames_directory": Path(_required_string(payload, "frames_directory")),
+        "start_index": start_index,
+        "end_index": end_index,
+        "progress_reporter": _VideoTaskProgressReporter(),
+    }
     if mode == "draft":
-        result = app.export_video_draft(
-            ExportVideoDraftSpec(
-                video_id=VideoId(_required_string(payload, "video_id")),
+        frame_files = app.render_video_frame_range(
+            RenderVideoDraftFrameRangeSpec(
+                **base_kwargs,
                 content=_required_string(payload, "content"),
-                export_profile_id=VideoExportProfileId(
-                    _required_string(payload, "export_profile_id")
-                ),
-                output_path=output_path,
-                output_directory=output_directory,
-                frames_directory=frames_directory,
-                keep_frames=_bool_value(payload.get("keep_frames")),
-                ffmpeg_executable=_optional_string(payload.get("ffmpeg_executable")),
-                progress_reporter=_VideoTaskProgressReporter(),
             )
         )
     elif mode == "saved":
-        result = app.export_video(
-            ExportVideoSpec(
-                video_id=VideoId(_required_string(payload, "video_id")),
-                export_profile_id=VideoExportProfileId(
-                    _required_string(payload, "export_profile_id")
-                ),
-                output_path=output_path,
-                output_directory=output_directory,
-                frames_directory=frames_directory,
-                keep_frames=_bool_value(payload.get("keep_frames")),
-                ffmpeg_executable=_optional_string(payload.get("ffmpeg_executable")),
-                progress_reporter=_VideoTaskProgressReporter(),
+        frame_files = app.render_video_frame_range(
+            RenderVideoFrameRangeSpec(**base_kwargs)
+        )
+    else:
+        raise ValueError(f"Unsupported video export mode {mode!r}")
+    return TaskSucceeded(
+        {
+            "start_index": base_kwargs["start_index"],
+            "end_index": base_kwargs["end_index"],
+            "frame_count": len(frame_files),
+        }
+    )
+
+
+@register_task_handler(TASK_VIDEO_EXPORT_RESUME)
+def resume_video_export(task: TaskSpec) -> TaskSucceeded:
+    """
+    Encode a video after process workers rendered all frame ranges.
+    """
+    payload = task.payload
+    report_task_progress(
+        TaskProgress(
+            stage_id="load_project",
+            stage_label="Loading video project",
+        )
+    )
+    app = _load_app(payload)
+    mode = _required_string(payload, "mode")
+    base_kwargs = {
+        "video_id": VideoId(_required_string(payload, "video_id")),
+        "export_profile_id": VideoExportProfileId(
+            _required_string(payload, "export_profile_id")
+        ),
+        "output_path": Path(_required_string(payload, "output_path")),
+        "frames_directory": Path(_required_string(payload, "frames_directory")),
+        "ffmpeg_executable": _optional_string(payload.get("ffmpeg_executable")),
+        "progress_reporter": _VideoTaskProgressReporter(),
+    }
+    if mode == "draft":
+        result = app.encode_rendered_video_frames(
+            EncodeRenderedVideoDraftFramesSpec(
+                **base_kwargs,
+                content=_required_string(payload, "content"),
             )
+        )
+    elif mode == "saved":
+        result = app.encode_rendered_video_frames(
+            EncodeRenderedVideoFramesSpec(**base_kwargs)
         )
     else:
         raise ValueError(f"Unsupported video export mode {mode!r}")
@@ -430,6 +545,50 @@ def _optional_float(value) -> float | None:
 
 def _bool_value(value) -> bool:
     return bool(value) if isinstance(value, bool) else False
+
+
+def _video_export_spec_from_payload(
+    payload,
+) -> ExportVideoSpec | ExportVideoDraftSpec:
+    mode = _required_string(payload, "mode")
+    output_path = _optional_path(payload.get("output_path"))
+    output_directory = _optional_path(payload.get("output_directory"))
+    frames_directory = _optional_path(payload.get("frames_directory"))
+    if mode == "draft":
+        return ExportVideoDraftSpec(
+            video_id=VideoId(_required_string(payload, "video_id")),
+            content=_required_string(payload, "content"),
+            export_profile_id=VideoExportProfileId(
+                _required_string(payload, "export_profile_id")
+            ),
+            output_path=output_path,
+            output_directory=output_directory,
+            frames_directory=frames_directory,
+            keep_frames=_bool_value(payload.get("keep_frames")),
+            ffmpeg_executable=_optional_string(payload.get("ffmpeg_executable")),
+            progress_reporter=_VideoTaskProgressReporter(),
+        )
+    if mode == "saved":
+        return ExportVideoSpec(
+            video_id=VideoId(_required_string(payload, "video_id")),
+            export_profile_id=VideoExportProfileId(
+                _required_string(payload, "export_profile_id")
+            ),
+            output_path=output_path,
+            output_directory=output_directory,
+            frames_directory=frames_directory,
+            keep_frames=_bool_value(payload.get("keep_frames")),
+            ffmpeg_executable=_optional_string(payload.get("ffmpeg_executable")),
+            progress_reporter=_VideoTaskProgressReporter(),
+        )
+    raise ValueError(f"Unsupported video export mode {mode!r}")
+
+
+def _required_int(payload, key: str) -> int:
+    value = payload.get(key)
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise ValueError(f"Expected integer field {key!r}")
+    return value
 
 
 def _required_string(payload, key: str) -> str:

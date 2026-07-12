@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import math
+from collections.abc import Sequence
 
 from bricklib.ids.project import VideoId
 from bricklib.rendering.output import ImageSize
@@ -123,6 +124,35 @@ class VideoFramePlanSequence:
                 )
 
 
+@dataclasses.dataclass(frozen=True)
+class VideoFrameRange:
+    """
+    Contiguous half-open range of sampled video frame indexes.
+    """
+
+    start_index: int
+    end_index: int
+
+    def __post_init__(self) -> None:
+        if self.start_index < 0:
+            raise VideoFramePlanningError("Video frame range start cannot be negative")
+        if self.end_index < self.start_index:
+            raise VideoFramePlanningError("Video frame range end cannot precede start")
+
+    @property
+    def frame_count(self) -> int:
+        """
+        Return the number of frame indexes covered by this range.
+        """
+        return self.end_index - self.start_index
+
+    def select(self, frames: Sequence[VideoFramePlan]) -> tuple[VideoFramePlan, ...]:
+        """
+        Return frame plans covered by this range.
+        """
+        return tuple(frames[self.start_index : self.end_index])
+
+
 class VideoFrameSampler:
     """
     Samples resolved semantic video timelines into concrete frame plans.
@@ -163,6 +193,34 @@ class VideoFrameSampler:
             geometry=geometry,
             frames=frames,
         )
+
+
+def partition_frame_ranges(
+    frame_count: int,
+    *,
+    frames_per_range: int,
+) -> tuple[VideoFrameRange, ...]:
+    """
+    Split frame indexes into near-equal contiguous half-open ranges.
+    """
+    if frame_count < 0:
+        raise VideoFramePlanningError("Video frame count cannot be negative")
+    if frames_per_range <= 0:
+        raise VideoFramePlanningError("Video frame range size must be positive")
+    if frame_count == 0:
+        return ()
+
+    range_count = math.ceil(frame_count / frames_per_range)
+    range_count = min(frame_count, range_count)
+    base_size, remainder = divmod(frame_count, range_count)
+    ranges: list[VideoFrameRange] = []
+    start = 0
+    for index in range(range_count):
+        size = base_size + (1 if index < remainder else 0)
+        end = start + size
+        ranges.append(VideoFrameRange(start, end))
+        start = end
+    return tuple(ranges)
 
 
 def resolve_video_frame_size(

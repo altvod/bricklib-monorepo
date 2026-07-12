@@ -19,6 +19,7 @@ class TaskSpec:
     """
 
     task_type: str
+    label: str | None = None
     payload: Mapping[str, Any] = dataclasses.field(default_factory=dict)
     required_capabilities: tuple[str, ...] = ()
     task_id: str = dataclasses.field(default_factory=lambda: uuid.uuid4().hex)
@@ -26,6 +27,10 @@ class TaskSpec:
     max_retries: int | None = None
 
     def __post_init__(self) -> None:
+        if not self.task_type:
+            raise ValueError("Task type cannot be empty")
+        if self.label is not None and not self.label:
+            raise ValueError("Task label cannot be empty")
         object.__setattr__(self, "payload", dict(self.payload))
         object.__setattr__(
             self,

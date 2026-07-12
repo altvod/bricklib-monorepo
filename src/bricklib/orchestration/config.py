@@ -48,9 +48,12 @@ class OrchestrationConfig:
     default_task_timeout_seconds: float | None = None
     default_max_retries: int = 0
     worker_shutdown_grace_seconds: float = 5.0
+    video_frame_range_size: int = 300
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "pools", MappingProxyType(dict(self.pools)))
+        if self.video_frame_range_size <= 0:
+            raise ValueError("Video frame range size must be positive")
 
     @classmethod
     def default(cls) -> OrchestrationConfig:
@@ -61,11 +64,12 @@ class OrchestrationConfig:
             pools={
                 "render": WorkerPoolConfig(
                     pool_id="render",
-                    workers=1,
+                    workers=4,
                     capabilities=(
                         "project-read",
                         "opengl-render",
                         "document-export",
+                        "video-frame-render",
                     ),
                     max_tasks_per_worker=50,
                 ),

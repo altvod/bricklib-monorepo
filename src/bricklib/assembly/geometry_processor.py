@@ -23,7 +23,6 @@ from bricklib.assembly.connection_rotation import (
 )
 from bricklib.assembly.errors import (
     AlreadyPlacedBrickError,
-    AmbiguousConnectionEnactmentError,
     DuplicateBrickInstanceError,
     DuplicateEnactmentError,
     DuplicateSubassemblyError,
@@ -1191,50 +1190,45 @@ def _resolve_connection_enactment(
     resolved: _ResolvedConnectedPlacement,
     enactment_name: ConnectionEnactmentName | None,
 ) -> _ResolvedConnectionEnactment:
-    matching_enactments = [
-        _ResolvedConnectionEnactment(
-            enactment=enactment,
-            owner_connection=resolved.moving_connection,
-            owner_transform=resolved.final_transform,
-        )
-        for enactment in resolved.moving_port.enactments
-        if enactment.name == enactment_name
-    ]
-    matching_enactments.extend(
-        _ResolvedConnectionEnactment(
-            enactment=enactment,
-            owner_connection=resolved.reference_connection,
-            owner_transform=resolved.reference_transform,
-        )
-        for enactment in resolved.reference_port.enactments
-        if enactment.name == enactment_name
+    participants = (
+        (
+            resolved.moving_port,
+            resolved.moving_connection,
+            resolved.final_transform,
+        ),
+        (
+            resolved.reference_port,
+            resolved.reference_connection,
+            resolved.reference_transform,
+        ),
     )
+    if resolved.compatible.moving_role == ConnectionParticipantRole.ACCEPTOR:
+        participants = tuple(reversed(participants))
 
-    if not matching_enactments:
-        selector = (
-            "default connection enactment"
-            if enactment_name is None
-            else f"connection enactment {enactment_name.value!r}"
-        )
-        raise MissingConnectionEnactmentError(
-            f"No {selector} found for ports "
-            f"{resolved.moving_connection.connection_port_id.value!r} and "
-            f"{resolved.reference_connection.connection_port_id.value!r}"
-        )
+    provider, acceptor = participants
+    candidates = [provider]
+    if acceptor[1].connection_port_id != provider[1].connection_port_id:
+        candidates.append(acceptor)
 
-    if len(matching_enactments) > 1:
-        selector = (
-            "default connection enactments"
-            if enactment_name is None
-            else f"connection enactments named {enactment_name.value!r}"
-        )
-        raise AmbiguousConnectionEnactmentError(
-            f"Multiple {selector} found for ports "
-            f"{resolved.moving_connection.connection_port_id.value!r} and "
-            f"{resolved.reference_connection.connection_port_id.value!r}"
-        )
+    for port, connection, transform in candidates:
+        for enactment in port.enactments:
+            if enactment_name is None or enactment.name == enactment_name:
+                return _ResolvedConnectionEnactment(
+                    enactment=enactment,
+                    owner_connection=connection,
+                    owner_transform=transform,
+                )
 
-    return matching_enactments[0]
+    selector = (
+        "default connection enactment"
+        if enactment_name is None
+        else f"connection enactment {enactment_name.value!r}"
+    )
+    raise MissingConnectionEnactmentError(
+        f"No {selector} found for ports "
+        f"{resolved.moving_connection.connection_port_id.value!r} and "
+        f"{resolved.reference_connection.connection_port_id.value!r}"
+    )
 
 
 def _ensure_enactment_motion_steps(

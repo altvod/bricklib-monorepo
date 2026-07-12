@@ -1,11 +1,15 @@
 from __future__ import annotations
 
 import colorsys
+import contextlib
 import ctypes
 import dataclasses
+import fcntl
 import io
 import math
 import os
+import threading
+import time
 from pathlib import Path
 from typing import Any
 
@@ -95,6 +99,10 @@ _EDGE_DEPTH_BIAS_ATTRIBUTE = "_bricklib_edge_depth_bias"
 _DRAW_ELEMENTS_PATCH_ATTRIBUTE = "_bricklib_null_index_pointer_patch"
 _GL_GENERATOR_PATCH_ATTRIBUTE = "_bricklib_gl_generator_patch"
 _PYOPENGL_PLATFORM_ENV = "PYOPENGL_PLATFORM"
+_NATIVE_OPENGL_CONTEXT_LOCK_ENV = "BRICKLIB_NATIVE_OPENGL_CONTEXT_LOCK_FILE"
+_NATIVE_OPENGL_CONTEXT_TIMEOUT_SECONDS = 60.0
+_NATIVE_OPENGL_DISPLAY_RETRY_ATTEMPTS = 8
+_NATIVE_OPENGL_DISPLAY_RETRY_SECONDS = 0.25
 _PYRENDER_GL_GENERATORS = {
     "primitive": ("glGenBuffers", "glGenVertexArrays"),
     "renderer": ("glGenFramebuffers", "glGenRenderbuffers"),
@@ -172,7 +180,14 @@ class TrimeshPyrenderRenderer(Renderer):
         Begin an incremental pyrender scene session.
         """
         with pyopengl_platform_environment(self._opengl_platform):
-            return TrimeshPyrenderRenderSession(self, request)
+            try:
+                return TrimeshPyrenderRenderSession(self, request)
+            except RenderBackendError:
+                raise
+            except Exception as exc:
+                raise RenderBackendError(
+                    _format_pyrender_render_error(exc, self._opengl_platform)
+                ) from exc
 
     def _render_with_platform(self, request: RenderRequest) -> RenderResult:
         """
@@ -204,7 +219,11 @@ class TrimeshPyrenderRenderer(Renderer):
 
         renderer = None
         try:
-            renderer = _make_offscreen_renderer(resolved_output, dependencies)
+            renderer = _make_offscreen_renderer(
+                resolved_output,
+                dependencies,
+                self._opengl_platform,
+            )
             color, _depth = _render_with_edge_depth_bias(
                 renderer,
                 pyrender_scene,
@@ -477,6 +496,7 @@ class TrimeshPyrenderRenderSession(RendererSession):
         self._renderer = _make_offscreen_renderer(
             self._resolved_output,
             self._dependencies,
+            owner._opengl_platform,
         )
         self._loaded_objects: dict[str, _LoadedObject] = {}
         self._object_nodes: dict[str, tuple[_SceneObjectNodes, ...]] = {}
@@ -927,11 +947,88 @@ def _render_flags(
 def _make_offscreen_renderer(
     resolved_output: ResolvedRenderOutput,
     dependencies: TrimeshPyrenderDependencies,
+    opengl_platform: OpenGlPlatform | None,
 ) -> Any:
-    return dependencies.pyrender.OffscreenRenderer(
-        viewport_width=resolved_output.pixel_size.width_px,
-        viewport_height=resolved_output.pixel_size.height_px,
+    with _native_opengl_context_initialization(opengl_platform):
+        for attempt in range(_NATIVE_OPENGL_DISPLAY_RETRY_ATTEMPTS):
+            try:
+                return dependencies.pyrender.OffscreenRenderer(
+                    viewport_width=resolved_output.pixel_size.width_px,
+                    viewport_height=resolved_output.pixel_size.height_px,
+                )
+            except IndexError as exc:
+                if not _is_native_opengl_display_unavailable(exc, opengl_platform):
+                    raise
+                if attempt == _NATIVE_OPENGL_DISPLAY_RETRY_ATTEMPTS - 1:
+                    raise
+                time.sleep(_NATIVE_OPENGL_DISPLAY_RETRY_SECONDS)
+
+    raise AssertionError("Native OpenGL context retry loop did not return")
+
+
+def _is_native_opengl_display_unavailable(
+    exc: IndexError,
+    opengl_platform: OpenGlPlatform | None,
+) -> bool:
+    effective_platform = (
+        opengl_platform.value
+        if opengl_platform is not None
+        else os.environ.get(_PYOPENGL_PLATFORM_ENV, OpenGlPlatform.NATIVE.value)
     )
+    return (
+        effective_platform == OpenGlPlatform.NATIVE.value
+        and str(exc) == "list index out of range"
+    )
+
+
+@contextlib.contextmanager
+def _native_opengl_context_initialization(
+    opengl_platform: OpenGlPlatform | None,
+):
+    lock_path = os.environ.get(_NATIVE_OPENGL_CONTEXT_LOCK_ENV)
+    if not lock_path or opengl_platform not in {None, OpenGlPlatform.NATIVE}:
+        yield
+        return
+
+    lock_fd = os.open(lock_path, os.O_WRONLY | os.O_CREAT, 0o644)
+    deadline = time.monotonic() + _NATIVE_OPENGL_CONTEXT_TIMEOUT_SECONDS
+    try:
+        while True:
+            try:
+                fcntl.flock(lock_fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                break
+            except BlockingIOError:
+                if time.monotonic() >= deadline:
+                    raise RenderBackendError(
+                        "Timed out waiting to initialize a native OpenGL context"
+                    ) from None
+                time.sleep(0.05)
+
+        watchdog = threading.Timer(
+            _NATIVE_OPENGL_CONTEXT_TIMEOUT_SECONDS,
+            _abort_stalled_native_opengl_context_initialization,
+        )
+        watchdog.name = "bricklib-native-opengl-context-watchdog"
+        watchdog.daemon = True
+        watchdog.start()
+        try:
+            yield
+        finally:
+            watchdog.cancel()
+            fcntl.flock(lock_fd, fcntl.LOCK_UN)
+    finally:
+        os.close(lock_fd)
+
+
+def _abort_stalled_native_opengl_context_initialization() -> None:
+    message = (
+        "Native OpenGL context initialization exceeded 60 seconds; "
+        "terminating the worker process.\n"
+    )
+    try:
+        os.write(2, message.encode("utf-8"))
+    finally:
+        os._exit(70)
 
 
 def _format_pyrender_render_error(

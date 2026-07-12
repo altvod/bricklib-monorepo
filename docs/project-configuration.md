@@ -436,9 +436,12 @@ enactments:
 
 Important details:
 
-- Omit `name` to define the default enactment for a compatible connection.
-- Add `name` to define a selectable enactment variant that BAMS can request
-  with `enactment = 'name'`.
+- The first enactment in a port's list is its default. Its `name` may be omitted
+  or may name the default for explicit selection.
+- Additional named enactments are selectable from BAMS with
+  `enactment = 'name'`.
+- Implicit and named selection checks the provider port first, then the acceptor
+  port when it is a different port type.
 - Steps are written in the defining port's local coordinate system.
 - Steps describe motion from the initial shown placement to the connected
   placement.
@@ -681,14 +684,16 @@ version: 1
 defaults:
   max-retries: 0
   worker-shutdown-grace-seconds: 5
+  video-frame-range-size: 300
 pools:
   render:
-    workers: 1
+    workers: 4
     opengl-platform: native
     capabilities:
       - project-read
       - opengl-render
       - document-export
+      - video-frame-render
     max-tasks-per-worker: 50
   video:
     workers: 1
@@ -719,8 +724,19 @@ Defaults contain:
   timeout.
 - `worker-shutdown-grace-seconds`: graceful shutdown wait before terminating a
   worker.
+- `video-frame-range-size`: target number of frames per parallel manual-video
+  render range. Longer videos are split into near-equal ranges and rendered by
+  separate render worker processes. Each range replays the manual only through
+  its last required action, without rendering preceding step images, before
+  emitting its assigned frames.
 
-On macOS, `native` requires access to WindowServer/display services. Headless
+The `video-frame-render` capability should belong to render pools only. It keeps
+frame-range assembly and OpenGL work on render workers while preserving the
+single `video-encode` worker for validation and FFmpeg encoding.
+
+On macOS, `native` requires access to WindowServer/display services. Bricklib
+serializes native OpenGL context attachment across worker processes, then lets
+their established contexts render frames concurrently. Headless
 `egl` and `osmesa` modes require matching system OpenGL libraries in addition
 to Python packages; if those libraries are missing, worker tasks fail with a
 render dependency error.

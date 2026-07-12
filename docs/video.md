@@ -180,10 +180,12 @@ connections:
       easing: ease-in-out
 subassembly_rotation:
   motion: animated
+  pause_seconds: 0
   timing:
     duration_seconds: 0.75
     easing: ease-in-out
 buffer_popup:
+  max_frame_ratio: 0.35
   animation:
     enter: slide
     exit: fade
@@ -209,7 +211,7 @@ tag_overrides:
 ```
 
 Connection `motion` can be `static` or `animated`. Static motion holds the
-rendered manual step image for the action duration. Animated direct connections
+completed assembly state for the action duration. Animated direct connections
 use the matching connection enactment's transformation path; export fails clearly
 if the connected port pair does not define one. Animated enacted continuations
 sample the active enactment's remaining translation and rotation steps at the
@@ -218,7 +220,15 @@ configured frame rate.
 Subassembly rotation `motion` can also be `static` or `animated`. Animated
 rotation samples the requested rotation angle over the configured duration and
 easing curve. Static rotation shows the completed rotated state immediately for
-the action duration.
+the action duration. `pause_seconds` adds a static hold of the completed
+orientation after every rotation without changing the rotation duration or
+easing. It must be nonnegative and defaults to `0`.
+
+Buffer popup `max_frame_ratio` controls the largest popup width and height as a
+ratio of the video frame dimensions. It must be greater than `0` and no greater
+than `1`, and defaults to `0.35`. Popup images preserve their aspect ratio and
+are reduced to fit this bounding box when necessary; smaller source images are
+not enlarged.
 
 Camera `framing.mode` controls how manual animation renders choose the assembly
 view used for camera fitting:
@@ -305,12 +315,14 @@ Concrete pieces currently provided:
   opacity and offsets, and camera transition progress without touching pixels.
 - `StaticVideoFramePreRenderer` converts composition clip text/image layers and
   animated overlay text into frame layers.
-- `ManualAnimationFramePreRenderer` layers rendered manual step imagery, buffer
-  popup imagery, and shared static overlays.
+- `ManualAnimationFramePreRenderer` renders the causal assembly state selected
+  for each sampled frame and layers lazily rendered buffer popup imagery and
+  shared static overlays.
 - `ImageComposerVideoFrameComposer` uses the image composition backend to
   produce concrete PNG frames from pre-rendered layers.
-- `ProjectManualAnimationFramePreRendererFactory` renders manual step sources
-  for project-backed manual animation clips.
+- `ProjectManualAnimationFramePreRendererFactory` replays the required manual
+  prefix and compiles renderer-independent scene, motion, camera, and overlay
+  sources for project-backed manual animation clips.
 
 The provided `RawImageVideoFrameFileWriter` writes composed image bytes to
 numbered frame files. The provided `ImageSequenceVideoEncoder` writes a
@@ -342,13 +354,13 @@ defaults to `yuv420p` for broad playback compatibility. Because `yuv420p` uses
 chroma subsampling, the encoder rejects odd frame dimensions before invoking
 FFmpeg.
 
-Manual animation pre-rendering renders completed manual step output imagery and
-sampled intermediate connection/enactment frames for animated manual actions. It
-can separate complex manual outputs into a main assembly layer and buffer popup
-layer where the manual step output exposes those components. Buffer popup
-background colors, popup opacity and offsets, static clip backgrounds, static
-image and text layers, and manual clip overlay layers are applied by the
-concrete pre-rendering and composition path.
+Manual compilation does not render completed step images. It records causal
+assembly states and motion parameters, then main-scene pixels are produced only
+while sampled video frames are rendered. Buffer popup artwork is rendered
+lazily when a selected frame first uses it and is cached for the rest of that
+frame-render task. Buffer popup background colors, popup opacity and offsets,
+static clip backgrounds, static image and text layers, and manual clip overlay
+layers are applied by the concrete rendering and composition path.
 
 Linear camera framing transitions currently support resolved orthographic camera
 frames. Perspective camera interpolation is intentionally unsupported until a

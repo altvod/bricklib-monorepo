@@ -67,6 +67,48 @@ required capabilities; a local process orchestrator assigns those tasks to
 configured worker pools from `orchestration.yaml`. Native OpenGL/document work
 therefore happens outside request and operation-manager threads, and video tasks
 can be routed to pools that explicitly allow external process execution.
+Manual-video frame rendering uses process workers only: video export tasks split
+the timeline into near-equal frame ranges based on `video-frame-range-size`,
+defer those ranges to render worker processes, and resume encoding after the
+child tasks complete. Each range uses a fresh assembly instance, derives its
+dependencies from the selected frame plans, and replays only the required manual
+prefix without raster rendering. Causal scene states, motion parameters, camera
+geometry, and overlay requests cross into the frame renderer; manual step images
+do not. Main-scene and required overlay pixels are produced inside the frame
+loop using a persistent render session. Native macOS OpenGL context attachment
+is serialized across worker processes before parallel rendering begins.
+OpenGL/manual rendering must not be parallelized with threads inside a worker
+process.
+
+### Operation Task Observability
+
+Task-backed API operations retain a flat snapshot of their orchestration task
+tree. Each task snapshot contains its stable task ID, parent task ID, display
+label, lifecycle status, attempt counts, timestamps, latest progress, error, and
+assigned worker pool/process. Task payloads are deliberately excluded from the
+operation API because they can contain source content and internal paths.
+
+The orchestrator is authoritative for task lifecycle state. Worker handlers
+report only domain progress through `bricklib.orchestration`; an API adapter
+observes queued, running, waiting, retrying, and terminal transitions and stores
+them on the owning operation. A deferred task remains waiting while its children
+run and succeeds only after its resume task succeeds. Concurrent child progress
+is retained separately by task ID instead of overwriting one shared task value.
+
+The operation manager and local orchestrator may use threads to coordinate
+background calls and concurrent process queues. Those coordinator threads do
+not execute native rendering or manual assembly work; task handlers requiring
+those capabilities execute in the assigned worker processes.
+
+Video export task progress is reported at three levels. The planning task
+reports video loading, manual compilation, timeline assembly and sampling, and
+range partitioning.
+Each range task reports runtime initialization, full prerequisite manual replay,
+camera preparation, source preparation, and local frame rendering. The resume
+task reports frame validation and encoding. Range tasks expose local frame
+counts; a video-specific operation progress aggregator sums those counts into
+stable operation-wide rendering progress. Concurrent workers never write
+directly to the operation's aggregate progress snapshot.
 
 Studio source editing guidance lives in [UI source editing](ui-source-editing.md).
 
@@ -138,8 +180,9 @@ into concrete frame DTOs using the selected export profile and video canvas.
 Animation resolution, pre-rendering, frame composition, frame-file writing, and
 video encoding are separate interfaces connected by an orchestrator, so concrete
 renderer and codec implementations do not leak into asset source DTOs or
-timeline resolution. The first concrete pre-rendering path composes static
-video layers and completed manual step imagery. The first concrete video-file
+timeline resolution. Manual animation compilation emits causal scene and motion
+data without raster images; the concrete frame renderer produces assembly and
+overlay layers only for sampled output frames. The first concrete video-file
 encoder shells out to FFmpeg behind the `VideoEncoder` interface, while the
 image-sequence encoder remains available for deterministic manifests.
 Geometry-level interpolation inside one manual action remains a renderer

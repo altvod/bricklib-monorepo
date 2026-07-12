@@ -142,6 +142,11 @@ class SubassemblyRotationAnimationStyleSchema(ConnectionAnimationStyleSchema):
         required=False,
         load_default=ConnectionAnimationMotion.ANIMATED,
     )
+    pause_seconds = fields.Float(
+        required=False,
+        load_default=0.0,
+        validate=validate.Range(min=0),
+    )
 
 
 class PopupAnimationStyleSchema(DataclassSchema):
@@ -188,6 +193,11 @@ class BufferPopupStyleSchema(DataclassSchema):
         load_default=PopupAnimationStyle,
     )
     background = RgbaColorSchema(required=False, allow_none=True, load_default=None)
+    max_frame_ratio = fields.Float(
+        required=False,
+        load_default=0.35,
+        validate=validate.Range(min=0, max=1, min_inclusive=False),
+    )
 
 
 class TextAnimationStyleSchema(DataclassSchema):

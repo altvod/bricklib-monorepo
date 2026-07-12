@@ -537,8 +537,13 @@ shown position for the enactment. If the moving brick already belongs to another
 subassembly, that whole subassembly is moved through the enactment and
 merged with the base subassembly.
 
+Without an `enactment` selector, the first enactment configured on the provider
+port is used. If that port has no enactments, the first enactment on a different
+acceptor port type is used instead.
+
 Use `enactment = 'name'` to select a named connection enactment from the
-participating ports:
+participating ports. Named selection checks the provider port first, then a
+different acceptor port type:
 
 ```bams
 enact(parts.block@right, connector_parts.connector@bottom, enactment = 'slide-in')

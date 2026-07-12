@@ -10,6 +10,7 @@ import threading
 import time
 import traceback
 from collections.abc import Iterable, Mapping
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from multiprocessing import get_context
 from multiprocessing.context import BaseContext
 from pathlib import Path
@@ -31,6 +32,10 @@ from bricklib.orchestration.model import (
     TaskSpec,
     TaskSucceeded,
 )
+from bricklib.orchestration.observer import (
+    TaskExecutionObserver,
+    TaskWorkerAssignment,
+)
 from bricklib.orchestration.orchestrator import WorkerOrchestrator, compatible_pool_ids
 from bricklib.orchestration.progress import task_progress_context
 from bricklib.orchestration.registry import handler_for_task, load_task_modules
@@ -39,6 +44,7 @@ _STOP = "__bricklib_worker_stop__"
 _WORKER_MESSAGE_PROGRESS = "progress"
 _WORKER_MESSAGE_RESULT = "result"
 _PYOPENGL_PLATFORM_ENV = "PYOPENGL_PLATFORM"
+_NATIVE_OPENGL_CONTEXT_LOCK_ENV = "BRICKLIB_NATIVE_OPENGL_CONTEXT_LOCK_FILE"
 _STDERR_TAIL_BYTES = 8000
 _PARENT_WATCHDOG_INTERVAL_SECONDS = 0.5
 
@@ -77,6 +83,10 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
             if worker_log_dir is not None
             else Path(tempfile.mkdtemp(prefix="bricklib-workers-"))
         )
+        self._native_opengl_context_lock_file = (
+            Path(tempfile.gettempdir())
+            / f"bricklib-native-opengl-context-{os.getuid()}.lock"
+        )
         self._condition = threading.Condition()
         self._shutdown = False
         self._workers_by_pool: dict[str, list[_WorkerRecord]] = {}
@@ -91,50 +101,78 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
         task: TaskSpec,
         progress_callback: TaskProgressCallback | None = None,
         cancellation_token: CancellationToken | None = None,
+        observer: TaskExecutionObserver | None = None,
+        parent_task_id: str | None = None,
     ) -> Mapping[str, object]:
         """
         Run one task on a compatible worker process.
         """
-        attempts = 0
+        if observer is not None:
+            observer.queued(task, parent_task_id)
+        attempt = 1
         max_retries = (
             task.max_retries
             if task.max_retries is not None
             else self._config.default_max_retries
         )
+        max_attempts = max_retries + 1
         while True:
             try:
                 if cancellation_token is not None:
                     cancellation_token.raise_if_cancelled()
-                result = self._run_once(task, progress_callback, cancellation_token)
+                result = self._run_once(
+                    task,
+                    progress_callback,
+                    cancellation_token,
+                    observer,
+                    attempt,
+                    max_attempts,
+                )
                 if isinstance(result, TaskSucceeded):
+                    if observer is not None:
+                        observer.succeeded(task)
                     return result.payload
                 if isinstance(result, TaskFailed):
                     if cancellation_token is not None and cancellation_token.cancelled:
                         raise TaskCancelledError(result.message)
                     raise TaskExecutionError(_format_task_failure(result))
                 if isinstance(result, TaskDeferred):
-                    child_results = [
-                        self.run(
-                            child,
-                            progress_callback=progress_callback,
-                            cancellation_token=cancellation_token,
-                        )
-                        for child in result.children
-                    ]
+                    if observer is not None:
+                        observer.waiting(task)
+                    child_results = self.run_many(
+                        result.children,
+                        progress_callback=progress_callback,
+                        cancellation_token=cancellation_token,
+                        observer=observer,
+                        parent_task_id=task.task_id,
+                    )
                     resume_payload = dict(result.resume_task.payload)
                     resume_payload["child_results"] = child_results
-                    return self.run(
+                    payload = self.run(
                         result.resume_task.with_payload(resume_payload),
                         progress_callback=progress_callback,
                         cancellation_token=cancellation_token,
+                        observer=observer,
+                        parent_task_id=task.task_id,
                     )
+                    if observer is not None:
+                        observer.succeeded(task)
+                    return payload
                 raise TaskExecutionError(
                     f"Unsupported task result {type(result).__name__}"
                 )
-            except TaskExecutionError:
-                attempts += 1
-                if attempts > max_retries:
+            except TaskCancelledError:
+                if observer is not None:
+                    observer.cancelled(task)
+                raise
+            except TaskExecutionError as exc:
+                if attempt >= max_attempts:
+                    if observer is not None:
+                        observer.failed(task, str(exc))
                     raise
+                if observer is not None:
+                    observer.retrying(task, attempt, max_attempts, str(exc))
+                attempt += 1
 
     def shutdown(self) -> None:
         """
@@ -152,15 +190,60 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
         for worker in workers:
             self._stop_worker(worker)
 
+    def run_many(
+        self,
+        tasks: Iterable[TaskSpec],
+        progress_callback: TaskProgressCallback | None = None,
+        cancellation_token: CancellationToken | None = None,
+        observer: TaskExecutionObserver | None = None,
+        parent_task_id: str | None = None,
+    ) -> tuple[Mapping[str, object], ...]:
+        """
+        Run tasks concurrently across compatible local worker processes.
+        """
+        tasks = tuple(tasks)
+        if not tasks:
+            return ()
+        results: list[Mapping[str, object] | None] = [None] * len(tasks)
+        with ThreadPoolExecutor(max_workers=len(tasks)) as executor:
+            futures = {
+                executor.submit(
+                    self.run,
+                    task,
+                    progress_callback=progress_callback,
+                    cancellation_token=cancellation_token,
+                    observer=observer,
+                    parent_task_id=parent_task_id,
+                ): index
+                for index, task in enumerate(tasks)
+            }
+            for future in as_completed(futures):
+                results[futures[future]] = future.result()
+        return tuple(result for result in results if result is not None)
+
     def _run_once(
         self,
         task: TaskSpec,
         progress_callback: TaskProgressCallback | None,
         cancellation_token: CancellationToken | None,
+        observer: TaskExecutionObserver | None,
+        attempt: int,
+        max_attempts: int,
     ) -> TaskResult:
         worker = self._acquire_worker(task)
         sequence = task.task_id
         try:
+            if observer is not None:
+                observer.started(
+                    task,
+                    TaskWorkerAssignment(
+                        pool_id=worker.pool.pool_id,
+                        worker_id=f"{worker.pool.pool_id}-{worker.index}",
+                        worker_pid=worker.process.pid,
+                    ),
+                    attempt,
+                    max_attempts,
+                )
             worker.task_queue.put((sequence, task))
             return self._wait_for_result(
                 worker,
@@ -168,6 +251,7 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
                 task,
                 progress_callback,
                 cancellation_token,
+                observer,
             )
         finally:
             with self._condition:
@@ -207,6 +291,7 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
         task: TaskSpec,
         progress_callback: TaskProgressCallback | None,
         cancellation_token: CancellationToken | None,
+        observer: TaskExecutionObserver | None,
     ) -> TaskResult:
         deadline = _deadline(task, worker.pool, self._config)
         cancel_sent = False
@@ -237,6 +322,8 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
             if message_kind == _WORKER_MESSAGE_PROGRESS:
                 if progress_callback is not None:
                     progress_callback(payload)
+                if observer is not None:
+                    observer.progress(task, payload)
                 continue
             if message_kind != _WORKER_MESSAGE_RESULT:
                 raise TaskExecutionError(
@@ -261,6 +348,7 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
                 self._task_modules,
                 stderr_log_file,
                 pool.opengl_platform,
+                self._native_opengl_context_lock_file,
             ),
             name=f"bricklib-worker-{pool.pool_id}-{index}",
         )
@@ -312,9 +400,13 @@ def _worker_main(
     task_modules: tuple[str, ...],
     stderr_log_file: Path,
     opengl_platform: str | None,
+    native_opengl_context_lock_file: Path,
 ) -> None:
     _redirect_stderr(stderr_log_file)
-    _apply_worker_environment(opengl_platform)
+    _apply_worker_environment(
+        opengl_platform,
+        native_opengl_context_lock_file,
+    )
     _start_parent_death_watchdog(parent_pid)
     load_task_modules(task_modules)
     while True:
@@ -452,11 +544,18 @@ def _redirect_stderr(stderr_log_file: Path) -> None:
             os.close(log_fd)
 
 
-def _apply_worker_environment(opengl_platform: str | None) -> None:
+def _apply_worker_environment(
+    opengl_platform: str | None,
+    native_opengl_context_lock_file: Path,
+) -> None:
+    os.environ.pop(_NATIVE_OPENGL_CONTEXT_LOCK_ENV, None)
     if opengl_platform is None:
         return
     if opengl_platform == "native":
         os.environ.pop(_PYOPENGL_PLATFORM_ENV, None)
+        os.environ[_NATIVE_OPENGL_CONTEXT_LOCK_ENV] = str(
+            native_opengl_context_lock_file
+        )
         return
     os.environ[_PYOPENGL_PLATFORM_ENV] = opengl_platform
 

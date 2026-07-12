@@ -24,6 +24,7 @@ from bricklib.ids.asset_library import ScenePresetId
 from bricklib.model_inspection.model import ModelInspection, ModelPart
 from bricklib.models.reference import FileModelReference
 from bricklib.orchestration.model import TaskExecutionError, TaskSpec
+from bricklib.orchestration.observer import TaskWorkerAssignment
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.composition.model import RasterImage
 from bricklib.rendering.output import ImageSize
@@ -1508,6 +1509,8 @@ class BricklibApiServerTest(unittest.TestCase):
             style["data"]["subassembly_rotation"]["motion"],
             "animated",
         )
+        self.assertEqual(style["data"]["subassembly_rotation"]["pause_seconds"], 0.0)
+        self.assertEqual(style["data"]["buffer_popup"]["max_frame_ratio"], 0.35)
         self.assertNotIn("export_profile", video["data"])
         self.assertEqual(video["data"]["canvas"]["aspect_ratio"], "16:9")
         self.assertEqual(video["data"]["clips"][0]["type"], "composition")
@@ -2771,6 +2774,7 @@ class BricklibApiServerTest(unittest.TestCase):
 
             self.assertEqual(status["status"], "succeeded")
             self.assertEqual(status["type"], "file-export")
+            self.assertEqual(status["tasks"], [])
             self.assertEqual(status["artifact"]["filename"], "instruction-book.pdf")
             self.assertEqual(
                 status["artifact"]["artifact_url"],
@@ -2827,6 +2831,7 @@ class BricklibApiServerTest(unittest.TestCase):
             self.assertEqual(listed["status"], "succeeded")
             self.assertEqual(listed["label"], status["label"])
             self.assertEqual(listed["artifact"], status["artifact"])
+            self.assertEqual(listed["tasks"], [])
 
     def test_operation_cancel_endpoint_cancels_running_operation(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
@@ -3015,6 +3020,16 @@ class BricklibApiServerTest(unittest.TestCase):
                 "screen-1080p",
             )
             self.assertEqual(status["status"], "succeeded")
+            self.assertEqual(len(status["tasks"]), 1)
+            observed_task = status["tasks"][0]
+            self.assertEqual(observed_task["task_id"], orchestrator.tasks[0].task_id)
+            self.assertEqual(observed_task["parent_task_id"], None)
+            self.assertEqual(observed_task["label"], "Prepare video export")
+            self.assertEqual(observed_task["status"], "succeeded")
+            self.assertEqual(observed_task["attempt"], 1)
+            self.assertEqual(observed_task["max_attempts"], 1)
+            self.assertEqual(observed_task["worker"]["pool_id"], "test")
+            self.assertNotIn("payload", observed_task)
             artifact = router.handle_get(status["artifact"]["artifact_url"])
             self.assertEqual(artifact.status, HTTPStatus.OK)
             self.assertEqual(artifact.content_type, "video/mp4")
@@ -3611,12 +3626,35 @@ class RecordingWorkerOrchestrator:
         self._handler = handler
         self.tasks: list[TaskSpec] = []
 
-    def run(self, task: TaskSpec) -> dict[str, object]:
+    def run(
+        self,
+        task: TaskSpec,
+        progress_callback=None,
+        cancellation_token=None,
+        observer=None,
+        parent_task_id=None,
+    ) -> dict[str, object]:
         """
         Record and execute one deterministic task handler.
         """
         self.tasks.append(task)
-        return self._handler(task)
+        if observer is not None:
+            observer.queued(task, parent_task_id)
+            observer.started(
+                task,
+                TaskWorkerAssignment("test", "test-0", None),
+                1,
+                1,
+            )
+        try:
+            result = self._handler(task)
+        except Exception as exc:
+            if observer is not None:
+                observer.failed(task, str(exc))
+            raise
+        if observer is not None:
+            observer.succeeded(task)
+        return result
 
 
 def _video_export_worker(task: TaskSpec) -> dict[str, object]:

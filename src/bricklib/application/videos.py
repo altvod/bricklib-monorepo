@@ -33,7 +33,6 @@ from bricklib.manual.output import (
     AssemblyObjectSnapshot,
     BufferStepOutput,
     ComplexStepOutput,
-    NoStepOutput,
     StepOutput,
     SubassemblyRepetitionStepOutput,
     SubassemblyStepOutput,
@@ -55,7 +54,6 @@ from bricklib.manual.plan.output import (
 )
 from bricklib.manual.plan.results import ManualPlanResult, ManualPlanStepResult
 from bricklib.manual.plan.runner import ManualPlanExecutionContext
-from bricklib.manual.plan.settings import merge_step_render_overrides
 from bricklib.manual.rendering.renderer import StepOutputRenderer
 from bricklib.manual.rendering.request import (
     StepOutputRenderContext,
@@ -63,14 +61,14 @@ from bricklib.manual.rendering.request import (
     StepOutputRenderRequest,
 )
 from bricklib.manual.requests import FinalizeStepRequest, InitializeStepRequest
+from bricklib.orchestration.cancellation import raise_if_cancelled
+from bricklib.orchestration.config import OrchestrationConfigLoader
 from bricklib.project.model.project import Project
-from bricklib.rendering.composition.model import RasterImage
 from bricklib.rendering.composition.pillow import (
     PillowImageComposer,
     import_pillow_image_composer_dependencies,
 )
 from bricklib.rendering.framing import (
-    CameraFraming,
     FitCameraFraming,
     FrameVisibleObjects,
     ResolvedOrthographicCameraFrame,
@@ -82,6 +80,7 @@ from bricklib.videos.build import (
     RawImageVideoFrameFileWriter,
     VideoBuildOrchestrator,
     VideoBuildRequest,
+    VideoBuildResult,
 )
 from bricklib.videos.composition import (
     ImageComposerVideoFrameComposer,
@@ -89,19 +88,30 @@ from bricklib.videos.composition import (
 )
 from bricklib.videos.encoding import (
     VideoEncoder,
+    VideoEncodingRequest,
+    VideoEncodingResult,
+    VideoFrameFile,
     default_video_encoder_for_profile,
 )
 from bricklib.videos.export_profiles import VideoExportProfile
 from bricklib.videos.ffmpeg import FfmpegVideoEncoder
-from bricklib.videos.frames import resolve_video_frame_size
+from bricklib.videos.frames import (
+    VideoFramePlan,
+    VideoFramePlanSequence,
+    VideoFrameRange,
+    VideoFrameSampler,
+    partition_frame_ranges,
+    resolve_video_frame_size,
+)
 from bricklib.videos.manual_rendering import (
+    CompiledManualAnimationClip,
     ManualActionFrameSource,
     ManualAnimatedActionFrameSource,
     ManualAnimatedBrickTransform,
     ManualAnimationFramePreRenderer,
+    ManualBufferOverlaySource,
     ManualCameraTransitionSegment,
-    ManualClipFrameSource,
-    ManualStepFrame,
+    ManualFramingInterval,
     sample_manual_animated_action_output,
 )
 from bricklib.videos.model import Video
@@ -116,6 +126,8 @@ from bricklib.videos.resolution import (
     ResolvedVideo,
 )
 from bricklib.videos.timeline import (
+    BufferPopupTimelineEvent,
+    CameraTransitionTimelineEvent,
     ManualActionTimelineEvent,
     ManualAnimationActionKind,
 )
@@ -179,6 +191,97 @@ class RenderVideoResult:
             object.__setattr__(self, "frames_directory", Path(self.frames_directory))
         if self.manifest_path is not None:
             object.__setattr__(self, "manifest_path", Path(self.manifest_path))
+
+
+@dataclasses.dataclass(frozen=True)
+class PlannedVideoFrameRange:
+    """
+    Serializable frame range selected for process-based video rendering.
+    """
+
+    start_index: int
+    end_index: int
+
+
+@dataclasses.dataclass(frozen=True)
+class VideoFrameRangePlan:
+    """
+    Prepared process-based video frame rendering plan.
+    """
+
+    video_id: VideoId
+    output_path: Path
+    frames_directory: Path
+    frame_count: int
+    frame_size: ImageSize
+    frame_rate: float
+    ranges: tuple[PlannedVideoFrameRange, ...]
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "output_path", Path(self.output_path))
+        object.__setattr__(self, "frames_directory", Path(self.frames_directory))
+        object.__setattr__(self, "ranges", tuple(self.ranges))
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderVideoFrameRangeSpec:
+    """
+    Request to render one frame range of a saved project video.
+    """
+
+    video_id: VideoId
+    export_profile_id: VideoExportProfileId
+    frames_directory: Path
+    start_index: int
+    end_index: int
+    progress_reporter: VideoProgressReporter = dataclasses.field(
+        default_factory=NullVideoProgressReporter
+    )
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "frames_directory", Path(self.frames_directory))
+        if self.start_index < 0:
+            raise ValueError("Video frame range start cannot be negative")
+        if self.end_index < self.start_index:
+            raise ValueError("Video frame range end cannot precede start")
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderVideoDraftFrameRangeSpec(RenderVideoFrameRangeSpec):
+    """
+    Request to render one frame range of an unsaved video configuration.
+    """
+
+    content: str = ""
+
+
+@dataclasses.dataclass(frozen=True)
+class EncodeRenderedVideoFramesSpec:
+    """
+    Request to encode already-rendered saved-video frames.
+    """
+
+    video_id: VideoId
+    export_profile_id: VideoExportProfileId
+    output_path: Path
+    frames_directory: Path
+    ffmpeg_executable: str | None = None
+    progress_reporter: VideoProgressReporter = dataclasses.field(
+        default_factory=NullVideoProgressReporter
+    )
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "output_path", Path(self.output_path))
+        object.__setattr__(self, "frames_directory", Path(self.frames_directory))
+
+
+@dataclasses.dataclass(frozen=True)
+class EncodeRenderedVideoDraftFramesSpec(EncodeRenderedVideoFramesSpec):
+    """
+    Request to encode already-rendered draft-video frames.
+    """
+
+    content: str = ""
 
 
 @dataclasses.dataclass(frozen=True)
@@ -274,6 +377,126 @@ class VideoDraftExportResult(VideoExportResult):
     """
 
 
+@dataclasses.dataclass(frozen=True)
+class _ManualClipFrameSelection:
+    """
+    Manual replay and overlay dependencies required by selected video frames.
+    """
+
+    replay_step_count: int
+    captured_step_names: tuple[str, ...]
+    buffer_overlay_events: tuple[tuple[str, int], ...]
+
+    def __post_init__(self) -> None:
+        if self.replay_step_count <= 0:
+            raise ValueError("Manual clip replay step count must be positive")
+        object.__setattr__(self, "captured_step_names", tuple(self.captured_step_names))
+        object.__setattr__(
+            self,
+            "buffer_overlay_events",
+            tuple(self.buffer_overlay_events),
+        )
+
+
+def _manual_clip_frame_selection(
+    clip_index: int,
+    clip: ResolvedManualAnimationClip,
+    frames: tuple[VideoFramePlan, ...],
+) -> _ManualClipFrameSelection | None:
+    required_names: set[str] = set()
+    buffer_events: set[tuple[str, int]] = set()
+    clip_times: list[tuple[float, float]] = []
+    for frame in frames:
+        for frame_event in frame.active_events:
+            if frame_event.clip_index != clip_index:
+                continue
+            event = frame_event.event
+            if isinstance(
+                event,
+                (
+                    ManualActionTimelineEvent,
+                    BufferPopupTimelineEvent,
+                    CameraTransitionTimelineEvent,
+                ),
+            ):
+                required_names.add(event.step_name)
+                clip_start = frame_event.start_seconds - event.offset_seconds
+                clip_times.append(
+                    (
+                        max(0.0, frame.time_seconds - clip_start),
+                        max(
+                            0.0,
+                            frame.time_seconds + frame.duration_seconds - clip_start,
+                        ),
+                    )
+                )
+            if isinstance(event, BufferPopupTimelineEvent):
+                buffer_events.add((event.step_name, frame_event.event_index))
+    if not required_names:
+        return None
+    required_names.update(
+        _camera_transition_dependency_names(
+            clip,
+            min(start for start, _ in clip_times),
+            max(end for _, end in clip_times),
+        )
+    )
+
+    positions = {step.name: index for index, step in enumerate(clip.plan.steps)}
+    try:
+        replay_step_count = max(positions[name] for name in required_names) + 1
+    except KeyError as exc:
+        raise VideoApplicationError(
+            f"Video timeline references unknown manual step {exc.args[0]!r}"
+        ) from exc
+    captured_names = tuple(
+        step.name
+        for step in clip.steps
+        if positions.get(step.name, replay_step_count) < replay_step_count
+    )
+    return _ManualClipFrameSelection(
+        replay_step_count=replay_step_count,
+        captured_step_names=captured_names,
+        buffer_overlay_events=tuple(sorted(buffer_events)),
+    )
+
+
+def _camera_transition_dependency_names(
+    clip: ResolvedManualAnimationClip,
+    start_seconds: float,
+    end_seconds: float,
+) -> set[str]:
+    framing = clip.animation_style.camera.framing
+    transition = framing.transition
+    if transition.mode != CameraFramingTransitionMode.LINEAR:
+        return set()
+    if framing.mode == ManualCameraFramingMode.DYNAMIC_STEP:
+        return set()
+
+    if framing.mode == ManualCameraFramingMode.STATIC_STEP:
+        key_steps = list(clip.steps)
+    else:
+        key_tags = set(framing.key_tags)
+        key_steps = [step for step in clip.steps if key_tags.intersection(step.tags)]
+        if clip.steps and clip.steps[-1] not in key_steps:
+            key_steps.append(clip.steps[-1])
+    if len(key_steps) < 2:
+        return set()
+
+    offsets = _step_start_offsets(clip)
+    result: set[str] = set()
+    for previous, target in zip(key_steps, key_steps[1:], strict=False):
+        target_start = offsets.get(target.name)
+        if target_start is None:
+            continue
+        segment_start = max(0.0, target_start - transition.lead_seconds)
+        segment_end = segment_start + transition.duration_seconds
+        if segment_start >= end_seconds or segment_end <= start_seconds:
+            continue
+        result.update((previous.name, target.name))
+    return result
+
+
 class ProjectManualAnimationFramePreRendererFactory:
     """
     Builds manual-animation frame pre-renderers from resolved project videos.
@@ -300,22 +523,49 @@ class ProjectManualAnimationFramePreRendererFactory:
         self,
         resolved_video: ResolvedVideo,
         frame_size: ImageSize,
+        frames: tuple[VideoFramePlan, ...],
+        progress_reporter: VideoProgressReporter | None = None,
+        progress_context: str | None = None,
     ) -> ManualAnimationFramePreRenderer:
         """
-        Build a frame pre-renderer with rendered sources for every manual clip.
+        Compile renderer-independent manual animation data for selected frames.
         """
-        manual_clips: dict[int, ManualClipFrameSource] = {}
+        manual_clips: dict[int, CompiledManualAnimationClip] = {}
         manual_renderers: dict[int, StepOutputRenderer] = {}
-        for clip_index, clip in enumerate(resolved_video.clips):
-            if not isinstance(clip, ResolvedManualAnimationClip):
-                continue
-            source, renderer = self._render_manual_clip_source(
+        clips = tuple(
+            (clip_index, clip, selection)
+            for clip_index, clip in enumerate(resolved_video.clips)
+            if isinstance(clip, ResolvedManualAnimationClip)
+            if (
+                selection := _manual_clip_frame_selection(
+                    clip_index,
+                    clip,
+                    frames,
+                )
+            )
+            is not None
+        )
+        replay_total = sum(selection.replay_step_count for _, _, selection in clips)
+        replay_offset = 0
+        for clip_position, (clip_index, clip, selection) in enumerate(
+            clips,
+            start=1,
+        ):
+            source, renderer = self._compile_manual_clip(
                 clip_index,
                 clip,
+                selection,
                 frame_size,
+                progress_reporter=progress_reporter,
+                progress_context=progress_context,
+                clip_position=clip_position,
+                clip_total=len(clips),
+                replay_offset=replay_offset,
+                replay_total=replay_total,
             )
             manual_clips[clip_index] = source
             manual_renderers[clip_index] = renderer
+            replay_offset += selection.replay_step_count
 
         return ManualAnimationFramePreRenderer(
             manual_clips=manual_clips,
@@ -323,6 +573,8 @@ class ProjectManualAnimationFramePreRendererFactory:
             frame_size=frame_size,
             animation_resolver=self._animation_resolver,
             image_loader=self._image_loader,
+            progress_reporter=progress_reporter,
+            progress_context=progress_context,
             image_composer=(
                 self._image_composer_factory()
                 if self._image_composer_factory is not None
@@ -330,12 +582,32 @@ class ProjectManualAnimationFramePreRendererFactory:
             ),
         )
 
-    def _render_manual_clip_source(
+    def _compile_manual_clip(
         self,
         clip_index: int,
         clip: ResolvedManualAnimationClip,
+        selection: _ManualClipFrameSelection,
         frame_size: ImageSize,
-    ) -> tuple[ManualClipFrameSource, StepOutputRenderer]:
+        *,
+        progress_reporter: VideoProgressReporter | None = None,
+        progress_context: str | None = None,
+        clip_position: int = 1,
+        clip_total: int = 1,
+        replay_offset: int = 0,
+        replay_total: int = 0,
+    ) -> tuple[CompiledManualAnimationClip, StepOutputRenderer]:
+        _update_video_progress(
+            progress_reporter,
+            stage_id="initialize_range",
+            stage_label="Initializing frame range",
+            stage_completed=clip_position - 1,
+            stage_total=clip_total,
+            message=_progress_message(
+                f"Initializing manual clip {clip_position} of {clip_total}",
+                progress_context,
+            ),
+        )
+        raise_if_cancelled()
         runtime_factory = ProjectManualRuntimeFactory(
             self.project_dir,
             self.registry,
@@ -362,11 +634,29 @@ class ProjectManualAnimationFramePreRendererFactory:
         ) = _run_manual_plan_for_animation_sources(
             clip,
             runtime,
+            progress_reporter=progress_reporter,
+            progress_context=progress_context,
+            progress_offset=replay_offset,
+            progress_total=replay_total,
+            replay_step_count=selection.replay_step_count,
+            captured_step_names=selection.captured_step_names,
         )
-        selected_names = {step.name for step in clip.steps}
+        selected_names = set(selection.captured_step_names)
         overrides_by_name = {
             step.name: step.render_overrides for step in clip.plan.steps
         }
+        _update_video_progress(
+            progress_reporter,
+            stage_id="prepare_camera",
+            stage_label="Preparing camera movement",
+            stage_completed=clip_position - 1,
+            stage_total=clip_total,
+            message=_progress_message(
+                f"Preparing camera for manual clip {clip_position} of {clip_total}",
+                progress_context,
+            ),
+        )
+        raise_if_cancelled()
         framing_plan = _manual_camera_framing_plan(
             clip,
             plan_result,
@@ -374,48 +664,61 @@ class ProjectManualAnimationFramePreRendererFactory:
             runtime.step_output_renderer,
             overrides_by_name,
         )
+        _update_video_progress(
+            progress_reporter,
+            stage_id="prepare_camera",
+            stage_label="Preparing camera movement",
+            stage_completed=clip_position,
+            stage_total=clip_total,
+            message=_progress_message(
+                f"Prepared camera for manual clip {clip_position} of {clip_total}",
+                progress_context,
+            ),
+        )
 
-        frames: list[ManualStepFrame] = []
-        last_main_image: RasterImage | None = None
-        for step_result in plan_result.steps:
-            if step_result.step_name not in selected_names:
-                continue
-            frame = _manual_step_frame(
-                step_result,
-                renderer=runtime.step_output_renderer,
-                overrides=overrides_by_name.get(step_result.step_name),
-                framing_objects=_framing_objects_for_step_output(
-                    framing_plan,
-                    step_result.step_name,
-                    step_result.processor_result.output,
-                ),
-                framing=framing_plan.framing,
-            )
-            if frame.main_image is not None:
-                last_main_image = frame.main_image
-            frames.append(
-                dataclasses.replace(
-                    frame,
-                    main_image=frame.main_image or last_main_image,
+        results_by_name = {result.step_name: result for result in plan_result.steps}
+        overlays = tuple(
+            overlay
+            for step_name, event_index in selection.buffer_overlay_events
+            if (step_result := results_by_name.get(step_name)) is not None
+            if (
+                overlay := _manual_buffer_overlay_source(
+                    step_result,
+                    event_index,
+                    overrides_by_name.get(step_name),
                 )
             )
+            is not None
+        )
+        _update_video_progress(
+            progress_reporter,
+            stage_id="compile_manual_animation",
+            stage_label="Compiling manual animation",
+            stage_completed=clip_position,
+            stage_total=clip_total,
+            message=_progress_message(
+                f"Compiled manual clip {clip_position} of {clip_total}",
+                progress_context,
+            ),
+        )
 
         return (
-            ManualClipFrameSource(
+            CompiledManualAnimationClip(
                 clip_index=clip_index,
-                steps=tuple(frames),
                 action_sources=tuple(
                     action
                     for action in action_sources
                     if action.step_name in selected_names
                 ),
+                buffer_overlays=overlays,
                 animated_actions=tuple(
                     action
                     for action in animated_actions
                     if action.step_name in selected_names
                 ),
-                framing_objects_by_step_subassembly=(
-                    framing_plan.objects_by_step_subassembly
+                framing_intervals=_manual_framing_intervals(
+                    clip,
+                    framing_plan.objects_by_step_subassembly,
                 ),
                 camera_transition_segments=framing_plan.transition_segments,
                 framing=framing_plan.framing,
@@ -736,6 +1039,41 @@ def _step_start_offsets(
     return offsets
 
 
+def _manual_framing_intervals(
+    clip: ResolvedManualAnimationClip,
+    objects_by_step_subassembly: dict[
+        tuple[str, str],
+        tuple[AssemblyObjectSnapshot, ...],
+    ],
+) -> tuple[ManualFramingInterval, ...]:
+    offsets = _step_start_offsets(clip)
+    by_subassembly: dict[
+        str,
+        dict[float, tuple[AssemblyObjectSnapshot, ...]],
+    ] = {}
+    for (step_name, subassembly_name), objects in objects_by_step_subassembly.items():
+        start_seconds = offsets.get(step_name)
+        if start_seconds is None:
+            continue
+        by_subassembly.setdefault(subassembly_name, {})[start_seconds] = objects
+
+    result: list[ManualFramingInterval] = []
+    for subassembly_name, objects_by_start in by_subassembly.items():
+        starts = sorted(objects_by_start)
+        for index, start_seconds in enumerate(starts):
+            result.append(
+                ManualFramingInterval(
+                    subassembly_name=subassembly_name,
+                    start_seconds=start_seconds,
+                    end_seconds=(
+                        starts[index + 1] if index + 1 < len(starts) else None
+                    ),
+                    objects=objects_by_start[start_seconds],
+                )
+            )
+    return tuple(result)
+
+
 def _selected_camera_lane_steps(
     clip: ResolvedManualAnimationClip,
     main_outputs: dict[str, SubassemblyStepOutput | None],
@@ -808,20 +1146,6 @@ def _motion_extent_objects_by_step_subassembly(
     return {key: tuple(objects) for key, objects in result.items()}
 
 
-def _framing_objects_for_step_output(
-    framing_plan: _ManualCameraFramingPlan,
-    step_name: str,
-    output: StepOutput,
-) -> tuple[AssemblyObjectSnapshot, ...]:
-    main_output = _main_subassembly_step_output(output)
-    if main_output is None:
-        return ()
-    return framing_plan.objects_by_step_subassembly.get(
-        (step_name, main_output.subassembly_name),
-        (),
-    )
-
-
 def _with_motion_extent_objects(
     objects: tuple[AssemblyObjectSnapshot, ...],
     extents: tuple[AssemblyObjectSnapshot, ...],
@@ -868,6 +1192,7 @@ class _PendingManualAnimatedAction:
 
     step_name: str
     action_index: int
+    timeline_event_index: int
     offset_seconds: float
     duration_seconds: float
     motion_path: ConnectionEnactmentMotionPath
@@ -877,6 +1202,13 @@ class _PendingManualAnimatedAction:
 def _run_manual_plan_for_animation_sources(
     clip: ResolvedManualAnimationClip,
     runtime,
+    *,
+    progress_reporter: VideoProgressReporter | None = None,
+    progress_context: str | None = None,
+    progress_offset: int = 0,
+    progress_total: int | None = None,
+    replay_step_count: int | None = None,
+    captured_step_names: tuple[str, ...] | None = None,
 ) -> tuple[
     ManualPlanResult,
     tuple[ManualActionFrameSource, ...],
@@ -887,10 +1219,33 @@ def _run_manual_plan_for_animation_sources(
     action_sources: list[ManualActionFrameSource] = []
     animated_actions: list[ManualAnimatedActionFrameSource] = []
     action_events = _manual_action_events_by_step_action(clip.events)
-    selected_names = {step.name for step in clip.steps}
+    selected_names = set(
+        captured_step_names
+        if captured_step_names is not None
+        else (step.name for step in clip.steps)
+    )
     step_start_offsets = _step_start_offsets(clip)
+    steps = (
+        clip.plan.steps[:replay_step_count]
+        if replay_step_count is not None
+        else clip.plan.steps
+    )
 
-    for step in clip.plan.steps:
+    total = progress_total or len(steps)
+    if total:
+        _update_video_progress(
+            progress_reporter,
+            stage_id="replay_manual",
+            stage_label="Replaying manual assembly",
+            stage_completed=progress_offset,
+            stage_total=total,
+            message=_progress_message(
+                f"Replayed {progress_offset} of {total} manual steps",
+                progress_context,
+            ),
+        )
+    for step_index, step in enumerate(steps, start=1):
+        raise_if_cancelled()
         selected_step = step.name in selected_names
         try:
             runtime.processor.initialize_step(InitializeStepRequest(step.name))
@@ -899,24 +1254,31 @@ def _run_manual_plan_for_animation_sources(
             pending_animated_actions: list[_PendingManualAnimatedAction] = []
             for index, action in enumerate(step.actions):
                 try:
-                    event = action_events.get((step.name, index))
+                    event_entry = action_events.get((step.name, index))
+                    timeline_event_index, event = (
+                        event_entry if event_entry is not None else (None, None)
+                    )
                     if _should_trace_direct_connection_motion(action, event):
+                        assert timeline_event_index is not None
                         pending_animated_actions.append(
                             _manual_direct_connection_motion_path(
                                 runtime.processor,
                                 step.name,
                                 index,
+                                timeline_event_index,
                                 action,
                                 event,
                                 step.render_overrides,
                             )
                         )
                     if _should_trace_subassembly_rotation_motion(action, event):
+                        assert timeline_event_index is not None
                         pending_animated_actions.append(
                             _manual_subassembly_rotation_motion_path(
                                 runtime.processor,
                                 step.name,
                                 index,
+                                timeline_event_index,
                                 action,
                                 event,
                                 step.render_overrides,
@@ -928,10 +1290,12 @@ def _run_manual_plan_for_animation_sources(
                             action,
                         )
                         if _should_trace_enactment_continue(action, event):
+                            assert timeline_event_index is not None
                             animated_source = _manual_animated_action_source(
                                 runtime.processor,
                                 step,
                                 index,
+                                timeline_event_index,
                                 action,
                                 event,
                             )
@@ -966,6 +1330,7 @@ def _run_manual_plan_for_animation_sources(
                             runtime.processor,
                             step,
                             index,
+                            timeline_event_index,
                             event,
                         )
                         if event is not None
@@ -978,6 +1343,7 @@ def _run_manual_plan_for_animation_sources(
                                 runtime.processor,
                                 step,
                                 index,
+                                timeline_event_index,
                                 event,
                             )
                         action_sources.append(action_source)
@@ -1021,24 +1387,25 @@ def _run_manual_plan_for_animation_sources(
                 ):
                     action_sources.append(state_source)
 
-            image = None
-            if selected_step:
-                image = runtime.step_output_renderer.render(
-                    StepOutputRenderRequest(
-                        output=processor_result.output,
-                        overrides=merge_step_render_overrides(
-                            clip.plan.settings.render_overrides,
-                            step.render_overrides,
-                        ),
-                    )
-                )
             step_results.append(
                 ManualPlanStepResult(
                     step_name=step.name,
                     processor_result=processor_result,
-                    image=image,
+                    image=None,
                     tags=step.tags,
                 )
+            )
+            completed = progress_offset + step_index
+            _update_video_progress(
+                progress_reporter,
+                stage_id="replay_manual",
+                stage_label="Replaying manual assembly",
+                stage_completed=completed,
+                stage_total=total,
+                message=_progress_message(
+                    f"Replayed {completed} of {total} manual steps",
+                    progress_context,
+                ),
             )
         except ManualPlanExecutionError:
             raise
@@ -1055,12 +1422,42 @@ def _run_manual_plan_for_animation_sources(
     )
 
 
+def _update_video_progress(
+    reporter: VideoProgressReporter | None,
+    *,
+    stage_id: str,
+    stage_label: str,
+    stage_completed: int | None = None,
+    stage_total: int | None = None,
+    overall_completed: int | None = None,
+    overall_total: int | None = None,
+    message: str | None = None,
+) -> None:
+    if reporter is None:
+        return
+    reporter.update(
+        VideoProgress(
+            stage_id=stage_id,
+            stage_label=stage_label,
+            stage_completed=stage_completed,
+            stage_total=stage_total,
+            overall_completed=overall_completed,
+            overall_total=overall_total,
+            message=message,
+        )
+    )
+
+
+def _progress_message(message: str, context: str | None) -> str:
+    return f"{message} for {context}" if context else message
+
+
 def _manual_action_events_by_step_action(
     events,
-) -> dict[tuple[str, int], ManualActionTimelineEvent]:
+) -> dict[tuple[str, int], tuple[int, ManualActionTimelineEvent]]:
     return {
-        (event.step_name, event.action_index): event
-        for event in events
+        (event.step_name, event.action_index): (event_index, event)
+        for event_index, event in enumerate(events)
         if isinstance(event, ManualActionTimelineEvent)
         and event.action_index is not None
     }
@@ -1139,6 +1536,7 @@ def _manual_direct_connection_motion_path(
     processor,
     step_name: str,
     action_index: int,
+    timeline_event_index: int,
     action: ConnectBricksAction | MultiConnectBricksAction,
     event: ManualActionTimelineEvent,
     overrides: StepOutputRenderOverrides | None,
@@ -1157,6 +1555,7 @@ def _manual_direct_connection_motion_path(
     return _PendingManualAnimatedAction(
         step_name=step_name,
         action_index=action_index,
+        timeline_event_index=timeline_event_index,
         offset_seconds=event.offset_seconds,
         duration_seconds=event.duration_seconds,
         motion_path=motion_path,
@@ -1168,6 +1567,7 @@ def _manual_subassembly_rotation_motion_path(
     processor,
     step_name: str,
     action_index: int,
+    timeline_event_index: int,
     action: RotateSubassemblyAction,
     event: ManualActionTimelineEvent,
     overrides: StepOutputRenderOverrides | None,
@@ -1178,6 +1578,7 @@ def _manual_subassembly_rotation_motion_path(
     return _PendingManualAnimatedAction(
         step_name=step_name,
         action_index=action_index,
+        timeline_event_index=timeline_event_index,
         offset_seconds=event.offset_seconds,
         duration_seconds=event.duration_seconds,
         motion_path=ConnectionEnactmentMotionPath(
@@ -1250,6 +1651,7 @@ def _manual_animated_action_source_from_motion_path(
     return ManualAnimatedActionFrameSource(
         step_name=pending.step_name,
         action_index=pending.action_index,
+        timeline_event_index=pending.timeline_event_index,
         offset_seconds=pending.offset_seconds,
         duration_seconds=pending.duration_seconds,
         output=subassembly_output,
@@ -1270,6 +1672,7 @@ def _manual_action_source(
     processor,
     step,
     action_index: int,
+    timeline_event_index: int | None,
     event: ManualActionTimelineEvent | None = None,
 ) -> ManualActionFrameSource | None:
     output_spec = _main_subassembly_output_spec(step.output)
@@ -1283,6 +1686,7 @@ def _manual_action_source(
     return ManualActionFrameSource(
         step_name=step.name,
         action_index=action_index,
+        timeline_event_index=timeline_event_index,
         output=output,
         offset_seconds=_action_source_offset(event),
         overrides=step.render_overrides,
@@ -1295,6 +1699,7 @@ def _manual_action_source_from_animated(
     return ManualActionFrameSource(
         step_name=source.step_name,
         action_index=source.action_index,
+        timeline_event_index=source.timeline_event_index,
         output=source.output,
         offset_seconds=source.offset_seconds,
         overrides=source.overrides,
@@ -1333,6 +1738,7 @@ def _manual_animated_action_source(
     processor,
     step,
     action_index: int,
+    timeline_event_index: int,
     action: ContinueEnactmentAction,
     event: ManualActionTimelineEvent,
 ) -> ManualAnimatedActionFrameSource | None:
@@ -1350,6 +1756,7 @@ def _manual_animated_action_source(
     return ManualAnimatedActionFrameSource(
         step_name=step.name,
         action_index=action_index,
+        timeline_event_index=timeline_event_index,
         offset_seconds=event.offset_seconds,
         duration_seconds=event.duration_seconds,
         output=output,
@@ -1386,144 +1793,32 @@ def _main_subassembly_step_output(output: StepOutput) -> SubassemblyStepOutput |
     return None
 
 
-def _manual_step_frame(
+def _manual_buffer_overlay_source(
     result: ManualPlanStepResult,
-    *,
-    renderer: StepOutputRenderer,
+    timeline_event_index: int,
     overrides: StepOutputRenderOverrides | None,
-    framing_objects: tuple[AssemblyObjectSnapshot, ...] = (),
-    framing: CameraFraming | None = None,
-) -> ManualStepFrame:
+) -> ManualBufferOverlaySource | None:
+    """Return a lazy buffer-overlay source for one compiled manual result."""
     output = result.processor_result.output
-    if isinstance(output, NoStepOutput):
-        return ManualStepFrame(
-            step_name=result.step_name,
-            tags=result.tags,
-            main_image=None,
-        )
-
     if isinstance(output, ComplexStepOutput):
-        main_output = output.connection or _repetition_source_output(output.repetition)
-        return ManualStepFrame(
+        if output.buffer is None:
+            return None
+        return ManualBufferOverlaySource(
             step_name=result.step_name,
-            tags=result.tags,
-            main_image=_render_optional_output(
-                main_output,
-                renderer,
-                overrides,
-                framing_objects,
-                framing,
-            )
-            or result.image,
-            main_output=main_output,
-            main_overrides=overrides,
-            main_subassembly_name=(
-                main_output.subassembly_name
-                if isinstance(main_output, SubassemblyStepOutput)
-                else None
-            ),
-            buffer_image=_render_optional_output(
-                output.buffer,
-                renderer,
-                overrides,
-                context=StepOutputRenderContext.COMPLEX,
-            ),
-            repetition_image=_render_optional_output(
-                output.repetition,
-                renderer,
-                overrides,
-                context=StepOutputRenderContext.COMPLEX,
-            ),
+            timeline_event_index=timeline_event_index,
+            output=output.buffer,
+            overrides=overrides,
+            context=StepOutputRenderContext.COMPLEX,
         )
-
     if isinstance(output, BufferStepOutput):
-        return ManualStepFrame(
+        return ManualBufferOverlaySource(
             step_name=result.step_name,
-            tags=result.tags,
-            main_image=None,
-            buffer_image=_render_optional_output(
-                output,
-                renderer,
-                overrides,
-                context=StepOutputRenderContext.COMPLEX,
-            )
-            or result.image,
-        )
-
-    if isinstance(output, SubassemblyRepetitionStepOutput):
-        main_output = _repetition_source_output(output)
-        return ManualStepFrame(
-            step_name=result.step_name,
-            tags=result.tags,
-            main_image=_render_optional_output(
-                main_output,
-                renderer,
-                overrides,
-                framing_objects,
-                framing,
-            )
-            or result.image,
-            main_output=main_output,
-            main_overrides=overrides,
-            main_subassembly_name=main_output.subassembly_name
-            if main_output is not None
-            else None,
-            repetition_image=_render_optional_output(
-                output,
-                renderer,
-                overrides,
-                context=StepOutputRenderContext.COMPLEX,
-            )
-            or result.image,
-        )
-
-    if isinstance(output, SubassemblyStepOutput) and framing_objects:
-        return ManualStepFrame(
-            step_name=result.step_name,
-            tags=result.tags,
-            main_image=_render_optional_output(
-                output,
-                renderer,
-                overrides,
-                framing_objects,
-                framing,
-            ),
-            main_output=output,
-            main_overrides=overrides,
-            main_subassembly_name=output.subassembly_name,
-        )
-
-    return ManualStepFrame(
-        step_name=result.step_name,
-        tags=result.tags,
-        main_image=result.image,
-        main_output=output if isinstance(output, SubassemblyStepOutput) else None,
-        main_overrides=overrides,
-        main_subassembly_name=output.subassembly_name
-        if isinstance(output, SubassemblyStepOutput)
-        else None,
-    )
-
-
-def _render_optional_output(
-    output: StepOutput | None,
-    renderer: StepOutputRenderer,
-    overrides: StepOutputRenderOverrides | None,
-    framing_objects: tuple[AssemblyObjectSnapshot, ...] = (),
-    framing: CameraFraming | None = None,
-    context: StepOutputRenderContext = StepOutputRenderContext.STANDALONE,
-) -> RasterImage | None:
-    if output is None:
-        return None
-    return renderer.render(
-        StepOutputRenderRequest(
+            timeline_event_index=timeline_event_index,
             output=output,
             overrides=overrides,
-            framing_objects=framing_objects,
-            framing=framing,
-            context=context,
+            context=StepOutputRenderContext.STANDALONE,
         )
-    )
+    return None
 
 
 def _repetition_source_output(
@@ -1553,6 +1848,7 @@ class ProjectVideoBuildService:
         animation_resolver: AnimationResolver | None = None,
         image_loader: VideoImageLoader | None = None,
         cache_root_dir: str | Path | None = None,
+        video_frame_range_size: int | None = None,
     ) -> None:
         self.project_dir = Path(project_dir).expanduser().resolve()
         self.registry = registry
@@ -1567,6 +1863,14 @@ class ProjectVideoBuildService:
         )
         self._animation_resolver = animation_resolver or AnimationResolver()
         self._image_loader = image_loader
+        orchestration = OrchestrationConfigLoader().load(self.project_dir)
+        self._video_frame_range_size = (
+            video_frame_range_size
+            if video_frame_range_size is not None
+            else orchestration.video_frame_range_size
+        )
+        if self._video_frame_range_size <= 0:
+            raise ValueError("Video frame range size must be positive")
 
     def render_video(self, spec: RenderVideoSpec) -> RenderVideoResult:
         """
@@ -1574,11 +1878,15 @@ class ProjectVideoBuildService:
         """
         spec.progress_reporter.update(
             VideoProgress(
-                stage_id="prepare_video",
-                stage_label="Preparing video",
+                stage_id="load_video",
+                stage_label="Loading video",
             )
         )
-        resolver = ProjectVideoResolver(self.project_dir, self.registry)
+        resolver = ProjectVideoResolver(
+            self.project_dir,
+            self.registry,
+            progress_reporter=spec.progress_reporter,
+        )
         resolved = resolver.resolve_video(spec.video_id)
         export_profile = resolver.load_video_export_profile(spec.export_profile_id)
         return self._render_resolved_video(
@@ -1598,11 +1906,15 @@ class ProjectVideoBuildService:
         """
         spec.progress_reporter.update(
             VideoProgress(
-                stage_id="prepare_video",
-                stage_label="Preparing video",
+                stage_id="load_video",
+                stage_label="Loading video",
             )
         )
-        resolver = ProjectVideoResolver(self.project_dir, self.registry)
+        resolver = ProjectVideoResolver(
+            self.project_dir,
+            self.registry,
+            progress_reporter=spec.progress_reporter,
+        )
         resolved = resolver.resolve_video(spec.video_id)
         export_profile = resolver.load_video_export_profile(spec.export_profile_id)
         if not _single_file_video_profile(export_profile):
@@ -1649,8 +1961,8 @@ class ProjectVideoBuildService:
         """
         spec.progress_reporter.update(
             VideoProgress(
-                stage_id="prepare_video",
-                stage_label="Preparing video",
+                stage_id="load_video",
+                stage_label="Loading video",
             )
         )
         video = _load_video_from_content(spec.content)
@@ -1659,7 +1971,11 @@ class ProjectVideoBuildService:
                 f"Video draft declares ID {video.id.value!r}, "
                 f"expected {spec.video_id.value!r}"
             )
-        resolver = ProjectVideoResolver(self.project_dir, self.registry)
+        resolver = ProjectVideoResolver(
+            self.project_dir,
+            self.registry,
+            progress_reporter=spec.progress_reporter,
+        )
         resolved = resolver.resolve_video_config(video)
         export_profile = resolver.load_video_export_profile(spec.export_profile_id)
         if not _single_file_video_profile(export_profile):
@@ -1713,6 +2029,11 @@ class ProjectVideoBuildService:
             raise VideoApplicationError(
                 "A video frames directory can only be set when keep_frames is true"
             )
+        _update_video_progress(
+            progress_reporter,
+            stage_id="assemble_timeline",
+            stage_label="Assembling video timeline",
+        )
         timeline = resolver.assemble_timeline(resolved, export_profile)
         frame_size = resolve_video_frame_size(
             timeline.export_profile.frame_size,
@@ -1769,6 +2090,7 @@ class ProjectVideoBuildService:
         encoder: VideoEncoder,
         progress_reporter: VideoProgressReporter,
     ) -> RenderVideoResult:
+        frame_plan = VideoFrameSampler().sample(timeline)
         pre_renderer = ProjectManualAnimationFramePreRendererFactory(
             self.project_dir,
             self.registry,
@@ -1776,7 +2098,12 @@ class ProjectVideoBuildService:
             image_composer_factory=self._image_composer_factory,
             animation_resolver=self._animation_resolver,
             image_loader=self._image_loader,
-        ).build(resolved, frame_size)
+        ).build(
+            resolved,
+            frame_size,
+            frame_plan.frames,
+            progress_reporter=progress_reporter,
+        )
         build = VideoBuildOrchestrator(
             pre_renderer=pre_renderer,
             composer=ImageComposerVideoFrameComposer(self._image_composer_factory()),
@@ -1802,6 +2129,411 @@ class ProjectVideoBuildService:
             manifest_path=build.encoding.manifest_path,
             mime_type=video_mime_type(build.encoding.container),
         )
+
+    def plan_video_frame_ranges(
+        self,
+        spec: ExportVideoSpec | ExportVideoDraftSpec,
+        frames_directory: Path,
+    ) -> VideoFrameRangePlan:
+        """
+        Prepare process-rendered video frame ranges for a saved or draft export.
+        """
+        _update_video_progress(
+            spec.progress_reporter,
+            stage_id="load_video",
+            stage_label="Loading video",
+        )
+        resolver, resolved, export_profile, output_path = self._export_inputs(spec)
+        _update_video_progress(
+            spec.progress_reporter,
+            stage_id="assemble_timeline",
+            stage_label="Assembling video timeline",
+        )
+        timeline = resolver.assemble_timeline(resolved, export_profile)
+        _update_video_progress(
+            spec.progress_reporter,
+            stage_id="sample_timeline",
+            stage_label="Sampling video timeline",
+        )
+        frame_plan = VideoFrameSampler().sample(timeline)
+        frame_count = len(frame_plan.frames)
+        if frame_count == 0:
+            raise VideoApplicationError("Video rendering requires at least one frame")
+        _update_video_progress(
+            spec.progress_reporter,
+            stage_id="plan_frame_ranges",
+            stage_label="Planning frame ranges",
+        )
+        ranges = partition_frame_ranges(
+            frame_count,
+            frames_per_range=self._video_frame_range_size,
+        )
+        _update_video_progress(
+            spec.progress_reporter,
+            stage_id="plan_frame_ranges",
+            stage_label="Planning frame ranges",
+            stage_completed=len(ranges),
+            stage_total=len(ranges),
+            overall_completed=0,
+            overall_total=frame_count,
+            message=f"Planned {len(ranges)} frame ranges for {frame_count} frames",
+        )
+        return VideoFrameRangePlan(
+            video_id=resolved.video.id,
+            output_path=output_path,
+            frames_directory=frames_directory,
+            frame_count=frame_count,
+            frame_size=frame_plan.geometry.size,
+            frame_rate=frame_plan.geometry.frame_rate,
+            ranges=tuple(
+                PlannedVideoFrameRange(item.start_index, item.end_index)
+                for item in ranges
+            ),
+        )
+
+    def render_video_frame_range(
+        self,
+        spec: RenderVideoFrameRangeSpec | RenderVideoDraftFrameRangeSpec,
+    ) -> tuple[VideoFrameFile, ...]:
+        """
+        Render one process-assigned frame range into the frames directory.
+        """
+        range_context = f"frames {spec.start_index + 1}-{spec.end_index}"
+        _update_video_progress(
+            spec.progress_reporter,
+            stage_id="load_video",
+            stage_label="Loading video",
+            message=f"Loading video for {range_context}",
+        )
+        resolver, resolved, export_profile = self._frame_range_inputs(spec)
+        _update_video_progress(
+            spec.progress_reporter,
+            stage_id="assemble_timeline",
+            stage_label="Assembling video timeline",
+            message=f"Assembling timeline for {range_context}",
+        )
+        timeline = resolver.assemble_timeline(resolved, export_profile)
+        _update_video_progress(
+            spec.progress_reporter,
+            stage_id="sample_timeline",
+            stage_label="Sampling video timeline",
+            message=f"Sampling timeline for {range_context}",
+        )
+        frame_plan = VideoFrameSampler().sample(timeline)
+        frame_range = VideoFrameRange(spec.start_index, spec.end_index)
+        if frame_range.end_index > len(frame_plan.frames):
+            raise VideoApplicationError("Video frame range exceeds frame count")
+        selected_frames = frame_range.select(frame_plan.frames)
+        pre_renderer = ProjectManualAnimationFramePreRendererFactory(
+            self.project_dir,
+            self.registry,
+            renderer_factory=self._renderer_factory,
+            image_composer_factory=self._image_composer_factory,
+            animation_resolver=self._animation_resolver,
+            image_loader=self._image_loader,
+        ).build(
+            resolved,
+            frame_plan.geometry.size,
+            selected_frames,
+            progress_reporter=spec.progress_reporter,
+            progress_context=range_context,
+        )
+        orchestrator = VideoBuildOrchestrator(
+            pre_renderer=pre_renderer,
+            composer=ImageComposerVideoFrameComposer(self._image_composer_factory()),
+            frame_writer=RawImageVideoFrameFileWriter(),
+            encoder=_NoopVideoEncoder(),
+        )
+        _update_video_progress(
+            spec.progress_reporter,
+            stage_id="initialize_renderer",
+            stage_label="Initializing frame renderer",
+            message=f"Initializing renderer for {range_context}",
+        )
+        return orchestrator.render_frames(
+            timeline=timeline,
+            frames=selected_frames,
+            frames_directory=spec.frames_directory,
+            frame_size=frame_plan.geometry.size,
+            progress_reporter=spec.progress_reporter,
+            stage_total=frame_range.frame_count,
+        )
+
+    def encode_rendered_video_frames(
+        self,
+        spec: EncodeRenderedVideoFramesSpec | EncodeRenderedVideoDraftFramesSpec,
+    ) -> VideoExportResult | VideoDraftExportResult:
+        """
+        Encode frames already rendered by process workers.
+        """
+        _update_video_progress(
+            spec.progress_reporter,
+            stage_id="load_video",
+            stage_label="Loading video",
+        )
+        resolver, resolved, export_profile = self._encode_inputs(spec)
+        _update_video_progress(
+            spec.progress_reporter,
+            stage_id="assemble_timeline",
+            stage_label="Assembling video timeline",
+        )
+        timeline = resolver.assemble_timeline(resolved, export_profile)
+        _update_video_progress(
+            spec.progress_reporter,
+            stage_id="sample_timeline",
+            stage_label="Sampling video timeline",
+        )
+        frame_plan = VideoFrameSampler().sample(timeline)
+        frame_files = _frame_files_from_directory(
+            spec.frames_directory,
+            frame_plan.geometry.frame_count,
+            spec.progress_reporter,
+        )
+        build = _encode_parallel_video(
+            _video_encoder_for_profile(export_profile, spec.ffmpeg_executable),
+            frame_plan,
+            frame_files,
+            export_profile,
+            spec.output_path,
+            spec.progress_reporter,
+        )
+        result = VideoExportResult(
+            video_id=resolved.video.id,
+            output_path=build.encoding.output_path,
+            frame_count=build.encoding.frame_count,
+            frame_size=build.frame_plan.geometry.size,
+            frame_rate=build.frame_plan.geometry.frame_rate,
+            container=build.encoding.container,
+            codec=build.encoding.codec,
+            frames_directory=None,
+            manifest_path=build.encoding.manifest_path,
+            mime_type=video_mime_type(build.encoding.container),
+            filename=build.encoding.output_path.name,
+        )
+        if isinstance(spec, EncodeRenderedVideoDraftFramesSpec):
+            return VideoDraftExportResult(
+                video_id=result.video_id,
+                output_path=result.output_path,
+                frame_count=result.frame_count,
+                frame_size=result.frame_size,
+                frame_rate=result.frame_rate,
+                container=result.container,
+                codec=result.codec,
+                frames_directory=result.frames_directory,
+                manifest_path=result.manifest_path,
+                mime_type=result.mime_type,
+                filename=result.filename,
+            )
+        return result
+
+    def _export_inputs(
+        self,
+        spec: ExportVideoSpec | ExportVideoDraftSpec,
+    ) -> tuple[ProjectVideoResolver, ResolvedVideo, VideoExportProfile, Path]:
+        resolver = ProjectVideoResolver(
+            self.project_dir,
+            self.registry,
+            progress_reporter=spec.progress_reporter,
+        )
+        if isinstance(spec, ExportVideoDraftSpec):
+            video = _load_video_from_content(spec.content)
+            if video.id != spec.video_id:
+                raise VideoApplicationError(
+                    f"Video draft declares ID {video.id.value!r}, "
+                    f"expected {spec.video_id.value!r}"
+                )
+            resolved = resolver.resolve_video_config(video)
+        else:
+            resolved = resolver.resolve_video(spec.video_id)
+        export_profile = resolver.load_video_export_profile(spec.export_profile_id)
+        if not _single_file_video_profile(export_profile):
+            raise VideoApplicationError(
+                "Video file export only supports single-file video profiles"
+            )
+        output_path = spec.output_path
+        if output_path is None and spec.output_directory is not None:
+            output_path = _video_output_path_in_directory(
+                spec.output_directory,
+                resolved.video.id,
+                export_profile,
+            )
+        output_path = output_path or _default_video_output_path(
+            self.registry,
+            resolved.video.id,
+            export_profile,
+            self.cache_root_dir,
+        )
+        return resolver, resolved, export_profile, output_path
+
+    def _frame_range_inputs(
+        self,
+        spec: RenderVideoFrameRangeSpec | RenderVideoDraftFrameRangeSpec,
+    ) -> tuple[ProjectVideoResolver, ResolvedVideo, VideoExportProfile]:
+        range_context = f"frames {spec.start_index + 1}-{spec.end_index}"
+        resolver = ProjectVideoResolver(
+            self.project_dir,
+            self.registry,
+            progress_reporter=spec.progress_reporter,
+            progress_context=range_context,
+        )
+        if isinstance(spec, RenderVideoDraftFrameRangeSpec):
+            video = _load_video_from_content(spec.content)
+            if video.id != spec.video_id:
+                raise VideoApplicationError(
+                    f"Video draft declares ID {video.id.value!r}, "
+                    f"expected {spec.video_id.value!r}"
+                )
+            resolved = resolver.resolve_video_config(video)
+        else:
+            resolved = resolver.resolve_video(spec.video_id)
+        export_profile = resolver.load_video_export_profile(spec.export_profile_id)
+        return resolver, resolved, export_profile
+
+    def _encode_inputs(
+        self,
+        spec: EncodeRenderedVideoFramesSpec | EncodeRenderedVideoDraftFramesSpec,
+    ) -> tuple[ProjectVideoResolver, ResolvedVideo, VideoExportProfile]:
+        resolver = ProjectVideoResolver(
+            self.project_dir,
+            self.registry,
+            progress_reporter=spec.progress_reporter,
+        )
+        if isinstance(spec, EncodeRenderedVideoDraftFramesSpec):
+            video = _load_video_from_content(spec.content)
+            if video.id != spec.video_id:
+                raise VideoApplicationError(
+                    f"Video draft declares ID {video.id.value!r}, "
+                    f"expected {spec.video_id.value!r}"
+                )
+            resolved = resolver.resolve_video_config(video)
+        else:
+            resolved = resolver.resolve_video(spec.video_id)
+        export_profile = resolver.load_video_export_profile(spec.export_profile_id)
+        return resolver, resolved, export_profile
+
+
+class _NoopVideoEncoder(VideoEncoder):
+    """
+    Placeholder encoder for frame-only chunk render orchestrators.
+    """
+
+    def encode(self, request: VideoEncodingRequest) -> VideoEncodingResult:
+        """
+        Reject accidental encoding from a frame-only chunk renderer.
+        """
+        raise VideoApplicationError("Frame range renderers cannot encode video")
+
+
+def _encode_parallel_video(
+    encoder: VideoEncoder,
+    frame_plan: VideoFramePlanSequence,
+    frame_files: tuple[VideoFrameFile, ...],
+    export_profile: VideoExportProfile,
+    output_path: Path,
+    progress_reporter: VideoProgressReporter,
+) -> VideoBuildResult:
+    frame_count = len(frame_files)
+    progress_reporter.update(
+        VideoProgress(
+            stage_id="encode_video",
+            stage_label="Encoding video",
+            stage_completed=0,
+            stage_total=frame_count,
+            overall_completed=frame_plan.geometry.frame_count,
+            overall_total=frame_plan.geometry.frame_count * 2,
+            message=f"Encoding frame 0 of {frame_count}",
+        )
+    )
+    encoding = encoder.encode(
+        VideoEncodingRequest(
+            frames=frame_files,
+            export_profile=export_profile,
+            frame_size=frame_plan.geometry.size,
+            frame_rate=frame_plan.geometry.frame_rate,
+            output_path=output_path,
+            progress_reporter=progress_reporter,
+        )
+    )
+    progress_reporter.update(
+        VideoProgress(
+            stage_id="encode_video",
+            stage_label="Encoding video",
+            stage_completed=frame_count,
+            stage_total=frame_count,
+            overall_completed=frame_plan.geometry.frame_count * 2,
+            overall_total=frame_plan.geometry.frame_count * 2,
+            message=f"Encoded {frame_count} frames",
+        )
+    )
+    return VideoBuildResult(
+        frame_plan=frame_plan,
+        frame_files=frame_files,
+        encoding=encoding,
+    )
+
+
+def _sorted_complete_frame_files(
+    frame_files: list[VideoFrameFile],
+    frame_count: int,
+) -> tuple[VideoFrameFile, ...]:
+    by_index: dict[int, VideoFrameFile] = {}
+    for frame_file in frame_files:
+        if frame_file.frame_index in by_index:
+            raise VideoApplicationError(
+                f"Duplicate rendered video frame {frame_file.frame_index}"
+            )
+        by_index[frame_file.frame_index] = frame_file
+    missing = [index for index in range(frame_count) if index not in by_index]
+    if missing:
+        raise VideoApplicationError(f"Missing rendered video frame {missing[0]}")
+    return tuple(by_index[index] for index in range(frame_count))
+
+
+def _frame_files_from_directory(
+    frames_directory: Path,
+    frame_count: int,
+    progress_reporter: VideoProgressReporter | None = None,
+) -> tuple[VideoFrameFile, ...]:
+    _update_video_progress(
+        progress_reporter,
+        stage_id="validate_frames",
+        stage_label="Validating rendered frames",
+        stage_completed=0,
+        stage_total=frame_count,
+        message=f"Validated 0 of {frame_count} frames",
+    )
+    frame_files: list[VideoFrameFile] = []
+    for path in Path(frames_directory).glob("frame-*.*"):
+        raise_if_cancelled()
+        prefix, separator, index_text = path.stem.rpartition("-")
+        if prefix != "frame" or separator != "-":
+            continue
+        try:
+            frame_index = int(index_text)
+        except ValueError:
+            continue
+        frame_files.append(VideoFrameFile(frame_index=frame_index, path=path))
+        _update_video_progress(
+            progress_reporter,
+            stage_id="validate_frames",
+            stage_label="Validating rendered frames",
+            stage_completed=min(len(frame_files), frame_count),
+            stage_total=frame_count,
+            message=(
+                f"Validated {min(len(frame_files), frame_count)} of "
+                f"{frame_count} frames"
+            ),
+        )
+    result = _sorted_complete_frame_files(frame_files, frame_count)
+    _update_video_progress(
+        progress_reporter,
+        stage_id="validate_frames",
+        stage_label="Validating rendered frames",
+        stage_completed=frame_count,
+        stage_total=frame_count,
+        message=f"Validated {frame_count} frames",
+    )
+    return result
 
 
 def video_mime_type(container: str) -> str:

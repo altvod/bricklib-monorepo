@@ -114,15 +114,20 @@ Initial API endpoints:
 | `GET /api/assets/metadata` | Asset metadata, dependencies, and reverse usages by `owner_type`, `owner_id`, `kind`, and `id`. |
 | `GET /api/assets/details` | Asset-specific details by `owner_type`, `owner_id`, `kind`, and `id`. |
 | `GET /api/assets/model-parts` | Inspected brick-geometry model parts by `owner_type`, `owner_id`, `kind=brick-geometry`, and `id`. |
-
-File export operations currently support document draft exports for single-file
-formats, such as `pdf` and `docx`. Multi-file document image export stays a CLI
-rendering workflow.
 | `POST /api/assets/check-update` | Validate edited asset content without saving. |
 | `POST /api/assets/save-update` | Validate and save edited asset content, then reload the project. |
 | `GET /api/config-files/content` | Editable project config source content by `kind` and `id`. |
 | `POST /api/config-files/check-update` | Validate edited project config content without saving. |
 | `POST /api/config-files/save-update` | Validate and save edited project config content, then reload the project. |
+
+File export operations currently support document draft exports for single-file
+formats, such as `pdf` and `docx`. Multi-file document image export stays a CLI
+rendering workflow.
+
+Studio lists background work in its Operations panel. Operations with worker
+tasks have an expandable task view showing the task hierarchy, current stage,
+progress, worker assignment, retries, duration, and task errors. The collapsed
+card continues to show operation-wide aggregate progress.
 
 Variable and material items returned by `GET /api/libraries/assets` include a
 `preview` object for web UI preview cards. Variable previews contain the raw

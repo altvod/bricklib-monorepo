@@ -19,7 +19,11 @@ from bricklib.videos.export_profiles import (
     VideoExportProfile,
     WidthVideoFrameSize,
 )
-from bricklib.videos.frames import VideoFrameSampler, resolve_video_frame_size
+from bricklib.videos.frames import (
+    VideoFrameSampler,
+    partition_frame_ranges,
+    resolve_video_frame_size,
+)
 from bricklib.videos.model import AspectRatio, VideoCanvas, VideoTextLayer
 from bricklib.videos.rendering import (
     VideoFrameComposer,
@@ -90,6 +94,22 @@ class VideoFramePlanningTest(unittest.TestCase):
             ManualActionTimelineEvent,
         )
         self.assertEqual(frames.frames[1].active_events[0].progress, 0.5)
+
+    def test_partitions_frame_ranges_by_configured_range_size(self) -> None:
+        ranges = partition_frame_ranges(10, frames_per_range=4)
+
+        self.assertEqual(
+            [(item.start_index, item.end_index) for item in ranges],
+            [(0, 4), (4, 7), (7, 10)],
+        )
+
+    def test_partitions_no_more_ranges_than_frames(self) -> None:
+        ranges = partition_frame_ranges(2, frames_per_range=1)
+
+        self.assertEqual(
+            [(item.start_index, item.end_index) for item in ranges],
+            [(0, 1), (1, 2)],
+        )
 
     def test_build_orchestrator_writes_frames_and_manifest(self) -> None:
         timeline = _sample_timeline()

@@ -140,6 +140,11 @@ class AnimationResolverTest(unittest.TestCase):
                     axis=axis,
                     angle=Angle(decimal.Decimal("60"), AngleUnit.DEGREES),
                 ),
+                RotateSubassemblyAction(
+                    subassembly=subassembly,
+                    axis=axis,
+                    angle=Angle(decimal.Decimal("30"), AngleUnit.DEGREES),
+                ),
             ),
             output=SubassemblyManualStepOutputSpec(subassembly),
         )
@@ -151,6 +156,7 @@ class AnimationResolverTest(unittest.TestCase):
                     easing=AnimationEasing.EASE_IN,
                 ),
                 motion=ConnectionAnimationMotion.ANIMATED,
+                pause_seconds=0.6,
             ),
         )
 
@@ -167,6 +173,48 @@ class AnimationResolverTest(unittest.TestCase):
         self.assertEqual(event.duration_seconds, 1.4)
         self.assertEqual(event.easing, AnimationEasing.EASE_IN)
         self.assertEqual(event.motion, ConnectionAnimationMotion.ANIMATED)
+        pause = timeline.events[1]
+        self.assertIsInstance(pause, ManualActionTimelineEvent)
+        self.assertEqual(pause.kind, ManualAnimationActionKind.HOLD)
+        self.assertIsNone(pause.action_index)
+        self.assertEqual(pause.offset_seconds, 1.4)
+        self.assertEqual(pause.duration_seconds, 0.6)
+        second_rotation = timeline.events[2]
+        self.assertEqual(second_rotation.offset_seconds, 2.0)
+        self.assertEqual(second_rotation.action_index, 1)
+        self.assertEqual(timeline.duration_seconds, 4.0)
+
+    def test_zero_rotation_pause_does_not_add_a_hold_event(self) -> None:
+        subassembly = SubassemblyHandle(SubassemblyId("main"), "main")
+        axis = Axis(
+            Point(_mm("0"), _mm("0"), _mm("0")),
+            DirectionVector(
+                Number(decimal.Decimal("0")),
+                Number(decimal.Decimal("1")),
+                Number(decimal.Decimal("0")),
+            ),
+        )
+        step = ManualPlanStep(
+            name="turn",
+            actions=(
+                RotateSubassemblyAction(
+                    subassembly=subassembly,
+                    axis=axis,
+                    angle=Angle(decimal.Decimal("60"), AngleUnit.DEGREES),
+                ),
+            ),
+            output=SubassemblyManualStepOutputSpec(subassembly),
+        )
+
+        timeline = ManualAnimationTimelineResolver().resolve(
+            ManualAnimationTimelineRequest(
+                steps=(step,),
+                style=ManualAnimationStyle(ManualAnimationStyleId("motion")),
+            )
+        )
+
+        self.assertEqual(len(timeline.events), 1)
+        self.assertEqual(timeline.duration_seconds, 0.75)
 
     def test_enactment_start_is_zero_duration_setup(self) -> None:
         base = BrickHandle(

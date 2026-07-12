@@ -1,8 +1,13 @@
 import ctypes
 import decimal
 import os
+import tempfile
+import threading
+import time
 import types
 import unittest
+from pathlib import Path
+from unittest.mock import Mock, patch
 
 from bricklib.colors.model import RgbaColor, RgbColor
 from bricklib.geometry.primitives.axis import Axis
@@ -46,6 +51,8 @@ from bricklib.rendering.backends.trimesh_pyrender.renderer import (
     _make_edge_material,
     _make_edge_mesh,
     _make_floor_mesh,
+    _make_offscreen_renderer,
+    _native_opengl_context_initialization,
     _patch_numpy_removed_aliases,
     _patch_pyrender_draw_elements_instanced,
     _patch_pyrender_gl_generators,
@@ -54,6 +61,7 @@ from bricklib.rendering.backends.trimesh_pyrender.renderer import (
     _shared_mesh_edge_keys,
 )
 from bricklib.rendering.errors import (
+    RenderBackendError,
     UnsupportedRenderGeometryError,
     UnsupportedRenderMaterialError,
 )
@@ -77,6 +85,106 @@ from bricklib.rendering.scene import (
 
 
 class TrimeshPyrenderBackendTest(unittest.TestCase):
+    def test_native_offscreen_renderer_retries_empty_display_list(self) -> None:
+        renderer = object()
+        offscreen_renderer = Mock(
+            side_effect=[
+                IndexError("list index out of range"),
+                IndexError("list index out of range"),
+                renderer,
+            ]
+        )
+        dependencies = types.SimpleNamespace(
+            pyrender=types.SimpleNamespace(OffscreenRenderer=offscreen_renderer)
+        )
+        output = types.SimpleNamespace(
+            pixel_size=types.SimpleNamespace(width_px=1920, height_px=1080)
+        )
+
+        with patch("bricklib.rendering.backends.trimesh_pyrender.renderer.time.sleep"):
+            result = _make_offscreen_renderer(
+                output,
+                dependencies,
+                OpenGlPlatform.NATIVE,
+            )
+
+        self.assertIs(result, renderer)
+        self.assertEqual(offscreen_renderer.call_count, 3)
+
+    def test_native_offscreen_renderer_does_not_retry_unrelated_index_error(
+        self,
+    ) -> None:
+        offscreen_renderer = Mock(side_effect=IndexError("unrelated"))
+        dependencies = types.SimpleNamespace(
+            pyrender=types.SimpleNamespace(OffscreenRenderer=offscreen_renderer)
+        )
+        output = types.SimpleNamespace(
+            pixel_size=types.SimpleNamespace(width_px=1920, height_px=1080)
+        )
+
+        with self.assertRaisesRegex(IndexError, "unrelated"):
+            _make_offscreen_renderer(
+                output,
+                dependencies,
+                OpenGlPlatform.NATIVE,
+            )
+
+        self.assertEqual(offscreen_renderer.call_count, 1)
+
+    def test_session_start_reports_native_display_failure(self) -> None:
+        renderer = TrimeshPyrenderRenderer(
+            model_base_path=".",
+            material_library=RenderMaterialLibrary({}),
+            opengl_platform=OpenGlPlatform.NATIVE,
+        )
+
+        with (
+            patch(
+                "bricklib.rendering.backends.trimesh_pyrender.renderer."
+                "TrimeshPyrenderRenderSession",
+                side_effect=IndexError("list index out of range"),
+            ),
+            self.assertRaisesRegex(
+                RenderBackendError,
+                "native.*could not create an offscreen context",
+            ),
+        ):
+            renderer.begin_session(Mock())
+
+    def test_native_opengl_context_initialization_is_serialized(self) -> None:
+        active = 0
+        maximum_active = 0
+        state_lock = threading.Lock()
+        errors: list[Exception] = []
+
+        def initialize() -> None:
+            nonlocal active, maximum_active
+            try:
+                with _native_opengl_context_initialization(OpenGlPlatform.NATIVE):
+                    with state_lock:
+                        active += 1
+                        maximum_active = max(maximum_active, active)
+                    time.sleep(0.05)
+                    with state_lock:
+                        active -= 1
+            except Exception as exc:  # pragma: no cover - assertion reports detail
+                errors.append(exc)
+
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            lock_file = Path(temporary_directory) / "native-opengl.lock"
+            with patch.dict(
+                os.environ,
+                {"BRICKLIB_NATIVE_OPENGL_CONTEXT_LOCK_FILE": str(lock_file)},
+            ):
+                threads = [threading.Thread(target=initialize) for _ in range(2)]
+                for thread in threads:
+                    thread.start()
+                for thread in threads:
+                    thread.join()
+
+        self.assertEqual(errors, [])
+        self.assertEqual(maximum_active, 1)
+
     def test_renderer_is_concrete_renderer_without_importing_backend_dependencies(
         self,
     ) -> None:

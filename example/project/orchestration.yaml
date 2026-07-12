@@ -2,14 +2,16 @@ version: 1
 defaults:
   max-retries: 0
   worker-shutdown-grace-seconds: 5
+  video-frame-range-size: 300
 pools:
   render:
-    workers: 1
+    workers: 4
     opengl-platform: native
     capabilities:
       - project-read
       - opengl-render
       - document-export
+      - video-frame-render
     max-tasks-per-worker: 50
   video:
     workers: 1

@@ -48,6 +48,7 @@ from bricklib.videos.model import (
     VideoImageLayer,
     VideoLayer,
 )
+from bricklib.videos.progress import VideoProgress, VideoProgressReporter
 from bricklib.videos.timeline import (
     CompositionTimelineEvent,
     HoldTimelineEvent,
@@ -158,12 +159,16 @@ class ProjectVideoResolver:
         registry: Project,
         *,
         formula_evaluator: FormulaEvaluator | None = None,
+        progress_reporter: VideoProgressReporter | None = None,
+        progress_context: str | None = None,
     ) -> None:
         self.project_dir = Path(project_dir).expanduser().resolve()
         self.registry = registry
         self._formula_evaluator = formula_evaluator or ProjectFormulaEvaluator(
             list(registry.asset_library.variable_definitions)
         )
+        self._progress_reporter = progress_reporter
+        self._progress_context = progress_context
 
     def resolve_video(self, video_id: VideoId) -> ResolvedVideo:
         """
@@ -176,10 +181,49 @@ class ProjectVideoResolver:
         """
         Resolve a loaded video configuration without reading it from its source file.
         """
-        clips = tuple(
-            self._resolve_clip(index, clip) for index, clip in enumerate(video.clips)
+        manual_total = sum(
+            isinstance(clip, ManualAnimationClip) for clip in video.clips
         )
-        return ResolvedVideo(video=video, clips=clips)
+        manual_completed = 0
+        clips: list[ResolvedVideoClip] = []
+        for index, clip in enumerate(video.clips):
+            if isinstance(clip, ManualAnimationClip):
+                self._report_manual_compilation(
+                    clip,
+                    manual_completed,
+                    manual_total,
+                )
+            clips.append(self._resolve_clip(index, clip))
+            if isinstance(clip, ManualAnimationClip):
+                manual_completed += 1
+                self._report_manual_compilation(
+                    clip,
+                    manual_completed,
+                    manual_total,
+                )
+        return ResolvedVideo(video=video, clips=tuple(clips))
+
+    def _report_manual_compilation(
+        self,
+        clip: ManualAnimationClip,
+        completed: int,
+        total: int,
+    ) -> None:
+        if self._progress_reporter is None or total == 0:
+            return
+        context = f" for {self._progress_context}" if self._progress_context else ""
+        self._progress_reporter.update(
+            VideoProgress(
+                stage_id="compile_manuals",
+                stage_label="Compiling video manuals",
+                stage_completed=completed,
+                stage_total=total,
+                message=(
+                    f"Compiling manual {clip.manual_id.value!r} "
+                    f"({completed} of {total}){context}"
+                ),
+            )
+        )
 
     def resolve_timeline(
         self,

@@ -39,14 +39,19 @@ from bricklib.application.rendering import (
     RenderGeneratedObjectAssetPreviewSpec,
 )
 from bricklib.application.videos import (
+    EncodeRenderedVideoDraftFramesSpec,
+    EncodeRenderedVideoFramesSpec,
     ExportVideoDraftSpec,
     ExportVideoSpec,
     ProjectVideoBuildService,
+    RenderVideoDraftFrameRangeSpec,
+    RenderVideoFrameRangeSpec,
     RenderVideoResult,
     RenderVideoSpec,
     VideoApplicationError,
     VideoDraftExportResult,
     VideoExportResult,
+    VideoFrameRangePlan,
 )
 from bricklib.assembly.geometry_processor import AssemblyGeometryProcessor
 from bricklib.assembly.placement import (
@@ -1091,6 +1096,46 @@ class BricklibApplication:
         """
         try:
             return self._make_video_build_service().export_video(spec)
+        except VideoApplicationError as exc:
+            raise BricklibApplicationError(str(exc)) from exc
+
+    def plan_video_frame_ranges(
+        self,
+        spec: ExportVideoSpec | ExportVideoDraftSpec,
+        frames_directory: Path,
+    ) -> VideoFrameRangePlan:
+        """
+        Plan process-rendered frame ranges for a saved or draft video export.
+        """
+        try:
+            return self._make_video_build_service().plan_video_frame_ranges(
+                spec,
+                frames_directory,
+            )
+        except VideoApplicationError as exc:
+            raise BricklibApplicationError(str(exc)) from exc
+
+    def render_video_frame_range(
+        self,
+        spec: RenderVideoFrameRangeSpec | RenderVideoDraftFrameRangeSpec,
+    ):
+        """
+        Render one process-assigned video frame range.
+        """
+        try:
+            return self._make_video_build_service().render_video_frame_range(spec)
+        except VideoApplicationError as exc:
+            raise BricklibApplicationError(str(exc)) from exc
+
+    def encode_rendered_video_frames(
+        self,
+        spec: EncodeRenderedVideoFramesSpec | EncodeRenderedVideoDraftFramesSpec,
+    ) -> VideoExportResult | VideoDraftExportResult:
+        """
+        Encode frames already rendered by process workers.
+        """
+        try:
+            return self._make_video_build_service().encode_rendered_video_frames(spec)
         except VideoApplicationError as exc:
             raise BricklibApplicationError(str(exc)) from exc
 

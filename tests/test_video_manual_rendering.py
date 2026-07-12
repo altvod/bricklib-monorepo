@@ -30,7 +30,12 @@ from bricklib.manual.animation.style import (
     ConnectionAnimationMotion,
     PopupAnimationStyle,
 )
-from bricklib.manual.output import AssemblyObjectSnapshot, SubassemblyStepOutput
+from bricklib.manual.output import (
+    AssemblyObjectSnapshot,
+    BufferStepOutput,
+    LooseBrickBufferView,
+    SubassemblyStepOutput,
+)
 from bricklib.manual.rendering.renderer import (
     StepOutputRenderer,
     StepOutputRenderSession,
@@ -54,13 +59,16 @@ from bricklib.rendering.framing import (
 from bricklib.rendering.output import ImageSize
 from bricklib.videos.frames import FrameTimelineEvent, VideoFramePlan
 from bricklib.videos.manual_rendering import (
+    CompiledManualAnimationClip as ManualClipFrameSource,
+)
+from bricklib.videos.manual_rendering import (
     ManualActionFrameSource,
     ManualAnimatedActionFrameSource,
     ManualAnimatedBrickTransform,
     ManualAnimationFramePreRenderer,
+    ManualBufferOverlaySource,
     ManualCameraTransitionSegment,
-    ManualClipFrameSource,
-    ManualStepFrame,
+    ManualFramingInterval,
     sample_manual_animated_action_output,
 )
 from bricklib.videos.rendering import (
@@ -121,15 +129,6 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
             manual_clips={
                 0: ManualClipFrameSource(
                     clip_index=0,
-                    steps=(
-                        ManualStepFrame(
-                            step_name="move",
-                            main_image=_raster_image(
-                                frame_size,
-                                RgbaColor(1.0, 0.0, 0.0, 1.0),
-                            ),
-                        ),
-                    ),
                     animated_actions=(_animated_source(),),
                 )
             },
@@ -181,24 +180,15 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
             manual_clips={
                 0: ManualClipFrameSource(
                     clip_index=0,
-                    steps=(
-                        ManualStepFrame(
-                            step_name="connect",
-                            main_image=_raster_image(
-                                frame_size,
-                                RgbaColor(1.0, 0.0, 0.0, 1.0),
-                            ),
-                        ),
-                    ),
                     animated_actions=(
                         dataclasses.replace(
                             _animated_source(),
                             step_name="connect",
                         ),
                     ),
-                    framing_objects_by_step_subassembly={
-                        ("connect", "assembly"): framing_objects
-                    },
+                    framing_intervals=(
+                        ManualFramingInterval("assembly", 0.0, framing_objects),
+                    ),
                     framing=framing,
                 )
             },
@@ -255,15 +245,6 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
             manual_clips={
                 0: ManualClipFrameSource(
                     clip_index=0,
-                    steps=(
-                        ManualStepFrame(
-                            step_name="connect",
-                            main_image=_raster_image(
-                                frame_size,
-                                RgbaColor(1.0, 0.0, 0.0, 1.0),
-                            ),
-                        ),
-                    ),
                     action_sources=(
                         ManualActionFrameSource(
                             step_name="connect",
@@ -325,15 +306,6 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
             manual_clips={
                 0: ManualClipFrameSource(
                     clip_index=0,
-                    steps=(
-                        ManualStepFrame(
-                            step_name="connect",
-                            main_image=_raster_image(
-                                frame_size,
-                                RgbaColor(1.0, 0.0, 0.0, 1.0),
-                            ),
-                        ),
-                    ),
                     action_sources=(
                         ManualActionFrameSource(
                             step_name="connect",
@@ -423,15 +395,6 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
             manual_clips={
                 0: ManualClipFrameSource(
                     clip_index=0,
-                    steps=(
-                        ManualStepFrame(
-                            step_name="connect",
-                            main_image=_raster_image(
-                                frame_size,
-                                RgbaColor(1.0, 0.0, 0.0, 1.0),
-                            ),
-                        ),
-                    ),
                     action_sources=(
                         ManualActionFrameSource(
                             step_name="connect",
@@ -506,15 +469,6 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
             manual_clips={
                 0: ManualClipFrameSource(
                     clip_index=0,
-                    steps=(
-                        ManualStepFrame(
-                            step_name="connect",
-                            main_image=_raster_image(
-                                frame_size,
-                                RgbaColor(1.0, 0.0, 0.0, 1.0),
-                            ),
-                        ),
-                    ),
                     action_sources=(
                         ManualActionFrameSource(
                             step_name="connect",
@@ -600,21 +554,7 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
             manual_clips={
                 0: ManualClipFrameSource(
                     clip_index=0,
-                    steps=(
-                        ManualStepFrame(
-                            step_name="connect",
-                            main_image=_raster_image(
-                                frame_size,
-                                RgbaColor(1.0, 0.0, 0.0, 1.0),
-                            ),
-                            main_output=attached_output,
-                            main_subassembly_name="assembly",
-                            buffer_image=_raster_image(
-                                frame_size,
-                                RgbaColor(0.0, 1.0, 0.0, 1.0),
-                            ),
-                        ),
-                    ),
+                    buffer_overlays=(_buffer_overlay("connect"),),
                     action_sources=(
                         ManualActionFrameSource(
                             step_name="connect",
@@ -674,22 +614,6 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
             manual_clips={
                 0: ManualClipFrameSource(
                     clip_index=0,
-                    steps=(
-                        ManualStepFrame(
-                            step_name="first-step",
-                            main_image=_raster_image(
-                                frame_size,
-                                RgbaColor(1.0, 0.0, 0.0, 1.0),
-                            ),
-                        ),
-                        ManualStepFrame(
-                            step_name="second-step",
-                            main_image=_raster_image(
-                                frame_size,
-                                RgbaColor(0.0, 1.0, 0.0, 1.0),
-                            ),
-                        ),
-                    ),
                     action_sources=(
                         ManualActionFrameSource(
                             step_name="first-step",
@@ -755,25 +679,10 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
     def test_action_without_source_does_not_render_final_step(self) -> None:
         frame_size = ImageSize(width_px=32, height_px=32)
         renderer = RecordingStepOutputRenderer(frame_size)
-        final_output = _subassembly_output_with_bricks(
-            "assembly",
-            ("first", "second"),
-        )
         pre_renderer = ManualAnimationFramePreRenderer(
             manual_clips={
                 0: ManualClipFrameSource(
                     clip_index=0,
-                    steps=(
-                        ManualStepFrame(
-                            step_name="connect",
-                            main_image=_raster_image(
-                                frame_size,
-                                RgbaColor(1.0, 0.0, 0.0, 1.0),
-                            ),
-                            main_output=final_output,
-                            main_subassembly_name="assembly",
-                        ),
-                    ),
                 )
             },
             manual_renderers={0: renderer},
@@ -816,15 +725,6 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
             manual_clips={
                 0: ManualClipFrameSource(
                     clip_index=0,
-                    steps=(
-                        ManualStepFrame(
-                            step_name="connect",
-                            main_image=_raster_image(
-                                frame_size,
-                                RgbaColor(1.0, 0.0, 0.0, 1.0),
-                            ),
-                        ),
-                    ),
                     action_sources=(
                         ManualActionFrameSource(
                             step_name="connect",
@@ -878,15 +778,6 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
             manual_clips={
                 0: ManualClipFrameSource(
                     clip_index=0,
-                    steps=(
-                        ManualStepFrame(
-                            step_name="start",
-                            main_image=_raster_image(
-                                frame_size,
-                                RgbaColor(1.0, 0.0, 0.0, 1.0),
-                            ),
-                        ),
-                    ),
                     action_sources=(
                         ManualActionFrameSource(
                             step_name="start",
@@ -936,20 +827,17 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
             manual_clips={
                 0: ManualClipFrameSource(
                     clip_index=0,
-                    steps=(
-                        ManualStepFrame(
+                    action_sources=(
+                        ManualActionFrameSource(
                             step_name="view",
-                            main_image=_raster_image(
-                                frame_size,
-                                RgbaColor(1.0, 0.0, 0.0, 1.0),
-                            ),
-                            main_output=output,
-                            main_subassembly_name="assembly",
+                            action_index=0,
+                            output=output,
+                            offset_seconds=0.0,
                         ),
                     ),
-                    framing_objects_by_step_subassembly={
-                        ("view", "assembly"): output.objects
-                    },
+                    framing_intervals=(
+                        ManualFramingInterval("assembly", 0.0, output.objects),
+                    ),
                     camera_transition_segments=(
                         ManualCameraTransitionSegment(
                             subassembly_name="assembly",
@@ -1004,19 +892,14 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
             manual_clips={
                 0: ManualClipFrameSource(
                     clip_index=0,
-                    steps=(
-                        ManualStepFrame(
-                            step_name="move",
-                            main_image=_raster_image(
-                                frame_size,
-                                RgbaColor(1.0, 0.0, 0.0, 1.0),
-                            ),
+                    animated_actions=(source,),
+                    framing_intervals=(
+                        ManualFramingInterval(
+                            "assembly",
+                            0.0,
+                            source.output.objects,
                         ),
                     ),
-                    animated_actions=(source,),
-                    framing_objects_by_step_subassembly={
-                        ("move", "assembly"): source.output.objects
-                    },
                     camera_transition_segments=(
                         ManualCameraTransitionSegment(
                             subassembly_name="assembly",
@@ -1067,25 +950,23 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
 
     def test_pre_renders_manual_scene_and_animated_buffer_popup(self) -> None:
         frame_size = ImageSize(width_px=96, height_px=54)
+        renderer = RecordingStepOutputRenderer(frame_size)
+        output = _subassembly_output_with_bricks("assembly", ("first",))
         pre_renderer = ManualAnimationFramePreRenderer(
             manual_clips={
                 0: ManualClipFrameSource(
                     clip_index=0,
-                    steps=(
-                        ManualStepFrame(
+                    action_sources=(
+                        ManualActionFrameSource(
                             step_name="connect",
-                            main_image=_raster_image(
-                                frame_size,
-                                RgbaColor(1.0, 1.0, 1.0, 1.0),
-                            ),
-                            buffer_image=_raster_image(
-                                ImageSize(width_px=96, height_px=54),
-                                RgbaColor(0.4, 0.6, 1.0, 1.0),
-                            ),
+                            action_index=0,
+                            output=output,
                         ),
                     ),
+                    buffer_overlays=(_buffer_overlay("connect", event_index=1),),
                 )
             },
+            manual_renderers={0: renderer},
             frame_size=frame_size,
         )
 
@@ -1148,21 +1029,18 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
     ) -> None:
         frame_size = ImageSize(width_px=32, height_px=32)
         popup_size = ImageSize(width_px=8, height_px=8)
+        renderer = RecordingStepOutputRenderer(
+            popup_size,
+            color=RgbaColor(0.0, 0.0, 0.0, 0.0),
+        )
         pre_renderer = ManualAnimationFramePreRenderer(
             manual_clips={
                 0: ManualClipFrameSource(
                     clip_index=0,
-                    steps=(
-                        ManualStepFrame(
-                            step_name="buffer",
-                            buffer_image=_raster_image(
-                                popup_size,
-                                RgbaColor(0.0, 0.0, 0.0, 0.0),
-                            ),
-                        ),
-                    ),
+                    buffer_overlays=(_buffer_overlay("buffer"),),
                 )
             },
+            manual_renderers={0: renderer},
             frame_size=frame_size,
         )
 
@@ -1195,6 +1073,49 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
         assert isinstance(popup_layer, ImageCompositionVideoFrameLayer)
         self.assertEqual(_raster_pixel(popup_layer.layer.image, 0, 0), (255, 0, 0, 255))
 
+    def test_pre_renders_buffer_popup_with_configured_maximum_ratio(self) -> None:
+        frame_size = ImageSize(width_px=100, height_px=60)
+        renderer = RecordingStepOutputRenderer(frame_size)
+        pre_renderer = ManualAnimationFramePreRenderer(
+            manual_clips={
+                0: ManualClipFrameSource(
+                    clip_index=0,
+                    buffer_overlays=(_buffer_overlay("buffer"),),
+                )
+            },
+            manual_renderers={0: renderer},
+            frame_size=frame_size,
+        )
+
+        result = pre_renderer.pre_render(
+            VideoFrameRenderRequest(
+                frame=VideoFramePlan(
+                    frame_index=0,
+                    time_seconds=0.0,
+                    duration_seconds=1.0,
+                    active_events=(
+                        _frame_event(
+                            BufferPopupTimelineEvent(
+                                offset_seconds=0.0,
+                                duration_seconds=1.0,
+                                step_name="buffer",
+                                popup_style=BufferPopupStyle(max_frame_ratio=0.5),
+                            ),
+                            event_index=0,
+                            progress=1.0,
+                        ),
+                    ),
+                )
+            )
+        )
+
+        popup_layer = result.layers[0]
+        assert isinstance(popup_layer, ImageCompositionVideoFrameLayer)
+        self.assertEqual(
+            popup_layer.layer.target_size,
+            ImageSize(width_px=50, height_px=30),
+        )
+
 
 def _frame_event(
     event,
@@ -1212,6 +1133,18 @@ def _frame_event(
         start_seconds=start_seconds,
         end_seconds=end_seconds,
         progress=progress,
+    )
+
+
+def _buffer_overlay(
+    step_name: str,
+    *,
+    event_index: int = 0,
+) -> ManualBufferOverlaySource:
+    return ManualBufferOverlaySource(
+        step_name=step_name,
+        timeline_event_index=event_index,
+        output=BufferStepOutput((), LooseBrickBufferView()),
     )
 
 
@@ -1254,15 +1187,21 @@ def _camera_frame(xmag: float) -> ResolvedOrthographicCameraFrame:
 
 
 class RecordingStepOutputRenderer(StepOutputRenderer):
-    def __init__(self, frame_size: ImageSize) -> None:
+    def __init__(
+        self,
+        frame_size: ImageSize,
+        *,
+        color: RgbaColor | None = None,
+    ) -> None:
         self.frame_size = frame_size
+        self.color = color or RgbaColor(0.0, 0.0, 1.0, 1.0)
         self.requests = []
         self.outputs: list[SubassemblyStepOutput] = []
 
     def render(self, request) -> RasterImage:
         self.requests.append(request)
         self.outputs.append(request.output)
-        return _raster_image(self.frame_size, RgbaColor(0.0, 0.0, 1.0, 1.0))
+        return _raster_image(self.frame_size, self.color)
 
 
 class SessionRecordingStepOutputRenderer(RecordingStepOutputRenderer):

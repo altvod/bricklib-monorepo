@@ -122,6 +122,22 @@ class ManualAnimationTimelineResolver:
                 )
             )
             action_offset += duration
+            if isinstance(action, RotateSubassemblyAction):
+                pause_seconds = step_style.subassembly_rotation.pause_seconds
+                if pause_seconds > 0:
+                    events.append(
+                        ManualActionTimelineEvent(
+                            offset_seconds=action_offset,
+                            duration_seconds=pause_seconds,
+                            step_name=step.name,
+                            step_tags=step.tags,
+                            kind=ManualAnimationActionKind.HOLD,
+                            action_index=None,
+                            easing=AnimationEasing.LINEAR,
+                            motion=ConnectionAnimationMotion.STATIC,
+                        )
+                    )
+                    action_offset += pause_seconds
             step_end = max(step_end, action_offset)
 
         if _has_buffer_output(step):

@@ -26,6 +26,10 @@ from bricklib.api.operations import (
     OperationProgress,
     OperationProgressReporter,
     OperationSnapshot,
+    OperationTaskSnapshot,
+)
+from bricklib.api.video_operation_progress import (
+    VideoExportOperationProgressAggregator,
 )
 from bricklib.api.worker_task_types import (
     DOCUMENT_EXPORT_CAPABILITIES,
@@ -1934,6 +1938,7 @@ def _start_document_draft_export_operation(
                     worker_orchestrator,
                     TaskSpec(
                         task_type=TASK_DOCUMENT_DRAFT_EXPORT,
+                        label="Export document draft",
                         payload={
                             **_worker_project_payload(app, config),
                             "document_id": asset_ref.id,
@@ -1951,6 +1956,7 @@ def _start_document_draft_export_operation(
                     ),
                     progress_callback=_task_progress_forwarder(progress_reporter),
                     cancellation_token=cancellation_token,
+                    observer=progress_reporter.task_observer,
                 )
             )
         result = app.export_document_draft(
@@ -2021,6 +2027,7 @@ def _start_video_export_operation(
         "file-export",
         "Exporting video",
         export_video,
+        task_progress_aggregator=VideoExportOperationProgressAggregator(),
     )
     return _operation_snapshot_response(snapshot)
 
@@ -2069,6 +2076,7 @@ def _start_video_draft_export_operation(
         "file-export",
         "Exporting video",
         export_video,
+        task_progress_aggregator=VideoExportOperationProgressAggregator(),
     )
     return _operation_snapshot_response(snapshot)
 
@@ -2086,6 +2094,7 @@ def _export_video_artifact(
             worker_orchestrator,
             TaskSpec(
                 task_type=TASK_VIDEO_EXPORT,
+                label="Prepare video export",
                 payload={
                     **_worker_project_payload(app, config),
                     "mode": (
@@ -2114,12 +2123,13 @@ def _export_video_artifact(
                 },
                 required_capabilities=VIDEO_EXPORT_CAPABILITIES,
             ),
-            progress_callback=(
-                _task_progress_forwarder(progress_reporter)
+            progress_callback=None,
+            cancellation_token=cancellation_token,
+            observer=(
+                progress_reporter.task_observer
                 if progress_reporter is not None
                 else None
             ),
-            cancellation_token=cancellation_token,
         )
         return _video_export_artifact_from_payload(payload)
 
@@ -2169,6 +2179,7 @@ def _run_worker_task(
     *,
     progress_callback=None,
     cancellation_token=None,
+    observer=None,
 ):
     parameters = inspect.signature(worker_orchestrator.run).parameters
     kwargs = {}
@@ -2176,6 +2187,8 @@ def _run_worker_task(
         kwargs["progress_callback"] = progress_callback
     if "cancellation_token" in parameters:
         kwargs["cancellation_token"] = cancellation_token
+    if "observer" in parameters:
+        kwargs["observer"] = observer
     if kwargs:
         return worker_orchestrator.run(task, **kwargs)
     return worker_orchestrator.run(task)
@@ -2326,10 +2339,41 @@ def _operation_snapshot_response(snapshot: OperationSnapshot) -> dict[str, objec
         }
     if snapshot.progress is not None:
         response["progress"] = _operation_progress_response(snapshot.progress)
+    response["tasks"] = [_operation_task_response(task) for task in snapshot.tasks]
     return response
 
 
-def _operation_progress_response(progress: OperationProgress) -> dict[str, object]:
+def _operation_task_response(task: OperationTaskSnapshot) -> dict[str, object]:
+    response: dict[str, object] = {
+        "task_id": task.task_id,
+        "parent_task_id": task.parent_task_id,
+        "type": task.task_type,
+        "label": task.label,
+        "status": task.status.value,
+        "created_at": task.created_at,
+        "started_at": task.started_at,
+        "finished_at": task.finished_at,
+        "attempt": task.attempt,
+        "max_attempts": task.max_attempts,
+    }
+    if any(
+        value is not None for value in (task.pool_id, task.worker_id, task.worker_pid)
+    ):
+        response["worker"] = {
+            "pool_id": task.pool_id,
+            "worker_id": task.worker_id,
+            "pid": task.worker_pid,
+        }
+    if task.error is not None:
+        response["error"] = task.error
+    if task.progress is not None:
+        response["progress"] = _operation_progress_response(task.progress)
+    return response
+
+
+def _operation_progress_response(
+    progress: OperationProgress | TaskProgress,
+) -> dict[str, object]:
     response: dict[str, object] = {
         "stage_id": progress.stage_id,
         "stage_label": progress.stage_label,
@@ -2750,7 +2794,7 @@ def _optional_positive_int_payload(
     value = payload.get(key)
     if value is None:
         return default
-    if not isinstance(value, int):
+    if isinstance(value, bool) or not isinstance(value, int):
         raise ValueError(f"Expected integer field {key!r}")
     if value <= 0:
         raise ValueError(f"Expected positive integer field {key!r}")

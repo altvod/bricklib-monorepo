@@ -578,6 +578,8 @@ const operationRegistry = {
   activeIds: new Set(),
   subscribers: new Map(),
   globalSubscribers: new Set(),
+  expandedIds: new Set(),
+  taskScrollPositions: new Map(),
   pollTimer: null,
 };
 
@@ -904,6 +906,8 @@ function renderOperationsPanel() {
     return;
   }
   const operations = operationRegistrySnapshots();
+  const viewState = captureOperationPanelViewState(content);
+  pruneOperationPanelViewState(operations);
   elements.clearCompletedOperations.disabled = !operations.some(
     (operation) => !operationIsActive(operation),
   );
@@ -915,6 +919,7 @@ function renderOperationsPanel() {
         text: "No operations yet. Exports and background jobs will appear here.",
       }),
     );
+    restoreOperationPanelViewState(content, viewState);
     return;
   }
   const list = makeElement("div", { className: "operations-list" });
@@ -922,12 +927,68 @@ function renderOperationsPanel() {
     list.appendChild(renderOperationCard(operation));
   }
   content.appendChild(list);
+  restoreOperationPanelViewState(content, viewState);
+}
+
+function captureOperationPanelViewState(content) {
+  for (const list of content.querySelectorAll("[data-operation-task-list]")) {
+    operationRegistry.taskScrollPositions.set(
+      list.dataset.operationTaskList,
+      list.scrollTop,
+    );
+  }
+  const active = document.activeElement;
+  if (!active?.dataset?.operationId || !active.dataset.operationAction) {
+    return null;
+  }
+  return {
+    operationId: active.dataset.operationId,
+    action: active.dataset.operationAction,
+  };
+}
+
+function restoreOperationPanelViewState(content, viewState) {
+  const restore = () => {
+    for (const list of content.querySelectorAll("[data-operation-task-list]")) {
+      const scrollTop = operationRegistry.taskScrollPositions.get(
+        list.dataset.operationTaskList,
+      );
+      if (typeof scrollTop === "number") {
+        list.scrollTop = scrollTop;
+      }
+    }
+    if (viewState) {
+      const selector =
+        `[data-operation-id="${CSS.escape(viewState.operationId)}"]` +
+        `[data-operation-action="${CSS.escape(viewState.action)}"]`;
+      content.querySelector(selector)?.focus({ preventScroll: true });
+    }
+  };
+  restore();
+  if (typeof requestAnimationFrame === "function") {
+    requestAnimationFrame(restore);
+  }
+}
+
+function pruneOperationPanelViewState(operations) {
+  const operationIds = new Set(operations.map((operation) => operation.operation_id));
+  for (const operationId of operationRegistry.expandedIds) {
+    if (!operationIds.has(operationId)) {
+      operationRegistry.expandedIds.delete(operationId);
+    }
+  }
+  for (const operationId of operationRegistry.taskScrollPositions.keys()) {
+    if (!operationIds.has(operationId)) {
+      operationRegistry.taskScrollPositions.delete(operationId);
+    }
+  }
 }
 
 function renderOperationCard(operation) {
   const card = makeElement("article", {
     className: `operation-card operation-card-${operation.status || "unknown"}`,
   });
+  card.dataset.operationId = operation.operation_id;
   const header = makeElement("div", { className: "operation-card-header" });
   header.appendChild(
     makeElement("div", {
@@ -935,13 +996,34 @@ function renderOperationCard(operation) {
       text: operation.label || operation.type || "Operation",
     }),
   );
+  const actions = makeElement("div", { className: "operation-card-actions" });
+  const tasks = Array.isArray(operation.tasks) ? operation.tasks : [];
+  const expanded = operationRegistry.expandedIds.has(operation.operation_id);
+  if (tasks.length > 0) {
+    const detailsId = operationTaskDetailsId(operation.operation_id);
+    const toggleLabel = expanded ? "Hide task details" : "Show task details";
+    const toggle = makeIconButton(
+      expanded ? "chevron-down" : "chevron-right",
+      toggleLabel,
+    );
+    toggle.classList.add("operation-card-expand");
+    toggle.dataset.operationId = operation.operation_id;
+    toggle.dataset.operationAction = "expand";
+    toggle.setAttribute("aria-expanded", String(expanded));
+    toggle.setAttribute("aria-controls", detailsId);
+    toggle.addEventListener("click", () => toggleOperationTaskDetails(operation.operation_id));
+    actions.appendChild(toggle);
+  }
   const cancel = makeIconButton("close-tab", "Cancel operation");
   cancel.classList.add("operation-card-cancel");
+  cancel.dataset.operationId = operation.operation_id;
+  cancel.dataset.operationAction = "cancel";
   cancel.disabled = !operationCanCancel(operation);
   cancel.title =
     operation.status === "cancelling" ? "Cancelling operation..." : "Cancel operation";
   cancel.addEventListener("click", () => cancelOperation(operation.operation_id));
-  header.appendChild(cancel);
+  actions.appendChild(cancel);
+  header.appendChild(actions);
   card.appendChild(header);
 
   card.appendChild(
@@ -958,11 +1040,15 @@ function renderOperationCard(operation) {
         text: operation.error || "Operation failed.",
       }),
     );
-    return card;
+  } else {
+    card.appendChild(renderOperationCardStageRow(operation));
+    card.appendChild(renderCompactOperationProgressBar(operation));
   }
 
-  card.appendChild(renderOperationCardStageRow(operation));
-  card.appendChild(renderCompactOperationProgressBar(operation));
+  if (expanded && tasks.length > 0) {
+    card.classList.add("operation-card-expanded");
+    card.appendChild(renderOperationTaskDetails(operation, tasks));
+  }
   if (operation.artifact?.filename) {
     card.appendChild(
       makeElement("div", {
@@ -972,6 +1058,218 @@ function renderOperationCard(operation) {
     );
   }
   return card;
+}
+
+function toggleOperationTaskDetails(operationId) {
+  if (operationRegistry.expandedIds.has(operationId)) {
+    operationRegistry.expandedIds.delete(operationId);
+  } else {
+    operationRegistry.expandedIds.add(operationId);
+  }
+  renderOperationsPanel();
+}
+
+function operationTaskDetailsId(operationId) {
+  return `operation-task-details-${operationId}`;
+}
+
+function renderOperationTaskDetails(operation, tasks) {
+  const details = makeElement("section", { className: "operation-card-task-details" });
+  details.id = operationTaskDetailsId(operation.operation_id);
+  details.setAttribute("aria-label", "Operation tasks");
+  const list = makeElement("div", { className: "operation-card-task-list" });
+  list.dataset.operationTaskList = operation.operation_id;
+  list.setAttribute("role", "list");
+  for (const { task, depth } of operationTaskRows(tasks)) {
+    list.appendChild(renderOperationTaskRow(task, depth));
+  }
+  list.addEventListener("scroll", () => {
+    operationRegistry.taskScrollPositions.set(operation.operation_id, list.scrollTop);
+  });
+  details.appendChild(list);
+  return details;
+}
+
+function operationTaskRows(tasks) {
+  const normalized = tasks.filter((task) => task?.task_id);
+  const byId = new Map(normalized.map((task) => [task.task_id, task]));
+  const children = new Map();
+  const roots = [];
+  for (const task of normalized) {
+    if (!task.parent_task_id || !byId.has(task.parent_task_id)) {
+      roots.push(task);
+      continue;
+    }
+    const siblings = children.get(task.parent_task_id) || [];
+    siblings.push(task);
+    children.set(task.parent_task_id, siblings);
+  }
+  roots.sort(compareOperationTasks);
+  for (const siblings of children.values()) {
+    siblings.sort(compareOperationTasks);
+  }
+
+  const rows = [];
+  const visited = new Set();
+  const appendTask = (task, depth) => {
+    if (visited.has(task.task_id)) {
+      return;
+    }
+    visited.add(task.task_id);
+    rows.push({ task, depth });
+    for (const child of children.get(task.task_id) || []) {
+      appendTask(child, depth + 1);
+    }
+  };
+  for (const root of roots) {
+    appendTask(root, 0);
+  }
+  for (const task of [...normalized].sort(compareOperationTasks)) {
+    appendTask(task, 0);
+  }
+  return rows;
+}
+
+function compareOperationTasks(left, right) {
+  const createdDifference = (left.created_at || 0) - (right.created_at || 0);
+  if (createdDifference !== 0) {
+    return createdDifference;
+  }
+  return String(left.task_id).localeCompare(String(right.task_id));
+}
+
+function renderOperationTaskRow(task, depth) {
+  const row = makeElement("div", {
+    className: `operation-task-row operation-task-${task.status || "unknown"}`,
+  });
+  row.setAttribute("role", "listitem");
+  row.style.setProperty("--operation-task-depth", String(depth));
+  const statusIcon = makeElement("span", {
+    className: `operation-task-status-icon operation-task-status-${task.status || "unknown"}`,
+    title: operationTaskStatusLabel(task),
+  });
+  statusIcon.appendChild(
+    createIcon(operationTaskStatusIconName(task.status), "operation-task-status-svg"),
+  );
+  row.appendChild(statusIcon);
+
+  const body = makeElement("div", { className: "operation-task-body" });
+  const heading = makeElement("div", { className: "operation-task-heading" });
+  heading.appendChild(
+    makeElement("div", {
+      className: "operation-task-label",
+      text: task.label || task.type || "Task",
+      title: task.label || task.type || "Task",
+    }),
+  );
+  heading.appendChild(
+    makeElement("div", {
+      className: "operation-task-duration",
+      text: operationDurationLabel(task),
+    }),
+  );
+  body.appendChild(heading);
+  body.appendChild(renderOperationTaskMeta(task));
+  if (task.progress) {
+    body.appendChild(renderOperationTaskStage(task.progress));
+    body.appendChild(renderOperationTaskProgressBar(task.progress));
+  }
+  if (task.error) {
+    body.appendChild(
+      makeElement("div", { className: "operation-task-error", text: task.error }),
+    );
+  }
+  row.appendChild(body);
+  return row;
+}
+
+function renderOperationTaskMeta(task) {
+  const meta = makeElement("div", { className: "operation-task-meta" });
+  const parts = [operationTaskStatusLabel(task)];
+  if (task.worker?.worker_id) {
+    parts.push(task.worker.worker_id);
+  }
+  if ((task.max_attempts || 1) > 1) {
+    parts.push(`attempt ${task.attempt || 0} / ${task.max_attempts}`);
+  }
+  meta.appendChild(makeElement("span", { text: parts.join(" · ") }));
+  if (task.worker?.pid != null) {
+    meta.appendChild(
+      makeElement("span", {
+        className: "operation-task-pid",
+        text: `PID ${task.worker.pid}`,
+      }),
+    );
+  }
+  return meta;
+}
+
+function renderOperationTaskStage(progress) {
+  const row = makeElement("div", { className: "operation-task-stage-row" });
+  row.appendChild(
+    makeElement("div", {
+      className: "operation-task-stage",
+      text: progress.stage_label || progress.message || "Working",
+      title: progress.message || progress.stage_label || "Working",
+    }),
+  );
+  const count = operationProgressCountText(progress);
+  if (count) {
+    row.appendChild(
+      makeElement("div", { className: "operation-task-progress-count", text: count }),
+    );
+  }
+  return row;
+}
+
+function renderOperationTaskProgressBar(progress) {
+  const wrapper = makeElement("div", { className: "operation-task-progress" });
+  const fraction = operationProgressFraction(progress);
+  const bar = makeElement("div", {
+    className: `operation-task-progress-bar${fraction == null ? " indeterminate" : ""}`,
+  });
+  configureProgressBarAccessibility(bar, progress, progress.stage_label || "Task progress");
+  if (fraction != null) {
+    const fill = makeElement("div", { className: "operation-task-progress-fill" });
+    fill.style.width = `${Math.max(0, Math.min(100, fraction * 100))}%`;
+    bar.appendChild(fill);
+  }
+  wrapper.appendChild(bar);
+  return wrapper;
+}
+
+function operationTaskStatusLabel(task) {
+  switch (task?.status) {
+    case "queued":
+      return "Queued";
+    case "running":
+      return "Running";
+    case "waiting":
+      return "Waiting";
+    case "retrying":
+      return "Retrying";
+    case "succeeded":
+      return "Complete";
+    case "failed":
+      return "Failed";
+    case "cancelled":
+      return "Cancelled";
+    default:
+      return "Unknown";
+  }
+}
+
+function operationTaskStatusIconName(status) {
+  const icons = {
+    queued: "clock",
+    running: "activity",
+    waiting: "pause",
+    retrying: "refresh",
+    succeeded: "check",
+    failed: "circle-x",
+    cancelled: "ban",
+  };
+  return icons[status] || "operations";
 }
 
 function operationStatusLabel(operation) {
@@ -1039,6 +1337,11 @@ function renderCompactOperationProgressBar(operation) {
   const bar = makeElement("div", {
     className: `operation-card-progress-bar${fraction == null ? " indeterminate" : ""}`,
   });
+  configureProgressBarAccessibility(
+    bar,
+    progress,
+    progress?.stage_label || "Operation progress",
+  );
   if (fraction != null) {
     const fill = makeElement("div", {
       className: "operation-card-progress-fill",
@@ -1048,6 +1351,22 @@ function renderCompactOperationProgressBar(operation) {
   }
   wrapper.appendChild(bar);
   return wrapper;
+}
+
+function configureProgressBarAccessibility(bar, progress, label) {
+  bar.setAttribute("role", "progressbar");
+  bar.setAttribute("aria-label", label);
+  if (!progress) {
+    return;
+  }
+  const completed = progress.stage_completed ?? progress.overall_completed;
+  const total = progress.stage_total ?? progress.overall_total;
+  if (typeof completed !== "number" || typeof total !== "number" || total <= 0) {
+    return;
+  }
+  bar.setAttribute("aria-valuemin", "0");
+  bar.setAttribute("aria-valuenow", String(completed));
+  bar.setAttribute("aria-valuemax", String(total));
 }
 
 function operationProgressCountText(progress) {
@@ -10134,14 +10453,36 @@ function renderVideoConnectionAnimationStylesEditor(tab, title, value, onChange)
 }
 
 function renderVideoSubassemblyRotationStyleEditor(value, onChange) {
+  let current = normalizeVideoSubassemblyRotationDraft(value);
+  const emit = (patch, status, options = { rerender: false }) => {
+    current = normalizeVideoSubassemblyRotationDraft({ ...current, ...patch });
+    onChange(current, status, options);
+  };
   const section = makeCompanionSection("Subassembly rotation");
-  section.appendChild(
+  const editor = makeElement("div", {
+    className: "manual-style-block-editor video-subassembly-rotation-editor",
+  });
+  editor.appendChild(
     renderVideoConnectionAnimationStyleEditor(
       "Rotation",
-      value,
-      onChange,
+      current,
+      (rotation, status, options) => emit(rotation, status, options),
     ),
   );
+  editor.appendChild(
+    renderStructuredNumberInput(
+      "Pause after rotation (seconds)",
+      current.pauseSeconds,
+      { min: "0", step: "0.01" },
+      (pauseSeconds) =>
+        emit(
+          { pauseSeconds },
+          "Subassembly rotation pause updated.",
+          { rerender: false },
+        ),
+    ),
+  );
+  section.appendChild(editor);
   return section;
 }
 
@@ -10250,6 +10591,19 @@ function renderVideoBufferPopupStyleEditor(tab, value, onChange) {
   const editor = makeElement("div", {
     className: "manual-style-block-editor video-buffer-popup-editor",
   });
+  editor.appendChild(
+    renderStructuredNumberInput(
+      "Maximum frame ratio",
+      current.maxFrameRatio,
+      { min: "0.01", max: "1", step: "0.01" },
+      (maxFrameRatio) =>
+        emit(
+          { maxFrameRatio },
+          "Buffer popup maximum frame ratio updated.",
+          { rerender: false },
+        ),
+    ),
+  );
   editor.appendChild(
     renderVideoImagePlacementEditor(current.placement, (placement, status, options) =>
       emit({ placement }, status, options),
@@ -18889,11 +19243,15 @@ function videoSubassemblyRotationFromYaml(value = {}) {
   return normalizeVideoSubassemblyRotationDraft({
     timing: videoTimingFromYaml(value?.timing, "0.75"),
     motion: normalizeVideoConnectionMotion(value?.motion, "animated"),
+    pauseSeconds: value?.pause_seconds ?? "0",
   });
 }
 
 function normalizeVideoSubassemblyRotationDraft(value = {}) {
-  return normalizeVideoConnectionStyleDraft(value, "0.75", "animated");
+  return {
+    ...normalizeVideoConnectionStyleDraft(value, "0.75", "animated"),
+    pauseSeconds: String(value?.pauseSeconds ?? "0"),
+  };
 }
 
 function defaultVideoSubassemblyRotationDraft() {
@@ -18901,9 +19259,11 @@ function defaultVideoSubassemblyRotationDraft() {
 }
 
 function videoSubassemblyRotationSourceObject(value) {
-  return videoConnectionStyleSourceObject(
-    normalizeVideoSubassemblyRotationDraft(value),
-  );
+  const normalized = normalizeVideoSubassemblyRotationDraft(value);
+  return {
+    ...videoConnectionStyleSourceObject(normalized),
+    pause_seconds: numberValue(normalized.pauseSeconds, 0),
+  };
 }
 
 function normalizeVideoConnectionMotion(value, fallback = "static") {
@@ -18969,6 +19329,7 @@ function normalizeVideoTransitionKind(value, fallback = "fade") {
 
 function videoBufferPopupFromYaml(value = {}) {
   return normalizeVideoBufferPopupDraft({
+    maxFrameRatio: value?.max_frame_ratio ?? "0.35",
     placement: videoImagePlacementFromYaml(value?.placement, {
       anchor: "top-right",
       offsetXPx: "-32",
@@ -18981,6 +19342,7 @@ function videoBufferPopupFromYaml(value = {}) {
 
 function normalizeVideoBufferPopupDraft(value = {}) {
   return {
+    maxFrameRatio: String(value?.maxFrameRatio ?? "0.35"),
     placement: normalizeVideoImagePlacementDraft(value?.placement, {
       anchor: "top-right",
       offsetXPx: "-32",
@@ -19000,6 +19362,7 @@ function defaultVideoBufferPopupDraft() {
 function videoBufferPopupSourceObject(value) {
   const normalized = normalizeVideoBufferPopupDraft(value);
   return {
+    max_frame_ratio: numberValue(normalized.maxFrameRatio, 0.35),
     placement: videoImagePlacementSourceObject(normalized.placement),
     animation: videoTransitionAnimationSourceObject(normalized.animation),
     background: normalized.background || undefined,

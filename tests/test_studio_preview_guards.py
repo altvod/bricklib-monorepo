@@ -207,6 +207,78 @@ class StudioPreviewGuardTests(unittest.TestCase):
             self.styles,
         )
 
+    def test_operation_cards_expand_task_details_without_nested_cards(self) -> None:
+        card_source = _function_source(self.source, "renderOperationCard")
+        details_source = _function_source(self.source, "renderOperationTaskDetails")
+        row_source = _function_source(self.source, "renderOperationTaskRow")
+
+        self.assertIn("operation-card-expand", card_source)
+        self.assertIn('toggle.setAttribute("aria-expanded"', card_source)
+        self.assertIn('toggle.setAttribute("aria-controls"', card_source)
+        self.assertIn("renderOperationTaskDetails", card_source)
+        self.assertIn("operation-card-task-details", details_source)
+        self.assertIn('list.setAttribute("role", "list")', details_source)
+        self.assertIn('row.setAttribute("role", "listitem")', row_source)
+        self.assertNotIn('className: "operation-card"', details_source)
+        self.assertNotIn('className: "operation-card"', row_source)
+
+    def test_operation_task_hierarchy_handles_orphans_and_cycles(self) -> None:
+        hierarchy_source = _function_source(self.source, "operationTaskRows")
+
+        self.assertIn("parent_task_id", hierarchy_source)
+        self.assertIn("const visited = new Set()", hierarchy_source)
+        self.assertIn("appendTask(task, 0)", hierarchy_source)
+        self.assertIn("compareOperationTasks", hierarchy_source)
+
+    def test_operation_task_view_state_survives_polling_renders(self) -> None:
+        registry_source = self.source[
+            self.source.index("const operationRegistry = {") : self.source.index(
+                "function trackOperation"
+            )
+        ]
+        render_source = _function_source(self.source, "renderOperationsPanel")
+        capture_source = _function_source(
+            self.source,
+            "captureOperationPanelViewState",
+        )
+        restore_source = _function_source(
+            self.source,
+            "restoreOperationPanelViewState",
+        )
+        prune_source = _function_source(self.source, "pruneOperationPanelViewState")
+
+        self.assertIn("expandedIds: new Set()", registry_source)
+        self.assertIn("taskScrollPositions: new Map()", registry_source)
+        self.assertIn("captureOperationPanelViewState", render_source)
+        self.assertIn("restoreOperationPanelViewState", render_source)
+        self.assertIn("list.scrollTop", capture_source)
+        self.assertIn("list.scrollTop = scrollTop", restore_source)
+        self.assertIn("preventScroll: true", restore_source)
+        self.assertIn("expandedIds.delete", prune_source)
+        self.assertIn("taskScrollPositions.delete", prune_source)
+
+    def test_operation_task_details_are_bounded_and_scrollable(self) -> None:
+        self.assertIn(".operation-card-task-list {", self.styles)
+        self.assertIn("max-height: min(320px, 42vh);", self.styles)
+        self.assertIn("overflow-y: auto;", self.styles)
+        self.assertIn("overscroll-behavior: contain;", self.styles)
+        self.assertIn("--operation-task-depth", self.styles)
+
+    def test_operation_task_progress_is_accessible(self) -> None:
+        task_progress_source = _function_source(
+            self.source,
+            "renderOperationTaskProgressBar",
+        )
+        accessibility_source = _function_source(
+            self.source,
+            "configureProgressBarAccessibility",
+        )
+
+        self.assertIn("configureProgressBarAccessibility", task_progress_source)
+        self.assertIn('bar.setAttribute("role", "progressbar")', accessibility_source)
+        self.assertIn('bar.setAttribute("aria-valuenow"', accessibility_source)
+        self.assertIn('bar.setAttribute("aria-valuemax"', accessibility_source)
+
     def test_structured_editors_update_content_from_current_draft(self) -> None:
         structured_source = _function_source(self.source, "applyStructuredAssetDraft")
         snapshot_source = _function_source(self.source, "currentEditorPreviewSnapshot")
@@ -671,6 +743,10 @@ class StudioPreviewGuardTests(unittest.TestCase):
             self.source,
             "renderVideoConnectionAnimationStyleEditor",
         )
+        rotation_source = _function_source(
+            self.source,
+            "renderVideoSubassemblyRotationStyleEditor",
+        )
         transition_source = _function_source(
             self.source,
             "renderVideoTransitionAnimationEditor",
@@ -706,6 +782,12 @@ class StudioPreviewGuardTests(unittest.TestCase):
         )
         self.assertIn("const emitTiming", connection_source)
         self.assertIn(
+            "let current = normalizeVideoSubassemblyRotationDraft(value)",
+            rotation_source,
+        )
+        self.assertIn('"Pause after rotation (seconds)"', rotation_source)
+        self.assertIn("current.pauseSeconds", rotation_source)
+        self.assertIn(
             "let current = normalizeVideoTransitionAnimationDraft(animation)",
             transition_source,
         )
@@ -714,6 +796,8 @@ class StudioPreviewGuardTests(unittest.TestCase):
             "let current = normalizeVideoBufferPopupDraft(value)",
             popup_source,
         )
+        self.assertIn('"Maximum frame ratio"', popup_source)
+        self.assertIn("current.maxFrameRatio", popup_source)
         self.assertIn(
             "let current = normalizeVideoOverlayTextDraft(value)",
             overlay_source,
@@ -731,6 +815,53 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertNotIn("...normalized.timing", transition_source)
         self.assertNotIn("{ ...normalized, widthPx: value }", target_size_source)
         self.assertNotIn("{ ...normalized, heightPx: value }", target_size_source)
+
+    def test_video_buffer_popup_ratio_round_trips_through_studio_drafts(self) -> None:
+        load_source = _function_source(self.source, "videoBufferPopupFromYaml")
+        normalize_source = _function_source(
+            self.source,
+            "normalizeVideoBufferPopupDraft",
+        )
+        serialize_source = _function_source(
+            self.source,
+            "videoBufferPopupSourceObject",
+        )
+
+        self.assertIn("value?.max_frame_ratio", load_source)
+        self.assertIn(
+            'maxFrameRatio: String(value?.maxFrameRatio ?? "0.35")',
+            normalize_source,
+        )
+        self.assertIn(
+            "max_frame_ratio: numberValue(normalized.maxFrameRatio, 0.35)",
+            serialize_source,
+        )
+
+    def test_subassembly_rotation_pause_round_trips_through_studio_drafts(
+        self,
+    ) -> None:
+        load_source = _function_source(
+            self.source,
+            "videoSubassemblyRotationFromYaml",
+        )
+        normalize_source = _function_source(
+            self.source,
+            "normalizeVideoSubassemblyRotationDraft",
+        )
+        serialize_source = _function_source(
+            self.source,
+            "videoSubassemblyRotationSourceObject",
+        )
+
+        self.assertIn("value?.pause_seconds", load_source)
+        self.assertIn(
+            'pauseSeconds: String(value?.pauseSeconds ?? "0")',
+            normalize_source,
+        )
+        self.assertIn(
+            "pause_seconds: numberValue(normalized.pauseSeconds, 0)",
+            serialize_source,
+        )
 
     def test_manual_style_numeric_detail_loaders_preserve_zero(self) -> None:
         placement_source = _function_source(self.source, "manualTextPlacementFromYaml")

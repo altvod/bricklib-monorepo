@@ -148,8 +148,8 @@ class VideoBuildOrchestrator:
         """
         request.progress_reporter.update(
             VideoProgress(
-                stage_id="sample_frames",
-                stage_label="Preparing video frames",
+                stage_id="sample_timeline",
+                stage_label="Sampling video timeline",
             )
         )
         frame_plan = self.frame_sampler.sample(request.timeline)
@@ -167,32 +167,17 @@ class VideoBuildOrchestrator:
                 message=f"Rendering frame 0 of {frame_count}",
             )
         )
-        self.pre_renderer.begin(frame_plan.frames)
-        try:
-            for rendered_count, frame in enumerate(frame_plan.frames, start=1):
-                raise_if_cancelled()
-                frame_files.append(
-                    self._build_frame(
-                        frame,
-                        request.timeline,
-                        request.frames_directory,
-                        frame_plan.geometry.size,
-                    )
-                )
-                request.progress_reporter.update(
-                    VideoProgress(
-                        stage_id="render_frames",
-                        stage_label="Rendering frames",
-                        stage_completed=rendered_count,
-                        stage_total=frame_count,
-                        overall_completed=rendered_count,
-                        overall_total=overall_total,
-                        message=f"Rendering frame {rendered_count} of {frame_count}",
-                    )
-                )
-                raise_if_cancelled()
-        finally:
-            self.pre_renderer.end()
+        frame_files = list(
+            self.render_frames(
+                timeline=request.timeline,
+                frames=frame_plan.frames,
+                frames_directory=request.frames_directory,
+                frame_size=frame_plan.geometry.size,
+                progress_reporter=request.progress_reporter,
+                stage_total=frame_count,
+                overall_total=overall_total,
+            )
+        )
         request.progress_reporter.update(
             VideoProgress(
                 stage_id="encode_video",
@@ -230,6 +215,56 @@ class VideoBuildOrchestrator:
             frame_files=tuple(frame_files),
             encoding=encoding,
         )
+
+    def render_frames(
+        self,
+        *,
+        timeline: VideoTimeline,
+        frames: tuple[VideoFramePlan, ...],
+        frames_directory: Path,
+        frame_size: ImageSize,
+        progress_reporter: VideoProgressReporter | None = None,
+        stage_total: int | None = None,
+        overall_total: int | None = None,
+    ) -> tuple[VideoFrameFile, ...]:
+        """
+        Render, compose, and write an ordered subset of sampled frame plans.
+        """
+        frame_files: list[VideoFrameFile] = []
+        self.pre_renderer.begin(frames)
+        try:
+            for rendered_count, frame in enumerate(frames, start=1):
+                raise_if_cancelled()
+                frame_files.append(
+                    self._build_frame(
+                        frame,
+                        timeline,
+                        frames_directory,
+                        frame_size,
+                    )
+                )
+                if progress_reporter is not None:
+                    total = stage_total or len(frames)
+                    progress_reporter.update(
+                        VideoProgress(
+                            stage_id="render_frames",
+                            stage_label="Rendering frames",
+                            stage_completed=rendered_count,
+                            stage_total=total,
+                            overall_completed=(
+                                rendered_count if overall_total is not None else None
+                            ),
+                            overall_total=overall_total,
+                            message=(
+                                f"Rendered frame {frame.frame_index + 1} "
+                                f"({rendered_count} of {total})"
+                            ),
+                        )
+                    )
+                raise_if_cancelled()
+        finally:
+            self.pre_renderer.end()
+        return tuple(frame_files)
 
     def _build_frame(
         self,

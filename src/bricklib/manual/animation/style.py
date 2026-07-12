@@ -131,6 +131,11 @@ class SubassemblyRotationAnimationStyle:
         default_factory=lambda: AnimationTiming(0.75)
     )
     motion: ConnectionAnimationMotion = ConnectionAnimationMotion.ANIMATED
+    pause_seconds: float = 0.0
+
+    def __post_init__(self) -> None:
+        if self.pause_seconds < 0:
+            raise ValueError("Subassembly rotation pause cannot be negative")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -163,6 +168,11 @@ class BufferPopupStyle:
         default_factory=PopupAnimationStyle
     )
     background: RgbaColor | None = None
+    max_frame_ratio: float = 0.35
+
+    def __post_init__(self) -> None:
+        if not 0 < self.max_frame_ratio <= 1:
+            raise ValueError("Buffer popup maximum frame ratio must be within (0, 1]")
 
 
 @dataclasses.dataclass(frozen=True)

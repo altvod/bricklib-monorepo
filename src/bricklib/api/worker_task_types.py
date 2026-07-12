@@ -5,6 +5,7 @@ OPENGL_RENDER = "opengl-render"
 DOCUMENT_EXPORT = "document-export"
 EXTERNAL_PROCESS = "external-process"
 VIDEO_ENCODE = "video-encode"
+VIDEO_FRAME_RENDER = "video-frame-render"
 
 RENDER_CAPABILITIES = (PROJECT_READ, OPENGL_RENDER)
 DOCUMENT_EXPORT_CAPABILITIES = (PROJECT_READ, OPENGL_RENDER, DOCUMENT_EXPORT)
@@ -14,10 +15,17 @@ VIDEO_EXPORT_CAPABILITIES = (
     EXTERNAL_PROCESS,
     VIDEO_ENCODE,
 )
+VIDEO_FRAME_RENDER_CAPABILITIES = (
+    PROJECT_READ,
+    OPENGL_RENDER,
+    VIDEO_FRAME_RENDER,
+)
 
 TASK_DOCUMENT_DRAFT_EXPORT = "api.document-draft-export"
 TASK_DOCUMENT_DRAFT_PREVIEW = "api.document-draft-preview"
 TASK_VIDEO_EXPORT = "api.video-export"
+TASK_VIDEO_EXPORT_RESUME = "api.video-export-resume"
+TASK_VIDEO_RENDER_FRAME_RANGE = "api.video-render-frame-range"
 TASK_RENDER_ASSET_DRAFT_PREVIEW = "api.render-asset-draft-preview"
 TASK_RENDER_BRICK_GEOMETRY_PORT_PREVIEW = "api.render-brick-geometry-port-preview"
 TASK_RENDER_BRICK_GEOMETRY_PREVIEW = "api.render-brick-geometry-preview"

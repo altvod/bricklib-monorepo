@@ -89,6 +89,12 @@ class OrchestrationDefaultsSchema(Schema):
         load_default=5.0,
         validate=validate.Range(min=0),
     )
+    video_frame_range_size = fields.Integer(
+        data_key="video-frame-range-size",
+        required=False,
+        load_default=300,
+        validate=validate.Range(min=1),
+    )
 
 
 class OrchestrationConfigSchema(Schema):
@@ -125,14 +131,14 @@ class OrchestrationConfigSchema(Schema):
         """
         Create a project-level orchestration configuration value object.
         """
-        if not data.get("pools"):
-            return OrchestrationConfig.default()
-
         defaults = data.get("defaults", {})
-        pools = {
-            pool_id: WorkerPoolConfig(pool_id=pool_id, **pool_data)
-            for pool_id, pool_data in data["pools"].items()
-        }
+        if data.get("pools"):
+            pools = {
+                pool_id: WorkerPoolConfig(pool_id=pool_id, **pool_data)
+                for pool_id, pool_data in data["pools"].items()
+            }
+        else:
+            pools = OrchestrationConfig.default().pools
         return OrchestrationConfig(
             pools=pools,
             default_task_timeout_seconds=defaults.get("default_task_timeout_seconds"),
@@ -141,4 +147,5 @@ class OrchestrationConfigSchema(Schema):
                 "worker_shutdown_grace_seconds",
                 5.0,
             ),
+            video_frame_range_size=defaults.get("video_frame_range_size", 300),
         )

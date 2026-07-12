@@ -3,7 +3,6 @@ from __future__ import annotations
 import dataclasses
 import decimal
 from collections.abc import Mapping
-from types import MappingProxyType
 
 from bricklib.colors.model import RgbaColor
 from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
@@ -20,7 +19,7 @@ from bricklib.ids.assembly import BrickInstanceId
 from bricklib.manual.animation.style import AnimationEasing, ConnectionAnimationMotion
 from bricklib.manual.output import (
     AssemblyObjectSnapshot,
-    StepOutput,
+    BufferStepOutput,
     SubassemblyStepOutput,
 )
 from bricklib.manual.rendering.renderer import (
@@ -28,6 +27,7 @@ from bricklib.manual.rendering.renderer import (
     StepOutputRenderSession,
 )
 from bricklib.manual.rendering.request import (
+    StepOutputRenderContext,
     StepOutputRenderOverrides,
     StepOutputRenderRequest,
 )
@@ -58,6 +58,7 @@ from bricklib.videos.composition import (
     offset_image_placement,
 )
 from bricklib.videos.frames import FrameTimelineEvent, VideoFramePlan
+from bricklib.videos.progress import VideoProgress, VideoProgressReporter
 from bricklib.videos.rendering import (
     ImageCompositionVideoFrameLayer,
     RasterVideoFrameLayer,
@@ -74,31 +75,26 @@ from bricklib.videos.timeline import (
 
 _MAIN_SCENE_Z_INDEX = -1000
 _BUFFER_POPUP_Z_INDEX = 500
-_POPUP_MAX_FRAME_RATIO = 0.35
 _TRANSFORMATION_PREPROCESSOR = TransformationPreprocessor()
 
 
 @dataclasses.dataclass(frozen=True)
-class ManualStepFrame:
+class ManualBufferOverlaySource:
     """
-    Rendered frame imagery for one manual step used by video pre-rendering.
+    Declarative buffer-overlay input rendered lazily by the video frame renderer.
     """
 
     step_name: str
-    tags: tuple[str, ...] = ()
-    main_image: RasterImage | None = None
-    main_output: StepOutput | None = None
-    main_overrides: StepOutputRenderOverrides | None = None
-    main_subassembly_name: str | None = None
-    buffer_image: RasterImage | None = None
-    repetition_image: RasterImage | None = None
+    timeline_event_index: int
+    output: BufferStepOutput
+    overrides: StepOutputRenderOverrides | None = None
+    context: StepOutputRenderContext = StepOutputRenderContext.STANDALONE
 
     def __post_init__(self) -> None:
         if not self.step_name:
-            raise ValueError("Manual step frame name cannot be empty")
-        object.__setattr__(self, "tags", tuple(self.tags))
-        if self.main_subassembly_name == "":
-            raise ValueError("Manual step main subassembly name cannot be empty")
+            raise ValueError("Manual buffer overlay step name cannot be empty")
+        if self.timeline_event_index < 0:
+            raise ValueError("Manual buffer overlay event index cannot be negative")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -147,6 +143,7 @@ class ManualAnimatedActionFrameSource:
     final_transforms: tuple[ManualAnimatedBrickTransform, ...]
     remaining_steps: tuple[TransformationStep, ...]
     consumed_step_count: int
+    timeline_event_index: int | None = None
     overrides: StepOutputRenderOverrides | None = None
 
     def __post_init__(self) -> None:
@@ -160,6 +157,10 @@ class ManualAnimatedActionFrameSource:
             raise ValueError("Animated manual action duration cannot be negative")
         if self.consumed_step_count <= 0:
             raise ValueError("Animated manual action step count must be positive")
+        if self.timeline_event_index is None:
+            object.__setattr__(self, "timeline_event_index", self.action_index)
+        elif self.timeline_event_index < 0:
+            raise ValueError("Animated manual action event index cannot be negative")
         object.__setattr__(self, "final_transforms", tuple(self.final_transforms))
         object.__setattr__(self, "remaining_steps", tuple(self.remaining_steps))
 
@@ -174,6 +175,7 @@ class ManualActionFrameSource:
     action_index: int
     output: SubassemblyStepOutput
     offset_seconds: float = 0.0
+    timeline_event_index: int | None = None
     overrides: StepOutputRenderOverrides | None = None
 
     def __post_init__(self) -> None:
@@ -183,88 +185,87 @@ class ManualActionFrameSource:
             raise ValueError("Manual action frame source index cannot be negative")
         if self.offset_seconds < 0:
             raise ValueError("Manual action frame source offset cannot be negative")
+        if self.timeline_event_index is None:
+            object.__setattr__(self, "timeline_event_index", self.action_index)
+        elif self.timeline_event_index < 0:
+            raise ValueError("Manual action frame event index cannot be negative")
 
 
 @dataclasses.dataclass(frozen=True)
-class ManualClipFrameSource:
+class ManualFramingInterval:
     """
-    Rendered manual step imagery for one manual animation clip.
+    Camera-framing objects active for one subassembly over a clip-time interval.
+    """
+
+    subassembly_name: str
+    start_seconds: float
+    objects: tuple[AssemblyObjectSnapshot, ...]
+    end_seconds: float | None = None
+
+    def __post_init__(self) -> None:
+        if not self.subassembly_name:
+            raise ValueError("Manual framing subassembly name cannot be empty")
+        if self.start_seconds < 0:
+            raise ValueError("Manual framing interval start cannot be negative")
+        if self.end_seconds is not None and self.end_seconds <= self.start_seconds:
+            raise ValueError("Manual framing interval end must follow its start")
+        object.__setattr__(self, "objects", tuple(self.objects))
+
+
+@dataclasses.dataclass(frozen=True)
+class CompiledManualAnimationClip:
+    """
+    Renderer-independent scene, motion, camera, and overlay data for one clip.
     """
 
     clip_index: int
-    steps: tuple[ManualStepFrame, ...]
     action_sources: tuple[ManualActionFrameSource, ...] = ()
     animated_actions: tuple[ManualAnimatedActionFrameSource, ...] = ()
-    framing_objects_by_step_subassembly: Mapping[
-        tuple[str, str],
-        tuple[AssemblyObjectSnapshot, ...],
-    ] = dataclasses.field(default_factory=dict)
+    buffer_overlays: tuple[ManualBufferOverlaySource, ...] = ()
+    framing_intervals: tuple[ManualFramingInterval, ...] = ()
     camera_transition_segments: tuple[ManualCameraTransitionSegment, ...] = ()
     framing: CameraFraming | None = None
 
     def __post_init__(self) -> None:
         if self.clip_index < 0:
             raise ValueError("Manual clip frame source index cannot be negative")
-        object.__setattr__(self, "steps", tuple(self.steps))
         object.__setattr__(self, "action_sources", tuple(self.action_sources))
         object.__setattr__(self, "animated_actions", tuple(self.animated_actions))
-        object.__setattr__(
-            self,
-            "framing_objects_by_step_subassembly",
-            MappingProxyType(
-                {
-                    _framing_step_subassembly_key(key): tuple(objects)
-                    for key, objects in (
-                        self.framing_objects_by_step_subassembly.items()
-                    )
-                }
-            ),
-        )
+        object.__setattr__(self, "buffer_overlays", tuple(self.buffer_overlays))
+        object.__setattr__(self, "framing_intervals", tuple(self.framing_intervals))
         object.__setattr__(
             self,
             "camera_transition_segments",
             tuple(self.camera_transition_segments),
         )
 
-    def find_step(self, step_name: str) -> ManualStepFrame | None:
+    def find_buffer_overlay(
+        self,
+        timeline_event_index: int,
+    ) -> ManualBufferOverlaySource | None:
         """
-        Return the rendered step frame with the given manual step name.
+        Return the buffer overlay associated with a compiled timeline event.
         """
-        for step in self.steps:
-            if step.step_name == step_name:
-                return step
+        for overlay in self.buffer_overlays:
+            if overlay.timeline_event_index == timeline_event_index:
+                return overlay
         return None
 
     def find_animated_action(
         self,
-        step_name: str,
-        action_index: int,
+        timeline_event_index: int,
     ) -> ManualAnimatedActionFrameSource | None:
         """
         Return sampled action source data for one manual action.
         """
         for action in self.animated_actions:
-            if action.step_name == step_name and action.action_index == action_index:
-                return action
-        return None
-
-    def find_action_source(
-        self,
-        step_name: str,
-        action_index: int,
-    ) -> ManualActionFrameSource | None:
-        """
-        Return sampled action source data for one manual action.
-        """
-        for action in self.action_sources:
-            if action.step_name == step_name and action.action_index == action_index:
+            if action.timeline_event_index == timeline_event_index:
                 return action
         return None
 
     def find_action_source_at(
         self,
-        step_name: str,
-        action_index: int,
+        timeline_event_index: int,
         clip_time_seconds: float,
     ) -> ManualActionFrameSource | None:
         """
@@ -272,7 +273,7 @@ class ManualClipFrameSource:
         """
         result: ManualActionFrameSource | None = None
         for action in self.action_sources:
-            if action.step_name != step_name or action.action_index != action_index:
+            if action.timeline_event_index != timeline_event_index:
                 continue
             if action.offset_seconds > clip_time_seconds + 1e-9:
                 continue
@@ -310,18 +311,28 @@ class ManualClipFrameSource:
                 result = action
         return result
 
-    def framing_objects_for_step(
+    def framing_objects_at(
         self,
-        step_name: str,
         subassembly_name: str,
+        clip_time_seconds: float,
     ) -> tuple[AssemblyObjectSnapshot, ...]:
         """
-        Return camera-framing anchors configured for one step subassembly.
+        Return camera-framing anchors active for a subassembly at a clip time.
         """
-        return self.framing_objects_by_step_subassembly.get(
-            (step_name, subassembly_name),
-            (),
-        )
+        result: ManualFramingInterval | None = None
+        for interval in self.framing_intervals:
+            if interval.subassembly_name != subassembly_name:
+                continue
+            if interval.start_seconds > clip_time_seconds + 1e-9:
+                continue
+            if (
+                interval.end_seconds is not None
+                and clip_time_seconds >= interval.end_seconds - 1e-9
+            ):
+                continue
+            if result is None or interval.start_seconds >= result.start_seconds:
+                result = interval
+        return result.objects if result is not None else ()
 
     def camera_framing_for_time(
         self,
@@ -350,17 +361,6 @@ class ManualClipFrameSource:
         return None
 
 
-def _framing_step_subassembly_key(key) -> tuple[str, str]:
-    if (
-        isinstance(key, tuple)
-        and len(key) == 2
-        and isinstance(key[0], str)
-        and isinstance(key[1], str)
-    ):
-        return key
-    raise ValueError("Manual clip framing keys must be (step_name, subassembly_name)")
-
-
 class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
     """
     Pre-renders manual animation clip frames and static video overlay layers.
@@ -369,23 +369,31 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
     def __init__(
         self,
         *,
-        manual_clips: Mapping[int, ManualClipFrameSource],
+        manual_clips: Mapping[int, CompiledManualAnimationClip],
         manual_renderers: Mapping[int, StepOutputRenderer] | None = None,
         frame_size: ImageSize | None = None,
         animation_resolver: AnimationResolver | None = None,
         image_composer: ImageComposer | None = None,
+        progress_reporter: VideoProgressReporter | None = None,
+        progress_context: str | None = None,
         **kwargs,
     ) -> None:
         super().__init__(animation_resolver=animation_resolver, **kwargs)
         self._manual_clips = dict(manual_clips)
         self._manual_renderers = dict(manual_renderers or {})
         self._manual_render_sessions: dict[int, StepOutputRenderSession] = {}
+        self._buffer_overlay_images: dict[tuple[int, int], RasterImage] = {}
+        self._buffer_overlay_total = sum(
+            len(source.buffer_overlays) for source in self._manual_clips.values()
+        )
         self._use_render_sessions = False
         self._frame_size = frame_size
         self._animation_resolver = animation_resolver or AnimationResolver()
         self._image_composer = image_composer or PillowImageComposer(
             import_pillow_image_composer_dependencies()
         )
+        self._progress_reporter = progress_reporter
+        self._progress_context = progress_context
 
     def begin(self, frames: tuple[VideoFramePlan, ...]) -> None:
         """
@@ -403,6 +411,7 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
                 session.close()
         finally:
             self._manual_render_sessions.clear()
+            self._buffer_overlay_images.clear()
             self._use_render_sessions = False
             super().end()
 
@@ -478,12 +487,20 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
             if not isinstance(event, BufferPopupTimelineEvent):
                 continue
 
-            step = self._manual_step(frame_event)
-            if step is None or step.buffer_image is None:
+            source = self._manual_clips.get(frame_event.clip_index)
+            renderer = self._manual_renderers.get(frame_event.clip_index)
+            if source is None or renderer is None:
+                continue
+            overlay = source.find_buffer_overlay(frame_event.event_index)
+            if overlay is None:
                 continue
 
             popup_image = _popup_image(
-                step.buffer_image,
+                self._buffer_overlay_image(
+                    frame_event.clip_index,
+                    overlay,
+                    renderer,
+                ),
                 event.popup_style.background,
                 self._image_composer,
             )
@@ -501,6 +518,7 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
                         target_size=_popup_target_size(
                             popup_image.pixel_size,
                             self._frame_size,
+                            event.popup_style.max_frame_ratio,
                         ),
                     ),
                     z_index=_BUFFER_POPUP_Z_INDEX + frame_event.event_index,
@@ -508,16 +526,44 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
             )
         return tuple(layers)
 
-    def _manual_step(self, frame_event: FrameTimelineEvent) -> ManualStepFrame | None:
-        source = self._manual_clips.get(frame_event.clip_index)
-        if source is None:
-            return None
+    def _buffer_overlay_image(
+        self,
+        clip_index: int,
+        overlay: ManualBufferOverlaySource,
+        renderer: StepOutputRenderer,
+    ) -> RasterImage:
+        key = (clip_index, overlay.timeline_event_index)
+        cached = self._buffer_overlay_images.get(key)
+        if cached is not None:
+            return cached
+        self._report_overlay_progress(f"Rendering buffer overlay {overlay.step_name!r}")
+        image = renderer.render(
+            StepOutputRenderRequest(
+                output=overlay.output,
+                overrides=overlay.overrides,
+                context=overlay.context,
+            )
+        )
+        if image is None:
+            raise ValueError(f"Buffer overlay {overlay.step_name!r} produced no image")
+        self._buffer_overlay_images[key] = image
+        self._report_overlay_progress(f"Rendered buffer overlay {overlay.step_name!r}")
+        return image
 
-        event = frame_event.event
-        step_name = getattr(event, "step_name", None)
-        if step_name is None:
-            return None
-        return source.find_step(step_name)
+    def _report_overlay_progress(self, message: str) -> None:
+        if self._progress_reporter is None:
+            return
+        if self._progress_context:
+            message = f"{message} for {self._progress_context}"
+        self._progress_reporter.update(
+            VideoProgress(
+                stage_id="render_overlays",
+                stage_label="Rendering video overlays",
+                stage_completed=len(self._buffer_overlay_images),
+                stage_total=self._buffer_overlay_total,
+                message=message,
+            )
+        )
 
     def _manual_scene_image(
         self,
@@ -547,7 +593,6 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
                 return self._render_action_output(
                     source,
                     renderer,
-                    state.step_name,
                     state.output.subassembly_name,
                     state.output,
                     state.overrides,
@@ -556,62 +601,17 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
 
         state = source.assembly_state_at(clip_time_seconds)
         if state is None:
-            return self._static_step_image(
-                source,
-                renderer,
-                frame_event,
-                clip_time_seconds,
-            )
+            return None
         if renderer is None:
             return None
         return self._render_action_output(
             source,
             renderer,
-            state.step_name,
             state.output.subassembly_name,
             state.output,
             state.overrides,
             clip_time_seconds,
         )
-
-    def _static_step_image(
-        self,
-        source: ManualClipFrameSource,
-        renderer: StepOutputRenderer | None,
-        frame_event: FrameTimelineEvent,
-        clip_time_seconds: float,
-    ) -> RasterImage | None:
-        event = frame_event.event
-        if not isinstance(event, ManualActionTimelineEvent):
-            return None
-        if event.action_index is not None:
-            return None
-
-        step = self._manual_step(frame_event)
-        if step is None:
-            return None
-        if (
-            renderer is not None
-            and step.main_output is not None
-            and step.main_subassembly_name is not None
-        ):
-            framing = source.camera_framing_for_time(
-                step.main_subassembly_name,
-                clip_time_seconds,
-            )
-            if framing is not None:
-                return renderer.render(
-                    StepOutputRenderRequest(
-                        output=step.main_output,
-                        overrides=step.main_overrides,
-                        framing_objects=source.framing_objects_for_step(
-                            step.step_name,
-                            step.main_subassembly_name,
-                        ),
-                        framing=framing,
-                    )
-                )
-        return step.main_image
 
     def _action_image(
         self,
@@ -630,8 +630,7 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
             ManualAnimationActionKind.SUBASSEMBLY_ROTATION,
         }:
             animated_source = source.find_animated_action(
-                event.step_name,
-                event.action_index,
+                frame_event.event_index,
             )
             if animated_source is not None:
                 animation = self._animation_resolver.sample(frame_event)
@@ -642,7 +641,6 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
                 return self._render_action_output(
                     source,
                     renderer,
-                    event.step_name,
                     animated_source.output.subassembly_name,
                     output,
                     animated_source.overrides,
@@ -651,8 +649,7 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
             return None
 
         action_source = source.find_action_source_at(
-            event.step_name,
-            event.action_index,
+            frame_event.event_index,
             clip_time_seconds,
         )
         if action_source is None:
@@ -661,7 +658,6 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
         return self._render_action_output(
             source,
             renderer,
-            event.step_name,
             action_source.output.subassembly_name,
             action_source.output,
             action_source.overrides,
@@ -670,9 +666,8 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
 
     def _render_action_output(
         self,
-        source: ManualClipFrameSource,
+        source: CompiledManualAnimationClip,
         renderer: StepOutputRenderer,
-        step_name: str,
         subassembly_name: str,
         output: SubassemblyStepOutput,
         overrides: StepOutputRenderOverrides | None,
@@ -685,9 +680,9 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
         request = StepOutputRenderRequest(
             output=output,
             overrides=overrides,
-            framing_objects=source.framing_objects_for_step(
-                step_name,
+            framing_objects=source.framing_objects_at(
                 subassembly_name,
+                clip_time_seconds,
             ),
             framing=framing or source.framing,
         )
@@ -880,12 +875,13 @@ def _enactment_transform(
 def _popup_target_size(
     image_size: ImageSize,
     frame_size: ImageSize | None,
+    max_frame_ratio: float,
 ) -> ImageSize | None:
     if frame_size is None:
         return None
 
-    max_width = max(1, round(frame_size.width_px * _POPUP_MAX_FRAME_RATIO))
-    max_height = max(1, round(frame_size.height_px * _POPUP_MAX_FRAME_RATIO))
+    max_width = max(1, round(frame_size.width_px * max_frame_ratio))
+    max_height = max(1, round(frame_size.height_px * max_frame_ratio))
     scale = min(
         1.0,
         max_width / image_size.width_px,

@@ -13,9 +13,14 @@ from bricklib.orchestration.model import (
     TaskDeferred,
     TaskExecutionError,
     TaskFailed,
+    TaskProgress,
     TaskProgressCallback,
     TaskSpec,
     TaskSucceeded,
+)
+from bricklib.orchestration.observer import (
+    TaskExecutionObserver,
+    TaskWorkerAssignment,
 )
 from bricklib.orchestration.progress import task_progress_context
 from bricklib.orchestration.registry import handler_for_task, load_task_modules
@@ -32,6 +37,8 @@ class WorkerOrchestrator(abc.ABC):
         task: TaskSpec,
         progress_callback: TaskProgressCallback | None = None,
         cancellation_token: CancellationToken | None = None,
+        observer: TaskExecutionObserver | None = None,
+        parent_task_id: str | None = None,
     ) -> Mapping[str, object]:
         """
         Run one task to completion and return its payload.
@@ -42,6 +49,28 @@ class WorkerOrchestrator(abc.ABC):
         Release worker resources.
         """
         return None
+
+    def run_many(
+        self,
+        tasks: Iterable[TaskSpec],
+        progress_callback: TaskProgressCallback | None = None,
+        cancellation_token: CancellationToken | None = None,
+        observer: TaskExecutionObserver | None = None,
+        parent_task_id: str | None = None,
+    ) -> tuple[Mapping[str, object], ...]:
+        """
+        Run tasks to completion and return payloads in input order.
+        """
+        return tuple(
+            self.run(
+                task,
+                progress_callback=progress_callback,
+                cancellation_token=cancellation_token,
+                observer=observer,
+                parent_task_id=parent_task_id,
+            )
+            for task in tasks
+        )
 
 
 class InlineWorkerOrchestrator(WorkerOrchestrator):
@@ -63,43 +92,90 @@ class InlineWorkerOrchestrator(WorkerOrchestrator):
         task: TaskSpec,
         progress_callback: TaskProgressCallback | None = None,
         cancellation_token: CancellationToken | None = None,
+        observer: TaskExecutionObserver | None = None,
+        parent_task_id: str | None = None,
     ) -> Mapping[str, object]:
         """
         Run one task in the current process.
         """
-        try:
-            if cancellation_token is not None:
-                cancellation_token.raise_if_cancelled()
-            with (
-                task_progress_context(progress_callback),
-                task_cancellation_context(cancellation_token),
-            ):
-                result = handler_for_task(task.task_type)(task)
-        except TaskCancelledError:
-            raise
-        except Exception as exc:
-            raise TaskExecutionError(str(exc)) from exc
-        if isinstance(result, TaskSucceeded):
-            return result.payload
-        if isinstance(result, TaskFailed):
-            raise TaskExecutionError(_format_task_failure(result))
-        if isinstance(result, TaskDeferred):
-            child_results = [
-                self.run(
-                    child,
-                    progress_callback=progress_callback,
-                    cancellation_token=cancellation_token,
-                )
-                for child in result.children
-            ]
-            resume_payload = dict(result.resume_task.payload)
-            resume_payload["child_results"] = child_results
-            return self.run(
-                result.resume_task.with_payload(resume_payload),
-                progress_callback=progress_callback,
-                cancellation_token=cancellation_token,
-            )
-        raise TaskExecutionError(f"Unsupported task result {type(result).__name__}")
+        if observer is not None:
+            observer.queued(task, parent_task_id)
+
+        def report_progress(progress: TaskProgress) -> None:
+            if progress_callback is not None:
+                progress_callback(progress)
+            if observer is not None:
+                observer.progress(task, progress)
+
+        max_retries = (
+            task.max_retries
+            if task.max_retries is not None
+            else self._config.default_max_retries
+        )
+        max_attempts = max_retries + 1
+        attempt = 1
+        while True:
+            try:
+                if cancellation_token is not None:
+                    cancellation_token.raise_if_cancelled()
+                if observer is not None:
+                    observer.started(
+                        task,
+                        TaskWorkerAssignment(pool_id="inline", worker_id="inline"),
+                        attempt,
+                        max_attempts,
+                    )
+                with (
+                    task_progress_context(report_progress),
+                    task_cancellation_context(cancellation_token),
+                ):
+                    result = handler_for_task(task.task_type)(task)
+                if isinstance(result, TaskSucceeded):
+                    payload = result.payload
+                elif isinstance(result, TaskFailed):
+                    raise TaskExecutionError(_format_task_failure(result))
+                elif isinstance(result, TaskDeferred):
+                    if observer is not None:
+                        observer.waiting(task)
+                    child_results = self.run_many(
+                        result.children,
+                        progress_callback=progress_callback,
+                        cancellation_token=cancellation_token,
+                        observer=observer,
+                        parent_task_id=task.task_id,
+                    )
+                    resume_payload = dict(result.resume_task.payload)
+                    resume_payload["child_results"] = child_results
+                    payload = self.run(
+                        result.resume_task.with_payload(resume_payload),
+                        progress_callback=progress_callback,
+                        cancellation_token=cancellation_token,
+                        observer=observer,
+                        parent_task_id=task.task_id,
+                    )
+                else:
+                    raise TaskExecutionError(
+                        f"Unsupported task result {type(result).__name__}"
+                    )
+            except TaskCancelledError:
+                if observer is not None:
+                    observer.cancelled(task)
+                raise
+            except Exception as exc:
+                error = str(exc)
+                if attempt >= max_attempts:
+                    if observer is not None:
+                        observer.failed(task, error)
+                    if isinstance(exc, TaskExecutionError):
+                        raise
+                    raise TaskExecutionError(error) from exc
+                if observer is not None:
+                    observer.retrying(task, attempt, max_attempts, error)
+                attempt += 1
+                continue
+            if observer is not None:
+                observer.succeeded(task)
+            return payload
 
 
 def compatible_pool_ids(
