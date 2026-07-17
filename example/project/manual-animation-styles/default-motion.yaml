@@ -28,9 +28,10 @@ buffer_popup:
       easing: ease-out
   background: "#FFE3AEFF"
 overlay_text:
+  duration_seconds: 0
   style:
     color: "#262626FF"
-    font_size_px: 96
+    font_size_ratio: 0.088889
     font:
       type: system
       family: system-sans

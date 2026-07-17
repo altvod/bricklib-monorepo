@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import enum
+import math
 
 from bricklib.manual.animation.style import (
     AnimationEasing,
@@ -17,8 +18,6 @@ from bricklib.videos.timeline import (
     TimelineEvent,
 )
 
-_SLIDE_DISTANCE_PX = 40
-
 
 class TransitionAnimationPhase(enum.Enum):
     """
@@ -31,13 +30,17 @@ class TransitionAnimationPhase(enum.Enum):
 
 
 @dataclasses.dataclass(frozen=True)
-class PixelOffset:
+class FrameRelativeOffset:
     """
-    Pixel offset produced by a frame-level animation sample.
+    Frame-relative offset produced by an animation sample.
     """
 
-    x_px: int = 0
-    y_px: int = 0
+    x_ratio: float = 0.0
+    y_ratio: float = 0.0
+
+    def __post_init__(self) -> None:
+        if not math.isfinite(self.x_ratio) or not math.isfinite(self.y_ratio):
+            raise ValueError("Frame-relative animation offsets must be finite")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -51,7 +54,7 @@ class TransitionAnimationSample:
     phase: TransitionAnimationPhase
     phase_progress: float
     opacity: float
-    offset: PixelOffset = dataclasses.field(default_factory=PixelOffset)
+    offset: FrameRelativeOffset = dataclasses.field(default_factory=FrameRelativeOffset)
 
     def __post_init__(self) -> None:
         _validate_unit_interval(self.phase_progress, "Transition phase progress")
@@ -153,13 +156,19 @@ def _event_transition_sample(
             easing=easing,
             enter=event.popup_style.animation.enter,
             exit=event.popup_style.animation.exit,
+            slide_distance_ratio=event.popup_style.animation.slide_distance_ratio,
         )
     if isinstance(event, OverlayTextTimelineEvent):
-        return _transition_sample(
+        return _timed_transition_sample(
             raw_progress=raw_progress,
             easing=easing,
             enter=event.overlay_style.animation.enter,
             exit=event.overlay_style.animation.exit,
+            slide_distance_ratio=event.overlay_style.animation.slide_distance_ratio,
+            transition_duration_seconds=(
+                event.overlay_style.animation.timing.duration_seconds
+            ),
+            hold_duration_seconds=event.overlay_style.duration_seconds,
         )
     return None
 
@@ -170,6 +179,7 @@ def _transition_sample(
     easing: AnimationEasing,
     enter: AnimationTransitionKind,
     exit: AnimationTransitionKind,
+    slide_distance_ratio: float,
 ) -> TransitionAnimationSample:
     if raw_progress <= 0.0:
         phase = TransitionAnimationPhase.ENTER
@@ -184,6 +194,67 @@ def _transition_sample(
         phase = TransitionAnimationPhase.EXIT
         phase_progress = (raw_progress - 0.5) * 2.0
 
+    return _make_transition_sample(
+        enter=enter,
+        exit=exit,
+        phase=phase,
+        phase_progress=phase_progress,
+        easing=easing,
+        slide_distance_ratio=slide_distance_ratio,
+    )
+
+
+def _timed_transition_sample(
+    *,
+    raw_progress: float,
+    easing: AnimationEasing,
+    enter: AnimationTransitionKind,
+    exit: AnimationTransitionKind,
+    slide_distance_ratio: float,
+    transition_duration_seconds: float,
+    hold_duration_seconds: float,
+) -> TransitionAnimationSample:
+    total_duration = transition_duration_seconds * 2 + hold_duration_seconds
+    if total_duration <= 0:
+        phase = TransitionAnimationPhase.EXIT
+        phase_progress = 1.0
+    else:
+        elapsed = _clamp_unit(raw_progress) * total_duration
+        exit_start = transition_duration_seconds + hold_duration_seconds
+        if transition_duration_seconds > 0 and elapsed < transition_duration_seconds:
+            phase = TransitionAnimationPhase.ENTER
+            phase_progress = elapsed / transition_duration_seconds
+        elif elapsed < exit_start:
+            phase = TransitionAnimationPhase.HOLD
+            phase_progress = 1.0
+        elif transition_duration_seconds > 0:
+            phase = TransitionAnimationPhase.EXIT
+            phase_progress = min(
+                1.0,
+                (elapsed - exit_start) / transition_duration_seconds,
+            )
+        else:
+            phase = TransitionAnimationPhase.EXIT
+            phase_progress = 1.0
+    return _make_transition_sample(
+        enter=enter,
+        exit=exit,
+        phase=phase,
+        phase_progress=phase_progress,
+        easing=easing,
+        slide_distance_ratio=slide_distance_ratio,
+    )
+
+
+def _make_transition_sample(
+    *,
+    enter: AnimationTransitionKind,
+    exit: AnimationTransitionKind,
+    phase: TransitionAnimationPhase,
+    phase_progress: float,
+    easing: AnimationEasing,
+    slide_distance_ratio: float,
+) -> TransitionAnimationSample:
     eased_phase_progress = ease_progress(phase_progress, easing)
     kind = enter if phase == TransitionAnimationPhase.ENTER else exit
     return TransitionAnimationSample(
@@ -192,7 +263,12 @@ def _transition_sample(
         phase=phase,
         phase_progress=eased_phase_progress,
         opacity=_transition_opacity(kind, phase, eased_phase_progress),
-        offset=_transition_offset(kind, phase, eased_phase_progress),
+        offset=_transition_offset(
+            kind,
+            phase,
+            eased_phase_progress,
+            slide_distance_ratio,
+        ),
     )
 
 
@@ -213,6 +289,8 @@ def _transition_opacity(
     phase: TransitionAnimationPhase,
     progress: float,
 ) -> float:
+    if phase == TransitionAnimationPhase.HOLD:
+        return 1.0
     if kind == AnimationTransitionKind.CUT:
         return 1.0
     if kind in {
@@ -230,12 +308,15 @@ def _transition_offset(
     kind: AnimationTransitionKind,
     phase: TransitionAnimationPhase,
     progress: float,
-) -> PixelOffset:
+    slide_distance_ratio: float,
+) -> FrameRelativeOffset:
+    if phase == TransitionAnimationPhase.HOLD:
+        return FrameRelativeOffset()
     if kind != AnimationTransitionKind.SLIDE:
-        return PixelOffset()
+        return FrameRelativeOffset()
     if phase == TransitionAnimationPhase.ENTER:
-        return PixelOffset(x_px=round((1.0 - progress) * _SLIDE_DISTANCE_PX))
-    return PixelOffset(x_px=round(progress * _SLIDE_DISTANCE_PX))
+        return FrameRelativeOffset(x_ratio=(1.0 - progress) * slide_distance_ratio)
+    return FrameRelativeOffset(x_ratio=progress * slide_distance_ratio)
 
 
 def _clamp_unit(value: float) -> float:

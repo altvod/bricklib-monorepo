@@ -8,6 +8,9 @@ from pathlib import Path
 from unittest.mock import patch
 
 from bricklib.application.manual import ProjectManualRuntimeFactory
+from bricklib.application.video_manual_rendering import (
+    adapt_step_output_render_config_for_video,
+)
 from bricklib.application.videos import (
     ExportVideoDraftSpec,
     ExportVideoSpec,
@@ -31,6 +34,7 @@ from bricklib.ids.asset_library import MaterializedBrickId
 from bricklib.ids.project import (
     ManualAnimationStyleId,
     ManualId,
+    ManualStyleId,
     ProjectId,
     VideoExportProfileId,
     VideoId,
@@ -51,6 +55,7 @@ from bricklib.manual.output import (
 from bricklib.manual.plan.model import ManualPlan, ManualPlanStep
 from bricklib.manual.plan.results import ManualPlanResult, ManualPlanStepResult
 from bricklib.manual.plan.runner import ManualPlanRunner
+from bricklib.manual.rendering.config import FramedTilesBufferPresentationConfig
 from bricklib.manual.rendering.renderer import StepOutputRenderer
 from bricklib.manual.rendering.request import StepOutputRenderRequest
 from bricklib.models.reference import FileModelReference
@@ -67,7 +72,7 @@ from bricklib.project.model.project import (
 from bricklib.project.project_loader import ProjectLoader
 from bricklib.rendering.composition.model import RasterImage
 from bricklib.rendering.framing import ResolvedOrthographicCameraFrame
-from bricklib.rendering.output import ImageSize
+from bricklib.rendering.output import ImageSize, PixelRenderOutput
 from bricklib.videos.frames import FrameTimelineEvent, VideoFramePlan
 from bricklib.videos.manual_rendering import (
     ManualAnimatedActionFrameSource,
@@ -83,6 +88,72 @@ from bricklib.videos.timeline import (
 
 
 class ApplicationVideoTest(unittest.TestCase):
+    def test_video_manual_config_resizes_only_main_assembly_output(self) -> None:
+        project_dir = Path("projects/at-sets/project")
+        registry = ProjectLoader().load_project(project_dir)
+        source = (
+            ProjectManualRuntimeFactory(
+                project_dir,
+                registry,
+                manual_style_id=ManualStyleId("default-manual"),
+            )
+            .build_runtime_config()
+            .render_config
+        )
+
+        video_output = PixelRenderOutput(ImageSize(width_px=1920, height_px=1080))
+        adapted = adapt_step_output_render_config_for_video(
+            source,
+            video_output,
+        )
+
+        self.assertEqual(adapted.subassembly.output, video_output)
+        self.assertIs(adapted.buffer, source.buffer)
+        self.assertIs(adapted.complex_buffer, source.complex_buffer)
+        self.assertIs(
+            adapted.subassembly_repetition,
+            source.subassembly_repetition,
+        )
+        self.assertIs(
+            adapted.complex_subassembly_repetition,
+            source.complex_subassembly_repetition,
+        )
+        self.assertIs(adapted.complex, source.complex)
+        self.assertIs(adapted.default_style, source.default_style)
+
+        self.assertEqual(
+            adapted.buffer.presentation.count_label.style.font_size_px,
+            42,
+        )
+        assert adapted.complex_buffer is not None
+        complex_presentation = adapted.complex_buffer.presentation
+        assert isinstance(
+            complex_presentation,
+            FramedTilesBufferPresentationConfig,
+        )
+        self.assertEqual(
+            complex_presentation.count_label.style.font_size_px,
+            35,
+        )
+        self.assertEqual(
+            complex_presentation.tile.frame.corners.size_px,
+            30,
+        )
+        self.assertEqual(
+            complex_presentation.tile.frame.border.thickness_px,
+            2,
+        )
+        assert adapted.complex_buffer.tile_output is not None
+        self.assertEqual(
+            adapted.complex_buffer.tile_output.resolve().pixel_size,
+            ImageSize(width_px=200, height_px=200),
+        )
+        assert complex_presentation.collage_output is not None
+        self.assertEqual(
+            complex_presentation.collage_output.resolve().pixel_size,
+            ImageSize(width_px=1200, height_px=800),
+        )
+
     def test_manual_frame_selection_replays_only_required_prefix(self) -> None:
         steps = tuple(ManualPlanStep(f"step-{index}") for index in range(1, 5))
         clip = _resolved_manual_clip(

@@ -3437,6 +3437,15 @@ function editorPreviewRenderSnapshot(tab) {
   return snapshot;
 }
 
+async function currentEditorExportSnapshot(tab) {
+  // Preview snapshots may intentionally be stale until the user refreshes them.
+  // Exports must instead wait for structured edits and use current source content.
+  while (tab.pendingStructuredSourcePromise) {
+    await tab.pendingStructuredSourcePromise;
+  }
+  return currentEditorPreviewSnapshot(tab);
+}
+
 function currentEditorPreviewSnapshot(tab) {
   const snapshot = {
     content: tab.content,
@@ -7663,7 +7672,7 @@ async function startDocumentExportOperation(tab) {
   if (!tabSourceReady(tab)) {
     return;
   }
-  const snapshot = editorPreviewRenderSnapshot(tab);
+  const snapshot = await currentEditorExportSnapshot(tab);
   const exportState = documentExportState(tab);
   const format = exportState.format;
   const exportProfileId =
@@ -7877,7 +7886,7 @@ async function startVideoExportOperation(tab) {
   if (!tabSourceReady(tab)) {
     return;
   }
-  const snapshot = editorPreviewRenderSnapshot(tab);
+  const snapshot = await currentEditorExportSnapshot(tab);
   const exportState = videoExportState(tab);
   if (!exportState.exportProfileId) {
     throw new Error("Select a video export profile before exporting.");
@@ -10561,6 +10570,18 @@ function renderVideoTransitionAnimationEditor(title, animation, onChange) {
   );
   controls.appendChild(
     renderStructuredNumberInput(
+      "Slide distance (% of short edge)",
+      current.slideDistancePercent,
+      { min: "0", step: "0.01" },
+      (value) =>
+        emit(
+          { slideDistancePercent: value },
+          `${title} slide distance updated.`,
+        ),
+    ),
+  );
+  controls.appendChild(
+    renderStructuredNumberInput(
       "Duration seconds",
       current.timing.durationSeconds,
       { min: "0", step: "0.01" },
@@ -10605,7 +10626,7 @@ function renderVideoBufferPopupStyleEditor(tab, value, onChange) {
     ),
   );
   editor.appendChild(
-    renderVideoImagePlacementEditor(current.placement, (placement, status, options) =>
+    renderVideoFrameRelativeImagePlacementEditor(current.placement, (placement, status, options) =>
       emit({ placement }, status, options),
     ),
   );
@@ -10623,6 +10644,59 @@ function renderVideoBufferPopupStyleEditor(tab, value, onChange) {
   return section;
 }
 
+function renderVideoFrameRelativeTextStyleEditor(tab, value, onChange) {
+  const normalized = normalizeVideoFrameRelativeTextStyleDraft(value);
+  return renderManualTextStyleEditor(
+    tab,
+    {
+      color: normalized.color,
+      fontSizePx: normalized.fontSizePercent,
+      font: normalized.font,
+    },
+    (style, status, options) =>
+      onChange(
+        normalizeVideoFrameRelativeTextStyleDraft({
+          color: style.color,
+          fontSizePercent: style.fontSizePx,
+          font: style.font,
+        }),
+        status,
+        options,
+      ),
+    {
+      fontSizeLabel: "Font size (% of short edge)",
+      fontSizeMin: "0.01",
+      fontSizeStep: "0.01",
+    },
+  );
+}
+
+function renderVideoFrameRelativeTextPlacementEditor(value, onChange) {
+  const normalized = normalizeVideoFrameRelativeTextPlacementDraft(value);
+  return renderManualTextPlacementEditor(
+    {
+      anchor: normalized.anchor,
+      offsetXPx: normalized.offsetXPercent,
+      offsetYPx: normalized.offsetYPercent,
+    },
+    (placement, status, options) =>
+      onChange(
+        normalizeVideoFrameRelativeTextPlacementDraft({
+          anchor: placement.anchor,
+          offsetXPercent: placement.offsetXPx,
+          offsetYPercent: placement.offsetYPx,
+        }),
+        status,
+        options,
+      ),
+    {
+      offsetXLabel: "Offset X (% of short edge)",
+      offsetYLabel: "Offset Y (% of short edge)",
+      offsetStep: "0.01",
+    },
+  );
+}
+
 function renderVideoOverlayTextStyleEditor(tab, value, onChange) {
   let current = normalizeVideoOverlayTextDraft(value);
   const emit = (patch, status, options = {}) => {
@@ -10634,12 +10708,25 @@ function renderVideoOverlayTextStyleEditor(tab, value, onChange) {
     className: "manual-style-block-editor video-overlay-text-editor",
   });
   editor.appendChild(
-    renderManualTextStyleEditor(tab, current.style, (style, status, options) =>
+    renderStructuredNumberInput(
+      "Visible duration seconds",
+      current.durationSeconds,
+      { min: "0", step: "0.01" },
+      (durationSeconds) =>
+        emit(
+          { durationSeconds },
+          "Overlay text visible duration updated.",
+          { rerender: false },
+        ),
+    ),
+  );
+  editor.appendChild(
+    renderVideoFrameRelativeTextStyleEditor(tab, current.style, (style, status, options) =>
       emit({ style }, status, options),
     ),
   );
   editor.appendChild(
-    renderManualTextPlacementEditor(current.placement, (placement, status, options) =>
+    renderVideoFrameRelativeTextPlacementEditor(current.placement, (placement, status, options) =>
       emit({ placement }, status, options),
     ),
   );
@@ -10982,6 +11069,46 @@ function renderVideoImagePlacementEditor(placement, onChange) {
       current.offsetYPx,
       { step: "1" },
       (value) => emit({ offsetYPx: value }, "Image Y offset updated."),
+    ),
+  );
+  group.appendChild(controls);
+  return group;
+}
+
+function renderVideoFrameRelativeImagePlacementEditor(placement, onChange) {
+  let current = normalizeVideoFrameRelativeImagePlacementDraft(placement);
+  const emit = (patch, status) => {
+    current = normalizeVideoFrameRelativeImagePlacementDraft({
+      ...current,
+      ...patch,
+    });
+    onChange(current, status, { rerender: false });
+  };
+  const group = makeElement("div", { className: "manual-style-inline-section" });
+  group.appendChild(makeElement("h4", { text: "Placement" }));
+  const controls = makeElement("div", { className: "manual-style-grid" });
+  controls.appendChild(
+    renderManualEnumSelect(
+      "Anchor",
+      ["top-left", "top-right", "bottom-left", "bottom-right", "center"],
+      current.anchor,
+      (value) => emit({ anchor: value }, "Image anchor updated."),
+    ),
+  );
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Offset X (% of short edge)",
+      current.offsetXPercent,
+      { step: "0.01" },
+      (value) => emit({ offsetXPercent: value }, "Image X offset updated."),
+    ),
+  );
+  controls.appendChild(
+    renderStructuredNumberInput(
+      "Offset Y (% of short edge)",
+      current.offsetYPercent,
+      { step: "0.01" },
+      (value) => emit({ offsetYPercent: value }, "Image Y offset updated."),
     ),
   );
   group.appendChild(controls);
@@ -15556,7 +15683,7 @@ function renderManualAdditionSymbolEditor(tab, value, options = {}) {
   return group;
 }
 
-function renderManualTextStyleEditor(tab, style, onChange) {
+function renderManualTextStyleEditor(tab, style, onChange, editorOptions = {}) {
   let current = normalizeManualTextStyle(style);
   const emit = (patch, status, options = { rerender: false }) => {
     current = normalizeManualTextStyle({ ...current, ...patch });
@@ -15575,9 +15702,12 @@ function renderManualTextStyleEditor(tab, style, onChange) {
   );
   controls.appendChild(
     renderStructuredNumberInput(
-      "Font size px",
+      editorOptions.fontSizeLabel || "Font size px",
       current.fontSizePx,
-      { min: "1", step: "1" },
+      {
+        min: editorOptions.fontSizeMin || "1",
+        step: editorOptions.fontSizeStep || "1",
+      },
       (value) => emit({ fontSizePx: value }, "Font size updated."),
     ),
   );
@@ -15645,7 +15775,7 @@ function renderManualEnumSelect(label, values, currentValue, onChange) {
   return field;
 }
 
-function renderManualTextPlacementEditor(placement, onChange) {
+function renderManualTextPlacementEditor(placement, onChange, editorOptions = {}) {
   let current = normalizeManualTextPlacement(placement);
   const emit = (patch, status) => {
     current = normalizeManualTextPlacement({ ...current, ...patch });
@@ -15672,17 +15802,17 @@ function renderManualTextPlacementEditor(placement, onChange) {
   ));
   controls.appendChild(
     renderStructuredNumberInput(
-      "Offset X px",
+      editorOptions.offsetXLabel || "Offset X px",
       current.offsetXPx,
-      { step: "1" },
+      { step: editorOptions.offsetStep || "1" },
       (value) => emit({ offsetXPx: value }, "Text X offset updated."),
     ),
   );
   controls.appendChild(
     renderStructuredNumberInput(
-      "Offset Y px",
+      editorOptions.offsetYLabel || "Offset Y px",
       current.offsetYPx,
-      { step: "1" },
+      { step: editorOptions.offsetStep || "1" },
       (value) => emit({ offsetYPx: value }, "Text Y offset updated."),
     ),
   );
@@ -19303,6 +19433,10 @@ function videoTransitionAnimationFromYaml(value = {}, fallbackDuration = "0.35")
     enter: value?.enter || "fade",
     exit: value?.exit || "fade",
     timing: videoTimingFromYaml(value?.timing, fallbackDuration),
+    slideDistancePercent: ratioToPercentString(
+      value?.slide_distance_ratio,
+      40 / 1080,
+    ),
   });
 }
 
@@ -19311,6 +19445,7 @@ function normalizeVideoTransitionAnimationDraft(value = {}) {
     enter: normalizeVideoTransitionKind(value?.enter, "fade"),
     exit: normalizeVideoTransitionKind(value?.exit, "fade"),
     timing: normalizeVideoAnimationTimingDraft(value?.timing),
+    slideDistancePercent: String(value?.slideDistancePercent ?? "3.703704"),
   };
 }
 
@@ -19320,6 +19455,10 @@ function videoTransitionAnimationSourceObject(value) {
     enter: normalized.enter,
     exit: normalized.exit,
     timing: videoTimingSourceObject(normalized.timing),
+    slide_distance_ratio: percentValueToRatio(
+      normalized.slideDistancePercent,
+      40 / 1080,
+    ),
   };
 }
 
@@ -19330,10 +19469,10 @@ function normalizeVideoTransitionKind(value, fallback = "fade") {
 function videoBufferPopupFromYaml(value = {}) {
   return normalizeVideoBufferPopupDraft({
     maxFrameRatio: value?.max_frame_ratio ?? "0.35",
-    placement: videoImagePlacementFromYaml(value?.placement, {
+    placement: videoFrameRelativeImagePlacementFromYaml(value?.placement, {
       anchor: "top-right",
-      offsetXPx: "-32",
-      offsetYPx: "32",
+      offsetXPercent: "-2.962963",
+      offsetYPercent: "2.962963",
     }),
     animation: videoTransitionAnimationFromYaml(value?.animation, "0.25"),
     background: value?.background || null,
@@ -19343,10 +19482,10 @@ function videoBufferPopupFromYaml(value = {}) {
 function normalizeVideoBufferPopupDraft(value = {}) {
   return {
     maxFrameRatio: String(value?.maxFrameRatio ?? "0.35"),
-    placement: normalizeVideoImagePlacementDraft(value?.placement, {
+    placement: normalizeVideoFrameRelativeImagePlacementDraft(value?.placement, {
       anchor: "top-right",
-      offsetXPx: "-32",
-      offsetYPx: "32",
+      offsetXPercent: "-2.962963",
+      offsetYPercent: "2.962963",
     }),
     animation: normalizeVideoTransitionAnimationDraft(value?.animation),
     background: value?.background
@@ -19363,7 +19502,7 @@ function videoBufferPopupSourceObject(value) {
   const normalized = normalizeVideoBufferPopupDraft(value);
   return {
     max_frame_ratio: numberValue(normalized.maxFrameRatio, 0.35),
-    placement: videoImagePlacementSourceObject(normalized.placement),
+    placement: videoFrameRelativeImagePlacementSourceObject(normalized.placement),
     animation: videoTransitionAnimationSourceObject(normalized.animation),
     background: normalized.background || undefined,
   };
@@ -19371,22 +19510,22 @@ function videoBufferPopupSourceObject(value) {
 
 function videoOverlayTextFromYaml(value = {}) {
   return normalizeVideoOverlayTextDraft({
-    style: manualTextStyleFromYaml(value?.style, {
-      color: "#000000FF",
-      fontSizePx: "96",
-    }),
-    placement: manualTextPlacementFromYaml(value?.placement || { anchor: "center" }),
+    durationSeconds: value?.duration_seconds ?? "0",
+    style: videoFrameRelativeTextStyleFromYaml(value?.style),
+    placement: videoFrameRelativeTextPlacementFromYaml(
+      value?.placement || { anchor: "center" },
+    ),
     animation: videoTransitionAnimationFromYaml(value?.animation, "0.35"),
   });
 }
 
 function normalizeVideoOverlayTextDraft(value = {}) {
   return {
-    style: normalizeManualTextStyle(value?.style, {
-      color: "#000000FF",
-      fontSizePx: "96",
-    }),
-    placement: normalizeManualTextPlacement(value?.placement || { anchor: "center" }),
+    durationSeconds: String(value?.durationSeconds ?? "0"),
+    style: normalizeVideoFrameRelativeTextStyleDraft(value?.style),
+    placement: normalizeVideoFrameRelativeTextPlacementDraft(
+      value?.placement || { anchor: "center" },
+    ),
     animation: normalizeVideoTransitionAnimationDraft(value?.animation),
   };
 }
@@ -19398,8 +19537,9 @@ function defaultVideoOverlayTextDraft() {
 function videoOverlayTextSourceObject(value) {
   const normalized = normalizeVideoOverlayTextDraft(value);
   return {
-    style: videoTextStyleSourceObject(normalized.style),
-    placement: videoTextPlacementSourceObject(normalized.placement),
+    duration_seconds: numberValue(normalized.durationSeconds, 0),
+    style: videoFrameRelativeTextStyleSourceObject(normalized.style),
+    placement: videoFrameRelativeTextPlacementSourceObject(normalized.placement),
     animation: videoTransitionAnimationSourceObject(normalized.animation),
   };
 }
@@ -20071,6 +20211,116 @@ function videoLayerSourceObject(value) {
   };
 }
 
+function videoFrameRelativeImagePlacementFromYaml(value = {}, fallback = {}) {
+  return normalizeVideoFrameRelativeImagePlacementDraft({
+    anchor: value?.anchor || fallback.anchor || "top-right",
+    offsetXPercent: ratioToPercentString(
+      value?.offset_x_ratio,
+      numberValue(fallback.offsetXPercent, 0) / 100,
+    ),
+    offsetYPercent: ratioToPercentString(
+      value?.offset_y_ratio,
+      numberValue(fallback.offsetYPercent, 0) / 100,
+    ),
+  });
+}
+
+function normalizeVideoFrameRelativeImagePlacementDraft(value = {}, fallback = {}) {
+  const anchor = [
+    "top-left",
+    "top-right",
+    "bottom-left",
+    "bottom-right",
+    "center",
+  ].includes(value?.anchor)
+    ? value.anchor
+    : fallback.anchor || "top-right";
+  return {
+    anchor,
+    offsetXPercent: String(
+      value?.offsetXPercent ?? fallback.offsetXPercent ?? "0",
+    ),
+    offsetYPercent: String(
+      value?.offsetYPercent ?? fallback.offsetYPercent ?? "0",
+    ),
+  };
+}
+
+function videoFrameRelativeImagePlacementSourceObject(value) {
+  const normalized = normalizeVideoFrameRelativeImagePlacementDraft(value);
+  return {
+    anchor: normalized.anchor,
+    offset_x_ratio: percentValueToRatio(normalized.offsetXPercent),
+    offset_y_ratio: percentValueToRatio(normalized.offsetYPercent),
+  };
+}
+
+function videoFrameRelativeTextStyleFromYaml(value = {}) {
+  return normalizeVideoFrameRelativeTextStyleDraft({
+    color: value?.color || "#000000FF",
+    fontSizePercent: ratioToPercentString(value?.font_size_ratio, 96 / 1080),
+    font: manualFontFromYaml(value?.font),
+  });
+}
+
+function normalizeVideoFrameRelativeTextStyleDraft(value = {}) {
+  return {
+    color: normalizeRgbaHexColor(value?.color) || "#000000FF",
+    fontSizePercent: String(value?.fontSizePercent ?? "8.888889"),
+    font: normalizeManualFont(value?.font),
+  };
+}
+
+function videoFrameRelativeTextStyleSourceObject(value) {
+  const normalized = normalizeVideoFrameRelativeTextStyleDraft(value);
+  return {
+    color: normalized.color,
+    font_size_ratio: percentValueToRatio(
+      normalized.fontSizePercent,
+      96 / 1080,
+    ),
+    font: videoFontSourceObject(normalized.font),
+  };
+}
+
+function videoFrameRelativeTextPlacementFromYaml(value = {}) {
+  return normalizeVideoFrameRelativeTextPlacementDraft({
+    anchor: value?.anchor || "center",
+    offsetXPercent: ratioToPercentString(value?.offset_x_ratio, 0),
+    offsetYPercent: ratioToPercentString(value?.offset_y_ratio, 0),
+  });
+}
+
+function normalizeVideoFrameRelativeTextPlacementDraft(value = {}) {
+  const anchor = [
+    "top-left",
+    "top-center",
+    "top-right",
+    "center-left",
+    "center",
+    "center-right",
+    "bottom-left",
+    "bottom-center",
+    "bottom-right",
+  ].includes(value?.anchor)
+    ? value.anchor
+    : "center";
+  return {
+    anchor,
+    offsetXPercent: String(value?.offsetXPercent ?? "0"),
+    offsetYPercent: String(value?.offsetYPercent ?? "0"),
+  };
+}
+
+function videoFrameRelativeTextPlacementSourceObject(value) {
+  const normalized = normalizeVideoFrameRelativeTextPlacementDraft(value);
+  return {
+    anchor: normalized.anchor,
+    offset_x_ratio: percentValueToRatio(normalized.offsetXPercent),
+    offset_y_ratio: percentValueToRatio(normalized.offsetYPercent),
+  };
+}
+
 function videoImagePlacementFromYaml(value = {}, fallback = {}) {
   return normalizeVideoImagePlacementDraft({
     anchor: value?.anchor || fallback.anchor || "top-left",
@@ -20186,6 +20436,15 @@ function splitTagList(value) {
 function numberValue(value, fallback = 0) {
   const number = Number(value);
   return Number.isFinite(number) ? number : fallback;
+}
+
+function ratioToPercentString(value, fallback = 0) {
+  const percent = numberValue(value, fallback) * 100;
+  return String(Number(percent.toFixed(6)));
+}
+
+function percentValueToRatio(value, fallback = 0) {
+  return numberValue(value, fallback * 100) / 100;
 }
 
 function integerValue(value, fallback = 0) {

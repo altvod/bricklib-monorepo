@@ -458,8 +458,41 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("if (!tabSourceReady(tab))", function_source)
         self.assertLess(
             function_source.index("if (!tabSourceReady(tab))"),
-            function_source.index("editorPreviewRenderSnapshot(tab)"),
+            function_source.index("currentEditorExportSnapshot(tab)"),
         )
+        self.assertNotIn("editorPreviewRenderSnapshot(tab)", function_source)
+
+    def test_exports_wait_for_structured_edits_and_use_current_content(self) -> None:
+        function_source = _function_source(
+            self.source,
+            "currentEditorExportSnapshot",
+        )
+
+        self.assertIn("while (tab.pendingStructuredSourcePromise)", function_source)
+        self.assertIn("await tab.pendingStructuredSourcePromise", function_source)
+        self.assertIn("return currentEditorPreviewSnapshot(tab)", function_source)
+        self.assertNotIn("editorPreviewDraft", function_source)
+
+    def test_disabled_video_step_range_ignores_retained_counter_values(self) -> None:
+        editor_source = _function_source(
+            self.source,
+            "renderVideoManualStepRangeEditor",
+        )
+        normalize_source = _function_source(
+            self.source,
+            "normalizeVideoStepRangeDraft",
+        )
+        serialize_source = _function_source(
+            self.source,
+            "videoStepRangeSourceObject",
+        )
+
+        self.assertIn("enabled: checked", editor_source)
+        self.assertIn("fromStep: next.stepRange?.fromStep", editor_source)
+        self.assertIn("toStep: next.stepRange?.toStep", editor_source)
+        self.assertIn("const enabled = Boolean(value?.enabled)", normalize_source)
+        self.assertIn("if (!normalized.enabled)", serialize_source)
+        self.assertIn("return undefined", serialize_source)
 
     def test_video_export_waits_for_source_before_snapshot(self) -> None:
         function_source = _function_source(
@@ -470,8 +503,9 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("if (!tabSourceReady(tab))", function_source)
         self.assertLess(
             function_source.index("if (!tabSourceReady(tab))"),
-            function_source.index("editorPreviewRenderSnapshot(tab)"),
+            function_source.index("currentEditorExportSnapshot(tab)"),
         )
+        self.assertNotIn("editorPreviewRenderSnapshot(tab)", function_source)
 
     def test_document_export_panel_offers_single_file_formats_only(self) -> None:
         function_source = _function_source(self.source, "documentExportFormats")
@@ -802,6 +836,8 @@ class StudioPreviewGuardTests(unittest.TestCase):
             "let current = normalizeVideoOverlayTextDraft(value)",
             overlay_source,
         )
+        self.assertIn('"Visible duration seconds"', overlay_source)
+        self.assertIn("current.durationSeconds", overlay_source)
         self.assertIn("let current = normalizeVideoCameraDraft(value)", camera_source)
         self.assertIn(
             "let current = normalizeVideoCameraFramingDraft(value)",
@@ -836,6 +872,69 @@ class StudioPreviewGuardTests(unittest.TestCase):
             "max_frame_ratio: numberValue(normalized.maxFrameRatio, 0.35)",
             serialize_source,
         )
+
+    def test_overlay_text_duration_round_trips_through_studio_drafts(self) -> None:
+        load_source = _function_source(self.source, "videoOverlayTextFromYaml")
+        normalize_source = _function_source(
+            self.source,
+            "normalizeVideoOverlayTextDraft",
+        )
+        serialize_source = _function_source(
+            self.source,
+            "videoOverlayTextSourceObject",
+        )
+
+        self.assertIn("value?.duration_seconds", load_source)
+        self.assertIn(
+            'durationSeconds: String(value?.durationSeconds ?? "0")',
+            normalize_source,
+        )
+        self.assertIn(
+            "duration_seconds: numberValue(normalized.durationSeconds, 0)",
+            serialize_source,
+        )
+
+    def test_manual_animation_relative_layout_round_trips_through_studio(
+        self,
+    ) -> None:
+        popup_load = _function_source(
+            self.source,
+            "videoFrameRelativeImagePlacementFromYaml",
+        )
+        popup_serialize = _function_source(
+            self.source,
+            "videoFrameRelativeImagePlacementSourceObject",
+        )
+        text_load = _function_source(
+            self.source,
+            "videoFrameRelativeTextStyleFromYaml",
+        )
+        text_serialize = _function_source(
+            self.source,
+            "videoFrameRelativeTextStyleSourceObject",
+        )
+        transition_load = _function_source(
+            self.source,
+            "videoTransitionAnimationFromYaml",
+        )
+        transition_serialize = _function_source(
+            self.source,
+            "videoTransitionAnimationSourceObject",
+        )
+        transition_editor = _function_source(
+            self.source,
+            "renderVideoTransitionAnimationEditor",
+        )
+
+        self.assertIn("value?.offset_x_ratio", popup_load)
+        self.assertIn("offset_x_ratio: percentValueToRatio", popup_serialize)
+        self.assertIn("value?.font_size_ratio", text_load)
+        self.assertIn("font_size_ratio: percentValueToRatio", text_serialize)
+        self.assertIn("value?.slide_distance_ratio", transition_load)
+        self.assertIn("slide_distance_ratio: percentValueToRatio", transition_serialize)
+        self.assertIn("Slide distance (% of short edge)", transition_editor)
+        self.assertIn("Font size (% of short edge)", self.source)
+        self.assertIn("Offset X (% of short edge)", self.source)
 
     def test_subassembly_rotation_pause_round_trips_through_studio_drafts(
         self,

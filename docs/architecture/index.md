@@ -182,7 +182,13 @@ video encoding are separate interfaces connected by an orchestrator, so concrete
 renderer and codec implementations do not leak into asset source DTOs or
 timeline resolution. Manual animation compilation emits causal scene and motion
 data without raster images; the concrete frame renderer produces assembly and
-overlay layers only for sampled output frames. The first concrete video-file
+overlay layers only for sampled output frames. Manual-animation configuration
+keeps frame-relative 2D layout values unresolved until concrete frame geometry
+is known; a video composition adapter then converts them to the compositor's
+pixel DTOs. Buffer popup artwork is rendered by the manual renderer with its
+manual style's pixel-authored output and presentation settings unchanged. The
+video compositor treats that artwork as a completed raster and controls only
+its outer size, placement, and animation. The first concrete video-file
 encoder shells out to FFmpeg behind the `VideoEncoder` interface, while the
 image-sequence encoder remains available for deterministic manifests.
 Geometry-level interpolation inside one manual action remains a renderer

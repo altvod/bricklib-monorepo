@@ -10,7 +10,9 @@ from bricklib.application.manual import (
     ImageComposerFactory,
     ProjectManualRuntimeFactory,
     RendererFactory,
-    resize_step_output_render_config,
+)
+from bricklib.application.video_manual_rendering import (
+    adapt_step_output_render_config_for_video,
 )
 from bricklib.assembly.errors import (
     MissingConnectionEnactmentError,
@@ -616,15 +618,16 @@ class ProjectManualAnimationFramePreRendererFactory:
             manual_style_id=clip.manual_style_id,
         )
         runtime_config = runtime_factory.build_runtime_config()
+        render_config = adapt_step_output_render_config_for_video(
+            runtime_config.render_config,
+            PixelRenderOutput(frame_size),
+        )
         runtime = ProjectManualRuntimeFactory(
             self.project_dir,
             self.registry,
             renderer_factory=self._renderer_factory,
             image_composer_factory=self._image_composer_factory,
-            render_config=resize_step_output_render_config(
-                runtime_config.render_config,
-                PixelRenderOutput(frame_size),
-            ),
+            render_config=render_config,
             plan_settings=runtime_config.plan_settings,
         ).build_runtime()
         (

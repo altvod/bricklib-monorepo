@@ -186,11 +186,31 @@ subassembly_rotation:
     easing: ease-in-out
 buffer_popup:
   max_frame_ratio: 0.35
+  placement:
+    anchor: top-right
+    offset_x_ratio: -0.03
+    offset_y_ratio: 0.03
   animation:
     enter: slide
     exit: fade
+    slide_distance_ratio: 0.037
     timing:
       duration_seconds: 0.25
+overlay_text:
+  duration_seconds: 0
+  style:
+    color: "#262626FF"
+    font_size_ratio: 0.089
+  placement:
+    anchor: center
+    offset_x_ratio: 0
+    offset_y_ratio: 0
+  animation:
+    enter: fade
+    exit: fade
+    slide_distance_ratio: 0.037
+    timing:
+      duration_seconds: 0.35
 camera:
   mode: reposition
   timing:
@@ -229,6 +249,27 @@ ratio of the video frame dimensions. It must be greater than `0` and no greater
 than `1`, and defaults to `0.35`. Popup images preserve their aspect ratio and
 are reduced to fit this bounding box when necessary; smaller source images are
 not enlarged.
+
+Repetition labels are shown after preceding manual actions and the repetition
+camera transition have finished. Overlay text `duration_seconds` controls how
+long a repetition label remains fully visible between its enter and exit
+transitions. It must be nonnegative and defaults to `0`; the configured
+animation transition duration is added before and after this visible interval.
+
+Manual-animation font sizes, placement offsets, and slide distances are ratios
+of the video's shorter frame edge. For example, `font_size_ratio: 0.08` renders
+text at eight percent of that edge. Both X and Y placement offsets use the same
+basis so layout proportions remain uniform when output resolution or aspect
+ratio changes. Placement ratios may be negative; font-size ratios must be
+positive and slide-distance ratios must be nonnegative. Pixel fields such as
+`font_size_px` and `offset_x_px` are not accepted in manual-animation styles.
+Studio presents these ratios as percentages.
+
+Buffer popup artwork is rendered with the referenced manual style's configured
+pixel sizes, including tile and collage outputs, labels, spacing, borders, and
+corners. The animation style does not alter those internals. After rendering,
+the completed popup raster is reduced uniformly when needed to satisfy
+`max_frame_ratio`, then placed and animated in frame-relative video coordinates.
 
 Camera `framing.mode` controls how manual animation renders choose the assembly
 view used for camera fitting:
@@ -358,7 +399,8 @@ Manual compilation does not render completed step images. It records causal
 assembly states and motion parameters, then main-scene pixels are produced only
 while sampled video frames are rendered. Buffer popup artwork is rendered
 lazily when a selected frame first uses it and is cached for the rest of that
-frame-render task. Buffer popup background colors, popup opacity and offsets,
+frame-render task. Buffer popup background colors, popup opacity and
+frame-relative offsets,
 static clip backgrounds, static image and text layers, and manual clip overlay
 layers are applied by the concrete rendering and composition path.
 

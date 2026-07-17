@@ -6,6 +6,11 @@ import io
 from pathlib import Path
 
 from bricklib.colors.model import RgbaColor
+from bricklib.manual.animation.style import (
+    FrameRelativeImagePlacement,
+    FrameRelativeTextPlacement,
+    FrameRelativeTextStyle,
+)
 from bricklib.rendering.composition.composer import ImageComposer
 from bricklib.rendering.composition.model import (
     ImageCompositionRequest,
@@ -160,10 +165,12 @@ class StaticVideoFramePreRenderer(VideoFramePreRenderer):
         animation_resolver: AnimationResolver | None = None,
         image_loader: VideoImageLoader | None = None,
         default_text_style: TextStyle | None = None,
+        frame_size: ImageSize | None = None,
     ) -> None:
         self._animation_resolver = animation_resolver or AnimationResolver()
         self._image_loader = image_loader or FileVideoImageLoader()
         self._default_text_style = default_text_style or _DEFAULT_TEXT_STYLE
+        self._frame_size = frame_size
 
     def pre_render(
         self,
@@ -250,17 +257,31 @@ class StaticVideoFramePreRenderer(VideoFramePreRenderer):
             raise VideoCompositionError("Expected overlay text timeline event")
 
         animation = self._animation_resolver.sample(frame_event).transition
-        placement = event.overlay_style.placement
+        if self._frame_size is None:
+            raise VideoCompositionError(
+                "Manual overlay text requires concrete video frame geometry"
+            )
+        placement = resolve_frame_relative_text_placement(
+            event.overlay_style.placement,
+            self._frame_size,
+        )
         opacity = 1.0
         if animation is not None:
-            placement = _offset_text_placement(placement, animation)
+            placement = _offset_text_placement(
+                placement,
+                animation,
+                self._frame_size,
+            )
             opacity = animation.opacity
         return (
             TextVideoFrameLayer(
                 annotation=TextAnnotation(
                     text=event.text,
                     placement=placement,
-                    style=event.overlay_style.style,
+                    style=resolve_frame_relative_text_style(
+                        event.overlay_style.style,
+                        self._frame_size,
+                    ),
                 ),
                 z_index=1000 + frame_event.event_index,
                 opacity=opacity,
@@ -302,26 +323,87 @@ def _text_style_with_opacity(style: TextStyle, opacity: float) -> TextStyle:
 def _offset_text_placement(
     placement: TextPlacement,
     animation: TransitionAnimationSample,
+    frame_size: ImageSize,
 ) -> TextPlacement:
+    offset_x_px, offset_y_px = resolve_frame_relative_offset(
+        animation.offset.x_ratio,
+        animation.offset.y_ratio,
+        frame_size,
+    )
     return dataclasses.replace(
         placement,
-        offset_x_px=placement.offset_x_px + animation.offset.x_px,
-        offset_y_px=placement.offset_y_px + animation.offset.y_px,
+        offset_x_px=placement.offset_x_px + offset_x_px,
+        offset_y_px=placement.offset_y_px + offset_y_px,
     )
 
 
-def offset_image_placement(
-    placement: ImagePlacement,
-    animation: TransitionAnimationSample,
+def resolve_frame_relative_image_placement(
+    placement: FrameRelativeImagePlacement,
+    frame_size: ImageSize,
+    animation: TransitionAnimationSample | None = None,
 ) -> ImagePlacement:
     """
-    Return an image placement offset by a sampled transition.
+    Resolve frame-relative image placement and an optional animation offset.
     """
-    return dataclasses.replace(
-        placement,
-        offset_x_px=placement.offset_x_px + animation.offset.x_px,
-        offset_y_px=placement.offset_y_px + animation.offset.y_px,
+    offset_x_ratio = placement.offset_x_ratio
+    offset_y_ratio = placement.offset_y_ratio
+    if animation is not None:
+        offset_x_ratio += animation.offset.x_ratio
+        offset_y_ratio += animation.offset.y_ratio
+    offset_x_px, offset_y_px = resolve_frame_relative_offset(
+        offset_x_ratio,
+        offset_y_ratio,
+        frame_size,
     )
+    return ImagePlacement(
+        anchor=placement.anchor,
+        offset_x_px=offset_x_px,
+        offset_y_px=offset_y_px,
+    )
+
+
+def resolve_frame_relative_text_placement(
+    placement: FrameRelativeTextPlacement,
+    frame_size: ImageSize,
+) -> TextPlacement:
+    """Resolve frame-relative text placement into compositor pixels."""
+    offset_x_px, offset_y_px = resolve_frame_relative_offset(
+        placement.offset_x_ratio,
+        placement.offset_y_ratio,
+        frame_size,
+    )
+    return TextPlacement(
+        anchor=placement.anchor,
+        offset_x_px=offset_x_px,
+        offset_y_px=offset_y_px,
+    )
+
+
+def resolve_frame_relative_text_style(
+    style: FrameRelativeTextStyle,
+    frame_size: ImageSize,
+) -> TextStyle:
+    """Resolve frame-relative text appearance into compositor pixels."""
+    basis_px = _frame_relative_basis_px(frame_size)
+    return TextStyle(
+        color=style.color,
+        font_size_px=max(1, round(style.font_size_ratio * basis_px)),
+        font=style.font,
+    )
+
+
+def resolve_frame_relative_offset(
+    x_ratio: float,
+    y_ratio: float,
+    frame_size: ImageSize,
+) -> tuple[int, int]:
+    """Resolve offset ratios against the shorter video frame edge."""
+    basis_px = _frame_relative_basis_px(frame_size)
+    return round(x_ratio * basis_px), round(y_ratio * basis_px)
+
+
+def _frame_relative_basis_px(frame_size: ImageSize) -> int:
+    return min(frame_size.width_px, frame_size.height_px)
 
 
 def _mime_type_for_path(path: Path) -> str:

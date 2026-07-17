@@ -1511,6 +1511,23 @@ class BricklibApiServerTest(unittest.TestCase):
         )
         self.assertEqual(style["data"]["subassembly_rotation"]["pause_seconds"], 0.0)
         self.assertEqual(style["data"]["buffer_popup"]["max_frame_ratio"], 0.35)
+        self.assertAlmostEqual(
+            style["data"]["buffer_popup"]["placement"]["offset_x_ratio"],
+            -32 / 1080,
+        )
+        self.assertAlmostEqual(
+            style["data"]["buffer_popup"]["animation"]["slide_distance_ratio"],
+            40 / 1080,
+        )
+        self.assertAlmostEqual(
+            style["data"]["overlay_text"]["style"]["font_size_ratio"],
+            0.088889,
+        )
+        self.assertEqual(style["data"]["overlay_text"]["duration_seconds"], 0.0)
+        self.assertNotIn(
+            "font_size_px",
+            style["data"]["overlay_text"]["style"],
+        )
         self.assertNotIn("export_profile", video["data"])
         self.assertEqual(video["data"]["canvas"]["aspect_ratio"], "16:9")
         self.assertEqual(video["data"]["clips"][0]["type"], "composition")

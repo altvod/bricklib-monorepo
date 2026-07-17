@@ -81,11 +81,25 @@ class VideoConfigurationTest(unittest.TestCase):
                         easing: linear
                     buffer_popup:
                       max_frame_ratio: 0.5
+                      placement:
+                        anchor: top-right
+                        offset_x_ratio: -0.03
+                        offset_y_ratio: 0.025
                       animation:
                         enter: slide
                         exit: fade
+                        slide_distance_ratio: 0.04
                         timing:
                           duration_seconds: 0.2
+                    overlay_text:
+                      duration_seconds: 0.8
+                      style:
+                        color: '#112233FF'
+                        font_size_ratio: 0.08
+                      placement:
+                        anchor: center
+                        offset_x_ratio: -0.01
+                        offset_y_ratio: 0.02
                     camera:
                       mode: dissolve
                       timing:
@@ -112,6 +126,8 @@ class VideoConfigurationTest(unittest.TestCase):
                           pause_seconds: 0.8
                           timing:
                             duration_seconds: 2.5
+                        overlay_text:
+                          duration_seconds: 1.2
                     """
                 ).strip()
                 + "\n",
@@ -150,6 +166,13 @@ class VideoConfigurationTest(unittest.TestCase):
             AnimationTransitionKind.SLIDE,
         )
         self.assertEqual(style.buffer_popup.max_frame_ratio, 0.5)
+        self.assertEqual(style.buffer_popup.placement.offset_x_ratio, -0.03)
+        self.assertEqual(style.buffer_popup.placement.offset_y_ratio, 0.025)
+        self.assertEqual(style.buffer_popup.animation.slide_distance_ratio, 0.04)
+        self.assertEqual(style.overlay_text.style.font_size_ratio, 0.08)
+        self.assertEqual(style.overlay_text.duration_seconds, 0.8)
+        self.assertEqual(style.overlay_text.placement.offset_x_ratio, -0.01)
+        self.assertEqual(style.overlay_text.placement.offset_y_ratio, 0.02)
         self.assertEqual(style.camera.mode, CameraTransitionMode.DISSOLVE)
         self.assertEqual(style.camera.framing.mode, ManualCameraFramingMode.KEY_STEP)
         self.assertEqual(style.camera.framing.key_tags, ("milestone",))
@@ -182,6 +205,10 @@ class VideoConfigurationTest(unittest.TestCase):
             style.tag_overrides["delicate"].buffer_popup.max_frame_ratio,
             0.6,
         )
+        self.assertEqual(
+            style.tag_overrides["delicate"].overlay_text.duration_seconds,
+            1.2,
+        )
 
     def test_manual_animation_buffer_popup_ratio_defaults_and_validates(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
@@ -199,6 +226,30 @@ class VideoConfigurationTest(unittest.TestCase):
                     )
                     with self.assertRaises(ValidationError):
                         ManualAnimationStyleLoader().load(path)
+
+    def test_manual_animation_style_rejects_removed_pixel_layout_fields(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "style.yaml"
+            for source in (
+                "id: motion\noverlay_text:\n  style:\n    color: '#000000FF'\n"
+                "    font_size_px: 96\n",
+                "id: motion\nbuffer_popup:\n  placement:\n    offset_x_px: 32\n",
+            ):
+                with self.subTest(source=source):
+                    path.write_text(source, encoding="utf-8")
+                    with self.assertRaises(ValidationError):
+                        ManualAnimationStyleLoader().load(path)
+
+    def test_rejects_negative_overlay_text_duration(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            path = Path(temporary_directory) / "style.yaml"
+            path.write_text(
+                "id: motion\noverlay_text:\n  duration_seconds: -0.1\n",
+                encoding="utf-8",
+            )
+
+            with self.assertRaises(ValidationError):
+                ManualAnimationStyleLoader().load(path)
 
     def test_enacted_connection_and_subassembly_rotation_default_to_animated(
         self,

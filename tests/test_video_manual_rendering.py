@@ -28,6 +28,9 @@ from bricklib.manual.animation.style import (
     AnimationTransitionKind,
     BufferPopupStyle,
     ConnectionAnimationMotion,
+    FrameRelativeTextPlacement,
+    FrameRelativeTextStyle,
+    OverlayTextStyle,
     PopupAnimationStyle,
 )
 from bricklib.manual.output import (
@@ -40,6 +43,7 @@ from bricklib.manual.rendering.renderer import (
     StepOutputRenderer,
     StepOutputRenderSession,
 )
+from bricklib.manual.rendering.request import StepOutputRenderOverrides
 from bricklib.models.reference import FileModelReference
 from bricklib.rendering.composition.model import (
     CanvasSpec,
@@ -73,6 +77,7 @@ from bricklib.videos.manual_rendering import (
 )
 from bricklib.videos.rendering import (
     ImageCompositionVideoFrameLayer,
+    TextVideoFrameLayer,
     VideoFrameRenderRequest,
 )
 from bricklib.videos.timeline import (
@@ -80,10 +85,59 @@ from bricklib.videos.timeline import (
     CameraTransitionTimelineEvent,
     ManualActionTimelineEvent,
     ManualAnimationActionKind,
+    OverlayTextTimelineEvent,
 )
 
 
 class ManualAnimationFramePreRendererTest(unittest.TestCase):
+    def test_resolves_overlay_text_layout_for_concrete_frame_size(self) -> None:
+        frame_size = ImageSize(width_px=96, height_px=54)
+        pre_renderer = ManualAnimationFramePreRenderer(
+            manual_clips={},
+            frame_size=frame_size,
+        )
+        style = OverlayTextStyle(
+            style=FrameRelativeTextStyle(
+                RgbaColor(0.0, 0.0, 0.0, 1.0),
+                font_size_ratio=0.1,
+            ),
+            placement=FrameRelativeTextPlacement(
+                offset_x_ratio=0.1,
+                offset_y_ratio=-0.1,
+            ),
+        )
+
+        result = pre_renderer.pre_render(
+            VideoFrameRenderRequest(
+                VideoFramePlan(
+                    frame_index=0,
+                    time_seconds=0.5,
+                    duration_seconds=1.0,
+                    active_events=(
+                        _frame_event(
+                            OverlayTextTimelineEvent(
+                                offset_seconds=0.0,
+                                duration_seconds=1.0,
+                                step_name="repeat",
+                                text="x 3",
+                                overlay_style=style,
+                            ),
+                            event_index=0,
+                            progress=0.5,
+                        ),
+                    ),
+                )
+            )
+        )
+
+        self.assertEqual(len(result.layers), 1)
+        layer = result.layers[0]
+        self.assertIsInstance(layer, TextVideoFrameLayer)
+        assert isinstance(layer, TextVideoFrameLayer)
+        self.assertEqual(layer.annotation.style.font_size_px, 5)
+        self.assertEqual(layer.annotation.placement.offset_x_px, 5)
+        self.assertEqual(layer.annotation.placement.offset_y_px, -5)
+
     def test_samples_enactment_transform_incrementally(self) -> None:
         source = _animated_source()
 
@@ -951,6 +1005,7 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
     def test_pre_renders_manual_scene_and_animated_buffer_popup(self) -> None:
         frame_size = ImageSize(width_px=96, height_px=54)
         renderer = RecordingStepOutputRenderer(frame_size)
+        overrides = StepOutputRenderOverrides()
         output = _subassembly_output_with_bricks("assembly", ("first",))
         pre_renderer = ManualAnimationFramePreRenderer(
             manual_clips={
@@ -963,7 +1018,13 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
                             output=output,
                         ),
                     ),
-                    buffer_overlays=(_buffer_overlay("connect", event_index=1),),
+                    buffer_overlays=(
+                        _buffer_overlay(
+                            "connect",
+                            event_index=1,
+                            overrides=overrides,
+                        ),
+                    ),
                 )
             },
             manual_renderers={0: renderer},
@@ -1018,6 +1079,7 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
         self.assertIsInstance(result.layers[1], ImageCompositionVideoFrameLayer)
         popup_layer = result.layers[1]
         assert isinstance(popup_layer, ImageCompositionVideoFrameLayer)
+        self.assertIs(renderer.requests[-1].overrides, overrides)
         self.assertEqual(popup_layer.layer.opacity, 0.5)
         self.assertEqual(
             popup_layer.layer.target_size,
@@ -1140,11 +1202,13 @@ def _buffer_overlay(
     step_name: str,
     *,
     event_index: int = 0,
+    overrides: StepOutputRenderOverrides | None = None,
 ) -> ManualBufferOverlaySource:
     return ManualBufferOverlaySource(
         step_name=step_name,
         timeline_event_index=event_index,
         output=BufferStepOutput((), LooseBrickBufferView()),
+        overrides=overrides,
     )
 
 

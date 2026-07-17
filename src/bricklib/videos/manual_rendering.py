@@ -55,7 +55,7 @@ from bricklib.rendering.output import ImageSize
 from bricklib.videos.animation import AnimationResolver, ease_progress
 from bricklib.videos.composition import (
     StaticVideoFramePreRenderer,
-    offset_image_placement,
+    resolve_frame_relative_image_placement,
 )
 from bricklib.videos.frames import FrameTimelineEvent, VideoFramePlan
 from bricklib.videos.progress import VideoProgress, VideoProgressReporter
@@ -378,7 +378,11 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
         progress_context: str | None = None,
         **kwargs,
     ) -> None:
-        super().__init__(animation_resolver=animation_resolver, **kwargs)
+        super().__init__(
+            animation_resolver=animation_resolver,
+            frame_size=frame_size,
+            **kwargs,
+        )
         self._manual_clips = dict(manual_clips)
         self._manual_renderers = dict(manual_renderers or {})
         self._manual_render_sessions: dict[int, StepOutputRenderSession] = {}
@@ -387,7 +391,6 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
             len(source.buffer_overlays) for source in self._manual_clips.values()
         )
         self._use_render_sessions = False
-        self._frame_size = frame_size
         self._animation_resolver = animation_resolver or AnimationResolver()
         self._image_composer = image_composer or PillowImageComposer(
             import_pillow_image_composer_dependencies()
@@ -506,9 +509,13 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
             )
             animation = self._animation_resolver.sample(frame_event).transition
             opacity = animation.opacity if animation is not None else 1.0
-            placement = event.popup_style.placement
-            if animation is not None:
-                placement = offset_image_placement(placement, animation)
+            if self._frame_size is None:
+                raise ValueError("Manual popup rendering requires a frame size")
+            placement = resolve_frame_relative_image_placement(
+                event.popup_style.placement,
+                self._frame_size,
+                animation,
+            )
             layers.append(
                 ImageCompositionVideoFrameLayer(
                     layer=ImageLayer(

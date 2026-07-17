@@ -100,6 +100,9 @@ folder per set. Reusable format-specific document export settings live in
 `document-export-profiles/`. Video compositions live in `videos/`, reusable
 video export settings live in `video-export-profiles/`, and reusable manual
 animation styles live in `manual-animation-styles/`.
+Manual-animation overlay font sizes, placement offsets, and slide distances use
+ratios of the shorter video frame edge rather than pixels; see
+`docs/video.md#manual-animation-styles` for the asset syntax.
 A set folder's name is only a storage path; the set ID comes
 from `set.yaml`, so folders may use human-friendly names such as
 `set-001-skyscraper`.

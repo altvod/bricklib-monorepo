@@ -105,8 +105,15 @@ class ManualAnimationTimelineResolver:
         events: list[TimelineEvent] = []
         action_offset = step_offset
         step_end = step_offset
+        repetition_offset: float | None = None
 
         for action_index, action in enumerate(step.actions):
+            starts_repetition = (
+                isinstance(action, RepeatSubassemblyAction)
+                and repetition_offset is None
+            )
+            if starts_repetition:
+                repetition_offset = action_offset
             kind = _action_kind(action)
             duration = _action_duration_seconds(action, step_style)
             events.append(
@@ -122,6 +129,8 @@ class ManualAnimationTimelineResolver:
                 )
             )
             action_offset += duration
+            if starts_repetition:
+                action_offset += _overlay_text_duration_seconds(step_style.overlay_text)
             if isinstance(action, RotateSubassemblyAction):
                 pause_seconds = step_style.subassembly_rotation.pause_seconds
                 if pause_seconds > 0:
@@ -154,13 +163,13 @@ class ManualAnimationTimelineResolver:
 
         repetition = _repetition_handle(step)
         if repetition is not None:
+            if repetition_offset is None:
+                repetition_offset = action_offset
             camera_duration = step_style.camera.timing.duration_seconds
-            text_duration = (
-                step_style.overlay_text.animation.timing.duration_seconds * 2
-            )
+            text_duration = _overlay_text_duration_seconds(step_style.overlay_text)
             events.append(
                 CameraTransitionTimelineEvent(
-                    offset_seconds=step_offset,
+                    offset_seconds=repetition_offset,
                     duration_seconds=camera_duration,
                     step_name=step.name,
                     camera_style=step_style.camera,
@@ -168,14 +177,17 @@ class ManualAnimationTimelineResolver:
             )
             events.append(
                 OverlayTextTimelineEvent(
-                    offset_seconds=step_offset + camera_duration,
+                    offset_seconds=repetition_offset + camera_duration,
                     duration_seconds=text_duration,
                     step_name=step.name,
                     text=f"x {repetition.total_count}",
                     overlay_style=step_style.overlay_text,
                 )
             )
-            step_end = max(step_end, step_offset + camera_duration + text_duration)
+            step_end = max(
+                step_end,
+                repetition_offset + camera_duration + text_duration,
+            )
 
         if step_end == step_offset:
             events.append(
@@ -302,3 +314,7 @@ def _repetition_handle(step: ManualPlanStep):
     ):
         return output.repetition.repetition
     return None
+
+
+def _overlay_text_duration_seconds(style) -> float:
+    return style.animation.timing.duration_seconds * 2 + style.duration_seconds

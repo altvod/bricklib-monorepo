@@ -4,6 +4,10 @@ from pathlib import Path
 
 from bricklib.colors.model import RgbaColor
 from bricklib.ids.project import VideoExportProfileId, VideoId
+from bricklib.manual.animation.style import (
+    FrameRelativeTextPlacement,
+    FrameRelativeTextStyle,
+)
 from bricklib.rendering.composition.model import (
     CanvasSpec,
     TextAnnotation,
@@ -20,6 +24,8 @@ from bricklib.videos.build import (
 from bricklib.videos.composition import (
     ImageComposerVideoFrameComposer,
     StaticVideoFramePreRenderer,
+    resolve_frame_relative_text_placement,
+    resolve_frame_relative_text_style,
 )
 from bricklib.videos.encoding import ImageSequenceVideoEncoder
 from bricklib.videos.export_profiles import FixedVideoFrameSize, VideoExportProfile
@@ -39,6 +45,47 @@ from bricklib.videos.timeline import (
 
 
 class VideoCompositionTest(unittest.TestCase):
+    def test_resolves_manual_overlay_layout_proportionally_to_short_frame_edge(
+        self,
+    ) -> None:
+        style = FrameRelativeTextStyle(
+            RgbaColor(0.0, 0.0, 0.0, 1.0),
+            font_size_ratio=0.1,
+        )
+        placement = FrameRelativeTextPlacement(
+            offset_x_ratio=0.05,
+            offset_y_ratio=-0.025,
+        )
+
+        resolved_1080 = resolve_frame_relative_text_style(
+            style,
+            ImageSize(width_px=1920, height_px=1080),
+        )
+        placement_1080 = resolve_frame_relative_text_placement(
+            placement,
+            ImageSize(width_px=1920, height_px=1080),
+        )
+        resolved_720 = resolve_frame_relative_text_style(
+            style,
+            ImageSize(width_px=1280, height_px=720),
+        )
+        placement_720 = resolve_frame_relative_text_placement(
+            placement,
+            ImageSize(width_px=1280, height_px=720),
+        )
+        resolved_portrait = resolve_frame_relative_text_style(
+            style,
+            ImageSize(width_px=1080, height_px=1920),
+        )
+
+        self.assertEqual(resolved_1080.font_size_px, 108)
+        self.assertEqual(placement_1080.offset_x_px, 54)
+        self.assertEqual(placement_1080.offset_y_px, -27)
+        self.assertEqual(resolved_720.font_size_px, 72)
+        self.assertEqual(placement_720.offset_x_px, 36)
+        self.assertEqual(placement_720.offset_y_px, -18)
+        self.assertEqual(resolved_portrait.font_size_px, 108)
+
     def test_composes_text_frame_with_pillow_image_composer(self) -> None:
         frame = VideoFramePlan(
             frame_index=0,

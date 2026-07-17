@@ -13,6 +13,10 @@ from bricklib.manual.animation.style import (
     CameraTransitionMode,
     ConnectionAnimationMotion,
     ConnectionAnimationStyle,
+    FrameRelativeImagePlacement,
+    FrameRelativeTextPlacement,
+    FrameRelativeTextStyle,
+    LayerAnimationStyle,
     ManualAnimationStyle,
     ManualAnimationTagOverride,
     ManualCameraFramingMode,
@@ -26,9 +30,9 @@ from bricklib.manual.animation.style import (
 from bricklib.serialization.schemas.base import DataclassSchema
 from bricklib.serialization.schemas.color import RgbaColorSchema
 from bricklib.serialization.schemas.composition import (
-    ImagePlacementSchema,
-    TextPlacementSchema,
-    TextStyleSchema,
+    FontSelectorSchema,
+    ImageAnchorSchema,
+    TextAnchorSchema,
 )
 from bricklib.serialization.schemas.ids import (
     ManualAnimationStyleIdSchema,
@@ -149,12 +153,12 @@ class SubassemblyRotationAnimationStyleSchema(ConnectionAnimationStyleSchema):
     )
 
 
-class PopupAnimationStyleSchema(DataclassSchema):
+class LayerAnimationStyleSchema(DataclassSchema):
     """
-    Marshmallow schema for popup enter and exit animation settings.
+    Marshmallow schema for shared frame-relative layer animation settings.
     """
 
-    dataclass_type = PopupAnimationStyle
+    dataclass_type = LayerAnimationStyle
 
     enter = fields.Enum(
         AnimationTransitionKind,
@@ -173,6 +177,31 @@ class PopupAnimationStyleSchema(DataclassSchema):
         required=False,
         load_default=lambda: AnimationTiming(0.25),
     )
+    slide_distance_ratio = fields.Float(
+        required=False,
+        load_default=lambda: LayerAnimationStyle().slide_distance_ratio,
+        validate=validate.Range(min=0),
+    )
+
+
+class PopupAnimationStyleSchema(LayerAnimationStyleSchema):
+    """
+    Marshmallow schema for popup enter and exit animation settings.
+    """
+
+    dataclass_type = PopupAnimationStyle
+
+
+class FrameRelativeImagePlacementSchema(DataclassSchema):
+    """
+    Marshmallow schema for frame-relative image placement.
+    """
+
+    dataclass_type = FrameRelativeImagePlacement
+
+    anchor = ImageAnchorSchema(required=False)
+    offset_x_ratio = fields.Float(required=False, load_default=0.0)
+    offset_y_ratio = fields.Float(required=False, load_default=0.0)
 
 
 class BufferPopupStyleSchema(DataclassSchema):
@@ -183,7 +212,7 @@ class BufferPopupStyleSchema(DataclassSchema):
     dataclass_type = BufferPopupStyle
 
     placement = fields.Nested(
-        ImagePlacementSchema,
+        FrameRelativeImagePlacementSchema,
         required=False,
         load_default=lambda: BufferPopupStyle().placement,
     )
@@ -200,7 +229,7 @@ class BufferPopupStyleSchema(DataclassSchema):
     )
 
 
-class TextAnimationStyleSchema(DataclassSchema):
+class TextAnimationStyleSchema(LayerAnimationStyleSchema):
     """
     Marshmallow schema for text overlay animation settings.
     """
@@ -226,6 +255,36 @@ class TextAnimationStyleSchema(DataclassSchema):
     )
 
 
+class FrameRelativeTextStyleSchema(DataclassSchema):
+    """
+    Marshmallow schema for frame-relative text appearance.
+    """
+
+    dataclass_type = FrameRelativeTextStyle
+
+    color = RgbaColorSchema(required=True)
+    font_size_ratio = fields.Float(
+        required=False,
+        load_default=lambda: (
+            FrameRelativeTextStyle(color=OverlayTextStyle().style.color).font_size_ratio
+        ),
+        validate=validate.Range(min=0, min_inclusive=False),
+    )
+    font = FontSelectorSchema(required=False)
+
+
+class FrameRelativeTextPlacementSchema(DataclassSchema):
+    """
+    Marshmallow schema for frame-relative text placement.
+    """
+
+    dataclass_type = FrameRelativeTextPlacement
+
+    anchor = TextAnchorSchema(required=False)
+    offset_x_ratio = fields.Float(required=False, load_default=0.0)
+    offset_y_ratio = fields.Float(required=False, load_default=0.0)
+
+
 class OverlayTextStyleSchema(DataclassSchema):
     """
     Marshmallow schema for animated overlay text styling.
@@ -234,12 +293,12 @@ class OverlayTextStyleSchema(DataclassSchema):
     dataclass_type = OverlayTextStyle
 
     style = fields.Nested(
-        TextStyleSchema,
+        FrameRelativeTextStyleSchema,
         required=False,
         load_default=lambda: OverlayTextStyle().style,
     )
     placement = fields.Nested(
-        TextPlacementSchema,
+        FrameRelativeTextPlacementSchema,
         required=False,
         load_default=lambda: OverlayTextStyle().placement,
     )
@@ -247,6 +306,11 @@ class OverlayTextStyleSchema(DataclassSchema):
         TextAnimationStyleSchema,
         required=False,
         load_default=TextAnimationStyle,
+    )
+    duration_seconds = fields.Float(
+        required=False,
+        load_default=0.0,
+        validate=validate.Range(min=0),
     )
 
 

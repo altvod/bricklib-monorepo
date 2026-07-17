@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import enum
+import math
 from collections.abc import Mapping
 from types import MappingProxyType
 
@@ -11,11 +12,16 @@ from bricklib.ids.project import ManualAnimationStyleId, ManualStyleId
 from bricklib.manual.tags import normalize_step_tags
 from bricklib.rendering.composition.model import (
     CenterTextAnchor,
-    ImagePlacement,
-    TextPlacement,
-    TextStyle,
+    DefaultFont,
+    FontSelector,
+    ImageAnchor,
+    TextAnchor,
     TopRightImageAnchor,
 )
+
+DEFAULT_MANUAL_ANIMATION_SLIDE_DISTANCE_RATIO = 40 / 1080
+DEFAULT_MANUAL_ANIMATION_POPUP_OFFSET_RATIO = 32 / 1080
+DEFAULT_MANUAL_ANIMATION_FONT_SIZE_RATIO = 96 / 1080
 
 
 class AnimationEasing(enum.Enum):
@@ -139,9 +145,9 @@ class SubassemblyRotationAnimationStyle:
 
 
 @dataclasses.dataclass(frozen=True)
-class PopupAnimationStyle:
+class LayerAnimationStyle:
     """
-    Enter and exit transition settings for an animated popup layer.
+    Shared enter and exit settings for a frame-relative animated layer.
     """
 
     enter: AnimationTransitionKind = AnimationTransitionKind.SLIDE
@@ -149,6 +155,37 @@ class PopupAnimationStyle:
     timing: AnimationTiming = dataclasses.field(
         default_factory=lambda: AnimationTiming(0.25)
     )
+    slide_distance_ratio: float = DEFAULT_MANUAL_ANIMATION_SLIDE_DISTANCE_RATIO
+
+    def __post_init__(self) -> None:
+        if not math.isfinite(self.slide_distance_ratio):
+            raise ValueError("Animation slide distance ratio must be finite")
+        if self.slide_distance_ratio < 0:
+            raise ValueError("Animation slide distance ratio cannot be negative")
+
+
+@dataclasses.dataclass(frozen=True)
+class PopupAnimationStyle(LayerAnimationStyle):
+    """
+    Enter and exit transition settings for an animated popup layer.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
+class FrameRelativeImagePlacement:
+    """
+    Image placement whose offsets are ratios of the shorter frame edge.
+    """
+
+    anchor: ImageAnchor = dataclasses.field(default_factory=TopRightImageAnchor)
+    offset_x_ratio: float = 0.0
+    offset_y_ratio: float = 0.0
+
+    def __post_init__(self) -> None:
+        if not math.isfinite(self.offset_x_ratio) or not math.isfinite(
+            self.offset_y_ratio
+        ):
+            raise ValueError("Frame-relative image placement ratios must be finite")
 
 
 @dataclasses.dataclass(frozen=True)
@@ -157,11 +194,11 @@ class BufferPopupStyle:
     Visual and transition settings for buffer popup overlays.
     """
 
-    placement: ImagePlacement = dataclasses.field(
-        default_factory=lambda: ImagePlacement(
+    placement: FrameRelativeImagePlacement = dataclasses.field(
+        default_factory=lambda: FrameRelativeImagePlacement(
             anchor=TopRightImageAnchor(),
-            offset_x_px=-32,
-            offset_y_px=32,
+            offset_x_ratio=-DEFAULT_MANUAL_ANIMATION_POPUP_OFFSET_RATIO,
+            offset_y_ratio=DEFAULT_MANUAL_ANIMATION_POPUP_OFFSET_RATIO,
         )
     )
     animation: PopupAnimationStyle = dataclasses.field(
@@ -176,7 +213,7 @@ class BufferPopupStyle:
 
 
 @dataclasses.dataclass(frozen=True)
-class TextAnimationStyle:
+class TextAnimationStyle(LayerAnimationStyle):
     """
     Enter and exit transition settings for animated text overlays.
     """
@@ -189,23 +226,62 @@ class TextAnimationStyle:
 
 
 @dataclasses.dataclass(frozen=True)
+class FrameRelativeTextStyle:
+    """
+    Text appearance with size relative to the shorter video frame edge.
+    """
+
+    color: RgbaColor
+    font_size_ratio: float = DEFAULT_MANUAL_ANIMATION_FONT_SIZE_RATIO
+    font: FontSelector = dataclasses.field(default_factory=DefaultFont)
+
+    def __post_init__(self) -> None:
+        if not math.isfinite(self.font_size_ratio):
+            raise ValueError("Frame-relative text font size ratio must be finite")
+        if self.font_size_ratio <= 0:
+            raise ValueError("Frame-relative text font size ratio must be positive")
+
+
+@dataclasses.dataclass(frozen=True)
+class FrameRelativeTextPlacement:
+    """
+    Text placement whose offsets are ratios of the shorter frame edge.
+    """
+
+    anchor: TextAnchor = dataclasses.field(default_factory=CenterTextAnchor)
+    offset_x_ratio: float = 0.0
+    offset_y_ratio: float = 0.0
+
+    def __post_init__(self) -> None:
+        if not math.isfinite(self.offset_x_ratio) or not math.isfinite(
+            self.offset_y_ratio
+        ):
+            raise ValueError("Frame-relative text placement ratios must be finite")
+
+
+@dataclasses.dataclass(frozen=True)
 class OverlayTextStyle:
     """
     Visual and transition settings for overlay text such as repetition counts.
     """
 
-    style: TextStyle = dataclasses.field(
-        default_factory=lambda: TextStyle(
+    style: FrameRelativeTextStyle = dataclasses.field(
+        default_factory=lambda: FrameRelativeTextStyle(
             RgbaColor(0.0, 0.0, 0.0, 1.0),
-            font_size_px=96,
+            font_size_ratio=DEFAULT_MANUAL_ANIMATION_FONT_SIZE_RATIO,
         )
     )
-    placement: TextPlacement = dataclasses.field(
-        default_factory=lambda: TextPlacement(anchor=CenterTextAnchor())
+    placement: FrameRelativeTextPlacement = dataclasses.field(
+        default_factory=lambda: FrameRelativeTextPlacement(anchor=CenterTextAnchor())
     )
     animation: TextAnimationStyle = dataclasses.field(
         default_factory=TextAnimationStyle
     )
+    duration_seconds: float = 0.0
+
+    def __post_init__(self) -> None:
+        if self.duration_seconds < 0:
+            raise ValueError("Overlay text duration cannot be negative")
 
 
 @dataclasses.dataclass(frozen=True)
