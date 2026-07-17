@@ -81,14 +81,13 @@ _TRANSFORMATION_PREPROCESSOR = TransformationPreprocessor()
 @dataclasses.dataclass(frozen=True)
 class ManualBufferOverlaySource:
     """
-    Declarative buffer-overlay input rendered lazily by the video frame renderer.
+    Declarative buffer-overlay input rendered with the complex manual buffer style.
     """
 
     step_name: str
     timeline_event_index: int
     output: BufferStepOutput
     overrides: StepOutputRenderOverrides | None = None
-    context: StepOutputRenderContext = StepOutputRenderContext.STANDALONE
 
     def __post_init__(self) -> None:
         if not self.step_name:
@@ -548,7 +547,7 @@ class ManualAnimationFramePreRenderer(StaticVideoFramePreRenderer):
             StepOutputRenderRequest(
                 output=overlay.output,
                 overrides=overlay.overrides,
-                context=overlay.context,
+                context=StepOutputRenderContext.COMPLEX,
             )
         )
         if image is None:

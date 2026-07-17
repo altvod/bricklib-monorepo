@@ -43,7 +43,10 @@ from bricklib.manual.rendering.renderer import (
     StepOutputRenderer,
     StepOutputRenderSession,
 )
-from bricklib.manual.rendering.request import StepOutputRenderOverrides
+from bricklib.manual.rendering.request import (
+    StepOutputRenderContext,
+    StepOutputRenderOverrides,
+)
 from bricklib.models.reference import FileModelReference
 from bricklib.rendering.composition.model import (
     CanvasSpec,
@@ -1080,6 +1083,10 @@ class ManualAnimationFramePreRendererTest(unittest.TestCase):
         popup_layer = result.layers[1]
         assert isinstance(popup_layer, ImageCompositionVideoFrameLayer)
         self.assertIs(renderer.requests[-1].overrides, overrides)
+        self.assertEqual(
+            renderer.requests[-1].context,
+            StepOutputRenderContext.COMPLEX,
+        )
         self.assertEqual(popup_layer.layer.opacity, 0.5)
         self.assertEqual(
             popup_layer.layer.target_size,

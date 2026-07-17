@@ -58,7 +58,6 @@ from bricklib.manual.plan.results import ManualPlanResult, ManualPlanStepResult
 from bricklib.manual.plan.runner import ManualPlanExecutionContext
 from bricklib.manual.rendering.renderer import StepOutputRenderer
 from bricklib.manual.rendering.request import (
-    StepOutputRenderContext,
     StepOutputRenderOverrides,
     StepOutputRenderRequest,
 )
@@ -1811,7 +1810,6 @@ def _manual_buffer_overlay_source(
             timeline_event_index=timeline_event_index,
             output=output.buffer,
             overrides=overrides,
-            context=StepOutputRenderContext.COMPLEX,
         )
     if isinstance(output, BufferStepOutput):
         return ManualBufferOverlaySource(
@@ -1819,7 +1817,6 @@ def _manual_buffer_overlay_source(
             timeline_event_index=timeline_event_index,
             output=output,
             overrides=overrides,
-            context=StepOutputRenderContext.STANDALONE,
         )
     return None
 
