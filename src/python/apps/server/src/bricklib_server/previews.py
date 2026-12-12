@@ -55,6 +55,7 @@ from bricklib_server.cache import (
     _preview_cache_dir,
     _set_definition_for_preview,
     _worker_project_payload,
+    manual_preview_keys,
 )
 from bricklib_server.details import _maybe_library_asset_ref_response
 from bricklib_server.editing import _diagnostic_responses
@@ -908,17 +909,15 @@ def _manual_steps_preview_endpoint_response(
         payload,
         manual_style_id,
     )
+    dependencies = manual_preview_keys(app, content, current_set_id, manual_style_id)
     preview_entries = []
     missing_outputs: list[ManualStepPreviewOutputSpec] = []
     for step in steps:
         output_file = _manual_step_preview_output_file(
-            app,
             config,
-            content=content,
+            dependencies=dependencies,
             step_index=step["step_index"],
             step_key=step["step_key"],
-            current_set_id=current_set_id,
-            manual_style_id=manual_style_id,
             preview_width=preview_width,
             preview_height=preview_height,
             preview_scale=preview_scale,
@@ -948,20 +947,30 @@ def _manual_steps_preview_endpoint_response(
             )
 
     if missing_outputs:
-        _render_manual_step_previews(
+        errors = _render_manual_step_previews(
             app,
             config,
             worker_orchestrator,
             content=content,
             outputs=tuple(missing_outputs),
+            prepared=config.render_cache_dir / "prepared" / (dependencies[0] + ".zip"),
             current_set_id=current_set_id,
             manual_style_id=manual_style_id,
             preview_width=preview_width,
             preview_height=preview_height,
             preview_scale=preview_scale,
         )
+        for entry in preview_entries:
+            if entry["step_index"] in errors:
+                entry.update(
+                    status="error",
+                    preview_url=None,
+                    message=errors[entry["step_index"]],
+                )
     return {
-        "status": "ready",
+        "status": "partial"
+        if any(item["status"] == "error" for item in preview_entries)
+        else "ready",
         "previews": preview_entries,
         "preview_width": preview_width,
         "preview_height": preview_height,

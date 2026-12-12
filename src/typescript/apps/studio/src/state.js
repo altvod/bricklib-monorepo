@@ -115,7 +115,7 @@ const state = {
   previewQueuedKeys: new Set(),
   bamsStepPreviewStates: {},
   bamsStepPreviewQueue: [],
-  bamsStepPreviewActiveCount: 0,
+  bamsStepPreviewJobs: new Set(),
   bamsStepPreviewQueuedKeys: new Set(),
   bamsStepPreviewGeneration: 0,
   documentPreviewStates: {},
@@ -204,7 +204,7 @@ const setBrickDragMimeType = "application/x-bricklib-set-brick";
 
 const maxConcurrentPreviewRequests = 6;
 
-const maxConcurrentBamsStepPreviewRequests = 1;
+const maxConcurrentBamsStepPreviewRequests = 2;
 
 const defaultAssetPreviewHeight = 112;
 

@@ -182,6 +182,32 @@ class BricklibApplicationTest(unittest.TestCase):
         self.assertIsNotNone(result)
         self.assertEqual(result.step_count, 10)
 
+    def test_prepared_manual_renders_only_requested_steps(self):
+        content = (self.project_path / "manuals/three-block-line.bams").read_text()
+        with tempfile.TemporaryDirectory() as directory:
+            prepared = Path(directory) / "prepared.zip"
+            app = BricklibApplication(
+                self.project_path,
+                self.registry,
+                renderer_factory=lambda *_: self.fail("graphics during preparation"),
+            )
+            app.prepare_manual_steps(content, prepared)
+            for width in (160, 320):
+                self.renderer.requests.clear()
+                result = self.app.render_manual_step_previews(
+                    RenderManualStepPreviewsSpec(
+                        content="invalid BAMS cannot be replayed",
+                        outputs=(
+                            ManualStepPreviewOutputSpec(2, Path(directory) / "out.png"),
+                        ),
+                        output_size=ImageSize(width, 90),
+                    ),
+                    prepared=prepared,
+                )
+                self.assertEqual(len(self.renderer.requests), 1)
+                self.assertEqual(result.steps[0].step_name, "first_connection_finished")
+                self.assertEqual(result.steps[0].pixel_size, ImageSize(width, 90))
+
     def test_render_manual_step_previews_writes_unsaved_step_images(self) -> None:
         content = (self.project_path / "manuals" / "three-block-line.bams").read_text(
             encoding="utf-8"

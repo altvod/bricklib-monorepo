@@ -55,10 +55,10 @@ from bricklib_server.video_operation_progress import (
     VideoExportOperationProgressAggregator,
 )
 from bricklib_tasks.worker_task_types import (
+    ASSEMBLY_CAPABILITIES,
     DOCUMENT_EXPORT_CAPABILITIES,
     TASK_DOCUMENT_DRAFT_EXPORT,
     TASK_VIDEO_EXPORT,
-    VIDEO_EXPORT_CAPABILITIES,
 )
 from bricklib_video.progress import VideoProgress, VideoProgressReporter
 
@@ -344,7 +344,7 @@ def _export_video_artifact(
                     "keep_frames": spec.keep_frames,
                     "ffmpeg_executable": spec.ffmpeg_executable,
                 },
-                required_capabilities=VIDEO_EXPORT_CAPABILITIES,
+                required_capabilities=ASSEMBLY_CAPABILITIES,
             ),
             progress_callback=None,
             cancellation_token=cancellation_token,

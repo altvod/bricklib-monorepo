@@ -32,7 +32,12 @@ from bricklib_execution.orchestrator import (
     InlineWorkerOrchestrator,
     compatible_pool_ids,
 )
-from bricklib_tasks.worker_task_types import VIDEO_FRAME_RENDER_CAPABILITIES
+from bricklib_tasks.worker_task_types import (
+    ASSEMBLY_CAPABILITIES,
+    RENDER_CAPABILITIES,
+    VIDEO_EXPORT_CAPABILITIES,
+    VIDEO_FRAME_RENDER_CAPABILITIES,
+)
 
 
 class OrchestrationTest(unittest.TestCase):
@@ -49,6 +54,30 @@ class OrchestrationTest(unittest.TestCase):
         self.assertIn("video-frame-render", config.pools["render"].capabilities)
         self.assertNotIn("video-frame-render", config.pools["video"].capabilities)
         self.assertIn("external-process", config.pools["video"].capabilities)
+
+    def test_legacy_video_pool_never_claims_manual_previews(self):
+        with tempfile.TemporaryDirectory() as directory:
+            (Path(directory) / "orchestration.yaml").write_text("""
+defaults:
+  manual-preview-batch-size: 4
+pools:
+  render:
+    capabilities: [project-read, opengl-render]
+  video:
+    capabilities: [project-read, opengl-render, external-process, video-encode]
+""")
+            config = OrchestrationConfigLoader().load(directory)
+        self.assertEqual(config.manual_preview_batch_size, 4)
+        for policy in (config, OrchestrationConfig.default()):
+            self.assertEqual(
+                compatible_pool_ids(policy, RENDER_CAPABILITIES), ("render",)
+            )
+            self.assertEqual(
+                compatible_pool_ids(policy, ASSEMBLY_CAPABILITIES), ("assembly",)
+            )
+            self.assertEqual(
+                compatible_pool_ids(policy, VIDEO_EXPORT_CAPABILITIES), ("video",)
+            )
 
     def test_config_loader_reads_capability_pools(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:

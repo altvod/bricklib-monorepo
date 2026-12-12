@@ -43,9 +43,12 @@ class OrchestrationConfig:
     default_max_retries: int = 0
     worker_shutdown_grace_seconds: float = 5.0
     video_frame_range_size: int = 300
+    manual_preview_batch_size: int = 8
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "pools", MappingProxyType(dict(self.pools)))
+        if self.manual_preview_batch_size <= 0:
+            raise ValueError("Manual preview batch size must be positive")
         if self.video_frame_range_size <= 0:
             raise ValueError("Video frame range size must be positive")
 
@@ -56,6 +59,9 @@ class OrchestrationConfig:
         """
         return cls(
             pools={
+                "assembly": WorkerPoolConfig(
+                    pool_id="assembly", capabilities=("project-read", "manual-assembly")
+                ),
                 "render": WorkerPoolConfig(
                     pool_id="render",
                     workers=4,
@@ -72,7 +78,6 @@ class OrchestrationConfig:
                     workers=1,
                     capabilities=(
                         "project-read",
-                        "opengl-render",
                         "external-process",
                         "video-encode",
                     ),

@@ -49,6 +49,7 @@ from bricklib_rendering.output import ImageSize
 from bricklib_tasks.worker_task_types import (
     TASK_DOCUMENT_DRAFT_EXPORT,
     TASK_DOCUMENT_DRAFT_PREVIEW,
+    TASK_PREPARE_MANUAL,
     TASK_RENDER_ASSET_DRAFT_PREVIEW,
     TASK_RENDER_BRICK_GEOMETRY_PORT_PREVIEW,
     TASK_RENDER_BRICK_GEOMETRY_PREVIEW,
@@ -453,6 +454,22 @@ def render_generated_object_preview(task: TaskSpec) -> TaskSucceeded:
     return TaskSucceeded()
 
 
+@register_task_handler(TASK_PREPARE_MANUAL)
+def prepare_manual(task: TaskSpec) -> TaskSucceeded:
+    """Publish a resolution-independent manual on the shared volume."""
+    payload = task.payload
+    path = Path(_required_string(payload, "prepared"))
+    if not path.exists():
+        style = _optional_string(payload.get("manual_style_id"))
+        _load_app(payload).prepare_manual_steps(
+            _required_string(payload, "content"),
+            path,
+            current_set_id=_optional_string(payload.get("current_set_id")),
+            manual_style_id=ManualStyleId(style) if style else None,
+        )
+    return TaskSucceeded()
+
+
 @register_task_handler(TASK_RENDER_MANUAL_STEP_PREVIEWS)
 def render_manual_step_previews(task: TaskSpec) -> TaskSucceeded:
     """
@@ -468,9 +485,13 @@ def render_manual_step_previews(task: TaskSpec) -> TaskSucceeded:
         )
         for output in _required_list(payload, "outputs")
     )
+    # A previous attempt can have published a prefix before losing its lease.
+    outputs = tuple(output for output in outputs if not output.output_file.is_file())
+    if not outputs:
+        return TaskSucceeded()
     _load_app(payload).render_manual_step_previews(
         RenderManualStepPreviewsSpec(
-            content=_required_string(payload, "content"),
+            content="",
             outputs=outputs,
             output_size=ImageSize(
                 width_px=_required_int(payload, "preview_width")
@@ -487,7 +508,8 @@ def render_manual_step_previews(task: TaskSpec) -> TaskSucceeded:
                 if current_set_id is not None
                 else ManualBrickReferenceMode.GLOBAL
             ),
-        )
+        ),
+        prepared=Path(_required_string(payload, "prepared")),
     )
     return TaskSucceeded()
 

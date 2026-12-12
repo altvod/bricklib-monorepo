@@ -9,8 +9,9 @@ async function loadJson(url: string) {
   return response.json();
 }
 
-async function sendJson(url: string, payload: unknown) {
+async function sendJson(url: string, payload: unknown, signal?: AbortSignal) {
   const response = await fetch(url, {
+    signal,
     method: "POST",
     headers: {
       "Content-Type": "application/json",

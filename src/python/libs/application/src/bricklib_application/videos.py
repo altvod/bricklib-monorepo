@@ -57,7 +57,6 @@ from bricklib_manuals.rendering.request import (
     StepOutputRenderOverrides,
     StepOutputRenderRequest,
 )
-from bricklib_manuals.requests import FinalizeStepRequest, InitializeStepRequest
 from bricklib_rendering.composition.pillow import (
     PillowImageComposer,
     import_pillow_image_composer_dependencies,
@@ -126,11 +125,8 @@ from bricklib_workspace.manual.plan.actions import (
     EnactConnectionAction,
     MultiConnectBricksAction,
     MultiEnactConnectionAction,
-    RepeatSubassemblyAction,
     RotateSubassemblyAction,
-    StartSubassemblyAction,
 )
-from bricklib_workspace.manual.plan.runner import ManualPlanExecutionContext
 from bricklib_workspace.project.model.project import Project
 from bricklib_workspace.videos.resolution import (
     ProjectVideoResolver,
@@ -1221,7 +1217,6 @@ def _run_manual_plan_for_animation_sources(
     tuple[ManualActionFrameSource, ...],
     tuple[ManualAnimatedActionFrameSource, ...],
 ]:
-    context = ManualPlanExecutionContext(processor=runtime.processor)
     step_results: list[ManualPlanStepResult] = []
     action_sources: list[ManualActionFrameSource] = []
     animated_actions: list[ManualAnimatedActionFrameSource] = []
@@ -1255,121 +1250,100 @@ def _run_manual_plan_for_animation_sources(
         raise_if_cancelled()
         selected_step = step.name in selected_names
         try:
-            runtime.processor.initialize_step(InitializeStepRequest(step.name))
-            should_emphasize_bricks = False
             has_enactment_action = _step_has_enactment_action(step)
             pending_animated_actions: list[_PendingManualAnimatedAction] = []
-            for index, action in enumerate(step.actions):
-                try:
-                    event_entry = action_events.get((step.name, index))
-                    timeline_event_index, event = (
-                        event_entry if event_entry is not None else (None, None)
-                    )
-                    if _should_trace_direct_connection_motion(action, event):
-                        assert timeline_event_index is not None
-                        pending_animated_actions.append(
-                            _manual_direct_connection_motion_path(
-                                runtime.processor,
-                                step.name,
-                                index,
-                                timeline_event_index,
-                                action,
-                                event,
-                                step.render_overrides,
-                            )
-                        )
-                    if _should_trace_subassembly_rotation_motion(action, event):
-                        assert timeline_event_index is not None
-                        pending_animated_actions.append(
-                            _manual_subassembly_rotation_motion_path(
-                                runtime.processor,
-                                step.name,
-                                index,
-                                timeline_event_index,
-                                action,
-                                event,
-                                step.render_overrides,
-                            )
-                        )
-                    if isinstance(action, ContinueEnactmentAction):
-                        runtime.runner._apply_default_enactment_styles(
-                            clip.plan,
-                            action,
-                        )
-                        if _should_trace_enactment_continue(action, event):
-                            assert timeline_event_index is not None
-                            animated_source = _manual_animated_action_source(
-                                runtime.processor,
-                                step,
-                                index,
-                                timeline_event_index,
-                                action,
-                                event,
-                            )
-                            if animated_source is not None:
-                                animated_actions.append(animated_source)
-                                action_sources.append(
-                                    _manual_action_source_from_animated(animated_source)
-                                )
-                    action.apply(context)
-                    if isinstance(
-                        action,
-                        (EnactConnectionAction, MultiEnactConnectionAction),
-                    ):
-                        runtime.runner._apply_default_enactment_styles(
-                            clip.plan,
-                            action,
-                        )
-                    elif isinstance(
-                        action,
-                        (
-                            StartSubassemblyAction,
-                            ConnectBricksAction,
-                            MultiConnectBricksAction,
-                            RepeatSubassemblyAction,
-                            RotateSubassemblyAction,
-                        ),
-                    ):
-                        should_emphasize_bricks = True
 
-                    action_source = (
-                        _manual_action_source(
+            def before_action(
+                index,
+                action,
+                step=step,
+                pending_animated_actions=pending_animated_actions,
+            ):
+                event_entry = action_events.get((step.name, index))
+                timeline_event_index, event = (
+                    event_entry if event_entry is not None else (None, None)
+                )
+                if _should_trace_direct_connection_motion(action, event):
+                    assert timeline_event_index is not None
+                    pending_animated_actions.append(
+                        _manual_direct_connection_motion_path(
+                            runtime.processor,
+                            step.name,
+                            index,
+                            timeline_event_index,
+                            action,
+                            event,
+                            step.render_overrides,
+                        )
+                    )
+                if _should_trace_subassembly_rotation_motion(action, event):
+                    assert timeline_event_index is not None
+                    pending_animated_actions.append(
+                        _manual_subassembly_rotation_motion_path(
+                            runtime.processor,
+                            step.name,
+                            index,
+                            timeline_event_index,
+                            action,
+                            event,
+                            step.render_overrides,
+                        )
+                    )
+                if isinstance(action, ContinueEnactmentAction):
+                    if _should_trace_enactment_continue(action, event):
+                        assert timeline_event_index is not None
+                        animated_source = _manual_animated_action_source(
+                            runtime.processor,
+                            step,
+                            index,
+                            timeline_event_index,
+                            action,
+                            event,
+                        )
+                        if animated_source is not None:
+                            animated_actions.append(animated_source)
+                            action_sources.append(
+                                _manual_action_source_from_animated(animated_source)
+                            )
+
+            def after_action(
+                index,
+                action,
+                should_emphasize_bricks,
+                step=step,
+                has_enactment_action=has_enactment_action,
+            ):
+                event_entry = action_events.get((step.name, index))
+                timeline_event_index, event = (
+                    event_entry if event_entry is not None else (None, None)
+                )
+                action_source = (
+                    _manual_action_source(
+                        runtime.processor,
+                        step,
+                        index,
+                        timeline_event_index,
+                        event,
+                    )
+                    if event is not None
+                    else None
+                )
+                if action_source is not None:
+                    if should_emphasize_bricks and not has_enactment_action:
+                        runtime.runner._apply_default_brick_styles(clip.plan)
+                        action_source = _manual_action_source(
                             runtime.processor,
                             step,
                             index,
                             timeline_event_index,
                             event,
                         )
-                        if event is not None
-                        else None
-                    )
-                    if action_source is not None:
-                        if should_emphasize_bricks and not has_enactment_action:
-                            runtime.runner._apply_default_brick_styles(clip.plan)
-                            action_source = _manual_action_source(
-                                runtime.processor,
-                                step,
-                                index,
-                                timeline_event_index,
-                                event,
-                            )
-                        action_sources.append(action_source)
-                except Exception as exc:
-                    raise ManualPlanExecutionError(
-                        message=(
-                            f"Manual plan action {index} failed in step "
-                            f"{step.name!r}: {exc}"
-                        ),
-                        step_name=step.name,
-                        action_index=index,
-                    ) from exc
+                    action_sources.append(action_source)
 
-            if should_emphasize_bricks and not has_enactment_action:
-                runtime.runner._apply_default_brick_styles(clip.plan)
-
-            processor_result = runtime.processor.finalize_step(
-                FinalizeStepRequest(step.output.to_processor_request())
+            prepared, _ = runtime.runner.prepare_step(
+                clip.plan, step, before_action=before_action, after_action=after_action
             )
+            processor_result = prepared.processor_result
             for pending in pending_animated_actions:
                 animated_source = _manual_animated_action_source_from_motion_path(
                     pending,
@@ -1394,14 +1368,7 @@ def _run_manual_plan_for_animation_sources(
                 ):
                     action_sources.append(state_source)
 
-            step_results.append(
-                ManualPlanStepResult(
-                    step_name=step.name,
-                    processor_result=processor_result,
-                    image=None,
-                    tags=step.tags,
-                )
-            )
+            step_results.append(prepared)
             completed = progress_offset + step_index
             _update_video_progress(
                 progress_reporter,

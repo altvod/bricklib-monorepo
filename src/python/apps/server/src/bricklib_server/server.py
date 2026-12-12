@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import os
+import select
+import socket
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
@@ -10,6 +12,11 @@ from urllib.parse import parse_qs, urlparse
 
 from bricklib_application.app import (
     BricklibApplication,
+)
+from bricklib_core.orchestration.cancellation import (
+    CancellationToken,
+    TaskCancelledError,
+    task_cancellation_context,
 )
 from bricklib_execution.local import LocalProcessWorkerOrchestrator
 from bricklib_execution.model import TaskExecutionError
@@ -117,6 +124,25 @@ class BricklibHttpServer(ThreadingHTTPServer):
         if worker_orchestrator is not None:
             worker_orchestrator.shutdown()
         super().server_close()
+
+
+class _PreviewConnection(CancellationToken):
+    """Stop queued and leased preview work when the client disconnects."""
+
+    def __init__(self, connection):
+        super().__init__()
+        self.connection = connection
+
+    @property
+    def cancelled(self):
+        if super().cancelled:
+            return True
+        try:
+            if select.select([self.connection], [], [], 0)[0]:
+                return not self.connection.recv(1, socket.MSG_PEEK)
+        except OSError:
+            return True
+        return False
 
 
 class BricklibApiRouter:
@@ -580,12 +606,20 @@ class _BricklibRequestHandler(BaseHTTPRequestHandler):
         """
         content_length = int(self.headers.get("Content-Length", "0"))
         body = self.rfile.read(content_length)
-        response = BricklibApiRouter(
+        router = BricklibApiRouter(
             self.server.app,
             self.server.config,
             self.server.operation_manager,
             self.server.worker_orchestrator,
-        ).handle_post(self.path, body)
+        )
+        if urlparse(self.path).path == "/api/previews/manual-steps":
+            try:
+                with task_cancellation_context(_PreviewConnection(self.connection)):
+                    response = router.handle_post(self.path, body)
+            except TaskCancelledError:
+                return
+        else:
+            response = router.handle_post(self.path, body)
         self._write_response(response)
 
     def log_message(self, _format: str, *args: Any) -> None:

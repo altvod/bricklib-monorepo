@@ -214,9 +214,10 @@ function previewRenderScale() {
 
 function resetBamsStepPreviewQueue() {
   state.bamsStepPreviewGeneration += 1;
+  for (const job of state.bamsStepPreviewJobs) job.controller.abort();
+  state.bamsStepPreviewJobs.clear();
   state.bamsStepPreviewStates = {};
   state.bamsStepPreviewQueue = [];
-  state.bamsStepPreviewActiveCount = 0;
   state.bamsStepPreviewQueuedKeys = new Set();
 }
 

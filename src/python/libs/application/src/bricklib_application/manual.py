@@ -39,7 +39,7 @@ from bricklib_workspace.manual.interpreter.brick_references import (
 )
 from bricklib_workspace.manual.interpreter.interpreter import ManualDslInterpreter
 from bricklib_workspace.manual.interpreter.runner import ManualDslRunner
-from bricklib_workspace.manual.plan.runner import ManualPlanRunner
+from bricklib_workspace.manual.plan.runner import ManualPlanAssembler, ManualPlanRunner
 from bricklib_workspace.manual.processor import ManualPlanProcessor
 from bricklib_workspace.project.asset_resolver import ProjectAssetResolver
 from bricklib_workspace.project.formula_evaluator import ProjectFormulaEvaluator
@@ -104,6 +104,27 @@ class ProjectManualRuntimeFactory:
         self._manual_style_id = manual_style_id
         self._brick_reference_resolver = brick_reference_resolver
 
+    def _interpreter(self, settings: ManualPlanSettings):
+        return ManualDslInterpreter(
+            formula_evaluator=ProjectFormulaEvaluator(
+                list(self.registry.asset_library.variable_definitions)
+            ),
+            settings=settings,
+            brick_reference_resolver=(
+                self._brick_reference_resolver
+                or ManualBrickReferenceResolver(
+                    asset_resolver=ProjectAssetResolver(self.registry)
+                )
+            ),
+        )
+
+    def prepare_steps(self, content: str):
+        """Interpret and assemble without creating a renderer or composer."""
+        interpreter = self._interpreter(self.build_runtime_config().plan_settings)
+        plan = interpreter.interpret(LarkManualDslParser().parse(content))
+        processor = ManualPlanProcessor(ProjectBrickInstantiator(self.registry))
+        return ManualPlanAssembler(processor).iter_prepared(plan)
+
     def build_runtime(self) -> ManualPlanRuntime:
         """
         Build a complete manual plan runtime.
@@ -124,18 +145,7 @@ class ProjectManualRuntimeFactory:
             dsl_runner=ManualDslRunner(
                 plan_runner=plan_runner,
                 parser=LarkManualDslParser(),
-                interpreter=ManualDslInterpreter(
-                    formula_evaluator=ProjectFormulaEvaluator(
-                        list(self.registry.asset_library.variable_definitions)
-                    ),
-                    settings=runtime_config.plan_settings,
-                    brick_reference_resolver=(
-                        self._brick_reference_resolver
-                        or ManualBrickReferenceResolver(
-                            asset_resolver=ProjectAssetResolver(self.registry)
-                        )
-                    ),
-                ),
+                interpreter=self._interpreter(runtime_config.plan_settings),
             ),
             processor=processor,
             step_output_renderer=step_output_renderer,

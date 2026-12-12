@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import hashlib
+import threading
+from itertools import batched
 from pathlib import Path
 
 from bricklib_application.app import (
@@ -30,7 +32,8 @@ from bricklib_core.ids.project import (
     ManualStyleId,
 )
 from bricklib_core.models.reference import GeneratedRegularObjectType
-from bricklib_execution.model import TaskSpec
+from bricklib_core.orchestration.cancellation import current_cancellation_token
+from bricklib_execution.model import TaskExecutionError, TaskSpec
 from bricklib_execution.orchestrator import WorkerOrchestrator
 from bricklib_rendering.output import ImageSize
 from bricklib_server.cache import _preview_view_task_payload, _worker_project_payload
@@ -45,7 +48,9 @@ from bricklib_server.preview_options import (
     _rgb_color_to_hex,
 )
 from bricklib_tasks.worker_task_types import (
+    ASSEMBLY_CAPABILITIES,
     RENDER_CAPABILITIES,
+    TASK_PREPARE_MANUAL,
     TASK_RENDER_ASSET_DRAFT_PREVIEW,
     TASK_RENDER_BRICK_GEOMETRY_PORT_PREVIEW,
     TASK_RENDER_BRICK_GEOMETRY_PREVIEW,
@@ -283,6 +288,23 @@ def _render_generated_object_asset_preview(
     )
 
 
+# Serialize duplicate preparation on the single scheduler without accumulating locks.
+_PREPARATION_LOCKS = tuple(threading.Lock() for _ in range(64))
+
+
+def _preview_batches(outputs, size):
+    batch = []
+    for output in sorted(outputs, key=lambda item: item.step_index):
+        if batch and (
+            len(batch) == size or output.step_index != batch[-1].step_index + 1
+        ):
+            yield batch
+            batch = []
+        batch.append(output)
+    if batch:
+        yield batch
+
+
 def _render_manual_step_previews(
     app: BricklibApplication,
     config: BricklibServerConfig,
@@ -290,12 +312,13 @@ def _render_manual_step_previews(
     *,
     content: str,
     outputs: tuple[ManualStepPreviewOutputSpec, ...],
+    prepared: Path,
     current_set_id: str | None,
     manual_style_id: ManualStyleId | None,
     preview_width: int,
     preview_height: int,
     preview_scale: int,
-) -> None:
+) -> dict[int, str]:
     if worker_orchestrator is None:
         app.render_manual_step_previews(
             RenderManualStepPreviewsSpec(
@@ -316,32 +339,60 @@ def _render_manual_step_previews(
                 ),
             )
         )
-        return
+        return {}
 
-    worker_orchestrator.run(
-        TaskSpec(
-            task_type=TASK_RENDER_MANUAL_STEP_PREVIEWS,
-            payload={
-                **_worker_project_payload(app, config),
-                "content": content,
-                "outputs": [
-                    {
-                        "step_index": output.step_index,
-                        "output_file": str(output.output_file),
-                    }
-                    for output in outputs
-                ],
-                "current_set_id": current_set_id,
-                "manual_style_id": (
-                    manual_style_id.value if manual_style_id is not None else None
+    token = current_cancellation_token()
+    common = {
+        **_worker_project_payload(app, config),
+        "prepared": str(prepared),
+        "current_set_id": current_set_id,
+        "manual_style_id": manual_style_id.value if manual_style_id else None,
+    }
+    with _PREPARATION_LOCKS[hash(prepared) % len(_PREPARATION_LOCKS)]:
+        if not prepared.exists():
+            worker_orchestrator.run(
+                TaskSpec(
+                    task_type=TASK_PREPARE_MANUAL,
+                    required_capabilities=ASSEMBLY_CAPABILITIES,
+                    payload={**common, "content": content},
+                    max_retries=max(1, config.orchestration.default_max_retries),
                 ),
-                "preview_width": preview_width,
-                "preview_height": preview_height,
-                "preview_scale": preview_scale,
-            },
-            required_capabilities=RENDER_CAPABILITIES,
-        )
-    )
+                cancellation_token=token,
+            )
+
+    errors = {}
+    batches = _preview_batches(outputs, config.orchestration.manual_preview_batch_size)
+    # Bound outstanding work so that an interactive request can interleave.
+    for group in batched(batches, 2, strict=False):
+        tasks = [
+            TaskSpec(
+                task_type=TASK_RENDER_MANUAL_STEP_PREVIEWS,
+                label=(
+                    f"Manual steps {batch[0].step_index + 1}-{batch[-1].step_index + 1}"
+                ),
+                payload={
+                    **common,
+                    "outputs": [
+                        {"step_index": x.step_index, "output_file": str(x.output_file)}
+                        for x in batch
+                    ],
+                    "preview_width": preview_width,
+                    "preview_height": preview_height,
+                    "preview_scale": preview_scale,
+                },
+                required_capabilities=RENDER_CAPABILITIES,
+                max_retries=max(1, config.orchestration.default_max_retries),
+            )
+            for batch in group
+        ]
+        try:
+            worker_orchestrator.run_many(tasks, cancellation_token=token)
+        except TaskExecutionError as exc:
+            for batch in group:
+                for output in batch:
+                    if not output.output_file.is_file():
+                        errors[output.step_index] = str(exc)
+    return errors
 
 
 def _render_brick_geometry_preview(

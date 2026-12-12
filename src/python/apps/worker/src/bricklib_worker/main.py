@@ -4,6 +4,7 @@ import argparse
 import dataclasses
 import json
 import os
+import resource
 import socket
 import threading
 import time
@@ -60,6 +61,7 @@ def main():
     parser.add_argument("--scheduler", default="http://server:8766")
     parser.add_argument("--pool", required=True)
     parser.add_argument("--max-tasks", type=int, default=50)
+    parser.add_argument("--recycle-mib", type=int, default=1536)
     args = parser.parse_args()
     identity = {"pool": args.pool, "worker": socket.gethostname(), "pid": os.getpid()}
     completed = 0
@@ -67,10 +69,25 @@ def main():
         try:
             claim = post(args.scheduler + "/claim", identity)
             if claim:
+                task = claim["task"]
+                name = task["label"] or task["task_type"]
+                started = time.monotonic()
+                print(f"{args.pool} starting {name}", flush=True)
                 execute(args.scheduler, claim)
                 completed += 1
+                peak = resource.getrusage(resource.RUSAGE_SELF).ru_maxrss / 1024
+                elapsed = time.monotonic() - started
+                print(
+                    f"{args.pool} finished {name} in {elapsed:.2f}s, "
+                    f"peak {peak:.0f} MiB",
+                    flush=True,
+                )
+                if peak >= args.recycle_mib:
+                    print("Recycling worker at memory threshold", flush=True)
+                    return
             else:
                 time.sleep(0.25)
         except OSError as exc:
             print(f"Scheduler connection failed: {exc}", flush=True)
             time.sleep(2)
+    print(f"Recycling {args.pool} after {completed} tasks", flush=True)

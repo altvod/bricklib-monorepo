@@ -155,6 +155,7 @@ class TrimeshPyrenderRenderer(Renderer):
         )
         self._material_resolver = RenderMaterialResolver(material_library)
         self._smooth = smooth
+        self._geometry = {}
 
     @property
     def dependencies(self) -> TrimeshPyrenderDependencies:
@@ -282,9 +283,13 @@ class TrimeshPyrenderRenderer(Renderer):
     ) -> tuple[_LoadedObject, ...]:
         loaded_objects = []
         for render_object in render_objects:
-            model_scene = self._model_cache.load(render_object.model)
+            if render_object.model not in self._geometry:
+                model_scene = self._model_cache.load(render_object.model)
+                self._geometry[render_object.model] = extract_meshes(
+                    model_scene, self.dependencies
+                )
             transform = transformation_to_matrix(render_object.transform)
-            meshes = extract_meshes(model_scene, self.dependencies)
+            meshes = self._geometry[render_object.model]
             transformed_bounds = [
                 transform_bounds(mesh.bounds, transform) for mesh in meshes
             ]
@@ -316,12 +321,14 @@ class TrimeshPyrenderRenderer(Renderer):
         loaded_objects: tuple[_LoadedObject, ...],
         dependencies: TrimeshPyrenderDependencies,
     ) -> None:
+        prototypes = {}
         for loaded_object in loaded_objects:
             self._add_loaded_object_nodes(
                 request,
                 pyrender_scene,
                 loaded_object,
                 dependencies,
+                prototypes,
             )
 
     def _add_loaded_object_nodes(
@@ -330,32 +337,56 @@ class TrimeshPyrenderRenderer(Renderer):
         pyrender_scene: Any,
         loaded_object: _LoadedObject,
         dependencies: TrimeshPyrenderDependencies,
+        prototypes: dict,
     ) -> tuple[_SceneObjectNodes, ...]:
         render_object = loaded_object.render_object
         if not render_object.style.emphasis.is_visible():
             return ()
 
         edge_style = _effective_edge_style(render_object, request.scene_preset)
+        # Mesh primitives own GL handles. Share only within this scene/context.
+        materials = tuple(
+            self._material_resolver.resolve(
+                render_object.materialization, render_object.style, part_id=mesh.part_id
+            )
+            for mesh in loaded_object.meshes
+        )
+        key = (render_object.model, materials, edge_style)
+        pose = _matrix_to_numpy(loaded_object.transform, dependencies)
+        if key not in prototypes:
+            parts = self._build_prototype(
+                loaded_object, materials, edge_style, dependencies
+            )
+            # Long video sessions may cycle through many appearances.
+            if len(prototypes) >= 128:
+                prototypes.pop(next(iter(prototypes)))
+            prototypes[key] = parts
+        nodes = []
+        for index, (surface, edge) in enumerate(prototypes[key]):
+            name = f"{render_object.id}/{index}"
+            object_node = pyrender_scene.add(surface, pose=pose, name=name)
+            edge_node = (
+                pyrender_scene.add(edge, pose=pose, name=name + "/edge")
+                if edge is not None
+                else None
+            )
+            nodes.append(_SceneObjectNodes(object_node, edge_node))
+        return tuple(nodes)
+
+    def _build_prototype(self, loaded_object, materials, edge_style, dependencies):
+        parts = []
         shared_edge_keys = (
             _shared_mesh_edge_keys(loaded_object.meshes)
             if edge_style is not None and not _is_no_edge_shading(edge_style)
             else set()
         )
-        pose = _matrix_to_numpy(loaded_object.transform, dependencies)
-        nodes: list[_SceneObjectNodes] = []
-        for mesh in loaded_object.meshes:
-            material = self._material_resolver.resolve(
-                render_object.materialization,
-                render_object.style,
-                part_id=mesh.part_id,
-            )
+        for mesh, material in zip(loaded_object.meshes, materials, strict=True):
             pyrender_mesh = dependencies.pyrender.Mesh.from_trimesh(
                 mesh.mesh,
                 material=make_pyrender_material(dependencies.pyrender, material),
                 smooth=self._smooth,
             )
-            object_node = pyrender_scene.add(pyrender_mesh, pose=pose)
-            edge_node = None
+            edge_mesh = None
             if edge_style is not None:
                 edge_mesh = _make_edge_mesh(
                     mesh.mesh,
@@ -364,10 +395,8 @@ class TrimeshPyrenderRenderer(Renderer):
                     dependencies,
                     shared_edge_keys,
                 )
-                if edge_mesh is not None:
-                    edge_node = pyrender_scene.add(edge_mesh, pose=pose)
-            nodes.append(_SceneObjectNodes(object_node, edge_node))
-        return tuple(nodes)
+            parts.append((pyrender_mesh, edge_mesh))
+        return parts
 
     def _add_camera(
         self,
@@ -493,11 +522,7 @@ class TrimeshPyrenderRenderSession(RendererSession):
         self._resolved_output = request.output.resolve()
         _validate_content_area(self._resolved_output)
         self._scene = owner._create_pyrender_scene(request, self._dependencies)
-        self._renderer = _make_offscreen_renderer(
-            self._resolved_output,
-            self._dependencies,
-            owner._opengl_platform,
-        )
+        self._prototypes = {}
         self._loaded_objects: dict[str, _LoadedObject] = {}
         self._object_nodes: dict[str, tuple[_SceneObjectNodes, ...]] = {}
         self._floor_node = None
@@ -522,6 +547,12 @@ class TrimeshPyrenderRenderSession(RendererSession):
             self._scene,
             request,
             self._dependencies,
+        )
+
+        self._renderer = _make_offscreen_renderer(
+            self._resolved_output,
+            self._dependencies,
+            owner._opengl_platform,
         )
 
     def apply(self, delta: RenderSceneDelta) -> None:
@@ -582,6 +613,10 @@ class TrimeshPyrenderRenderSession(RendererSession):
         if self._renderer is not None:
             self._renderer.delete()
             self._renderer = None
+            self._prototypes.clear()
+            self._object_nodes.clear()
+            self._loaded_objects.clear()
+            self._scene = None
 
     def _reset(self, request: RenderRequest) -> None:
         self.close()
@@ -596,6 +631,7 @@ class TrimeshPyrenderRenderSession(RendererSession):
             self._scene,
             loaded,
             self._dependencies,
+            self._prototypes,
         )
 
     def _remove_object(self, object_id: str) -> None:
@@ -944,6 +980,51 @@ def _render_flags(
     return flags
 
 
+def _ordered_mesh_nodes(scene):
+    """Preserve pyrender depth ordering with stable ties for coplanar parts."""
+    camera = scene.get_pose(scene.main_camera_node)[:3, 3]
+    return sorted(
+        scene.mesh_nodes,
+        key=lambda node: (
+            node.mesh.is_transparent,
+            -math.dist(scene.get_pose(node)[:3, 3], camera),
+            node.name or "",
+        ),
+    )
+
+
+class _ContextPrograms:
+    """Reuse shader variants within one offscreen GL context.
+
+    OSMesa can return a distinct pointer wrapper for every getContext()
+    call. Pyrender includes it in the key and retains a program per draw.
+    The internal renderer already has exactly one context and owns deletion.
+    """
+
+    def __init__(self, cache):
+        self._cache = cache
+        self._variants = {}
+
+    def get_program(
+        self, vertex_shader, fragment_shader, geometry_shader=None, defines=None
+    ):
+        key = (
+            vertex_shader,
+            fragment_shader,
+            geometry_shader,
+            tuple(sorted((defines or {}).items())),
+        )
+        if key not in self._variants:
+            self._variants[key] = self._cache.get_program(
+                vertex_shader, fragment_shader, geometry_shader, defines
+            )
+        return self._variants[key]
+
+    def clear(self):
+        self._variants.clear()
+        self._cache.clear()
+
+
 def _make_offscreen_renderer(
     resolved_output: ResolvedRenderOutput,
     dependencies: TrimeshPyrenderDependencies,
@@ -952,10 +1033,16 @@ def _make_offscreen_renderer(
     with _native_opengl_context_initialization(opengl_platform):
         for attempt in range(_NATIVE_OPENGL_DISPLAY_RETRY_ATTEMPTS):
             try:
-                return dependencies.pyrender.OffscreenRenderer(
+                renderer = dependencies.pyrender.OffscreenRenderer(
                     viewport_width=resolved_output.pixel_size.width_px,
                     viewport_height=resolved_output.pixel_size.height_px,
                 )
+                internal = getattr(renderer, "_renderer", None)
+                if hasattr(internal, "_sorted_mesh_nodes"):
+                    internal._sorted_mesh_nodes = _ordered_mesh_nodes
+                if hasattr(internal, "_program_cache"):
+                    internal._program_cache = _ContextPrograms(internal._program_cache)
+                return renderer
             except IndexError as exc:
                 if not _is_native_opengl_display_unavailable(exc, opengl_platform):
                     raise

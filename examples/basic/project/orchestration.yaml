@@ -3,7 +3,11 @@ defaults:
   max-retries: 0
   worker-shutdown-grace-seconds: 5
   video-frame-range-size: 300
+  manual-preview-batch-size: 8
 pools:
+  assembly:
+    workers: 1
+    capabilities: [project-read, manual-assembly]
   render:
     workers: 4
     opengl-platform: native
@@ -15,10 +19,8 @@ pools:
     max-tasks-per-worker: 50
   video:
     workers: 1
-    opengl-platform: native
     capabilities:
       - project-read
-      - opengl-render
       - external-process
       - video-encode
     max-tasks-per-worker: 10

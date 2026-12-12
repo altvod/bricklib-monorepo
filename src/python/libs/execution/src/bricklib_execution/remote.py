@@ -2,6 +2,7 @@
 
 import dataclasses
 import json
+import logging
 import queue
 import threading
 import time
@@ -21,6 +22,7 @@ class _Job:
     pools: tuple[str, ...]
     events: queue.Queue = dataclasses.field(default_factory=queue.Queue)
     pool: str | None = None
+    worker: str | None = None
     seen: float = dataclasses.field(default_factory=time.monotonic)
 
 
@@ -49,6 +51,7 @@ class RemoteScheduler(Scheduler):
                 for key, job in self._jobs.items():
                     if job.pool is None and pool in job.pools:
                         job.pool = pool
+                        job.worker = body["worker"]
                         job.seen = time.monotonic()
                         job.events.put(
                             TaskWorkerAssignment(pool, body["worker"], body["pid"])
@@ -101,7 +104,24 @@ class RemoteScheduler(Scheduler):
                     else:
                         expired = now - job.seen > 30
                 if expired:
-                    raise TaskExecutionError(f"Worker unavailable for {task.task_type}")
+                    description = task.label or task.task_type
+                    logging.getLogger(__name__).warning(
+                        "Lease expired for %s in %s, worker %s, attempt %d/%d",
+                        description,
+                        job.pool or pools,
+                        job.worker,
+                        attempt,
+                        max_attempts,
+                    )
+                    if job.pool is not None:
+                        raise TaskExecutionError(
+                            f"Lost heartbeat from {job.pool}/{job.worker} for "
+                            f"{description} after 30s "
+                            f"(attempt {attempt}/{max_attempts})"
+                        )
+                    raise TaskExecutionError(
+                        f"No worker claimed {description} in pools {pools} for 90s"
+                    )
                 if deadline and now >= deadline:
                     raise TaskExecutionError(f"Task {task.task_type} exceeded timeout")
                 try:

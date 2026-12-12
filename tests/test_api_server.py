@@ -24,6 +24,7 @@ from bricklib_core.model_inspection.model import ModelInspection, ModelPart
 from bricklib_core.models.reference import FileModelReference
 from bricklib_execution.model import TaskExecutionError, TaskSpec
 from bricklib_execution.observer import TaskWorkerAssignment
+from bricklib_execution.orchestrator import WorkerOrchestrator
 from bricklib_rendering.composition.model import RasterImage
 from bricklib_rendering.output import ImageSize
 from bricklib_server.http import (
@@ -34,10 +35,10 @@ from bricklib_server.operations import OperationManager
 from bricklib_server.previews import _document_draft_preview_cache_key
 from bricklib_server.server import BricklibApiRouter
 from bricklib_tasks.worker_task_types import (
+    ASSEMBLY_CAPABILITIES,
     RENDER_CAPABILITIES,
     TASK_DOCUMENT_DRAFT_PREVIEW,
     TASK_VIDEO_EXPORT,
-    VIDEO_EXPORT_CAPABILITIES,
 )
 from bricklib_workspace.project.project_loader import ProjectLoader
 
@@ -2547,6 +2548,50 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(references[0]["library_id"], "at")
         self.assertEqual(references[0]["asset_id"], "AT10010-f001")
 
+    def test_preview_batches_keep_completed_outputs_after_worker_failure(self):
+        batches = []
+
+        def handler(task):
+            if task.required_capabilities == ASSEMBLY_CAPABILITIES:
+                path = Path(task.payload["prepared"])
+                path.parent.mkdir(parents=True, exist_ok=True)
+                path.touch()
+                return {}
+            self.assertNotIn("content", task.payload)
+            outputs = task.payload["outputs"]
+            batches.append([output["step_index"] for output in outputs])
+            for output in outputs:
+                if output["step_index"] == 9 and len(batches) == 2:
+                    raise TaskExecutionError("worker died")
+                Path(output["output_file"]).write_bytes(b"png")
+            return {}
+
+        with tempfile.TemporaryDirectory() as directory:
+            worker = RecordingWorkerOrchestrator(handler)
+            router = _router(
+                self.app, render_cache_dir=Path(directory), worker_orchestrator=worker
+            )
+            endpoint = "/api/previews/manual-steps"
+            data = {
+                "updated_content": (
+                    self.project_path / "manuals/three-block-line.bams"
+                ).read_text(),
+                "steps": [{"step_index": i} for i in range(10)],
+            }
+            first = _post_json(router, endpoint, data)
+            self.assertEqual(first["status"], "partial")
+            self.assertEqual(first["previews"][8]["status"], "ready")
+            self.assertEqual(first["previews"][9]["message"], "worker died")
+            second = _post_json(router, endpoint, data)
+            self.assertEqual(second["status"], "ready")
+            self.assertEqual(batches, [list(range(8)), [8, 9], [9]])
+            _post_json(
+                router,
+                endpoint,
+                {**data, "steps": [{"step_index": 9}], "preview_width": 123},
+            )
+            self.assertEqual(len(worker.tasks), 5)
+
     def test_manual_step_preview_endpoint_renders_batch_and_reuses_cache(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             render_cache_dir = Path(temporary_dir) / "render-cache"
@@ -3043,7 +3088,7 @@ class BricklibApiServerTest(unittest.TestCase):
             )
             self.assertEqual(
                 orchestrator.tasks[0].required_capabilities,
-                VIDEO_EXPORT_CAPABILITIES,
+                ASSEMBLY_CAPABILITIES,
             )
             self.assertEqual(orchestrator.tasks[0].payload["mode"], "saved")
             self.assertEqual(
@@ -3648,7 +3693,7 @@ def _project_asset_ref(project_id: str, asset_type: str, asset_id: str) -> dict:
     }
 
 
-class RecordingWorkerOrchestrator:
+class RecordingWorkerOrchestrator(WorkerOrchestrator):
     """
     Worker-orchestrator test double that records submitted task specs.
     """

@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+from functools import lru_cache
 from pathlib import Path
 
 from bricklib_application.app import (
@@ -29,31 +30,71 @@ from bricklib_server.preview_options import (
 )
 
 
+@lru_cache(maxsize=16384)
+def _source_digest(path, size, modified, changed):
+    with path.open("rb") as source:
+        return hashlib.file_digest(source, "sha256").digest()
+
+
+def manual_preview_keys(app, content, current_set_id, manual_style_id):
+    """Fingerprint source dependencies once per request, independently of pixels."""
+    roots = [
+        app.project_dir,
+        *(
+            (app.project_dir / lib.reference.path).resolve()
+            for lib in app.registry.asset_libraries
+        ),
+    ]
+    assembly = hashlib.sha256(
+        json.dumps(
+            [
+                "prepared-1",
+                app.registry.id.value,
+                content,
+                current_set_id,
+                _manual_style_cache_signature(app, manual_style_id),
+            ],
+            sort_keys=True,
+        ).encode()
+    )
+    models = hashlib.sha256()
+    for root in roots:
+        for path in sorted(root.rglob("*")):
+            suffix = path.suffix.lower()
+            if suffix not in (".yaml", ".yml", ".3mf", ".obj", ".stl", ".glb", ".gltf"):
+                continue
+            stat = path.stat()
+            digest = _source_digest(
+                path, stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+            )
+            target = assembly if suffix in (".yaml", ".yml") else models
+            target.update(str(path).encode())
+            target.update(digest)
+    return assembly.hexdigest(), models.hexdigest()
+
+
 def _manual_step_preview_output_file(
-    app: BricklibApplication,
     config: BricklibServerConfig,
     *,
-    content: str,
+    dependencies: tuple[str, str],
     step_index: int,
     step_key: str | None,
-    current_set_id: str | None,
-    manual_style_id: ManualStyleId | None,
     preview_width: int,
     preview_height: int,
     preview_scale: int,
 ) -> Path:
-    cache_key = _manual_step_preview_cache_key(
-        app,
-        content=content,
-        step_index=step_index,
-        step_key=step_key,
-        current_set_id=current_set_id,
-        manual_style_id=manual_style_id,
-        preview_width=preview_width,
-        preview_height=preview_height,
-        preview_scale=preview_scale,
-    )
-    return _preview_cache_dir(config) / f"{cache_key}.png"
+    key = json.dumps(
+        [
+            "manual-png-2",
+            dependencies,
+            step_index,
+            step_key,
+            preview_width,
+            preview_height,
+            preview_scale,
+        ]
+    ).encode()
+    return _preview_cache_dir(config) / f"{hashlib.sha256(key).hexdigest()}.png"
 
 
 def _document_section_manual_id(section: object) -> str | None:
@@ -188,34 +229,6 @@ def _brick_geometry_port_preview_cache_key(
     preview_view_payload = preview_view.cache_payload()
     if preview_view_payload is not None:
         payload["preview_view"] = preview_view_payload
-    encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
-    return hashlib.sha256(encoded).hexdigest()
-
-
-def _manual_step_preview_cache_key(
-    app: BricklibApplication,
-    *,
-    content: str,
-    step_index: int,
-    step_key: str | None,
-    current_set_id: str | None,
-    manual_style_id: ManualStyleId | None,
-    preview_width: int,
-    preview_height: int,
-    preview_scale: int,
-) -> str:
-    payload = {
-        "version": 1,
-        "project_id": app.registry.id.value,
-        "content_hash": hashlib.sha256(content.encode("utf-8")).hexdigest(),
-        "step_index": step_index,
-        "step_key": step_key,
-        "current_set_id": current_set_id,
-        "manual_style": _manual_style_cache_signature(app, manual_style_id),
-        "width_px": preview_width,
-        "height_px": preview_height,
-        "scale": preview_scale,
-    }
     encoded = json.dumps(payload, sort_keys=True).encode("utf-8")
     return hashlib.sha256(encoded).hexdigest()
 

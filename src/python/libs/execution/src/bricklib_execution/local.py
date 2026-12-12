@@ -119,7 +119,7 @@ class LocalProcessWorkerOrchestrator(Scheduler):
         attempt: int,
         max_attempts: int,
     ) -> TaskResult:
-        worker = self._acquire_worker(task)
+        worker = self._acquire_worker(task, cancellation_token)
         sequence = task.task_id
         try:
             if observer is not None:
@@ -153,7 +153,9 @@ class LocalProcessWorkerOrchestrator(Scheduler):
                         worker.busy = False
                     self._condition.notify_all()
 
-    def _acquire_worker(self, task: TaskSpec) -> _WorkerRecord:
+    def _acquire_worker(
+        self, task: TaskSpec, cancellation_token: CancellationToken | None = None
+    ) -> _WorkerRecord:
         compatible_pools = compatible_pool_ids(self._config, task.required_capabilities)
         if not compatible_pools:
             raise TaskExecutionError(
@@ -165,6 +167,8 @@ class LocalProcessWorkerOrchestrator(Scheduler):
             while True:
                 if self._shutdown:
                     raise TaskExecutionError("Worker orchestrator is shut down")
+                if cancellation_token is not None:
+                    cancellation_token.raise_if_cancelled()
                 self._restart_dead_idle_workers_locked()
                 for pool_id in compatible_pools:
                     for worker in self._workers_by_pool[pool_id]:

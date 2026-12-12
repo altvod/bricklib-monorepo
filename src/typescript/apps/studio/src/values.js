@@ -1796,6 +1796,17 @@ function portPreviewSelectedMatches(tab) {
 }
 
 function cleanupClosedTab(tab) {
+  for (const job of state.bamsStepPreviewJobs) {
+    if (job.tabId === tab.tabId) job.controller.abort();
+  }
+  state.bamsStepPreviewQueue = state.bamsStepPreviewQueue.filter((job) => {
+    if (job.tabId !== tab.tabId) return true;
+    for (const key of job.keys) state.bamsStepPreviewQueuedKeys.delete(key);
+    return false;
+  });
+  for (const key of Object.keys(state.bamsStepPreviewStates)) {
+    if (key.startsWith(tab.tabId + ":")) delete state.bamsStepPreviewStates[key];
+  }
   clearBamsStepAutoRefresh(tab);
   clearEditorPreviewAutoRefresh(tab);
   if (isTagCloudTab(tab)) {

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 from typing import Any
 
 from marshmallow import EXCLUDE, Schema, fields, post_load, validate
@@ -89,6 +90,11 @@ class OrchestrationDefaultsSchema(Schema):
         load_default=5.0,
         validate=validate.Range(min=0),
     )
+    manual_preview_batch_size = fields.Integer(
+        data_key="manual-preview-batch-size",
+        load_default=8,
+        validate=validate.Range(min=1),
+    )
     video_frame_range_size = fields.Integer(
         data_key="video-frame-range-size",
         required=False,
@@ -137,6 +143,19 @@ class OrchestrationConfigSchema(Schema):
                 pool_id: WorkerPoolConfig(pool_id=pool_id, **pool_data)
                 for pool_id, pool_data in data["pools"].items()
             }
+            # Older project files give the encoder OpenGL and omit assembly.
+            if "render" in pools and "project-read" in pools["render"].capabilities:
+                pools.setdefault(
+                    "assembly", OrchestrationConfig.default().pools["assembly"]
+                )
+                video = pools.get("video")
+                if video and "video-encode" in video.capabilities:
+                    pools["video"] = dataclasses.replace(
+                        video,
+                        capabilities=tuple(
+                            c for c in video.capabilities if c != "opengl-render"
+                        ),
+                    )
         else:
             pools = OrchestrationConfig.default().pools
         return OrchestrationConfig(
@@ -147,5 +166,6 @@ class OrchestrationConfigSchema(Schema):
                 "worker_shutdown_grace_seconds",
                 5.0,
             ),
+            manual_preview_batch_size=defaults.get("manual_preview_batch_size", 8),
             video_frame_range_size=defaults.get("video_frame_range_size", 300),
         )

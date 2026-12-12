@@ -1,9 +1,9 @@
+import { previewBatches } from "./preview-batches.js";
 import { sendJson } from "../api.ts";
 import { previewImageUrl, saveEditorWorkspace } from "../browser.js";
 import { tabRequestPayload, tabSourceReady, tabTitle } from "../editing.js";
 import { addDetail, editorMode, initializePortPreviewSelections, makeElement, portPreviewState, positionEditorTabContextMenu, resetBamsStepPreviewQueue, stableStringHash, titleCase } from "../foundation.js";
 import { createIcon } from "../icons.ts";
-import { previewDimensionsForElement } from "../models.js";
 import { appendOptionalListDetail, assetIconName, bamsPreviewManualStyleId, bamsPreviewState, bamsStepForPreviewElement, bamsStepInspection, bamsStepOpenState, bamsStepPreviewStateKey, closableEditorTabs, closeEditorTabContextMenu, closeEditorTabContextMenuElement, closeTabsMessage, collapsibleCompanionSectionExpanded, editorTabContextMenuActions, editorTabIconName, hasResultDetails, inspectBamsStepsBackend, loadBamsStepPreviews, markBamsStepsStale, maybeRefreshInitialPortPreviewDraft, normalizeBamsInspection, refreshBamsStepSummary, renderBamsInspectionDiagnostics, renderBamsStepSummaryContent, renderResultSummary, setAllBamsStepsOpen, setCollapsibleCompanionSectionExpanded } from "../preview-controls.js";
 import { showError } from "../shell.js";
 import { bamsStepRefreshDelayMs, elements, maxConcurrentBamsStepPreviewRequests, state } from "../state.js";
@@ -194,8 +194,7 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
       );
       return;
     }
-    const dimensions = previewDimensionsForElement(preview);
-    const key = bamsStepPreviewStateKey(tab, step, dimensions);
+    const key = bamsStepPreviewStateKey(tab, step);
     preview.dataset.bamsStepPreviewStateKey = key;
     const previewState = state.bamsStepPreviewStates[key] || step.preview || {};
     preview.replaceChildren();
@@ -243,6 +242,15 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
             : "Preview pending",
       }),
     );
+    if (previewState.status === "error") {
+      const retry = makeElement("button", { text: "Retry step" });
+      retry.type = "button";
+      retry.addEventListener("click", () => {
+        delete state.bamsStepPreviewStates[key];
+        queueBamsStepPreviews(tab, step.index);
+      });
+      preview.appendChild(retry);
+    }
   }
 
   function renderBamsStepMetadata(step) {
@@ -379,7 +387,7 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
     refreshBamsStepPanel(tab);
   }
 
-  function queueBamsStepPreviews(tab) {
+  function queueBamsStepPreviews(tab, retryIndex = null) {
     if (!tabSourceReady(tab)) {
       return;
     }
@@ -397,23 +405,18 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
     }
     const openState = bamsStepOpenState(tab);
     const manualStyleId = bamsPreviewManualStyleId(tab);
-    elements.sort((left, right) => {
-      const leftOpen = openState[left.dataset.bamsStepKey] ? 0 : 1;
-      const rightOpen = openState[right.dataset.bamsStepKey] ? 0 : 1;
-      return leftOpen - rightOpen;
-    });
-    const dimensions = previewDimensionsForElement(elements[0]);
     const steps = [];
     const keys = [];
     for (const element of elements) {
       const step = bamsStepForPreviewElement(tab, element);
-      if (!step) {
+      if (!step || (retryIndex !== null && step.index !== retryIndex)) {
         continue;
       }
       renderBamsStepPreviewElement(tab, step, element);
-      const key = bamsStepPreviewStateKey(tab, step, dimensions);
+      const key = bamsStepPreviewStateKey(tab, step);
       const previewState = state.bamsStepPreviewStates[key];
       if (
+        previewState?.status === "error" ||
         previewState?.status === "ready" ||
         previewState?.status === "rendering" ||
         state.bamsStepPreviewQueuedKeys.has(key)
@@ -423,29 +426,32 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
       steps.push(step);
       keys.push(key);
     }
-    if (steps.length === 0) {
-      return;
-    }
     for (const key of keys) {
       state.bamsStepPreviewStates[key] = { status: "queued" };
       state.bamsStepPreviewQueuedKeys.add(key);
       refreshBamsStepPreviewDisplays(key);
     }
-    state.bamsStepPreviewQueue.push({
+    const jobs = previewBatches(steps, keys).map((batch) => ({
+      ...batch,
       tabId: tab.tabId,
       assetRef: tab.asset?.asset_ref || null,
       content: inspection.content,
       manualStyleId,
-      steps,
-      dimensions,
-      keys,
-    });
+    }));
+    if (retryIndex !== null) {
+      state.bamsStepPreviewQueue.unshift(...jobs);
+    } else {
+      state.bamsStepPreviewQueue.push(...jobs);
+      const priority = (job) => Number(job.tabId === tab.tabId &&
+        job.steps.some((step) => openState[step.key]));
+      state.bamsStepPreviewQueue.sort((a, b) => priority(b) - priority(a));
+    }
     runBamsStepPreviewQueue();
   }
 
   function runBamsStepPreviewQueue() {
     while (
-      state.bamsStepPreviewActiveCount < maxConcurrentBamsStepPreviewRequests &&
+      state.bamsStepPreviewJobs.size < maxConcurrentBamsStepPreviewRequests &&
       state.bamsStepPreviewQueue.length > 0
     ) {
       const job = state.bamsStepPreviewQueue.shift();
@@ -454,11 +460,12 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
         state.bamsStepPreviewStates[key] = { status: "rendering" };
         refreshBamsStepPreviewDisplays(key);
       }
-      state.bamsStepPreviewActiveCount += 1;
       const generation = state.bamsStepPreviewGeneration;
+      job.controller = new AbortController();
+      state.bamsStepPreviewJobs.add(job);
       loadBamsStepPreviews(job)
         .then((payload) => {
-          if (generation !== state.bamsStepPreviewGeneration) {
+          if (generation !== state.bamsStepPreviewGeneration || job.controller.signal.aborted) {
             return;
           }
           const previewsByIndex = new Map(
@@ -468,7 +475,7 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
             const key = job.keys[index];
             const preview = previewsByIndex.get(step.index);
             state.bamsStepPreviewStates[key] =
-              payload.status === "ready" && preview?.preview_url
+              preview?.status === "ready" && preview.preview_url
                 ? {
                     status: "ready",
                     previewUrl: preview.preview_url,
@@ -485,7 +492,7 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
           });
         })
         .catch((error) => {
-          if (generation !== state.bamsStepPreviewGeneration) {
+          if (generation !== state.bamsStepPreviewGeneration || job.controller.signal.aborted) {
             return;
           }
           for (const key of job.keys) {
@@ -496,10 +503,10 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
           }
         })
         .finally(() => {
+          state.bamsStepPreviewJobs.delete(job);
           if (generation !== state.bamsStepPreviewGeneration) {
             return;
           }
-          state.bamsStepPreviewActiveCount -= 1;
           for (const key of job.keys) {
             refreshBamsStepPreviewDisplays(key);
           }

@@ -16,3 +16,10 @@ in the background. **Operations** shows the stage, assigned tasks and errors.
 Download completed artifacts before clearing the cache. Use **Settings** for preview
 preferences and cache management. Keep a separate copy of the example when
 experimenting with changes you do not want in Git.
+
+## Manual previews
+
+Open the example manual `three-block-line` in **Structure**. The **Steps**
+panel shows images as each batch finishes. Expand a step to prioritize its
+pending batch. If a render fails, use **Retry step** to request only that image.
+Changing the draft or manual style cancels obsolete preview requests.

@@ -209,7 +209,7 @@ async function loadBamsStepPreviews(job) {
   if (job.assetRef) {
     payload.asset_ref = job.assetRef;
   }
-  return sendJson("/api/previews/manual-steps", payload);
+  return sendJson("/api/previews/manual-steps", payload, job.controller.signal);
 }
 
 function bamsStepForPreviewElement(tab, element) {
@@ -220,13 +220,11 @@ function bamsStepForPreviewElement(tab, element) {
   return bamsStepInspection(tab).steps.find((step) => step.index === index) || null;
 }
 
-function bamsStepPreviewStateKey(tab, step, dimensions) {
+function bamsStepPreviewStateKey(tab, step) {
   const inspection = bamsStepInspection(tab);
   return `${tab.tabId}:${stableStringHash(inspection.content)}:${step.index}:${
     step.key
-  }:style=${bamsPreviewManualStyleId(tab) || "default"}:${dimensions.width}x${
-    dimensions.height
-  }@${dimensions.scale}`;
+  }:style=${bamsPreviewManualStyleId(tab) || "default"}`;
 }
 
 function markBamsStepsStale(tab) {

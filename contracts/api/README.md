@@ -112,3 +112,16 @@ uses `POST /api/operations/{operation_id}/cancel`. The intermediate cancelling
 state allows workers to finish cleanup. Download the returned artifact URL on
 success. See the [executable requests](../../tools/integration/smoke.py) and
 [API regression suite](../../tests/test_api_server.py).
+
+## Manual step previews
+
+Send draft BAMS as `updated_content` and a nonempty `steps` array with unique
+zero-based `step_index` values and optional `step_key` strings. Include the
+manual's `asset_ref` for set context. Optional `manual_style_id`, `preview_width`,
+`preview_height` and `preview_scale` select rendering settings. With no dimensions
+the server uses the style's output. See the [smoke request](../../tools/integration/smoke.py).
+
+The response preserves request order. Each ready entry has a PNG `preview_url`
+and a `cache_hit` flag. A `partial` response includes error entries with a null
+URL and a message. Retry only the failed indices. Invalid drafts can fail the
+request before rendering. Disconnecting cancels outstanding work cooperatively.

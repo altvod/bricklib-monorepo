@@ -14,11 +14,16 @@ source read-only. Each service sees the shared cache at /cache.
 
 Caddy serves Studio and proxies /api to the server. Host ports bind only to
 loopback. The private task listener has no host port. Keep the network private.
-Workers use OSMesa software rendering and FFmpeg. Compose starts one render and
-one video process. Use `docker compose -f infra/local/compose.yaml up -d --scale worker-render=2`
-for another render process. Native worker counts and OpenGL settings come from
-the project. Compose uses the named render and video pools for capabilities
-and controls process counts separately.
+Compose starts one assembly worker, two OSMesa render workers and one FFmpeg
+encoder. Set `BRICKLIB_RENDER_WORKERS=1` for a smaller machine. The named pools
+in the project's orchestration config supply capabilities. Compose controls the
+process counts independently of the native worker counts.
+
+Use `just local-logs` to see batch ranges, elapsed times, process peak RSS and
+recycling. After a task, a worker exits at its task limit or a process peak of
+1536 MiB (adjust with `--recycle-mib`). Compose restarts it. This threshold
+does not limit allocations during a task. On a lost heartbeat check Docker's
+memory and exit events. A missing claimant points to a pool or startup problem.
 
 `just test-integration` starts a uniquely named stack on ephemeral ports with
 a temporary copy of the example, renders a preview, exports a document and

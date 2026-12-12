@@ -1,6 +1,6 @@
 # bricklib-worker
 
-Start via just local-up. brickworker takes --pool render or --pool video and a private --scheduler URL. Keep OpenGL work on the main thread.
+Start via just local-up. brickworker takes `--pool assembly`, `--pool render` or `--pool video` and a private --scheduler URL. Keep OpenGL work on the main thread.
 
 [Implementation](src/bricklib_worker) · [Manifest](pyproject.toml) · [Focused tests](../../../../tests/test_remote.py)
 

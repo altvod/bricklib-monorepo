@@ -30,8 +30,12 @@ services:
       - cache:/cache
     ports:
       - "127.0.0.1:${BRICKLIB_PORT:-8765}:8765"
+  worker-assembly:
+    <<: *worker
+    command: [brickworker, --pool, assembly]
   worker-render:
     <<: *worker
+    scale: ${BRICKLIB_RENDER_WORKERS:-2}
     command: [brickworker, --pool, render]
   worker-video:
     <<: *worker

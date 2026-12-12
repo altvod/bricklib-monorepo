@@ -23,3 +23,30 @@ in submission order, then resume with `child_results`. This frees the encoder
 while frame ranges render. Unclaimed attempts expire after 90 seconds without contact from a compatible pool. A claimed
 attempt expires after 30 seconds without contact. The scheduler retries according
 to policy. Restarting the server loses outstanding work.
+
+## Manual previews
+
+1. The assembly pool runs `api.prepare-manual` with the project path, draft
+   content, set and style context and an absolute `prepared` path. It executes
+   logical assembly without loading 3D meshes. The archive is published atomically.
+2. The render pool runs `api.render-manual-step-previews` with the shared path,
+   project context, pixel dimensions, scale and `outputs` pairs of `step_index`
+   and `output_file`. Each task reads just its consecutive steps. Missing steps
+   separated by a cache hit start separate tasks. Each PNG is published atomically.
+3. Preview tasks allow at least one retry. A retry skips already published images.
+   Cancellation is checked between steps. Losing an assigned lease and waiting
+   for an unclaimed task produce separate diagnostics.
+
+The [prepared archive](../../src/python/libs/manuals/src/bricklib_manuals/prepared.py)
+is a ZIP of UTF-8 JSON files named by zero-based index, such as `0.json`. Each
+contains `name` and `request`. Records use `type` and `fields`, enums use
+`enum` and `name`, decimal strings use `decimal`, and maps with structured keys
+use `pairs` arrays. Ordered sequences are arrays. The type vocabulary comes
+from the listed value modules. No Python object streams or GL resources cross
+this boundary. Treat archives as disposable private cache entries.
+
+The preparation key covers project ID, draft, set, style and YAML sources across
+the project and linked libraries. The image key also covers model file content,
+step index and key, dimensions and scale. Source hashing is conservative, so an
+unrelated YAML edit may invalidate a manual. Clear the preview cache to remove
+both images and prepared archives.

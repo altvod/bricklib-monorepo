@@ -171,6 +171,7 @@ from bricklib_manuals.dsl.ast import LocalAliasReferenceExpression
 from bricklib_manuals.dsl.metadata import executable_manual_document
 from bricklib_manuals.dsl.parser.lark.parser import LarkManualDslParser
 from bricklib_manuals.output import NoStepOutput
+from bricklib_manuals.prepared import atomic_output, read_prepared, write_prepared
 from bricklib_manuals.progress import ManualProgressReporter, NullManualProgressReporter
 from bricklib_rendering.composition.model import RasterImage
 from bricklib_rendering.composition.pillow import (
@@ -779,9 +780,33 @@ class BricklibApplication:
             ),
         )
 
+    def prepare_manual_steps(
+        self,
+        content: str,
+        path: Path,
+        *,
+        current_set_id: str | None = None,
+        manual_style_id: ManualStyleId | None = None,
+    ) -> None:
+        """Assemble a draft without constructing a graphics backend."""
+        factory = ProjectManualRuntimeFactory(
+            self.project_dir,
+            self.registry,
+            manual_style_id=manual_style_id,
+            brick_reference_resolver=self._manual_brick_reference_resolver(
+                mode=ManualBrickReferenceMode.SET
+                if current_set_id
+                else ManualBrickReferenceMode.GLOBAL,
+                current_set_id=current_set_id,
+            ),
+        )
+        write_prepared(path, factory.prepare_steps(content))
+
     def render_manual_step_previews(
         self,
         spec: RenderManualStepPreviewsSpec,
+        *,
+        prepared: Path | None = None,
     ) -> ManualStepPreviewsRenderResult:
         """
         Render requested step previews from unsaved BAMS source in one playback.
@@ -830,35 +855,45 @@ class BricklibApplication:
                 ),
             ),
         ).build_runtime()
-        document = runtime.dsl_runner.parser.parse(spec.content)
-        plan = runtime.dsl_runner.interpreter.interpret(document)
-        max_step_index = max(outputs_by_index)
-        if max_step_index >= len(plan.steps):
-            raise BricklibApplicationError(
-                f"Manual step index {max_step_index} is out of range"
+        if prepared is None:
+            plan = runtime.dsl_runner.interpreter.interpret(
+                runtime.dsl_runner.parser.parse(spec.content)
             )
-
-        rendered_steps: list[ManualStepPreviewRenderResult] = []
-        for index, candidate in enumerate(runtime.runner.iter_steps(plan)):
-            output_spec = outputs_by_index.get(index)
-            if output_spec is not None:
-                if candidate.image is None:
-                    raise BricklibApplicationError(
-                        f"Manual step {candidate.step_name!r} has no visible output"
-                    )
-                output_spec.output_file.parent.mkdir(parents=True, exist_ok=True)
-                output_spec.output_file.write_bytes(candidate.image.image)
-                rendered_steps.append(
-                    ManualStepPreviewRenderResult(
-                        step_index=index,
-                        step_name=candidate.step_name,
-                        output_file=output_spec.output_file,
-                        mime_type=candidate.image.mime_type,
-                        pixel_size=candidate.image.pixel_size,
+            last = max(outputs_by_index)
+            if last >= len(plan.steps):
+                raise BricklibApplicationError(
+                    f"Manual step index {last} is out of range"
+                )
+            requests = (
+                ((index, result.step_name), request)
+                for index, (result, request) in enumerate(
+                    runtime.runner.iter_prepared(
+                        dataclasses.replace(plan, steps=plan.steps[: last + 1])
                     )
                 )
-            if len(rendered_steps) == len(outputs_by_index):
-                break
+                if index in outputs_by_index
+            )
+        else:
+            requests = read_prepared(prepared, sorted(outputs_by_index))
+
+        rendered_steps = []
+        for (index, name), image in runtime.runner.render_prepared(requests):
+            if image is None:
+                raise BricklibApplicationError(
+                    f"Manual step {name!r} has no visible output"
+                )
+            path = outputs_by_index[index].output_file
+            with atomic_output(path) as temporary:
+                temporary.write_bytes(image.image)
+            rendered_steps.append(
+                ManualStepPreviewRenderResult(
+                    step_index=index,
+                    step_name=name,
+                    output_file=path,
+                    mime_type=image.mime_type,
+                    pixel_size=image.pixel_size,
+                )
+            )
         return ManualStepPreviewsRenderResult(tuple(rendered_steps))
 
     def build_manual_runtime_config(

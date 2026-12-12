@@ -677,7 +677,7 @@ and preview colors use `#RRGGBB`; render backgrounds and fixed edge colors use
 
 `orchestration.yaml` is optional. When present, `brickserver` uses it to
 configure local worker process pools for Studio preview rendering and file
-exports. When absent, the server uses built-in `render` and `video` pools with
+exports. When absent, the server uses built-in `assembly`, `render` and `video` pools with
 the same capabilities and worker counts shown below. Built-in pools leave any
 inherited `PYOPENGL_PLATFORM` unchanged; set `opengl-platform` in this file to
 pin worker rendering explicitly.
@@ -688,7 +688,11 @@ defaults:
   max-retries: 0
   worker-shutdown-grace-seconds: 5
   video-frame-range-size: 300
+  manual-preview-batch-size: 8
 pools:
+  assembly:
+    workers: 1
+    capabilities: [project-read, manual-assembly]
   render:
     workers: 4
     opengl-platform: native
@@ -700,10 +704,8 @@ pools:
     max-tasks-per-worker: 50
   video:
     workers: 1
-    opengl-platform: native
     capabilities:
       - project-read
-      - opengl-render
       - external-process
       - video-encode
     max-tasks-per-worker: 10
@@ -727,6 +729,10 @@ Defaults contain:
   timeout.
 - `worker-shutdown-grace-seconds`: graceful shutdown wait before terminating a
   worker.
+- `manual-preview-batch-size` limits consecutive uncached steps per render task.
+  The default is eight. Smaller batches release workers sooner and reduce the
+  amount of work affected by a failure. Studio requests up to eight steps at
+  once. A larger server limit applies to clients sending larger requests.
 - `video-frame-range-size`: target number of frames per parallel manual-video
   render range. Longer videos are split into near-equal ranges and rendered by
   separate render worker processes. Each range replays the manual only through
@@ -735,7 +741,10 @@ Defaults contain:
 
 The `video-frame-render` capability should belong to render pools only. It keeps
 frame-range assembly and OpenGL work on render workers while preserving the
-single `video-encode` worker for validation and FFmpeg encoding.
+single `video-encode` worker for FFmpeg encoding. The assembly worker prepares
+manual previews and plans video ranges. For older project files with a
+project-reading `render` pool, the loader supplies a missing `assembly` pool
+and removes `opengl-render` from the `video` encoder pool.
 
 On macOS, `native` requires access to WindowServer/display services. Bricklib
 serializes native OpenGL context attachment across worker processes, then lets

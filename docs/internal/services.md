@@ -6,6 +6,8 @@ flowchart LR
   cli[CLI] --> app[Application]
   server --> app
   server --> scheduler[Scheduler]
+  assembly[Assembly worker] -->|claim and report| scheduler
+  assembly --> handlers
   render[Render worker] -->|claim and report| scheduler
   video[Video worker] -->|claim and report| scheduler
   render --> handlers[Task handlers]
@@ -30,6 +32,26 @@ See [task semantics](../../contracts/tasks/README.md) and [local mounts](../../i
 Keep graphics on a worker's main thread. A frame-range task builds a fresh
 assembly, replays the required prefix and renders through a persistent session.
 The video worker resumes encoding after the child ranges finish.
+
+## Manual previews
+
+The server fingerprints the draft, project and library sources before scheduling
+[preparation and rendering](../../contracts/tasks/README.md). Concurrent requests
+for the same archive share preparation. Each request schedules up to two batches
+at once. The server can return a partial result when a render task fails.
+
+Manual compilation, previews and video use the same action execution and default
+emphasis rules. Video captures motion immediately before and after actions, so
+it still replays the required prefix for each range. The assembly worker plans
+the ranges and the video worker handles the encoding continuation.
+
+Each preview batch starts with a complete declarative request. Later steps
+compare object IDs, update poses and bounds, and replace changed appearances
+using shared mesh prototypes. Model geometry is local to the renderer. Shader
+variants and mesh handles belong to one GL context. Camera and floor calculations
+follow the current request. Changes to output, preset or environment reset the
+session. Overlays and repetition outputs retain independent rendering paths.
+See the [house measurements](manual-preview-performance.md).
 
 ## Library boundaries
 

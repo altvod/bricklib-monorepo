@@ -57,6 +57,22 @@ def main():
     )
     assert preview["status"] == "ready", str(preview)[:1200]
     print("Preview ready")
+    manual = {
+        "updated_content": Path(
+            "examples/basic/project/manuals/three-block-line.bams"
+        ).read_text(),
+        "steps": [{"step_index": i} for i in (0, 1, 2, 5)],
+        "preview_width": 320,
+        "preview_height": 180,
+    }
+    for cached in (False, True):
+        response = request("/api/previews/manual-steps", manual)
+        assert response["status"] == "ready", response
+        assert len(response["previews"]) == 4
+        for item in response["previews"]:
+            assert item["cache_hit"] == cached
+            assert request(item["preview_url"], raw=True).startswith(b"\x89PNG")
+    print("Manual batches and cache ready")
     content = next(
         Path("examples/basic/project/sets").glob("*/documents/instruction-book.yaml")
     ).read_text()

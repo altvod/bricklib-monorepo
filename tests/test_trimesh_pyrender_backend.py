@@ -66,6 +66,7 @@ from bricklib_rendering_pyrender.model_cache import TrimeshModelCache
 from bricklib_rendering_pyrender.model_inspection.trimesh import TrimeshModelInspector
 from bricklib_rendering_pyrender.renderer import (
     TrimeshPyrenderRenderer,
+    _ContextPrograms,
     _effective_edge_style,
     _feature_edge_geometry,
     _feature_edges,
@@ -85,6 +86,18 @@ from bricklib_rendering_pyrender.renderer import (
 
 
 class TrimeshPyrenderBackendTest(unittest.TestCase):
+    def test_shader_variants_are_scoped_to_one_context(self):
+        backend = Mock()
+        cache = _ContextPrograms(backend)
+        for _ in range(200):
+            cache.get_program("mesh.vert", "mesh.frag", defines={"lights": 1})
+        backend.get_program.assert_called_once()
+        cache.get_program("mesh.vert", "mesh.frag", defines={"lights": 2})
+        cache.clear()
+        backend.clear.assert_called_once()
+        cache.get_program("mesh.vert", "mesh.frag", defines={"lights": 1})
+        self.assertEqual(backend.get_program.call_count, 3)
+
     def test_native_offscreen_renderer_retries_empty_display_list(self) -> None:
         renderer = object()
         offscreen_renderer = Mock(
