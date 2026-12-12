@@ -1,0 +1,360 @@
+.document-section-drag-handle,
+.document-section-toggle {
+  align-self: center;
+}
+
+.document-section-details {
+  display: grid;
+  align-items: stretch;
+  gap: 8px;
+  min-width: 0;
+}
+
+.document-section-details-gallery {
+  grid-template-columns: minmax(210px, 0.72fr) minmax(300px, 1.28fr);
+  grid-template-areas:
+    "source grid"
+    "stretch grid"
+    "numbering numbering";
+}
+
+.document-section-details-gallery > .document-section-source-editor {
+  grid-area: source;
+}
+
+.document-section-details-gallery > .document-section-grid-layout-editor {
+  grid-area: grid;
+}
+
+.document-section-details-gallery > .document-section-stretch-editor {
+  grid-area: stretch;
+}
+
+.document-section-details-gallery > .document-section-page-numbering-editor {
+  grid-area: numbering;
+}
+
+.document-section-details-manual {
+  grid-template-columns: minmax(210px, 0.72fr) minmax(300px, 1.28fr);
+  grid-template-areas:
+    "source grid"
+    "stretch grid"
+    "numbering numbering";
+}
+
+.document-section-details-manual > .document-section-source-editor {
+  grid-area: source;
+}
+
+.document-section-details-manual > .document-section-grid-layout-editor {
+  grid-area: grid;
+}
+
+.document-section-details-manual > .document-section-stretch-editor {
+  grid-area: stretch;
+}
+
+.document-section-details-manual > .document-section-page-numbering-editor {
+  grid-area: numbering;
+}
+
+.document-section-details-layered-page {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.document-section-details-set-inventory {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.document-section-inventory-editor {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+
+.document-section-stretch-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.document-section-stretch-row > .structured-field {
+  max-width: 128px;
+}
+
+.document-inventory-layout-editor,
+.document-inventory-rendering-editor,
+.document-inventory-tile-style-editor,
+.document-inventory-count-label-editor {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+  padding: 7px;
+  border: 1px solid color-mix(in srgb, var(--border) 52%, transparent);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--panel) 38%, transparent);
+}
+
+.document-inventory-layout-editor h5,
+.document-inventory-rendering-editor h5,
+.document-inventory-tile-style-editor h5,
+.document-inventory-count-label-editor h5 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.document-inventory-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(178px, 1fr));
+  align-items: end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.document-inventory-grid > .manual-style-color-editor {
+  grid-column: 1 / -1;
+  grid-template-columns: minmax(84px, 0.34fr) minmax(220px, 1fr);
+}
+
+.document-inventory-grid > .manual-style-color-editor .scene-edge-opacity-field {
+  min-width: 0;
+}
+
+.document-inventory-grid > .manual-style-color-editor .material-opacity-controls {
+  grid-template-columns: minmax(84px, 1fr) 64px auto;
+}
+
+.document-layout-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  align-items: end;
+  gap: 8px;
+  min-width: 0;
+}
+
+.document-image-path-list,
+.document-layer-list {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+
+.document-image-path-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 7px;
+  min-width: 0;
+}
+
+.document-layer-subbox {
+  padding: 7px;
+  border: 1px solid color-mix(in srgb, var(--border) 58%, transparent);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--panel) 44%, transparent);
+}
+
+.document-layer-item h4,
+.document-layer-subbox h4 {
+  margin: 0;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.document-layer-item {
+  display: grid;
+  gap: 7px;
+  min-width: 0;
+  padding: 7px;
+  border: 1px solid color-mix(in srgb, var(--border) 58%, transparent);
+  border-radius: 5px;
+  background: color-mix(in srgb, var(--panel) 44%, transparent);
+}
+
+.document-layer-item.dragging {
+  opacity: 0.58;
+}
+
+.document-layer-item.document-layer-drag-over,
+.document-layer-insert-zone.document-layer-drag-over,
+.transformation-step-add-actions.document-layer-drag-over {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 10%, var(--panel));
+}
+
+.document-layer-item-header {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) auto auto;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.document-layer-drag-handle {
+  align-self: start;
+}
+
+.document-layer-summary {
+  min-width: 0;
+  overflow: hidden;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.25;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.document-layer-toggle {
+  align-self: center;
+}
+
+.document-layer-content {
+  display: grid;
+  align-items: start;
+  gap: 8px;
+  min-width: 0;
+}
+
+.document-layer-content-text {
+  grid-template-columns: minmax(270px, 1fr) minmax(170px, 0.58fr);
+}
+
+.document-layer-content-image {
+  grid-template-columns: minmax(230px, 0.85fr) minmax(280px, 1.15fr);
+}
+
+.document-layer-placement-subbox {
+  grid-column: 1 / -1;
+}
+
+.document-layer-text-subbox .structured-textarea {
+  min-height: 104px;
+  resize: vertical;
+}
+
+.document-layer-style-subbox .manual-style-color-editor {
+  grid-template-columns: minmax(52px, 0.35fr) minmax(0, 1fr);
+}
+
+.document-layer-style-subbox .scene-edge-opacity-field {
+  min-width: 0;
+}
+
+.document-layer-style-subbox .material-opacity-controls {
+  grid-template-columns: minmax(42px, 1fr) 52px auto;
+  gap: 5px;
+}
+
+@media (max-width: 1120px) {
+  .document-layer-content-text,
+  .document-layer-content-image,
+  .document-section-header-gallery,
+  .document-section-header-layered-page,
+  .document-section-header-manual,
+  .document-section-header-set-inventory,
+  .document-section-details-gallery,
+  .document-section-details-manual {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .document-section-details-gallery,
+  .document-section-details-manual {
+    grid-template-areas:
+      "source"
+      "grid"
+      "stretch"
+      "numbering";
+  }
+
+  .document-inventory-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .document-inventory-grid > .manual-style-color-editor {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .document-section-drag-handle,
+  .document-layer-item-header .icon-button {
+    justify-self: start;
+  }
+}
+
+.document-layer-insert-zone {
+  min-height: 5px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+}
+
+.document-section-insert-zone {
+  min-height: 5px;
+  border: 1px solid transparent;
+  border-radius: 5px;
+}
+
+.document-section-add-box {
+  justify-items: center;
+}
+
+.document-section-list > .document-section-editor + .document-section-add-box {
+  margin-top: 13px;
+}
+
+.document-layer-list > .document-layer-item + .transformation-step-add-actions {
+  margin-top: 11px;
+}
+
+.document-preview-pane {
+  min-height: 100%;
+}
+
+.document-preview-actions {
+  display: flex;
+  justify-content: flex-start;
+  gap: 8px;
+  padding: 8px 10px 0;
+}
+
+.document-preview-actions .action-button.compact {
+  min-height: 30px;
+  padding: 4px 9px;
+  font-size: 13px;
+}
+
+.document-export-pane {
+  display: grid;
+  align-content: start;
+  gap: 18px;
+  min-height: 100%;
+  padding: 10px;
+}
+
+.document-export-controls {
+  display: grid;
+  grid-template-columns: minmax(160px, 1fr) auto;
+  align-items: end;
+  gap: 10px;
+}
+
+.document-export-running {
+  display: grid;
+  place-items: center;
+  align-content: center;
+  gap: 14px;
+  min-height: 260px;
+  color: var(--muted);
+  text-align: center;
+}
+
+.document-export-spinner {
+  width: 52px;
+  height: 52px;
+  border-width: 4px;
+}

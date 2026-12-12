@@ -10,15 +10,22 @@ class StudioPreviewGuardTests(unittest.TestCase):
     """
 
     def setUp(self) -> None:
-        self.source = (
-            Path(__file__).parents[1] / "src/typescript/apps/studio" / "app.js"
-        ).read_text(encoding="utf-8")
+        studio = Path(__file__).parents[1] / "src/typescript/apps/studio"
+        self.source = "\n".join(
+            (
+                path.read_text().replace("\n  ", "\n")
+                if path.parent.name == "editor"
+                else path.read_text()
+            )
+            for path in sorted((studio / "src").rglob("*"))
+            if path.suffix in {".js", ".ts"}
+        )
+        self.state_source = (studio / "src/state.js").read_text()
+        self.operations_source = (studio / "src/operations.js").read_text()
         self.index = (
             Path(__file__).parents[1] / "src/typescript/apps/studio" / "index.html"
         ).read_text(encoding="utf-8")
-        self.styles = (
-            Path(__file__).parents[1] / "src/typescript/apps/studio" / "styles.css"
-        ).read_text(encoding="utf-8")
+        self.styles = _styles()
 
     def test_document_preview_waits_for_source_before_snapshot(self) -> None:
         function_source = _function_source(self.source, "renderDocumentPreviewPane")
@@ -106,11 +113,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertNotIn("renderEditor()", video_poll_source)
 
     def test_operations_main_panel_tab_is_registered(self) -> None:
-        elements_source = self.source[
-            self.source.index("const elements = {") : self.source.index(
-                "function makeElement"
-            )
-        ]
+        elements_source = self.state_source
         mode_source = _function_source(self.source, "setMainPanelMode")
         bind_source = _function_source(self.source, "bindEvents")
 
@@ -122,11 +125,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn('setMainPanelMode("operations")', bind_source)
 
     def test_operations_panel_uses_operation_registry(self) -> None:
-        registry_source = self.source[
-            self.source.index("const operationRegistry = {") : self.source.index(
-                "async function downloadOperationArtifact"
-            )
-        ]
+        registry_source = self.state_source + self.operations_source
         render_source = _function_source(self.source, "renderOperationsPanel")
         card_source = _function_source(self.source, "renderOperationCard")
         cancel_source = _function_source(self.source, "cancelOperation")
@@ -231,11 +230,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("compareOperationTasks", hierarchy_source)
 
     def test_operation_task_view_state_survives_polling_renders(self) -> None:
-        registry_source = self.source[
-            self.source.index("const operationRegistry = {") : self.source.index(
-                "function trackOperation"
-            )
-        ]
+        registry_source = self.state_source + self.operations_source
         render_source = _function_source(self.source, "renderOperationsPanel")
         capture_source = _function_source(
             self.source,
@@ -433,9 +428,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("setupModalOverlayDismiss(overlay, dialog)", create_copy_source)
 
     def test_connection_port_enactments_use_dedicated_layout(self) -> None:
-        style_source = (
-            Path(__file__).parents[1] / "src/typescript/apps/studio" / "styles.css"
-        ).read_text(encoding="utf-8")
+        style_source = _styles()
         function_source = _function_source(
             self.source,
             "renderConnectionPortEnactmentEditor",
@@ -581,9 +574,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("manual-preview-modal-image", modal_source)
 
     def test_bams_preview_style_selector_has_own_layout_row(self) -> None:
-        style_source = (
-            Path(__file__).parents[1] / "src/typescript/apps/studio" / "styles.css"
-        ).read_text(encoding="utf-8")
+        style_source = _styles()
         bams_section_start = style_source.index(".bams-companion-section")
         bams_controls_start = style_source.index(".bams-preview-controls")
         bams_section_source = style_source[bams_section_start:bams_controls_start]
@@ -594,9 +585,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
         )
 
     def test_modals_are_viewport_capped_with_scrollable_body(self) -> None:
-        style_source = (
-            Path(__file__).parents[1] / "src/typescript/apps/studio" / "styles.css"
-        ).read_text(encoding="utf-8")
+        style_source = _styles()
 
         self.assertIn("max-height: calc(100vh - 48px);", style_source)
         self.assertIn(".modal-body", style_source)
@@ -1044,9 +1033,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
         )
 
     def test_document_grid_sections_have_matching_layout_css(self) -> None:
-        style_source = (
-            Path(__file__).parents[1] / "src/typescript/apps/studio" / "styles.css"
-        ).read_text(encoding="utf-8")
+        style_source = _styles()
 
         self.assertIn(".document-section-header-gallery", style_source)
         self.assertIn(".document-section-details-gallery", style_source)
@@ -1130,9 +1117,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn("setupConnectionPortPlacementDropTarget(\n    box", add_source)
 
     def test_add_drop_targets_match_list_item_spacing(self) -> None:
-        style_source = (
-            Path(__file__).parents[1] / "src/typescript/apps/studio" / "styles.css"
-        ).read_text(encoding="utf-8")
+        style_source = _styles()
         expected_rules = (
             (
                 "set bricks",
@@ -1452,9 +1437,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
     def test_brick_geometry_connection_header_stays_aligned_when_expanded(
         self,
     ) -> None:
-        style_source = (
-            Path(__file__).parents[1] / "src/typescript/apps/studio" / "styles.css"
-        ).read_text(encoding="utf-8")
+        style_source = _styles()
         editor_source = _function_source(
             self.source,
             "renderBrickGeometryConnectionEditor",
@@ -1476,9 +1459,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
         )
 
     def test_asset_reference_row_actions_align_to_reference_icons(self) -> None:
-        style_source = (
-            Path(__file__).parents[1] / "src/typescript/apps/studio" / "styles.css"
-        ).read_text(encoding="utf-8")
+        style_source = _styles()
         helper_source = _function_source(
             self.source,
             "makeAssetReferenceAlignedActions",
@@ -1514,11 +1495,9 @@ class StudioPreviewGuardTests(unittest.TestCase):
 
     def test_video_asset_types_have_visual_editors(self) -> None:
         markup = (
-            Path(__file__).parents[1] / "src/typescript/apps/studio" / "index.html"
+            Path(__file__).parents[1] / "src/typescript/apps/studio" / "src/icons.svg"
         ).read_text(encoding="utf-8")
-        style_source = (
-            Path(__file__).parents[1] / "src/typescript/apps/studio" / "styles.css"
-        ).read_text(encoding="utf-8")
+        style_source = _styles()
         panel_source = _function_source(self.source, "renderStructuredEditorPanel")
         manual_clip_source = _function_source(
             self.source,
@@ -1552,6 +1531,14 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self.assertIn(".video-layer-editor", style_source)
         self.assertIn(".video-manual-reference-list", style_source)
         self.assertIn(".video-manual-reference-row", style_source)
+
+
+def _styles():
+    studio = Path(__file__).parents[1] / "src/typescript/apps/studio"
+    return "\n".join(
+        (studio / line.split('"')[1]).read_text()
+        for line in (studio / "styles.css").read_text().splitlines()
+    )
 
 
 def _function_source(source: str, function_name: str) -> str:

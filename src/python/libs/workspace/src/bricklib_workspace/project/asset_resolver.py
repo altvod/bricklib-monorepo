@@ -1,11 +1,14 @@
 from __future__ import annotations
 
 import dataclasses
+from typing import TYPE_CHECKING
 
 from bricklib_core.ids.asset_library import MaterializedBrickId
 from bricklib_core.ids.project import AssetLibraryReferenceId
 from bricklib_core.models.asset_reference import ResolvedMaterializedBrickReference
-from bricklib_workspace.project.model.project import Project
+
+if TYPE_CHECKING:
+    from bricklib_workspace.project.model.project import Project
 
 
 class ProjectAssetResolutionError(Exception):

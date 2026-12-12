@@ -4,12 +4,12 @@ from pathlib import Path
 
 from bricklib_core.ids.project import VideoExportProfileId
 from bricklib_rendering.output import ImageSize
+from bricklib_video.encoders import default_video_encoder_for_profile
 from bricklib_video.encoding import (
     ImageSequenceVideoEncoder,
     VideoEncodingError,
     VideoEncodingRequest,
     VideoFrameFile,
-    default_video_encoder_for_profile,
 )
 from bricklib_video.export_profiles import FixedVideoFrameSize, VideoExportProfile
 from bricklib_video.ffmpeg import (

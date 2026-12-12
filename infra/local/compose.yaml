@@ -35,7 +35,7 @@ services:
     image: caddy:2.10.2-alpine
     depends_on: [server]
     ports:
-      - "127.0.0.1:${STUDIO_PORT:-5173}:80"
+      - "127.0.0.1:${STUDIO_PORT:-8764}:80"
     volumes:
       - ../../src/typescript/apps/studio/dist:/srv:ro
       - ./Caddyfile:/etc/caddy/Caddyfile:ro

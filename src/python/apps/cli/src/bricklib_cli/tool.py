@@ -4,7 +4,6 @@ import argparse
 import dataclasses
 import decimal
 import enum
-import subprocess
 import sys
 from collections.abc import Mapping, Sequence
 from pathlib import Path
@@ -53,7 +52,6 @@ from bricklib_cli.commands import (
     RenderBrickCommand,
     RenderConnectionCommand,
     RenderEnactmentCommand,
-    ServerCommand,
     SetValidateCommand,
     ValidateCommand,
     VideoRenderCommand,
@@ -64,7 +62,6 @@ from bricklib_cli.config import (
     BricklibCliConfigLoader,
 )
 from bricklib_cli.viewer import FileOpener, FileOpenError, SystemFileOpener
-from bricklib_core.cache_paths import project_preview_cache_dir
 from bricklib_core.colors.model import RgbaColor
 from bricklib_core.formula.formula import Formula
 from bricklib_core.geometry.primitives.quantity import (
@@ -347,43 +344,6 @@ class BricklibCli:
             )
         return 0
 
-    def serve(
-        self,
-        host: str,
-        port: int,
-        render_cache_dir: Path | None = None,
-        cache_root_dir: Path | None = None,
-        serve_ui: bool = False,
-    ) -> int:
-        """
-        Run the project-backed HTTP API server.
-        """
-        effective_cache_root_dir = (
-            cache_root_dir.expanduser()
-            if cache_root_dir is not None
-            else self._app.cache_root_dir
-        )
-        effective_render_cache_dir = self._server_render_cache_dir(
-            render_cache_dir,
-            effective_cache_root_dir,
-        )
-        args = [
-            "brickserver",
-            "--project-dir",
-            str(self._app.project_dir),
-            "--host",
-            host,
-            "--port",
-            str(port),
-            "--render-cache-dir",
-            str(effective_render_cache_dir),
-        ]
-        if effective_cache_root_dir:
-            args.extend(["--cache-root-dir", str(effective_cache_root_dir)])
-        if serve_ui:
-            args.append("--ui")
-        return subprocess.call(args)
-
     def evaluate_formula(self, formula: Formula) -> int:
         """
         Evaluate a formula in the loaded project context.
@@ -665,18 +625,6 @@ class BricklibCli:
     def _compiled_manuals_dir(self, override: Path | None) -> Path | None:
         return override
 
-    def _server_render_cache_dir(
-        self,
-        override: Path | None,
-        cache_root_dir: Path | None = None,
-    ) -> Path:
-        if override is not None:
-            return override.expanduser()
-        return project_preview_cache_dir(
-            self._app.registry.id.value,
-            cache_root_dir if cache_root_dir is not None else self._app.cache_root_dir,
-        )
-
     def _manual_compilation_mode(
         self,
         override: ManualCompilationMode | None,
@@ -731,30 +679,6 @@ class BricklibCli:
 def _build_parser() -> _ArgumentParser:
     parser = _ArgumentParser(prog="brickcli")
     top_subparsers = parser.add_subparsers(dest="command_name", required=True)
-
-    server_parser = top_subparsers.add_parser(
-        "server",
-        help="run the bricklib HTTP API server",
-    )
-    server_parser.add_argument(
-        "--project-dir",
-        dest="project_dir",
-        help=(
-            "Project directory. Defaults to BRICKLIB_PROJECT_DIR when set, "
-            "otherwise the current working directory."
-        ),
-    )
-    server_parser.add_argument("--host", default="127.0.0.1")
-    server_parser.add_argument("--port", type=_positive_int, default=8765)
-    server_parser.add_argument("--render-cache-dir", type=Path)
-    server_parser.add_argument("--cache-root-dir", type=Path)
-    server_parser.add_argument(
-        "--ui",
-        dest="serve_ui",
-        action="store_true",
-        help="serve the bundled web UI in addition to the API",
-    )
-    server_parser.set_defaults(command_factory=_make_server_command)
 
     project_parser = top_subparsers.add_parser(
         "project",
@@ -1112,16 +1036,6 @@ def _make_library_list_command(namespace) -> LibraryListCommand:
         asset_type=namespace.asset_type,
         library_id=namespace.library_id,
         tags=tuple(namespace.tags),
-    )
-
-
-def _make_server_command(namespace) -> ServerCommand:
-    return ServerCommand(
-        host=namespace.host,
-        port=namespace.port,
-        render_cache_dir=namespace.render_cache_dir,
-        cache_root_dir=namespace.cache_root_dir,
-        serve_ui=namespace.serve_ui,
     )
 
 

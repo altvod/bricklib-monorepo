@@ -2,13 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 from collections.abc import Mapping
-from pathlib import Path
 from types import MappingProxyType
-
-import yaml
-from marshmallow import ValidationError
-
-_CONFIG_FILENAME = "orchestration.yaml"
 
 
 class OrchestrationConfigError(Exception):
@@ -86,29 +80,3 @@ class OrchestrationConfig:
                 ),
             }
         )
-
-
-class OrchestrationConfigLoader:
-    """
-    Loads optional project-level orchestration configuration.
-    """
-
-    def load(self, project_dir: str | Path) -> OrchestrationConfig:
-        """
-        Load ``orchestration.yaml`` when present, otherwise return defaults.
-        """
-        config_path = Path(project_dir) / _CONFIG_FILENAME
-        if not config_path.exists():
-            return OrchestrationConfig.default()
-
-        try:
-            from bricklib_execution.serialization.schemas.orchestration import (
-                OrchestrationConfigSchema,
-            )
-
-            data = yaml.safe_load(config_path.read_text(encoding="utf-8")) or {}
-            return OrchestrationConfigSchema().load(data)
-        except (OSError, ValidationError, yaml.YAMLError) as exc:
-            raise OrchestrationConfigError(
-                f"Could not load orchestration config {config_path}: {exc}"
-            ) from exc

@@ -1,0 +1,442 @@
+from __future__ import annotations
+
+import hashlib
+from pathlib import Path
+
+from bricklib_application.app import (
+    BricklibApplication,
+)
+from bricklib_application.manuals import (
+    ManualStepPreviewOutputSpec,
+    RenderManualStepPreviewsSpec,
+)
+from bricklib_application.previews import (
+    _preview_render_options,
+    _PreviewViewState,
+    _render_asset_draft_preview_inline,
+    _render_brick_geometry_port_draft_preview_inline,
+)
+from bricklib_application.rendering import (
+    BrickGeometryPortPreviewMatch,
+    RenderBrickGeometrySpec,
+    RenderBrickSpec,
+    RenderGeneratedObjectAssetPreviewSpec,
+)
+from bricklib_assets.references import AssetRef
+from bricklib_core.colors.model import RgbColor
+from bricklib_core.ids.project import (
+    AssetLibraryReferenceId,
+    BrickSetId,
+    ManualStyleId,
+)
+from bricklib_core.models.reference import GeneratedRegularObjectType
+from bricklib_execution.model import TaskSpec
+from bricklib_execution.orchestrator import WorkerOrchestrator
+from bricklib_rendering.output import ImageSize
+from bricklib_server.cache import _preview_view_task_payload, _worker_project_payload
+from bricklib_server.catalog import (
+    _project_documents,
+    _project_manuals,
+    _project_videos,
+)
+from bricklib_server.http import BricklibServerConfig, _asset_ref_response
+from bricklib_server.preview_options import (
+    _port_preview_match_response,
+    _rgb_color_to_hex,
+)
+from bricklib_tasks.worker_task_types import (
+    RENDER_CAPABILITIES,
+    TASK_RENDER_ASSET_DRAFT_PREVIEW,
+    TASK_RENDER_BRICK_GEOMETRY_PORT_PREVIEW,
+    TASK_RENDER_BRICK_GEOMETRY_PREVIEW,
+    TASK_RENDER_GENERATED_OBJECT_PREVIEW,
+    TASK_RENDER_MANUAL_STEP_PREVIEWS,
+    TASK_RENDER_MATERIALIZED_BRICK_PREVIEW,
+)
+from bricklib_workspace.manual.interpreter.brick_references import (
+    ManualBrickReferenceMode,
+)
+from bricklib_workspace.project.model.project import Project
+
+
+def _render_asset_draft_preview(
+    app: BricklibApplication,
+    config: BricklibServerConfig,
+    worker_orchestrator: WorkerOrchestrator | None,
+    *,
+    asset_ref: AssetRef,
+    updated_content: str,
+    output_file: Path,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+    preview_color: RgbColor | None,
+    preview_view: _PreviewViewState,
+    generated_object_shape: GeneratedRegularObjectType | None = None,
+    generated_object_size: float | None = None,
+) -> None:
+    if worker_orchestrator is None:
+        _render_asset_draft_preview_inline(
+            app,
+            asset_ref=asset_ref,
+            updated_content=updated_content,
+            output_file=output_file,
+            preview_width=preview_width,
+            preview_height=preview_height,
+            preview_scale=preview_scale,
+            preview_color=preview_color,
+            preview_view=preview_view,
+            generated_object_shape=generated_object_shape,
+            generated_object_size=generated_object_size,
+        )
+        return
+
+    worker_orchestrator.run(
+        TaskSpec(
+            task_type=TASK_RENDER_ASSET_DRAFT_PREVIEW,
+            payload={
+                **_worker_project_payload(app, config),
+                "asset_ref": _asset_ref_response(asset_ref),
+                "updated_content": updated_content,
+                "output_file": str(output_file),
+                "preview_width": preview_width,
+                "preview_height": preview_height,
+                "preview_scale": preview_scale,
+                "preview_color": (
+                    _rgb_color_to_hex(preview_color) if preview_color else None
+                ),
+                **_preview_view_task_payload(preview_view),
+                "generated_object_shape": (
+                    generated_object_shape.value if generated_object_shape else None
+                ),
+                "generated_object_size": generated_object_size,
+            },
+            required_capabilities=RENDER_CAPABILITIES,
+        )
+    )
+
+
+def _render_brick_geometry_port_draft_preview(
+    app: BricklibApplication,
+    config: BricklibServerConfig,
+    worker_orchestrator: WorkerOrchestrator | None,
+    *,
+    asset_ref: AssetRef,
+    updated_content: str,
+    output_file: Path,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+    preview_color: RgbColor,
+    matching_preview_color: RgbColor,
+    main_opacity: float,
+    matching_opacity: float,
+    enact: bool,
+    matches: tuple[BrickGeometryPortPreviewMatch, ...],
+    preview_view: _PreviewViewState,
+) -> None:
+    if worker_orchestrator is None:
+        _render_brick_geometry_port_draft_preview_inline(
+            app,
+            asset_ref=asset_ref,
+            updated_content=updated_content,
+            output_file=output_file,
+            preview_width=preview_width,
+            preview_height=preview_height,
+            preview_scale=preview_scale,
+            preview_color=preview_color,
+            matching_preview_color=matching_preview_color,
+            main_opacity=main_opacity,
+            matching_opacity=matching_opacity,
+            enact=enact,
+            matches=matches,
+            preview_view=preview_view,
+        )
+        return
+
+    worker_orchestrator.run(
+        TaskSpec(
+            task_type=TASK_RENDER_BRICK_GEOMETRY_PORT_PREVIEW,
+            payload={
+                **_worker_project_payload(app, config),
+                "asset_ref": _asset_ref_response(asset_ref),
+                "updated_content": updated_content,
+                "output_file": str(output_file),
+                "preview_width": preview_width,
+                "preview_height": preview_height,
+                "preview_scale": preview_scale,
+                "preview_color": _rgb_color_to_hex(preview_color),
+                "matching_preview_color": _rgb_color_to_hex(matching_preview_color),
+                "main_opacity": main_opacity,
+                "matching_opacity": matching_opacity,
+                "enact": enact,
+                "matches": [_port_preview_match_response(match) for match in matches],
+                **_preview_view_task_payload(preview_view),
+            },
+            required_capabilities=RENDER_CAPABILITIES,
+        )
+    )
+
+
+def _render_materialized_brick_preview(
+    app: BricklibApplication,
+    config: BricklibServerConfig,
+    worker_orchestrator: WorkerOrchestrator | None,
+    *,
+    materialized_brick_reference: str,
+    output_file: Path,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+    preview_view: _PreviewViewState,
+) -> None:
+    if worker_orchestrator is None:
+        app.render_brick(
+            RenderBrickSpec(
+                materialized_brick_id=materialized_brick_reference,
+                output_file=output_file,
+                options=_preview_render_options(
+                    app,
+                    preview_width=preview_width,
+                    preview_height=preview_height,
+                    preview_scale=preview_scale,
+                    preview_view=preview_view,
+                ),
+            )
+        )
+        return
+
+    worker_orchestrator.run(
+        TaskSpec(
+            task_type=TASK_RENDER_MATERIALIZED_BRICK_PREVIEW,
+            payload={
+                **_worker_project_payload(app, config),
+                "materialized_brick_reference": materialized_brick_reference,
+                "output_file": str(output_file),
+                "preview_width": preview_width,
+                "preview_height": preview_height,
+                "preview_scale": preview_scale,
+                **_preview_view_task_payload(preview_view),
+            },
+            required_capabilities=RENDER_CAPABILITIES,
+        )
+    )
+
+
+def _render_generated_object_asset_preview(
+    app: BricklibApplication,
+    config: BricklibServerConfig,
+    worker_orchestrator: WorkerOrchestrator | None,
+    *,
+    library_id: AssetLibraryReferenceId,
+    asset_type: str,
+    asset_id: str,
+    generated_shape: GeneratedRegularObjectType,
+    generated_size: float,
+    preview_color: RgbColor,
+    output_file: Path,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+    preview_view: _PreviewViewState,
+) -> None:
+    if worker_orchestrator is None:
+        app.render_generated_object_asset_preview(
+            RenderGeneratedObjectAssetPreviewSpec(
+                library_id=library_id,
+                asset_type=asset_type,
+                asset_id=asset_id,
+                generated_object_shape=generated_shape,
+                generated_object_size=generated_size,
+                preview_color=preview_color,
+                output_file=output_file,
+                options=_preview_render_options(
+                    app,
+                    preview_width=preview_width,
+                    preview_height=preview_height,
+                    preview_scale=preview_scale,
+                    preview_view=preview_view,
+                ),
+            )
+        )
+        return
+
+    worker_orchestrator.run(
+        TaskSpec(
+            task_type=TASK_RENDER_GENERATED_OBJECT_PREVIEW,
+            payload={
+                **_worker_project_payload(app, config),
+                "library_id": library_id.value,
+                "asset_type": asset_type,
+                "asset_id": asset_id,
+                "generated_shape": generated_shape.value,
+                "generated_size": generated_size,
+                "preview_color": _rgb_color_to_hex(preview_color),
+                "output_file": str(output_file),
+                "preview_width": preview_width,
+                "preview_height": preview_height,
+                "preview_scale": preview_scale,
+                **_preview_view_task_payload(preview_view),
+            },
+            required_capabilities=RENDER_CAPABILITIES,
+        )
+    )
+
+
+def _render_manual_step_previews(
+    app: BricklibApplication,
+    config: BricklibServerConfig,
+    worker_orchestrator: WorkerOrchestrator | None,
+    *,
+    content: str,
+    outputs: tuple[ManualStepPreviewOutputSpec, ...],
+    current_set_id: str | None,
+    manual_style_id: ManualStyleId | None,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+) -> None:
+    if worker_orchestrator is None:
+        app.render_manual_step_previews(
+            RenderManualStepPreviewsSpec(
+                content=content,
+                outputs=outputs,
+                output_size=ImageSize(
+                    width_px=preview_width * preview_scale,
+                    height_px=preview_height * preview_scale,
+                ),
+                current_set_id=(
+                    BrickSetId(current_set_id) if current_set_id is not None else None
+                ),
+                manual_style_id=manual_style_id,
+                brick_reference_mode=(
+                    ManualBrickReferenceMode.SET
+                    if current_set_id is not None
+                    else ManualBrickReferenceMode.GLOBAL
+                ),
+            )
+        )
+        return
+
+    worker_orchestrator.run(
+        TaskSpec(
+            task_type=TASK_RENDER_MANUAL_STEP_PREVIEWS,
+            payload={
+                **_worker_project_payload(app, config),
+                "content": content,
+                "outputs": [
+                    {
+                        "step_index": output.step_index,
+                        "output_file": str(output.output_file),
+                    }
+                    for output in outputs
+                ],
+                "current_set_id": current_set_id,
+                "manual_style_id": (
+                    manual_style_id.value if manual_style_id is not None else None
+                ),
+                "preview_width": preview_width,
+                "preview_height": preview_height,
+                "preview_scale": preview_scale,
+            },
+            required_capabilities=RENDER_CAPABILITIES,
+        )
+    )
+
+
+def _render_brick_geometry_preview(
+    app: BricklibApplication,
+    config: BricklibServerConfig,
+    worker_orchestrator: WorkerOrchestrator | None,
+    *,
+    library_id: AssetLibraryReferenceId,
+    brick_geometry_id: str,
+    preview_color: RgbColor,
+    output_file: Path,
+    preview_width: int,
+    preview_height: int,
+    preview_scale: int,
+    preview_view: _PreviewViewState,
+) -> None:
+    if worker_orchestrator is None:
+        app.render_brick_geometry(
+            RenderBrickGeometrySpec(
+                library_id=library_id,
+                brick_geometry_id=brick_geometry_id,
+                preview_color=preview_color,
+                output_file=output_file,
+                options=_preview_render_options(
+                    app,
+                    preview_width=preview_width,
+                    preview_height=preview_height,
+                    preview_scale=preview_scale,
+                    preview_view=preview_view,
+                ),
+            )
+        )
+        return
+
+    worker_orchestrator.run(
+        TaskSpec(
+            task_type=TASK_RENDER_BRICK_GEOMETRY_PREVIEW,
+            payload={
+                **_worker_project_payload(app, config),
+                "library_id": library_id.value,
+                "brick_geometry_id": brick_geometry_id,
+                "preview_color": _rgb_color_to_hex(preview_color),
+                "output_file": str(output_file),
+                "preview_width": preview_width,
+                "preview_height": preview_height,
+                "preview_scale": preview_scale,
+                **_preview_view_task_payload(preview_view),
+            },
+            required_capabilities=RENDER_CAPABILITIES,
+        )
+    )
+
+
+def _file_sha256(path: Path) -> str:
+    return hashlib.sha256(path.read_bytes()).hexdigest()
+
+
+def _project_response(app: BricklibApplication) -> dict[str, object]:
+    project = app.registry
+    return {
+        "id": project.id.value,
+        "description": project.description,
+        "project_dir": str(app.project_dir),
+        "libraries": [
+            {
+                "id": reference.id.value,
+                "path": str(reference.path),
+                "description": reference.description,
+            }
+            for reference in project.library_references
+        ],
+        "counts": _project_counts(project),
+    }
+
+
+def _project_counts(project: Project) -> dict[str, int]:
+    return {
+        "libraries": len(project.asset_libraries),
+        "connection_primitives": len(project.asset_library.connection_primitives),
+        "connection_ports": len(project.asset_library.connection_ports),
+        "brick_geometries": len(project.asset_library.brick_geometries),
+        "materials": len(project.asset_library.materials),
+        "materialized_bricks": len(project.asset_library.materialized_bricks),
+        "camera_presets": len(project.asset_library.camera_presets),
+        "lighting_presets": len(project.asset_library.lighting_presets),
+        "scene_presets": len(project.asset_library.scene_presets),
+        "transform_templates": len(project.asset_library.transform_templates),
+        "variables": len(project.asset_library.variable_definitions),
+        "manual_styles": len(project.manual_styles),
+        "manual_animation_styles": len(project.manual_animation_styles),
+        "page_formats": len(project.page_formats),
+        "document_export_profiles": len(project.document_export_profiles),
+        "video_export_profiles": len(project.video_export_profiles),
+        "manuals": len(_project_manuals(project)),
+        "documents": len(_project_documents(project)),
+        "videos": len(_project_videos(project)),
+        "sets": len(project.sets),
+    }

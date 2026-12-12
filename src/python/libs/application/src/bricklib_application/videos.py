@@ -32,7 +32,7 @@ from bricklib_core.geometry.primitives.transformation import (
 from bricklib_core.ids.assembly import BrickInstanceId
 from bricklib_core.ids.project import VideoExportProfileId, VideoId
 from bricklib_core.orchestration.cancellation import raise_if_cancelled
-from bricklib_execution.config import OrchestrationConfigLoader
+from bricklib_execution.config_loader import OrchestrationConfigLoader
 from bricklib_manuals.animation.style import (
     CameraFramingTransitionMode,
     ConnectionAnimationMotion,
@@ -79,12 +79,12 @@ from bricklib_video.composition import (
     ImageComposerVideoFrameComposer,
     VideoImageLoader,
 )
+from bricklib_video.encoders import default_video_encoder_for_profile
 from bricklib_video.encoding import (
     VideoEncoder,
     VideoEncodingRequest,
     VideoEncodingResult,
     VideoFrameFile,
-    default_video_encoder_for_profile,
 )
 from bricklib_video.export_profiles import VideoExportProfile
 from bricklib_video.ffmpeg import FfmpegVideoEncoder

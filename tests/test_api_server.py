@@ -10,13 +10,13 @@ import unittest
 from http import HTTPStatus
 from pathlib import Path
 
-import bricklib_server.server as api_server
 from bricklib_application.app import (
     BricklibApplication,
     DocumentDraftExportResult,
     DocumentDraftImagesRenderResult,
     DocumentOutputFormat,
 )
+from bricklib_application.previews import _asset_ref_from_payload
 from bricklib_application.rendering import RenderFileResult
 from bricklib_application.videos import VideoDraftExportResult, VideoExportResult
 from bricklib_core.ids.asset_library import ScenePresetId
@@ -26,7 +26,19 @@ from bricklib_execution.model import TaskExecutionError, TaskSpec
 from bricklib_execution.observer import TaskWorkerAssignment
 from bricklib_rendering.composition.model import RasterImage
 from bricklib_rendering.output import ImageSize
-from bricklib_server.server import BricklibApiRouter, BricklibServerConfig
+from bricklib_server.http import (
+    _DOCUMENT_DRAFT_PREVIEW_CACHE_VERSION,
+    BricklibServerConfig,
+)
+from bricklib_server.operations import OperationManager
+from bricklib_server.previews import _document_draft_preview_cache_key
+from bricklib_server.server import BricklibApiRouter
+from bricklib_tasks.worker_task_types import (
+    RENDER_CAPABILITIES,
+    TASK_DOCUMENT_DRAFT_PREVIEW,
+    TASK_VIDEO_EXPORT,
+    VIDEO_EXPORT_CAPABILITIES,
+)
 from bricklib_workspace.project.project_loader import ProjectLoader
 
 
@@ -2854,7 +2866,7 @@ class BricklibApiServerTest(unittest.TestCase):
 
     def test_operation_cancel_endpoint_cancels_running_operation(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
-            manager = api_server.OperationManager(Path(temporary_dir) / "operations")
+            manager = OperationManager(Path(temporary_dir) / "operations")
             router = BricklibApiRouter(
                 self.app,
                 BricklibServerConfig(
@@ -3027,11 +3039,11 @@ class BricklibApiServerTest(unittest.TestCase):
 
             self.assertEqual(
                 orchestrator.tasks[0].task_type,
-                api_server.TASK_VIDEO_EXPORT,
+                TASK_VIDEO_EXPORT,
             )
             self.assertEqual(
                 orchestrator.tasks[0].required_capabilities,
-                api_server.VIDEO_EXPORT_CAPABILITIES,
+                VIDEO_EXPORT_CAPABILITIES,
             )
             self.assertEqual(orchestrator.tasks[0].payload["mode"], "saved")
             self.assertEqual(
@@ -3087,7 +3099,7 @@ class BricklibApiServerTest(unittest.TestCase):
 
             self.assertEqual(
                 orchestrator.tasks[0].task_type,
-                api_server.TASK_VIDEO_EXPORT,
+                TASK_VIDEO_EXPORT,
             )
             self.assertEqual(orchestrator.tasks[0].payload["mode"], "draft")
             self.assertEqual(orchestrator.tasks[0].payload["content"], content)
@@ -3255,7 +3267,7 @@ class BricklibApiServerTest(unittest.TestCase):
                 / "documents"
                 / "instruction-book.yaml"
             ).read_text(encoding="utf-8")
-            asset_ref = api_server._asset_ref_from_payload(
+            asset_ref = _asset_ref_from_payload(
                 _project_asset_ref(
                     "example-project",
                     "document",
@@ -3263,7 +3275,7 @@ class BricklibApiServerTest(unittest.TestCase):
                 )
             )
 
-            before = api_server._document_draft_preview_cache_key(
+            before = _document_draft_preview_cache_key(
                 app,
                 asset_ref=asset_ref,
                 content=content,
@@ -3280,7 +3292,7 @@ class BricklibApiServerTest(unittest.TestCase):
                 f"{manual_file.read_text(encoding='utf-8')}\n# cache bust\n",
                 encoding="utf-8",
             )
-            after = api_server._document_draft_preview_cache_key(
+            after = _document_draft_preview_cache_key(
                 app,
                 asset_ref=asset_ref,
                 content=content,
@@ -3290,7 +3302,7 @@ class BricklibApiServerTest(unittest.TestCase):
             self.assertNotEqual(after, before)
 
     def test_document_draft_preview_cache_key_uses_renderer_version(self) -> None:
-        self.assertGreaterEqual(api_server._DOCUMENT_DRAFT_PREVIEW_CACHE_VERSION, 2)
+        self.assertGreaterEqual(_DOCUMENT_DRAFT_PREVIEW_CACHE_VERSION, 2)
 
     def test_document_draft_preview_cache_key_includes_manual_style(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
@@ -3306,7 +3318,7 @@ class BricklibApiServerTest(unittest.TestCase):
                 / "documents"
                 / "instruction-book.yaml"
             ).read_text(encoding="utf-8")
-            asset_ref = api_server._asset_ref_from_payload(
+            asset_ref = _asset_ref_from_payload(
                 _project_asset_ref(
                     "example-project",
                     "document",
@@ -3314,7 +3326,7 @@ class BricklibApiServerTest(unittest.TestCase):
                 )
             )
 
-            before = api_server._document_draft_preview_cache_key(
+            before = _document_draft_preview_cache_key(
                 app,
                 asset_ref=asset_ref,
                 content=content,
@@ -3325,7 +3337,7 @@ class BricklibApiServerTest(unittest.TestCase):
                 f"{manual_style_file.read_text(encoding='utf-8')}\n# cache bust\n",
                 encoding="utf-8",
             )
-            after = api_server._document_draft_preview_cache_key(
+            after = _document_draft_preview_cache_key(
                 app,
                 asset_ref=asset_ref,
                 content=content,
@@ -3476,11 +3488,11 @@ class BricklibApiServerTest(unittest.TestCase):
 
             self.assertEqual(
                 orchestrator.tasks[0].task_type,
-                api_server.TASK_DOCUMENT_DRAFT_PREVIEW,
+                TASK_DOCUMENT_DRAFT_PREVIEW,
             )
             self.assertEqual(
                 orchestrator.tasks[0].required_capabilities,
-                api_server.RENDER_CAPABILITIES,
+                RENDER_CAPABILITIES,
             )
             self.assertEqual(payload["status"], "ready")
             self.assertEqual(payload["page_count"], 1)

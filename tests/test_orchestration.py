@@ -19,9 +19,9 @@ from bricklib_core.orchestration.cancellation import (
 from bricklib_execution.config import (
     OrchestrationConfig,
     OrchestrationConfigError,
-    OrchestrationConfigLoader,
     WorkerPoolConfig,
 )
+from bricklib_execution.config_loader import OrchestrationConfigLoader
 from bricklib_execution.local import LocalProcessWorkerOrchestrator
 from bricklib_execution.model import TaskExecutionError, TaskProgress, TaskSpec
 from bricklib_execution.observer import (
