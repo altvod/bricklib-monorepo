@@ -20,6 +20,7 @@ members = [
     "bricklib-server",
     "bricklib-tasks",
     "bricklib-video",
+    "bricklib-worker",
     "bricklib-workspace",
 ]
 overrides = [{ name = "pyopengl", specifier = "==3.1.10" }]
@@ -272,6 +273,7 @@ source = { editable = "libs/rendering-pyrender" }
 dependencies = [
     { name = "bricklib-core" },
     { name = "bricklib-rendering" },
+    { name = "lxml" },
     { name = "numpy" },
     { name = "pillow" },
     { name = "pyrender" },
@@ -282,6 +284,7 @@ dependencies = [
 requires-dist = [
     { name = "bricklib-core", editable = "libs/core" },
     { name = "bricklib-rendering", editable = "libs/rendering" },
+    { name = "lxml", specifier = ">=5" },
     { name = "numpy", specifier = ">=1.26" },
     { name = "pillow", specifier = ">=10" },
     { name = "pyrender", specifier = ">=0.1.45" },
@@ -384,6 +387,21 @@ requires-dist = [
     { name = "bricklib-rendering", editable = "libs/rendering" },
     { name = "marshmallow", specifier = ">=4" },
     { name = "pyyaml", specifier = ">=6" },
+]
+
+[[package]]
+name = "bricklib-worker"
+version = "0.1.0"
+source = { editable = "apps/worker" }
+dependencies = [
+    { name = "bricklib-execution" },
+    { name = "bricklib-tasks" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "bricklib-execution", editable = "libs/execution" },
+    { name = "bricklib-tasks", editable = "libs/tasks" },
 ]
 
 [[package]]

@@ -1,0 +1,43 @@
+name: bricklib
+x-runtime: &runtime
+  image: bricklib-local
+  build:
+    context: ../../src/python
+    dockerfile: ../../infra/local/Dockerfile
+  init: true
+x-worker: &worker
+  environment:
+    PYOPENGL_PLATFORM: osmesa
+  <<: *runtime
+  restart: unless-stopped
+  depends_on: [server]
+  volumes:
+    - ${BRICKLIB_SOURCE:-../../examples/basic}:/data:ro
+    - cache:/cache
+services:
+  server:
+    <<: *runtime
+    command: [brickserver, --host, 0.0.0.0, --project-dir, /data/project, --cache-root-dir, /cache]
+    environment:
+      BRICKLIB_TASK_PORT: '8766'
+    volumes:
+      - ${BRICKLIB_SOURCE:-../../examples/basic}:/data
+      - cache:/cache
+    ports:
+      - "127.0.0.1:${BRICKLIB_PORT:-8765}:8765"
+  worker-render:
+    <<: *worker
+    command: [brickworker, --pool, render]
+  worker-video:
+    <<: *worker
+    command: [brickworker, --pool, video, --max-tasks, '10']
+  studio:
+    image: caddy:2.10.2-alpine
+    depends_on: [server]
+    ports:
+      - "127.0.0.1:${STUDIO_PORT:-5173}:80"
+    volumes:
+      - ../../src/typescript/apps/studio/dist:/srv:ro
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+volumes:
+  cache:

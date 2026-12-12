@@ -6,6 +6,7 @@ import hashlib
 import inspect
 import json
 import mimetypes
+import os
 import shutil
 from http import HTTPStatus
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
@@ -103,6 +104,7 @@ from bricklib_execution.config import OrchestrationConfig
 from bricklib_execution.local import LocalProcessWorkerOrchestrator
 from bricklib_execution.model import TaskExecutionError, TaskProgress, TaskSpec
 from bricklib_execution.orchestrator import WorkerOrchestrator
+from bricklib_execution.remote import RemoteScheduler
 from bricklib_manuals.animation.loaders import ManualAnimationStyleLoader
 from bricklib_manuals.dsl.metadata import extract_manual_id_from_source
 from bricklib_rendering.output import ImageSize
@@ -238,10 +240,15 @@ class BricklibHttpServer(ThreadingHTTPServer):
         self.app = app
         self.config = config
         self.operation_manager = OperationManager(_operation_artifact_dir(app, config))
-        self.worker_orchestrator = LocalProcessWorkerOrchestrator(
-            config.orchestration,
-            task_modules=("bricklib_tasks.worker_tasks",),
-        )
+        if port := os.getenv("BRICKLIB_TASK_PORT"):
+            self.worker_orchestrator = RemoteScheduler(
+                config.orchestration, ("0.0.0.0", int(port))
+            )
+        else:
+            self.worker_orchestrator = LocalProcessWorkerOrchestrator(
+                config.orchestration,
+                task_modules=("bricklib_tasks.worker_tasks",),
+            )
 
     def server_close(self) -> None:
         """

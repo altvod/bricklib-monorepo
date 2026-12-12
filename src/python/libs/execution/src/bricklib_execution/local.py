@@ -9,8 +9,7 @@ import tempfile
 import threading
 import time
 import traceback
-from collections.abc import Iterable, Mapping
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from collections.abc import Iterable
 from multiprocessing import get_context
 from multiprocessing.context import BaseContext
 from pathlib import Path
@@ -23,22 +22,21 @@ from bricklib_core.orchestration.cancellation import (
 )
 from bricklib_execution.config import OrchestrationConfig, WorkerPoolConfig
 from bricklib_execution.model import (
-    TaskDeferred,
     TaskExecutionError,
     TaskFailed,
     TaskProgress,
     TaskProgressCallback,
     TaskResult,
     TaskSpec,
-    TaskSucceeded,
 )
 from bricklib_execution.observer import (
     TaskExecutionObserver,
     TaskWorkerAssignment,
 )
-from bricklib_execution.orchestrator import WorkerOrchestrator, compatible_pool_ids
+from bricklib_execution.orchestrator import compatible_pool_ids
 from bricklib_execution.progress import task_progress_context
 from bricklib_execution.registry import handler_for_task, load_task_modules
+from bricklib_execution.scheduler import Scheduler
 
 _STOP = "__bricklib_worker_stop__"
 _WORKER_MESSAGE_PROGRESS = "progress"
@@ -62,7 +60,7 @@ class _WorkerRecord:
     tasks_completed: int = 0
 
 
-class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
+class LocalProcessWorkerOrchestrator(Scheduler):
     """
     Capability-aware local worker process orchestrator.
     """
@@ -96,84 +94,6 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
             ]
         atexit.register(self.shutdown)
 
-    def run(
-        self,
-        task: TaskSpec,
-        progress_callback: TaskProgressCallback | None = None,
-        cancellation_token: CancellationToken | None = None,
-        observer: TaskExecutionObserver | None = None,
-        parent_task_id: str | None = None,
-    ) -> Mapping[str, object]:
-        """
-        Run one task on a compatible worker process.
-        """
-        if observer is not None:
-            observer.queued(task, parent_task_id)
-        attempt = 1
-        max_retries = (
-            task.max_retries
-            if task.max_retries is not None
-            else self._config.default_max_retries
-        )
-        max_attempts = max_retries + 1
-        while True:
-            try:
-                if cancellation_token is not None:
-                    cancellation_token.raise_if_cancelled()
-                result = self._run_once(
-                    task,
-                    progress_callback,
-                    cancellation_token,
-                    observer,
-                    attempt,
-                    max_attempts,
-                )
-                if isinstance(result, TaskSucceeded):
-                    if observer is not None:
-                        observer.succeeded(task)
-                    return result.payload
-                if isinstance(result, TaskFailed):
-                    if cancellation_token is not None and cancellation_token.cancelled:
-                        raise TaskCancelledError(result.message)
-                    raise TaskExecutionError(_format_task_failure(result))
-                if isinstance(result, TaskDeferred):
-                    if observer is not None:
-                        observer.waiting(task)
-                    child_results = self.run_many(
-                        result.children,
-                        progress_callback=progress_callback,
-                        cancellation_token=cancellation_token,
-                        observer=observer,
-                        parent_task_id=task.task_id,
-                    )
-                    resume_payload = dict(result.resume_task.payload)
-                    resume_payload["child_results"] = child_results
-                    payload = self.run(
-                        result.resume_task.with_payload(resume_payload),
-                        progress_callback=progress_callback,
-                        cancellation_token=cancellation_token,
-                        observer=observer,
-                        parent_task_id=task.task_id,
-                    )
-                    if observer is not None:
-                        observer.succeeded(task)
-                    return payload
-                raise TaskExecutionError(
-                    f"Unsupported task result {type(result).__name__}"
-                )
-            except TaskCancelledError:
-                if observer is not None:
-                    observer.cancelled(task)
-                raise
-            except TaskExecutionError as exc:
-                if attempt >= max_attempts:
-                    if observer is not None:
-                        observer.failed(task, str(exc))
-                    raise
-                if observer is not None:
-                    observer.retrying(task, attempt, max_attempts, str(exc))
-                attempt += 1
-
     def shutdown(self) -> None:
         """
         Stop all workers and release process resources.
@@ -189,37 +109,6 @@ class LocalProcessWorkerOrchestrator(WorkerOrchestrator):
             ]
         for worker in workers:
             self._stop_worker(worker)
-
-    def run_many(
-        self,
-        tasks: Iterable[TaskSpec],
-        progress_callback: TaskProgressCallback | None = None,
-        cancellation_token: CancellationToken | None = None,
-        observer: TaskExecutionObserver | None = None,
-        parent_task_id: str | None = None,
-    ) -> tuple[Mapping[str, object], ...]:
-        """
-        Run tasks concurrently across compatible local worker processes.
-        """
-        tasks = tuple(tasks)
-        if not tasks:
-            return ()
-        results: list[Mapping[str, object] | None] = [None] * len(tasks)
-        with ThreadPoolExecutor(max_workers=len(tasks)) as executor:
-            futures = {
-                executor.submit(
-                    self.run,
-                    task,
-                    progress_callback=progress_callback,
-                    cancellation_token=cancellation_token,
-                    observer=observer,
-                    parent_task_id=parent_task_id,
-                ): index
-                for index, task in enumerate(tasks)
-            }
-            for future in as_completed(futures):
-                results[futures[future]] = future.result()
-        return tuple(result for result in results if result is not None)
 
     def _run_once(
         self,
@@ -428,14 +317,14 @@ def _worker_main(
                 (
                     _WORKER_MESSAGE_RESULT,
                     sequence,
-                    _execute_worker_task(task, progress_callback, task_cancel_event),
+                    execute_worker_task(task, progress_callback, task_cancel_event),
                 )
             )
         finally:
             cancel_watcher_stop.set()
 
 
-def _execute_worker_task(
+def execute_worker_task(
     task: TaskSpec,
     progress_callback: TaskProgressCallback | None = None,
     task_cancel_event=None,
@@ -622,9 +511,3 @@ def _deadline(
 
 def _should_recycle(worker: _WorkerRecord) -> bool:
     return worker.tasks_completed >= worker.pool.max_tasks_per_worker
-
-
-def _format_task_failure(result: TaskFailed) -> str:
-    if result.detail:
-        return f"{result.message}: {result.detail}"
-    return result.message

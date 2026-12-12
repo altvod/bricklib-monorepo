@@ -1,0 +1,76 @@
+"""Exercise the actual Studio API using the basic example."""
+
+import json
+import os
+import time
+from pathlib import Path
+from urllib.error import HTTPError
+from urllib.request import Request, urlopen
+
+
+def request(path, body=None, raw=False):
+    data = json.dumps(body).encode() if body else None
+    url = os.getenv("BRICKLIB_URL", "http://127.0.0.1:8765") + path
+    try:
+        with urlopen(
+            Request(url, data, {"Content-Type": "application/json"}), timeout=120
+        ) as r:
+            return r.read() if raw else json.load(r)
+    except HTTPError as exc:
+        raise RuntimeError(exc.read()[:2000]) from exc
+
+
+def export(kind, asset_id, options, signature):
+    ref = {
+        "owner": {"type": "project", "id": "example-project"},
+        "kind": kind.split("-")[0],
+        "id": asset_id,
+    }
+    operation = request(
+        "/api/operations",
+        {"type": "file-export", "export": {"kind": kind, "asset_ref": ref, **options}},
+    )
+    for _ in range(600):
+        status = request("/api/operations/" + operation["operation_id"])
+        if status["status"] == "succeeded":
+            data = request(status["artifact"]["artifact_url"], raw=True)
+            assert signature in data[:16], data[:16]
+            print(kind, len(data), "bytes", len(status["tasks"]), "tasks")
+            return
+        if status["status"] in ("failed", "cancelled"):
+            raise RuntimeError(status.get("error", status))
+        time.sleep(1)
+    raise TimeoutError(kind)
+
+
+def main():
+    for _ in range(30):
+        try:
+            request("/api/project")
+            break
+        except OSError:
+            time.sleep(1)
+    preview = request(
+        "/api/previews/asset?library_id=example&asset_type=materialized-brick&asset_id=brick-01-default&preview_width=448&preview_height=112&preview_scale=2"
+    )
+    assert preview["status"] == "ready", str(preview)[:1200]
+    print("Preview ready")
+    content = next(
+        Path("examples/basic/project/sets").glob("*/documents/instruction-book.yaml")
+    ).read_text()
+    export(
+        "document-draft",
+        "instruction-book",
+        {"updated_content": content, "format": "docx"},
+        b"PK",
+    )
+    export(
+        "video",
+        "three-block-line-guide",
+        {"export_profile_id": "screen-1080p"},
+        b"ftyp",
+    )
+
+
+if __name__ == "__main__":
+    main()

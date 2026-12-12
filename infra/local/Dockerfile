@@ -7,4 +7,4 @@ RUN uv sync --frozen --no-install-workspace --all-packages --no-dev
 COPY libs libs
 COPY apps apps
 RUN uv sync --locked --all-packages --no-dev
-ENV PATH="/opt/bricklib/.venv/bin:$PATH" PYOPENGL_PLATFORM=egl EGL_PLATFORM=surfaceless LIBGL_ALWAYS_SOFTWARE=1 PYTHONUNBUFFERED=1
+ENV PATH="/opt/bricklib/.venv/bin:$PATH" PYOPENGL_PLATFORM=osmesa LIBGL_ALWAYS_SOFTWARE=1 PYTHONUNBUFFERED=1

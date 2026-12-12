@@ -30,4 +30,5 @@ bricklib-scenes = {workspace = true}
 bricklib-server = {workspace = true}
 bricklib-tasks = {workspace = true}
 bricklib-video = {workspace = true}
+bricklib-worker = {workspace = true}
 bricklib-workspace = {workspace = true}
