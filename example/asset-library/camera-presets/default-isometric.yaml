@@ -1,0 +1,11 @@
+id: default-isometric
+camera:
+  type: directional
+  direction:
+    dx: "1"
+    dy: "-1"
+    dz: "0.8"
+  up:
+    dx: "0"
+    dy: "0"
+    dz: "1"

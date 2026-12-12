@@ -1,0 +1,135 @@
+from __future__ import annotations
+
+from bricklib.asset_library.material import Material
+from bricklib.asset_library.model import AssetLibrary
+from bricklib.colors.model import RgbColor
+from bricklib.ids.asset_library import MaterialId
+from bricklib.rendering.material import RenderMaterial, RenderMaterialLibrary
+
+__all__ = [
+    "DuplicateMaterialDefinitionError",
+    "InvalidMaterialColorError",
+    "InvalidMaterialCoefficientError",
+    "InvalidMaterialOpacityError",
+    "MaterialLibraryBuildError",
+    "ProjectRenderMaterialLibraryBuilder",
+]
+
+
+class MaterialLibraryBuildError(Exception):
+    """
+    Base class for project material conversion failures.
+    """
+
+
+class DuplicateMaterialDefinitionError(MaterialLibraryBuildError):
+    """
+    Raised when several configured materials use the same ID.
+    """
+
+
+class InvalidMaterialColorError(MaterialLibraryBuildError):
+    """
+    Raised when a configured material color is not a supported hex color.
+    """
+
+
+class InvalidMaterialOpacityError(MaterialLibraryBuildError):
+    """
+    Raised when a configured material opacity is outside the supported range.
+    """
+
+
+class InvalidMaterialCoefficientError(MaterialLibraryBuildError):
+    """
+    Raised when a configured material rendering coefficient is invalid.
+    """
+
+
+class ProjectRenderMaterialLibraryBuilder:
+    """
+    Builds renderer-facing materials from asset-library materials.
+    """
+
+    def __init__(self, asset_library: AssetLibrary) -> None:
+        self._asset_library = asset_library
+
+    def build_library(self) -> RenderMaterialLibrary:
+        """
+        Convert all registered project materials into renderer-ready materials.
+        """
+        render_materials: dict[MaterialId, RenderMaterial] = {}
+        for material in self._asset_library.materials:
+            if material.id in render_materials:
+                raise DuplicateMaterialDefinitionError(
+                    f"Duplicate material definition {material.id.value!r}"
+                )
+
+            render_materials[material.id] = self._build_material(material)
+
+        return RenderMaterialLibrary(render_materials)
+
+    def _build_material(self, material: Material) -> RenderMaterial:
+        return RenderMaterial(
+            color=_convert_color(material.id, material.representation.color),
+            opacity=_validate_opacity(material.id, material.representation.opacity),
+            metallic=_validate_coefficient(
+                material.id,
+                "metallic",
+                material.representation.metallic,
+            ),
+            roughness=_validate_coefficient(
+                material.id,
+                "roughness",
+                material.representation.roughness,
+            ),
+        )
+
+
+def _convert_color(material_id: MaterialId, color: RgbColor) -> RgbColor:
+    if any(
+        channel < 0.0 or channel > 1.0
+        for channel in (color.red, color.green, color.blue)
+    ):
+        raise InvalidMaterialColorError(
+            f"Material {material_id.value!r} has invalid RGB color channels; "
+            "expected values between 0 and 1"
+        )
+
+    return color
+
+
+def _validate_opacity(material_id: MaterialId, opacity: float) -> float:
+    if isinstance(opacity, bool) or not isinstance(opacity, int | float):
+        raise InvalidMaterialOpacityError(
+            f"Material {material_id.value!r} has non-numeric opacity {opacity!r}"
+        )
+
+    opacity = float(opacity)
+    if not 0.0 <= opacity <= 1.0:
+        raise InvalidMaterialOpacityError(
+            f"Material {material_id.value!r} has invalid opacity {opacity!r}; "
+            "expected a value between 0 and 1"
+        )
+
+    return opacity
+
+
+def _validate_coefficient(
+    material_id: MaterialId,
+    field_name: str,
+    value: float,
+) -> float:
+    if isinstance(value, bool) or not isinstance(value, int | float):
+        raise InvalidMaterialCoefficientError(
+            f"Material {material_id.value!r} has non-numeric {field_name} {value!r}"
+        )
+
+    coefficient = float(value)
+    if not 0.0 <= coefficient <= 1.0:
+        raise InvalidMaterialCoefficientError(
+            f"Material {material_id.value!r} has invalid {field_name} "
+            f"{coefficient!r}; expected a value between 0 and 1"
+        )
+
+    return coefficient

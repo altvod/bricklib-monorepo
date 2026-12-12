@@ -1,0 +1,7 @@
+id: identity
+transformation:
+  steps:
+  - type: identity
+tags:
+- identity
+- template

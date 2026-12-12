@@ -1,0 +1,17 @@
+id: rotate-quarter-z
+transformation:
+  steps:
+  - type: rotation
+    axis:
+      origin:
+        x: "0"
+        y: "0"
+        z: "0"
+      vector:
+        dx: "0"
+        dy: "0"
+        dz: '1'
+    angle: 90 deg
+tags:
+- rotation
+- template

@@ -1,0 +1,131 @@
+id: instruction-book
+description: Instruction book for the basic example brick set.
+spec:
+  page_format: a5-landscape-booklet
+  page_count_policy:
+    multiple_of: 4
+  raster_image_policy:
+    missing_physical_size: use-document-resolution
+  background:
+    type: color
+    color: '#FFFFFFFF'
+  sections:
+  - name: cover
+    type: layered-page
+    layers:
+      - type: text
+        text: Basic Brick Set
+        placement:
+          anchor: top-center
+          offset:
+            x:
+              value: "0"
+              unit: millimeters
+            y:
+              value: '92'
+              unit: millimeters
+          box:
+            width:
+              value: '170'
+              unit: millimeters
+            height:
+              value: '30'
+              unit: millimeters
+        style:
+          color: '#202020FF'
+          font_size_pt: '36'
+          font:
+            type: system
+            family: system-sans
+            weight: bold
+      - type: text
+        text: Assembly instructions
+        placement:
+          anchor: top-center
+          offset:
+            x:
+              value: "0"
+              unit: millimeters
+            y:
+              value: '128'
+              unit: millimeters
+          box:
+            width:
+              value: '170'
+              unit: millimeters
+            height:
+              value: '18'
+              unit: millimeters
+        style:
+          color: '#606060FF'
+          font_size_pt: '20'
+    page_numbering:
+      enabled: true
+      visibility:
+        mode: none
+      continuity: continuous
+  - name: build
+    type: manual
+    manual:
+      id: set-001-three-block-line
+    manual_style:
+      id: default-manual
+    layout:
+      type: grid
+      columns: 2
+      rows: 2
+      column_gap:
+        value: '8'
+        unit: millimeters
+      row_gap:
+        value: '8'
+        unit: millimeters
+      fill_mode: sticky
+      alignment:
+        horizontal: center
+        vertical: center
+      image_scaling:
+        mode: fit
+      require_aspect_match: false
+      tile_border:
+        width:
+          value: '0.5'
+          unit: millimeters
+        color: '#A0A0A0FF'
+        style: dashed
+    page_numbering:
+      enabled: true
+      visibility:
+        mode: all
+        range:
+          start: 1
+      style: arabic
+      template: '{page}'
+      first_value: 1
+      continuity: continuous
+      text_style:
+        color: '#202020FF'
+        font_size_pt: '9'
+        font:
+          type: system
+          family: system-sans
+      placement:
+        anchor: bottom-center
+        offset:
+          x:
+            value: "0"
+            unit: millimeters
+          y:
+            value: '-8'
+            unit: millimeters
+        box:
+          width:
+            value: '24'
+            unit: millimeters
+          height:
+            value: '6'
+            unit: millimeters
+    pagination:
+      stretch:
+        enabled: true
+        weight: 1

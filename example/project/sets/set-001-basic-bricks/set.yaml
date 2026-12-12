@@ -1,0 +1,13 @@
+id: set-001
+slug: basic-bricks
+description: Basic example set with block, connector, and two-color block bricks.
+bricks:
+  - alias: block
+    materialized_brick_id: brick-01-default
+    count: 4
+  - alias: connector
+    materialized_brick_id: brick-02-default
+    count: 4
+  - alias: two-color-block
+    materialized_brick_id: brick-03-two-color
+    count: 2

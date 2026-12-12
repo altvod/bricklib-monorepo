@@ -1,0 +1,87 @@
+[build-system]
+requires = ["setuptools>=77", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "bricklib"
+version = "0.1.0"
+description = "3D brick management library"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [
+  { name = "Grigorii Statsenko" },
+]
+classifiers = [
+  "Development Status :: 2 - Pre-Alpha",
+  "Intended Audience :: Developers",
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3 :: Only",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Programming Language :: Python :: 3.14",
+]
+dependencies = [
+  "fschema>=0.1",
+  "lark>=1.2",
+  "marshmallow>=3.21",
+  "PyYAML>=6",
+]
+
+[project.optional-dependencies]
+dev = [
+  "build>=1",
+  "ruff>=0.8",
+  "twine>=5",
+]
+rendering = [
+  "lxml>=5",
+  "numpy>=1.26",
+  "Pillow>=10",
+  "pyrender>=0.1.45",
+  "trimesh>=4",
+]
+all = [
+  "lxml>=5",
+  "numpy>=1.26",
+  "Pillow>=10",
+  "pyrender>=0.1.45",
+  "trimesh>=4",
+]
+
+[project.urls]
+Homepage = "https://github.com/altvod/bricklib"
+Repository = "https://github.com/altvod/bricklib"
+
+[project.scripts]
+brickcli = "bricklib.cli.main:main"
+
+[tool.setuptools]
+package-dir = { "" = "src" }
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.setuptools.package-data]
+"bricklib.api.ui" = ["*.html", "*.css", "*.js"]
+"bricklib.evaluation.parser.lark" = ["grammar.lark"]
+"bricklib.manual.dsl.parser.lark" = ["grammar.lark"]
+
+[tool.setuptools.data-files]
+"example" = ["example/**/*"]
+
+[tool.ruff]
+line-length = 88
+target-version = "py310"
+
+[tool.ruff.lint]
+select = [
+  "B",
+  "E",
+  "F",
+  "I",
+  "UP",
+]

@@ -1,0 +1,6 @@
+id: example-project
+description: Example project using the bundled brick asset library.
+libraries:
+  - id: example
+    path: ../asset-library
+    description: Example brick assets used by the demo manuals.

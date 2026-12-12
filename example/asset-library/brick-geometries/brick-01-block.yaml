@@ -1,0 +1,115 @@
+id: brick-01
+filename: bricks/block.3mf
+offset:
+  steps:
+  - type: identity
+connections:
+- name: top
+  offset:
+    steps:
+    - type: translation
+      vector:
+        dx: "0"
+        dy: "0"
+        dz: "[block_size] / 2"
+  connection_port_id: block-socket
+- name: bottom
+  offset:
+    steps:
+    - type: rotation
+      axis:
+        origin:
+          x: "0"
+          y: "0"
+          z: "0"
+        vector:
+          dx: '1'
+          dy: "0"
+          dz: "0"
+      angle: 180 deg
+    - type: translation
+      vector:
+        dx: "0"
+        dy: "0"
+        dz: "-[block_size] / 2"
+  connection_port_id: block-socket
+- name: right
+  offset:
+    steps:
+    - type: rotation
+      axis:
+        origin:
+          x: "0"
+          y: "0"
+          z: "0"
+        vector:
+          dx: "0"
+          dy: '1'
+          dz: "0"
+      angle: 90 deg
+    - type: translation
+      vector:
+        dx: "[block_size] / 2"
+        dy: "0"
+        dz: "0"
+  connection_port_id: block-socket
+- name: left
+  offset:
+    steps:
+    - type: rotation
+      axis:
+        origin:
+          x: "0"
+          y: "0"
+          z: "0"
+        vector:
+          dx: "0"
+          dy: '1'
+          dz: "0"
+      angle: -90 deg
+    - type: translation
+      vector:
+        dx: "-[block_size] / 2"
+        dy: "0"
+        dz: "0"
+  connection_port_id: block-socket
+- name: back
+  offset:
+    steps:
+    - type: rotation
+      axis:
+        origin:
+          x: "0"
+          y: "0"
+          z: "0"
+        vector:
+          dx: '1'
+          dy: "0"
+          dz: "0"
+      angle: -90 deg
+    - type: translation
+      vector:
+        dx: "0"
+        dy: "[block_size] / 2"
+        dz: "0"
+  connection_port_id: block-socket
+- name: front
+  offset:
+    steps:
+    - type: rotation
+      axis:
+        origin:
+          x: "0"
+          y: "0"
+          z: "0"
+        vector:
+          dx: '1'
+          dy: "0"
+          dz: "0"
+      angle: 90 deg
+    - type: translation
+      vector:
+        dx: "0"
+        dy: "-[block_size] / 2"
+        dz: "0"
+  connection_port_id: block-socket

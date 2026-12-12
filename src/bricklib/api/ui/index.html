@@ -1,0 +1,481 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>bricklib Studio</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <svg class="icon-defs" aria-hidden="true" focusable="false">
+      <symbol id="icon-overview" viewBox="0 0 24 24">
+        <path d="M6 3h8l4 4v14H6z"></path>
+        <path d="M14 3v5h4"></path>
+        <path d="M9 11h4"></path>
+        <circle cx="17" cy="15.5" r="3"></circle>
+        <path d="M19.2 17.7l2 2"></path>
+      </symbol>
+      <symbol id="icon-structure" viewBox="0 0 24 24">
+        <path d="M12 4v5"></path>
+        <path d="M6 14v-3h12v3"></path>
+        <path d="M4 14h4v4H4z"></path>
+        <path d="M10 14h4v4h-4z"></path>
+        <path d="M16 14h4v4h-4z"></path>
+      </symbol>
+      <symbol id="icon-assets" viewBox="0 0 24 24">
+        <path d="M4 5h6v6H4z"></path>
+        <circle cx="17" cy="8" r="3"></circle>
+        <path d="M7 15l4 5H3z"></path>
+        <path d="M15 15h5v5h-5z"></path>
+      </symbol>
+      <symbol id="icon-settings" viewBox="0 0 24 24">
+        <path d="M9.6 3.5h4.8l.6 2.5 2.2.9 2.1-1.3 2.4 4.1-2 1.6v2.4l2 1.6-2.4 4.1-2.1-1.3-2.2.9-.6 2.5H9.6L9 19.5l-2.2-.9-2.1 1.3-2.4-4.1 2-1.6v-2.4l-2-1.6 2.4-4.1 2.1 1.3L9 6z"></path>
+        <circle cx="12" cy="12" r="3"></circle>
+      </symbol>
+      <symbol id="icon-project" viewBox="0 0 24 24">
+        <path d="M4 7h6l2 2h8v10H4z"></path>
+        <path d="M4 7V5h6l2 2"></path>
+      </symbol>
+      <symbol id="icon-linked-libraries" viewBox="0 0 24 24">
+        <path d="M5 5h5v14H5z"></path>
+        <path d="M14 5h5v14h-5z"></path>
+        <path d="M10 8h4"></path>
+        <path d="M10 16h4"></path>
+      </symbol>
+      <symbol id="icon-library" viewBox="0 0 24 24">
+        <path d="M5 4h12a2 2 0 0 1 2 2v14H7a2 2 0 0 1-2-2z"></path>
+        <path d="M7 18h12"></path>
+        <path d="M9 8h6"></path>
+      </symbol>
+      <symbol id="icon-folder" viewBox="0 0 24 24">
+        <path d="M3 6h7l2 2h9v10a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2z"></path>
+      </symbol>
+      <symbol id="icon-file" viewBox="0 0 24 24">
+        <path d="M6 3h8l4 4v14H6z"></path>
+        <path d="M14 3v5h4"></path>
+      </symbol>
+      <symbol id="icon-manual" viewBox="0 0 24 24">
+        <path d="M6 3h8l4 4v14H6z"></path>
+        <path d="M14 3v5h4"></path>
+        <path d="M9 11h3"></path>
+        <path d="M9 18h5"></path>
+        <path d="M11 13.5l4 2-4 2z" style="fill: currentColor; stroke: none;"></path>
+      </symbol>
+      <symbol id="icon-document" viewBox="0 0 24 24">
+        <path d="M8 3h9v14H8z"></path>
+        <path d="M5 7h9v14H5z"></path>
+        <path d="M8 11h4"></path>
+        <path d="M8 15h4"></path>
+        <path d="M8 18h3"></path>
+      </symbol>
+      <symbol id="icon-set" viewBox="0 0 24 24">
+        <path d="M3.5 8l4-2 4 2-4 2z"></path>
+        <path d="M3.5 8v4.5l4 2 4-2V8"></path>
+        <path d="M7.5 10v4.5"></path>
+        <path d="M12.5 12l4-2 4 2-4 2z"></path>
+        <path d="M12.5 12v4.5l4 2 4-2V12"></path>
+        <path d="M16.5 14v4.5"></path>
+      </symbol>
+      <symbol id="icon-manual-style" viewBox="0 0 24 24">
+        <path d="M5 3h8l4 4v14H5z"></path>
+        <path d="M13 3v5h4"></path>
+        <path d="M8.5 17.5c1.2 0 2-.7 2-2"></path>
+        <path d="M10 15.5l5.5-5.5"></path>
+        <path d="M14.5 9l2 2"></path>
+        <path d="M8 11h4"></path>
+      </symbol>
+      <symbol id="icon-page-format" viewBox="0 0 24 24">
+        <path d="M6 3h12v18H6z"></path>
+        <path d="M9 7h6v10H9z"></path>
+        <path d="M3.5 7H6"></path>
+        <path d="M18 7h2.5"></path>
+        <path d="M3.5 17H6"></path>
+        <path d="M18 17h2.5"></path>
+      </symbol>
+      <symbol id="icon-document-export-profile" viewBox="0 0 24 24">
+        <path d="M5 3h8l4 4v8"></path>
+        <path d="M13 3v5h4"></path>
+        <path d="M5 3v18h8"></path>
+        <path d="M11 17h9"></path>
+        <path d="M17 14l3 3-3 3"></path>
+      </symbol>
+      <symbol id="icon-video-export-profile" viewBox="0 0 24 24">
+        <path d="M4 5h16v10H4z"></path>
+        <path d="M8 19h8"></path>
+        <path d="M12 15v4"></path>
+        <path d="M8 9h5"></path>
+        <path d="M15 8l3 2-3 2z" style="fill: currentColor; stroke: none;"></path>
+      </symbol>
+      <symbol id="icon-manual-animation-style" viewBox="0 0 24 24">
+        <path d="M5 3h8l4 4v14H5z"></path>
+        <path d="M13 3v5h4"></path>
+        <path d="M8 16c3.5 0 3.5-6 7-6"></path>
+        <path d="M13.5 8.5L16 10l-2.5 1.5"></path>
+        <path d="M8 11h2"></path>
+      </symbol>
+      <symbol id="icon-video" viewBox="0 0 24 24">
+        <path d="M4 6h13v12H4z"></path>
+        <path d="M17 10l4-2.5v9L17 14"></path>
+        <path d="M8 10h4"></path>
+        <path d="M8 14h5"></path>
+      </symbol>
+      <symbol id="icon-connection-primitive" viewBox="0 0 24 24">
+        <path d="M8 12h10"></path>
+        <circle cx="8" cy="12" r="4" style="fill: currentColor; stroke: none;"></circle>
+      </symbol>
+      <symbol id="icon-connection-port" viewBox="0 0 24 24">
+        <path d="M2 12h3.6"></path>
+        <path d="M10.2 6.5C7 7.3 5.6 9.6 5.6 12s1.4 4.7 4.6 5.5"></path>
+        <path d="M13 12h7.5"></path>
+        <circle cx="13" cy="12" r="4" style="fill: currentColor; stroke: none;"></circle>
+      </symbol>
+      <symbol id="icon-brick-geometry" viewBox="0 0 24 24">
+        <path d="M4 9l8-4 8 4-8 4z"></path>
+        <path d="M4 9v6l8 4 8-4V9"></path>
+        <path d="M12 13v6"></path>
+      </symbol>
+      <symbol id="icon-material" viewBox="0 0 24 24">
+        <circle cx="12" cy="10" r="7"></circle>
+        <circle cx="12" cy="10" r="3.3"></circle>
+        <path d="M7.8 15.5v5.5"></path>
+      </symbol>
+      <symbol id="icon-materialized-brick" viewBox="0 0 24 24">
+        <path d="M13 9a5 5 0 1 0-3.6 4.8"></path>
+        <path d="M9.8 10.6a2.4 2.4 0 1 0-1.2 .6"></path>
+        <path d="M5.1 12.8v4"></path>
+        <path d="M10 11l5-2.5 5 2.5-5 2.5z"></path>
+        <path d="M10 11v5l5 2.5 5-2.5v-5"></path>
+        <path d="M15 13.5v5"></path>
+      </symbol>
+      <symbol id="icon-camera-preset" viewBox="0 0 24 24">
+        <path d="M4 8h4l2-3h4l2 3h4v11H4z"></path>
+        <circle cx="12" cy="14" r="3"></circle>
+      </symbol>
+      <symbol id="icon-lighting-preset" viewBox="0 0 24 24">
+        <path d="M9 14a5 5 0 1 1 6 0"></path>
+        <path d="M9 18h6"></path>
+        <path d="M10 21h4"></path>
+      </symbol>
+      <symbol id="icon-light-ambient" viewBox="0 0 24 24">
+        <path d="M4 7c4.9-.9 11.1-.9 16 0"></path>
+        <path d="M4.8 7.1c2.3 4.2 12.1 4.2 14.4 0"></path>
+        <path d="M5.8 12.2l-1.8 2.2"></path>
+        <path d="M9.7 13.4l-.9 2.6"></path>
+        <path d="M14.3 13.4l.9 2.6"></path>
+        <path d="M18.2 12.2l1.8 2.2"></path>
+      </symbol>
+      <symbol id="icon-light-directional" viewBox="0 0 24 24">
+        <path d="M4 6h6"></path>
+        <path d="M4 12h8"></path>
+        <path d="M4 18h6"></path>
+        <path d="M14 6l6 6-6 6"></path>
+        <path d="M20 12H9"></path>
+      </symbol>
+      <symbol id="icon-light-point" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="2.3" style="fill: currentColor; stroke: none;"></circle>
+        <path d="M12 4.5v2"></path>
+        <path d="M12 17.5v2"></path>
+        <path d="M4.5 12h2"></path>
+        <path d="M17.5 12h2"></path>
+        <path d="M6.7 6.7l1.4 1.4"></path>
+        <path d="M15.9 15.9l1.4 1.4"></path>
+        <path d="M17.3 6.7l-1.4 1.4"></path>
+        <path d="M8.1 15.9l-1.4 1.4"></path>
+      </symbol>
+      <symbol id="icon-camera-directional" viewBox="0 0 24 24">
+        <path d="M4 8h4l2-3h4l2 3h4v9H4z"></path>
+        <path d="M8 19h8"></path>
+        <path d="M15 13h5"></path>
+        <path d="M18 10l3 3-3 3"></path>
+      </symbol>
+      <symbol id="icon-camera-positional" viewBox="0 0 24 24">
+        <path d="M4 8h4l2-3h4l2 3h4v9H4z"></path>
+        <circle cx="12" cy="12.5" r="2.6"></circle>
+        <path d="M12 21s3-3.2 3-5.2"></path>
+        <path d="M12 21s-3-3.2-3-5.2"></path>
+      </symbol>
+      <symbol id="icon-scene-preset" viewBox="0 0 24 24">
+        <path d="M4 6h16v12H4z"></path>
+        <path d="M7 15l4-4 3 3 2-2 3 3"></path>
+        <circle cx="16" cy="9" r="1.5"></circle>
+      </symbol>
+      <symbol id="icon-transform-template" viewBox="0 0 24 24">
+        <path d="M4.5 16.7l4.8-4.8"></path>
+        <path d="M9.3 11.9l-2.7.5"></path>
+        <path d="M9.3 11.9l-.5 2.7"></path>
+        <path d="M12.7 14.3a4.7 4.7 0 1 0 4.4-6.6"></path>
+        <path d="M17.1 7.7l2.5-.8"></path>
+        <path d="M17.1 7.7l.8 2.5"></path>
+      </symbol>
+      <symbol id="icon-transformation-null" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="4.2" style="fill: currentColor; stroke: none;"></circle>
+      </symbol>
+      <symbol id="icon-transformation-translation" viewBox="0 0 24 24">
+        <path d="M5 17L17 5"></path>
+        <path d="M11 5h6v6"></path>
+      </symbol>
+      <symbol id="icon-transformation-rotation" viewBox="0 0 24 24">
+        <path d="M18.5 12a6.5 6.5 0 1 1-6.5-6.5h5.5"></path>
+        <path d="M15.3 3.4l2.6 2.1-2.6 2.1"></path>
+      </symbol>
+      <symbol id="icon-preview-shape-cube" viewBox="0 0 24 24">
+        <path d="M4.5 8.5L12 4.8l7.5 3.7L12 12.2z"></path>
+        <path d="M4.5 8.5v7l7.5 3.7 7.5-3.7v-7"></path>
+        <path d="M12 12.2v7"></path>
+      </symbol>
+      <symbol id="icon-preview-shape-sphere" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="7.5"></circle>
+        <path d="M5.2 12h13.6"></path>
+        <path d="M12 4.5c2.3 2 3.5 4.5 3.5 7.5S14.3 17.5 12 19.5"></path>
+        <path d="M12 4.5c-2.3 2-3.5 4.5-3.5 7.5s1.2 5.5 3.5 7.5"></path>
+      </symbol>
+      <symbol id="icon-preview-shape-dodecahedron" viewBox="0 0 24 24">
+        <path d="M8.2 4.8h7.6l4.2 5.6-2.2 7-5.8 3.2-5.8-3.2-2.2-7z"></path>
+        <path d="M8.2 4.8l3.8 3 3.8-3"></path>
+        <path d="M4 10.4l4.5 1.4L12 7.8l3.5 4 4.5-1.4"></path>
+        <path d="M8.5 11.8l1.4 4.6h4.2l1.4-4.6"></path>
+        <path d="M9.9 16.4L6.2 17.4"></path>
+        <path d="M14.1 16.4l3.7 1"></path>
+      </symbol>
+      <symbol id="icon-variable" viewBox="0 0 24 24">
+        <path d="M5 7h4l6 10h4"></path>
+        <path d="M19 7h-4L9 17H5"></path>
+      </symbol>
+      <symbol id="icon-tag-cloud" viewBox="0 0 24 24">
+        <path d="M4 6h6l8 8-6 6-8-8z"></path>
+        <circle cx="8" cy="10" r="1.3" style="fill: currentColor; stroke: none;"></circle>
+        <path d="M14 5h2.5a3.5 3.5 0 0 1 0 7H15"></path>
+        <path d="M16 8h3.5a3 3 0 0 1 0 6H18"></path>
+      </symbol>
+      <symbol id="icon-check" viewBox="0 0 24 24">
+        <path d="M4 12.5l5 5L20 6.5"></path>
+      </symbol>
+      <symbol id="icon-chevron-right" viewBox="0 0 24 24">
+        <path d="M9 18l6-6-6-6"></path>
+      </symbol>
+      <symbol id="icon-chevron-down" viewBox="0 0 24 24">
+        <path d="M6 9l6 6 6-6"></path>
+      </symbol>
+      <symbol id="icon-clock" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9"></circle>
+        <path d="M12 7v5l3 2"></path>
+      </symbol>
+      <symbol id="icon-activity" viewBox="0 0 24 24">
+        <path d="M3 12h4l2-7 4 14 2-7h6"></path>
+      </symbol>
+      <symbol id="icon-pause" viewBox="0 0 24 24">
+        <path d="M9 5v14"></path>
+        <path d="M15 5v14"></path>
+      </symbol>
+      <symbol id="icon-circle-x" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9"></circle>
+        <path d="M9 9l6 6"></path>
+        <path d="M15 9l-6 6"></path>
+      </symbol>
+      <symbol id="icon-ban" viewBox="0 0 24 24">
+        <circle cx="12" cy="12" r="9"></circle>
+        <path d="M6 6l12 12"></path>
+      </symbol>
+      <symbol id="icon-save" viewBox="0 0 24 24">
+        <path d="M5 4h12l2 2v14H5z"></path>
+        <path d="M8 4v6h8V4"></path>
+        <path d="M8 20v-6h8v6"></path>
+      </symbol>
+      <symbol id="icon-download" viewBox="0 0 24 24">
+        <path d="M12 4v10"></path>
+        <path d="M8 10l4 4 4-4"></path>
+        <path d="M5 18h14"></path>
+      </symbol>
+      <symbol id="icon-refresh" viewBox="0 0 24 24">
+        <path d="M19.5 6.5v4.5h-4.5"></path>
+        <path d="M4.5 17.5v-4.5h4.5"></path>
+        <path d="M17.6 8.3a6.4 6.4 0 0 0-10.8-.7"></path>
+        <path d="M6.4 15.7a6.4 6.4 0 0 0 10.8.7"></path>
+      </symbol>
+      <symbol id="icon-magnify" viewBox="0 0 24 24">
+        <circle cx="10.5" cy="10.5" r="5.5"></circle>
+        <path d="M14.5 14.5L20 20"></path>
+      </symbol>
+      <symbol id="icon-view-up" viewBox="0 0 24 24">
+        <path d="M12 5l-6 7h12z" style="fill: currentColor; stroke: none;"></path>
+      </symbol>
+      <symbol id="icon-view-down" viewBox="0 0 24 24">
+        <path d="M12 19l6-7H6z" style="fill: currentColor; stroke: none;"></path>
+      </symbol>
+      <symbol id="icon-view-left" viewBox="0 0 24 24">
+        <path d="M5 12l7-6v12z" style="fill: currentColor; stroke: none;"></path>
+      </symbol>
+      <symbol id="icon-view-right" viewBox="0 0 24 24">
+        <path d="M19 12l-7 6V6z" style="fill: currentColor; stroke: none;"></path>
+      </symbol>
+      <symbol id="icon-revert" viewBox="0 0 24 24">
+        <path d="M5 18h8a5 5 0 0 0 0-10H6"></path>
+        <path d="M6 8l4-4"></path>
+        <path d="M6 8l4 4"></path>
+      </symbol>
+      <symbol id="icon-trash" viewBox="0 0 24 24">
+        <path d="M4 7h16"></path>
+        <path d="M9 7V4h6v3"></path>
+        <path d="M7 7l1 16h8l1-16"></path>
+        <path d="M10 11v8"></path>
+        <path d="M14 11v8"></path>
+      </symbol>
+      <symbol id="icon-plus" viewBox="0 0 24 24">
+        <path d="M12 5v14"></path>
+        <path d="M5 12h14"></path>
+      </symbol>
+      <symbol id="icon-minus" viewBox="0 0 24 24">
+        <path d="M5 12h14"></path>
+      </symbol>
+      <symbol id="icon-drag-handle" viewBox="0 0 24 24">
+        <circle cx="9" cy="6" r="1.1" style="fill: currentColor; stroke: none;"></circle>
+        <circle cx="15" cy="6" r="1.1" style="fill: currentColor; stroke: none;"></circle>
+        <circle cx="9" cy="12" r="1.1" style="fill: currentColor; stroke: none;"></circle>
+        <circle cx="15" cy="12" r="1.1" style="fill: currentColor; stroke: none;"></circle>
+        <circle cx="9" cy="18" r="1.1" style="fill: currentColor; stroke: none;"></circle>
+        <circle cx="15" cy="18" r="1.1" style="fill: currentColor; stroke: none;"></circle>
+      </symbol>
+      <symbol id="icon-pencil" viewBox="0 0 24 24">
+        <path d="M4 20l4.5-1 10-10-3.5-3.5-10 10z"></path>
+        <path d="M13.5 7l3.5 3.5"></path>
+        <path d="M15 5.5l1-1a2 2 0 0 1 3 3l-1 1"></path>
+      </symbol>
+      <symbol id="icon-open-in-tab" viewBox="0 0 24 24">
+        <path d="M7 9v10h10v-5"></path>
+        <path d="M7 9h5"></path>
+        <path d="M10.5 14.5L18 6"></path>
+        <path d="M14 6h4v4"></path>
+      </symbol>
+      <symbol id="icon-operations" viewBox="0 0 24 24">
+        <path d="M5 5h14"></path>
+        <path d="M5 12h14"></path>
+        <path d="M5 19h14"></path>
+        <path d="M8 5v14"></path>
+        <path d="M16 5v14"></path>
+      </symbol>
+      <symbol id="icon-close-tab" viewBox="0 0 24 24">
+        <path d="M7.5 7.5l9 9"></path>
+        <path d="M16.5 7.5l-9 9"></path>
+      </symbol>
+    </svg>
+    <div class="app-shell">
+      <aside class="main-panel">
+        <header class="panel-header">
+          <h1>bricklib Studio</h1>
+        </header>
+        <div class="main-panel-body">
+          <div class="main-tab-rail" role="tablist" aria-label="Main panel">
+            <button id="overview-tab" class="main-tab active" type="button"><span class="main-tab-label"><svg class="ui-icon main-tab-icon"><use href="#icon-overview"></use></svg><span>Overview</span></span></button>
+            <button id="structure-tab" class="main-tab" type="button"><span class="main-tab-label"><svg class="ui-icon main-tab-icon"><use href="#icon-structure"></use></svg><span>Structure</span></span></button>
+            <button id="assets-tab" class="main-tab" type="button"><span class="main-tab-label"><svg class="ui-icon main-tab-icon"><use href="#icon-assets"></use></svg><span>Assets</span></span></button>
+            <button id="operations-tab" class="main-tab" type="button"><span class="main-tab-label"><svg class="ui-icon main-tab-icon"><use href="#icon-operations"></use></svg><span>Operations</span></span></button>
+            <button id="settings-tab" class="main-tab" type="button"><span class="main-tab-label"><svg class="ui-icon main-tab-icon"><use href="#icon-settings"></use></svg><span>Settings</span></span></button>
+          </div>
+          <div class="main-content">
+            <section id="overview-panel" class="main-section active"></section>
+            <section id="structure-panel" class="main-section"></section>
+            <section id="assets-panel" class="main-section">
+              <header class="main-section-heading">
+                <h2 class="main-section-title">Assets</h2>
+              </header>
+              <div class="main-section-content assets-content">
+                <div class="main-section-actions">
+                  <button id="refresh-assets" class="action-button" type="button">Refresh</button>
+                </div>
+                <div class="asset-filters">
+                  <select id="library-filter" aria-label="Owner"></select>
+                  <select id="asset-type-filter" aria-label="Item type"></select>
+                  <input id="tag-filter" type="search" placeholder="tags" aria-label="Tags">
+                  <button id="clear-asset-filters" class="action-button" type="button">Clear</button>
+                </div>
+                <div id="active-asset-filters" class="filter-chip-list"></div>
+                <div id="asset-list" class="asset-list"></div>
+              </div>
+            </section>
+            <section id="operations-panel" class="main-section">
+              <header class="main-section-heading">
+                <h2 class="main-section-title">Operations</h2>
+                <button id="clear-completed-operations" class="action-button secondary compact" type="button">Clear</button>
+              </header>
+              <div class="main-section-content operations-content"></div>
+            </section>
+            <section id="settings-panel" class="main-section">
+              <header class="main-section-heading">
+                <h2 class="main-section-title">Settings</h2>
+              </header>
+              <div class="main-section-content settings-content">
+                <label class="setting-row">
+                  <span>Theme</span>
+                  <select id="theme-select" aria-label="Theme">
+                    <option value="light">Light</option>
+                    <option value="dark">Dark</option>
+                    <option value="autumn">Autumn</option>
+                  </select>
+                </label>
+                <label class="setting-row">
+                  <span>Asset preview height</span>
+                  <input id="asset-preview-height" type="number" min="72" max="192" step="8" aria-label="Asset preview height">
+                </label>
+                <label class="setting-row">
+                  <span>Preview render scale</span>
+                  <select id="preview-render-scale" aria-label="Preview render scale">
+                    <option value="auto">Auto</option>
+                    <option value="1">1x</option>
+                    <option value="2">2x</option>
+                  </select>
+                </label>
+                <label class="setting-row">
+                  <span>Brick geometry color</span>
+                  <input id="brick-geometry-preview-color" type="color" value="#E19F5A" aria-label="Brick geometry preview color">
+                </label>
+                <label class="setting-row">
+                  <span>Generated object size</span>
+                  <input id="generated-object-size" type="number" min="1" max="200" step="1" value="20" aria-label="Generated object size in millimeters">
+                </label>
+                <label class="setting-row">
+                  <span>View controls</span>
+                  <input id="preview-view-controls" type="checkbox" aria-label="Show preview view controls">
+                </label>
+                <p id="preview-cache-warning" class="settings-warning" hidden>Changing preview settings will use a new render cache.</p>
+                <div class="setting-row">
+                  <span>Preview images</span>
+                  <button id="refresh-preview-images" class="action-button compact" type="button">
+                    <svg class="ui-icon action-button-icon"><use href="#icon-refresh"></use></svg>
+                    <span>Refresh</span>
+                  </button>
+                </div>
+                <div class="setting-row">
+                  <span>Preview cache</span>
+                  <button id="clear-preview-cache" class="action-button danger" type="button">
+                    <svg class="ui-icon action-button-icon"><use href="#icon-trash"></use></svg>
+                    <span>Clear</span>
+                  </button>
+                </div>
+                <div class="setting-row">
+                  <span>All caches</span>
+                  <button id="clear-all-caches" class="action-button danger" type="button">
+                    <svg class="ui-icon action-button-icon"><use href="#icon-trash"></use></svg>
+                    <span>Clear</span>
+                  </button>
+                </div>
+                <p id="cache-clear-status" class="status-line"></p>
+              </div>
+            </section>
+          </div>
+        </div>
+      </aside>
+
+      <main class="workspace">
+        <section class="editor-panel">
+          <div id="editor-tabs" class="editor-tabs panel-header-bar" role="tablist"></div>
+          <div id="editor-content" class="editor-content">
+            <div class="empty-editor">
+              <h2>No asset selected</h2>
+            </div>
+          </div>
+        </section>
+      </main>
+    </div>
+    <script src="/app.js"></script>
+  </body>
+</html>

@@ -1,0 +1,21 @@
+version: 1
+defaults:
+  render-preset: manual-step
+  document-output-dir: reports/documents
+  manual-compilation: compile-if-stale
+  document-export-profiles:
+    pdf: screen-pdf
+render-presets:
+  manual-step:
+    scene-preset: default-trimetric
+    output:
+      type: pixel
+      size:
+        width_px: 200
+        height_px: 200
+    framing:
+      type: fit
+      target:
+        type: visible-objects
+      margin_ratio: 0.16
+    background: "#FFFFFFFF"

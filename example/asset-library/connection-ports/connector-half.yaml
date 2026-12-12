@@ -1,0 +1,26 @@
+id: connector-half
+provided_primitives:
+  - primitive_id: keyed-star-8
+    frame:
+      origin:
+        x: "0"
+        y: "0"
+        z: "0"
+      direction:
+        dx: "0"
+        dy: "0"
+        dz: "1"
+      reference_direction:
+        dx: "1"
+        dy: "0"
+        dz: "0"
+    rotation_offset: 0 deg
+accepted_primitives: []
+enactments:
+  - subject_role: provider
+    steps:
+      - type: translation
+        vector:
+          dx: "0 mm"
+          dy: "0 mm"
+          dz: "[block_size]"

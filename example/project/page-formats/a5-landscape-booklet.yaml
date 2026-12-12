@@ -1,0 +1,23 @@
+id: a5-landscape-booklet
+description: A5 landscape booklet pages for instruction books.
+page_size:
+  width: {value: "210", unit: millimeters}
+  height: {value: "148", unit: millimeters}
+resolution:
+  dpi: 300
+margins:
+  default:
+    top: {value: "12", unit: millimeters}
+    right: {value: "12", unit: millimeters}
+    bottom: {value: "14", unit: millimeters}
+    left: {value: "12", unit: millimeters}
+bleed:
+  top: {value: "3", unit: millimeters}
+  right: {value: "3", unit: millimeters}
+  bottom: {value: "3", unit: millimeters}
+  left: {value: "3", unit: millimeters}
+safe_area:
+  top: {value: "6", unit: millimeters}
+  right: {value: "6", unit: millimeters}
+  bottom: {value: "6", unit: millimeters}
+  left: {value: "6", unit: millimeters}

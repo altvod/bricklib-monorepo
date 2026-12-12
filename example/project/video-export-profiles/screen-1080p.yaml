@@ -1,0 +1,13 @@
+id: screen-1080p
+description: 1080p screen video export for example manual animations.
+frame_size:
+  type: height
+  height_px: 1080
+frame_rate: 30
+container: mp4
+codec: h264
+bitrate: 12M
+pixel_format: yuv420p
+tags:
+  - example
+  - screen

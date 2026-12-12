@@ -1,0 +1,486 @@
+# Architecture
+
+This section is for contributors and advanced users who want to understand how
+`bricklib` is organized internally. It is not required reading for writing
+project YAML, formulas, or BAMS scripts.
+
+## Component Map
+
+`bricklib` is split into layers that keep user configuration, runtime state, and
+renderer-specific details separate.
+
+```mermaid
+flowchart TD
+    library_yaml["Asset-library YAML"]
+    project["Project YAML"]
+    library["AssetLibrary DTOs"]
+    project_dto["Project DTO"]
+    formula["Formula and evaluation"]
+    assembly["Assembly state and geometry processor"]
+    rendering["Rendering requests and backends"]
+    manual["Manual plan processor"]
+    bams["BAMS parser and interpreter"]
+    compiled["Compiled manual bundle"]
+    video["Video source assets"]
+    cli["CLI adapter"]
+    api["HTTP API adapter"]
+    app["Application services"]
+
+    library_yaml --> library
+    project --> project_dto
+    library --> project_dto
+    cli --> app
+    api --> app
+    app --> project_dto
+    project_dto --> formula
+    formula --> assembly
+    project_dto --> assembly
+    project_dto --> rendering
+    assembly --> rendering
+    bams --> manual
+    manual --> assembly
+    manual --> rendering
+    manual --> compiled
+    manual --> video
+    video --> rendering
+```
+
+## Application Adapters
+
+`bricklib.application` contains project-scoped orchestration services used by
+external surfaces. The command-line interface and HTTP API are peer adapters:
+they deserialize requests, call application or project services, and serialize
+responses. They should not duplicate project loading rules, validation logic,
+asset reference behavior, or rendering behavior.
+
+The HTTP API server is started with `brickcli server`. It currently loads one
+project and exposes project and library browsing/editing endpoints under
+`/api`; UI serving is an optional static-file mode enabled with `--ui`.
+Asynchronous file-export operations are used by Studio for long-running draft
+exports such as documents and videos; the API starts an operation, stores an
+artifact reference, and serves the final artifact through a separate download
+endpoint.
+
+Server-side preview rendering and Studio file exports run through
+`bricklib.orchestration`. The HTTP adapter submits serializable task specs with
+required capabilities; a local process orchestrator assigns those tasks to
+configured worker pools from `orchestration.yaml`. Native OpenGL/document work
+therefore happens outside request and operation-manager threads, and video tasks
+can be routed to pools that explicitly allow external process execution.
+Manual-video frame rendering uses process workers only: video export tasks split
+the timeline into near-equal frame ranges based on `video-frame-range-size`,
+defer those ranges to render worker processes, and resume encoding after the
+child tasks complete. Each range uses a fresh assembly instance, derives its
+dependencies from the selected frame plans, and replays only the required manual
+prefix without raster rendering. Causal scene states, motion parameters, camera
+geometry, and overlay requests cross into the frame renderer; manual step images
+do not. Main-scene and required overlay pixels are produced inside the frame
+loop using a persistent render session. Native macOS OpenGL context attachment
+is serialized across worker processes before parallel rendering begins.
+OpenGL/manual rendering must not be parallelized with threads inside a worker
+process.
+
+### Operation Task Observability
+
+Task-backed API operations retain a flat snapshot of their orchestration task
+tree. Each task snapshot contains its stable task ID, parent task ID, display
+label, lifecycle status, attempt counts, timestamps, latest progress, error, and
+assigned worker pool/process. Task payloads are deliberately excluded from the
+operation API because they can contain source content and internal paths.
+
+The orchestrator is authoritative for task lifecycle state. Worker handlers
+report only domain progress through `bricklib.orchestration`; an API adapter
+observes queued, running, waiting, retrying, and terminal transitions and stores
+them on the owning operation. A deferred task remains waiting while its children
+run and succeeds only after its resume task succeeds. Concurrent child progress
+is retained separately by task ID instead of overwriting one shared task value.
+
+The operation manager and local orchestrator may use threads to coordinate
+background calls and concurrent process queues. Those coordinator threads do
+not execute native rendering or manual assembly work; task handlers requiring
+those capabilities execute in the assigned worker processes.
+
+Video export task progress is reported at three levels. The planning task
+reports video loading, manual compilation, timeline assembly and sampling, and
+range partitioning.
+Each range task reports runtime initialization, full prerequisite manual replay,
+camera preparation, source preparation, and local frame rendering. The resume
+task reports frame validation and encoding. Range tasks expose local frame
+counts; a video-specific operation progress aggregator sums those counts into
+stable operation-wide rendering progress. Concurrent workers never write
+directly to the operation's aggregate progress snapshot.
+
+Studio source editing guidance lives in [UI source editing](ui-source-editing.md).
+
+## Project And Asset Library Loading
+
+The asset-library loader reads reusable asset YAML files into `AssetLibrary`
+DTOs. Asset libraries contain user-configured reusable definitions:
+
+- variables
+- connection primitives and ports
+- brick geometries
+- materials and materialized bricks
+- camera, lighting, and scene presets
+- transform templates
+
+Connection port primitive placements use oriented frame values: asset-library
+configuration stores formula-based raw frames, converters evaluate those frames
+for assembly/runtime use, and API/Studio detail payloads preserve the same
+origin, direction, and reference-direction shape.
+
+The project loader reads `project.yaml`, loads linked asset libraries, and then
+adds project-local data such as manual styles, page formats, export profiles,
+project manuals, documents, and brick sets. The outer `Project` is the loaded
+project view; reusable asset definitions remain grouped inside linked libraries
+and the merged asset library.
+
+Library-level and project-level assets share one internal asset model under
+`bricklib.assets`. `EntityRef` identifies project and library namespaces, while
+`AssetRef(owner, kind, id)` identifies one asset inside one namespace. File names
+remain storage locations only; asset IDs are read from file content. Project
+configuration files such as `project.yaml` and `cli.yaml` are editable files,
+but they are not assets and are handled through separate config file references.
+Cache locations are runtime/user settings and should not be stored in project
+configuration.
+
+Project-level assets are first-class dependency-index nodes alongside
+library-level assets. Sets may structurally contain manuals, documents, and
+videos, but those contained items still use project-level asset IDs and can be
+resolved by `AssetRef(ProjectRef(project_id), kind, id)`. The containing set is
+recorded as the asset's `structural_parent`, not as its identity owner.
+
+Project dependency indexes are built at project load or reload time. The index
+stores direct and transitive dependencies and reverse usages for library and
+project assets, so API and UI metadata reads do not need to extract references on
+demand.
+
+Project-level materialized brick references resolve to both a project-local
+library reference and a materialized brick ID. The merged asset library is useful
+for reusable definitions that are unique across the project, but runtime brick
+instantiation and manual step rendering use project-aware resolvers so two
+linked libraries may contain the same materialized brick ID when references are
+qualified with the library ID.
+
+Asset-library and project objects describe user data. They should not own
+runtime state, renderer objects, or loaded 3D resources. Cross-boundary code
+should use explicit resolvers or converters, such as asset resolvers,
+instantiators, and style resolvers.
+
+Project videos, video export profiles, and manual animation styles are
+project-level assets. Videos may be stored at the project root or structurally
+inside sets. They are loaded and indexed like documents and manual styles: video
+assets reference manuals, manual styles, and manual animation styles, while
+manual animation styles may inherit a manual style. Video export profiles are
+selected by export and frame-planning requests rather than stored in video
+assets.
+Video resolution compiles manual clips into manual plans and produces a
+renderer-independent semantic timeline. Frame planning samples that timeline
+into concrete frame DTOs using the selected export profile and video canvas.
+Animation resolution, pre-rendering, frame composition, frame-file writing, and
+video encoding are separate interfaces connected by an orchestrator, so concrete
+renderer and codec implementations do not leak into asset source DTOs or
+timeline resolution. Manual animation compilation emits causal scene and motion
+data without raster images; the concrete frame renderer produces assembly and
+overlay layers only for sampled output frames. Manual-animation configuration
+keeps frame-relative 2D layout values unresolved until concrete frame geometry
+is known; a video composition adapter then converts them to the compositor's
+pixel DTOs. Buffer popup artwork is rendered by the manual renderer with its
+manual style's pixel-authored output and presentation settings unchanged. The
+video compositor treats that artwork as a completed raster and controls only
+its outer size, placement, and animation. The first concrete video-file
+encoder shells out to FFmpeg behind the `VideoEncoder` interface, while the
+image-sequence encoder remains available for deterministic manifests.
+Geometry-level interpolation inside one manual action remains a renderer
+extension point.
+
+## Formula And Evaluation
+
+Formula text is kept separate from evaluated quantities.
+
+- `bricklib.formula` stores raw formulas.
+- `bricklib.evaluation` parses and evaluates formula expressions.
+- The evaluated results are resolved into concrete geometry quantities before
+  leaving the evaluation layer.
+
+This separation lets asset-library data stay formula-based while assembly and
+rendering code work with already-resolved values.
+
+## Assembly Runtime
+
+The assembly layer owns low-level placement and connection geometry.
+
+- `AssemblyState` is mutable runtime state.
+- Subassemblies group placed bricks that move and merge as one unit.
+- `AssemblyGeometryProcessor` places bricks, connects ports, and advances
+  connection enactments. It also connects or enacts connections between existing
+  subassemblies.
+- Assembly objects use evaluated geometry and concrete IDs, not raw asset-library
+  formulas.
+
+Asset-library bricks cross into this layer through an instantiator, such as
+`AssetLibraryBrickInstantiator`, rather than through direct coupling.
+
+## Rendering Runtime
+
+Rendering is described by renderer-independent DTOs and executed by renderer
+implementations.
+
+- Scene presets describe reusable visual style: camera, lights, and edge style.
+- Render requests add context-specific choices: output size, padding, framing,
+  background, and objects.
+- Asset-library materials are converted into renderer materials before
+  rendering.
+- The current concrete backend uses `trimesh` and `pyrender`.
+
+Renderer extension should happen through renderer base classes and inheritance.
+
+## Model Inspection
+
+Model inspection extracts structural information from model files without
+rendering images. The web editor uses it to list the actual named parts of a
+brick-geometry model before editing multi-material assignments.
+
+The generic `ModelInspector` interface lives outside the rendering runtime. The
+current concrete implementation uses the same trimesh model loading and mesh
+extraction behavior as the renderer, so inspected part IDs match the IDs used
+during material resolution.
+
+## Manual Runtime
+
+Manual generation is layered so script processing, assembly mutation, rendering,
+and output storage can evolve independently.
+
+```mermaid
+flowchart LR
+    source[".bams source"]
+    parser["BAMS parser"]
+    interpreter["BAMS interpreter"]
+    plan["ManualPlan"]
+    compiler["ManualCompiler"]
+    runner["ManualPlanRunner"]
+    processor["ManualPlanProcessor"]
+    step_renderer["StepOutputRenderer"]
+    store["CompiledManualStore"]
+
+    source --> parser --> interpreter --> plan
+    plan --> compiler --> runner
+    compiler --> store
+    runner --> processor
+    runner --> step_renderer
+```
+
+The user-facing BAMS syntax is documented in [BAMS manual scripts](../bams.md).
+User-facing manual style files are documented in
+[Manual style configuration](../manual-configuration.md).
+
+### BAMS Parser
+
+The built-in BAMS parser is implemented with Lark and LALR. It parses source
+text into syntax nodes. Parser-specific code is kept in a parser subpackage so
+future parser implementations can be added without spreading parser details
+through the manual layer.
+
+### BAMS Interpreter
+
+The interpreter turns parsed BAMS into a `ManualPlan`. It resolves BAMS
+variables, step references, port references, helper calls, and action calls into
+processor-facing DTOs.
+
+Project manual styles are resolved before interpretation. They supply default
+buffer output views and plan-level style settings without making the BAMS source
+depend on a specific visual preset.
+
+The interpreter is responsible for script-level conveniences such as:
+
+- named step values
+- `.steps` and `.last`
+- explicit iterators over sequences
+- collector handles and extracted typed sequences
+- allocation handle generation
+- sequential global value resolution
+- persistent subassembly-local value maps, separate from active membership
+- connection result values, enactment result values, and multi-connection block
+  result objects
+- explicit subassembly repetition copy plans
+- conversion of quoted formulas into evaluated quantities where needed
+
+### Manual Plan
+
+`ManualPlan` is the processor-facing representation. It contains ordered
+`ManualPlanStep` objects. Each step contains concrete actions and a declarative
+output spec.
+
+This plan layer is intentionally lower-level than BAMS. It should remain usable
+from other future frontends, not only from the current script syntax.
+
+### Manual Compiler
+
+`ManualCompiler` coordinates plan execution with compiled-manual storage. It
+streams step results from the runner into a `CompiledManualStore`, so output can
+be written one step image at a time.
+
+### Manual Plan Processor
+
+`ManualPlanProcessor` mutates manual assembly state. It owns:
+
+- the active assembly state
+- the live brick buffer
+- newly placed brick tracking
+- active connection enactments
+- render styles for step outputs
+- grouped direct and enacted connections, where the first connection pair drives
+  placement and later pairs are validated before all pairs are recorded
+
+It produces declarative `StepOutput` snapshots. It does not write files and does
+not know how images are composed.
+
+### Step Output Renderer
+
+`StepOutputRenderer` consumes declarative step outputs and turns them into
+raster images. It delegates 3D rendering to a renderer backend and 2D text or
+collage work to an image composer.
+
+This separation keeps the processor focused on manual state changes and the
+renderer focused on presentation.
+
+## Compiled Manual Bundles
+
+Compiled manuals are stored as a streaming image bundle:
+
+```text
+compiled-manual/
+  manual-manifest.yaml
+  images/
+    0001-first_step.png
+    0002-second_step.png
+```
+
+The manifest records:
+
+- schema version
+- source name, if provided
+- source path and source hash, if provided
+- flat dependency hashes for project assets used by the compiled manual
+- compiler metadata, if provided
+- step indexes and names
+- output kind
+- visibility
+- relative image paths
+- image metadata, such as pixel size, physical size, and resolution
+
+The store has both read and write operations. Step images are written and read at
+single-image granularity so large manuals do not need to keep every image in
+memory at once.
+
+Document generation is intentionally separate from step image compilation. The
+same compiled image bundle can later be reused to experiment with several PDF or
+document layouts without rerendering the 3D scene.
+
+## Document Generation
+
+The document layer is implemented under `bricklib.documents`. It is a structured
+layout layer over first-class manual sections, gallery image sources, layered
+pages, and generated inventory sections. It does not flatten every page into a
+single bitmap as its internal representation.
+
+Document generation is split into three responsibilities:
+
+- section content resolution loads rendered manual pages, gallery image
+  directories, explicit image lists, layered-page images, and generated
+  inventory items;
+- pagination turns resolved section content into semantic pages with placed
+  image and text items;
+- exporters write those pages to a concrete target such as page images, DOCX, or
+  PDF.
+
+Exporters preserve layout intent rather than promising byte-identical or
+pixel-identical output across formats. The page-image exporter rasterizes pages
+directly and is useful for visual verification. Native document exporters should
+place image tiles, text, page backgrounds, and page numbers using the target
+format's own primitives where possible. For example, DOCX and PDF exporters
+should insert manual step images as separate placed images rather than importing
+each whole page as a screenshot.
+
+Manual document sections reference manual assets by ID. A document build receives
+the compiled-manual cache base directory and compilation mode as runtime inputs.
+When no cache base is provided, application commands use
+`~/.bricklib/cache/projects/<project-id>/manuals`. Each manual's bundle directory is
+derived from the loaded manual asset's source path without the `.bams` suffix,
+such as `sets/set-001-basic-bricks/manuals/three-block-line`. Freshness checks
+use the compiled manifest's source hash, flat dependency hash list, and
+compiler/config metadata.
+
+Paged documents have one resolved document-wide page setup: page size, margins,
+bleed, safe area, and output resolution. Project-level `page-formats/` provide
+reusable physical page definitions, and document configs can reference them by
+ID. Sections control content, layout, background, page numbering, and
+pagination/stretching behavior, but they do not change the physical page
+format. This keeps print-oriented exports predictable.
+
+Project-level `document-export-profiles/` keep reusable format-specific export
+policy separate from semantic document configuration. The application resolves
+the selected profile into a per-export policy before calling the exporter.
+Standard PDF export uses an explicit sRGB ICCBased color space. PDF/X-1a:2003
+export resolves an output intent, flattens pages, converts them to CMYK, and
+performs structural conformance checks before returning the result.
+
+### Compiling From CLI
+
+The `brickcli project manual compile` command wraps the parser, interpreter, runner,
+renderer, and compiled-manual store:
+
+```bash
+brickcli project --project-dir example/project manual compile \
+  three-block-line \
+  --output-dir reports/three-block-line-manual
+```
+
+Use `brickcli project manual validate --syntax-only` to check only grammar, or
+`brickcli project manual validate` to parse, interpret, and execute the plan without
+rendering images.
+
+### Compiling From Python
+
+The same pipeline is available through the Python API for custom frontends and
+automation.
+
+```python
+from pathlib import Path
+
+from bricklib.application.manual import ProjectManualRuntimeFactory
+from bricklib.manual.compilation.compiler import (
+    ManualCompilationRequest,
+    ManualCompiler,
+)
+from bricklib.manual.compilation.filesystem import FileSystemCompiledManualStore
+from bricklib.manual.compilation.model import CompiledManualBuildInfo
+from bricklib.project.project_loader import ProjectLoader
+
+project_dir = Path("example") / "project"
+source_path = project_dir / "manuals" / "three-block-line.bams"
+output_dir = Path("reports") / "three-block-line-manual"
+
+project = ProjectLoader().load_project(str(project_dir))
+runtime = ProjectManualRuntimeFactory(project_dir, project).build_runtime()
+compiler = ManualCompiler(
+    plan_runner=runtime.runner,
+    store=FileSystemCompiledManualStore(output_dir),
+    parser=runtime.dsl_runner.parser,
+    interpreter=runtime.dsl_runner.interpreter,
+)
+
+compiler.compile_source(
+    ManualCompilationRequest(
+        source=source_path.read_text(),
+        build_info=CompiledManualBuildInfo(source_name=str(source_path)),
+    )
+)
+```
+
+## Documentation Expectations
+
+When public behavior, config format, DSL syntax, generated artifacts, CLI
+surface, or architecture changes, update the relevant documentation in the same
+change. Architectural changes should update this section so the component map
+stays useful.

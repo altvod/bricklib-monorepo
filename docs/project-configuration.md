@@ -1,0 +1,759 @@
+# Project Configuration
+
+A `bricklib` project points to one or more reusable asset libraries and adds
+manual-specific project data on top. Asset libraries contain reusable bricks,
+materials, connection ports, cameras, lights, and scene styles. Projects contain
+`project.yaml`, CLI defaults, manual styles, manuals, and optional brick sets.
+
+The example in [`../example`](../example) is the best executable reference for
+the current format. Its project root is [`../example/project`](../example/project)
+and its linked asset library is
+[`../example/asset-library`](../example/asset-library).
+
+## Directory Layout
+
+```text
+example/
+  asset-library/
+    variables/
+      block_size.yaml
+    bricks/
+      block.3mf
+      connector.3mf
+    connection-primitives/
+      keyed-star-8.yaml
+    connection-ports/
+      block-socket.yaml
+      connector-half.yaml
+    brick-geometries/
+      brick-01-block.yaml
+    materials/
+      example-material.yaml
+    materialized-bricks/
+      brick-01-block.yaml
+    camera-presets/
+      default-trimetric.yaml
+    lighting-presets/
+      default-studio.yaml
+    scene-presets/
+      default-trimetric.yaml
+    transform-templates/
+      block-half-up.yaml
+  project/
+    project.yaml
+    cli.yaml
+    orchestration.yaml
+    manual-styles/
+      default-manual.yaml
+    page-formats/
+      a5-landscape-booklet.yaml
+    document-export-profiles/
+      screen-pdf.yaml
+    video-export-profiles/
+      h264-1080p.yaml
+    manual-animation-styles/
+      default-motion.yaml
+    manuals/
+      three-block-line.bams
+    documents/
+      instruction-book.yaml
+    videos/
+      build-guide.yaml
+    sets/
+      set-001-basic-bricks/
+        set.yaml
+        manuals/
+          three-block-line.bams
+        documents/
+          set-booklet.yaml
+```
+
+## Project Root
+
+Every structured project has a root-level `project.yaml`:
+
+```yaml
+id: example-project
+description: Example project using the bundled brick asset library.
+libraries:
+  - id: example
+    path: ../asset-library
+    description: Example brick assets used by the demo manuals.
+```
+
+`libraries[*].id` is a project-local library reference and must be unique within
+one project. `libraries[*].path` is relative to the project root unless
+absolute.
+
+Cache directories are runtime/user settings, not project configuration. When no
+cache root is configured at runtime, `bricklib` uses `~/.bricklib/cache`.
+Project-scoped caches live below `projects/<project-id>/`, with UI previews in
+`previews/ui`, compiled manuals in `manuals`, and document caches in
+`documents`.
+The brick-geometry preview color is a browser UI setting, not a project
+configuration field; the UI default is `#E19F5A`.
+
+Project-level manuals live in `manuals/`. Project-level document configurations
+live in `documents/`. Project-level manual styles live in `manual-styles/`.
+Reusable page formats live in `page-formats/`. Sets live in `sets/`, with one
+folder per set. Reusable format-specific document export settings live in
+`document-export-profiles/`. Video compositions live in `videos/`, reusable
+video export settings live in `video-export-profiles/`, and reusable manual
+animation styles live in `manual-animation-styles/`.
+Manual-animation overlay font sizes, placement offsets, and slide distances use
+ratios of the shorter video frame edge rather than pixels; see
+`docs/video.md#manual-animation-styles` for the asset syntax.
+A set folder's name is only a storage path; the set ID comes
+from `set.yaml`, so folders may use human-friendly names such as
+`set-001-skyscraper`.
+
+## Asset Library
+
+Reusable asset items live in their own file inside a type-specific subdirectory.
+
+Every library-level asset may define optional `tags`, a list of strings used for
+project-scoped library searches:
+
+```yaml
+id: brick-01-default
+tags:
+  - block
+  - starter
+```
+
+Required asset-library sections:
+
+| Path | Contents |
+| --- | --- |
+| `variables/` | Shared formula variables for this asset library. |
+| `connection-primitives/` | Atomic connection capabilities and rotation symmetry. |
+| `connection-ports/` | Provided and accepted primitives, plus optional enactments. |
+| `brick-geometries/` | Model file references, model offsets, and named connections. |
+| `materials/` | Visual material definitions. |
+| `materialized-bricks/` | Brick geometries with materials applied. |
+| `camera-presets/` | Reusable camera definitions. |
+| `lighting-presets/` | Reusable lighting definitions. |
+| `scene-presets/` | Reusable visual scene styles. |
+| `transform-templates/` | Reusable copy-by-value transformation templates. |
+
+Optional project-level configuration:
+
+| Path | Contents |
+| --- | --- |
+| `cli.yaml` | CLI defaults and named CLI render presets. |
+| `orchestration.yaml` | Server worker pools and worker capabilities for preview and export tasks. |
+| `manual-styles/` | Reusable visual styles for compiled manual images. |
+| `manual-animation-styles/` | Reusable motion and overlay styles for manual-derived video clips. |
+| `page-formats/` | Reusable physical page sizes, margins, bleed, safe area, and document DPI. |
+| `document-export-profiles/` | Reusable format-specific document export settings. |
+| `video-export-profiles/` | Reusable technical video export settings such as frame size, frame rate, container, and codec. |
+
+Optional manual source files:
+
+| Path | Contents |
+| --- | --- |
+| `manuals/` | BAMS manual scripts with the `.bams` extension. |
+
+Optional document configuration files:
+
+| Path | Contents |
+| --- | --- |
+| `documents/` | YAML document configurations with document IDs and paged layout settings. |
+| `videos/` | YAML video compositions with video IDs and ordered clip settings. |
+
+## Brick Sets
+
+A brick set is a project-local subset of materialized bricks. It maps
+set-local aliases to materialized brick references, records the number of
+physical bricks included for each alias, and may contain set-local manuals.
+
+```yaml
+id: set-001
+slug: basic-bricks
+description: Basic example set with block, connector, and two-color block bricks.
+bricks:
+  - alias: block
+    materialized_brick_id: brick-01-default
+    count: 4
+  - alias: connector
+    materialized_brick_id: brick-02-default
+    count: 4
+  - alias: two-color-block
+    materialized_brick_id: brick-03-two-color
+    count: 2
+```
+
+Set-local manuals live in the set folder's `manuals/` directory. They reference
+aliases with `$alias`, for example `$block`. Project-level manuals normally use
+global materialized brick references with `$$materialized-brick-id`.
+
+Set-local documents live in the set folder's `documents/` directory. Document
+paths in document YAML files are relative to the project root, including manual
+script paths and image source paths.
+
+Aliases must be unique within one set. Set IDs and slugs must be unique within
+one project.
+
+When a project links multiple libraries, global references may be qualified with
+the project-local library reference: `$$library-id.materialized-brick-id`.
+Set-qualified aliases in mixed mode use `$set-id.alias`.
+
+IDs are serialized as flat strings:
+
+```yaml
+id: brick-01
+```
+
+not as nested objects.
+
+## Documents
+
+Document YAML files describe paged output such as instruction books. They can
+live at project level or inside a brick set. The ID is read from the YAML file,
+not from the filename. Physical page details should usually live in reusable
+project-level `page-formats/` files:
+
+```yaml
+id: booklet
+page_size:
+  width: {value: "210", unit: millimeters}
+  height: {value: "297", unit: millimeters}
+resolution:
+  dpi: 300
+margins:
+  default:
+    top: {value: "12", unit: millimeters}
+    right: {value: "12", unit: millimeters}
+    bottom: {value: "12", unit: millimeters}
+    left: {value: "12", unit: millimeters}
+```
+
+Documents reference page formats by ID:
+
+```yaml
+id: instruction-book
+description: Example instruction book.
+spec:
+  page_format: booklet
+  page_count_policy:
+    multiple_of: 4
+  sections:
+    - name: build
+      type: manual
+      manual:
+        id: three-block-line
+      manual_style:
+        id: default-manual
+      layout:
+        type: grid
+        columns: 2
+        rows: 2
+        image_scaling:
+          mode: fit
+        require_aspect_match: false
+```
+
+Supported document section types include manual sections, gallery sections,
+layered pages, and set inventory sections. Manual sections are referenced by
+manual asset ID. Gallery sections read passive image sources such as image
+directories and explicit image lists. Compiled manual cache directories and
+compilation behavior are command inputs, not portable project configuration.
+Supported layouts currently include fixed grids and layered pages.
+
+## Variables
+
+Each file in `variables/` defines one shared formula variable.
+
+```yaml
+id: block_size
+value: 20 mm
+```
+
+Formulas reference variable IDs with bracket syntax:
+
+```yaml
+dz: "[block_size] / 2"
+```
+
+See [Formula syntax](formula.md) for operators, units, and supported functions.
+
+## Transformations
+
+Transformations are used for brick model offsets, connection offsets, and
+transform templates. A transformation is always a flat sequence of atomic steps:
+
+```yaml
+steps:
+  - type: translation
+    vector:
+      dx: "0 mm"
+      dy: "0 mm"
+      dz: "[block_size] / 2"
+  - type: rotation
+    axis:
+      origin:
+        x: "0"
+        y: "0"
+        z: "0"
+      vector:
+        dx: "1"
+        dy: "0"
+        dz: "0"
+    angle: 180 deg
+```
+
+An identity step is available when an explicit no-op step is useful:
+
+```yaml
+steps:
+  - type: identity
+```
+
+Translation step:
+
+```yaml
+- type: translation
+  vector:
+    dx: "0 mm"
+    dy: "0 mm"
+    dz: "[block_size] / 2"
+```
+
+Rotation step:
+
+```yaml
+- type: rotation
+  axis:
+    origin:
+      x: "0"
+      y: "0"
+      z: "0"
+    vector:
+      dx: "1"
+      dy: "0"
+      dz: "0"
+  angle: 180 deg
+```
+
+Connection enactments store the same atomic step objects directly in their
+`steps` list.
+
+## Transform Templates
+
+Each file in `transform-templates/` defines one reusable transformation template.
+Templates are assets for browsing, tagging, and editing, but they are intended to
+be copied into other editable fields rather than referenced by ID.
+
+```yaml
+id: block-half-up
+transformation:
+  steps:
+    - type: translation
+      vector:
+        dx: 0 mm
+        dy: 0 mm
+        dz: "[block_size] / 2"
+tags:
+  - placement
+  - block
+```
+
+## Connection Primitives
+
+A connection primitive defines an atomic compatibility capability. Rotation
+symmetry controls the valid rotation choices when two compatible ports connect.
+
+Discrete rotation symmetry:
+
+```yaml
+id: keyed-star-8
+rotation_symmetry:
+  type: discrete
+  rotation_count: 8
+```
+
+Continuous rotation symmetry:
+
+```yaml
+id: free-pin
+rotation_symmetry:
+  type: continuous
+```
+
+## Connection Ports
+
+A connection port describes what a brick connection can provide or accept.
+
+```yaml
+id: connector-half
+provided_primitives:
+  - primitive_id: keyed-star-8
+    frame:
+      origin: {x: "0", y: "0", z: "0"}
+      direction: {dx: "0", dy: "0", dz: "1"}
+      reference_direction: {dx: "1", dy: "0", dz: "0"}
+    rotation_offset: 0 deg
+accepted_primitives: []
+```
+
+An accepting socket uses the same primitive under `accepted_primitives`. Its
+frame direction should face the matching provider direction:
+
+```yaml
+id: block-socket
+provided_primitives: []
+accepted_primitives:
+  - primitive_id: keyed-star-8
+    frame:
+      origin: {x: "0", y: "0", z: "0"}
+      direction: {dx: "0", dy: "0", dz: "-1"}
+      reference_direction: {dx: "1", dy: "0", dz: "0"}
+    rotation_offset: 0 deg
+```
+
+The placement `frame` locates and orients the primitive inside the port's local
+coordinates:
+
+- `origin` is the primitive center point in port coordinates.
+- `direction` is the mating axis direction. Provider and acceptor placements for
+  the same primitive should generally point in opposite directions.
+- `reference_direction` is a second perpendicular direction that resolves the
+  port's clocking around `direction`.
+- `rotation_offset` rotates the primitive around `direction` after the frame is
+  aligned.
+
+### Connection Enactments
+
+Ports may define enactment steps for showing how a connection is made.
+
+```yaml
+enactments:
+  - subject_role: provider
+    steps:
+      - type: translation
+        vector:
+          dx: "0 mm"
+          dy: "0 mm"
+          dz: "[block_size]"
+```
+
+Important details:
+
+- The first enactment in a port's list is its default. Its `name` may be omitted
+  or may name the default for explicit selection.
+- Additional named enactments are selectable from BAMS with
+  `enactment = 'name'`.
+- Implicit and named selection checks the provider port first, then the acceptor
+  port when it is a different port type.
+- Steps are written in the defining port's local coordinate system.
+- Steps describe motion from the initial shown placement to the connected
+  placement.
+- If the enactment is defined for the opposite participant role, the steps are
+  applied inverted.
+- `subject_role` is `provider` or `acceptor`.
+
+## Brick Geometries
+
+A brick geometry points to a model file and names the connection locations on
+that model.
+
+```yaml
+id: brick-02
+filename: bricks/connector.3mf
+offset:
+  steps:
+    - type: identity
+connections:
+  - name: top
+    offset:
+      steps:
+        - type: identity
+    connection_port_id: connector-half
+  - name: bottom
+    offset:
+      steps:
+        - type: rotation
+          axis:
+            origin: {x: "0", y: "0", z: "0"}
+            vector: {dx: "1", dy: "0", dz: "0"}
+          angle: 180 deg
+    connection_port_id: connector-half
+```
+
+`filename` is relative to the asset library root. When a project links an asset
+library, the loader resolves model paths so renderers can still load the files
+from the project root.
+
+The brick geometry `offset` transforms the raw model file coordinates into the
+brick-local coordinate system used by assembly placement. Connection offsets are
+authored relative to that offset brick-local coordinate system.
+
+The connection `offset` transforms from the offset brick-local coordinates to
+the connection port's local coordinates.
+
+## Materials
+
+Materials describe renderable appearance.
+
+```yaml
+id: example-material
+type: pla
+vendor_info:
+  vendor_name: null
+  vendor_material_id: null
+  vendor_material_name: null
+representation:
+  color: "#3094ff"
+  opacity: 1
+  metallic: 0
+  roughness: 0.65
+```
+
+`opacity`, `metallic`, and `roughness` are optional. `opacity` defaults to
+`1.0`, `metallic` defaults to `0.0`, and `roughness` defaults to `0.65`.
+
+## Materialized Bricks
+
+A materialized brick applies one or more materials to a brick geometry.
+
+Single material:
+
+```yaml
+id: brick-01-default
+geometry_id: brick-01
+materialization:
+  type: single
+  material_id: example-material
+```
+
+Multi-material:
+
+```yaml
+id: brick-03-two-color
+geometry_id: brick-03
+materialization:
+  type: multi
+  materialized_parts:
+    - part_id: "2"
+      material_id: example-material
+    - part_id: "3"
+      material_id: example-accent-material
+```
+
+For multi-material bricks, `part_id` must match a named part in the loaded model.
+
+## Camera Presets
+
+Directional camera:
+
+```yaml
+id: default-trimetric
+camera:
+  type: directional
+  direction:
+    dx: "-1"
+    dy: "0.65"
+    dz: "-0.45"
+  up:
+    dx: "0"
+    dy: "0"
+    dz: "1"
+```
+
+Positional camera:
+
+```yaml
+id: close-camera
+camera:
+  type: positional
+  position: {x: "40 mm", y: "-60 mm", z: "35 mm"}
+  target: {x: "0 mm", y: "0 mm", z: "0 mm"}
+  up: {dx: "0", dy: "0", dz: "1"}
+  field_of_view: 35 deg
+```
+
+## Lighting Presets
+
+```yaml
+id: default-studio
+lights:
+  - type: ambient
+    color: "#FFFFFF"
+    intensity: 0.25
+  - type: directional
+    color: "#FFFFFF"
+    intensity: 2
+    direction: {dx: "-1", dy: "0.5", dz: "-1"}
+```
+
+Supported light types:
+
+- `ambient`
+- `directional`
+- `point`
+
+## Scene Presets
+
+A scene preset is a reusable visual style. It references camera and lighting
+presets and can define edge styling.
+
+```yaml
+id: default-trimetric
+camera_preset_id: default-trimetric
+lighting_preset_id: default-studio
+edge_style:
+  shading:
+    type: relative
+    lightness_delta: -0.45
+  crease_angle_degrees: 35
+  surface_offset_mm: 0
+  width_mm: 0.15
+```
+
+Scene presets do not contain output size, padding, or camera framing target.
+Those are request-specific and belong in CLI render presets or explicit render
+requests. For compiled manuals, reusable output size, padding, framing, buffer
+layout, and emphasis defaults belong in manual styles.
+
+## Manual Styles
+
+Manual styles live in `manual-styles/`. They define the reusable visual settings
+used when compiling BAMS scripts into manual image bundles.
+
+See [Manual style configuration](manual-configuration.md) for a full example and
+the supported settings.
+
+## Project CLI Configuration
+
+`cli.yaml` is optional. It can define defaults for CLI commands without changing
+the linked asset libraries or project manual styles.
+
+```yaml
+version: 1
+defaults:
+  render-preset: manual-step
+  document-output-dir: reports/documents
+  manual-compilation: compile-if-stale
+render-presets:
+  manual-step:
+    scene-preset: default-trimetric
+    output:
+      type: pixel
+      size:
+        width_px: 200
+        height_px: 200
+    framing:
+      type: fit
+      target:
+        type: visible-objects
+      margin_ratio: 0.16
+    opengl-platform: native
+    background: "#FFFFFFFF"
+```
+
+CLI render presets may contain:
+
+- `scene-preset`
+- `camera`
+- `lighting`
+- `output`
+- `framing`
+- `opengl-platform`: `native`, `egl`, or `osmesa`.
+- `background`
+
+CLI document defaults may contain:
+
+- `document-output-dir`: default directory for document exports.
+- `manual-compilation`: one of `compile-only`, `require-compiled`,
+  `compile-if-stale`, or `force-compile`.
+
+Command-line arguments override values from `cli.yaml`.
+
+Color formats depend on the field. Light colors, material colors, floor colors,
+and preview colors use `#RRGGBB`; render backgrounds and fixed edge colors use
+`#RRGGBBAA`.
+
+## Project Orchestration Configuration
+
+`orchestration.yaml` is optional. When present, `brickcli server` uses it to
+configure local worker process pools for Studio preview rendering and file
+exports. When absent, the server uses built-in `render` and `video` pools with
+the same capabilities and worker counts shown below. Built-in pools leave any
+inherited `PYOPENGL_PLATFORM` unchanged; set `opengl-platform` in this file to
+pin worker rendering explicitly.
+
+```yaml
+version: 1
+defaults:
+  max-retries: 0
+  worker-shutdown-grace-seconds: 5
+  video-frame-range-size: 300
+pools:
+  render:
+    workers: 4
+    opengl-platform: native
+    capabilities:
+      - project-read
+      - opengl-render
+      - document-export
+      - video-frame-render
+    max-tasks-per-worker: 50
+  video:
+    workers: 1
+    opengl-platform: native
+    capabilities:
+      - project-read
+      - opengl-render
+      - external-process
+      - video-encode
+    max-tasks-per-worker: 10
+```
+
+Each pool contains:
+
+- `workers`: number of local worker processes in the pool.
+- `opengl-platform`: optional pyrender OpenGL platform for worker render tasks:
+  `native`, `egl`, or `osmesa`. `native` clears `PYOPENGL_PLATFORM`; `egl` and
+  `osmesa` set it inside the worker before render dependencies load.
+- `capabilities`: task capabilities the pool may execute.
+- `max-tasks-per-worker`: recycle a worker after this many completed tasks.
+- `task-timeout-seconds`: optional per-task timeout for that pool.
+
+Defaults contain:
+
+- `max-retries`: retry count for failed tasks that do not set their own retry
+  policy.
+- `task-timeout-seconds`: optional default timeout for tasks without a pool
+  timeout.
+- `worker-shutdown-grace-seconds`: graceful shutdown wait before terminating a
+  worker.
+- `video-frame-range-size`: target number of frames per parallel manual-video
+  render range. Longer videos are split into near-equal ranges and rendered by
+  separate render worker processes. Each range replays the manual only through
+  its last required action, without rendering preceding step images, before
+  emitting its assigned frames.
+
+The `video-frame-render` capability should belong to render pools only. It keeps
+frame-range assembly and OpenGL work on render workers while preserving the
+single `video-encode` worker for validation and FFmpeg encoding.
+
+On macOS, `native` requires access to WindowServer/display services. Bricklib
+serializes native OpenGL context attachment across worker processes, then lets
+their established contexts render frames concurrently. Headless
+`egl` and `osmesa` modes require matching system OpenGL libraries in addition
+to Python packages; if those libraries are missing, worker tasks fail with a
+render dependency error.
+
+## Manual Scripts
+
+Project-level assembly manual scripts usually live in `manuals/` and use the
+`.bams` extension:
+
+```text
+manuals/three-block-line.bams
+```
+
+Set-local manual scripts live in `sets/<folder>/manuals/` and usually reference
+the set's aliases. BAMS files reference materialized bricks or aliases,
+connection names, and project formulas. See [BAMS manual scripts](bams.md) for
+the script syntax.

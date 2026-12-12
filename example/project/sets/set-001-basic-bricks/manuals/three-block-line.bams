@@ -1,0 +1,71 @@
+# Build three simple blocks in a line with connector bricks, then attach a
+# two-colored block on top of the middle block with a 45 degree indexed rotation.
+id = $$set-001-three-block-line
+
+first_connection_parts = step {
+    left_block = allocate($block)
+    first_connector = allocate($connector)
+}
+
+first_connection = step {
+    subassembly = new_subassembly(first_connection_parts.left_block)
+    enactment = enact(
+        first_connection_parts.left_block@right,
+        first_connection_parts.first_connector@bottom,
+    )
+}
+
+first_connection_finished = step {
+    continue_enactment(first_connection.enactment)
+}
+
+line_parts = step {
+    middle_block = allocate($block)
+    second_connector = allocate($connector)
+    right_block = allocate($block)
+}
+
+line = step {
+    middle_block = connect(
+        first_connection_parts.first_connector@top,
+        line_parts.middle_block@left,
+        discrete_rotation(4),
+    ).moving
+    second_connector = connect(
+        middle_block@right,
+        line_parts.second_connector@bottom,
+    ).moving
+    right_block = connect(
+        second_connector@top,
+        line_parts.right_block@left,
+        discrete_rotation(4),
+    ).moving
+}
+
+top_connector_parts = step {
+    top_connector = allocate($connector)
+}
+
+top_connector_attachment = step {
+    top_connector = connect(
+        line.middle_block@top,
+        top_connector_parts.top_connector@bottom,
+    ).moving
+}
+
+top_block_parts = step {
+    top_block = allocate($two-color-block)
+}
+
+top_attachment = step {
+    enactment = enact(
+        top_connector_attachment.top_connector@top,
+        top_block_parts.top_block@bottom,
+        discrete_rotation(1),
+    )
+}
+
+top_attachment_finished = step {
+    continue_enactment(top_attachment.enactment)
+    assert_exhausted()
+}

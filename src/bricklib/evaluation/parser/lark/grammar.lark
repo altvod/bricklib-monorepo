@@ -1,0 +1,35 @@
+%import common.WS
+%import common.SIGNED_NUMBER
+%import common.CNAME
+%ignore WS
+%ignore COMMENT
+
+COMMENT: /#[^\n]*/
+
+start: expr
+
+?expr: sum
+
+?sum: product
+    | sum "+" product -> plus
+    | sum "-" product -> minus
+
+?product: unary
+    | product "*" unary -> mul
+    | product "/" unary -> div
+
+?unary: atom
+    | "-" unary -> neg
+
+?atom: number
+    | variable
+    | function_call
+    | "(" expr ")"
+
+number: SIGNED_NUMBER UNIT?
+UNIT: "mm" | "m" | "rad" | "deg"
+
+variable: "[" CNAME "]"
+
+function_call: CNAME "(" arguments? ")"
+arguments: expr ("," expr)*
