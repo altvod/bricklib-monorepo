@@ -1,5 +1,7 @@
 # Architecture
 
+See [service boundaries and workspace packages](../services.md) for runtime modes and the import graph.
+
 This section is for contributors and advanced users who want to understand how
 `bricklib` is organized internally. It is not required reading for writing
 project YAML, formulas, or BAMS scripts.
@@ -47,23 +49,23 @@ flowchart TD
 
 ## Application Adapters
 
-`bricklib.application` contains project-scoped orchestration services used by
+`bricklib_application` contains project-scoped orchestration services used by
 external surfaces. The command-line interface and HTTP API are peer adapters:
 they deserialize requests, call application or project services, and serialize
 responses. They should not duplicate project loading rules, validation logic,
 asset reference behavior, or rendering behavior.
 
-The HTTP API server is started with `brickcli server`. It currently loads one
+The HTTP API server is started with `brickserver`. It currently loads one
 project and exposes project and library browsing/editing endpoints under
-`/api`; UI serving is an optional static-file mode enabled with `--ui`.
+`/api`; Studio normally runs separately. The optional `--ui` mode serves built files.
 Asynchronous file-export operations are used by Studio for long-running draft
 exports such as documents and videos; the API starts an operation, stores an
 artifact reference, and serves the final artifact through a separate download
 endpoint.
 
 Server-side preview rendering and Studio file exports run through
-`bricklib.orchestration`. The HTTP adapter submits serializable task specs with
-required capabilities; a local process orchestrator assigns those tasks to
+`bricklib_execution`. The HTTP adapter submits serializable task specs with
+required capabilities; the selected scheduler assigns those tasks to
 configured worker pools from `orchestration.yaml`. Native OpenGL/document work
 therefore happens outside request and operation-manager threads, and video tasks
 can be routed to pools that explicitly allow external process execution.
@@ -89,7 +91,7 @@ assigned worker pool/process. Task payloads are deliberately excluded from the
 operation API because they can contain source content and internal paths.
 
 The orchestrator is authoritative for task lifecycle state. Worker handlers
-report only domain progress through `bricklib.orchestration`; an API adapter
+report only domain progress through `bricklib_execution`; an API adapter
 observes queued, running, waiting, retrying, and terminal transitions and stores
 them on the owning operation. A deferred task remains waiting while its children
 run and succeeds only after its resume task succeeds. Concurrent child progress
@@ -136,7 +138,7 @@ project view; reusable asset definitions remain grouped inside linked libraries
 and the merged asset library.
 
 Library-level and project-level assets share one internal asset model under
-`bricklib.assets`. `EntityRef` identifies project and library namespaces, while
+`bricklib_assets`. `EntityRef` identifies project and library namespaces, while
 `AssetRef(owner, kind, id)` identifies one asset inside one namespace. File names
 remain storage locations only; asset IDs are read from file content. Project
 configuration files such as `project.yaml` and `cli.yaml` are editable files,
@@ -198,8 +200,8 @@ extension point.
 
 Formula text is kept separate from evaluated quantities.
 
-- `bricklib.formula` stores raw formulas.
-- `bricklib.evaluation` parses and evaluates formula expressions.
+- `bricklib_core.formula` stores raw formulas.
+- `bricklib_expressions.evaluation` parses and evaluates formula expressions.
 - The evaluated results are resolved into concrete geometry quantities before
   leaving the evaluation layer.
 
@@ -270,9 +272,9 @@ flowchart LR
     runner --> step_renderer
 ```
 
-The user-facing BAMS syntax is documented in [BAMS manual scripts](../bams.md).
+The user-facing BAMS syntax is documented in [BAMS manual scripts](../../public/reference/bams.md).
 User-facing manual style files are documented in
-[Manual style configuration](../manual-configuration.md).
+[Manual style configuration](../../public/reference/manual-configuration.md).
 
 ### BAMS Parser
 
@@ -379,7 +381,7 @@ document layouts without rerendering the 3D scene.
 
 ## Document Generation
 
-The document layer is implemented under `bricklib.documents`. It is a structured
+The document layer is implemented under `bricklib_documents`. It is a structured
 layout layer over first-class manual sections, gallery image sources, layered
 pages, and generated inventory sections. It does not flatten every page into a
 single bitmap as its internal representation.
@@ -457,7 +459,7 @@ from bricklib_manuals.compilation.filesystem import FileSystemCompiledManualStor
 from bricklib_manuals.compilation.model import CompiledManualBuildInfo
 from bricklib_workspace.project.project_loader import ProjectLoader
 
-project_dir = Path("example") / "project"
+project_dir = Path("examples/basic") / "project"
 source_path = project_dir / "manuals" / "three-block-line.bams"
 output_dir = Path("reports") / "three-block-line-manual"
 

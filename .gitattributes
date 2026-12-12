@@ -1,0 +1,8 @@
+* text=auto
+*.3mf binary
+*.png binary
+*.jpg binary
+*.pdf binary
+*.mp4 binary
+*.bams text eol=lf
+*.lark text eol=lf

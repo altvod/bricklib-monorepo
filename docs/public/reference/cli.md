@@ -1,7 +1,6 @@
 # Command-Line Interface
 
-`brickcli` is the command-line tool for `bricklib`. It can run a project-backed
-HTTP API server, validate projects, evaluate formulas, render bricks and
+`brickcli` is the command-line tool for `bricklib`. It can validate projects, evaluate formulas, render bricks and
 connections, compile BAMS manuals, and export configured documents.
 
 ## Project Selection
@@ -32,7 +31,7 @@ Runtime cache root precedence is:
 ## Server Command
 
 ```text
-brickcli server [--project-dir PROJECT_DIR] [--host HOST] [--port PORT] [--cache-root-dir DIR] [--render-cache-dir DIR] [--ui]
+brickserver [--project-dir PROJECT_DIR] [--host HOST] [--port PORT] [--cache-root-dir DIR] [--render-cache-dir DIR] [--ui]
 ```
 
 Runs the project-backed HTTP API server. The server is a thin HTTP wrapper over
@@ -50,7 +49,7 @@ Options:
 - `--render-cache-dir DIR`: explicit UI preview cache directory for
   server-generated previews. This overrides the project-first cache layout for
   previews only.
-- `--ui`: serve the bundled web UI at `/` in addition to the API.
+- `--ui`: serve a prebuilt Studio bundle (run `just studio-build`) at `/` in addition to the API.
 
 By default, caches use a project-first layout below the cache root:
 
@@ -75,100 +74,19 @@ matching system libraries.
 Examples:
 
 ```bash
-brickcli server --project-dir examples/basic/project
-brickcli server --project-dir examples/basic/project --ui
-brickcli server --project-dir examples/basic/project --host 0.0.0.0 --port 9000
+brickserver --project-dir examples/basic/project
+brickserver --project-dir examples/basic/project --ui
+brickserver --project-dir examples/basic/project --host 0.0.0.0 --port 9000
 ```
 
-Without `--ui`, console output looks like:
-
-```text
-Serving bricklib API at http://127.0.0.1:8765/api
-```
-
-With `--ui`, console output includes both links:
-
-```text
-Serving bricklib UI at http://127.0.0.1:8765/
-Serving bricklib API at http://127.0.0.1:8765/api
-```
-
-Initial API endpoints:
-
-| Endpoint | Description |
-| --- | --- |
-| `GET /api/health` | Server health and loaded project ID. |
-| `GET /api/project` | Project overview, linked libraries, and counts. |
-| `GET /api/project/tree` | Project tree for navigation panels. |
-| `GET /api/libraries/assets` | Asset list filtered by `asset_type`, `library_id`, and repeated `tag` query parameters. |
-| `GET /api/previews/capabilities` | Preview availability by editor mode and resolved render cache directory. |
-| `GET /api/previews/asset` | Render or reuse cached asset previews. Supports materialized bricks and brick geometries; brick geometries accept `preview_color=#RRGGBB`. |
-| `POST /api/previews/asset/draft` | Render or reuse a cached preview from unsaved asset content. Supports materialized bricks and brick geometries. |
-| `POST /api/previews/brick-geometry/ports/options` | List compatible brick-geometry matches for a draft brick geometry's ports. |
-| `POST /api/previews/brick-geometry/ports/draft` | Render or reuse a cached draft brick-geometry port preview. Supports selected matches, opacities, colors, preview view, and `enact=true` to show matching bricks at their last enactment step. |
-| `POST /api/previews/cache/clear` | Clear server-generated UI preview images. |
-| `POST /api/operations` | Start a generic background operation, including async file exports. |
-| `GET /api/operations/{operation_id}` | Poll a background operation's status. |
-| `GET /api/operations/{operation_id}/artifact` | Download the file artifact produced by a successful operation. |
-| `GET /api/assets/content` | Asset source content by `owner_type`, `owner_id`, `kind`, and `id`. |
-| `GET /api/assets/metadata` | Asset metadata, dependencies, and reverse usages by `owner_type`, `owner_id`, `kind`, and `id`. |
-| `GET /api/assets/details` | Asset-specific details by `owner_type`, `owner_id`, `kind`, and `id`. |
-| `GET /api/assets/model-parts` | Inspected brick-geometry model parts by `owner_type`, `owner_id`, `kind=brick-geometry`, and `id`. |
-| `POST /api/assets/check-update` | Validate edited asset content without saving. |
-| `POST /api/assets/save-update` | Validate and save edited asset content, then reload the project. |
-| `GET /api/config-files/content` | Editable project config source content by `kind` and `id`. |
-| `POST /api/config-files/check-update` | Validate edited project config content without saving. |
-| `POST /api/config-files/save-update` | Validate and save edited project config content, then reload the project. |
-
-File export operations currently support document draft exports for single-file
-formats, such as `pdf` and `docx`. Multi-file document image export stays a CLI
-rendering workflow.
-
-Studio lists background work in its Operations panel. Operations with worker
-tasks have an expandable task view showing the task hierarchy, current stage,
-progress, worker assignment, retries, duration, and task errors. The collapsed
-card continues to show operation-wide aggregate progress.
-
-Variable and material items returned by `GET /api/libraries/assets` include a
-`preview` object for web UI preview cards. Variable previews contain the raw
-formula, evaluated value, formatted value, and any evaluation error. Material
-previews contain the material color hex value, opacity, metallic coefficient,
-and roughness coefficient.
-
-Asset update requests use an `asset_ref` object:
-
-```json
-{
-  "asset_ref": {
-    "owner": {"type": "project", "id": "example-project"},
-    "kind": "manual",
-    "id": "three-block-line"
-  },
-  "content": "..."
-}
-```
-
-Config-file update requests use a separate `config_ref` object:
-
-```json
-{
-  "config_ref": {"kind": "project-config", "id": "project"},
-  "content": "..."
-}
-```
-
-Editable root config files use these refs:
-
-| File | `config_ref.kind` | `config_ref.id` |
-| --- | --- | --- |
-| `project.yaml` | `project-config` | `project` |
-| `cli.yaml` | `cli-config` | `cli` |
-| `orchestration.yaml` | `orchestration-config` | `orchestration` |
+Studio normally runs independently on port 8764. For single-process hosting,
+set `BRICKLIB_STUDIO_DIR` to an absolute Studio build directory or use the
+default checkout location. See the [API contract](../../../contracts/api/README.md).
 
 ## Project Commands
 
 ```text
-brickcli project [--project-dir PROJECT_DIR] {validate,library,set,formula,render,manual,document} ...
+brickcli project [--project-dir PROJECT_DIR] {validate,library,set,formula,render,manual,document,video} ...
 ```
 
 ### `validate`
@@ -466,7 +384,7 @@ Manual commands operate on `.bams` scripts. Source paths are project-relative
 unless an absolute path is supplied.
 
 See [BAMS manual scripts](bams.md) for the script syntax and
-[Architecture](architecture/index.md#manual-runtime) for contributor-oriented
+[Architecture](../../internal/architecture/index.md#manual-runtime) for contributor-oriented
 details about manual compilation.
 
 ### `manual validate`

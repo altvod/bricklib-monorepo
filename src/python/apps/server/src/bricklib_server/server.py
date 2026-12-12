@@ -121,7 +121,7 @@ class BricklibHttpServer(ThreadingHTTPServer):
 
 class BricklibApiRouter:
     """
-    Route read-only HTTP API requests to application-layer services.
+    Route HTTP API requests to application-layer services.
     """
 
     def __init__(

@@ -5,15 +5,15 @@ manual-specific project data on top. Asset libraries contain reusable bricks,
 materials, connection ports, cameras, lights, and scene styles. Projects contain
 `project.yaml`, CLI defaults, manual styles, manuals, and optional brick sets.
 
-The example in [`../example`](../example) is the best executable reference for
-the current format. Its project root is [`../examples/basic/project`](../examples/basic/project)
+The [basic example](../../../examples/basic) is the best executable reference for
+the current format. Its project root is [`../../../examples/basic/project`](../../../examples/basic/project)
 and its linked asset library is
-[`../examples/basic/asset-library`](../examples/basic/asset-library).
+[`../../../examples/basic/asset-library`](../../../examples/basic/asset-library).
 
 ## Directory Layout
 
 ```text
-example/
+examples/basic/
   asset-library/
     variables/
       block_size.yaml
@@ -675,7 +675,7 @@ and preview colors use `#RRGGBB`; render backgrounds and fixed edge colors use
 
 ## Project Orchestration Configuration
 
-`orchestration.yaml` is optional. When present, `brickcli server` uses it to
+`orchestration.yaml` is optional. When present, `brickserver` uses it to
 configure local worker process pools for Studio preview rendering and file
 exports. When absent, the server uses built-in `render` and `video` pools with
 the same capabilities and worker counts shown below. Built-in pools leave any

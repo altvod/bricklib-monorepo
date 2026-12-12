@@ -20,7 +20,7 @@ class _Job:
     task: TaskSpec
     pools: tuple[str, ...]
     events: queue.Queue = dataclasses.field(default_factory=queue.Queue)
-    assigned: bool = False
+    pool: str | None = None
     seen: float = dataclasses.field(default_factory=time.monotonic)
 
 
@@ -31,6 +31,7 @@ class RemoteScheduler(Scheduler):
         self._config = config
         self._lock = threading.Lock()
         self._jobs: dict[str, _Job] = {}
+        self._pool_contact: dict[str, float] = {}
         self._closed = threading.Event()
         self.listener = ThreadingHTTPServer(address, _Handler)
         self.listener.exchange = self.exchange
@@ -46,8 +47,8 @@ class RemoteScheduler(Scheduler):
             if path == "/claim":
                 pool = body["pool"]
                 for key, job in self._jobs.items():
-                    if not job.assigned and pool in job.pools:
-                        job.assigned = True
+                    if job.pool is None and pool in job.pools:
+                        job.pool = pool
                         job.seen = time.monotonic()
                         job.events.put(
                             TaskWorkerAssignment(pool, body["worker"], body["pid"])
@@ -55,7 +56,7 @@ class RemoteScheduler(Scheduler):
                         return {"lease": key, "task": dataclasses.asdict(job.task)}
                 return {}
             job = self._jobs.get(body["lease"])
-            if not job or not job.assigned:
+            if not job or job.pool is None:
                 return {"cancel": True}
             if path == "/finish":
                 job.events.put(decode_result(body["result"]))
@@ -64,6 +65,7 @@ class RemoteScheduler(Scheduler):
             elif path != "/heartbeat":
                 raise ValueError("Unknown worker endpoint")
             job.seen = time.monotonic()
+            self._pool_contact[job.pool] = job.seen
             return {"cancel": False}
 
     def _run_once(
@@ -88,7 +90,17 @@ class RemoteScheduler(Scheduler):
                 if cancellation_token:
                     cancellation_token.raise_if_cancelled()
                 now = time.monotonic()
-                if now - job.seen > (30 if job.assigned else 90):
+                # Healthy pools can be busy for minutes on earlier frame ranges.
+                with self._lock:
+                    if job.pool is None:
+                        last = max(
+                            job.seen,
+                            *(self._pool_contact.get(pool, 0) for pool in pools),
+                        )
+                        expired = now - last > 90
+                    else:
+                        expired = now - job.seen > 30
+                if expired:
                     raise TaskExecutionError(f"Worker unavailable for {task.task_type}")
                 if deadline and now >= deadline:
                     raise TaskExecutionError(f"Task {task.task_type} exceeded timeout")

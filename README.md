@@ -1,82 +1,45 @@
-# bricklib
+# Bricklib
 
-`bricklib` is a Python library for organizing reusable 3D brick definitions,
-assembling them through typed connection ports, and rendering images for assembly
-instructions.
+Build assembly instructions from reusable 3D models. A project links asset libraries,
+describes assemblies in BAMS and supplies styles for rendering manuals, documents and video.
+Use Studio for interactive editing or run the same engine from the command line.
 
-The project is early-stage, but the current toolkit already includes:
+## Run the example
 
-- YAML loading for reusable asset libraries, project-level manuals, and brick
-  sets.
-- A formula language for configurable dimensions and transformations.
-- Assembly geometry processing for absolute placement, connected placement, and
-  connection enactments.
-- Rendering interfaces plus a `trimesh` + `pyrender` backend.
-- BAMS manual scripts for step-by-step assembly instructions.
-- Project video source assets, video export profiles, and manual animation
-  style configuration.
-- A `brickcli` command-line tool for validating projects and sets, rendering
-  images, compiling manuals, and running the HTTP API server.
+Install Git, just, uv, Node.js and pnpm. The tested tool versions and native
+requirements are in [build tooling](docs/internal/build-tooling.md).
 
-## Documentation
-
-Start with the [documentation index](docs/index.md).
-
-- [Project configuration](docs/project-configuration.md)
-- [Formula syntax](docs/formula.md)
-- [Rendering concepts](docs/rendering.md)
-- [BAMS manual scripts](docs/bams.md)
-- [Video configuration](docs/video.md)
-- [Command-line interface](docs/cli.md)
-- [Architecture](docs/architecture/index.md)
-
-## Contribute
-
-Feel free to contribute. I can't guarantee I'll review PRs fast, but I'll do my
-best.
-
-### Setup
-
-For local development, create a virtual environment and install the development
-extras:
-
-```bash
-python -m venv .venv
-.venv/bin/python -m pip install -e ".[dev]"
+```sh
+just setup
+just example-check
+just local-up
 ```
 
-If your tools live somewhere else, copy `.make.env.example` to `.make.env` and
-adjust the paths:
+Open [Studio](http://127.0.0.1:8764/) and choose **Assets**. Select
+`brick-01-default` to inspect its material, geometry and preview. Saving edits
+writes to the selected project. Stop the local stack with `just local-down`.
 
-```bash
-cp .make.env.example .make.env
+For native development run `just server` and `just studio` in separate terminals.
+The CLI also runs independently.
+
+```sh
+just cli project --project-dir examples/basic/project manual validate three-block-line
+just verify
 ```
 
-The local `.make.env` file is ignored by git and can contain machine-specific
-values:
+## Repository map
 
-```make
-PYTHON = .venv/bin/python
-RUFF = .venv/bin/ruff
-```
+| Area | Start here |
+| --- | --- |
+| [Documentation](docs/index.md) | Concepts, tutorials, language references and architecture |
+| [Contracts](contracts/README.md) | File formats, semantic cases and service communication |
+| [Source](src/README.md) | Python libraries, applications and TypeScript Studio |
+| [Examples](examples/README.md) | Self-contained library and project |
+| [Projects](projects/README.md) | Optional at-sets checkout and local model files |
+| [Resources](resources/README.md) | Ownership of artwork and product resources |
+| [Infrastructure](infra/README.md) | Local Docker Compose environment |
+| [Tools](tools/README.md) | Dependency checks and end-to-end verification |
 
-### Checking
-
-Before opening a pull request, run:
-
-```bash
-make test
-```
-
-`make test` first runs `make format-check`, then runs the unit tests.
-To fix lint and formatting issues automatically, run:
-
-```bash
-make format
-```
-
-You can also run the validation step directly:
-
-```bash
-make format-check
-```
+Run `just` for the command list. Read [development guidance](docs/internal/development.md)
+before changing a format or implementation. The [MIT license](LICENSE) covers Bricklib.
+External projects and their models retain their own terms.

@@ -1,0 +1,20 @@
+# Asset library
+
+[Basic library](../../examples/basic/asset-library) is a working directory tree.
+Read each asset ID from its source as a flat string. Multiword field names use
+snake_case. Tagged types and serialized enum values use kebab-case.
+
+| Read this definition | Resolve these inputs |
+| --- | --- |
+| Variable | Formula and referenced variables |
+| Connection primitive | Continuous or indexed rotation symmetry |
+| Connection port | Provided and accepted primitive IDs, frames, offsets, enactments |
+| Brick geometry | Model filename, offset, named ports and their placement |
+| Materialized brick | Geometry and material assignments |
+| Transform template | Ordered transformations |
+| Scene preset | Camera, lighting and reusable environment settings |
+
+[Library loader fields](../../src/python/libs/assets/src/bricklib_assets/asset_library/schema.py)
+define directories and source tracking. [Schemas](../../src/python/libs/assets/src/bricklib_assets/serialization/schemas)
+define the payloads. Validate formulas before creating runtime geometry. Preserve
+tag edits in source. Asset mutations follow the [HTTP contract](../api/README.md).

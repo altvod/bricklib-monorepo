@@ -1,0 +1,7 @@
+[
+  {"source":"2 + 3 * 4", "value":"14", "unit":"NONE"},
+  {"source":"(2 + 3) * 4 mm", "value":"20", "unit":"MILLIMETERS"},
+  {"source":"90 deg / 2", "value":"45", "unit":"DEGREES"},
+  {"source":"2 + * 3", "error":"parse"},
+  {"source":"[block_size", "error":"parse"}
+]

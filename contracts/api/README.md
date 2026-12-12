@@ -1,0 +1,114 @@
+# Studio HTTP contract
+
+The server loads one project at a time. Send UTF-8 JSON for POST operations.
+Validation failures can return a successful HTTP response with diagnostics and
+`can_save` false. Request errors use an `error` field. Fetch artifacts as binary.
+
+Use `check-updates` to inspect a staged edit and `save-updates` to persist it.
+The server applies source, path and ID changes in that order. A source change
+must retain the declared ID. An explicit ID change rewrites indexed references.
+Honor advertised capabilities and refresh all affected assets after a save.
+
+| Endpoint | Description |
+| --- | --- |
+| `GET /api/health` | Server health and loaded project ID. |
+| `GET /api/project` | Project overview, linked libraries, and counts. |
+| `GET /api/project/tree` | Project tree for navigation panels. |
+| `GET /api/libraries/assets` | Asset list filtered by `asset_type`, `library_id`, and repeated `tag` query parameters. |
+| `GET /api/previews/capabilities` | Preview availability by editor mode and resolved render cache directory. |
+| `GET /api/previews/asset` | Render or reuse cached asset previews. Supports materialized bricks and brick geometries; brick geometries accept `preview_color=#RRGGBB`. |
+| `POST /api/previews/asset/draft` | Render or reuse a cached preview from unsaved asset content. Supports materialized bricks and brick geometries. |
+| `POST /api/previews/brick-geometry/ports/options` | List compatible brick-geometry matches for a draft brick geometry's ports. |
+| `POST /api/previews/brick-geometry/ports/draft` | Render or reuse a cached draft brick-geometry port preview. Supports selected matches, opacities, colors, preview view, and `enact=true` to show matching bricks at their last enactment step. |
+| `POST /api/previews/cache/clear` | Clear server-generated UI preview images. |
+| `POST /api/cache/previews/clear` | Clear the project preview cache from Studio. |
+| `POST /api/operations` | Start a generic background operation, including async file exports. |
+| `GET /api/operations/{operation_id}` | Poll a background operation's status. |
+| `GET /api/operations/{operation_id}/artifact` | Download the file artifact produced by a successful operation. |
+| `GET /api/assets/content` | Asset source content by `owner_type`, `owner_id`, `kind`, and `id`. |
+| `GET /api/assets/metadata` | Asset metadata, dependencies, and reverse usages by `owner_type`, `owner_id`, `kind`, and `id`. |
+| `GET /api/assets/details` | Asset-specific details by `owner_type`, `owner_id`, `kind`, and `id`. |
+| `GET /api/assets/model-parts` | Inspected brick-geometry model parts by `owner_type`, `owner_id`, `kind=brick-geometry`, and `id`. |
+| `POST /api/assets/check-updates` | Validate edited asset content without saving. |
+| `POST /api/assets/save-updates` | Validate and save edited asset content, then reload the project. |
+| `GET /api/config-files/content` | Editable project config source content by `kind` and `id`. |
+| `POST /api/config-files/check-update` | Validate edited project config content without saving. |
+| `POST /api/config-files/save-update` | Validate and save edited project config content, then reload the project. |
+| `GET /api/operations` | List current operation snapshots. |
+| `GET /api/browser/items` | List asset and configuration entries for the browser. |
+| `POST /api/cache/all/clear` | Clear project caches. |
+| `POST /api/previews/manual-steps` | Render selected manual steps. |
+| `POST /api/previews/document/draft` | Preview pages from a draft document. |
+| `POST /api/previews/document/cache/clear` | Clear matching document previews and compiled manual cache entries. |
+| `POST /api/operations/status` | Look up a batch of operation IDs. |
+| `POST /api/assets/check-source-update` | Validate a source edit without persisting it. |
+| `POST /api/assets/save-source-update` | Save source while preserving the declared ID. |
+| `POST /api/assets/check-id-change` | Report references affected by a proposed ID change. |
+| `POST /api/assets/change-id` | Rename the asset and rewrite indexed references. |
+| `POST /api/assets/render-structured-source` | Serialize a structured draft using its asset schema. |
+| `POST /api/assets/check-tags-update` | Validate proposed tags. |
+| `POST /api/assets/save-tags-update` | Persist tag edits through the asset source. |
+| `POST /api/assets/copy-settings-plan` | Preview settings that can be copied to the selected targets. |
+| `POST /api/assets/copy-settings` | Apply the selected settings to the targets. |
+| `POST /api/assets/check-source-path-rename` | Check a storage path change while preserving identity. |
+| `POST /api/assets/rename-source-path` | Rename the source file or directory. |
+| `POST /api/assets/check-create` | Validate creation of a new asset. |
+| `POST /api/assets/create` | Create an asset in the requested location. |
+| `POST /api/assets/check-copy` | Validate a copy and its new identity. |
+| `POST /api/assets/copy` | Copy the asset with the selected ID. |
+| `POST /api/manuals/inspect` | Inspect a manual and return step and source metadata. |
+| `GET /api/previews/cache/{filename}` | Retrieve a generated preview. |
+
+File export operations support saved and draft videos and document draft exports for single-file
+formats, such as `pdf` and `docx`. Multi-file document image export stays a CLI
+rendering workflow.
+
+Studio lists background work in its Operations panel. Operations with worker
+tasks have an expandable task view showing the task hierarchy, current stage,
+progress, worker assignment, retries, duration, and task errors. The collapsed
+card continues to show operation-wide aggregate progress.
+
+Variable and material items returned by `GET /api/libraries/assets` include a
+`preview` object for web UI preview cards. Variable previews contain the raw
+formula, evaluated value, formatted value, and any evaluation error. Material
+previews contain the material color hex value, opacity, metallic coefficient,
+and roughness coefficient.
+
+Asset update requests use an `asset_ref` object:
+
+```json
+{
+  "asset_ref": {
+    "owner": {"type": "project", "id": "example-project"},
+    "kind": "manual",
+    "id": "three-block-line"
+  },
+  "updates": {"source": {"content": "..."}}
+}
+```
+
+Config-file update requests use a separate `config_ref` object:
+
+```json
+{
+  "config_ref": {"kind": "project-config", "id": "project"},
+  "content": "..."
+}
+```
+
+Editable root config files use these refs:
+
+| File | `config_ref.kind` | `config_ref.id` |
+| --- | --- | --- |
+| `project.yaml` | `project-config` | `project` |
+| `cli.yaml` | `cli-config` | `cli` |
+| `orchestration.yaml` | `orchestration-config` | `orchestration` |
+
+
+## Operation lifecycle
+
+Poll the operation ID until succeeded, failed or cancelled. A cancellation request
+uses `POST /api/operations/{operation_id}/cancel`. The intermediate cancelling
+state allows workers to finish cleanup. Download the returned artifact URL on
+success. See the [executable requests](../../tools/integration/smoke.py) and
+[API regression suite](../../tests/test_api_server.py).

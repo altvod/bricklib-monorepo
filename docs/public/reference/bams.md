@@ -6,7 +6,7 @@ continues assemblies, connects ports, and chooses what should be shown for that
 step.
 
 This page is about writing scripts. Internal processing details live in
-[Architecture](architecture/index.md).
+[Architecture](../../internal/architecture/index.md).
 
 See also:
 

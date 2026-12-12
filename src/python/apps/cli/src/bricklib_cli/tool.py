@@ -385,7 +385,7 @@ class BricklibCli:
             ValidateDocumentSpec(document_id=document_id, brick_set_id=brick_set_id)
         )
         self._stdout.write(
-            f"Document is valid: {result.source_file}: {result.page_count} pages.\n"
+            f"Document is valid: {result.source_file} (layout not rendered).\n"
         )
         return 0
 

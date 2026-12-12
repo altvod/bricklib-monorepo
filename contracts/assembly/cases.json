@@ -1,0 +1,7 @@
+[
+  {"count":8,"degrees":0,"index":0},
+  {"count":8,"degrees":45,"index":1},
+  {"count":8,"degrees":-45,"index":7},
+  {"count":8,"degrees":360,"index":0},
+  {"count":8,"degrees":22.5,"index":null}
+]

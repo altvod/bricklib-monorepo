@@ -48,8 +48,10 @@ def main():
         try:
             request("/api/project")
             break
-        except OSError:
+        except OSError, RuntimeError:
             time.sleep(1)
+    else:
+        raise TimeoutError("Example project unavailable")
     preview = request(
         "/api/previews/asset?library_id=example&asset_type=materialized-brick&asset_id=brick-01-default&preview_width=448&preview_height=112&preview_scale=2"
     )

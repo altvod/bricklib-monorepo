@@ -2,6 +2,7 @@
 
 import argparse
 import os
+import signal
 from pathlib import Path
 
 from bricklib_application.app import BricklibApplication
@@ -55,4 +56,13 @@ def main():
         render_cache_dir=preview_dir(app, args.render_cache_dir),
         orchestration=OrchestrationConfigLoader().load(project),
     )
-    serve_forever(app, config)
+
+    def terminate(signum, frame):
+        # Unwind the HTTP context to stop workers and close process queues.
+        raise SystemExit(0)
+
+    signal.signal(signal.SIGTERM, terminate)
+    try:
+        serve_forever(app, config)
+    except KeyboardInterrupt:
+        pass

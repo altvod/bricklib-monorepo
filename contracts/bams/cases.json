@@ -1,0 +1,10 @@
+[
+  {
+    "source": "id = $$demo\nparts = step {\n    block = allocate($$brick-01-default)\n}",
+    "valid": true
+  },
+  {
+    "source": "parts = step { block = allocate(",
+    "valid": false
+  }
+]
