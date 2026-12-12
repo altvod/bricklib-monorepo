@@ -228,5 +228,11 @@ __marimo__/
 
 .DS_Store
 reports/
-projects/
+/projects/*
+!/projects/README.md
+!/projects/at-sets/
 tmp/
+
+.idea/
+AGENTS.local.md
+node_modules/

@@ -1,0 +1,3 @@
+[submodule "projects/at-sets"]
+	path = projects/at-sets
+	url = git@github.com:altvod/at-sets.git
