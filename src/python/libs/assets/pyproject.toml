@@ -1,0 +1,12 @@
+[project]
+name = "bricklib-assets"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = ["PyYAML>=6", "bricklib-core", "bricklib-expressions", "bricklib-rendering", "fschema>=0.1.2", "marshmallow>=4"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.package-data]
+"*" = ["*.lark"]

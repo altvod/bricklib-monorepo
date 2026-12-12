@@ -1,12 +1,12 @@
 import unittest
 
-from bricklib.ids.assembly import BrickInstanceId
-from bricklib.ids.asset_library import MaterializedBrickId
-from bricklib.manual.handles import BrickHandle
-from bricklib.manual.interpreter.runner import ManualDslRunner
-from bricklib.manual.output import ManualPlanProcessorStepResult, NoStepOutput
-from bricklib.manual.plan.actions import AllocateBrickAction
-from bricklib.manual.plan.results import ManualPlanResult, ManualPlanStepResult
+from bricklib_core.ids.assembly import BrickInstanceId
+from bricklib_core.ids.asset_library import MaterializedBrickId
+from bricklib_manuals.handles import BrickHandle
+from bricklib_manuals.output import ManualPlanProcessorStepResult, NoStepOutput
+from bricklib_manuals.plan.results import ManualPlanResult, ManualPlanStepResult
+from bricklib_workspace.manual.interpreter.runner import ManualDslRunner
+from bricklib_workspace.manual.plan.actions import AllocateBrickAction
 
 
 class ManualDslRunnerTest(unittest.TestCase):

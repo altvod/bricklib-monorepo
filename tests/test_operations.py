@@ -7,7 +7,10 @@ import time
 import unittest
 from pathlib import Path
 
-from bricklib.api.operations import (
+from bricklib_execution.model import TaskProgress, TaskSpec
+from bricklib_execution.observer import TaskWorkerAssignment
+from bricklib_execution.orchestrator import InlineWorkerOrchestrator
+from bricklib_server.operations import (
     OperationArtifact,
     OperationManager,
     OperationProgress,
@@ -16,9 +19,6 @@ from bricklib.api.operations import (
     OperationTaskSnapshot,
     OperationTaskStatus,
 )
-from bricklib.orchestration.model import TaskProgress, TaskSpec
-from bricklib.orchestration.observer import TaskWorkerAssignment
-from bricklib.orchestration.orchestrator import InlineWorkerOrchestrator
 
 
 class OperationManagerProgressTest(unittest.TestCase):
@@ -202,6 +202,7 @@ class OperationManagerProgressTest(unittest.TestCase):
                 [item.operation_id for item in snapshots], [snapshot.operation_id]
             )
             self.assertEqual(missing, ("missing",))
+            _wait_for_status(manager, snapshot.operation_id, OperationStatus.SUCCEEDED)
 
     def test_list_returns_all_snapshots_newest_first(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:

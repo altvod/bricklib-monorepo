@@ -1,3 +1,0 @@
-"""
-Concrete rendering backend packages.
-"""

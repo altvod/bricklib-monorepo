@@ -431,7 +431,7 @@ The `brickcli project manual compile` command wraps the parser, interpreter, run
 renderer, and compiled-manual store:
 
 ```bash
-brickcli project --project-dir example/project manual compile \
+brickcli project --project-dir examples/basic/project manual compile \
   three-block-line \
   --output-dir reports/three-block-line-manual
 ```
@@ -448,14 +448,14 @@ automation.
 ```python
 from pathlib import Path
 
-from bricklib.application.manual import ProjectManualRuntimeFactory
-from bricklib.manual.compilation.compiler import (
+from bricklib_application.manual import ProjectManualRuntimeFactory
+from bricklib_workspace.manual.compilation.compiler import (
     ManualCompilationRequest,
     ManualCompiler,
 )
-from bricklib.manual.compilation.filesystem import FileSystemCompiledManualStore
-from bricklib.manual.compilation.model import CompiledManualBuildInfo
-from bricklib.project.project_loader import ProjectLoader
+from bricklib_manuals.compilation.filesystem import FileSystemCompiledManualStore
+from bricklib_manuals.compilation.model import CompiledManualBuildInfo
+from bricklib_workspace.project.project_loader import ProjectLoader
 
 project_dir = Path("example") / "project"
 source_path = project_dir / "manuals" / "three-block-line.bams"

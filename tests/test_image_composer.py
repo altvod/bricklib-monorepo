@@ -1,9 +1,9 @@
 import io
 import unittest
 
-from bricklib.colors.model import RgbaColor
-from bricklib.rendering.composition.composer import ImageComposer
-from bricklib.rendering.composition.model import (
+from bricklib_core.colors.model import RgbaColor
+from bricklib_rendering.composition.composer import ImageComposer
+from bricklib_rendering.composition.model import (
     BorderLineStyle,
     BottomCenterTextAnchor,
     BottomRightTextAnchor,
@@ -34,12 +34,12 @@ from bricklib.rendering.composition.model import (
     TopLeftTextAnchor,
     TopRightImageAnchor,
 )
-from bricklib.rendering.composition.pillow import (
+from bricklib_rendering.composition.pillow import (
     ImageCompositionError,
     PillowImageComposer,
     import_pillow_image_composer_dependencies,
 )
-from bricklib.rendering.output import ImageSize, PixelPadding
+from bricklib_rendering.output import ImageSize, PixelPadding
 
 
 class ImageComposerTest(unittest.TestCase):

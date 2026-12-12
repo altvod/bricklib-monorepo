@@ -1,0 +1,12 @@
+[project]
+name = "bricklib-rendering-pyrender"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = ["Pillow>=10", "bricklib-core", "bricklib-rendering", "numpy>=1.26", "pyrender>=0.1.45", "trimesh>=4"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.package-data]
+"*" = ["*.lark"]

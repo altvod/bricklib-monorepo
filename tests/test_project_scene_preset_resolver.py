@@ -1,10 +1,10 @@
 import decimal
 import unittest
 
-from bricklib.asset_library.geometry.point import RawPoint
-from bricklib.asset_library.geometry.vector import RawDirectionVector
-from bricklib.asset_library.model import AssetLibrary
-from bricklib.asset_library.rendering import (
+from bricklib_assets.asset_library.geometry.point import RawPoint
+from bricklib_assets.asset_library.geometry.vector import RawDirectionVector
+from bricklib_assets.asset_library.model import AssetLibrary
+from bricklib_assets.asset_library.rendering import (
     AmbientLightDefinition,
     CameraPreset,
     CameraPresetId,
@@ -19,25 +19,28 @@ from bricklib.asset_library.rendering import (
     ScenePresetId,
     SceneShadowDefinition,
 )
-from bricklib.asset_library.rendering import (
+from bricklib_assets.asset_library.rendering import (
     ScenePreset as ProjectScenePreset,
 )
-from bricklib.asset_library.variable_definition import (
+from bricklib_assets.asset_library.variable_definition import (
     VariableDefinition,
     VariableDefinitionId,
 )
-from bricklib.colors.model import RgbaColor, RgbColor
-from bricklib.formula.formula import Formula
-from bricklib.geometry.primitives.point import Point
-from bricklib.geometry.primitives.quantity import (
+from bricklib_core.colors.model import RgbaColor, RgbColor
+from bricklib_core.formula.formula import Formula
+from bricklib_core.geometry.primitives.point import Point
+from bricklib_core.geometry.primitives.quantity import (
     Angle,
     AngleUnit,
     Distance,
     DistanceUnit,
     Number,
 )
-from bricklib.geometry.primitives.vector import DirectionVector
-from bricklib.project.scene_preset_resolver import (
+from bricklib_core.geometry.primitives.vector import DirectionVector
+from bricklib_rendering.camera import DirectionalCamera, PositionalCamera
+from bricklib_rendering.lighting import AmbientLight, DirectionalLight, PointLight
+from bricklib_rendering.scene import EdgeStyle, FixedEdgeShading, ScenePreset
+from bricklib_workspace.project.scene_preset_resolver import (
     CircularVariableReferenceError,
     DuplicateVariableDefinitionError,
     ProjectScenePresetResolver,
@@ -46,9 +49,6 @@ from bricklib.project.scene_preset_resolver import (
     UnknownScenePresetError,
     UnknownVariableError,
 )
-from bricklib.rendering.camera import DirectionalCamera, PositionalCamera
-from bricklib.rendering.lighting import AmbientLight, DirectionalLight, PointLight
-from bricklib.rendering.scene import EdgeStyle, FixedEdgeShading, ScenePreset
 
 
 class ProjectScenePresetResolverTest(unittest.TestCase):

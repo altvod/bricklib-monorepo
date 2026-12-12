@@ -6,9 +6,9 @@ materials, connection ports, cameras, lights, and scene styles. Projects contain
 `project.yaml`, CLI defaults, manual styles, manuals, and optional brick sets.
 
 The example in [`../example`](../example) is the best executable reference for
-the current format. Its project root is [`../example/project`](../example/project)
+the current format. Its project root is [`../examples/basic/project`](../examples/basic/project)
 and its linked asset library is
-[`../example/asset-library`](../example/asset-library).
+[`../examples/basic/asset-library`](../examples/basic/asset-library).
 
 ## Directory Layout
 

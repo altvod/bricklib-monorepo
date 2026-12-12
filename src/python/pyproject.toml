@@ -1,0 +1,33 @@
+[project]
+name = "bricklib-development"
+version = "0.0.0"
+requires-python = ">=3.14"
+dependencies = []
+
+[dependency-groups]
+dev = ["ruff>=0.15", "pillow", "numpy", "lxml", "pyyaml"]
+
+[tool.uv]
+package = false
+override-dependencies = ["PyOpenGL==3.1.10"]
+
+[tool.uv.workspace]
+members = ["libs/*", "apps/*"]
+
+[tool.uv.sources]
+bricklib-application = {workspace = true}
+bricklib-assembly = {workspace = true}
+bricklib-assets = {workspace = true}
+bricklib-cli = {workspace = true}
+bricklib-core = {workspace = true}
+bricklib-documents = {workspace = true}
+bricklib-execution = {workspace = true}
+bricklib-expressions = {workspace = true}
+bricklib-manuals = {workspace = true}
+bricklib-rendering = {workspace = true}
+bricklib-rendering-pyrender = {workspace = true}
+bricklib-scenes = {workspace = true}
+bricklib-server = {workspace = true}
+bricklib-tasks = {workspace = true}
+bricklib-video = {workspace = true}
+bricklib-workspace = {workspace = true}

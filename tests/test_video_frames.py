@@ -4,28 +4,28 @@ from pathlib import Path
 
 import yaml
 
-from bricklib.ids.project import VideoExportProfileId, VideoId
-from bricklib.rendering.composition.model import ImageCompositionResult
-from bricklib.rendering.output import ImageSize
-from bricklib.videos.build import (
+from bricklib_core.ids.project import VideoExportProfileId, VideoId
+from bricklib_rendering.composition.model import ImageCompositionResult
+from bricklib_rendering.output import ImageSize
+from bricklib_video.build import (
     RawImageVideoFrameFileWriter,
     VideoBuildOrchestrator,
     VideoBuildRequest,
 )
-from bricklib.videos.encoding import ImageSequenceVideoEncoder
-from bricklib.videos.export_profiles import (
+from bricklib_video.encoding import ImageSequenceVideoEncoder
+from bricklib_video.export_profiles import (
     FixedVideoFrameSize,
     HeightVideoFrameSize,
     VideoExportProfile,
     WidthVideoFrameSize,
 )
-from bricklib.videos.frames import (
+from bricklib_video.frames import (
     VideoFrameSampler,
     partition_frame_ranges,
     resolve_video_frame_size,
 )
-from bricklib.videos.model import AspectRatio, VideoCanvas, VideoTextLayer
-from bricklib.videos.rendering import (
+from bricklib_video.model import AspectRatio, VideoCanvas, VideoTextLayer
+from bricklib_video.rendering import (
     VideoFrameComposer,
     VideoFrameCompositionRequest,
     VideoFrameCompositionResult,
@@ -33,7 +33,7 @@ from bricklib.videos.rendering import (
     VideoFramePreRenderResult,
     VideoFrameRenderRequest,
 )
-from bricklib.videos.timeline import (
+from bricklib_video.timeline import (
     CompositionTimelineEvent,
     ManualActionTimelineEvent,
     ManualAnimationActionKind,

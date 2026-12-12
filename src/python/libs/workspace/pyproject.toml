@@ -1,0 +1,12 @@
+[project]
+name = "bricklib-workspace"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = ["PyYAML>=6", "bricklib-assembly", "bricklib-assets", "bricklib-core", "bricklib-documents", "bricklib-execution", "bricklib-expressions", "bricklib-manuals", "bricklib-rendering", "bricklib-video", "fschema>=0.1.2", "marshmallow>=4"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.package-data]
+"*" = ["*.lark"]

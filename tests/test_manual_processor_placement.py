@@ -3,8 +3,8 @@ import inspect
 import unittest
 from collections.abc import Mapping
 
-from bricklib.assembly.brick import BrickInstance, BrickInstanceSpec
-from bricklib.assembly.connection import (
+from bricklib_assembly.brick import BrickInstance, BrickInstanceSpec
+from bricklib_assembly.connection import (
     AssemblyConnectionEnactment,
     AssemblyConnectionPort,
     AssemblyConnectionPrimitive,
@@ -12,34 +12,40 @@ from bricklib.assembly.connection import (
     AssemblyOffsetConnection,
     DiscreteAssemblyRotationSymmetry,
 )
-from bricklib.assembly.connection_rotation import DiscreteConnectionRotation
-from bricklib.assembly.state import BrickConnectionReference, ConnectionInstance
-from bricklib.colors.model import RgbaColor
-from bricklib.geometry.primitives.axis import Axis
-from bricklib.geometry.primitives.frame import Frame
-from bricklib.geometry.primitives.point import Point
-from bricklib.geometry.primitives.quantity import (
+from bricklib_assembly.connection_rotation import DiscreteConnectionRotation
+from bricklib_assembly.state import BrickConnectionReference, ConnectionInstance
+from bricklib_core.colors.model import RgbaColor
+from bricklib_core.geometry.primitives.axis import Axis
+from bricklib_core.geometry.primitives.frame import Frame
+from bricklib_core.geometry.primitives.point import Point
+from bricklib_core.geometry.primitives.quantity import (
     Angle,
     AngleUnit,
     Distance,
     DistanceUnit,
     Number,
 )
-from bricklib.geometry.primitives.transformation import (
+from bricklib_core.geometry.primitives.transformation import (
     RotationStep,
     Transformation,
     TranslationStep,
 )
-from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
-from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
-from bricklib.ids.asset_library import (
+from bricklib_core.geometry.primitives.vector import DirectionVector, DistanceVector
+from bricklib_core.ids.assembly import (
+    AssemblyEnactmentId,
+    BrickInstanceId,
+    SubassemblyId,
+)
+from bricklib_core.ids.asset_library import (
     BrickConnectionName,
     ConnectionPortId,
     ConnectionPrimitiveId,
     MaterializedBrickId,
 )
-from bricklib.manual.errors import InvalidManualStepError
-from bricklib.manual.handles import (
+from bricklib_core.models.connection import ConnectionParticipantRole
+from bricklib_core.models.reference import FileModelReference
+from bricklib_manuals.errors import InvalidManualStepError
+from bricklib_manuals.handles import (
     BrickHandle,
     EnactmentHandle,
     PortReference,
@@ -47,15 +53,14 @@ from bricklib.manual.handles import (
     SubassemblyHandle,
     SubassemblyRepetitionHandle,
 )
-from bricklib.manual.output import (
+from bricklib_manuals.output import (
     BufferStepOutput,
     CountedBrickTypeBufferView,
     NoStepOutput,
     SubassemblyRepetitionStepOutput,
     SubassemblyStepOutput,
 )
-from bricklib.manual.processor import ManualPlanProcessor
-from bricklib.manual.requests import (
+from bricklib_manuals.requests import (
     AllocateBrickRequest,
     AllocateBricksRequest,
     AssertExhaustedRequest,
@@ -74,15 +79,14 @@ from bricklib.manual.requests import (
     SubassemblyRepetitionStepOutputRequest,
     SubassemblyStepOutputRequest,
 )
-from bricklib.models.connection import ConnectionParticipantRole
-from bricklib.models.reference import FileModelReference
-from bricklib.rendering.scene import (
+from bricklib_rendering.scene import (
     EdgeStyle,
     FixedEdgeShading,
     NoEdgeShading,
     RenderStyle,
     Transparent,
 )
+from bricklib_workspace.manual.processor import ManualPlanProcessor
 
 
 class FakeInstantiator:

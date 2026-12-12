@@ -5,16 +5,16 @@ import unittest
 from contextlib import redirect_stdout
 from pathlib import Path
 
-from bricklib.application.app import DocumentOutputFormat, FormulaEvaluationResult
-from bricklib.application.manuals import (
+from bricklib_application.app import DocumentOutputFormat, FormulaEvaluationResult
+from bricklib_application.manuals import (
     CompileManualSpec,
     ManualCompilationFileResult,
     ManualValidationResult,
     ValidateManualSpec,
 )
-from bricklib.application.rendering import RenderFileResult
-from bricklib.application.videos import RenderVideoResult
-from bricklib.cli.commands import (
+from bricklib_application.rendering import RenderFileResult
+from bricklib_application.videos import RenderVideoResult
+from bricklib_cli.commands import (
     CliRenderOverrides,
     DocumentRenderCommand,
     DocumentValidateCommand,
@@ -28,14 +28,12 @@ from bricklib.cli.commands import (
     SetValidateCommand,
     VideoRenderCommand,
 )
-from bricklib.cli.config import BricklibCliConfigLoader
-from bricklib.cli.tool import BricklibCli, _build_parser
-from bricklib.cli.viewer import FileOpener
-from bricklib.documents.sources import ManualCompilationMode
-from bricklib.evaluation.quantity import Unit
-from bricklib.formula.formula import Formula
-from bricklib.ids.asset_library import MaterializedBrickId, ScenePresetId
-from bricklib.ids.project import (
+from bricklib_cli.config import BricklibCliConfigLoader
+from bricklib_cli.tool import BricklibCli, _build_parser
+from bricklib_cli.viewer import FileOpener
+from bricklib_core.formula.formula import Formula
+from bricklib_core.ids.asset_library import MaterializedBrickId, ScenePresetId
+from bricklib_core.ids.project import (
     AssetLibraryReferenceId,
     BrickSetId,
     DocumentExportProfileId,
@@ -45,14 +43,20 @@ from bricklib.ids.project import (
     VideoExportProfileId,
     VideoId,
 )
-from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
-from bricklib.rendering.backends.trimesh_pyrender.dependencies import OpenGlPlatform
-from bricklib.rendering.output import ImageSize, PixelRenderOutput
+from bricklib_documents.sources import ManualCompilationMode
+from bricklib_expressions.evaluation.quantity import Unit
+from bricklib_rendering.output import ImageSize, PixelRenderOutput
+from bricklib_rendering_pyrender.dependencies import OpenGlPlatform
+from bricklib_workspace.manual.interpreter.brick_references import (
+    ManualBrickReferenceMode,
+)
 
 
 class BricklibCliTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.project_path = Path(__file__).resolve().parents[1] / "example" / "project"
+        self.project_path = (
+            Path(__file__).resolve().parents[1] / "examples/basic" / "project"
+        )
 
     def test_validate_uses_project_dir_argument(self) -> None:
         stdout = io.StringIO()
@@ -873,9 +877,11 @@ class BricklibCliTest(unittest.TestCase):
         self.assertEqual(preset.opengl_platform, OpenGlPlatform.OSMESA)
 
     def test_entrypoint_is_registered_as_brickcli(self) -> None:
-        pyproject = (Path(__file__).resolve().parents[1] / "pyproject.toml").read_text()
+        pyproject = (
+            Path(__file__).resolve().parents[1] / "src/python/apps/cli/pyproject.toml"
+        ).read_text()
 
-        self.assertIn('brickcli = "bricklib.cli.main:main"', pyproject)
+        self.assertIn('brickcli = "bricklib_cli.main:main"', pyproject)
 
 
 class FakeCliApplication:

@@ -5,9 +5,9 @@ import unittest
 from pathlib import Path
 from zipfile import ZipFile
 
-from bricklib.colors.model import RgbaColor
-from bricklib.documents.errors import DocumentExportError, DocumentLayoutError
-from bricklib.documents.export import (
+from bricklib_core.colors.model import RgbaColor
+from bricklib_documents.errors import DocumentExportError, DocumentLayoutError
+from bricklib_documents.export import (
     DocxDocumentExporter,
     DocxExportRequest,
     PageImageExporter,
@@ -15,12 +15,12 @@ from bricklib.documents.export import (
     PdfDocumentExporter,
     PdfExportRequest,
 )
-from bricklib.documents.export_profiles import (
+from bricklib_documents.export_profiles import (
     PdfConformance,
     ResolvedPdfExportProfile,
     ResolvedPdfOutputIntent,
 )
-from bricklib.documents.layout import (
+from bricklib_documents.layout import (
     AutoTileGridLayout,
     GridAlignment,
     GridFillMode,
@@ -32,7 +32,7 @@ from bricklib.documents.layout import (
     ImageScalingMode,
     TextLayerSpec,
 )
-from bricklib.documents.model import (
+from bricklib_documents.model import (
     BorderLineStyle,
     ColorPageBackground,
     CountLabelMode,
@@ -71,9 +71,9 @@ from bricklib.documents.model import (
     TileLabelPlacement,
     millimeters,
 )
-from bricklib.documents.pagination import DocumentPaginator, ResolvedDocumentSection
-from bricklib.documents.rendering import BuildPagedDocumentRequest, PagedDocumentBuilder
-from bricklib.documents.sources import (
+from bricklib_documents.pagination import DocumentPaginator, ResolvedDocumentSection
+from bricklib_documents.rendering import BuildPagedDocumentRequest, PagedDocumentBuilder
+from bricklib_documents.sources import (
     DocumentBuildOptions,
     DocumentSourceResolver,
     ManualCompilationMode,
@@ -83,21 +83,21 @@ from bricklib.documents.sources import (
     ResolvedInventoryItem,
     ResolvedSectionContent,
 )
-from bricklib.manual.compilation.filesystem import FileSystemCompiledManualStore
-from bricklib.manual.compilation.model import (
+from bricklib_manuals.compilation.filesystem import FileSystemCompiledManualStore
+from bricklib_manuals.compilation.model import (
     CompiledManualBuildInfo,
     CompiledManualSourceInfo,
     StepOutputKind,
 )
-from bricklib.manual.compilation.store import (
+from bricklib_manuals.compilation.store import (
     BeginCompiledManualWriteRequest,
     WriteCompiledManualStepRequest,
 )
-from bricklib.rendering.composition.model import RasterImage
-from bricklib.rendering.composition.pillow import (
+from bricklib_rendering.composition.model import RasterImage
+from bricklib_rendering.composition.pillow import (
     import_pillow_image_composer_dependencies,
 )
-from bricklib.rendering.output import ImageSize, OutputResolution, PhysicalSize
+from bricklib_rendering.output import ImageSize, OutputResolution, PhysicalSize
 
 
 class DocumentPaginationTest(unittest.TestCase):

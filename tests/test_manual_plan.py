@@ -2,65 +2,71 @@ import decimal
 import unittest
 from pathlib import Path
 
-from bricklib.application.manual import ProjectManualRuntimeFactory
-from bricklib.colors.model import RgbaColor
-from bricklib.converters.asset_library_to_manual_rendering import (
-    AssetLibraryStepRenderAssetResolver,
+from bricklib_application.manual import ProjectManualRuntimeFactory
+from bricklib_core.colors.model import RgbaColor
+from bricklib_core.geometry.primitives.quantity import Distance, DistanceUnit
+from bricklib_core.geometry.primitives.transformation import (
+    Transformation,
+    TranslationStep,
 )
-from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
-from bricklib.geometry.primitives.transformation import Transformation, TranslationStep
-from bricklib.geometry.primitives.vector import DistanceVector
-from bricklib.ids.assembly import BrickInstanceId
-from bricklib.ids.asset_library import MaterialId, MaterializedBrickId
-from bricklib.manual.handles import BrickHandle
-from bricklib.manual.output import (
+from bricklib_core.geometry.primitives.vector import DistanceVector
+from bricklib_core.ids.assembly import BrickInstanceId
+from bricklib_core.ids.asset_library import MaterialId, MaterializedBrickId
+from bricklib_manuals.handles import BrickHandle
+from bricklib_manuals.output import (
     CountedBrickTypeBufferView,
     ManualPlanProcessorStepResult,
     NoStepOutput,
 )
-from bricklib.manual.plan.actions import (
-    AllocateBrickAction,
-    ManualStepAction,
-)
-from bricklib.manual.plan.errors import ManualPlanExecutionError
-from bricklib.manual.plan.model import ManualPlan, ManualPlanStep
-from bricklib.manual.plan.output import ManualStepOutputSpec
-from bricklib.manual.plan.runner import ManualPlanExecutionContext, ManualPlanRunner
-from bricklib.manual.plan.settings import ManualPlanSettings
-from bricklib.manual.rendering.config import (
+from bricklib_manuals.plan.errors import ManualPlanExecutionError
+from bricklib_manuals.plan.output import ManualStepOutputSpec
+from bricklib_manuals.plan.settings import ManualPlanSettings
+from bricklib_manuals.rendering.config import (
     BufferTileScaleMode,
     CollageBufferPresentationConfig,
     CountLabelMode,
     SubassemblyOutputRenderOverrides,
 )
-from bricklib.manual.rendering.renderer import (
+from bricklib_manuals.rendering.renderer import (
     StepOutputRenderer,
     StepOutputRenderSession,
 )
-from bricklib.manual.rendering.request import (
+from bricklib_manuals.rendering.request import (
     StepOutputRenderOverrides,
     StepOutputRenderRequest,
 )
-from bricklib.manual.requests import (
+from bricklib_manuals.requests import (
     AllocateBrickRequest,
     FinalizeStepRequest,
     InitializeStepRequest,
     NoStepOutputRequest,
 )
-from bricklib.project.project_loader import ProjectLoader
-from bricklib.rendering.composition.composer import ImageComposer
-from bricklib.rendering.composition.model import (
+from bricklib_rendering.composition.composer import ImageComposer
+from bricklib_rendering.composition.model import (
     CollageContentFitMode,
     ImageCollageRequest,
     ImageCompositionRequest,
     ImageCompositionResult,
     RasterImage,
 )
-from bricklib.rendering.materialization import MultiRenderMaterial, SingleRenderMaterial
-from bricklib.rendering.output import ImageSize, PixelRenderOutput
-from bricklib.rendering.renderer import Renderer
-from bricklib.rendering.result import RenderResult
-from bricklib.rendering.scene import RenderRequest
+from bricklib_rendering.materialization import MultiRenderMaterial, SingleRenderMaterial
+from bricklib_rendering.output import ImageSize, PixelRenderOutput
+from bricklib_rendering.renderer import Renderer
+from bricklib_rendering.result import RenderResult
+from bricklib_rendering.scene import RenderRequest
+from bricklib_workspace.converters.asset_library_to_manual_rendering import (
+    AssetLibraryStepRenderAssetResolver,
+)
+from bricklib_workspace.manual.plan.actions import (
+    AllocateBrickAction,
+    ManualStepAction,
+)
+from bricklib_workspace.manual.plan.model import ManualPlan, ManualPlanStep
+from bricklib_workspace.manual.plan.runner import (
+    ManualPlanExecutionContext,
+    ManualPlanRunner,
+)
+from bricklib_workspace.project.project_loader import ProjectLoader
 
 
 class ManualPlanModelTest(unittest.TestCase):
@@ -230,7 +236,9 @@ class ManualPlanRunnerTest(unittest.TestCase):
 
 class ProjectManualRuntimeTest(unittest.TestCase):
     def test_resolves_step_render_assets_from_project_registry(self) -> None:
-        project_path = Path(__file__).resolve().parents[1] / "example" / "project"
+        project_path = (
+            Path(__file__).resolve().parents[1] / "examples/basic" / "project"
+        )
         registry = ProjectLoader().load_project(str(project_path))
 
         block_asset = AssetLibraryStepRenderAssetResolver(
@@ -251,7 +259,9 @@ class ProjectManualRuntimeTest(unittest.TestCase):
         self.assertIsInstance(two_color_asset.materialization, MultiRenderMaterial)
 
     def test_builds_project_backed_manual_runtime(self) -> None:
-        project_path = Path(__file__).resolve().parents[1] / "example" / "project"
+        project_path = (
+            Path(__file__).resolve().parents[1] / "examples/basic" / "project"
+        )
         registry = ProjectLoader().load_project(str(project_path))
         renderer = FakeRenderer()
         composer = FakeImageComposer()
@@ -305,7 +315,9 @@ class ProjectManualRuntimeTest(unittest.TestCase):
     def test_project_backed_manual_runtime_compiles_dsl_with_project_variables(
         self,
     ) -> None:
-        project_path = Path(__file__).resolve().parents[1] / "example" / "project"
+        project_path = (
+            Path(__file__).resolve().parents[1] / "examples/basic" / "project"
+        )
         registry = ProjectLoader().load_project(str(project_path))
         runtime = ProjectManualRuntimeFactory(
             project_dir=project_path,

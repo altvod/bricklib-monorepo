@@ -14,13 +14,13 @@ See also:
 ## File Location
 
 ```text
-example/project/manual-styles/default-manual.yaml
+examples/basic/project/manual-styles/default-manual.yaml
 ```
 
 Use the style from the CLI:
 
 ```bash
-brickcli project --project-dir example/project manual compile \
+brickcli project --project-dir examples/basic/project manual compile \
   three-block-line \
   --manual-style default-manual \
   --output-dir reports/three-block-line-manual

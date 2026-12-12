@@ -2,25 +2,21 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from bricklib.geometry.primitives.transformation import IdentityStep
-from bricklib.ids.assembly import BrickInstanceId
-from bricklib.ids.asset_library import MaterializedBrickId
-from bricklib.manual.buffer import BufferedBrickItem
-from bricklib.manual.compilation.compiler import (
-    ManualCompilationRequest,
-    ManualCompiler,
-    step_output_kind,
-)
-from bricklib.manual.compilation.filesystem import FileSystemCompiledManualStore
-from bricklib.manual.compilation.model import (
+from bricklib_core.geometry.primitives.transformation import IdentityStep
+from bricklib_core.ids.assembly import BrickInstanceId
+from bricklib_core.ids.asset_library import MaterializedBrickId
+from bricklib_core.models.reference import FileModelReference
+from bricklib_manuals.buffer import BufferedBrickItem
+from bricklib_manuals.compilation.filesystem import FileSystemCompiledManualStore
+from bricklib_manuals.compilation.model import (
     DEFAULT_MANUAL_MANIFEST_FILENAME,
     CompiledManualBuildInfo,
     StepOutputKind,
 )
-from bricklib.manual.compilation.store import (
+from bricklib_manuals.compilation.store import (
     LoadCompiledManualManifestRequest,
 )
-from bricklib.manual.output import (
+from bricklib_manuals.output import (
     AssemblyObjectSnapshot,
     BufferStepOutput,
     ComplexStepOutput,
@@ -30,10 +26,14 @@ from bricklib.manual.output import (
     SubassemblyRepetitionStepOutput,
     SubassemblyStepOutput,
 )
-from bricklib.manual.plan.results import ManualPlanStepResult
-from bricklib.models.reference import FileModelReference
-from bricklib.rendering.composition.model import RasterImage
-from bricklib.rendering.output import ImageSize
+from bricklib_manuals.plan.results import ManualPlanStepResult
+from bricklib_rendering.composition.model import RasterImage
+from bricklib_rendering.output import ImageSize
+from bricklib_workspace.manual.compilation.compiler import (
+    ManualCompilationRequest,
+    ManualCompiler,
+    step_output_kind,
+)
 
 
 class ManualCompilerTest(unittest.TestCase):

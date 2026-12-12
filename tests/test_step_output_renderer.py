@@ -2,18 +2,19 @@ import dataclasses
 import decimal
 import unittest
 
-from bricklib.colors.model import RgbaColor, RgbColor
-from bricklib.geometry.primitives.quantity import Distance, DistanceUnit, Number
-from bricklib.geometry.primitives.transformation import (
+from bricklib_core.colors.model import RgbaColor, RgbColor
+from bricklib_core.geometry.primitives.quantity import Distance, DistanceUnit, Number
+from bricklib_core.geometry.primitives.transformation import (
     IdentityStep,
     Transformation,
     TranslationStep,
 )
-from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
-from bricklib.ids.assembly import BrickInstanceId
-from bricklib.ids.asset_library import MaterialId, MaterializedBrickId
-from bricklib.manual.buffer import BufferedBrickItem
-from bricklib.manual.output import (
+from bricklib_core.geometry.primitives.vector import DirectionVector, DistanceVector
+from bricklib_core.ids.assembly import BrickInstanceId
+from bricklib_core.ids.asset_library import MaterialId, MaterializedBrickId
+from bricklib_core.models.reference import FileModelReference, ModelReference
+from bricklib_manuals.buffer import BufferedBrickItem
+from bricklib_manuals.output import (
     AssemblyObjectSnapshot,
     BufferStepOutput,
     ComplexStepOutput,
@@ -25,8 +26,8 @@ from bricklib.manual.output import (
     SubassemblyRepetitionStepOutput,
     SubassemblyStepOutput,
 )
-from bricklib.manual.rendering.assets import StepRenderAsset, StepRenderAssetResolver
-from bricklib.manual.rendering.config import (
+from bricklib_manuals.rendering.assets import StepRenderAsset, StepRenderAssetResolver
+from bricklib_manuals.rendering.config import (
     BufferOutputRenderConfig,
     BufferOutputRenderOverrides,
     BufferTileScaleMode,
@@ -45,15 +46,14 @@ from bricklib.manual.rendering.config import (
     SubassemblyRepetitionOutputRenderConfig,
     SubassemblyRepetitionPresentation,
 )
-from bricklib.manual.rendering.renderer import DefaultStepOutputRenderer
-from bricklib.manual.rendering.request import (
+from bricklib_manuals.rendering.renderer import DefaultStepOutputRenderer
+from bricklib_manuals.rendering.request import (
     StepOutputRenderOverrides,
     StepOutputRenderRequest,
 )
-from bricklib.models.reference import FileModelReference, ModelReference
-from bricklib.rendering.camera import DirectionalCamera
-from bricklib.rendering.composition.composer import ImageComposer
-from bricklib.rendering.composition.model import (
+from bricklib_rendering.camera import DirectionalCamera
+from bricklib_rendering.composition.composer import ImageComposer
+from bricklib_rendering.composition.model import (
     BorderLineStyle,
     BottomLeftTextAnchor,
     BottomRightImageAnchor,
@@ -77,19 +77,19 @@ from bricklib.rendering.composition.model import (
     TopCenterImageAnchor,
     TopLeftImageAnchor,
 )
-from bricklib.rendering.framing import (
+from bricklib_rendering.framing import (
     FitCameraFraming,
     FrameObjects,
     FrameVisibleObjects,
     ResolvedOrthographicCameraFrame,
 )
-from bricklib.rendering.incremental import RenderSceneDelta
-from bricklib.rendering.lighting import AmbientLight
-from bricklib.rendering.materialization import SingleRenderMaterial
-from bricklib.rendering.output import ImageSize, PixelPadding, PixelRenderOutput
-from bricklib.rendering.renderer import Renderer, RendererSession
-from bricklib.rendering.result import RenderResult
-from bricklib.rendering.scene import (
+from bricklib_rendering.incremental import RenderSceneDelta
+from bricklib_rendering.lighting import AmbientLight
+from bricklib_rendering.materialization import SingleRenderMaterial
+from bricklib_rendering.output import ImageSize, PixelPadding, PixelRenderOutput
+from bricklib_rendering.renderer import Renderer, RendererSession
+from bricklib_rendering.result import RenderResult
+from bricklib_rendering.scene import (
     FloorSettings,
     RenderEnvironment,
     RenderRequest,

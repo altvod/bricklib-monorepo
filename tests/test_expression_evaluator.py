@@ -1,13 +1,17 @@
 import decimal
 import unittest
 
-from bricklib.evaluation.formula_evaluator import FormulaEvaluator
-from bricklib.evaluation.functions.function import Function
-from bricklib.evaluation.nodes import FunctionCallNode, NumberNode, VariableNode
-from bricklib.evaluation.quantity import EvaluatedNumber, Unit
-from bricklib.exc import EvaluationError, UnitResolutionError
-from bricklib.formula.formula import Formula
-from bricklib.ids.asset_library import VariableDefinitionId
+from bricklib_core.exc import EvaluationError, UnitResolutionError
+from bricklib_core.formula.formula import Formula
+from bricklib_core.ids.asset_library import VariableDefinitionId
+from bricklib_expressions.evaluation.formula_evaluator import FormulaEvaluator
+from bricklib_expressions.evaluation.functions.function import Function
+from bricklib_expressions.evaluation.nodes import (
+    FunctionCallNode,
+    NumberNode,
+    VariableNode,
+)
+from bricklib_expressions.evaluation.quantity import EvaluatedNumber, Unit
 
 
 class FormulaEvaluatorTest(unittest.TestCase):

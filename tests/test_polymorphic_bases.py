@@ -1,66 +1,66 @@
 import unittest
 
-from bricklib.assembly.connection import AssemblyRotationSymmetry
-from bricklib.assembly.connection_rotation import ConnectionRotation
-from bricklib.assembly.placement import BrickPlacement
-from bricklib.asset_library.connection import RotationSymmetry
-from bricklib.asset_library.geometry.geometry import RawGeometry
-from bricklib.asset_library.geometry.transformation import (
+from bricklib_assembly.connection import AssemblyRotationSymmetry
+from bricklib_assembly.connection_rotation import ConnectionRotation
+from bricklib_assembly.placement import BrickPlacement
+from bricklib_assets.asset_library.connection import RotationSymmetry
+from bricklib_assets.asset_library.geometry.geometry import RawGeometry
+from bricklib_assets.asset_library.geometry.transformation import (
     RawTransformation,
     RawTransformationStep,
 )
-from bricklib.asset_library.materialization import Materialization
-from bricklib.asset_library.rendering import CameraDefinition, LightDefinition
-from bricklib.evaluation.nodes import FormulaNode
-from bricklib.geometry.primitives.geometry import Geometry
-from bricklib.geometry.primitives.transformation import (
+from bricklib_assets.asset_library.materialization import Materialization
+from bricklib_assets.asset_library.rendering import CameraDefinition, LightDefinition
+from bricklib_core.geometry.primitives.geometry import Geometry
+from bricklib_core.geometry.primitives.transformation import (
     Transformation,
     TransformationStep,
 )
-from bricklib.manual.compilation.store import (
+from bricklib_expressions.evaluation.nodes import FormulaNode
+from bricklib_manuals.compilation.store import (
     CompiledManualStore,
     CompiledManualWriteSession,
 )
-from bricklib.manual.dsl.ast import (
+from bricklib_manuals.dsl.ast import (
     Expression,
     FunctionArgument,
     ManualDslNode,
     Statement,
 )
-from bricklib.manual.dsl.parser.base import ManualDslParser
-from bricklib.manual.id_generation import (
+from bricklib_manuals.dsl.parser.base import ManualDslParser
+from bricklib_manuals.id_generation import (
     ManualHandleGenerator,
 )
-from bricklib.manual.interpreter.values import ManualDslValue
-from bricklib.manual.output import BufferLayout, BufferView, StepOutput
-from bricklib.manual.plan.actions import ManualStepAction
-from bricklib.manual.plan.output import ManualStepOutputSpec
-from bricklib.manual.references import BrickReference
-from bricklib.manual.rendering.assets import StepRenderAssetResolver
-from bricklib.manual.rendering.renderer import StepOutputRenderer
-from bricklib.manual.requests import ManualProcessorRequest, StepOutputRequest
-from bricklib.project.manual_style import (
-    ManualBufferLayoutDefinition,
-    ManualFramedTileLayoutDefinition,
-)
-from bricklib.rendering.composition.composer import ImageComposer
-from bricklib.rendering.composition.model import (
+from bricklib_manuals.interpreter.values import ManualDslValue
+from bricklib_manuals.output import BufferLayout, BufferView, StepOutput
+from bricklib_manuals.plan.output import ManualStepOutputSpec
+from bricklib_manuals.references import BrickReference
+from bricklib_manuals.rendering.assets import StepRenderAssetResolver
+from bricklib_manuals.rendering.renderer import StepOutputRenderer
+from bricklib_manuals.requests import ManualProcessorRequest, StepOutputRequest
+from bricklib_rendering.composition.composer import ImageComposer
+from bricklib_rendering.composition.model import (
     CollageLayout,
     FontSelector,
     ImageAnchor,
     ImageAnnotation,
     TextAnchor,
 )
-from bricklib.rendering.materialization import RenderMaterialization
-from bricklib.rendering.scene import Emphasis
-from bricklib.videos.build import VideoFrameFileWriter
-from bricklib.videos.encoding import VideoEncoder
-from bricklib.videos.ffmpeg import FfmpegCommandRunner
-from bricklib.videos.model import VideoClip, VideoLayer
-from bricklib.videos.rendering import (
+from bricklib_rendering.materialization import RenderMaterialization
+from bricklib_rendering.scene import Emphasis
+from bricklib_video.build import VideoFrameFileWriter
+from bricklib_video.encoding import VideoEncoder
+from bricklib_video.ffmpeg import FfmpegCommandRunner
+from bricklib_video.model import VideoClip, VideoLayer
+from bricklib_video.rendering import (
     VideoFrameComposer,
     VideoFrameLayer,
     VideoFramePreRenderer,
+)
+from bricklib_workspace.manual.plan.actions import ManualStepAction
+from bricklib_workspace.project.manual_style import (
+    ManualBufferLayoutDefinition,
+    ManualFramedTileLayoutDefinition,
 )
 
 

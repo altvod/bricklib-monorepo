@@ -21,7 +21,7 @@ See also:
 Manual scripts use the `.bams` extension:
 
 ```text
-example/project/manuals/three-block-line.bams
+examples/basic/project/manuals/three-block-line.bams
 ```
 
 ## Steps

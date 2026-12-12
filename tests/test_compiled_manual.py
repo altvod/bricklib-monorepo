@@ -2,8 +2,8 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from bricklib.manual.compilation.filesystem import FileSystemCompiledManualStore
-from bricklib.manual.compilation.model import (
+from bricklib_manuals.compilation.filesystem import FileSystemCompiledManualStore
+from bricklib_manuals.compilation.model import (
     COMPILED_MANUAL_SCHEMA_VERSION,
     DEFAULT_MANUAL_MANIFEST_FILENAME,
     CompiledManualBuildInfo,
@@ -13,11 +13,11 @@ from bricklib.manual.compilation.model import (
     CompiledStepImageRef,
     StepOutputKind,
 )
-from bricklib.manual.compilation.serialization import (
+from bricklib_manuals.compilation.serialization import (
     dump_manifest_yaml,
     load_manifest_yaml,
 )
-from bricklib.manual.compilation.store import (
+from bricklib_manuals.compilation.store import (
     BeginCompiledManualWriteRequest,
     CompiledManualStore,
     CompiledManualWriteSession,
@@ -25,8 +25,8 @@ from bricklib.manual.compilation.store import (
     LoadCompiledStepImageRequest,
     WriteCompiledManualStepRequest,
 )
-from bricklib.rendering.composition.model import RasterImage
-from bricklib.rendering.output import ImageSize, OutputResolution
+from bricklib_rendering.composition.model import RasterImage
+from bricklib_rendering.output import ImageSize, OutputResolution
 
 
 class CompiledManualModelTest(unittest.TestCase):

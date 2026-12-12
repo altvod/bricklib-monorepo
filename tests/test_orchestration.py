@@ -12,24 +12,27 @@ from pathlib import Path
 
 import yaml
 
-from bricklib.api.worker_task_types import VIDEO_FRAME_RENDER_CAPABILITIES
-from bricklib.orchestration.cancellation import CancellationToken, TaskCancelledError
-from bricklib.orchestration.config import (
+from bricklib_core.orchestration.cancellation import (
+    CancellationToken,
+    TaskCancelledError,
+)
+from bricklib_execution.config import (
     OrchestrationConfig,
     OrchestrationConfigError,
     OrchestrationConfigLoader,
     WorkerPoolConfig,
 )
-from bricklib.orchestration.local import LocalProcessWorkerOrchestrator
-from bricklib.orchestration.model import TaskExecutionError, TaskProgress, TaskSpec
-from bricklib.orchestration.observer import (
+from bricklib_execution.local import LocalProcessWorkerOrchestrator
+from bricklib_execution.model import TaskExecutionError, TaskProgress, TaskSpec
+from bricklib_execution.observer import (
     TaskExecutionObserver,
     TaskWorkerAssignment,
 )
-from bricklib.orchestration.orchestrator import (
+from bricklib_execution.orchestrator import (
     InlineWorkerOrchestrator,
     compatible_pool_ids,
 )
+from bricklib_tasks.worker_task_types import VIDEO_FRAME_RENDER_CAPABILITIES
 
 
 class OrchestrationTest(unittest.TestCase):
@@ -605,7 +608,7 @@ def _run_orchestrator_in_thread(
 
 
 def _run_parent_watchdog(log_file: Path) -> None:
-    from bricklib.orchestration.local import _start_parent_death_watchdog
+    from bricklib_execution.local import _start_parent_death_watchdog
 
     log_fd = os.open(log_file, os.O_WRONLY | os.O_CREAT | os.O_APPEND, 0o644)
     try:

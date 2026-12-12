@@ -1,45 +1,47 @@
 import unittest
 from pathlib import Path
 
-from bricklib.asset_library.brick_geometry import BrickGeometry
-from bricklib.asset_library.geometry.transformation import (
+from bricklib_assets.asset_library.brick_geometry import BrickGeometry
+from bricklib_assets.asset_library.geometry.transformation import (
     RawIdentityStep,
     RawTransformation,
 )
-from bricklib.asset_library.materialization import SingleMaterial
-from bricklib.asset_library.materialized_brick import MaterializedBrick
-from bricklib.asset_library.model import AssetLibrary
-from bricklib.converters.asset_library_to_assembly import ProjectBrickInstantiator
-from bricklib.ids.assembly import BrickInstanceId
-from bricklib.ids.asset_library import (
+from bricklib_assets.asset_library.materialization import SingleMaterial
+from bricklib_assets.asset_library.materialized_brick import MaterializedBrick
+from bricklib_assets.asset_library.model import AssetLibrary
+from bricklib_core.ids.assembly import BrickInstanceId
+from bricklib_core.ids.asset_library import (
     BrickGeometryId,
     MaterialId,
     MaterializedBrickId,
 )
-from bricklib.ids.project import (
+from bricklib_core.ids.project import (
     AssetLibraryReferenceId,
     BrickAlias,
     BrickSetId,
     ProjectId,
 )
-from bricklib.manual.dsl.ast import (
+from bricklib_core.models.asset_reference import ResolvedMaterializedBrickReference
+from bricklib_core.models.reference import FileModelReference
+from bricklib_manuals.dsl.ast import (
     IdReferenceExpression,
     LocalAliasReferenceExpression,
     SetAliasReferenceExpression,
 )
-from bricklib.manual.interpreter.brick_references import (
+from bricklib_workspace.converters.asset_library_to_assembly import (
+    ProjectBrickInstantiator,
+)
+from bricklib_workspace.manual.interpreter.brick_references import (
     ManualBrickReferenceError,
     ManualBrickReferenceMode,
     ManualBrickReferenceResolver,
     ManualSetBrickReferences,
 )
-from bricklib.models.asset_reference import ResolvedMaterializedBrickReference
-from bricklib.models.reference import FileModelReference
-from bricklib.project.asset_resolver import (
+from bricklib_workspace.project.asset_resolver import (
     AmbiguousMaterializedBrickReferenceError,
     ProjectAssetResolver,
 )
-from bricklib.project.model.project import (
+from bricklib_workspace.project.model.project import (
     AssetLibraryReference,
     BrickSet,
     Project,

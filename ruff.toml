@@ -1,0 +1,7 @@
+target-version = "py314"
+extend-exclude = ["projects"]
+[lint]
+ignore = ["UP040", "UP046"]
+select = ["B","E","F","I","UP"]
+[lint.isort]
+known-first-party = ["bricklib_*"]

@@ -6,7 +6,7 @@ import unittest
 import zlib
 from pathlib import Path
 
-from bricklib.application.app import (
+from bricklib_application.app import (
     BricklibApplication,
     EvaluateFormulaSpec,
     RenderDocumentDraftImagesSpec,
@@ -14,14 +14,14 @@ from bricklib.application.app import (
     _ApplicationManualCompilerService,
     _ProjectManualFreshnessChecker,
 )
-from bricklib.application.manual import resize_step_output_render_config
-from bricklib.application.manuals import (
+from bricklib_application.manual import resize_step_output_render_config
+from bricklib_application.manuals import (
     CompileManualSpec,
     ManualStepPreviewOutputSpec,
     RenderManualStepPreviewsSpec,
     ValidateManualSpec,
 )
-from bricklib.application.rendering import (
+from bricklib_application.rendering import (
     ApplicationRenderOptions,
     BrickGeometryPortPreviewMatch,
     MaterializedBrickConnectionReference,
@@ -32,34 +32,38 @@ from bricklib.application.rendering import (
     RenderConnectionSpec,
     RenderEnactmentSpec,
 )
-from bricklib.colors.model import RgbaColor, RgbColor
-from bricklib.documents.model import SetInventoryRendering, SetInventorySection
-from bricklib.documents.sources import ManualReference, ManualStyleReference
-from bricklib.evaluation.quantity import Unit
-from bricklib.formula.formula import Formula
-from bricklib.ids.asset_library import (
+from bricklib_core.colors.model import RgbaColor, RgbColor
+from bricklib_core.formula.formula import Formula
+from bricklib_core.ids.asset_library import (
     BrickConnectionName,
     MaterializedBrickId,
     ScenePresetId,
 )
-from bricklib.ids.project import BrickSetId, DocumentId, ManualId, ManualStyleId
-from bricklib.manual.compilation.filesystem import FileSystemCompiledManualStore
-from bricklib.manual.compilation.model import CompiledManualDependencyInfo
-from bricklib.manual.compilation.store import LoadCompiledManualManifestRequest
-from bricklib.manual.interpreter.brick_references import ManualBrickReferenceMode
-from bricklib.manual.rendering.config import FramedTilesBufferPresentationConfig
-from bricklib.project.project_loader import ProjectLoader
-from bricklib.rendering.backends.trimesh_pyrender.matrix import transformation_to_matrix
-from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
-from bricklib.rendering.output import ImageSize, PixelPadding, PixelRenderOutput
-from bricklib.rendering.renderer import Renderer
-from bricklib.rendering.result import RenderResult
-from bricklib.rendering.scene import RenderRequest
+from bricklib_core.ids.project import BrickSetId, DocumentId, ManualId, ManualStyleId
+from bricklib_documents.model import SetInventoryRendering, SetInventorySection
+from bricklib_documents.sources import ManualReference, ManualStyleReference
+from bricklib_expressions.evaluation.quantity import Unit
+from bricklib_manuals.compilation.filesystem import FileSystemCompiledManualStore
+from bricklib_manuals.compilation.model import CompiledManualDependencyInfo
+from bricklib_manuals.compilation.store import LoadCompiledManualManifestRequest
+from bricklib_manuals.rendering.config import FramedTilesBufferPresentationConfig
+from bricklib_rendering.framing import FitCameraFraming, FrameVisibleObjects
+from bricklib_rendering.output import ImageSize, PixelPadding, PixelRenderOutput
+from bricklib_rendering.renderer import Renderer
+from bricklib_rendering.result import RenderResult
+from bricklib_rendering.scene import RenderRequest
+from bricklib_rendering_pyrender.matrix import transformation_to_matrix
+from bricklib_workspace.manual.interpreter.brick_references import (
+    ManualBrickReferenceMode,
+)
+from bricklib_workspace.project.project_loader import ProjectLoader
 
 
 class BricklibApplicationTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.project_path = Path(__file__).resolve().parents[1] / "example" / "project"
+        self.project_path = (
+            Path(__file__).resolve().parents[1] / "examples/basic" / "project"
+        )
         self.registry = ProjectLoader().load_project(str(self.project_path))
         self.renderer = FakeRenderer()
         self.app = BricklibApplication(

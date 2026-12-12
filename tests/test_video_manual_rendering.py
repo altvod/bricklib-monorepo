@@ -3,26 +3,29 @@ import decimal
 import io
 import unittest
 
-from bricklib.colors.model import RgbaColor
-from bricklib.geometry.preprocessing.transformation import transformations_are_close
-from bricklib.geometry.primitives.axis import Axis
-from bricklib.geometry.primitives.point import Point
-from bricklib.geometry.primitives.quantity import (
+from bricklib_core.colors.model import RgbaColor
+from bricklib_core.geometry.preprocessing.transformation import (
+    transformations_are_close,
+)
+from bricklib_core.geometry.primitives.axis import Axis
+from bricklib_core.geometry.primitives.point import Point
+from bricklib_core.geometry.primitives.quantity import (
     Angle,
     AngleUnit,
     Distance,
     DistanceUnit,
     Number,
 )
-from bricklib.geometry.primitives.transformation import (
+from bricklib_core.geometry.primitives.transformation import (
     RotationStep,
     Transformation,
     TranslationStep,
 )
-from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
-from bricklib.ids.assembly import BrickInstanceId
-from bricklib.ids.asset_library import MaterializedBrickId
-from bricklib.manual.animation.style import (
+from bricklib_core.geometry.primitives.vector import DirectionVector, DistanceVector
+from bricklib_core.ids.assembly import BrickInstanceId
+from bricklib_core.ids.asset_library import MaterializedBrickId
+from bricklib_core.models.reference import FileModelReference
+from bricklib_manuals.animation.style import (
     AnimationEasing,
     AnimationTiming,
     AnimationTransitionKind,
@@ -33,42 +36,41 @@ from bricklib.manual.animation.style import (
     OverlayTextStyle,
     PopupAnimationStyle,
 )
-from bricklib.manual.output import (
+from bricklib_manuals.output import (
     AssemblyObjectSnapshot,
     BufferStepOutput,
     LooseBrickBufferView,
     SubassemblyStepOutput,
 )
-from bricklib.manual.rendering.renderer import (
+from bricklib_manuals.rendering.renderer import (
     StepOutputRenderer,
     StepOutputRenderSession,
 )
-from bricklib.manual.rendering.request import (
+from bricklib_manuals.rendering.request import (
     StepOutputRenderContext,
     StepOutputRenderOverrides,
 )
-from bricklib.models.reference import FileModelReference
-from bricklib.rendering.composition.model import (
+from bricklib_rendering.composition.model import (
     CanvasSpec,
     ImageCompositionRequest,
     RasterImage,
 )
-from bricklib.rendering.composition.pillow import (
+from bricklib_rendering.composition.pillow import (
     PillowImageComposer,
     import_pillow_image_composer_dependencies,
 )
-from bricklib.rendering.framing import (
+from bricklib_rendering.framing import (
     FitCameraFraming,
     FixedCameraFraming,
     FrameVisibleObjects,
     ResolvedOrthographicCameraFrame,
 )
-from bricklib.rendering.output import ImageSize
-from bricklib.videos.frames import FrameTimelineEvent, VideoFramePlan
-from bricklib.videos.manual_rendering import (
+from bricklib_rendering.output import ImageSize
+from bricklib_video.frames import FrameTimelineEvent, VideoFramePlan
+from bricklib_video.manual_rendering import (
     CompiledManualAnimationClip as ManualClipFrameSource,
 )
-from bricklib.videos.manual_rendering import (
+from bricklib_video.manual_rendering import (
     ManualActionFrameSource,
     ManualAnimatedActionFrameSource,
     ManualAnimatedBrickTransform,
@@ -78,12 +80,12 @@ from bricklib.videos.manual_rendering import (
     ManualFramingInterval,
     sample_manual_animated_action_output,
 )
-from bricklib.videos.rendering import (
+from bricklib_video.rendering import (
     ImageCompositionVideoFrameLayer,
     TextVideoFrameLayer,
     VideoFrameRenderRequest,
 )
-from bricklib.videos.timeline import (
+from bricklib_video.timeline import (
     BufferPopupTimelineEvent,
     CameraTransitionTimelineEvent,
     ManualActionTimelineEvent,

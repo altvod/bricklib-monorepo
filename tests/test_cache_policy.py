@@ -16,22 +16,27 @@ class CachePolicyTest(unittest.TestCase):
         roots = (
             repo_root / "src",
             repo_root / "docs",
-            repo_root / "example",
+            repo_root / "examples",
             repo_root / "projects" / "at-sets" / "project",
         )
 
         offenders: list[str] = []
         for root in roots:
             for path in root.rglob("*"):
-                if not path.is_file() or path.suffix not in {
-                    ".css",
-                    ".html",
-                    ".js",
-                    ".md",
-                    ".py",
-                    ".yaml",
-                    ".yml",
-                }:
+                if (
+                    {".venv", "node_modules", "dist"}.intersection(path.parts)
+                    or not path.is_file()
+                    or path.suffix
+                    not in {
+                        ".css",
+                        ".html",
+                        ".js",
+                        ".md",
+                        ".py",
+                        ".yaml",
+                        ".yml",
+                    }
+                ):
                     continue
                 text = path.read_text(encoding="utf-8")
                 for marker in forbidden:

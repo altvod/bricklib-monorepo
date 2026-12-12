@@ -1,59 +1,59 @@
 import decimal
 import unittest
 
-from bricklib.assembly.connection import AssemblyOffsetConnection
-from bricklib.assembly.errors import (
+from bricklib_assembly.connection import AssemblyOffsetConnection
+from bricklib_assembly.errors import (
     DuplicateBrickInstanceError,
     UnknownBrickInstanceError,
 )
-from bricklib.asset_library.brick_geometry import (
+from bricklib_assets.asset_library.brick_geometry import (
     BrickConnectionName,
     BrickGeometry,
     BrickGeometryId,
 )
-from bricklib.asset_library.connection import (
+from bricklib_assets.asset_library.connection import (
     ConnectionPort,
     ConnectionPortId,
     ConnectionPrimitive,
     ConnectionPrimitiveId,
     ContinuousRotationSymmetry,
 )
-from bricklib.asset_library.geometry.transformation import (
+from bricklib_assets.asset_library.geometry.transformation import (
     RawIdentityStep,
     RawTransformation,
     RawTranslationStep,
 )
-from bricklib.asset_library.geometry.vector import RawDistanceVector
-from bricklib.asset_library.material import (
+from bricklib_assets.asset_library.geometry.vector import RawDistanceVector
+from bricklib_assets.asset_library.material import (
     Material,
     MaterialId,
     MaterialRepresentation,
     MaterialType,
     MaterialVendorInfo,
 )
-from bricklib.asset_library.materialization import SingleMaterial
-from bricklib.asset_library.materialized_brick import (
+from bricklib_assets.asset_library.materialization import SingleMaterial
+from bricklib_assets.asset_library.materialized_brick import (
     MaterializedBrick,
     MaterializedBrickId,
 )
-from bricklib.asset_library.model import AssetLibrary
-from bricklib.colors.model import RgbColor
-from bricklib.converters.asset_library_to_assembly import (
-    AssetLibraryBrickInstantiator,
-    UnknownBrickGeometryError,
-    UnknownMaterializedBrickError,
-)
-from bricklib.formula.formula import Formula
-from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
-from bricklib.geometry.primitives.transformation import (
+from bricklib_assets.asset_library.model import AssetLibrary
+from bricklib_core.colors.model import RgbColor
+from bricklib_core.formula.formula import Formula
+from bricklib_core.geometry.primitives.quantity import Distance, DistanceUnit
+from bricklib_core.geometry.primitives.transformation import (
     IdentityStep,
     Transformation,
     TranslationStep,
 )
-from bricklib.geometry.primitives.vector import DistanceVector
-from bricklib.ids.assembly import BrickInstanceId
-from bricklib.models.reference import FileModelReference
-from bricklib.rendering.materialization import SingleRenderMaterial
+from bricklib_core.geometry.primitives.vector import DistanceVector
+from bricklib_core.ids.assembly import BrickInstanceId
+from bricklib_core.models.reference import FileModelReference
+from bricklib_rendering.materialization import SingleRenderMaterial
+from bricklib_workspace.converters.asset_library_to_assembly import (
+    AssetLibraryBrickInstantiator,
+    UnknownBrickGeometryError,
+    UnknownMaterializedBrickError,
+)
 
 
 class AssetLibraryBrickInstantiatorTest(unittest.TestCase):

@@ -2,32 +2,36 @@ import decimal
 import unittest
 from pathlib import Path
 
-from bricklib.asset_library.connection import DiscreteRotationSymmetry
-from bricklib.asset_library.geometry.transformation import RawTranslationStep
-from bricklib.asset_library.material import MaterialId
-from bricklib.asset_library.materialization import MultiMaterial
-from bricklib.asset_library.materialized_brick import MaterializedBrickId
-from bricklib.asset_library.rendering import (
+from bricklib_assets.asset_library.connection import DiscreteRotationSymmetry
+from bricklib_assets.asset_library.geometry.transformation import RawTranslationStep
+from bricklib_assets.asset_library.material import MaterialId
+from bricklib_assets.asset_library.materialization import MultiMaterial
+from bricklib_assets.asset_library.materialized_brick import MaterializedBrickId
+from bricklib_assets.asset_library.rendering import (
     AmbientLightDefinition,
     DirectionalLightDefinition,
 )
-from bricklib.colors.model import RgbColor
-from bricklib.converters.asset_library_to_assembly import AssetLibraryBrickInstantiator
-from bricklib.formula.formula import Formula
-from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
-from bricklib.geometry.primitives.transformation import TranslationStep
-from bricklib.geometry.primitives.vector import DistanceVector
-from bricklib.ids.assembly import BrickInstanceId
-from bricklib.ids.asset_library import ConnectionPortId
-from bricklib.models.connection import ConnectionParticipantRole
-from bricklib.project.manual_style import ManualCountLabelMode
-from bricklib.project.project_loader import ProjectLoader
-from bricklib.rendering.scene import RelativeEdgeShading
+from bricklib_core.colors.model import RgbColor
+from bricklib_core.formula.formula import Formula
+from bricklib_core.geometry.primitives.quantity import Distance, DistanceUnit
+from bricklib_core.geometry.primitives.transformation import TranslationStep
+from bricklib_core.geometry.primitives.vector import DistanceVector
+from bricklib_core.ids.assembly import BrickInstanceId
+from bricklib_core.ids.asset_library import ConnectionPortId
+from bricklib_core.models.connection import ConnectionParticipantRole
+from bricklib_rendering.scene import RelativeEdgeShading
+from bricklib_workspace.converters.asset_library_to_assembly import (
+    AssetLibraryBrickInstantiator,
+)
+from bricklib_workspace.project.manual_style import ManualCountLabelMode
+from bricklib_workspace.project.project_loader import ProjectLoader
 
 
 class ExampleProjectTest(unittest.TestCase):
     def test_example_project_loads(self) -> None:
-        project_path = Path(__file__).resolve().parents[1] / "example" / "project"
+        project_path = (
+            Path(__file__).resolve().parents[1] / "examples/basic" / "project"
+        )
 
         registry = ProjectLoader().load_project(str(project_path))
         asset_library = registry.asset_library

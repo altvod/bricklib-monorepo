@@ -1,0 +1,15 @@
+[project]
+name = "bricklib-cli"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = ["PyYAML>=6", "bricklib-application", "bricklib-assembly", "bricklib-assets", "bricklib-core", "bricklib-documents", "bricklib-execution", "bricklib-expressions", "bricklib-rendering", "bricklib-rendering-pyrender", "bricklib-workspace", "marshmallow>=4"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.package-data]
+"*" = ["*.lark"]
+
+[project.scripts]
+brickcli = "bricklib_cli.main:main"

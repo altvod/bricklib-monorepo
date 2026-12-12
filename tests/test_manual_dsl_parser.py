@@ -1,6 +1,6 @@
 import unittest
 
-from bricklib.manual.dsl.ast import (
+from bricklib_manuals.dsl.ast import (
     ArrayLiteralExpression,
     AssignmentStatement,
     AttributeExpression,
@@ -24,9 +24,9 @@ from bricklib.manual.dsl.ast import (
     SubassemblyBindingsStatement,
     VariableReferenceExpression,
 )
-from bricklib.manual.dsl.errors import ManualDslParseError
-from bricklib.manual.dsl.parser.base import ManualDslParser
-from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
+from bricklib_manuals.dsl.errors import ManualDslParseError
+from bricklib_manuals.dsl.parser.base import ManualDslParser
+from bricklib_manuals.dsl.parser.lark.parser import LarkManualDslParser
 
 
 class LarkManualDslParserTest(unittest.TestCase):

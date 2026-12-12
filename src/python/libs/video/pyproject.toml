@@ -1,0 +1,12 @@
+[project]
+name = "bricklib-video"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = ["PyYAML>=6", "bricklib-assets", "bricklib-core", "bricklib-manuals", "bricklib-rendering", "marshmallow>=4"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools.package-data]
+"*" = ["*.lark"]

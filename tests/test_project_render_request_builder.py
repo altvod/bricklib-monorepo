@@ -1,9 +1,9 @@
 import decimal
 import unittest
 
-from bricklib.asset_library.geometry.vector import RawDirectionVector
-from bricklib.asset_library.model import AssetLibrary
-from bricklib.asset_library.rendering import (
+from bricklib_assets.asset_library.geometry.vector import RawDirectionVector
+from bricklib_assets.asset_library.model import AssetLibrary
+from bricklib_assets.asset_library.rendering import (
     AmbientLightDefinition,
     CameraPreset,
     CameraPresetId,
@@ -15,25 +15,18 @@ from bricklib.asset_library.rendering import (
     ScenePresetId,
     SceneShadowDefinition,
 )
-from bricklib.asset_library.rendering import (
+from bricklib_assets.asset_library.rendering import (
     ScenePreset as ProjectScenePreset,
 )
-from bricklib.colors.model import RgbaColor, RgbColor
-from bricklib.formula.formula import Formula
-from bricklib.geometry.primitives.quantity import Number
-from bricklib.geometry.primitives.vector import DirectionVector
-from bricklib.project.render_request_builder import (
-    ProjectRenderRequestBuilder,
-    ProjectRenderRequestSpec,
-    ProjectScenePresetFactory,
-    ProjectScenePresetSpec,
-)
-from bricklib.project.scene_preset_resolver import ProjectScenePresetResolver
-from bricklib.rendering.camera import DirectionalCamera
-from bricklib.rendering.framing import FitCameraFraming, FrameVisibleObjects
-from bricklib.rendering.lighting import AmbientLight
-from bricklib.rendering.output import ImageSize, PixelRenderOutput
-from bricklib.rendering.scene import (
+from bricklib_core.colors.model import RgbaColor, RgbColor
+from bricklib_core.formula.formula import Formula
+from bricklib_core.geometry.primitives.quantity import Number
+from bricklib_core.geometry.primitives.vector import DirectionVector
+from bricklib_rendering.camera import DirectionalCamera
+from bricklib_rendering.framing import FitCameraFraming, FrameVisibleObjects
+from bricklib_rendering.lighting import AmbientLight
+from bricklib_rendering.output import ImageSize, PixelRenderOutput
+from bricklib_rendering.scene import (
     EdgeStyle,
     FixedEdgeShading,
     FloorSettings,
@@ -43,6 +36,13 @@ from bricklib.rendering.scene import (
     ScenePreset,
     ShadowSettings,
 )
+from bricklib_workspace.project.render_request_builder import (
+    ProjectRenderRequestBuilder,
+    ProjectRenderRequestSpec,
+    ProjectScenePresetFactory,
+    ProjectScenePresetSpec,
+)
+from bricklib_workspace.project.scene_preset_resolver import ProjectScenePresetResolver
 
 
 class ProjectRenderRequestBuilderTest(unittest.TestCase):

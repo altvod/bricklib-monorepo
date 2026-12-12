@@ -1,34 +1,37 @@
 import decimal
 import unittest
 
-from bricklib.asset_library.geometry.axis import RawAxis
-from bricklib.asset_library.geometry.frame import RawFrame
-from bricklib.asset_library.geometry.point import RawPoint
-from bricklib.asset_library.geometry.transformation import (
+from bricklib_assets.asset_library.geometry.axis import RawAxis
+from bricklib_assets.asset_library.geometry.frame import RawFrame
+from bricklib_assets.asset_library.geometry.point import RawPoint
+from bricklib_assets.asset_library.geometry.transformation import (
     RawRotationStep,
     RawTransformation,
     RawTranslationStep,
 )
-from bricklib.asset_library.geometry.vector import RawDirectionVector, RawDistanceVector
-from bricklib.evaluation.formula_evaluator import FormulaEvaluator
-from bricklib.evaluation.geometry_evaluator import GeometryEvaluator
-from bricklib.formula.formula import Formula
-from bricklib.geometry.primitives.axis import Axis
-from bricklib.geometry.primitives.frame import Frame
-from bricklib.geometry.primitives.point import Point
-from bricklib.geometry.primitives.quantity import (
+from bricklib_assets.asset_library.geometry.vector import (
+    RawDirectionVector,
+    RawDistanceVector,
+)
+from bricklib_assets.evaluation.geometry_evaluator import GeometryEvaluator
+from bricklib_core.formula.formula import Formula
+from bricklib_core.geometry.primitives.axis import Axis
+from bricklib_core.geometry.primitives.frame import Frame
+from bricklib_core.geometry.primitives.point import Point
+from bricklib_core.geometry.primitives.quantity import (
     Angle,
     AngleUnit,
     Distance,
     DistanceUnit,
     Number,
 )
-from bricklib.geometry.primitives.transformation import (
+from bricklib_core.geometry.primitives.transformation import (
     RotationStep,
     Transformation,
     TranslationStep,
 )
-from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
+from bricklib_core.geometry.primitives.vector import DirectionVector, DistanceVector
+from bricklib_expressions.evaluation.formula_evaluator import FormulaEvaluator
 
 
 class GeometryEvaluatorTest(unittest.TestCase):

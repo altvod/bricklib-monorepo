@@ -1,10 +1,11 @@
 import unittest
 
-from bricklib.geometry.primitives.transformation import IdentityStep
-from bricklib.ids.assembly import BrickInstanceId, SubassemblyId
-from bricklib.ids.asset_library import MaterializedBrickId
-from bricklib.manual.buffer import BrickBuffer, BufferedBrickItem
-from bricklib.manual.errors import (
+from bricklib_core.geometry.primitives.transformation import IdentityStep
+from bricklib_core.ids.assembly import BrickInstanceId, SubassemblyId
+from bricklib_core.ids.asset_library import MaterializedBrickId
+from bricklib_core.models.reference import FileModelReference
+from bricklib_manuals.buffer import BrickBuffer, BufferedBrickItem
+from bricklib_manuals.errors import (
     DuplicateBrickReferenceError,
     DuplicateBufferedBrickError,
     InvalidBrickReferenceError,
@@ -13,14 +14,14 @@ from bricklib.manual.errors import (
     UnknownBrickReferenceError,
     UnknownBufferedBrickError,
 )
-from bricklib.manual.handles import (
+from bricklib_manuals.handles import (
     BrickHandle,
     BrickHandleSequence,
     SubassemblyCopyPlan,
     SubassemblyHandle,
     SubassemblyRepetitionHandle,
 )
-from bricklib.manual.output import (
+from bricklib_manuals.output import (
     AssemblyObjectSnapshot,
     BufferStepOutput,
     CountedBrickTypeBufferView,
@@ -33,14 +34,13 @@ from bricklib.manual.output import (
     SubassemblyStepOutput,
     VerticalBufferLayout,
 )
-from bricklib.manual.references import (
+from bricklib_manuals.references import (
     BrickReference,
     BrickReferenceResolver,
     NamedBrickReference,
     RecentBrickReference,
 )
-from bricklib.models.reference import FileModelReference
-from bricklib.rendering.scene import Invisible, RenderStyle
+from bricklib_rendering.scene import Invisible, RenderStyle
 
 
 class ManualReferenceTest(unittest.TestCase):

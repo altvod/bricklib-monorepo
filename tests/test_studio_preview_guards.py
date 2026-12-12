@@ -11,13 +11,13 @@ class StudioPreviewGuardTests(unittest.TestCase):
 
     def setUp(self) -> None:
         self.source = (
-            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "app.js"
+            Path(__file__).parents[1] / "src/typescript/apps/studio" / "app.js"
         ).read_text(encoding="utf-8")
         self.index = (
-            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "index.html"
+            Path(__file__).parents[1] / "src/typescript/apps/studio" / "index.html"
         ).read_text(encoding="utf-8")
         self.styles = (
-            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
+            Path(__file__).parents[1] / "src/typescript/apps/studio" / "styles.css"
         ).read_text(encoding="utf-8")
 
     def test_document_preview_waits_for_source_before_snapshot(self) -> None:
@@ -434,7 +434,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
 
     def test_connection_port_enactments_use_dedicated_layout(self) -> None:
         style_source = (
-            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
+            Path(__file__).parents[1] / "src/typescript/apps/studio" / "styles.css"
         ).read_text(encoding="utf-8")
         function_source = _function_source(
             self.source,
@@ -527,7 +527,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
         helper_source = _function_source(self.source, "previewImageUrl")
         settings_source = _function_source(self.source, "bindEvents")
         markup = (
-            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "index.html"
+            Path(__file__).parents[1] / "src/typescript/apps/studio" / "index.html"
         ).read_text(encoding="utf-8")
 
         self.assertIn("preview_seed", helper_source)
@@ -582,7 +582,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
 
     def test_bams_preview_style_selector_has_own_layout_row(self) -> None:
         style_source = (
-            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
+            Path(__file__).parents[1] / "src/typescript/apps/studio" / "styles.css"
         ).read_text(encoding="utf-8")
         bams_section_start = style_source.index(".bams-companion-section")
         bams_controls_start = style_source.index(".bams-preview-controls")
@@ -595,7 +595,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
 
     def test_modals_are_viewport_capped_with_scrollable_body(self) -> None:
         style_source = (
-            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
+            Path(__file__).parents[1] / "src/typescript/apps/studio" / "styles.css"
         ).read_text(encoding="utf-8")
 
         self.assertIn("max-height: calc(100vh - 48px);", style_source)
@@ -1045,7 +1045,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
 
     def test_document_grid_sections_have_matching_layout_css(self) -> None:
         style_source = (
-            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
+            Path(__file__).parents[1] / "src/typescript/apps/studio" / "styles.css"
         ).read_text(encoding="utf-8")
 
         self.assertIn(".document-section-header-gallery", style_source)
@@ -1131,7 +1131,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
 
     def test_add_drop_targets_match_list_item_spacing(self) -> None:
         style_source = (
-            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
+            Path(__file__).parents[1] / "src/typescript/apps/studio" / "styles.css"
         ).read_text(encoding="utf-8")
         expected_rules = (
             (
@@ -1453,7 +1453,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
         self,
     ) -> None:
         style_source = (
-            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
+            Path(__file__).parents[1] / "src/typescript/apps/studio" / "styles.css"
         ).read_text(encoding="utf-8")
         editor_source = _function_source(
             self.source,
@@ -1477,7 +1477,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
 
     def test_asset_reference_row_actions_align_to_reference_icons(self) -> None:
         style_source = (
-            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
+            Path(__file__).parents[1] / "src/typescript/apps/studio" / "styles.css"
         ).read_text(encoding="utf-8")
         helper_source = _function_source(
             self.source,
@@ -1514,10 +1514,10 @@ class StudioPreviewGuardTests(unittest.TestCase):
 
     def test_video_asset_types_have_visual_editors(self) -> None:
         markup = (
-            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "index.html"
+            Path(__file__).parents[1] / "src/typescript/apps/studio" / "index.html"
         ).read_text(encoding="utf-8")
         style_source = (
-            Path(__file__).parents[1] / "src" / "bricklib" / "api" / "ui" / "styles.css"
+            Path(__file__).parents[1] / "src/typescript/apps/studio" / "styles.css"
         ).read_text(encoding="utf-8")
         panel_source = _function_source(self.source, "renderStructuredEditorPanel")
         manual_clip_source = _function_source(

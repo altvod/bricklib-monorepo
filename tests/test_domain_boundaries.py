@@ -2,33 +2,37 @@ import ast
 import unittest
 from pathlib import Path
 
-_SOURCE_ROOT = Path(__file__).resolve().parents[1] / "src" / "bricklib"
+_SOURCE_ROOT = Path(__file__).resolve().parents[1] / "src/python/libs"
 
 
 class DomainBoundariesTest(unittest.TestCase):
     def test_assembly_domain_does_not_import_asset_library_or_rendering(self) -> None:
         forbidden_imports = (
-            "bricklib.asset_library",
-            "bricklib.converters",
-            "bricklib.project",
-            "bricklib.rendering",
+            "bricklib_assets",
+            "bricklib_scenes",
+            "bricklib_workspace",
+            "bricklib_rendering",
         )
 
         self.assertEqual(
-            _find_forbidden_imports(_SOURCE_ROOT / "assembly", forbidden_imports),
+            _find_forbidden_imports(
+                _SOURCE_ROOT / "assembly/src/bricklib_assembly", forbidden_imports
+            ),
             [],
         )
 
     def test_rendering_domain_does_not_import_asset_library_or_assembly(self) -> None:
         forbidden_imports = (
-            "bricklib.assembly",
-            "bricklib.asset_library",
-            "bricklib.converters",
-            "bricklib.project",
+            "bricklib_assembly",
+            "bricklib_assets",
+            "bricklib_scenes",
+            "bricklib_workspace",
         )
 
         self.assertEqual(
-            _find_forbidden_imports(_SOURCE_ROOT / "rendering", forbidden_imports),
+            _find_forbidden_imports(
+                _SOURCE_ROOT / "rendering/src/bricklib_rendering", forbidden_imports
+            ),
             [],
         )
 

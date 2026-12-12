@@ -17,9 +17,9 @@ Project directory precedence:
 Examples:
 
 ```bash
-brickcli project --project-dir example/project validate
-BRICKLIB_PROJECT_DIR=example/project brickcli project validate
-cd example/project && brickcli project validate
+brickcli project --project-dir examples/basic/project validate
+BRICKLIB_PROJECT_DIR=examples/basic/project brickcli project validate
+cd examples/basic/project && brickcli project validate
 ```
 
 Project commands that build cache artifacts also accept `--cache-root-dir`.
@@ -75,9 +75,9 @@ matching system libraries.
 Examples:
 
 ```bash
-brickcli server --project-dir example/project
-brickcli server --project-dir example/project --ui
-brickcli server --project-dir example/project --host 0.0.0.0 --port 9000
+brickcli server --project-dir examples/basic/project
+brickcli server --project-dir examples/basic/project --ui
+brickcli server --project-dir examples/basic/project --host 0.0.0.0 --port 9000
 ```
 
 Without `--ui`, console output looks like:
@@ -177,7 +177,7 @@ Loads the project and resolves the configured data that can be checked without
 rendering an image.
 
 ```bash
-brickcli project --project-dir example/project validate
+brickcli project --project-dir examples/basic/project validate
 ```
 
 Successful output looks like:
@@ -207,8 +207,8 @@ brickcli project library validate
 Example:
 
 ```bash
-brickcli project --project-dir example/project library validate
-brickcli project --project-dir example/project library --library-id example validate
+brickcli project --project-dir examples/basic/project library validate
+brickcli project --project-dir examples/basic/project library --library-id example validate
 ```
 
 ### `library list`
@@ -227,9 +227,9 @@ Asset types are `connection-primitive`, `connection-port`, `brick-geometry`,
 Example:
 
 ```bash
-brickcli project --project-dir example/project library list materialized-brick
-brickcli project --project-dir example/project library list materialized-brick --tag block
-brickcli project --project-dir example/project library --library-id example list materialized-brick --tag starter
+brickcli project --project-dir examples/basic/project library list materialized-brick
+brickcli project --project-dir examples/basic/project library list materialized-brick --tag block
+brickcli project --project-dir examples/basic/project library --library-id example list materialized-brick --tag starter
 ```
 
 ## Set Commands
@@ -250,7 +250,7 @@ brickcli project set validate SET_ID
 Example:
 
 ```bash
-brickcli project --project-dir example/project set validate set-001
+brickcli project --project-dir examples/basic/project set validate set-001
 ```
 
 ## Formula Commands
@@ -276,9 +276,9 @@ The alias `formula eval` is also supported.
 Examples:
 
 ```bash
-brickcli project --project-dir example/project formula evaluate "[block_size] / 2"
-brickcli project --project-dir example/project formula evaluate "sin(90 deg)"
-brickcli project --project-dir example/project formula eval "asin_deg(1)"
+brickcli project --project-dir examples/basic/project formula evaluate "[block_size] / 2"
+brickcli project --project-dir examples/basic/project formula evaluate "sin(90 deg)"
+brickcli project --project-dir examples/basic/project formula eval "asin_deg(1)"
 ```
 
 ## Render Commands
@@ -341,9 +341,9 @@ Single-image options:
 Examples:
 
 ```bash
-brickcli project --project-dir example/project render brick brick-01-default
-brickcli project --project-dir example/project render brick brick-03-two-color --output-file sliced.png
-brickcli project --project-dir example/project render brick brick-02-default --width-px 800 --height-px 600 --open
+brickcli project --project-dir examples/basic/project render brick brick-01-default
+brickcli project --project-dir examples/basic/project render brick brick-03-two-color --output-file sliced.png
+brickcli project --project-dir examples/basic/project render brick brick-02-default --width-px 800 --height-px 600 --open
 ```
 
 ### `render connection`
@@ -378,11 +378,11 @@ Single-image options:
 Examples:
 
 ```bash
-brickcli project --project-dir example/project render connection \
+brickcli project --project-dir examples/basic/project render connection \
   --base brick-03-two-color@top \
   --moving brick-02-default@bottom
 
-brickcli project --project-dir example/project render connection \
+brickcli project --project-dir examples/basic/project render connection \
   --base brick-01-default@right \
   --moving brick-02-default@top \
   --rotation-index 2 \
@@ -420,12 +420,12 @@ Single-image options:
 Examples:
 
 ```bash
-brickcli project --project-dir example/project render enactment \
+brickcli project --project-dir examples/basic/project render enactment \
   --base brick-03-two-color@top \
   --moving brick-02-default@bottom \
   --step 0
 
-brickcli project --project-dir example/project render enactment \
+brickcli project --project-dir examples/basic/project render enactment \
   --base brick-01-default@right \
   --moving brick-02-default@top \
   --step 0 \
@@ -450,8 +450,8 @@ Each output file is named from the materialized brick ID:
 Examples:
 
 ```bash
-brickcli project --project-dir example/project render all --output-dir renders
-brickcli project --project-dir example/project render all --output-dir renders --render-preset manual-step
+brickcli project --project-dir examples/basic/project render all --output-dir renders
+brickcli project --project-dir examples/basic/project render all --output-dir renders --render-preset manual-step
 ```
 
 `render all` does not currently support `--open`; it writes a batch of files.
@@ -495,9 +495,9 @@ errors, and buffer exhaustion failures. It does not render images.
 Examples:
 
 ```bash
-brickcli project --project-dir example/project manual validate three-block-line --syntax-only
-brickcli project --project-dir example/project manual validate three-block-line
-brickcli project --project-dir example/project manual validate \
+brickcli project --project-dir examples/basic/project manual validate three-block-line --syntax-only
+brickcli project --project-dir examples/basic/project manual validate three-block-line
+brickcli project --project-dir examples/basic/project manual validate \
   set-001-three-block-line \
   --set set-001
 ```
@@ -527,7 +527,7 @@ without re-rendering the 3D scenes.
 Example:
 
 ```bash
-brickcli project --project-dir example/project manual compile \
+brickcli project --project-dir examples/basic/project manual compile \
   three-block-line \
   --manual-style default-manual \
   --output-dir reports/three-block-line-manual
@@ -571,7 +571,7 @@ brickcli project document validate DOCUMENT_ID [--set SET_ID]
 Example:
 
 ```bash
-brickcli project --project-dir example/project document validate instruction-book --set set-001
+brickcli project --project-dir examples/basic/project document validate instruction-book --set set-001
 ```
 
 ### `document compile-manuals`
@@ -585,7 +585,7 @@ brickcli project document compile-manuals DOCUMENT_ID [--set SET_ID] [build opti
 Example:
 
 ```bash
-brickcli project --project-dir example/project document compile-manuals instruction-book --set set-001
+brickcli project --project-dir examples/basic/project document compile-manuals instruction-book --set set-001
 ```
 
 ### `document render`
@@ -616,8 +616,8 @@ is applied automatically.
 Example:
 
 ```bash
-brickcli project --project-dir example/project document render instruction-book --set set-001 --document-format pdf
-brickcli project --project-dir example/project document render instruction-book --set set-001 --document-format images --output-dir reports/manual-test
+brickcli project --project-dir examples/basic/project document render instruction-book --set set-001 --document-format pdf
+brickcli project --project-dir examples/basic/project document render instruction-book --set set-001 --document-format images --output-dir reports/manual-test
 ```
 
 ## Video Commands
@@ -643,7 +643,7 @@ where those numbered frame images are retained.
 Example:
 
 ```bash
-brickcli project --project-dir example/project video render three-block-line-guide \
+brickcli project --project-dir examples/basic/project video render three-block-line-guide \
   --export-profile screen-1080p \
   --output reports/three-block-line-guide.mp4
 ```

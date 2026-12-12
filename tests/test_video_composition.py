@@ -2,41 +2,41 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from bricklib.colors.model import RgbaColor
-from bricklib.ids.project import VideoExportProfileId, VideoId
-from bricklib.manual.animation.style import (
+from bricklib_core.colors.model import RgbaColor
+from bricklib_core.ids.project import VideoExportProfileId, VideoId
+from bricklib_manuals.animation.style import (
     FrameRelativeTextPlacement,
     FrameRelativeTextStyle,
 )
-from bricklib.rendering.composition.model import (
+from bricklib_rendering.composition.model import (
     CanvasSpec,
     TextAnnotation,
     TextPlacement,
     TextStyle,
 )
-from bricklib.rendering.composition.pillow import PillowImageComposer
-from bricklib.rendering.output import ImageSize
-from bricklib.videos.build import (
+from bricklib_rendering.composition.pillow import PillowImageComposer
+from bricklib_rendering.output import ImageSize
+from bricklib_video.build import (
     RawImageVideoFrameFileWriter,
     VideoBuildOrchestrator,
     VideoBuildRequest,
 )
-from bricklib.videos.composition import (
+from bricklib_video.composition import (
     ImageComposerVideoFrameComposer,
     StaticVideoFramePreRenderer,
     resolve_frame_relative_text_placement,
     resolve_frame_relative_text_style,
 )
-from bricklib.videos.encoding import ImageSequenceVideoEncoder
-from bricklib.videos.export_profiles import FixedVideoFrameSize, VideoExportProfile
-from bricklib.videos.frames import FrameTimelineEvent, VideoFramePlan
-from bricklib.videos.model import AspectRatio, VideoCanvas, VideoTextLayer
-from bricklib.videos.rendering import (
+from bricklib_video.encoding import ImageSequenceVideoEncoder
+from bricklib_video.export_profiles import FixedVideoFrameSize, VideoExportProfile
+from bricklib_video.frames import FrameTimelineEvent, VideoFramePlan
+from bricklib_video.model import AspectRatio, VideoCanvas, VideoTextLayer
+from bricklib_video.rendering import (
     TextVideoFrameLayer,
     VideoFrameCompositionRequest,
     VideoFrameRenderRequest,
 )
-from bricklib.videos.timeline import (
+from bricklib_video.timeline import (
     CompositionTimelineEvent,
     TimelineClip,
     VideoLayerTimelineEvent,

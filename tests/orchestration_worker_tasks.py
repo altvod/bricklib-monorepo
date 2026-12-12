@@ -4,15 +4,15 @@ import os
 import time
 from pathlib import Path
 
-from bricklib.orchestration.cancellation import raise_if_cancelled
-from bricklib.orchestration.model import (
+from bricklib_core.orchestration.cancellation import raise_if_cancelled
+from bricklib_execution.model import (
     TaskDeferred,
     TaskProgress,
     TaskSpec,
     TaskSucceeded,
 )
-from bricklib.orchestration.progress import report_task_progress
-from bricklib.orchestration.registry import register_task_handler
+from bricklib_execution.progress import report_task_progress
+from bricklib_execution.registry import register_task_handler
 
 
 @register_task_handler("test.echo")

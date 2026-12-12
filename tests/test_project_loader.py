@@ -3,28 +3,28 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from bricklib.asset_library.brick_geometry import BrickGeometryId
-from bricklib.asset_library.connection import (
+from bricklib_assets.asset_library.brick_geometry import BrickGeometryId
+from bricklib_assets.asset_library.connection import (
     ConnectionPortId,
     ConnectionPrimitiveId,
     ContinuousRotationSymmetry,
 )
-from bricklib.asset_library.geometry.transformation import (
+from bricklib_assets.asset_library.geometry.transformation import (
     RawIdentityStep,
     RawTransformation,
 )
-from bricklib.asset_library.material import MaterialId
-from bricklib.asset_library.materialization import SingleMaterial
-from bricklib.asset_library.rendering import (
+from bricklib_assets.asset_library.material import MaterialId
+from bricklib_assets.asset_library.materialization import SingleMaterial
+from bricklib_assets.asset_library.rendering import (
     CameraPresetId,
     LightingPresetId,
     ScenePresetId,
 )
-from bricklib.assets.catalog import ProjectAssetCatalog
-from bricklib.assets.references import AssetRef, ProjectRef
-from bricklib.formula.formula import Formula
-from bricklib.ids.asset_library import TransformTemplateId
-from bricklib.ids.project import (
+from bricklib_assets.catalog import ProjectAssetCatalog
+from bricklib_assets.references import AssetRef, ProjectRef
+from bricklib_core.formula.formula import Formula
+from bricklib_core.ids.asset_library import TransformTemplateId
+from bricklib_core.ids.project import (
     DocumentExportProfileId,
     DocumentId,
     ManualAnimationStyleId,
@@ -33,10 +33,10 @@ from bricklib.ids.project import (
     VideoExportProfileId,
     VideoId,
 )
-from bricklib.project.asset_dependencies import project_asset_node
-from bricklib.project.manual_style import ManualCountLabelMode, ManualStyleId
-from bricklib.project.model.project import Project
-from bricklib.project.project_loader import ProjectLoader
+from bricklib_workspace.project.asset_dependencies import project_asset_node
+from bricklib_workspace.project.manual_style import ManualCountLabelMode, ManualStyleId
+from bricklib_workspace.project.model.project import Project
+from bricklib_workspace.project.project_loader import ProjectLoader
 
 
 class ProjectLoaderTest(unittest.TestCase):

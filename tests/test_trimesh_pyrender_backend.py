@@ -9,41 +9,63 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
-from bricklib.colors.model import RgbaColor, RgbColor
-from bricklib.geometry.primitives.axis import Axis
-from bricklib.geometry.primitives.point import Point
-from bricklib.geometry.primitives.quantity import (
+from bricklib_core.colors.model import RgbaColor, RgbColor
+from bricklib_core.geometry.primitives.axis import Axis
+from bricklib_core.geometry.primitives.point import Point
+from bricklib_core.geometry.primitives.quantity import (
     Angle,
     AngleUnit,
     Distance,
     DistanceUnit,
     Number,
 )
-from bricklib.geometry.primitives.transformation import (
+from bricklib_core.geometry.primitives.transformation import (
     RotationStep,
     Transformation,
     TranslationStep,
 )
-from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
-from bricklib.ids.asset_library import MaterialId
-from bricklib.model_inspection.trimesh import TrimeshModelInspector
-from bricklib.models.reference import FileModelReference
-from bricklib.rendering.backends.trimesh_pyrender import TrimeshPyrenderRenderer
-from bricklib.rendering.backends.trimesh_pyrender.dependencies import (
+from bricklib_core.geometry.primitives.vector import DirectionVector, DistanceVector
+from bricklib_core.ids.asset_library import MaterialId
+from bricklib_core.models.reference import FileModelReference
+from bricklib_rendering.errors import (
+    RenderBackendError,
+    UnsupportedRenderGeometryError,
+    UnsupportedRenderMaterialError,
+)
+from bricklib_rendering.lighting import AmbientLight, DirectionalLight, PointLight
+from bricklib_rendering.material import RenderMaterial, RenderMaterialLibrary
+from bricklib_rendering.materialization import MultiRenderMaterial, SingleRenderMaterial
+from bricklib_rendering.renderer import Renderer
+from bricklib_rendering.scene import (
+    EdgeStyle,
+    Faded,
+    FixedEdgeShading,
+    FloorSettings,
+    NaturalChamferShading,
+    NoEdgeShading,
+    RelativeEdgeShading,
+    RenderEnvironment,
+    RenderStyle,
+    ShadowSettings,
+    Transparent,
+)
+from bricklib_rendering_pyrender.dependencies import (
     OpenGlPlatform,
     TrimeshPyrenderDependencies,
     pyopengl_platform_environment,
 )
-from bricklib.rendering.backends.trimesh_pyrender.material import (
+from bricklib_rendering_pyrender.material import (
     RenderMaterialResolver,
     ResolvedPbrMaterial,
 )
-from bricklib.rendering.backends.trimesh_pyrender.matrix import (
+from bricklib_rendering_pyrender.matrix import (
     apply_matrix_to_point,
     transformation_to_matrix,
 )
-from bricklib.rendering.backends.trimesh_pyrender.model_cache import TrimeshModelCache
-from bricklib.rendering.backends.trimesh_pyrender.renderer import (
+from bricklib_rendering_pyrender.model_cache import TrimeshModelCache
+from bricklib_rendering_pyrender.model_inspection.trimesh import TrimeshModelInspector
+from bricklib_rendering_pyrender.renderer import (
+    TrimeshPyrenderRenderer,
     _effective_edge_style,
     _feature_edge_geometry,
     _feature_edges,
@@ -59,28 +81,6 @@ from bricklib.rendering.backends.trimesh_pyrender.renderer import (
     _relative_edge_color,
     _render_flags,
     _shared_mesh_edge_keys,
-)
-from bricklib.rendering.errors import (
-    RenderBackendError,
-    UnsupportedRenderGeometryError,
-    UnsupportedRenderMaterialError,
-)
-from bricklib.rendering.lighting import AmbientLight, DirectionalLight, PointLight
-from bricklib.rendering.material import RenderMaterial, RenderMaterialLibrary
-from bricklib.rendering.materialization import MultiRenderMaterial, SingleRenderMaterial
-from bricklib.rendering.renderer import Renderer
-from bricklib.rendering.scene import (
-    EdgeStyle,
-    Faded,
-    FixedEdgeShading,
-    FloorSettings,
-    NaturalChamferShading,
-    NoEdgeShading,
-    RelativeEdgeShading,
-    RenderEnvironment,
-    RenderStyle,
-    ShadowSettings,
-    Transparent,
 )
 
 
@@ -101,7 +101,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
             pixel_size=types.SimpleNamespace(width_px=1920, height_px=1080)
         )
 
-        with patch("bricklib.rendering.backends.trimesh_pyrender.renderer.time.sleep"):
+        with patch("bricklib_rendering_pyrender.renderer.time.sleep"):
             result = _make_offscreen_renderer(
                 output,
                 dependencies,
@@ -140,8 +140,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
 
         with (
             patch(
-                "bricklib.rendering.backends.trimesh_pyrender.renderer."
-                "TrimeshPyrenderRenderSession",
+                "bricklib_rendering_pyrender.renderer.TrimeshPyrenderRenderSession",
                 side_effect=IndexError("list index out of range"),
             ),
             self.assertRaisesRegex(
@@ -872,11 +871,11 @@ class _FakeScene:
     def __init__(self) -> None:
         self.converted_units: list[str] = []
 
-    def convert_units(self, desired: str) -> "_FakeScene":
+    def convert_units(self, desired: str) -> _FakeScene:
         self.converted_units.append(desired)
         return self
 
-    def copy(self) -> "_FakeScene":
+    def copy(self) -> _FakeScene:
         return self
 
 
@@ -903,11 +902,11 @@ class _FakePartScene:
             "back-geometry": _FakePartMesh(None),
         }
 
-    def convert_units(self, desired: str) -> "_FakePartScene":
+    def convert_units(self, desired: str) -> _FakePartScene:
         self.converted_units.append(desired)
         return self
 
-    def copy(self) -> "_FakePartScene":
+    def copy(self) -> _FakePartScene:
         return self
 
 
@@ -917,7 +916,7 @@ class _FakePartMesh:
     def __init__(self, name: str | None) -> None:
         self.metadata = {"name": name} if name is not None else {}
 
-    def copy(self) -> "_FakePartMesh":
+    def copy(self) -> _FakePartMesh:
         clone = _FakePartMesh(self.metadata.get("name"))
         return clone
 

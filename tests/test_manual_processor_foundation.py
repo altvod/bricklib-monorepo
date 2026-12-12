@@ -1,24 +1,29 @@
 import inspect
 import unittest
 
-from bricklib.assembly.brick import BrickInstance, BrickInstanceSpec
-from bricklib.assembly.state import (
+from bricklib_assembly.brick import BrickInstance, BrickInstanceSpec
+from bricklib_assembly.state import (
     ActiveConnectionEnactment,
     ActiveConnectionEnactmentTransform,
     BrickConnectionReference,
     ConnectionInstance,
 )
-from bricklib.geometry.primitives.transformation import IdentityStep
-from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
-from bricklib.ids.asset_library import BrickConnectionName, MaterializedBrickId
-from bricklib.manual.buffer import BufferedBrickItem
-from bricklib.manual.errors import (
+from bricklib_core.geometry.primitives.transformation import IdentityStep
+from bricklib_core.ids.assembly import (
+    AssemblyEnactmentId,
+    BrickInstanceId,
+    SubassemblyId,
+)
+from bricklib_core.ids.asset_library import BrickConnectionName, MaterializedBrickId
+from bricklib_core.models.reference import FileModelReference
+from bricklib_manuals.buffer import BufferedBrickItem
+from bricklib_manuals.errors import (
     DuplicateSubassemblyNameError,
     InvalidManualStepError,
     InvalidSubassemblyNameError,
     UnknownSubassemblyNameError,
 )
-from bricklib.manual.handles import (
+from bricklib_manuals.handles import (
     BrickHandle,
     EnactmentHandle,
     PortReference,
@@ -26,16 +31,15 @@ from bricklib.manual.handles import (
     SubassemblyHandle,
     SubassemblyRepetitionHandle,
 )
-from bricklib.manual.id_generation import (
+from bricklib_manuals.id_generation import (
     CounterManualHandleGenerator,
     ManualHandleGenerator,
 )
-from bricklib.manual.output import (
+from bricklib_manuals.output import (
     ComplexStepOutput,
     CountedBrickTypeBufferView,
 )
-from bricklib.manual.processor import ManualPlanProcessor
-from bricklib.manual.requests import (
+from bricklib_manuals.requests import (
     AllocateBrickRequest,
     AllocateBricksRequest,
     BufferStepOutputRequest,
@@ -54,9 +58,9 @@ from bricklib.manual.requests import (
     SubassemblyRepetitionStepOutputRequest,
     SubassemblyStepOutputRequest,
 )
-from bricklib.manual.subassemblies import SubassemblyName, SubassemblyNameResolver
-from bricklib.models.reference import FileModelReference
-from bricklib.rendering.scene import Faded, RenderStyle, Transparent
+from bricklib_manuals.subassemblies import SubassemblyName, SubassemblyNameResolver
+from bricklib_rendering.scene import Faded, RenderStyle, Transparent
+from bricklib_workspace.manual.processor import ManualPlanProcessor
 
 
 class FakeInstantiator:

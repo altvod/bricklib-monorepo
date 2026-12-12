@@ -1,15 +1,20 @@
 import unittest
 from pathlib import Path
 
-from bricklib.asset_library.dependencies import AssetReference
-from bricklib.asset_library.loader import AssetLibraryLoader
-from bricklib.project.asset_dependencies import library_asset_node, project_asset_node
-from bricklib.project.project_loader import ProjectLoader
+from bricklib_assets.asset_library.dependencies import AssetReference
+from bricklib_assets.asset_library.loader import AssetLibraryLoader
+from bricklib_workspace.project.asset_dependencies import (
+    library_asset_node,
+    project_asset_node,
+)
+from bricklib_workspace.project.project_loader import ProjectLoader
 
 
 class AssetDependencyIndexTest(unittest.TestCase):
     def test_library_index_tracks_direct_and_transitive_dependencies(self) -> None:
-        library = AssetLibraryLoader().load_library(Path("example/asset-library"))
+        library = AssetLibraryLoader().load_library(
+            Path("examples/basic/asset-library")
+        )
         brick = AssetReference("materialized-brick", "brick-01-default")
 
         direct = set(library.dependency_index.direct_dependencies(brick))
@@ -21,7 +26,9 @@ class AssetDependencyIndexTest(unittest.TestCase):
         self.assertIn(AssetReference("variable", "block_size"), transitive)
 
     def test_library_index_tracks_formula_used_by(self) -> None:
-        library = AssetLibraryLoader().load_library(Path("example/asset-library"))
+        library = AssetLibraryLoader().load_library(
+            Path("examples/basic/asset-library")
+        )
         variable = AssetReference("variable", "block_size")
 
         used_by = set(library.dependency_index.direct_used_by(variable))
@@ -32,7 +39,9 @@ class AssetDependencyIndexTest(unittest.TestCase):
     def test_library_index_tracks_transform_template_formula_dependencies(
         self,
     ) -> None:
-        library = AssetLibraryLoader().load_library(Path("example/asset-library"))
+        library = AssetLibraryLoader().load_library(
+            Path("examples/basic/asset-library")
+        )
         transform_template = AssetReference("transform-template", "block-half-up")
 
         dependencies = set(
@@ -42,7 +51,7 @@ class AssetDependencyIndexTest(unittest.TestCase):
         self.assertIn(AssetReference("variable", "block_size"), dependencies)
 
     def test_project_index_preserves_library_ids_and_project_file_usages(self) -> None:
-        project = ProjectLoader().load_project(Path("example/project"))
+        project = ProjectLoader().load_project(Path("examples/basic/project"))
         brick = library_asset_node(
             "example",
             "materialized-brick",
@@ -61,7 +70,7 @@ class AssetDependencyIndexTest(unittest.TestCase):
         )
 
     def test_project_index_tracks_project_asset_dependencies(self) -> None:
-        project = ProjectLoader().load_project(Path("example/project"))
+        project = ProjectLoader().load_project(Path("examples/basic/project"))
         document = project_asset_node(
             "example-project",
             "document",

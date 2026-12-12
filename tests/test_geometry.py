@@ -1,38 +1,41 @@
 import decimal
 import unittest
 
-from bricklib.asset_library.geometry.axis import RawAxis
-from bricklib.asset_library.geometry.point import RawPoint
-from bricklib.asset_library.geometry.transformation import (
+from bricklib_assets.asset_library.geometry.axis import RawAxis
+from bricklib_assets.asset_library.geometry.point import RawPoint
+from bricklib_assets.asset_library.geometry.transformation import (
     RawIdentityStep,
     RawRotationStep,
     RawTransformation,
     RawTranslationStep,
 )
-from bricklib.asset_library.geometry.vector import RawDirectionVector, RawDistanceVector
-from bricklib.formula.formula import Formula
-from bricklib.geometry.preprocessing.frame import FrameTransformationPreprocessor
-from bricklib.geometry.preprocessing.transformation import (
+from bricklib_assets.asset_library.geometry.vector import (
+    RawDirectionVector,
+    RawDistanceVector,
+)
+from bricklib_core.formula.formula import Formula
+from bricklib_core.geometry.preprocessing.frame import FrameTransformationPreprocessor
+from bricklib_core.geometry.preprocessing.transformation import (
     TransformationPreprocessor,
     transformations_are_close,
 )
-from bricklib.geometry.primitives.axis import Axis
-from bricklib.geometry.primitives.frame import Frame
-from bricklib.geometry.primitives.point import Point
-from bricklib.geometry.primitives.quantity import (
+from bricklib_core.geometry.primitives.axis import Axis
+from bricklib_core.geometry.primitives.frame import Frame
+from bricklib_core.geometry.primitives.point import Point
+from bricklib_core.geometry.primitives.quantity import (
     Angle,
     AngleUnit,
     Distance,
     DistanceUnit,
     Number,
 )
-from bricklib.geometry.primitives.transformation import (
+from bricklib_core.geometry.primitives.transformation import (
     IdentityStep,
     RotationStep,
     Transformation,
     TranslationStep,
 )
-from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
+from bricklib_core.geometry.primitives.vector import DirectionVector, DistanceVector
 
 
 class GeometryTest(unittest.TestCase):

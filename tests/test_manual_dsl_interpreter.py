@@ -1,50 +1,62 @@
 import decimal
 import unittest
 
-from bricklib.assembly.connection_rotation import DiscreteConnectionRotation
-from bricklib.geometry.primitives.axis import Axis
-from bricklib.geometry.primitives.point import Point
-from bricklib.geometry.primitives.quantity import (
+from bricklib_assembly.connection_rotation import DiscreteConnectionRotation
+from bricklib_core.geometry.primitives.axis import Axis
+from bricklib_core.geometry.primitives.point import Point
+from bricklib_core.geometry.primitives.quantity import (
     Angle,
     AngleUnit,
     Distance,
     DistanceUnit,
     Number,
 )
-from bricklib.geometry.primitives.transformation import (
+from bricklib_core.geometry.primitives.transformation import (
     RotationStep,
     Transformation,
     TranslationStep,
 )
-from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
-from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
-from bricklib.ids.asset_library import (
+from bricklib_core.geometry.primitives.vector import DirectionVector, DistanceVector
+from bricklib_core.ids.assembly import (
+    AssemblyEnactmentId,
+    BrickInstanceId,
+    SubassemblyId,
+)
+from bricklib_core.ids.asset_library import (
     BrickConnectionName,
     ConnectionEnactmentName,
     MaterializedBrickId,
 )
-from bricklib.manual.dsl.parser.lark.parser import LarkManualDslParser
-from bricklib.manual.handles import (
+from bricklib_manuals.dsl.parser.lark.parser import LarkManualDslParser
+from bricklib_manuals.handles import (
     BrickHandle,
     BrickHandleSequence,
     EnactmentHandle,
     PortReference,
     SubassemblyHandle,
 )
-from bricklib.manual.id_generation import ManualHandleGenerator
-from bricklib.manual.interpreter.errors import (
+from bricklib_manuals.id_generation import ManualHandleGenerator
+from bricklib_manuals.interpreter.errors import (
     InvalidManualDslCallError,
     InvalidManualDslValueError,
     ManualDslInterpretationError,
     UnknownManualDslFunctionError,
     UnknownManualDslVariableError,
 )
-from bricklib.manual.interpreter.interpreter import ManualDslInterpreter
-from bricklib.manual.interpreter.values import ManualDslValue
-from bricklib.manual.output import (
+from bricklib_manuals.interpreter.values import ManualDslValue
+from bricklib_manuals.output import (
     CountedBrickTypeBufferView,
 )
-from bricklib.manual.plan.actions import (
+from bricklib_manuals.plan.output import (
+    BufferManualStepOutputSpec,
+    ComplexManualStepOutputSpec,
+    SubassemblyManualStepOutputSpec,
+    SubassemblyRepetitionManualStepOutputSpec,
+)
+from bricklib_manuals.plan.settings import ManualPlanSettings
+from bricklib_manuals.requests import ConnectionItemRequest
+from bricklib_workspace.manual.interpreter.interpreter import ManualDslInterpreter
+from bricklib_workspace.manual.plan.actions import (
     AllocateBrickAction,
     AllocateBricksAction,
     AssertExhaustedAction,
@@ -57,14 +69,6 @@ from bricklib.manual.plan.actions import (
     RotateSubassemblyAction,
     StartSubassemblyAction,
 )
-from bricklib.manual.plan.output import (
-    BufferManualStepOutputSpec,
-    ComplexManualStepOutputSpec,
-    SubassemblyManualStepOutputSpec,
-    SubassemblyRepetitionManualStepOutputSpec,
-)
-from bricklib.manual.plan.settings import ManualPlanSettings
-from bricklib.manual.requests import ConnectionItemRequest
 
 
 class ManualDslInterpreterTest(unittest.TestCase):

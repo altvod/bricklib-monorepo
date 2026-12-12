@@ -2,63 +2,69 @@ import dataclasses
 import decimal
 import unittest
 
-from bricklib.colors.model import RgbaColor, RgbColor
-from bricklib.geometry.primitives.quantity import (
+from bricklib_core.colors.model import RgbaColor, RgbColor
+from bricklib_core.geometry.primitives.quantity import (
     Angle,
     AngleUnit,
     Distance,
     DistanceUnit,
     Number,
 )
-from bricklib.geometry.primitives.transformation import IdentityStep
-from bricklib.geometry.primitives.vector import DirectionVector
-from bricklib.ids.asset_library import MaterialId
-from bricklib.models.reference import FileModelReference
-from bricklib.rendering import (
-    AddRenderObject,
-    AmbientLight,
-    DirectionalCamera,
-    EdgeShading,
-    EdgeStyle,
-    Emphasis,
-    Faded,
+from bricklib_core.geometry.primitives.transformation import IdentityStep
+from bricklib_core.geometry.primitives.vector import DirectionVector
+from bricklib_core.ids.asset_library import MaterialId
+from bricklib_core.models.reference import FileModelReference
+from bricklib_rendering.camera import DirectionalCamera
+from bricklib_rendering.errors import InvalidRenderOutputError, UnknownRenderObjectError
+from bricklib_rendering.framing import (
     FitCameraFraming,
     FixedCameraFraming,
-    FixedEdgeShading,
-    FloorSettings,
     FrameObjects,
     FrameVisibleObjects,
     FrameWholeScene,
+    ResolvedOrthographicCameraFrame,
+    interpolate_orthographic_camera_frame,
+)
+from bricklib_rendering.incremental import (
+    AddRenderObject,
+    RemoveRenderObject,
+    RenderObjectChange,
+    UpdateRenderObject,
+    diff_render_requests,
+)
+from bricklib_rendering.lighting import AmbientLight
+from bricklib_rendering.materialization import SingleRenderMaterial
+from bricklib_rendering.output import (
     ImageSize,
-    Invisible,
-    NoEdgeShading,
-    Normal,
     OutputResolution,
     PhysicalPadding,
     PhysicalRenderOutput,
     PhysicalSize,
     PixelPadding,
     PixelRenderOutput,
+)
+from bricklib_rendering.renderer import Renderer
+from bricklib_rendering.result import RenderResult
+from bricklib_rendering.scene import (
+    EdgeShading,
+    EdgeStyle,
+    Emphasis,
+    Faded,
+    FixedEdgeShading,
+    FloorSettings,
+    Invisible,
+    NoEdgeShading,
+    Normal,
     RelativeEdgeShading,
-    RemoveRenderObject,
     RenderEnvironment,
-    Renderer,
     RenderObject,
-    RenderObjectChange,
     RenderRequest,
-    RenderResult,
     RenderScene,
     RenderStyle,
-    ResolvedOrthographicCameraFrame,
     ScenePreset,
     ShadowSettings,
     Transparent,
-    UpdateRenderObject,
-    diff_render_requests,
-    interpolate_orthographic_camera_frame,
 )
-from bricklib.rendering.errors import InvalidRenderOutputError, UnknownRenderObjectError
-from bricklib.rendering.materialization import SingleRenderMaterial
 
 
 class FakeRenderer(Renderer):

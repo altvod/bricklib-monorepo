@@ -4,11 +4,11 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from bricklib.assets.references import AssetRef, LibraryRef, ProjectRef
-from bricklib.ids.project import BrickSetId, VideoId
-from bricklib.project.asset_dependencies import ConfigFileRef
-from bricklib.project.editor import ProjectWorkspaceEditor
-from bricklib.project.project_loader import ProjectLoader
+from bricklib_assets.references import AssetRef, LibraryRef, ProjectRef
+from bricklib_core.ids.project import BrickSetId, VideoId
+from bricklib_workspace.project.asset_dependencies import ConfigFileRef
+from bricklib_workspace.project.editor import ProjectWorkspaceEditor
+from bricklib_workspace.project.project_loader import ProjectLoader
 
 
 class ProjectWorkspaceEditorTest(unittest.TestCase):
@@ -561,8 +561,10 @@ class ProjectWorkspaceEditorTest(unittest.TestCase):
         self.assertIn(ConfigFileRef("cli-config", "cli"), result.updated_references)
 
     def _copy_example_workspace(self, temporary_dir: Path) -> Path:
-        shutil.copytree(Path("example/project"), temporary_dir / "project")
-        shutil.copytree(Path("example/asset-library"), temporary_dir / "asset-library")
+        shutil.copytree(Path("examples/basic/project"), temporary_dir / "project")
+        shutil.copytree(
+            Path("examples/basic/asset-library"), temporary_dir / "asset-library"
+        )
         return temporary_dir / "project"
 
 

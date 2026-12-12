@@ -3,12 +3,12 @@ import unittest
 
 from marshmallow import ValidationError
 
-from bricklib.asset_library.brick_geometry import (
+from bricklib_assets.asset_library.brick_geometry import (
     BrickConnectionName,
     BrickGeometry,
     BrickGeometryId,
 )
-from bricklib.asset_library.connection import (
+from bricklib_assets.asset_library.connection import (
     ConnectionEnactmentName,
     ConnectionPort,
     ConnectionPortEnactment,
@@ -18,29 +18,32 @@ from bricklib.asset_library.connection import (
     ContinuousRotationSymmetry,
     DiscreteRotationSymmetry,
 )
-from bricklib.asset_library.geometry.axis import RawAxis
-from bricklib.asset_library.geometry.frame import RawFrame
-from bricklib.asset_library.geometry.point import RawPoint
-from bricklib.asset_library.geometry.transformation import (
+from bricklib_assets.asset_library.geometry.axis import RawAxis
+from bricklib_assets.asset_library.geometry.frame import RawFrame
+from bricklib_assets.asset_library.geometry.point import RawPoint
+from bricklib_assets.asset_library.geometry.transformation import (
     RawIdentityStep,
     RawRotationStep,
     RawTransformation,
     RawTranslationStep,
 )
-from bricklib.asset_library.geometry.vector import RawDirectionVector, RawDistanceVector
-from bricklib.asset_library.material import (
+from bricklib_assets.asset_library.geometry.vector import (
+    RawDirectionVector,
+    RawDistanceVector,
+)
+from bricklib_assets.asset_library.material import (
     Material,
     MaterialId,
     MaterialRepresentation,
     MaterialType,
     MaterialVendorInfo,
 )
-from bricklib.asset_library.materialization import MultiMaterial, SingleMaterial
-from bricklib.asset_library.materialized_brick import (
+from bricklib_assets.asset_library.materialization import MultiMaterial, SingleMaterial
+from bricklib_assets.asset_library.materialized_brick import (
     MaterializedBrick,
     MaterializedBrickId,
 )
-from bricklib.asset_library.rendering import (
+from bricklib_assets.asset_library.rendering import (
     AmbientLightDefinition,
     CameraPreset,
     CameraPresetId,
@@ -56,18 +59,68 @@ from bricklib.asset_library.rendering import (
     ScenePresetId,
     SceneShadowDefinition,
 )
-from bricklib.asset_library.transform_template import TransformTemplate
-from bricklib.asset_library.variable_definition import (
+from bricklib_assets.asset_library.transform_template import TransformTemplate
+from bricklib_assets.asset_library.variable_definition import (
     VariableDefinition,
     VariableDefinitionId,
 )
-from bricklib.colors.model import RgbaColor, RgbColor
-from bricklib.evaluation.quantity import EvaluatedNumber, Unit
-from bricklib.formula.formula import Formula
-from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
-from bricklib.ids.asset_library import TransformTemplateId
-from bricklib.models.connection import ConnectionParticipantRole
-from bricklib.project.manual_style import (
+from bricklib_assets.serialization.schemas.asset_library import (
+    BrickGeometrySchema,
+    ConnectionPortSchema,
+    ConnectionPrimitiveSchema,
+    MaterializedBrickSchema,
+    TransformTemplateSchema,
+    VariableDefinitionSchema,
+)
+from bricklib_assets.serialization.schemas.material import MaterialSchema
+from bricklib_assets.serialization.schemas.rendering import (
+    CameraPresetSchema,
+    LightingPresetSchema,
+    PhysicalPaddingSchema,
+    PhysicalSizeSchema,
+    ScenePresetSchema,
+)
+from bricklib_core.colors.model import RgbaColor, RgbColor
+from bricklib_core.formula.formula import Formula
+from bricklib_core.geometry.primitives.quantity import Distance, DistanceUnit
+from bricklib_core.ids.asset_library import TransformTemplateId
+from bricklib_core.models.connection import ConnectionParticipantRole
+from bricklib_core.serialization.schemas.color import RgbaColorSchema, RgbColorSchema
+from bricklib_core.serialization.schemas.expression import FormulaField
+from bricklib_expressions.evaluation.quantity import EvaluatedNumber, Unit
+from bricklib_rendering.composition.model import (
+    BorderLineStyle,
+    BottomRightImageAnchor,
+    BottomRightTextAnchor,
+    CenterRightTextAnchor,
+    CornerShape,
+    FontSlant,
+    FontWeight,
+    ImageLayerBorder,
+    ImageLayerCorners,
+    ImageLayerFrame,
+    ImagePlacement,
+    SystemFont,
+    TextPlacement,
+    TextStyle,
+    TopCenterTextAnchor,
+)
+from bricklib_rendering.output import (
+    ImageSize,
+    PhysicalPadding,
+    PhysicalSize,
+    PixelRenderOutput,
+)
+from bricklib_rendering.scene import (
+    EdgeStyle,
+    Faded,
+    NoEdgeShading,
+    Normal,
+    RelativeEdgeShading,
+    RenderStyle,
+)
+from bricklib_rendering.serialization.schemas.composition import TextPlacementSchema
+from bricklib_workspace.project.manual_style import (
     CollageManualBufferPresentation,
     FramedTilesManualBufferPresentation,
     GridManualFramedTileLayout,
@@ -92,60 +145,10 @@ from bricklib.project.manual_style import (
     ManualSubassemblyStyle,
     VerticalManualFramedTileLayout,
 )
-from bricklib.rendering.composition.model import (
-    BorderLineStyle,
-    BottomRightImageAnchor,
-    BottomRightTextAnchor,
-    CenterRightTextAnchor,
-    CornerShape,
-    FontSlant,
-    FontWeight,
-    ImageLayerBorder,
-    ImageLayerCorners,
-    ImageLayerFrame,
-    ImagePlacement,
-    SystemFont,
-    TextPlacement,
-    TextStyle,
-    TopCenterTextAnchor,
-)
-from bricklib.rendering.output import (
-    ImageSize,
-    PhysicalPadding,
-    PhysicalSize,
-    PixelRenderOutput,
-)
-from bricklib.rendering.scene import (
-    EdgeStyle,
-    Faded,
-    NoEdgeShading,
-    Normal,
-    RelativeEdgeShading,
-    RenderStyle,
-)
-from bricklib.serialization.schemas import (
-    BrickGeometrySchema,
-    CameraPresetSchema,
-    ConnectionPortSchema,
-    ConnectionPrimitiveSchema,
-    FormulaField,
-    LightingPresetSchema,
-    ManualStyleSchema,
-    MaterializedBrickSchema,
-    MaterialSchema,
-    ScenePresetSchema,
-    TransformTemplateSchema,
-    VariableDefinitionSchema,
-)
-from bricklib.serialization.schemas.color import RgbaColorSchema, RgbColorSchema
-from bricklib.serialization.schemas.composition import TextPlacementSchema
-from bricklib.serialization.schemas.manual import (
+from bricklib_workspace.serialization.schemas.manual import (
     HorizontalManualFramedTileLayoutSchema,
+    ManualStyleSchema,
     VerticalManualFramedTileLayoutSchema,
-)
-from bricklib.serialization.schemas.rendering import (
-    PhysicalPaddingSchema,
-    PhysicalSizeSchema,
 )
 
 

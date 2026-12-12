@@ -9,10 +9,7 @@ class ArchitectureGuardTest(unittest.TestCase):
     def test_manual_animation_compilation_cannot_render_pixels(self) -> None:
         source_path = (
             Path(__file__).resolve().parents[1]
-            / "src"
-            / "bricklib"
-            / "application"
-            / "videos.py"
+            / "src/python/libs/application/src/bricklib_application/videos.py"
         )
         tree = ast.parse(source_path.read_text(encoding="utf-8"))
         guarded = {
@@ -40,10 +37,7 @@ class ArchitectureGuardTest(unittest.TestCase):
     def test_manual_video_runtime_has_no_step_image_bundle(self) -> None:
         source_path = (
             Path(__file__).resolve().parents[1]
-            / "src"
-            / "bricklib"
-            / "videos"
-            / "manual_rendering.py"
+            / "src/python/libs/video/src/bricklib_video/manual_rendering.py"
         )
         tree = ast.parse(source_path.read_text(encoding="utf-8"))
         class_names = {
@@ -55,10 +49,7 @@ class ArchitectureGuardTest(unittest.TestCase):
     def test_video_application_rendering_does_not_use_thread_pool(self) -> None:
         source_path = (
             Path(__file__).resolve().parents[1]
-            / "src"
-            / "bricklib"
-            / "application"
-            / "videos.py"
+            / "src/python/libs/application/src/bricklib_application/videos.py"
         )
         tree = ast.parse(source_path.read_text(encoding="utf-8"))
 
@@ -80,10 +71,7 @@ class ArchitectureGuardTest(unittest.TestCase):
     def test_worker_task_handlers_do_not_depend_on_api_operations(self) -> None:
         source_path = (
             Path(__file__).resolve().parents[1]
-            / "src"
-            / "bricklib"
-            / "api"
-            / "worker_tasks.py"
+            / "src/python/libs/tasks/src/bricklib_tasks/worker_tasks.py"
         )
         tree = ast.parse(source_path.read_text(encoding="utf-8"))
 
@@ -91,7 +79,7 @@ class ArchitectureGuardTest(unittest.TestCase):
             node.module for node in ast.walk(tree) if isinstance(node, ast.ImportFrom)
         }
         self.assertNotIn(
-            "bricklib.api.operations",
+            "bricklib_server.operations",
             imported_modules,
             "Worker task handlers must report through orchestration, "
             "not API operations.",

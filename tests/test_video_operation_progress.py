@@ -2,16 +2,16 @@ from __future__ import annotations
 
 import unittest
 
-from bricklib.api.operations import OperationTaskSnapshot, OperationTaskStatus
-from bricklib.api.video_operation_progress import (
+from bricklib_execution.model import TaskProgress
+from bricklib_server.operations import OperationTaskSnapshot, OperationTaskStatus
+from bricklib_server.video_operation_progress import (
     VideoExportOperationProgressAggregator,
 )
-from bricklib.api.worker_task_types import (
+from bricklib_tasks.worker_task_types import (
     TASK_VIDEO_EXPORT,
     TASK_VIDEO_EXPORT_RESUME,
     TASK_VIDEO_RENDER_FRAME_RANGE,
 )
-from bricklib.orchestration.model import TaskProgress
 
 
 class VideoExportOperationProgressAggregatorTest(unittest.TestCase):

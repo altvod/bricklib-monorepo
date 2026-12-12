@@ -7,11 +7,11 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 
-from bricklib.application.manual import ProjectManualRuntimeFactory
-from bricklib.application.video_manual_rendering import (
+from bricklib_application.manual import ProjectManualRuntimeFactory
+from bricklib_application.video_manual_rendering import (
     adapt_step_output_render_config_for_video,
 )
-from bricklib.application.videos import (
+from bricklib_application.videos import (
     ExportVideoDraftSpec,
     ExportVideoSpec,
     ProjectManualAnimationFramePreRendererFactory,
@@ -25,13 +25,16 @@ from bricklib.application.videos import (
     _ManualClipFrameSelection,
     _run_manual_plan_for_animation_sources,
 )
-from bricklib.asset_library.model import AssetLibrary
-from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
-from bricklib.geometry.primitives.transformation import Transformation, TranslationStep
-from bricklib.geometry.primitives.vector import DistanceVector
-from bricklib.ids.assembly import BrickInstanceId
-from bricklib.ids.asset_library import MaterializedBrickId
-from bricklib.ids.project import (
+from bricklib_assets.asset_library.model import AssetLibrary
+from bricklib_core.geometry.primitives.quantity import Distance, DistanceUnit
+from bricklib_core.geometry.primitives.transformation import (
+    Transformation,
+    TranslationStep,
+)
+from bricklib_core.geometry.primitives.vector import DistanceVector
+from bricklib_core.ids.assembly import BrickInstanceId
+from bricklib_core.ids.asset_library import MaterializedBrickId
+from bricklib_core.ids.project import (
     ManualAnimationStyleId,
     ManualId,
     ManualStyleId,
@@ -39,7 +42,13 @@ from bricklib.ids.project import (
     VideoExportProfileId,
     VideoId,
 )
-from bricklib.manual.animation.style import (
+from bricklib_core.models.reference import FileModelReference
+from bricklib_core.orchestration.cancellation import (
+    CancellationToken,
+    TaskCancelledError,
+    task_cancellation_context,
+)
+from bricklib_manuals.animation.style import (
     CameraAnimationStyle,
     CameraFramingTransitionMode,
     CameraFramingTransitionStyle,
@@ -47,43 +56,40 @@ from bricklib.manual.animation.style import (
     ManualCameraFramingMode,
     ManualCameraFramingStyle,
 )
-from bricklib.manual.output import (
+from bricklib_manuals.output import (
     AssemblyObjectSnapshot,
     ManualPlanProcessorStepResult,
     SubassemblyStepOutput,
 )
-from bricklib.manual.plan.model import ManualPlan, ManualPlanStep
-from bricklib.manual.plan.results import ManualPlanResult, ManualPlanStepResult
-from bricklib.manual.plan.runner import ManualPlanRunner
-from bricklib.manual.rendering.config import FramedTilesBufferPresentationConfig
-from bricklib.manual.rendering.renderer import StepOutputRenderer
-from bricklib.manual.rendering.request import StepOutputRenderRequest
-from bricklib.models.reference import FileModelReference
-from bricklib.orchestration.cancellation import (
-    CancellationToken,
-    TaskCancelledError,
-    task_cancellation_context,
+from bricklib_manuals.plan.results import ManualPlanResult, ManualPlanStepResult
+from bricklib_manuals.rendering.config import FramedTilesBufferPresentationConfig
+from bricklib_manuals.rendering.renderer import StepOutputRenderer
+from bricklib_manuals.rendering.request import StepOutputRenderRequest
+from bricklib_rendering.composition.model import RasterImage
+from bricklib_rendering.framing import ResolvedOrthographicCameraFrame
+from bricklib_rendering.output import ImageSize, PixelRenderOutput
+from bricklib_video.frames import FrameTimelineEvent, VideoFramePlan
+from bricklib_video.manual_rendering import (
+    ManualAnimatedActionFrameSource,
+    ManualAnimatedBrickTransform,
 )
-from bricklib.project.model.project import (
+from bricklib_video.model import ManualAnimationClip
+from bricklib_video.progress import VideoProgress, VideoProgressReporter
+from bricklib_video.timeline import (
+    ManualActionTimelineEvent,
+    ManualAnimationActionKind,
+)
+from bricklib_workspace.manual.plan.model import ManualPlan, ManualPlanStep
+from bricklib_workspace.manual.plan.runner import ManualPlanRunner
+from bricklib_workspace.project.model.project import (
     Project,
     VideoDefinition,
     VideoExportProfileDefinition,
 )
-from bricklib.project.project_loader import ProjectLoader
-from bricklib.rendering.composition.model import RasterImage
-from bricklib.rendering.framing import ResolvedOrthographicCameraFrame
-from bricklib.rendering.output import ImageSize, PixelRenderOutput
-from bricklib.videos.frames import FrameTimelineEvent, VideoFramePlan
-from bricklib.videos.manual_rendering import (
-    ManualAnimatedActionFrameSource,
-    ManualAnimatedBrickTransform,
-)
-from bricklib.videos.model import ManualAnimationClip
-from bricklib.videos.progress import VideoProgress, VideoProgressReporter
-from bricklib.videos.resolution import ProjectVideoResolver, ResolvedManualAnimationClip
-from bricklib.videos.timeline import (
-    ManualActionTimelineEvent,
-    ManualAnimationActionKind,
+from bricklib_workspace.project.project_loader import ProjectLoader
+from bricklib_workspace.videos.resolution import (
+    ProjectVideoResolver,
+    ResolvedManualAnimationClip,
 )
 
 
@@ -435,7 +441,7 @@ class ApplicationVideoTest(unittest.TestCase):
     ) -> None:
         with tempfile.TemporaryDirectory() as temporary_directory:
             project_dir = Path(temporary_directory) / "example" / "project"
-            source = Path(__file__).resolve().parents[1] / "example"
+            source = Path(__file__).resolve().parents[1] / "examples/basic"
             target = Path(temporary_directory) / "example"
 
             shutil.copytree(source, target)
@@ -512,7 +518,7 @@ class ApplicationVideoTest(unittest.TestCase):
                 registry,
             )
             with patch(
-                "bricklib.application.videos.ProjectManualRuntimeFactory",
+                "bricklib_application.videos.ProjectManualRuntimeFactory",
                 return_value=_StubManualRuntimeFactory(
                     source_runtime_config,
                     source_runtime,

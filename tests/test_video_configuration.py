@@ -5,15 +5,15 @@ from pathlib import Path
 
 from marshmallow import ValidationError
 
-from bricklib.ids.project import (
+from bricklib_core.ids.project import (
     ManualAnimationStyleId,
     ManualId,
     ManualStyleId,
     VideoExportProfileId,
     VideoId,
 )
-from bricklib.manual.animation.loaders import ManualAnimationStyleLoader
-from bricklib.manual.animation.style import (
+from bricklib_manuals.animation.loaders import ManualAnimationStyleLoader
+from bricklib_manuals.animation.style import (
     AnimationEasing,
     AnimationTransitionKind,
     CameraFramingTransitionMode,
@@ -21,9 +21,9 @@ from bricklib.manual.animation.style import (
     ConnectionAnimationMotion,
     ManualCameraFramingMode,
 )
-from bricklib.videos.export_profiles import HeightVideoFrameSize
-from bricklib.videos.loaders import VideoConfigLoader, VideoExportProfileLoader
-from bricklib.videos.model import CompositionClip, ManualAnimationClip, VideoTextLayer
+from bricklib_video.export_profiles import HeightVideoFrameSize
+from bricklib_video.loaders import VideoConfigLoader, VideoExportProfileLoader
+from bricklib_video.model import CompositionClip, ManualAnimationClip, VideoTextLayer
 
 
 class VideoConfigurationTest(unittest.TestCase):

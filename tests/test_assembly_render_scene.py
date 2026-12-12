@@ -1,36 +1,36 @@
 import decimal
 import unittest
 
-from bricklib.assembly.brick import BrickInstance, BrickInstanceSpec
-from bricklib.assembly.state import (
+from bricklib_assembly.brick import BrickInstance, BrickInstanceSpec
+from bricklib_assembly.state import (
     AssemblyState,
     Subassembly,
 )
-from bricklib.colors.model import RgbaColor, RgbColor
-from bricklib.converters.assembly_to_rendering import (
-    AssemblyRenderSceneBuilder,
-    AssemblyRenderSceneSpec,
-    MissingRenderReferenceError,
-)
-from bricklib.converters.render_reference import BrickRenderReference
-from bricklib.geometry.primitives.quantity import Distance, DistanceUnit
-from bricklib.geometry.primitives.transformation import (
+from bricklib_core.colors.model import RgbaColor, RgbColor
+from bricklib_core.geometry.primitives.quantity import Distance, DistanceUnit
+from bricklib_core.geometry.primitives.transformation import (
     IdentityStep,
     Transformation,
     TranslationStep,
 )
-from bricklib.geometry.primitives.vector import DistanceVector
-from bricklib.ids.assembly import BrickInstanceId, SubassemblyId
-from bricklib.ids.asset_library import MaterialId
-from bricklib.models.reference import FileModelReference
-from bricklib.rendering import (
+from bricklib_core.geometry.primitives.vector import DistanceVector
+from bricklib_core.ids.assembly import BrickInstanceId, SubassemblyId
+from bricklib_core.ids.asset_library import MaterialId
+from bricklib_core.models.reference import FileModelReference
+from bricklib_rendering.converters.render_reference import BrickRenderReference
+from bricklib_rendering.materialization import SingleRenderMaterial
+from bricklib_rendering.scene import (
     EdgeStyle,
     Faded,
     FixedEdgeShading,
     RenderObject,
     RenderStyle,
 )
-from bricklib.rendering.materialization import SingleRenderMaterial
+from bricklib_scenes.assembly_to_rendering import (
+    AssemblyRenderSceneBuilder,
+    AssemblyRenderSceneSpec,
+    MissingRenderReferenceError,
+)
 
 
 class AssemblyRenderSceneBuilderTest(unittest.TestCase):

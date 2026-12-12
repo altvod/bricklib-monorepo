@@ -10,29 +10,31 @@ import unittest
 from http import HTTPStatus
 from pathlib import Path
 
-import bricklib.api.server as api_server
-from bricklib.api.server import BricklibApiRouter, BricklibServerConfig
-from bricklib.application.app import (
+import bricklib_server.server as api_server
+from bricklib_application.app import (
     BricklibApplication,
     DocumentDraftExportResult,
     DocumentDraftImagesRenderResult,
     DocumentOutputFormat,
 )
-from bricklib.application.rendering import RenderFileResult
-from bricklib.application.videos import VideoDraftExportResult, VideoExportResult
-from bricklib.ids.asset_library import ScenePresetId
-from bricklib.model_inspection.model import ModelInspection, ModelPart
-from bricklib.models.reference import FileModelReference
-from bricklib.orchestration.model import TaskExecutionError, TaskSpec
-from bricklib.orchestration.observer import TaskWorkerAssignment
-from bricklib.project.project_loader import ProjectLoader
-from bricklib.rendering.composition.model import RasterImage
-from bricklib.rendering.output import ImageSize
+from bricklib_application.rendering import RenderFileResult
+from bricklib_application.videos import VideoDraftExportResult, VideoExportResult
+from bricklib_core.ids.asset_library import ScenePresetId
+from bricklib_core.model_inspection.model import ModelInspection, ModelPart
+from bricklib_core.models.reference import FileModelReference
+from bricklib_execution.model import TaskExecutionError, TaskSpec
+from bricklib_execution.observer import TaskWorkerAssignment
+from bricklib_rendering.composition.model import RasterImage
+from bricklib_rendering.output import ImageSize
+from bricklib_server.server import BricklibApiRouter, BricklibServerConfig
+from bricklib_workspace.project.project_loader import ProjectLoader
 
 
 class BricklibApiServerTest(unittest.TestCase):
     def setUp(self) -> None:
-        self.project_path = Path(__file__).resolve().parents[1] / "example" / "project"
+        self.project_path = (
+            Path(__file__).resolve().parents[1] / "examples/basic" / "project"
+        )
         registry = ProjectLoader().load_project(str(self.project_path))
         self.app = BricklibApplication(self.project_path, registry)
 

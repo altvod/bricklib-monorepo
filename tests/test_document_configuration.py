@@ -5,17 +5,18 @@ from pathlib import Path
 
 from marshmallow import ValidationError
 
-from bricklib.documents.configuration import (
+from bricklib_core.ids.project import DocumentId, ManualId, ManualStyleId, PageFormatId
+from bricklib_documents.configuration import (
     DocumentConfigLoader,
     DocumentConfigSchema,
     PageFormatConfigLoader,
 )
-from bricklib.documents.export_profiles import (
+from bricklib_documents.export_profiles import (
     DocumentExportProfileLoader,
     PdfConformance,
     PdfDocumentExportProfile,
 )
-from bricklib.documents.layout import (
+from bricklib_documents.layout import (
     AutoTileGridLayout,
     GridFillMode,
     GridHorizontalAlignment,
@@ -23,7 +24,7 @@ from bricklib.documents.layout import (
     GridVerticalAlignment,
     ImageScalingMode,
 )
-from bricklib.documents.model import (
+from bricklib_documents.model import (
     BorderLineStyle,
     CountLabelMode,
     DocumentTextAnchor,
@@ -35,10 +36,9 @@ from bricklib.documents.model import (
     TileCornerShape,
     TileLabelPlacement,
 )
-from bricklib.ids.project import DocumentId, ManualId, ManualStyleId, PageFormatId
-from bricklib.rendering.composition.model import SystemFont
-from bricklib.rendering.framing import FitCameraFraming
-from bricklib.rendering.output import PixelRenderOutput
+from bricklib_rendering.composition.model import SystemFont
+from bricklib_rendering.framing import FitCameraFraming
+from bricklib_rendering.output import PixelRenderOutput
 
 
 class DocumentConfigLoaderTest(unittest.TestCase):

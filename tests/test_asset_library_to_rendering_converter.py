@@ -1,9 +1,11 @@
 import unittest
 
-from bricklib.asset_library.materialization import MultiMaterial, SingleMaterial
-from bricklib.converters.asset_library_to_rendering import convert_materialization
-from bricklib.ids.asset_library import MaterialId
-from bricklib.rendering.materialization import MultiRenderMaterial, SingleRenderMaterial
+from bricklib_assets.asset_library.materialization import MultiMaterial, SingleMaterial
+from bricklib_assets.converters.asset_library_to_rendering import (
+    convert_materialization,
+)
+from bricklib_core.ids.asset_library import MaterialId
+from bricklib_rendering.materialization import MultiRenderMaterial, SingleRenderMaterial
 
 
 class AssetLibraryToRenderingConverterTest(unittest.TestCase):

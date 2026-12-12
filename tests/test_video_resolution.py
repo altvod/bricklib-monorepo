@@ -4,20 +4,20 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from bricklib.application.app import BricklibApplication
-from bricklib.ids.project import VideoExportProfileId, VideoId
-from bricklib.manual.animation.style import ConnectionAnimationMotion
-from bricklib.project.project_loader import ProjectLoader
-from bricklib.videos.resolution import (
-    ProjectVideoResolver,
-    ResolvedManualAnimationClip,
-)
-from bricklib.videos.timeline import (
+from bricklib_application.app import BricklibApplication
+from bricklib_core.ids.project import VideoExportProfileId, VideoId
+from bricklib_manuals.animation.style import ConnectionAnimationMotion
+from bricklib_video.timeline import (
     CompositionTimelineEvent,
     ManualActionTimelineEvent,
     ManualAnimationActionKind,
     OverlayTextTimelineEvent,
     VideoLayerTimelineEvent,
+)
+from bricklib_workspace.project.project_loader import ProjectLoader
+from bricklib_workspace.videos.resolution import (
+    ProjectVideoResolver,
+    ResolvedManualAnimationClip,
 )
 
 
@@ -301,7 +301,7 @@ class VideoResolutionTest(unittest.TestCase):
 
 
 def _copy_example_project(temporary_directory: Path) -> Path:
-    source = Path(__file__).resolve().parents[1] / "example"
+    source = Path(__file__).resolve().parents[1] / "examples/basic"
     target = temporary_directory / "example"
     shutil.copytree(source, target)
     return target / "project"

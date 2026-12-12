@@ -1,24 +1,24 @@
 import decimal
 import unittest
 
-from bricklib.geometry.primitives.axis import Axis
-from bricklib.geometry.primitives.point import Point
-from bricklib.geometry.primitives.quantity import (
+from bricklib_core.geometry.primitives.axis import Axis
+from bricklib_core.geometry.primitives.point import Point
+from bricklib_core.geometry.primitives.quantity import (
     Angle,
     AngleUnit,
     Distance,
     DistanceUnit,
     Number,
 )
-from bricklib.geometry.primitives.vector import DirectionVector
-from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
-from bricklib.ids.asset_library import BrickConnectionName, MaterializedBrickId
-from bricklib.ids.project import ManualAnimationStyleId
-from bricklib.manual.animation.resolution import (
-    ManualAnimationTimelineRequest,
-    ManualAnimationTimelineResolver,
+from bricklib_core.geometry.primitives.vector import DirectionVector
+from bricklib_core.ids.assembly import (
+    AssemblyEnactmentId,
+    BrickInstanceId,
+    SubassemblyId,
 )
-from bricklib.manual.animation.style import (
+from bricklib_core.ids.asset_library import BrickConnectionName, MaterializedBrickId
+from bricklib_core.ids.project import ManualAnimationStyleId
+from bricklib_manuals.animation.style import (
     AnimationEasing,
     AnimationTiming,
     AnimationTransitionKind,
@@ -30,7 +30,7 @@ from bricklib.manual.animation.style import (
     SubassemblyRotationAnimationStyle,
     TextAnimationStyle,
 )
-from bricklib.manual.handles import (
+from bricklib_manuals.handles import (
     BrickHandle,
     EnactmentHandle,
     PortReference,
@@ -38,29 +38,33 @@ from bricklib.manual.handles import (
     SubassemblyHandle,
     SubassemblyRepetitionHandle,
 )
-from bricklib.manual.plan.actions import (
-    ContinueEnactmentAction,
-    EnactConnectionAction,
-    RepeatSubassemblyAction,
-    RotateSubassemblyAction,
-)
-from bricklib.manual.plan.model import ManualPlanStep
-from bricklib.manual.plan.output import (
+from bricklib_manuals.plan.output import (
     SubassemblyManualStepOutputSpec,
     SubassemblyRepetitionManualStepOutputSpec,
 )
-from bricklib.videos.animation import (
+from bricklib_video.animation import (
     AnimationResolver,
     TransitionAnimationPhase,
     ease_progress,
 )
-from bricklib.videos.frames import FrameTimelineEvent
-from bricklib.videos.timeline import (
+from bricklib_video.frames import FrameTimelineEvent
+from bricklib_video.timeline import (
     CameraTransitionTimelineEvent,
     ManualActionTimelineEvent,
     ManualAnimationActionKind,
     OverlayTextTimelineEvent,
 )
+from bricklib_workspace.manual.animation.resolution import (
+    ManualAnimationTimelineRequest,
+    ManualAnimationTimelineResolver,
+)
+from bricklib_workspace.manual.plan.actions import (
+    ContinueEnactmentAction,
+    EnactConnectionAction,
+    RepeatSubassemblyAction,
+    RotateSubassemblyAction,
+)
+from bricklib_workspace.manual.plan.model import ManualPlanStep
 
 
 class AnimationResolverTest(unittest.TestCase):

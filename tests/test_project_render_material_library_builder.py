@@ -1,22 +1,22 @@
 import unittest
 
-from bricklib.asset_library.material import (
+from bricklib_assets.asset_library.material import (
     Material,
     MaterialId,
     MaterialRepresentation,
     MaterialType,
     MaterialVendorInfo,
 )
-from bricklib.asset_library.model import AssetLibrary
-from bricklib.colors.model import RgbColor
-from bricklib.project.render_material_library_builder import (
+from bricklib_assets.asset_library.model import AssetLibrary
+from bricklib_core.colors.model import RgbColor
+from bricklib_rendering.material import RenderMaterial, RenderMaterialLibrary
+from bricklib_workspace.project.render_material_library_builder import (
     DuplicateMaterialDefinitionError,
     InvalidMaterialCoefficientError,
     InvalidMaterialColorError,
     InvalidMaterialOpacityError,
     ProjectRenderMaterialLibraryBuilder,
 )
-from bricklib.rendering.material import RenderMaterial, RenderMaterialLibrary
 
 
 class ProjectRenderMaterialLibraryBuilderTest(unittest.TestCase):

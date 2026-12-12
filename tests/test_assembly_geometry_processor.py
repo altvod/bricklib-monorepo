@@ -1,8 +1,8 @@
 import decimal
 import unittest
 
-from bricklib.assembly.brick import BrickInstance, BrickInstanceSpec
-from bricklib.assembly.connection import (
+from bricklib_assembly.brick import BrickInstance, BrickInstanceSpec
+from bricklib_assembly.connection import (
     AssemblyConnectionEnactment,
     AssemblyConnectionPort,
     AssemblyConnectionPrimitive,
@@ -10,11 +10,11 @@ from bricklib.assembly.connection import (
     AssemblyOffsetConnection,
     DiscreteAssemblyRotationSymmetry,
 )
-from bricklib.assembly.connection_rotation import (
+from bricklib_assembly.connection_rotation import (
     ContinuousConnectionRotation,
     DiscreteConnectionRotation,
 )
-from bricklib.assembly.errors import (
+from bricklib_assembly.errors import (
     AlreadyPlacedBrickError,
     DuplicateBrickInstanceError,
     DuplicateEnactmentError,
@@ -28,45 +28,51 @@ from bricklib.assembly.errors import (
     UnknownSubassemblyError,
     UnplacedBrickError,
 )
-from bricklib.assembly.geometry_processor import AssemblyGeometryProcessor
-from bricklib.assembly.placement import (
+from bricklib_assembly.geometry_processor import AssemblyGeometryProcessor
+from bricklib_assembly.placement import (
     AbsolutePlacement,
     ConnectedPlacement,
     EnactedConnectedPlacement,
     RelativePlacement,
 )
-from bricklib.assembly.state import (
+from bricklib_assembly.state import (
     AssemblyState,
     BrickConnectionReference,
     ConnectionInstance,
     PlacedBrick,
 )
-from bricklib.geometry.preprocessing.transformation import TransformationPreprocessor
-from bricklib.geometry.primitives.axis import Axis
-from bricklib.geometry.primitives.frame import Frame
-from bricklib.geometry.primitives.point import Point
-from bricklib.geometry.primitives.quantity import (
+from bricklib_core.geometry.preprocessing.transformation import (
+    TransformationPreprocessor,
+)
+from bricklib_core.geometry.primitives.axis import Axis
+from bricklib_core.geometry.primitives.frame import Frame
+from bricklib_core.geometry.primitives.point import Point
+from bricklib_core.geometry.primitives.quantity import (
     Angle,
     AngleUnit,
     Distance,
     DistanceUnit,
     Number,
 )
-from bricklib.geometry.primitives.transformation import (
+from bricklib_core.geometry.primitives.transformation import (
     RotationStep,
     Transformation,
     TranslationStep,
 )
-from bricklib.geometry.primitives.vector import DirectionVector, DistanceVector
-from bricklib.ids.assembly import AssemblyEnactmentId, BrickInstanceId, SubassemblyId
-from bricklib.ids.asset_library import (
+from bricklib_core.geometry.primitives.vector import DirectionVector, DistanceVector
+from bricklib_core.ids.assembly import (
+    AssemblyEnactmentId,
+    BrickInstanceId,
+    SubassemblyId,
+)
+from bricklib_core.ids.asset_library import (
     BrickConnectionName,
     ConnectionEnactmentName,
     ConnectionPortId,
     ConnectionPrimitiveId,
 )
-from bricklib.models.connection import ConnectionParticipantRole
-from bricklib.models.reference import FileModelReference
+from bricklib_core.models.connection import ConnectionParticipantRole
+from bricklib_core.models.reference import FileModelReference
 
 
 class AssemblyGeometryProcessorTest(unittest.TestCase):

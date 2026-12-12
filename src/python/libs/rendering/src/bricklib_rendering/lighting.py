@@ -1,0 +1,52 @@
+from __future__ import annotations
+
+import abc
+import dataclasses
+
+from bricklib_core.colors.model import RgbColor
+from bricklib_core.geometry.primitives.point import Point
+from bricklib_core.geometry.primitives.vector import DirectionVector
+
+
+class Light(abc.ABC):
+    """
+    Base class for render light definitions.
+    """
+
+    @abc.abstractmethod
+    def __init__(self) -> None:
+        """
+        Initialize a light definition.
+        """
+
+
+@dataclasses.dataclass(frozen=True)
+class AmbientLight(Light):
+    """
+    Scene-wide ambient light.
+    """
+
+    color: RgbColor
+    intensity: float
+
+
+@dataclasses.dataclass(frozen=True)
+class DirectionalLight(Light):
+    """
+    Directional light source.
+    """
+
+    color: RgbColor
+    intensity: float
+    direction: DirectionVector
+
+
+@dataclasses.dataclass(frozen=True)
+class PointLight(Light):
+    """
+    Point light source.
+    """
+
+    color: RgbColor
+    intensity: float
+    position: Point

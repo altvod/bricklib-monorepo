@@ -4,9 +4,12 @@ import textwrap
 import unittest
 from pathlib import Path
 
-from bricklib.asset_library.editor import AssetEditReference, AssetLibraryEditor
-from bricklib.asset_library.loader import AssetLibraryLoader
-from bricklib.formula.formula import Formula
+from bricklib_assets.asset_library.loader import AssetLibraryLoader
+from bricklib_core.formula.formula import Formula
+from bricklib_workspace.asset_library.editor import (
+    AssetEditReference,
+    AssetLibraryEditor,
+)
 
 
 class AssetLibraryEditorTest(unittest.TestCase):
@@ -208,7 +211,7 @@ class AssetLibraryEditorTest(unittest.TestCase):
 
     def _copy_example_library(self, temporary_directory: Path) -> Path:
         target = temporary_directory / "asset-library"
-        shutil.copytree(Path("example/asset-library"), target)
+        shutil.copytree(Path("examples/basic/asset-library"), target)
         return target
 
 

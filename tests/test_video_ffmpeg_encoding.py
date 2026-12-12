@@ -2,17 +2,17 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from bricklib.ids.project import VideoExportProfileId
-from bricklib.rendering.output import ImageSize
-from bricklib.videos.encoding import (
+from bricklib_core.ids.project import VideoExportProfileId
+from bricklib_rendering.output import ImageSize
+from bricklib_video.encoding import (
     ImageSequenceVideoEncoder,
     VideoEncodingError,
     VideoEncodingRequest,
     VideoFrameFile,
     default_video_encoder_for_profile,
 )
-from bricklib.videos.export_profiles import FixedVideoFrameSize, VideoExportProfile
-from bricklib.videos.ffmpeg import (
+from bricklib_video.export_profiles import FixedVideoFrameSize, VideoExportProfile
+from bricklib_video.ffmpeg import (
     FfmpegCommandResult,
     FfmpegCommandRunner,
     FfmpegVideoEncoder,
