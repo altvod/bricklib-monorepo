@@ -1,0 +1,213 @@
+"""End-to-end draft editing against the bundled models, without file writes."""
+
+import unittest
+from pathlib import Path
+
+from bricklib_application.app import BricklibApplication
+from bricklib_application.manual_editor.commands import edit, evaluate
+from bricklib_application.manual_editor.render import marker
+from bricklib_application.manual_editor.suggestions import substitution
+from bricklib_manuals.dsl.source import ManualSource
+from bricklib_manuals.plan.errors import ManualPlanExecutionError
+from bricklib_workspace.project.project_loader import ProjectLoader
+
+BLOCK = "example.brick-01-default"
+PIN = "example.brick-02-default"
+TOP = "example.brick-03-two-color"
+
+
+class ManualEditorTest(unittest.TestCase):
+    """Build the example through the same candidate commands Studio sends."""
+
+    @classmethod
+    def setUpClass(cls):
+        root = Path("examples/basic/project").resolve()
+        cls.app = BricklibApplication(root, ProjectLoader().load_project(str(root)))
+
+    def setUp(self):
+        self.payload = dict(updated_content="id = $$demo\n")
+        self.set_id = None
+
+    def apply(self, kind, **kwargs):
+        action = dict(type=kind, **kwargs)
+        r = edit(self.app, dict(self.payload, action=action), self.set_id)
+        self.payload = dict(updated_content=r["updated_content"], index=r["index"])
+        self.ctx = r
+        return r
+
+    def end(self):
+        self.payload.update(index=self.ctx["index"] + 1, insert=True)
+
+    def start(self):
+        self.apply("new", step="frame", asset=BLOCK, name="body", brick_name="left")
+        return self.ctx["bricks"][0]["id"]
+
+    def connect(self, base, port, asset, moving_port, **kwargs):
+        self.apply(
+            "connect",
+            base=base,
+            port=port,
+            asset=asset,
+            moving_port=moving_port,
+            **kwargs,
+        )
+        return self.ctx["bricks"][0]["id"]
+
+    def test_build_three_block_line(self):
+        first = self.start()
+        pin = self.connect(first, "right", PIN, "bottom", enact=True)
+        self.assertEqual(len(self.ctx["steps"]), 2)
+        self.assertTrue(self.ctx["groups"][0]["locked"])
+        self.assertFalse(self.ctx["bricks"][0]["ports"])
+        self.end()
+        self.apply("continue", step="finish", motion=self.ctx["pending"][0]["id"])
+        self.end()
+        middle = self.connect(pin, "top", BLOCK, "left", step="line", rotation=4)
+        pin2 = self.connect(middle, "right", PIN, "bottom")
+        self.connect(pin2, "top", BLOCK, "left", rotation=4)
+        self.end()
+        pin3 = self.connect(middle, "top", PIN, "bottom", step="top_pin")
+        self.end()
+        self.connect(pin3, "top", TOP, "bottom", step="cap", rotation=1, enact=True)
+        self.end()
+        self.apply("continue", step="finished", motion=self.ctx["pending"][0]["id"])
+        self.apply("exhausted")
+        self.end()
+        self.apply(
+            "repeat", step="copies_step", group=self.ctx["groups"][0]["id"], count=2
+        )
+        reopened = edit(
+            self.app, dict(updated_content=self.payload["updated_content"]), None
+        )
+        self.assertEqual(len(reopened["steps"]), 11)
+        self.assertEqual(len(reopened["bricks"]), 21)
+        self.assertTrue(all(b["ref"] for b in reopened["bricks"]))
+        self.assertEqual(len(reopened["groups"]), 3)
+
+    def test_merge_and_rotate(self):
+        base = self.start()
+        self.end()
+        self.apply("new", asset=PIN, step="moving")
+        other = self.ctx["bricks"][0]
+        self.end()
+        self.apply(
+            "connect",
+            step="merge",
+            moving=other["id"],
+            base=base,
+            port="top",
+            moving_port="bottom",
+        )
+        self.assertEqual(len(self.ctx["groups"]), 1)
+        self.end()
+        self.apply("rotate", step="turn", group=self.ctx["groups"][0]["id"], angle=90)
+        c = evaluate(self.app, self.payload, None)
+        brick = c.by_id[base]
+        arrow = marker(
+            brick, c.state.brick_instance_transforms[brick.id], "right", True
+        )
+        self.assertAlmostEqual(arrow.outward[1], 1)
+        self.assertAlmostEqual(arrow.origin[0], 0)
+
+    def test_prefix_and_inventory(self):
+        self.set_id = "set-001"
+        base = self.start()
+        self.assertIn("allocate($block)", self.payload["updated_content"])
+        self.connect(base, "top", PIN, "bottom")
+        result = edit(
+            self.app,
+            dict(self.payload, choices=True, base=base, port="right"),
+            self.set_id,
+        )
+        self.assertEqual([i["id"] for i in result["items"]], [PIN])
+        self.assertEqual(result["items"][0]["remaining"], 3)
+        self.assertIn("Last used", result["items"][0]["reason"])
+        self.end()
+        with self.assertRaisesRegex(ValueError, "No more"):
+            self.apply(
+                "repeat", step="many", group=self.ctx["groups"][0]["id"], count=4
+            )
+        self.assertEqual(len(edit(self.app, self.payload, self.set_id)["bricks"]), 2)
+
+    def test_rename_and_remove(self):
+        self.payload["updated_content"] += "step {}\n"
+        base = self.start()
+        self.connect(base, "right", PIN, "bottom")
+        self.apply("rename", name="building")
+        self.assertIn("building_parts.left", self.payload["updated_content"])
+        self.apply("remove", statement=1)
+        self.assertNotIn("brick-02", self.payload["updated_content"])
+        self.assertEqual(len(self.ctx["bricks"]), 1)
+
+    def test_source_spans(self):
+        text = (
+            "# header\r\nid = $$demo\r\ns = step { x = connect(\r\n"
+            " a@right, b@bottom, discrete_rotation(2), # keep\r\n"
+            "); tag('x') }\r\nt = step { z=s.x }"
+        )
+        src = ManualSource(text)
+        result = src.change(
+            0, dict(type="adjust", statement=0, values=["right", "bottom", "3"])
+        )
+        self.assertEqual(result, text.replace("(2)", "(3)"))
+        self.assertEqual(
+            src.rename(0, "part", "x"),
+            text.replace("x =", "part =").replace("s.x", "s.part"),
+        )
+
+    def test_material_relationship(self):
+        self.assertEqual(
+            substitution(
+                {"1": "red", "2": "blue"},
+                {"1": "white", "2": "blue"},
+                {"a": "red", "b": "black"},
+            ),
+            {"a": "white", "b": "black"},
+        )
+
+    def test_reject_downstream_failure(self):
+        base = self.start()
+        self.end()
+        self.connect(base, "top", PIN, "bottom", step="pin")
+        self.payload.update(index=1)
+        with self.assertRaises(ManualPlanExecutionError):
+            self.connect(base, "top", PIN, "bottom")
+
+    def test_grouped_enactment_on_copy(self):
+        left = self.start()
+        bridge = self.connect(left, "right", PIN, "bottom")
+        right = self.connect(bridge, "top", BLOCK, "left", rotation=4)
+        self.end()
+        self.apply(
+            "repeat", step="copies_step", group=self.ctx["groups"][0]["id"], count=1
+        )
+        a, b = [i["id"] for i in self.ctx["bricks"][:3] if "top" in i["ports"]]
+        self.end()
+        p = self.connect(a, "bottom", PIN, "top", step="pins")
+        q = self.connect(b, "bottom", PIN, "top")
+        self.end()
+        extra = dict(base=right, port="top", moving=q, moving_port="bottom", rotation=4)
+        args = dict(
+            step="join",
+            base=left,
+            port="top",
+            moving=p,
+            moving_port="bottom",
+            extra=[extra],
+            enact=True,
+        )
+        with self.assertRaises(ManualPlanExecutionError):
+            self.apply("connect", rotation=0, **args)
+        self.apply("connect", rotation=4, **args)
+        self.assertEqual(len(self.ctx["pending"]), 1)
+        self.end()
+        self.apply("continue", step="done", motion=self.ctx["pending"][0]["id"])
+        self.assertEqual(len(self.ctx["groups"]), 1)
+        self.assertFalse(self.ctx["pending"])
+        self.assertTrue(
+            all(
+                "top" not in b["ports"]
+                for b in self.ctx["bricks"]
+                if b["id"] in (left, right)
+            )
+        )

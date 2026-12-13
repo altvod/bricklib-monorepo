@@ -1,3 +1,4 @@
+import { manualEditor } from "./manual-editor.js";
 import { sendJson } from "../api.ts";
 import { saveEditorWorkspace } from "../browser.js";
 import { closeAssetReferencePickers } from "../controls.js";
@@ -68,6 +69,7 @@ export function createTags({handleSourceEditorInput, initializeAssetPreview, loa
 
   function renderPrimaryEditorView(tab, viewName) {
     if (viewName === "editor") {
+      if (tab.asset?.asset_type === "manual") return manualEditor(tab, {renderEditor, handleSourceEditorInput});
       return renderStructuredEditorPanel(tab);
     }
     if (viewName === "metadata") {

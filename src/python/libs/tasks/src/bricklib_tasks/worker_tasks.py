@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from functools import lru_cache
 from pathlib import Path
 
 import bricklib_application.previews as previews
@@ -54,6 +55,7 @@ from bricklib_tasks.worker_task_types import (
     TASK_RENDER_BRICK_GEOMETRY_PORT_PREVIEW,
     TASK_RENDER_BRICK_GEOMETRY_PREVIEW,
     TASK_RENDER_GENERATED_OBJECT_PREVIEW,
+    TASK_RENDER_MANUAL_EDITOR,
     TASK_RENDER_MANUAL_STEP_PREVIEWS,
     TASK_RENDER_MATERIALIZED_BRICK_PREVIEW,
     TASK_VIDEO_EXPORT,
@@ -655,3 +657,21 @@ def _required_list(payload, key: str) -> list[object]:
     if not isinstance(value, list):
         raise ValueError(f"Expected list field {key!r}")
     return value
+
+
+@lru_cache(maxsize=1)
+def _editor_app(project_dir, cache, dependencies):
+    """Reuse the model cache until a project or model fingerprint changes."""
+    return _load_app({"project_dir": project_dir, "cache_root_dir": cache})
+
+
+@register_task_handler(TASK_RENDER_MANUAL_EDITOR)
+def render_editor(task: TaskSpec) -> TaskSucceeded:
+    """Keep the editor GL context on the render worker main thread."""
+    from bricklib_application.manual_editor.render import render_views
+
+    data = task.payload
+    app = _editor_app(
+        data["project_dir"], data["cache_root_dir"], tuple(data["dependencies"])
+    )
+    return TaskSucceeded(render_views(app, data["request"], data["set_id"]))

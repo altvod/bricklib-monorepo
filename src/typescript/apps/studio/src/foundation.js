@@ -418,7 +418,7 @@ function structuredEditorAvailableForAsset(asset) {
 }
 
 function defaultPrimaryViewForAsset(asset) {
-  return structuredEditorAvailableForAsset(asset) ? "editor" : "source";
+  return structuredEditorAvailableForAsset(asset) || asset?.asset_type === "manual" ? "editor" : "source";
 }
 
 function previewModesForTab(tab) {

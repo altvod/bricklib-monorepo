@@ -50,3 +50,8 @@ the project and linked libraries. The image key also covers model file content,
 step index and key, dimensions and scale. Source hashing is conservative, so an
 unrelated YAML edit may invalidate a manual. Clear the preview cache to remove
 both images and prepared archives.
+
+The `api.render-manual-editor` task uses the render pool. Its JSON payload contains
+the worker project and cache paths, project and model fingerprints, resolved set ID
+and the draft view request. The worker returns ordered PNG frames with optional picking
+masks and lookup tables. A cancelled batch stops between views.

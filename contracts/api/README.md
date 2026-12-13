@@ -56,6 +56,8 @@ Honor advertised capabilities and refresh all affected assets after a save.
 | `POST /api/assets/create` | Create an asset in the requested location. |
 | `POST /api/assets/check-copy` | Validate a copy and its new identity. |
 | `POST /api/assets/copy` | Copy the asset with the selected ID. |
+| `POST /api/manuals/edit` | Inspect an editing cursor, rank attachments or evaluate a proposed BAMS edit. |
+| `POST /api/previews/manual-editor` | Render a batch of editor views and optional picking masks. |
 | `POST /api/manuals/inspect` | Inspect a manual and return step and source metadata. |
 | `GET /api/previews/cache/{filename}` | Retrieve a generated preview. |
 
@@ -125,3 +127,24 @@ The response preserves request order. Each ready entry has a PNG `preview_url`
 and a `cache_hit` flag. A `partial` response includes error entries with a null
 URL and a message. Retry only the failed indices. Invalid drafts can fail the
 request before rendering. Disconnecting cancels outstanding work cooperatively.
+
+## Manual editor drafts
+
+Both endpoints accept the manual asset_ref, updated_content and optional manual_style_id.
+The zero-based index selects a step, defaulting to the last step. With insert true the cursor
+precedes that step. An index equal to the step count appends. An ID-only draft starts at zero.
+
+The edit response lists steps, statements, named references, groups, brick instances with
+free ports, and pending motions. Send choices true and optionally base (instance ID) and port
+(connection name) to obtain compatible items and instances. A proposed action uses a type
+such as new, connect, rotate, repeat, continue, allocate, tag, exhausted, rename, rename-local,
+edit or remove. A new step requires action.step. A connection takes base, port, asset
+(qualified materialized ID) or moving (instance ID), moving_port and optional rotation,
+enact, motion and extra endpoint pairs. The server checks the resulting source including
+later steps and returns updated_content and a new cursor. Only accept that result for the
+original draft revision. Confirmation adopts the response locally. Neither call saves.
+
+A preview takes one to 24 views, common width, height, yaw and pitch. Each view specifies
+group, optional focus, isolate, xray, highlight IDs, ports and selected port, or a single asset.
+The frames array contains PNG data URLs. With pick true the mask encodes a one-based lookup
+index in RGB, least significant byte first. Zero indicates background.

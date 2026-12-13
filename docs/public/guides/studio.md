@@ -23,3 +23,38 @@ Open the example manual `three-block-line` in **Structure**. The **Steps**
 panel shows images as each batch finishes. Expand a step to prioritize its
 pending batch. If a render fails, use **Retry step** to request only that image.
 Changing the draft or manual style cancels obsolete preview requests.
+
+## Build a manual visually
+
+Open a manual and select **Editor**. The scene shows the active subassembly at the end
+of the selected step. Use the step list or expand an entry under **Steps** and choose
+**Edit step**. Choose **At end** to append to an existing manual.
+
+1. Choose **New**, select a brick and name the first brick and subassembly. Confirm
+   to start construction. The editor adds a parts step for the bricks you consume.
+2. Choose **Connect**. Select a brick in the scene or the grid, confirm, then choose
+   a free port. Port thumbnails keep the scene orientation. Use **X-ray** to see a
+   hidden arrow or **Isolate** to hide surrounding bricks. Drag to pan, scroll over
+   the scene to zoom and use the orbit controls to change the view.
+3. Pick a compatible inventory brick, an allocated brick from the buffer or another
+   live subassembly. In a set, the quantity shows what remains at this point in the
+   manual. Suggestions favor recent matches on the same materialized base and
+   connection primitive, then similar shapes and material combinations.
+4. Choose the moving port if there is a choice. Try different orientations. Use
+   **Connected** for immediate placement. **Approach** starts a motion, so use
+   **Continue** in a subsequent step to finish it. **Add port pair** lets you
+   constrain a subassembly attachment at more than one point.
+5. Confirm to update the draft, or cancel to abandon the candidate. Keep adding
+   actions or choose **End step**. **Clear step** restores the draft as it was
+   when you opened the current step. **Undo** and **Redo** cover visual edits.
+
+**Switch** changes the group you are working on. **Rotate** changes its physical pose.
+**Repeat** creates additional copies. **More** includes insertion before the current
+step, explicit allocation, tags and checking for leftover bricks. The **Edit** button
+on a statement exposes its port and rotation fields when available. Use **Source**
+for indirect references or expressions that require editing several statements
+together. An earlier change must still allow later steps to run.
+
+For a short exercise, open a fresh manual, choose the example block, then attach
+the connector's bottom port to the block's right port. Switch to **Source** to see
+both allocations and the connection. Confirmed edits remain unsaved until **Save**.

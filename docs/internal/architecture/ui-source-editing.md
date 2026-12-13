@@ -32,3 +32,24 @@ values as the relevant Marshmallow one-of schema.
 The browser must not parse YAML source text or build YAML source text for visual
 editors. Raw source edits remain text edits and are validated by the backend
 before save/check operations.
+
+## BAMS drafts
+
+The manual editor uses a cursor over the original BAMS. The parser retains a concrete tree
+with offsets mapped through separator normalization. ManualSource applies edits at those
+offsets. The semantic interpreter also exposes the final scope of a prefix so the editor
+can map instance handles to accessible expressions, including named steps, sequences and
+subassembly-local bindings. Copies with no binding are visible but unavailable for selection.
+
+The application assembles the prefix, tracks connection observations before the cursor
+and exposes available endpoints. A proposed command generates a new source string and
+evaluates it in isolation. For earlier edits, it executes the remaining steps as well.
+Bounded cursor caches are keyed by application, registry identity, source, cursor, style
+and set. Studio rejects superseded responses and keeps confirmed source snapshots for
+undo and redo. Save still uses the normal staged asset updates.
+
+The render task accepts a batch of views of one cursor. A worker caches the project and
+model geometry by dependency fingerprint. Each batch owns a GL session, applies scene
+deltas between views and adds temporary arrow meshes after camera fitting. An optional
+segmentation pass encodes instance and port hits for that frame. These meshes and camera
+choices never enter compiled manuals. Disconnected requests use cooperative cancellation.

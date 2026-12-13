@@ -53,6 +53,7 @@ from bricklib_rendering.scene import (
     RenderScene,
     ScenePreset,
 )
+from bricklib_rendering_pyrender.annotations import arrow_mesh
 from bricklib_rendering_pyrender.dependencies import (
     OpenGlPlatform,
     TrimeshPyrenderDependencies,
@@ -605,6 +606,45 @@ class TrimeshPyrenderRenderSession(RendererSession):
                 physical_size=self._resolved_output.physical_size,
                 resolution=self._resolved_output.resolution,
             )
+
+    def render_annotated(self, arrows, focus, picking=False):
+        """Draw temporary annotation meshes and an optional pixel-aligned ID pass."""
+        nodes = []
+        lookup = []
+        mapping = {}
+
+        def register(node, key):
+            index = len(lookup) + 1
+            lookup.append(key)
+            mapping[node] = [index & 255, (index >> 8) & 255, (index >> 16) & 255]
+
+        try:
+            for key, parts in self._object_nodes.items():
+                for part in parts:
+                    register(part.object_node, ["brick", key])
+            for arrow in arrows:
+                node = self._scene.add(
+                    arrow_mesh(
+                        self._dependencies, arrow, self._loaded_objects[focus].bounds
+                    ),
+                    name="marker/" + arrow.name,
+                )
+                nodes.append(node)
+                register(node, ["port", arrow.name])
+            image = self.render().image
+            mask = None
+            if picking:
+                with pyopengl_platform_environment(self._owner._opengl_platform):
+                    color, _ = self._renderer.render(
+                        self._scene,
+                        flags=self._dependencies.pyrender.RenderFlags.SEG,
+                        seg_node_map=mapping,
+                    )
+                    mask = _encode_png(color, self._dependencies)
+            return image, mask, lookup
+        finally:
+            for node in nodes:
+                self._scene.remove_node(node)
 
     def close(self) -> None:
         """

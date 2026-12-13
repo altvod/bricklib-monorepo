@@ -1,3 +1,4 @@
+import { testManualEditor } from "./manual-editor.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 
@@ -21,6 +22,8 @@ try {
   assert.deepEqual(errors, []);
   assert.equal(await page.locator(".error-line:visible").count(),0);
   console.log("Studio loaded and switched all five panels.");
+  await testManualEditor(page);
+  assert.deepEqual(errors, []);
 } finally {
   await browser.close();
 }

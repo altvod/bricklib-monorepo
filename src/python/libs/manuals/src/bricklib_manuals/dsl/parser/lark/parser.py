@@ -379,10 +379,18 @@ class LarkManualDslParser(ManualDslParser):
         """
         Parse manual DSL source into syntax tree nodes.
         """
+        return self.parse_with_positions(source)[0]
+
+    def parse_with_positions(self, source: str):
+        """Retain the concrete tree and original character offsets for source edits."""
         try:
             normalized, position_map = _normalize_statement_separators(source)
             tree = self._parser.parse(normalized)
-            return _ManualDslTransformer(position_map).transform(tree)
+            return (
+                _ManualDslTransformer(position_map).transform(tree),
+                tree,
+                position_map,
+            )
         except (LarkError, ValueError) as exc:
             raise ManualDslParseError("Could not parse manual DSL source") from exc
 

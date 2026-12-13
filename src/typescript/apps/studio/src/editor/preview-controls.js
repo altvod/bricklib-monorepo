@@ -1,3 +1,4 @@
+import { visitManualStep } from "./manual-editor.js";
 import { previewBatches } from "./preview-batches.js";
 import { sendJson } from "../api.ts";
 import { previewImageUrl, saveEditorWorkspace } from "../browser.js";
@@ -159,6 +160,11 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
       }),
     );
     const body = makeElement("div", { className: "bams-step-body" });
+    if (tab.primaryView === "editor") {
+      const edit = makeElement("button", {className:"action-button", text:"Edit step"});
+      edit.onclick = () => visitManualStep(tab, step.index);
+      body.appendChild(edit);
+    }
     body.appendChild(renderBamsStepPreview(tab, step));
     const metadata = makeElement("details", { className: "companion-disclosure" });
     metadata.open = true;

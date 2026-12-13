@@ -66,6 +66,7 @@ from bricklib_server.http import (
     _file_response,
     _json_response,
 )
+from bricklib_server.manual_editor import manual_editor_response
 from bricklib_server.operations import (
     OperationManager,
 )
@@ -502,6 +503,16 @@ class BricklibApiRouter:
                         str(self._app.project_dir)
                     )
                 return _json_response(response)
+            if parsed.path in ("/api/manuals/edit", "/api/previews/manual-editor"):
+                return _json_response(
+                    manual_editor_response(
+                        self._app,
+                        self._config,
+                        self._worker_orchestrator,
+                        body,
+                        parsed.path.endswith("/manual-editor"),
+                    )
+                )
             if parsed.path == "/api/manuals/inspect":
                 return _json_response(_manual_inspection_response(self._app, body))
             return _error_response(HTTPStatus.NOT_FOUND, "Not found")
@@ -612,15 +623,19 @@ class _BricklibRequestHandler(BaseHTTPRequestHandler):
             self.server.operation_manager,
             self.server.worker_orchestrator,
         )
-        if urlparse(self.path).path == "/api/previews/manual-steps":
+        if urlparse(self.path).path in (
+            "/api/manuals/edit",
+            "/api/previews/manual-steps",
+            "/api/previews/manual-editor",
+        ):
             try:
                 with task_cancellation_context(_PreviewConnection(self.connection)):
                     response = router.handle_post(self.path, body)
-            except TaskCancelledError:
+                self._write_response(response)
+            except TaskCancelledError, BrokenPipeError, ConnectionResetError:
                 return
         else:
-            response = router.handle_post(self.path, body)
-        self._write_response(response)
+            self._write_response(router.handle_post(self.path, body))
 
     def log_message(self, _format: str, *args: Any) -> None:
         """

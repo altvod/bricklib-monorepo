@@ -65,6 +65,34 @@ def main():
         "preview_width": 320,
         "preview_height": 180,
     }
+    cursor = request("/api/manuals/edit", {**manual, "index": 2})
+    base = next(
+        b
+        for b in cursor["bricks"]
+        if "top" in b["ports"]
+        and "right" not in b["ports"]
+        and b["asset"].endswith("01-default")
+    )
+    scene = {
+        "group": base["group"],
+        "focus": base["id"],
+        "ports": ["top"],
+        "port": "top",
+    }
+    frames = request(
+        "/api/previews/manual-editor",
+        {
+            **manual,
+            "index": 2,
+            "width": 256,
+            "height": 256,
+            "views": [{**scene, "pick": True}, {**scene, "isolate": True}],
+        },
+    )["frames"]
+    assert frames[0]["mask"].startswith("data:image/png;base64,")
+    assert ["port", "top"] in frames[0]["lookup"]
+    assert frames[0]["image"] != frames[1]["image"]
+    print("Editor assembly, port mask and thumbnail ready")
     for cached in (False, True):
         response = request("/api/previews/manual-steps", manual)
         assert response["status"] == "ready", response

@@ -195,6 +195,10 @@ class ManualDslInterpreter:
         """
         Interpret a manual DSL document into a manual plan.
         """
+        return self.interpret_with_scope(document)[0]
+
+    def interpret_with_scope(self, document: ManualDslDocument):
+        """Return the execution plan and resolved bindings at the end of a prefix."""
         document = executable_manual_document(document)
         state = _InterpretationState(
             handle_generator=self.handle_generator,
@@ -211,7 +215,7 @@ class ManualDslInterpreter:
                 raise ManualDslInterpretationError(
                     f"Unsupported manual DSL document item {type(item).__name__}"
                 )
-        return ManualPlan(steps=steps, settings=self.settings)
+        return ManualPlan(steps=steps, settings=self.settings), state
 
     def _interpret_global_assignment(
         self,

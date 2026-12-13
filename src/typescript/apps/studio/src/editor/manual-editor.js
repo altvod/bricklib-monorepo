@@ -1,0 +1,1029 @@
+import { sendJson } from "../api.ts";
+import { saveEditorWorkspace } from "../browser.js";
+import { tabRequestPayload, tabSourceReady } from "../editing.js";
+import { nextSourceDraftSequence } from "../foundation.js";
+import { bamsPreviewManualStyleId } from "../preview-controls.js";
+import { resetBamsStepInspection, syncTabDirty } from "../values.js";
+import { ManualViewport } from "./manual-viewport.js";
+
+const editors = new WeakMap();
+const el = (tag, cls = "", text = "") => {
+  const node = document.createElement(tag);
+  node.className = cls;
+  node.textContent = text;
+  return node;
+};
+function button(text, fn, disabled = false, cls = "", title = "") {
+  const node = el("button", "action-button " + cls, text);
+  node.type = "button";
+  node.disabled = !!disabled;
+  node.title = title || text;
+  node.onclick = fn;
+  return node;
+}
+function field(label, value, change, type = "text") {
+  const row = el("label", "me-field", label);
+  const input = el("input");
+  input.type = type;
+  input.value = value;
+  input.oninput = () => change(input.value);
+  row.append(input);
+  return row;
+}
+function select(label, entries, value, change) {
+  const node = el("select");
+  node.setAttribute("aria-label", label);
+  entries.forEach(([key, text]) => node.add(new Option(text, key)));
+  node.value = value;
+  node.onchange = () => change(node.value);
+  return node;
+}
+function nextName(base, names) {
+  let name = base;
+  for (let i = 2; names.includes(name); i++) name = base + "_" + i;
+  return name;
+}
+export function visitManualStep(tab, index) {
+  const editor = editors.get(tab);
+  if (editor?.context?.steps[index] && !editor.busy) editor.open(index);
+}
+export function manualEditor(tab, callbacks) {
+  if (!tabSourceReady(tab)) return el("div", "status-line", "Loading manual…");
+  let editor = editors.get(tab);
+  if (!editor || editor.content !== tab.content || editor.style !== bamsPreviewManualStyleId(tab)) {
+    editor?.stop();
+    editor = new Editor(tab, callbacks);
+    editors.set(tab, editor);
+    editor.open();
+  } else {
+    editor.draw();
+  }
+  return editor.root;
+}
+
+class Editor {
+  constructor(tab, callbacks) {
+    this.tab = tab;
+    this.content = tab.content;
+    this.style = bamsPreviewManualStyleId(tab);
+    this.callbacks = callbacks;
+    this.root = el("section", "manual-editor");
+    this.viewport = new ManualViewport();
+    this.undo = [];
+    this.redo = [];
+    this.root.onkeydown = (e) => {
+      if (e.key === "Escape" && this.page) this.cancel();
+      if (
+        e.key === "Enter" &&
+        this.page &&
+        !this.confirm?.disabled &&
+        !e.target.matches("button,textarea,select") &&
+        this.confirm?.isConnected
+      ) {
+        e.preventDefault();
+        this.confirm.click();
+      }
+      if (e.target.matches("input,textarea,select")) return;
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") {
+        e.preventDefault();
+        this.history(e.shiftKey);
+      }
+      if (e.target.matches(".me-tile") && e.key.startsWith("Arrow")) {
+        e.preventDefault();
+        const grid = e.target.parentNode;
+        const list = [...grid.querySelectorAll("button:not(:disabled):not([hidden])")];
+        const cols = getComputedStyle(grid).gridTemplateColumns.split(" ").length;
+        const offset = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[e.key];
+        list[list.indexOf(e.target) + offset]?.focus();
+      }
+    };
+  }
+  stop() {
+    this.controller?.abort();
+    this.viewport.stop();
+    clearTimeout(this.timer);
+  }
+  data() {
+    return {
+      ...tabRequestPayload(this.tab),
+      manual_style_id: this.style || null,
+      index: this.context?.index,
+      insert: this.context?.insert,
+    };
+  }
+  async request(payload, success) {
+    this.controller?.abort();
+    const controller = (this.controller = new AbortController());
+    const current = () => !controller.signal.aborted && this.tab.content === this.content;
+    this.busy = true;
+    this.message = "";
+    this.draw();
+    try {
+      const result = await sendJson("/api/manuals/edit", payload, controller.signal);
+      if (!current()) return;
+      this.busy = false;
+      success(result);
+    } catch (e) {
+      if (!current()) return;
+      this.busy = false;
+      this.message = e.message;
+      this.draw();
+    }
+  }
+  open(index, insert = false) {
+    this.stop();
+    this.resetWizard();
+    this.request({ ...this.data(), index, insert }, (context) => {
+      this.setContext(context);
+      this.start = this.snapshot();
+      this.draw();
+    });
+  }
+  setContext(c) {
+    this.context = c;
+    this.viewport.cache.clear();
+    this.step = c.name || c.suggestion;
+    this.group = c.groups.find((g) => g.id === this.group)?.id || c.bricks.find((b) => b.group)?.group;
+  }
+  snapshot() {
+    return { text: this.content, context: this.context, group: this.group };
+  }
+  restore(snapshot) {
+    this.stop();
+    this.busy = false;
+    this.resetWizard();
+    this.group = snapshot.group;
+    this.setContext(snapshot.context);
+    const tab = this.tab;
+    nextSourceDraftSequence(tab);
+    this.content = tab.content = snapshot.text;
+    syncTabDirty(tab);
+    tab.status = "Manual draft updated.";
+    this.callbacks.handleSourceEditorInput(tab);
+    resetBamsStepInspection(tab);
+    this.callbacks.renderEditor();
+    saveEditorWorkspace();
+  }
+  history(redo) {
+    const from = redo ? this.redo : this.undo;
+    if (!from.length || this.busy || this.tab.busy) return;
+    (redo ? this.undo : this.redo).push({ ...this.snapshot(), start: this.start });
+    const snapshot = from.pop();
+    this.start = snapshot.start;
+    this.restore(snapshot);
+  }
+  commit(result = this.preview) {
+    if (!result || this.busy || this.tab.busy || this.tab.content !== this.content) return;
+    this.undo.push({ ...this.snapshot(), start: this.start });
+    this.redo = [];
+    const context = { ...result };
+    delete context.updated_content;
+    const group = this.action?.type === "new" ? context.groups.at(-1)?.id : this.group;
+    this.restore({ text: result.updated_content, context, group });
+  }
+  change(action) {
+    this.request({ ...this.data(), action }, (r) => this.commit(r));
+  }
+  resetWizard() {
+    this.page = "";
+    this.path = [];
+    this.action = {};
+    this.preview = null;
+    this.options = null;
+    this.message = "";
+    this.selection = null;
+    this.query = "";
+    this.sort = "Suggested";
+    this.scroll = 0;
+  }
+  cancel() {
+    this.stop();
+    this.busy = false;
+    this.resetWizard();
+    this.draw();
+  }
+  go(page, selection = null) {
+    this.path.push({
+      page: this.page,
+      selection: this.selection,
+      action: structuredClone(this.action),
+      scroll: this.body?.scrollTop || 0,
+      query: this.query,
+    });
+    this.page = page;
+    this.selection = selection;
+    this.query = "";
+    this.scroll = 0;
+    this.message = "";
+    this.draw();
+  }
+  back() {
+    this.stop();
+    this.busy = false;
+    this.preview = null;
+    const last = this.path.pop();
+    if (!last?.page) return this.cancel();
+    Object.assign(this, last);
+    this.draw();
+  }
+  candidate() {
+    this.stop();
+    this.preview = null;
+    this.request({ ...this.data(), action: { ...this.action, step: this.step } }, (r) => {
+      this.preview = r;
+      this.draw();
+    });
+  }
+  adjust() {
+    this.busy = true;
+    this.go("Review");
+    this.candidate();
+  }
+  update() {
+    this.preview = null;
+    this.controller?.abort();
+    clearTimeout(this.timer);
+    this.confirm.disabled = true;
+    this.timer = setTimeout(() => this.candidate(), 350);
+  }
+  begin(type) {
+    this.resetWizard();
+    const names = this.context.names;
+    this.action = { type, group: this.group };
+    if (type === "connect") return this.go("Base brick");
+    if (type === "switch") return this.go("Switch");
+    if (type === "new" || type === "allocate") {
+      this.action.name = nextName("assembly", names);
+      return this.loadChoices();
+    }
+    if (type === "repeat") Object.assign(this.action, { count: 1, name: nextName("copies", names) });
+    if (type === "rotate") Object.assign(this.action, { axis: [0, 0, 1], angle: 90 });
+    if (type === "tag") this.action.name = "important";
+    this.adjust();
+  }
+  loadChoices() {
+    const a = this.action;
+    this.request({ ...this.data(), choices: true, base: a.base, port: a.port }, (r) => {
+      this.options = r;
+      if (r.instances.some((v) => v.group) && (r.items.length || r.instances.some((v) => !v.group)))
+        this.go("Attachment");
+      else this.go(r.instances.some((v) => v.group) ? "Subassembly" : "Inventory");
+    });
+  }
+  moving(item, fromCatalog) {
+    const a = this.action;
+    delete a.moving;
+    delete a.asset;
+    if (fromCatalog) {
+      a.asset = item.id;
+      a.brick_name = nextName("brick", this.context.names);
+    } else a.moving = item.id;
+    if (a.type === "new" || a.type === "allocate") return this.adjust();
+    if (item.ports.length === 1) return this.position(item.ports[0]);
+    this.go("Moving port");
+  }
+  position(info) {
+    const a = this.action;
+    a.moving_port = info.name;
+    a.rotation = 0;
+    a.enact = false;
+    delete a.motion;
+    delete a.name;
+    this.adjust();
+  }
+  currentItem() {
+    const a = this.action;
+    return a.asset
+      ? this.options.items.find((i) => i.id === a.asset)
+      : this.options.instances.find((i) => i.id === a.moving);
+  }
+  accept() {
+    const a = this.action;
+    const id = this.selection;
+    switch (this.page) {
+      case "Base brick":
+        this.action = { type: "connect", group: this.group, base: id };
+        return this.go("Base port");
+      case "Base port":
+        this.action = { type: "connect", group: this.group, base: a.base, port: id };
+        return this.loadChoices();
+      case "Moving brick":
+        return this.moving(
+          this.options.instances.find((b) => b.id === id),
+          false,
+        );
+      case "Moving port":
+        return this.position(this.currentItem().ports.find((p) => p.name === id));
+      case "Review":
+        return this.commit();
+    }
+  }
+  draw() {
+    const c = this.context;
+    this.viewport.stop();
+    const root = this.root;
+    const inputs = [...root.querySelectorAll("input")];
+    const focused = inputs.indexOf(document.activeElement);
+    const caret = inputs[focused]?.selectionStart;
+    root.replaceChildren();
+    if (!c) {
+      root.append(
+        el("p", "status-line", this.busy ? "Preparing assembly…" : this.message),
+        button("Open Source", () => this.source()),
+      );
+      return;
+    }
+    const blocked = this.busy || this.tab.busy;
+    this.tiles = new Map();
+    const stage = el("div", "me-stage");
+    const viewport = el("div", "me-image");
+    const camera = el("div", "me-row me-camera");
+    const v = this.viewport;
+    const orbit = (yaw, pitch) => {
+      v.yaw += yaw;
+      v.pitch += pitch;
+      this.draw();
+    };
+    if (c.groups.length)
+      camera.append(
+        select(
+          "Current subassembly",
+          c.groups.map((g) => [g.id, g.ref || g.id]),
+          this.group,
+          (id) => {
+            this.group = id;
+            this.cancel();
+          },
+        ),
+      );
+    camera.append(
+      button("↶", () => orbit(-30, 0), false, "", "Orbit left"),
+      button("↷", () => orbit(30, 0), false, "", "Orbit right"),
+      button("↑", () => orbit(0, 20), false, "", "Orbit up"),
+      button("↓", () => orbit(0, -20), false, "", "Orbit down"),
+      button("Fit", () => {
+        v.reset();
+        this.draw();
+      }),
+      button(
+        "Isolate",
+        () => {
+          v.isolate = !v.isolate;
+          this.draw();
+        },
+        false,
+        v.isolate ? "chosen" : "",
+      ),
+      button(
+        "X-ray",
+        () => {
+          v.xray = !v.xray;
+          this.draw();
+        },
+        false,
+        v.xray ? "chosen" : "",
+      ),
+    );
+    stage.append(viewport, camera);
+    const divider = el("div", "me-divider");
+    divider.onpointerdown = (e) => divider.setPointerCapture(e.pointerId);
+    divider.onpointermove = (e) => {
+      if (divider.hasPointerCapture(e.pointerId))
+        root.style.setProperty(
+          "--scene-height",
+          Math.min(
+            76,
+            Math.max(28, (100 * (e.clientY - root.getBoundingClientRect().top)) / root.clientHeight),
+          ) + "%",
+        );
+    };
+    const header = el("div", "me-row me-header");
+    const entries = c.steps.map((name, i) => [i, i + 1 + " · " + name]);
+    entries.push(["end", "+ At end"]);
+    if (c.insert && c.index < c.steps.length) entries.unshift(["insert", "Before " + c.steps[c.index]]);
+    header.append(
+      select(
+        "Step",
+        entries,
+        c.insert ? (c.index < c.steps.length ? "insert" : "end") : c.index,
+        (id) => {
+          if (id !== "insert") this.open(id === "end" ? c.steps.length : Number(id));
+        },
+      ),
+    );
+    const title = field("Step", this.step, (value) => {
+      this.step = value;
+      if (this.page === "Review") this.update();
+    });
+    title.querySelector("input").disabled = !!this.page && !c.insert;
+    header.append(title);
+    if (!c.insert)
+      header.append(
+        button("Rename", () => this.change({ type: "rename", name: this.step }), blocked || this.page),
+      );
+    header.append(
+      button("Undo", () => this.history(false), blocked || !this.undo.length),
+      button("Redo", () => this.history(true), blocked || !this.redo.length),
+    );
+    const bar = el("div", "me-row me-bar");
+    const body = (this.body = el("div", "me-body"));
+    const note = el("div", "me-note", this.message);
+    root.append(stage, divider, header, bar, note, body);
+    this.allowed = null;
+    this.confirm = null;
+    if (!this.page) this.home(bar, body, blocked);
+    else {
+      bar.append(
+        button("← Back", () => this.back()),
+        el("strong", "", this.page),
+        button("Cancel", () => this.cancel()),
+      );
+      if (["Base brick", "Base port", "Moving brick", "Moving port", "Review"].includes(this.page)) {
+        this.confirm = button(
+          "Confirm",
+          () => this.accept(),
+          blocked || (this.page === "Review" ? !this.preview : !this.selection),
+          "save",
+        );
+        bar.append(this.confirm);
+      }
+      this.wizard(body);
+    }
+    if (this.busy) bar.append(el("span", "status-line", "Checking…"));
+    if (focused >= 0) {
+      const input = root.querySelectorAll("input")[focused];
+      input?.focus({ preventScroll: true });
+      if (input && caret != null && input.type === "text") input.setSelectionRange(caret, caret);
+    }
+    body.scrollTop = this.scroll;
+    const view = this.scene();
+    if (this.busy) {
+      if (v.last) {
+        const img = new Image();
+        img.src = v.last;
+        viewport.append(img);
+      }
+      return;
+    }
+    const draft = this.preview
+      ? {
+          ...this.data(),
+          updated_content: this.preview.updated_content,
+          index: this.preview.index,
+          insert: false,
+        }
+      : this.data();
+    const pick = (type, id) => {
+      if (this.busy) return;
+      if (!this.page && type === "brick") {
+        const brick = c.bricks.find((b) => b.id === id);
+        if (brick?.ref && brick.ports.length) {
+          this.begin("connect");
+          this.choose(id);
+        }
+      } else if ((type === "port") === this.page.endsWith("port") && this.allowed?.has(id))
+        this.choose(id);
+    };
+    v.show(viewport, draft, view, this.tiles, pick, (e) => {
+      note.textContent = e.message;
+    });
+  }
+  scene() {
+    const a = this.action;
+    const v = this.viewport;
+    const page = this.page;
+    const result = this.preview || this.context;
+    let group = this.group;
+    let focus,
+      ports = [],
+      port;
+    if (page === "Moving brick" || page === "Moving port") group = this.movingGroup;
+    if (page.endsWith("brick")) focus = this.selection;
+    else if (page === "Base port") {
+      focus = a.base;
+      ports = this.context.bricks.find((b) => b.id === a.base).ports;
+      port = this.selection;
+    } else if (page === "Moving port") {
+      focus = a.moving;
+      ports = this.currentItem().ports.map((p) => p.name);
+      port = this.selection;
+      if (a.asset) return { asset: a.asset, ports, port, pick: true, xray: v.xray };
+      if (!this.context.bricks.find((b) => b.id === focus)?.group)
+        return { focus, isolate: true, ports, port, pick: true, xray: v.xray };
+    } else if (page === "Review" && this.preview) {
+      if (a.type === "new") group = result.groups.at(-1)?.id;
+      if (a.type === "allocate") return { asset: a.asset };
+      if (a.type === "continue") group = this.context.pending.find((m) => m.id === a.motion)?.group;
+    } else focus = a.base;
+    if (!group) return null;
+    return {
+      group,
+      focus,
+      ports,
+      port,
+      approach: a.enact && !!this.preview,
+      pick: !page || page.endsWith("brick") || page.endsWith("port"),
+      isolate: v.isolate && !!focus,
+      xray: v.xray,
+      highlight: this.preview ? result.new : [],
+    };
+  }
+  source() {
+    this.stop();
+    this.tab.primaryView = "source";
+    this.callbacks.renderEditor();
+  }
+  home(bar, body, blocked) {
+    const c = this.context;
+    const group = c.groups.find((g) => g.id === this.group);
+    const locked = !group?.ref || group.locked;
+    const connect = c.bricks.some((b) => b.group && b.group === this.group && b.ports.length && b.ref);
+    bar.append(
+      button(
+        "Connect",
+        () => this.begin("connect"),
+        blocked || !connect,
+        "",
+        "Choose a placed brick with a free port",
+      ),
+      button(
+        "Rotate",
+        () => this.begin("rotate"),
+        blocked || locked,
+        "",
+        "Rotate a named, stationary subassembly",
+      ),
+      button("Switch", () => this.begin("switch"), blocked || c.groups.length < 2),
+      button("New", () => this.begin("new"), blocked, "", "Start a subassembly"),
+      button("Repeat", () => this.begin("repeat"), blocked || locked),
+      button("More", () => this.go("More"), blocked),
+      button(
+        "End step",
+        () => this.open(c.index + 1, true),
+        blocked || c.insert || !c.statements.length,
+        "save",
+      ),
+      button(
+        "Clear step",
+        () => {
+          this.undo.push({ ...this.snapshot(), start: this.start });
+          this.redo = [];
+          this.restore(this.start);
+        },
+        blocked || this.start?.text === this.content,
+        "danger",
+        "Restore the step as opened",
+      ),
+    );
+    for (const motion of c.pending) {
+      const row = el("div", "me-row me-motion", motion.ref + " · " + motion.remaining + " stages left");
+      row.append(
+        button(
+          "Continue",
+          () => {
+            this.action = { type: "continue", motion: motion.id, count: 1 };
+            this.adjust();
+          },
+          blocked || !motion.ref,
+        ),
+      );
+      body.append(row);
+    }
+    if (!c.statements.length)
+      body.append(
+        el(
+          "p",
+          "status-line",
+          c.groups.length ? "Choose an action to build this step." : "Choose a first brick using New.",
+        ),
+      );
+    c.statements.forEach((s, i) => {
+      const row = el("div", "me-row me-statement");
+      const label = el("span", "me-description", s.label || s.text);
+      label.title = s.text;
+      row.append(
+        label,
+        button(
+          "Edit",
+          () => {
+            this.replacement = null;
+            this.statement = i;
+            this.go("Edit statement");
+          },
+          blocked,
+        ),
+        button("Remove", () => this.change({ type: "remove", statement: i }), blocked),
+      );
+      body.append(row);
+    });
+  }
+  choose(id) {
+    if (this.busy) return;
+    this.selection = id;
+    this.scroll = this.body.scrollTop;
+    this.draw();
+    const selected = this.body.querySelector(".chosen");
+    selected?.focus({ preventScroll: true });
+  }
+  tile(grid, label, view, fn, selected = false, title = "", disabled = false) {
+    const tile = button("", fn, disabled, "me-tile" + (selected ? " chosen" : ""), title || label);
+    const img = new Image();
+    img.alt = "";
+    this.tiles.set(img, view);
+    tile.append(img, el("span", "", label));
+    grid.append(tile);
+  }
+  wizard(body) {
+    const c = this.context,
+      a = this.action,
+      page = this.page;
+    const grid = el("div", "me-grid");
+    this.allowed = new Set();
+    if (a.base && page !== "Base brick") {
+      const summary = el("div", "me-row me-summary");
+      for (const [id, asset, port] of [
+        [a.base, null, a.port],
+        [a.moving, a.asset, a.moving_port],
+      ]) {
+        if (!id && !asset) continue;
+        const img = new Image();
+        this.tiles.set(img, asset ? { asset } : { focus: id, isolate: true });
+        summary.append(
+          img,
+          el(
+            "span",
+            "",
+            (asset?.split(".").at(-1) || c.bricks.find((b) => b.id === id)?.ref) +
+              (port ? " · " + port : ""),
+          ),
+        );
+      }
+      body.append(summary);
+    }
+    if (page === "More") {
+      body.append(
+        button("Allocate", () => this.begin("allocate")),
+        button("Add tag", () => this.begin("tag")),
+        button("Check buffer empty", () => this.begin("exhausted")),
+        button("Insert before", () => this.open(c.index, true), c.insert),
+        button("Open Source", () => this.source()),
+      );
+      return;
+    }
+    if (page === "Edit statement") {
+      const s = c.statements[this.statement];
+      if (s.controls.length) {
+        const controls = el("div", "me-row");
+        const values = s.controls.map(([label, value]) => field(label, value, () => {}));
+        controls.append(
+          ...values,
+          button(
+            "Apply fields",
+            () =>
+              this.change({
+                type: "adjust",
+                statement: this.statement,
+                values: values.map((node) => node.querySelector("input").value),
+              }),
+            this.busy,
+          ),
+        );
+        body.append(controls);
+      }
+      const input = el("textarea", "me-code");
+      input.value = this.replacement ?? s.text;
+      input.oninput = () => (this.replacement = input.value);
+      body.append(
+        input,
+        button(
+          "Apply edit",
+          () => this.change({ type: "edit", statement: this.statement, statement_text: input.value }),
+          this.busy,
+        ),
+      );
+      if (s.target) {
+        const f = field("Name", s.target, () => {});
+        body.append(
+          f,
+          button(
+            "Rename binding",
+            () =>
+              this.change({
+                type: "rename-local",
+                statement: this.statement,
+                name: f.querySelector("input").value,
+              }),
+            this.busy,
+          ),
+        );
+      }
+      body.append(button("Open Source", () => this.source()));
+      return;
+    }
+    if (page === "Review") return this.review(body);
+    if (page === "Attachment") {
+      body.append(
+        button("New brick", () => this.go("Inventory")),
+        button("Subassembly", () => this.go("Subassembly")),
+      );
+      return;
+    }
+    if (page === "Inventory") return this.inventory(body);
+    body.append(grid);
+    if (page === "Base brick" || page === "Moving brick") {
+      const search = field(
+        "Find",
+        this.query,
+        (value) => {
+          this.query = value;
+          for (const node of grid.children)
+            node.hidden = !node.dataset.search.includes(value.toLowerCase());
+        },
+        "search",
+      );
+      body.insertBefore(search, grid);
+    }
+    if (page === "Subassembly" || page === "Switch") {
+      for (const g of c.groups.filter((g) => g.id !== this.group)) {
+        if (page === "Subassembly" && !this.options.instances.some((i) => i.group === g.id)) continue;
+        this.tile(
+          grid,
+          (g.ref || g.id) + " · " + c.bricks.filter((b) => b.group === g.id).length,
+          { group: g.id },
+          () => {
+            if (page === "Switch") {
+              this.group = g.id;
+              this.cancel();
+            } else {
+              this.movingGroup = g.id;
+              this.go("Moving brick");
+            }
+          },
+        );
+      }
+    } else if (page.endsWith("brick")) {
+      const base = page === "Base brick";
+      for (const b of c.bricks.filter((b) => b.group === (base ? this.group : this.movingGroup))) {
+        if (!base && !this.options.instances.some((i) => i.id === b.id)) continue;
+        const enabled = b.ref && b.ports.length;
+        if (enabled) this.allowed.add(b.id);
+        this.tile(
+          grid,
+          b.ref || b.id,
+          { focus: b.id, isolate: true },
+          () => this.choose(b.id),
+          this.selection === b.id,
+          !b.ref
+            ? "No accessible binding. Name this brick in Source."
+            : b.asset + " · " + b.ports.length + " free ports",
+          !enabled,
+        );
+        grid.lastChild.dataset.search = [b.id, b.ref, b.asset].join(" ").toLowerCase();
+        grid.lastChild.hidden = !grid.lastChild.dataset.search.includes(this.query.toLowerCase());
+      }
+    } else {
+      const base = page === "Base port";
+      const names = base
+        ? c.bricks.find((b) => b.id === a.base).ports
+        : this.currentItem().ports.map((p) => p.name);
+      for (const port of names) {
+        this.allowed.add(port);
+        this.tile(
+          grid,
+          port,
+          {
+            focus: base ? a.base : a.moving,
+            asset: base ? null : a.asset,
+            isolate: true,
+            port,
+            ports: [port],
+            xray: this.viewport.xray,
+          },
+          () => this.choose(port),
+          port === this.selection,
+        );
+      }
+    }
+  }
+  inventory(body) {
+    const a = this.action;
+    const buffered = a.type === "allocate" ? [] : this.options.instances.filter((b) => !b.group);
+    if (buffered.length) {
+      const grid = el("div", "me-grid");
+      body.append(el("strong", "", "In buffer"), grid);
+      for (const b of buffered)
+        this.tile(grid, b.id, { focus: b.id, isolate: true }, () => this.moving(b, false));
+    }
+    const controls = el("div", "me-row");
+    const grid = el("div", "me-grid");
+    const search = field(
+      "Search",
+      this.query,
+      (value) => {
+        this.query = value;
+        filter();
+      },
+      "search",
+    );
+    const order = ["Suggested", "Recent", "Most used", "Geometry", "Material", "Inventory", "Name"];
+    const sort = select(
+      "Order",
+      order.map((n) => [n, n]),
+      this.sort,
+      (value) => {
+        this.sort = value;
+        filter();
+      },
+    );
+    controls.append(search, sort);
+    body.append(controls, grid);
+    const filter = () => {
+      for (const img of grid.querySelectorAll("img")) this.tiles.delete(img);
+      grid.replaceChildren();
+      const items = this.options.items.filter((item) =>
+        [item.id, item.syntax, ...item.tags, ...Object.values(item.parts)]
+          .join(" ")
+          .toLowerCase()
+          .includes(this.query.toLowerCase()),
+      );
+      const key = (b) =>
+        ({ Geometry: b.geometry, Material: Object.values(b.parts).join(), Name: b.asset })[this.sort];
+      if (this.sort === "Inventory") items.sort((x, y) => x.order - y.order);
+      else if (this.sort === "Recent") items.sort((x, y) => y.recent - x.recent);
+      else if (this.sort === "Most used") items.sort((x, y) => y.uses - x.uses);
+      else if (this.sort !== "Suggested") items.sort((x, y) => key(x).localeCompare(key(y)));
+      for (const b of items) {
+        const label = b.remaining == null ? b.asset : b.syntax.slice(1) + " × " + b.remaining;
+        this.tile(
+          grid,
+          label,
+          { asset: b.id },
+          () => this.moving(b, true),
+          false,
+          [b.id, b.reason].filter(Boolean).join(" · "),
+        );
+      }
+      if (!items.length) grid.append(el("p", "status-line", "No matching bricks available."));
+      if (this.viewport.observer && grid.isConnected)
+        for (const img of grid.querySelectorAll("img")) this.viewport.observer.observe(img);
+    };
+    filter();
+  }
+  review(body) {
+    const a = this.action;
+    const row = el("div", "me-row me-review");
+    body.append(row);
+    const input = (key, label, type = "text") => {
+      const f = field(
+        label,
+        a[key],
+        (value) => {
+          a[key] = value;
+          this.update();
+        },
+        type,
+      );
+      row.append(f);
+    };
+    if (a.asset) input("brick_name", "Brick name");
+    if (a.type === "connect" && !a.asset && !a.enact) {
+      a.name ??= nextName("attachment", this.context.names);
+      input("name", "Attachment name");
+    }
+    if (["new", "repeat", "tag"].includes(a.type))
+      input("name", a.type === "tag" ? "Tag" : a.type === "new" ? "Subassembly" : "Copies");
+    if (a.type === "repeat") {
+      const size = this.context.bricks.filter((b) => b.group === a.group).length;
+      row.append(el("span", "", size * Number(a.count) + " additional bricks"));
+    }
+    if (a.type === "continue" || a.type === "repeat")
+      input("count", a.type === "repeat" ? "Additional copies" : "Stages", "number");
+    if (a.type === "rotate" || a.type === "new") {
+      const axes = [
+        [1, 0, 0],
+        [0, 1, 0],
+        [0, 0, 1],
+      ];
+      a.angle ??= 0;
+      a.axis ??= axes[2];
+      a.pivot ??= [0, 0, 0];
+      row.append(
+        select(
+          "Axis",
+          ["X", "Y", "Z", "Custom"].map((n, i) => [i, n]),
+          a.custom ? 3 : axes.findIndex((x) => String(x) === String(a.axis)),
+          (i) => {
+            a.custom = i === "3";
+            a.axis = axes[i] || [1, 1, 0];
+            this.candidate();
+          },
+        ),
+      );
+      input("angle", "Degrees", "number");
+      for (const key of a.custom ? ["axis", "pivot"] : ["pivot"]) {
+        for (let i = 0; i < 3; i++)
+          row.append(
+            field(
+              (key === "pivot" ? "Pivot (mm) " : "Axis ") + "XYZ"[i],
+              a[key][i],
+              (v) => {
+                a[key][i] = v;
+                this.update();
+              },
+              "number",
+            ),
+          );
+      }
+    }
+    if (a.type === "connect") {
+      const info = this.currentItem().ports.find((p) => p.name === a.moving_port);
+      if (info.rotations > 1) {
+        row.append(
+          select(
+            "Orientation",
+            Array.from({ length: info.rotations }, (_, i) => [
+              i,
+              "Orientation " + (i + 1) + " / " + info.rotations,
+            ]),
+            a.rotation,
+            (value) => {
+              a.rotation = Number(value);
+              this.candidate();
+            },
+          ),
+        );
+      } else if (!info.rotations) input("rotation", "Degrees", "number");
+      if (info.motions.length) {
+        const modes = [
+          ["", "Connected"],
+          ["default", "Approach"],
+          ...info.motions.filter(Boolean).map((m) => ["motion/" + m, m]),
+        ];
+        row.append(
+          select(
+            "Attachment",
+            modes,
+            a.enact ? (a.motion ? "motion/" + a.motion : "default") : "",
+            (v) => {
+              a.enact = !!v;
+              a.motion = v.startsWith("motion/") ? v.slice(7) : "";
+              if (a.enact) a.name = nextName("motion", this.context.names);
+              else delete a.name;
+              this.candidate();
+            },
+          ),
+        );
+        if (a.enact) input("name", "Motion name");
+      }
+      if (!a.asset && this.context.bricks.find((b) => b.id === a.moving)?.group) {
+        row.append(
+          button("Add port pair", () => {
+            (a.extra ??= []).push({});
+            this.preview = null;
+            this.draw();
+          }),
+        );
+        for (const [index, pair] of (a.extra || []).entries()) {
+          const line = el("div", "me-row");
+          for (const [id, key] of [
+            ["base", "port"],
+            ["moving", "moving_port"],
+          ]) {
+            const group = this.context.bricks.find((b) => b.id === a[id]).group;
+            const options = [["", "Select endpoint"]];
+            for (const b of this.context.bricks.filter((b) => b.group === group && b.ref)) {
+              for (const p of b.ports) options.push([b.id + "@" + p, b.ref + " · " + p]);
+            }
+            line.append(
+              select(id, options, pair[id] ? pair[id] + "@" + pair[key] : "", (value) => {
+                [pair[id], pair[key]] = value.split("@");
+                if (pair.port && pair.moving_port) this.candidate();
+                else {
+                  this.preview = null;
+                  this.confirm.disabled = true;
+                }
+              }),
+            );
+          }
+          line.append(
+            field(
+              "Rotation",
+              pair.rotation || 0,
+              (v) => {
+                pair.rotation = v;
+                this.update();
+              },
+              "number",
+            ),
+            button("Remove pair", () => {
+              a.extra.splice(index, 1);
+              this.candidate();
+            }),
+          );
+          body.append(line);
+        }
+      }
+    }
+    if (this.preview) body.append(el("code", "me-result", this.preview.statements.at(-1)?.text));
+  }
+}

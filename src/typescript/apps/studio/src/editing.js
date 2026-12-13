@@ -191,7 +191,7 @@ function primaryEditorViewsForTab(tab) {
     return [["cloud", "Cloud"]];
   }
   const views = [];
-  if (structuredEditorAvailableForTab(tab)) {
+  if (structuredEditorAvailableForTab(tab) || tab.asset?.asset_type === "manual") {
     views.push(["editor", "Editor"]);
   }
   views.push(["source", "Source"]);

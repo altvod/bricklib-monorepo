@@ -781,7 +781,7 @@ class AssemblyGeometryProcessor:
         )
         moving_port = _get_connection_port(moving_instance, moving_connection)
         reference_port = _get_connection_port(reference_instance, reference_connection)
-        compatible = _get_compatible_primitive(
+        compatible = resolve_compatible_primitive(
             moving_instance,
             moving_connection,
             reference_instance,
@@ -1305,7 +1305,7 @@ def _get_connection_port(
 
 
 @dataclasses.dataclass(frozen=True)
-class _CompatiblePrimitive:
+class CompatiblePrimitive:
     """
     Resolved compatible primitive and placements for a connected placement.
     """
@@ -1331,7 +1331,7 @@ class _ResolvedConnectedPlacement:
     reference_connection: AssemblyOffsetConnection
     moving_port: AssemblyConnectionPort
     reference_port: AssemblyConnectionPort
-    compatible: _CompatiblePrimitive
+    compatible: CompatiblePrimitive
     reference_transform: Transformation
     final_transform: Transformation
 
@@ -1358,12 +1358,13 @@ class _ResolvedConnectionEnactment:
     owner_transform: Transformation
 
 
-def _get_compatible_primitive(
+def resolve_compatible_primitive(
     moving_instance: BrickInstance,
     moving_connection: AssemblyOffsetConnection,
     reference_instance: BrickInstance,
     reference_connection: AssemblyOffsetConnection,
-) -> _CompatiblePrimitive:
+) -> CompatiblePrimitive:
+    """Resolve the same primitive and participant roles for placement and editing."""
     moving_port = _get_connection_port(moving_instance, moving_connection)
     reference_port = _get_connection_port(reference_instance, reference_connection)
 
@@ -1397,7 +1398,7 @@ def _get_compatible_primitive(
             f"Connection primitive {primitive_id.value!r} is not resolved"
         )
 
-    return _CompatiblePrimitive(
+    return CompatiblePrimitive(
         primitive=primitive,
         moving_placement=moving_placement,
         reference_placement=reference_placement,
