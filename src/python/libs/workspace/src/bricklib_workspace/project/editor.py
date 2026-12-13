@@ -10,6 +10,7 @@ from typing import Any
 import yaml
 from marshmallow import ValidationError
 
+from bricklib_assets.asset_library.loader import AssetLibraryLoader
 from bricklib_assets.catalog import ProjectAssetCatalog
 from bricklib_assets.editing.model import (
     AffectedAsset,
@@ -29,8 +30,14 @@ from bricklib_workspace.project.asset_dependencies import (
     ConfigFileRef,
     DependencyNodeRef,
 )
+from bricklib_workspace.project.formula_policy import (
+    library_policy_diagnostics,
+    manual_source_diagnostics,
+    project_policy_diagnostics,
+)
 from bricklib_workspace.project.model.project import Project
 from bricklib_workspace.project.project_loader import ProjectLoader
+from bricklib_workspace.project.project_schema import ProjectConfigSchema
 
 
 @dataclasses.dataclass(frozen=True)
@@ -1049,6 +1056,7 @@ class ProjectWorkspaceEditor:
                 )
             for project_library in loaded.asset_libraries:
                 diagnostics.extend(validate_asset_library(project_library.library))
+            diagnostics.extend(project_policy_diagnostics(loaded, temporary_project))
             diagnostics.extend(_unresolved_project_reference_diagnostics(loaded))
         return tuple(diagnostics)
 
@@ -1238,6 +1246,24 @@ class ProjectFileEditor:
         diagnostics = list(
             _check_project_file_content(reference, path, updated_content)
         )
+        if not diagnostics and reference.kind == "project-config":
+            try:
+                config = ProjectConfigSchema().load(yaml.safe_load(updated_content))
+                policies = config["policies"]
+                for library in config["libraries"]:
+                    loaded = AssetLibraryLoader().load_library(
+                        self.project_dir / library.path
+                    )
+                    diagnostics.extend(
+                        library_policy_diagnostics(loaded, policies, library.id.value)
+                    )
+                diagnostics.extend(
+                    manual_source_diagnostics(self.registry, self.project_dir, policies)
+                )
+            except Exception as exc:
+                diagnostics.append(
+                    AssetEditDiagnostic("error", f"Invalid project config: {exc}")
+                )
         result = ProjectFileEditResult(
             reference=reference,
             source_file=path,
@@ -1849,6 +1875,12 @@ def _check_project_file_content(
     path: Path,
     content: str,
 ) -> tuple[AssetEditDiagnostic, ...]:
+    if reference.kind not in {"project-config", "cli-config", "orchestration-config"}:
+        return (
+            AssetEditDiagnostic(
+                "error", "Use the asset editor for asset updates, including manuals."
+            ),
+        )
     if not content.strip():
         return (
             AssetEditDiagnostic(

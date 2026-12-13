@@ -127,10 +127,10 @@ Double-quoted strings are formulas. They use the same syntax described in
 [Formula syntax](formula.md).
 
 ```bams
-move = translate(dx="0 mm", dy="0 mm", dz="[block_size]")
+move = translate(dx="0", dy="0", dz="[block_size]")
 turn = rotate(
     axis=axis(
-        origin=point("0 mm", "0 mm", "0 mm"),
+        origin=point("0", "0", "0"),
         direction=direction("0", "0", "1"),
     ),
     angle="45 deg",
@@ -187,7 +187,7 @@ They cannot call action-producing functions such as `allocate(...)`,
 `connect(...)`, `repeat(...)`, or `tag(...)`:
 
 ```bams
-origin = point("0 mm", "0 mm", "0 mm")
+origin = point("0", "0", "0")
 z_axis = axis(origin=origin, direction=direction("0", "0", "1"))
 original_subassembly = subassembly_step.original_subassembly
 ```
@@ -199,7 +199,7 @@ geometry:
 original_subassembly {
     block = allocation_step.block
     connector = allocation_step.connector
-    origin = point("0 mm", "0 mm", "0 mm")
+    origin = point("0", "0", "0")
     z_axis = axis(origin=origin, direction=direction("0", "0", "1"))
 }
 ```
@@ -413,7 +413,7 @@ start = step {
         parts.block,
         rotate(
             axis=axis(
-                origin=point("0 mm", "0 mm", "0 mm"),
+                origin=point("0", "0", "0"),
                 direction=direction("0", "0", "1"),
             ),
             angle="15 deg",
@@ -429,7 +429,7 @@ scene axis and returns the same subassembly handle.
 
 ```bams
 y_axis = axis(
-    origin=point("0 mm", "0 mm", "0 mm"),
+    origin=point("0", "0", "0"),
     direction=direction("0", "1", "0"),
 )
 
@@ -688,11 +688,11 @@ finish = step {
 BAMS can build transformation values for `new_subassembly`.
 
 ```bams
-move_up = translate(dx="0 mm", dy="0 mm", dz="20 mm")
+move_up = translate(dx="0", dy="0", dz="[block_size]")
 
 turn = rotate(
     axis=axis(
-        origin=point("0 mm", "0 mm", "0 mm"),
+        origin=point("0", "0", "0"),
         direction=direction("0", "0", "1"),
     ),
     angle="45 deg",

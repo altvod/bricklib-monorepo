@@ -62,3 +62,12 @@ class FunctionCallNode(FormulaNode):
 
     function_name: str
     arguments: tuple[FormulaNode, ...]
+
+
+def contains_distance_literal(node: FormulaNode) -> bool:
+    """Inspect literal units without expanding variables or evaluating arithmetic."""
+    if isinstance(node, NumberNode):
+        return node.unit in (Unit.METERS, Unit.MILLIMETERS)
+    if isinstance(node, FunctionCallNode):
+        return any(contains_distance_literal(arg) for arg in node.arguments)
+    return False

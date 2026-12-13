@@ -34,6 +34,10 @@ from bricklib_video.serialization.schemas.video import (
     VideoDefinitionFileSchema,
     VideoExportProfileDefinitionFileSchema,
 )
+from bricklib_workspace.project.model.policies import (
+    DistanceLiteralPolicy,
+    ProjectPolicies,
+)
 from bricklib_workspace.project.model.project import (
     AssetLibraryReference,
     BrickSet,
@@ -62,6 +66,7 @@ class ProjectConfigLoadResult:
     library_references: tuple[AssetLibraryReference, ...]
     asset_libraries: tuple[ProjectAssetLibrary, ...]
     asset_library: AssetLibrary
+    policies: ProjectPolicies
 
 
 class AssetLibraryReferenceSchema(MarshmallowSchema):
@@ -82,6 +87,20 @@ class AssetLibraryReferenceSchema(MarshmallowSchema):
         )
 
 
+class ProjectPoliciesSchema(MarshmallowSchema):
+    """Optional formula restrictions for the whole project."""
+
+    distance_literals = fields.Enum(
+        DistanceLiteralPolicy,
+        by_value=True,
+        load_default=DistanceLiteralPolicy.UNRESTRICTED,
+    )
+
+    @post_load
+    def make_policies(self, data: dict[str, Any], **_: Any) -> ProjectPolicies:
+        return ProjectPolicies(**data)
+
+
 class ProjectConfigSchema(MarshmallowSchema):
     """
     Marshmallow schema for project.yaml.
@@ -89,6 +108,7 @@ class ProjectConfigSchema(MarshmallowSchema):
 
     id = ProjectIdSchema(required=True)
     description = fields.String(required=False, allow_none=True, load_default=None)
+    policies = fields.Nested(ProjectPoliciesSchema, load_default=ProjectPolicies)
     libraries = fields.List(
         fields.Nested(AssetLibraryReferenceSchema),
         required=True,
@@ -145,6 +165,7 @@ class ProjectConfigFile(NodeField):
         )
         return ProjectConfigLoadResult(
             id=config["id"],
+            policies=config["policies"],
             description=config["description"],
             library_references=tuple(config["libraries"]),
             asset_libraries=asset_libraries,
@@ -481,6 +502,7 @@ class ProjectFSchema(Schema):
             id=config.id,
             description=config.description,
             asset_library=config.asset_library,
+            policies=config.policies,
             library_references=config.library_references,
             asset_libraries=config.asset_libraries,
             manual_styles=tuple(data["manual_styles"]),

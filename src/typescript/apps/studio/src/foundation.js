@@ -1385,9 +1385,9 @@ function normalizeTransformationStep(step) {
     return {
       type: "translation",
       vector: {
-        dx: step.vector?.dx || "0 mm",
-        dy: step.vector?.dy || "0 mm",
-        dz: step.vector?.dz || "0 mm",
+        dx: step.vector?.dx || "0",
+        dy: step.vector?.dy || "0",
+        dz: step.vector?.dz || "0",
       },
     };
   }

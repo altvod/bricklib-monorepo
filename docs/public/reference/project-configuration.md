@@ -107,6 +107,29 @@ A set folder's name is only a storage path; the set ID comes
 from `set.yaml`, so folders may use human-friendly names such as
 `set-001-skyscraper`.
 
+### Distance literals
+
+To require named distances, add the following to `project.yaml`.
+
+```yaml
+policies:
+  distance_literals: variables-only
+```
+
+The default, `unrestricted`, allows literal distances wherever the formula
+accepts a length. With `variables-only`, only library variable definitions may
+contain numbers with `mm` or `m` units. The rule applies to every linked
+library, including geometry offsets, ports and transform templates, and to
+project and set BAMS formulas. Each project applies its own policy to shared
+libraries.
+
+For example, replace `[width] + 2 mm` with `[width] + [clearance]` and define
+`clearance` in the library. Replace `0 mm` with `0`. Unitless factors and
+angles such as `22.5 deg` remain valid. See the [formula guide](formula.md#variables).
+
+Run `brickcli project --project-dir PATH validate` to check the project.
+Studio checks proposed policy changes and staged asset edits before saving.
+
 ## Asset Library
 
 Reusable asset items live in their own file inside a type-specific subdirectory.
@@ -286,8 +309,8 @@ transform templates. A transformation is always a flat sequence of atomic steps:
 steps:
   - type: translation
     vector:
-      dx: "0 mm"
-      dy: "0 mm"
+      dx: "0"
+      dy: "0"
       dz: "[block_size] / 2"
   - type: rotation
     axis:
@@ -314,8 +337,8 @@ Translation step:
 ```yaml
 - type: translation
   vector:
-    dx: "0 mm"
-    dy: "0 mm"
+    dx: "0"
+    dy: "0"
     dz: "[block_size] / 2"
 ```
 
@@ -350,8 +373,8 @@ transformation:
   steps:
     - type: translation
       vector:
-        dx: 0 mm
-        dy: 0 mm
+        dx: "0"
+        dy: "0"
         dz: "[block_size] / 2"
 tags:
   - placement
@@ -432,8 +455,8 @@ enactments:
     steps:
       - type: translation
         vector:
-          dx: "0 mm"
-          dy: "0 mm"
+          dx: "0"
+          dy: "0"
           dz: "[block_size]"
 ```
 
@@ -566,8 +589,11 @@ Positional camera:
 id: close-camera
 camera:
   type: positional
-  position: {x: "40 mm", y: "-60 mm", z: "35 mm"}
-  target: {x: "0 mm", y: "0 mm", z: "0 mm"}
+  position:
+    x: "[block_size] * 2"
+    y: "-[block_size] * 3"
+    z: "[block_size] * 1.75"
+  target: {x: "0", y: "0", z: "0"}
   up: {dx: "0", dy: "0", dz: "1"}
   field_of_view: 35 deg
 ```

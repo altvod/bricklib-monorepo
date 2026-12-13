@@ -45,10 +45,18 @@ Parentheses (`()`) may be used for grouping and controlling operation order: `[x
 Variable references are enclosed in brackets (`[]`) and use variable IDs:
 `[variable_id] + 8`
 
-BAMS quoted formula literals use this same syntax:
+We recommend defining distances in library variables and deriving offsets from
+those variables. For example, define `block_size` as `20 mm` once and use
+`[block_size] / 2` for the center of a face. Use unitless `0` for a zero offset.
+Simple angles can be written directly, including `90 deg`, `22.5 deg` and
+`10 deg / 3`. In a fraction, put the unit on the numerator. The expression
+`10 / 3 deg` divides by an angle.
+
+Projects can [require distance variables](project-configuration.md#distance-literals).
+BAMS quoted formulas use the same syntax.
 
 ```bams
-move = translate(dx="0 mm", dy="0 mm", dz="[block_size]")
+move = translate(dx="0", dy="0", dz="[block_size]")
 ```
 
 ### Functions:

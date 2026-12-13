@@ -214,6 +214,7 @@ from bricklib_workspace.manual.plan.runner import ManualPlanRunner
 from bricklib_workspace.manual.processor import ManualPlanProcessor
 from bricklib_workspace.project.asset_resolver import ProjectAssetResolver
 from bricklib_workspace.project.formula_evaluator import ProjectFormulaEvaluator
+from bricklib_workspace.project.formula_policy import project_policy_diagnostics
 from bricklib_workspace.project.model.project import (
     ManualDefinition,
     Project,
@@ -583,6 +584,9 @@ class BricklibApplication:
         """
         Validate the loaded project by resolving reusable render and brick data.
         """
+        errors = list(project_policy_diagnostics(self.registry, self.project_dir))
+        if errors:
+            raise ValueError("\n".join(error.message for error in errors))
         asset_library = self.registry.asset_library
         ProjectRenderMaterialLibraryBuilder(asset_library).build_library()
         scene_resolver = ProjectScenePresetResolver(asset_library)
@@ -1884,6 +1888,7 @@ class BricklibApplication:
             else None
         )
         return ManualDslInterpreter(
+            policies=self.registry.policies,
             formula_evaluator=ProjectFormulaEvaluator(
                 list(self.registry.asset_library.variable_definitions)
             ),

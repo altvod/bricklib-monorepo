@@ -15,3 +15,13 @@ Keep `project.yaml`, `cli.yaml` and `orchestration.yaml` separate from editable
 assets. Manuals, documents, styles, formats, sets, videos and profiles are assets.
 See [directory formats](../../docs/public/reference/project-configuration.md)
 and the [workspace schema](../../src/python/libs/workspace/src/bricklib_workspace/project/project_schema.py).
+
+## Distance literals
+
+The optional `project.yaml` key `policies.distance_literals` accepts
+`unrestricted` (default) or `variables-only`. Reject unknown values. In
+`variables-only` mode, reject parsed length literals anywhere in library
+formulas outside variable definitions and in project and set BAMS formulas.
+Check before variable expansion, including nested expressions and zero with
+units. Unitless zero is valid. Project validation and staged edits share this
+rule. See [policy tests](../../tests/test_distance_policy.py).

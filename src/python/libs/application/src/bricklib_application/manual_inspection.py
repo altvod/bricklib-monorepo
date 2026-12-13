@@ -30,6 +30,7 @@ from bricklib_manuals.dsl.metadata import (
 )
 from bricklib_manuals.dsl.parser.lark.parser import LarkManualDslParser
 from bricklib_workspace.project.asset_resolver import ProjectAssetResolver
+from bricklib_workspace.project.formula_policy import manual_policy_diagnostics
 from bricklib_workspace.project.model.project import Project
 
 
@@ -190,15 +191,19 @@ class ManualScriptInspector:
             )
 
         parsed_steps = executable_document.steps
+        policy_errors = tuple(
+            ManualInspectionDiagnostic(item.severity, item.message)
+            for item in manual_policy_diagnostics(document, self._project.policies)
+        )
         return ManualInspectionResult(
             source="backend",
-            status="ready",
+            status="error" if policy_errors else "ready",
             content=spec.content,
             steps=tuple(
                 self._step_result(index, step, scanned_steps, spec.current_set_id)
                 for index, step in enumerate(parsed_steps)
             ),
-            diagnostics=_document_diagnostics(document, scanned_steps),
+            diagnostics=_document_diagnostics(document, scanned_steps) + policy_errors,
         )
 
     def _step_result(

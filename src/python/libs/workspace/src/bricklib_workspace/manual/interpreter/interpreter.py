@@ -143,6 +143,8 @@ from bricklib_workspace.manual.plan.actions import (
     StartSubassemblyAction,
 )
 from bricklib_workspace.manual.plan.model import ManualPlan, ManualPlanStep
+from bricklib_workspace.project.formula_policy import manual_policy_diagnostics
+from bricklib_workspace.project.model.policies import ProjectPolicies
 
 
 class _EvaluationContext(enum.Enum):
@@ -191,6 +193,8 @@ class ManualDslInterpreter:
     )
     settings: ManualPlanSettings = dataclasses.field(default_factory=ManualPlanSettings)
 
+    policies: ProjectPolicies = ProjectPolicies()
+
     def interpret(self, document: ManualDslDocument) -> ManualPlan:
         """
         Interpret a manual DSL document into a manual plan.
@@ -199,6 +203,8 @@ class ManualDslInterpreter:
 
     def interpret_with_scope(self, document: ManualDslDocument):
         """Return the execution plan and resolved bindings at the end of a prefix."""
+        for diagnostic in manual_policy_diagnostics(document, self.policies):
+            raise ManualDslInterpretationError(diagnostic.message)
         document = executable_manual_document(document)
         state = _InterpretationState(
             handle_generator=self.handle_generator,

@@ -106,6 +106,7 @@ class ProjectManualRuntimeFactory:
 
     def _interpreter(self, settings: ManualPlanSettings):
         return ManualDslInterpreter(
+            policies=self.registry.policies,
             formula_evaluator=ProjectFormulaEvaluator(
                 list(self.registry.asset_library.variable_definitions)
             ),

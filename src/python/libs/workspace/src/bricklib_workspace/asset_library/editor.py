@@ -3,7 +3,6 @@ from __future__ import annotations
 import dataclasses
 import os
 import tempfile
-from collections.abc import Iterable
 from pathlib import Path
 
 import yaml
@@ -31,7 +30,6 @@ from bricklib_assets.serialization.schemas.rendering import (
     ScenePresetSchema,
 )
 from bricklib_core.exc import EvaluationError
-from bricklib_core.formula.formula import Formula
 from bricklib_core.ids.asset_library import (
     BrickGeometryId,
     CameraPresetId,
@@ -45,6 +43,7 @@ from bricklib_core.ids.asset_library import (
     VariableDefinitionId,
 )
 from bricklib_workspace.project.formula_evaluator import ProjectFormulaEvaluator
+from bricklib_workspace.project.formula_policy import iter_formula_fields
 
 
 class AssetLibraryEditor:
@@ -412,7 +411,7 @@ def _validate_dependency_references(
 def _validate_formulas(asset_library: AssetLibrary) -> tuple[AssetEditDiagnostic, ...]:
     diagnostics: list[AssetEditDiagnostic] = []
     evaluator = ProjectFormulaEvaluator(list(asset_library.variable_definitions))
-    for field_path, formula in _iter_formula_fields(asset_library):
+    for field_path, formula in iter_formula_fields(asset_library):
         try:
             evaluator.evaluate(formula)
         except EvaluationError as exc:
@@ -424,27 +423,6 @@ def _validate_formulas(asset_library: AssetLibrary) -> tuple[AssetEditDiagnostic
                 )
             )
     return tuple(diagnostics)
-
-
-def _iter_formula_fields(
-    value: object,
-    path: str = "",
-) -> Iterable[tuple[str, Formula]]:
-    if isinstance(value, Formula):
-        yield path, value
-        return
-
-    if dataclasses.is_dataclass(value) and not isinstance(value, type):
-        for field in dataclasses.fields(value):
-            if field.name == "source_filename":
-                continue
-            next_path = f"{path}.{field.name}" if path else field.name
-            yield from _iter_formula_fields(getattr(value, field.name), next_path)
-        return
-
-    if isinstance(value, tuple | list):
-        for index, item in enumerate(value):
-            yield from _iter_formula_fields(item, f"{path}[{index}]")
 
 
 def _unknown_reference(

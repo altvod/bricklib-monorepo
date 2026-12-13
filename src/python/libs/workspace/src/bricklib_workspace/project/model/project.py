@@ -21,6 +21,7 @@ from bricklib_core.ids.project import (
 )
 from bricklib_manuals.animation.style import ManualAnimationStyle
 from bricklib_workspace.project.manual_style import ManualStyle
+from bricklib_workspace.project.model.policies import ProjectPolicies
 
 if TYPE_CHECKING:
     from bricklib_workspace.project.asset_dependencies import ProjectDependencyIndex
@@ -319,6 +320,7 @@ class Project:
     sets: tuple[BrickSet, ...] = dataclasses.field(default_factory=tuple)
     root_path: Path = Path(".")
     description: str | None = None
+    policies: ProjectPolicies = ProjectPolicies()
 
     def __post_init__(self) -> None:
         object.__setattr__(

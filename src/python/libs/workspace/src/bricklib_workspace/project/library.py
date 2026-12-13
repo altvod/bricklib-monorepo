@@ -7,6 +7,7 @@ from bricklib_workspace.asset_library.editor import (
     AssetEditDiagnostic,
     validate_asset_library,
 )
+from bricklib_workspace.project.formula_policy import library_policy_diagnostics
 from bricklib_workspace.project.model.project import Project, ProjectAssetLibrary
 
 
@@ -108,6 +109,13 @@ class ProjectLibraryCatalog:
         diagnostics: list[AssetEditDiagnostic] = []
         for project_library in selected_libraries:
             diagnostics.extend(validate_asset_library(project_library.library))
+            diagnostics.extend(
+                library_policy_diagnostics(
+                    project_library.library,
+                    self._project.policies,
+                    project_library.reference.id.value,
+                )
+            )
 
         return ProjectLibraryValidationResult(
             library_count=len(selected_libraries),

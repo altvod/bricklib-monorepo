@@ -362,6 +362,7 @@ class ProjectVideoResolver:
         source = self._resolve_project_file(manual.path).read_text(encoding="utf-8")
         document = LarkManualDslParser().parse(source)
         interpreter = ManualDslInterpreter(
+            policies=self.registry.policies,
             formula_evaluator=self._formula_evaluator,
             brick_reference_resolver=self._manual_brick_reference_resolver(manual),
             **self._manual_plan_settings_kwargs(manual_style_id),
