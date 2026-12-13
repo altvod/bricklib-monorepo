@@ -77,7 +77,7 @@ class ManualSource:
             limit = start
         return text
 
-    def append(self, index, line):
+    def append(self, index, lines):
         block = self.steps[index].children[-1]
         pos = self.span(block)[1] - 1
         statements = self.statements(index)
@@ -87,21 +87,21 @@ class ManualSource:
             prefix = self.text[self.text.rfind("\n", 0, first) + 1 : first]
             if prefix.isspace():
                 indent = prefix
+        line = (self.nl + indent).join(lines)
         start = self.text.rfind("\n", 0, pos) + 1
         if not self.text[start:pos].strip():
             return start, start, indent + line + self.nl
         return pos, pos, self.nl + indent + line + self.nl
 
-    def insert(self, index, blocks):
+    def insert(self, index, name, lines):
         pos = (
             self.span(self.steps[index])[0]
             if index < len(self.steps)
             else len(self.text)
         )
-        text = (self.nl * 2).join(
-            f"{identifier(name)} = step {{{self.nl}    {line}{self.nl}}}"
-            for name, line in blocks
-        )
+        separator = self.nl + "    "
+        body = separator.join(lines)
+        text = f"{identifier(name)} = step {{{separator}{body}{self.nl}}}"
         if pos == len(self.text):
             return (
                 pos,
@@ -212,14 +212,8 @@ class ManualSource:
     def remove_action(self, index, node):
         edits = [self.remove(node)]
         name = self.document.steps[index].name
-        if (
-            not index
-            or not name
-            or self.document.steps[index - 1].name != name + "_parts"
-        ):
-            return self.apply(edits)
-        # Reclaim only a directly referenced scalar allocation in a paired step.
-        parts = name + "_parts"
+        # Only reclaim a scalar allocation if it feeds this action alone.
+        parts = name + "_parts" if name else None
         for call in node.find_data("function_call"):
             if call.children[0] not in ("new_subassembly", "connect", "enact"):
                 continue
@@ -227,21 +221,42 @@ class ManualSource:
             arg = args[0 if call.children[0] == "new_subassembly" else 1].children[-1]
             if arg.data == "port_reference":
                 arg = arg.children[0]
-            if (
-                arg.data != "attribute_expression"
-                or self.fragment(arg.children[0]) != parts
-            ):
-                continue
-            if (
-                sum(
-                    self.fragment(t) == self.fragment(arg)
+            if arg.data == "variable_reference":
+                key = arg.children[0]
+                statements = self.statements(index)
+                position = statements.index(node)
+                if not position:
+                    continue
+                candidates = [statements[position - 1]]
+                references = self.steps[index].find_data("variable_reference")
+                if sum(t.children[0] == key for t in references) != 1:
+                    continue
+                if any(
+                    t.children[1] == key
                     for t in self.tree.find_data("attribute_expression")
-                )
-                != 1
+                ):
+                    continue
+            elif (
+                arg.data == "attribute_expression"
+                and index
+                and parts
+                and self.document.steps[index - 1].name == parts
+                and self.fragment(arg.children[0]) == parts
             ):
+                key = arg.children[1]
+                candidates = self.statements(index - 1)
+                if (
+                    sum(
+                        self.fragment(t) == self.fragment(arg)
+                        for t in self.tree.find_data("attribute_expression")
+                    )
+                    != 1
+                ):
+                    continue
+            else:
                 continue
-            for stmt in self.statements(index - 1):
-                if stmt.data != "assignment" or stmt.children[0] != arg.children[1]:
+            for stmt in candidates:
+                if stmt.data != "assignment" or stmt.children[0] != key:
                     continue
                 value = stmt.children[1]
                 if (

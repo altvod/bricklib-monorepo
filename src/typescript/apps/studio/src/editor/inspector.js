@@ -241,11 +241,8 @@ export function createInspector({handleSourceEditorInput, loadBrowserItems, open
     header.appendChild(
       makeElement("h2", { text: `${operation} ${modalState.assetType}` }),
     );
-    header.appendChild(
-      makeElement("p", {
-        text: assetCreateCopySubtitle(modalState),
-      }),
-    );
+    const subtitle = makeElement("p");
+    header.appendChild(subtitle);
     dialog.appendChild(header);
 
     const body = makeElement("div", { className: "modal-body asset-create-copy-body" });
@@ -306,7 +303,8 @@ export function createInspector({handleSourceEditorInput, loadBrowserItems, open
       pathField.appendChild(pathInput);
       body.appendChild(pathField);
     }
-    body.appendChild(renderAssetCreateCopyValidation(modalState));
+    const validation = makeElement("div");
+    body.appendChild(validation);
     dialog.appendChild(body);
 
     const footer = makeElement("footer", { className: "modal-actions" });
@@ -322,10 +320,15 @@ export function createInspector({handleSourceEditorInput, loadBrowserItems, open
       "plus",
     );
     actionButton.type = "button";
-    actionButton.disabled =
-      modalState.saving ||
-      modalState.validationStatus !== "ready" ||
-      modalState.validationResult?.can_save !== true;
+    modalState.refreshValidation = () => {
+      subtitle.textContent = assetCreateCopySubtitle(modalState);
+      validation.replaceChildren(renderAssetCreateCopyValidation(modalState));
+      actionButton.disabled =
+        modalState.saving ||
+        modalState.validationStatus !== "ready" ||
+        modalState.validationResult?.can_save !== true;
+    };
+    modalState.refreshValidation();
     actionButton.addEventListener("click", () => {
       runAssetCreateCopyModalAction().catch(showError);
     });
@@ -369,43 +372,44 @@ export function createInspector({handleSourceEditorInput, loadBrowserItems, open
     const id = modalState.id.trim();
     modalState.validationSequence += 1;
     const sequence = modalState.validationSequence;
+    modalState.validationError = null;
     if (!id) {
       modalState.validationStatus = "ready";
       modalState.validationResult = {
         can_save: false,
         diagnostics: [{ severity: "error", message: "ID cannot be empty." }],
       };
-      renderActiveModal();
+      modalState.refreshValidation();
       return;
     }
     modalState.validationStatus = "checking";
-    modalState.validationError = null;
+    modalState.refreshValidation();
     const endpoint =
       modalState.mode === "copy" ? "/api/assets/check-copy" : "/api/assets/check-create";
     sendJson(endpoint, assetCreateCopyPayload(modalState))
       .then((result) => {
         if (
-          state.activeModal?.type !== "asset-create-copy" ||
-          state.activeModal.validationSequence !== sequence
+          state.activeModal !== modalState ||
+          modalState.validationSequence !== sequence
         ) {
           return;
         }
-        state.activeModal.validationStatus = "ready";
-        state.activeModal.validationResult = result;
-        state.activeModal.validationError = null;
-        renderActiveModal();
+        modalState.validationStatus = "ready";
+        modalState.validationResult = result;
+        modalState.validationError = null;
+        modalState.refreshValidation();
       })
       .catch((error) => {
         if (
-          state.activeModal?.type !== "asset-create-copy" ||
-          state.activeModal.validationSequence !== sequence
+          state.activeModal !== modalState ||
+          modalState.validationSequence !== sequence
         ) {
           return;
         }
-        state.activeModal.validationStatus = "error";
-        state.activeModal.validationResult = null;
-        state.activeModal.validationError = error.message;
-        renderActiveModal();
+        modalState.validationStatus = "error";
+        modalState.validationResult = null;
+        modalState.validationError = error.message;
+        modalState.refreshValidation();
       });
   }
 

@@ -56,7 +56,7 @@ class ManualEditorTest(unittest.TestCase):
     def test_build_three_block_line(self):
         first = self.start()
         pin = self.connect(first, "right", PIN, "bottom", enact=True)
-        self.assertEqual(len(self.ctx["steps"]), 2)
+        self.assertEqual(len(self.ctx["steps"]), 1)
         self.assertTrue(self.ctx["groups"][0]["locked"])
         self.assertFalse(self.ctx["bricks"][0]["ports"])
         self.end()
@@ -79,7 +79,7 @@ class ManualEditorTest(unittest.TestCase):
         reopened = edit(
             self.app, dict(updated_content=self.payload["updated_content"]), None
         )
-        self.assertEqual(len(reopened["steps"]), 11)
+        self.assertEqual(len(reopened["steps"]), 7)
         self.assertEqual(len(reopened["bricks"]), 21)
         self.assertTrue(all(b["ref"] for b in reopened["bricks"]))
         self.assertEqual(len(reopened["groups"]), 3)
@@ -134,10 +134,45 @@ class ManualEditorTest(unittest.TestCase):
         base = self.start()
         self.connect(base, "right", PIN, "bottom")
         self.apply("rename", name="building")
-        self.assertIn("building_parts.left", self.payload["updated_content"])
-        self.apply("remove", statement=1)
+        self.assertIn("building = step", self.payload["updated_content"])
+        self.assertIn("new_subassembly(left)", self.payload["updated_content"])
+        self.apply("remove", statement=3)
         self.assertNotIn("brick-02", self.payload["updated_content"])
         self.assertEqual(len(self.ctx["bricks"]), 1)
+
+    def test_combined_step_preserves_layout_and_names(self):
+        self.payload["updated_content"] += (
+            "frame = step {\r\n  tag('start') # keep\r\n}\r\n"
+        )
+        base = self.start()
+        self.connect(base, "right", PIN, "bottom", brick_name="pin")
+        source = self.payload["updated_content"]
+        self.assertIn("  tag('start') # keep\r\n  left = allocate(", source)
+        self.assertIn(
+            "  pin = allocate($$brick-02-default)\r\n  connect(left@right, pin@bottom,",
+            source,
+        )
+        self.assertNotIn("_parts", source)
+        self.assertEqual(self.ctx["bricks"][0]["ref"], "pin")
+        with self.assertRaisesRegex(ValueError, "already in use"):
+            self.apply("new", asset=BLOCK, name="same", brick_name="same")
+
+    def test_legacy_parts_step_is_preserved(self):
+        original = (
+            "id = $$demo\nframe_parts = step { left = allocate($$brick-01-default) }\n"
+            "frame = step { body = new_subassembly(frame_parts.left) }\n"
+        )
+        self.payload["updated_content"] = original
+        base = edit(self.app, self.payload, None)["bricks"][0]["id"]
+        self.connect(base, "right", PIN, "bottom")
+        self.assertTrue(
+            self.payload["updated_content"].startswith(original.split("frame =")[0])
+        )
+        self.assertEqual(self.ctx["index"], 1)
+        self.apply("remove", statement=2)
+        self.assertNotIn("brick-02", self.payload["updated_content"])
+        self.apply("remove", statement=0)
+        self.assertNotIn("brick-01", self.payload["updated_content"])
 
     def test_source_spans(self):
         text = (
@@ -169,7 +204,7 @@ class ManualEditorTest(unittest.TestCase):
         base = self.start()
         self.end()
         self.connect(base, "top", PIN, "bottom", step="pin")
-        self.payload.update(index=1)
+        self.payload.update(index=0)
         with self.assertRaises(ManualPlanExecutionError):
             self.connect(base, "top", PIN, "bottom")
 

@@ -658,13 +658,14 @@
   position: absolute;
   top: 5px;
   left: 5px;
-  right: 5px;
+  right: 68px;
   pointer-events: none;
 }
 .me-camera > * {
   pointer-events: auto;
 }
 .me-camera select {
+  max-width: 100%;
   margin-right: auto;
 }
 .me-rendering {

@@ -1,5 +1,4 @@
 import { assetKey, makeElement, previewViewModesForTab, resetBamsStepPreviewQueue, selectedPreviewMode, stableStringHash } from "./foundation.js";
-import { createIcon } from "./icons.ts";
 import { portPreviewVariant, reloadTabSource } from "./models.js";
 import { elements, generatedPreviewAssetTypes, generatedPreviewShapes, state, tagCloudTabId } from "./state.js";
 import { generatedObjectSize } from "./structure.js";
@@ -217,22 +216,6 @@ function previewViewControlsEnabled() {
   return elements.previewViewControls?.checked !== false;
 }
 
-function makePreviewViewButton(gridArea, label, iconName, onClick) {
-  const button = makeElement("button", {
-    className: `preview-view-button preview-view-${gridArea}`,
-  });
-  button.type = "button";
-  button.title = label;
-  button.setAttribute("aria-label", label);
-  button.appendChild(createIcon(iconName, "preview-view-icon"));
-  button.addEventListener("click", (event) => {
-    event.preventDefault();
-    event.stopPropagation();
-    onClick();
-  });
-  return button;
-}
-
 function showAssetDetails(details, event = null, anchor = null) {
   clearTimeout(state.assetTooltipHideTimer);
   if (state.activeAssetDetails && state.activeAssetDetails !== details) {
@@ -313,4 +296,4 @@ async function restoreProjectFileTab(
   syncTabDirty(tab);
 }
 
-export { currentEditorExportSnapshot, currentEditorPreviewSnapshot, editorDraftPreviewSupportedForTab, editorPreviewAutoRefreshEnabled, editorPreviewIsStale, editorPreviewRenderSnapshot, generatedPreviewShapeForTab, generatedPreviewSupportedForTab, hideAssetDetails, makePreviewViewButton, makeTagCloudTab, previewAssetGeneration, previewOptionsForElement, previewViewControlsEnabled, previewViewSupportedForTab, resetAllPreviewStates, resetPortPreviewStatesForAsset, resetPreviewQueue, resetPreviewStatesForAsset, restoreProjectFileTab, restoreTagCloudTab, scheduleHideAssetDetails, showAssetDetails, updatePreviewToolbarStatus };
+export { currentEditorExportSnapshot, currentEditorPreviewSnapshot, editorDraftPreviewSupportedForTab, editorPreviewAutoRefreshEnabled, editorPreviewIsStale, editorPreviewRenderSnapshot, generatedPreviewShapeForTab, generatedPreviewSupportedForTab, hideAssetDetails, makeTagCloudTab, previewAssetGeneration, previewOptionsForElement, previewViewControlsEnabled, previewViewSupportedForTab, resetAllPreviewStates, resetPortPreviewStatesForAsset, resetPreviewQueue, resetPreviewStatesForAsset, restoreProjectFileTab, restoreTagCloudTab, scheduleHideAssetDetails, showAssetDetails, updatePreviewToolbarStatus };

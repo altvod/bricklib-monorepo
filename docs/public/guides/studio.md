@@ -31,11 +31,13 @@ of the selected step. Use the step list or expand an entry under **Steps** and c
 **Edit step**. Choose **At end** to append to an existing manual.
 
 1. Choose **New**, select a brick and name the first brick and subassembly. Confirm
-   to start construction. The editor adds a parts step for the bricks you consume.
+   to start construction. **New** and **Connect** put each inventory allocation
+   directly before its use in the current step. Choose **End step** when you want
+   the next action to start a separate step.
 2. Choose **Connect**. Select a brick in the scene or the grid, confirm, then choose
    a free port. Port thumbnails keep the scene orientation. Use **X-ray** to see a
-   hidden arrow or **Isolate** to hide surrounding bricks. Drag to pan, scroll over
-   the scene to zoom and use the orbit controls to change the view.
+   hidden arrow or **Isolate** to hide surrounding bricks. If no brick can accept
+   a connection, the wizard explains why and lets you cancel.
 3. Pick a compatible inventory brick, an allocated brick from the buffer or another
    live subassembly. In a set, the quantity shows what remains at this point in the
    manual. Suggestions favor recent matches on the same materialized base and
@@ -54,6 +56,19 @@ step, explicit allocation, tags and checking for leftover bricks. The **Edit** b
 on a statement exposes its port and rotation fields when available. Use **Source**
 for indirect references or expressions that require editing several statements
 together. An earlier change must still allow later steps to run.
+
+### Inspecting the scene
+
+Hover over a view button or focus it with Tab to see its hint. The arrows in the
+upper-right corner turn the view by 15° per click. In brick previews the button
+below the arrows switches between camera and object rotation. The manual editor
+rotates the camera only. Use **Rotate** in the action bar to record a physical turn.
+
+Drag the manual scene to pan and scroll to zoom. The center **Reset view** button
+restores the camera, pan and zoom while keeping your selection, **Isolate** and
+**X-ray**. Camera changes never add manual steps. With the scene focused, use
+the arrow keys to turn, Home to reset, I to isolate and X for X-ray. These keys
+also work when **Settings → View controls** is off.
 
 For a short exercise, open a fresh manual, choose the example block, then attach
 the connector's bottom port to the block's right port. Switch to **Source** to see

@@ -5,6 +5,10 @@ assembly manual as a sequence of steps. Each step allocates bricks, starts or
 continues assemblies, connects ports, and chooses what should be shown for that
 step.
 
+In Studio, **New manual** starts with just an ID, for example `id = $$my-guide`.
+You can save and reopen it before adding steps. Add at least one step to run it.
+Use **Copy manual** to start with another manual’s steps.
+
 This page is about writing scripts. Internal processing details live in
 [Architecture](../../internal/architecture/index.md).
 

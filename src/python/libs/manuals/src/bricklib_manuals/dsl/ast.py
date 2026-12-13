@@ -21,15 +21,13 @@ class ManualDslNode(abc.ABC):
 @dataclasses.dataclass(frozen=True)
 class ManualDslDocument(ManualDslNode):
     """
-    Parsed manual DSL document containing ordered document items.
+    Ordered manual items, possibly empty after stripping the ID from a draft.
     """
 
     items: tuple[DocumentItem, ...]
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "items", tuple(self.items))
-        if not self.items:
-            raise ValueError("Manual DSL document must contain at least one step")
 
     @property
     def steps(self) -> tuple[StepBlock, ...]:

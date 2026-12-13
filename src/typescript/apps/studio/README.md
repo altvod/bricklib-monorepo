@@ -14,3 +14,47 @@ Vite embeds the [SVG sprite](src/icons.svg) into the HTML shell at build time.
 Run `just test-studio` for API tests and `just test-browser` against a running
 example stack with Chrome. The Python verification includes source-level
 regression checks. See [source editing](../../../../docs/internal/architecture/ui-source-editing.md).
+
+## Shared 3D view controls
+
+Use [createViewControls](src/view-controls.js) for a rendered viewport. Append the
+returned element to a positioned host alongside the image so panning and zooming
+leave the controls fixed. Recreate it when the host redraws. For example, a
+camera-only panel can add a toggle below the directional pad.
+
+```js
+const controls = createViewControls({
+  view: camera,
+  keyboardTarget: viewport,
+  onChange(next) {
+    camera = next;
+    redraw();
+  },
+  actions: [{
+    label: "X-ray",
+    icon: "x-ray",
+    key: "x",
+    active: xray,
+    onClick() {
+      xray = !xray;
+      redraw();
+    },
+  }],
+});
+if (previewViewControlsEnabled()) host.append(controls);
+```
+
+The host owns rendering and persistence. The component normalizes yaw and pitch
+in degrees and sends the full view to `onChange`. Pass `modes: ["camera", "object"]`
+to offer both modes. A single mode hides the switch. Reset zeroes both angles
+and keeps the mode. Provide `onReset` to handle the entire reset, including pan
+and zoom, yourself.
+
+Every action needs a label for its accessible name and hover and focus hint,
+an icon name from the sprite and an `onClick` callback. Use `active` for toggles
+and `disabled` to block activation while keeping the hint available. An optional
+focusable `keyboardTarget` handles arrows, Home and action keys even if the
+overlay is hidden. Supply a fresh target on each redraw to avoid duplicate listeners.
+
+See [asset previews](src/editor/preview.js) for mode switching and the
+[manual editor](src/editor/manual-editor.js) for custom reset and selection controls.

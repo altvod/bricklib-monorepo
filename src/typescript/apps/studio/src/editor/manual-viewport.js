@@ -25,11 +25,11 @@ export class ManualViewport {
   constructor() {
     this.cache = new Map();
     this.reset();
+    this.xray = this.isolate = false;
   }
   reset() {
     this.yaw = this.pitch = this.dx = this.dy = 0;
     this.zoom = 1;
-    this.xray = this.isolate = false;
   }
   stop() {
     this.controller?.abort();

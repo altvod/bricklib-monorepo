@@ -7,7 +7,7 @@ evaluates candidates, edits source and renders the scene. Only the normal asset 
 2. Replay to a cursor. Expose live groups, placements, usable references, inventory, pending motion and speculative actions.
 3. Render a working scene with depth-tested arrows, selection emphasis and isolated thumbnails at the same camera orientation.
 4. Integrate Editor before Source, the existing Steps companion, viewport, step header, wizard, history and draft lifecycle.
-5. Exercise New and Connect, automatic parts blocks, port-first selection, orientation, naming, cancel and end step.
+5. Exercise New and Connect, same-step allocations, port-first selection, orientation, naming, cancel and end step.
 6. Rank legal inventory using primitive roles, exact recency, geometry, material substitutions and local history.
 7. Add rotate, switch, merge, repeat, enactment, continuation and grouped connections.
 8. Support earlier step edits, insertion, removal and safe renaming. Preserve complex handwritten expressions and check downstream execution.
@@ -26,7 +26,7 @@ confirming preview isolation and undo, preserving existing scripts and running r
 - Phases 9–10 cover input, thumbnail batching, stale responses, guide updates and automated checks.
 
 Regression coverage lives in tests/test_manual_editor.py, the Studio manual-editor browser test
-and tools/integration/smoke.py. The browser builds the eleven-step line from an ID-only draft.
+and tools/integration/smoke.py. The browser builds the seven-step line from an ID-only draft.
 The integration test renders an isolated arrow thumbnail and a pickable assembly through Compose.
 A separate disposable native project verified saving, reopening and rotating a staged connection.
 
@@ -34,7 +34,7 @@ Visual editing supports common statements. Advanced bindings without accessible 
 Approach arrows show net displacement to final placement. They do not trace arbitrary curved motion.
 Inventory ranking is heuristic. No hit-rate target was established.
 
-Final checks passed with just verify, just test-render, just test-integration and
+Original implementation checks passed with just verify, just test-render, just test-integration and
 just test-browser. A fresh Chrome session reopened the full wizard-authored example
 with identical source. The CLI accepted syntax and produced 11 visible step outputs
 during validation. A read-only cursor check also replayed a 98-step, 102-brick set

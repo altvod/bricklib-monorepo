@@ -1,4 +1,12 @@
     <svg class="icon-defs" aria-hidden="true" focusable="false">
+      <symbol id="icon-isolate" viewBox="0 0 24 24">
+        <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"></path>
+        <rect x="8" y="8" width="8" height="8" rx="1"></rect>
+      </symbol>
+      <symbol id="icon-x-ray" viewBox="0 0 24 24">
+        <path d="M2 12Q12 -3 22 12Q12 27 2 12Z"></path>
+        <circle cx="12" cy="12" r="4" stroke-dasharray="3 2"></circle>
+      </symbol>
       <symbol id="icon-overview" viewBox="0 0 24 24">
         <path d="M6 3h8l4 4v14H6z"></path>
         <path d="M14 3v5h4"></path>

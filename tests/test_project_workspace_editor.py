@@ -439,6 +439,27 @@ class ProjectWorkspaceEditorTest(unittest.TestCase):
             )
         )
 
+    def test_create_manual_starts_blank_and_accepts_first_step(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            project_dir = self._copy_example_workspace(Path(temporary_dir))
+            owner = ProjectRef("example-project")
+            ref = AssetRef(owner, "manual", "new-guide")
+            editor = ProjectWorkspaceEditor(
+                project_dir, ProjectLoader().load_project(project_dir)
+            )
+            path = "new-guide.bams"
+            self.assertTrue(editor.check_asset_create(ref, path, owner).can_save)
+            self.assertTrue(editor.create_asset(ref, path, owner).can_save)
+
+            reopened = ProjectWorkspaceEditor(
+                project_dir, ProjectLoader().load_project(project_dir)
+            )
+            source = reopened.content(ref)
+            self.assertEqual(source.strip(), "id = $$new-guide")
+            updated = source + "parts = step { block = allocate($$brick-01-default) }\n"
+            self.assertTrue(reopened.save_source_update(ref, updated).can_save)
+            self.assertEqual(reopened.content(ref), updated)
+
     def test_create_set_contained_video_writes_under_set_directory(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             project_dir = self._copy_example_workspace(Path(temporary_dir))

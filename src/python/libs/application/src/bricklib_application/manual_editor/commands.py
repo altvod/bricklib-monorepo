@@ -66,7 +66,7 @@ def connection(cursor, action, allocation, moving):
     if enact and action.get("motion"):
         args.append("enactment=" + repr(str(action["motion"])))
     call = ("enact" if enact else "connect") + "(" + ", ".join(args) + ")"
-    return call if enact or grouped else call + ".moving"
+    return call if allocation or enact or grouped else call + ".moving"
 
 
 def compose(c, a):
@@ -87,7 +87,7 @@ def compose(c, a):
     if c.insert and step in src.names:
         raise ValueError("Choose an unused step name")
     if not c.insert and not step and not src.statements(i):
-        # The blank starter step needs a stable allocation partner before insertion.
+        # Name the blank starter step for later references.
         step = identifier(a.get("step") or unique(f"step_{i + 1}", src.names))
         src = type(src)(src.rename(i, step))
     used = set(src.names)
@@ -101,61 +101,34 @@ def compose(c, a):
         n = identifier(a.get(key) or unique(default, used))
         if n in local or n == step:
             raise ValueError(f"{n} is already in use in this step")
+        local.add(n)
         used.add(n)
         return n
 
-    edits = []
-    blocks = []
+    lines = []
     allocation = None
-    if kind in ("new", "connect", "allocate"):
+    if kind == "allocate":
+        asset = c.assets[a["asset"]]
+        line = f"{name('brick_name', 'brick')} = allocate({asset['syntax']})"
+    elif kind in ("new", "connect"):
         if a.get("asset"):
             asset = c.assets[a["asset"]]
-            brick_name = name("brick_name", "brick")
-            parts = (step or f"step_{i + 1}") + "_parts"
-            if not step and i and src.document.steps[i - 1].name == f"step_{i}_parts":
-                parts = f"step_{i}_parts"
-            alloc = f"{brick_name} = allocate({asset['syntax']})"
-            if kind != "allocate":
-                if (
-                    not c.insert
-                    and i
-                    and src.document.steps[i - 1].name == parts
-                    and all(
-                        s.data == "assignment"
-                        and list(s.find_data("function_call"))
-                        and str(next(s.find_data("function_call")).children[0])
-                        == "allocate"
-                        for s in src.statements(i - 1)
-                    )
-                ):
-                    if any(s.children[0] == brick_name for s in src.statements(i - 1)):
-                        raise ValueError("Choose an unused brick name")
-                    edits.append(src.append(i - 1, alloc))
-                else:
-                    parts = unique(parts, used)
-                    if c.insert:
-                        blocks.append((parts, alloc))
-                    else:
-                        edits.append(src.insert(i, [(parts, alloc)]))
-                        i += 1
-                allocation = f"{parts}.{brick_name}"
+            allocation = name("brick_name", "brick")
+            lines.append(f"{allocation} = allocate({asset['syntax']})")
             moving = c.instance(asset["id"])
         else:
             moving = c.by_id[a["moving"]]
-        if kind == "allocate":
-            line = alloc
-        elif kind == "new":
+        if kind == "new":
             origin = allocation or c.refs[moving.id]
             transform = f", rotate({rotation(a)})" if a.get("angle") else ""
             line = f"{name('name', 'assembly')} = new_subassembly({origin}{transform})"
         else:
             expr = connection(c, a, allocation, moving)
-            binding = (
-                brick_name
-                if allocation and not a.get("enact")
-                else name("name", "motion" if a.get("enact") else "attachment")
-            )
-            line = f"{binding} = {expr}"
+            if allocation and not a.get("enact"):
+                line = expr
+            else:
+                binding = name("name", "motion" if a.get("enact") else "attachment")
+                line = f"{binding} = {expr}"
     elif kind in ("rotate", "repeat"):
         group = SubassemblyId(a["group"])
         target = c.refs[group]
@@ -185,12 +158,9 @@ def compose(c, a):
         line = "assert_exhausted()"
     else:
         raise ValueError("Unknown manual action")
-    if c.insert:
-        edits.append(src.insert(i, [*blocks, (step, line)]))
-        i += len(blocks)
-    else:
-        edits.append(src.append(c.index, line))
-    return src.apply(edits), i
+    lines.append(line)
+    edit = src.insert(i, step, lines) if c.insert else src.append(i, lines)
+    return src.apply([edit]), i
 
 
 @lru_cache(maxsize=6)

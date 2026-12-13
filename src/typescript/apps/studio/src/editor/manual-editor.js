@@ -1,3 +1,5 @@
+import { createViewControls } from "../view-controls.js";
+import { previewViewControlsEnabled } from "../preview.js";
 import { sendJson } from "../api.ts";
 import { saveEditorWorkspace } from "../browser.js";
 import { tabRequestPayload, tabSourceReady } from "../editing.js";
@@ -325,6 +327,7 @@ class Editor {
     const inputs = [...root.querySelectorAll("input")];
     const focused = inputs.indexOf(document.activeElement);
     const caret = inputs[focused]?.selectionStart;
+    const restoreViewportFocus = root.querySelector(".me-image") === document.activeElement;
     root.replaceChildren();
     if (!c) {
       root.append(
@@ -339,11 +342,6 @@ class Editor {
     const viewport = el("div", "me-image");
     const camera = el("div", "me-row me-camera");
     const v = this.viewport;
-    const orbit = (yaw, pitch) => {
-      v.yaw += yaw;
-      v.pitch += pitch;
-      this.draw();
-    };
     if (c.groups.length)
       camera.append(
         select(
@@ -356,35 +354,49 @@ class Editor {
           },
         ),
       );
-    camera.append(
-      button("↶", () => orbit(-30, 0), false, "", "Orbit left"),
-      button("↷", () => orbit(30, 0), false, "", "Orbit right"),
-      button("↑", () => orbit(0, 20), false, "", "Orbit up"),
-      button("↓", () => orbit(0, -20), false, "", "Orbit down"),
-      button("Fit", () => {
-        v.reset();
-        this.draw();
-      }),
-      button(
-        "Isolate",
-        () => {
-          v.isolate = !v.isolate;
-          this.draw();
-        },
-        false,
-        v.isolate ? "chosen" : "",
-      ),
-      button(
-        "X-ray",
-        () => {
-          v.xray = !v.xray;
-          this.draw();
-        },
-        false,
-        v.xray ? "chosen" : "",
-      ),
-    );
     stage.append(viewport, camera);
+    const view = this.scene();
+    if (view) {
+      const controls = createViewControls({
+        view: v,
+        keyboardTarget: viewport,
+        onChange: ({ yaw, pitch }) => {
+          Object.assign(v, { yaw, pitch });
+          this.draw();
+        },
+        onReset: () => {
+          v.reset();
+          this.draw();
+        },
+        actions: [
+          {
+            icon: "isolate",
+            key: "i",
+            label: "Isolate selected brick",
+            active: v.isolate,
+            disabled: !view.group || !view.focus,
+            onClick: () => {
+              v.isolate = !v.isolate;
+              this.draw();
+            },
+          },
+          {
+            icon: "x-ray",
+            key: "x",
+            label: "X-ray",
+            active: v.xray,
+            disabled: !view.group && !view.ports?.length,
+            onClick: () => {
+              v.xray = !v.xray;
+              this.draw();
+            },
+          },
+        ],
+      });
+      if (previewViewControlsEnabled()) stage.append(controls);
+      viewport.tabIndex = 0;
+      viewport.setAttribute("aria-label", "Assembly view. Arrow keys rotate, Home resets, I isolates, X toggles X-ray.");
+    }
     const divider = el("div", "me-divider");
     divider.onpointerdown = (e) => divider.setPointerCapture(e.pointerId);
     divider.onpointermove = (e) => {
@@ -429,6 +441,7 @@ class Editor {
     const body = (this.body = el("div", "me-body"));
     const note = el("div", "me-note", this.message);
     root.append(stage, divider, header, bar, note, body);
+    if (restoreViewportFocus) viewport.focus({ preventScroll: true });
     this.allowed = null;
     this.confirm = null;
     if (!this.page) this.home(bar, body, blocked);
@@ -456,7 +469,6 @@ class Editor {
       if (input && caret != null && input.type === "text") input.setSelectionRange(caret, caret);
     }
     body.scrollTop = this.scroll;
-    const view = this.scene();
     if (this.busy) {
       if (v.last) {
         const img = new Image();
@@ -537,14 +549,14 @@ class Editor {
     const c = this.context;
     const group = c.groups.find((g) => g.id === this.group);
     const locked = !group?.ref || group.locked;
-    const connect = c.bricks.some((b) => b.group && b.group === this.group && b.ports.length && b.ref);
+    const connect = group && c.bricks.some((b) => b.group === group.id);
     bar.append(
       button(
         "Connect",
         () => this.begin("connect"),
         blocked || !connect,
         "",
-        "Choose a placed brick with a free port",
+        connect ? "Connect a brick or subassembly" : "Start a subassembly first",
       ),
       button(
         "Rotate",
@@ -780,6 +792,13 @@ class Editor {
         );
         grid.lastChild.dataset.search = [b.id, b.ref, b.asset].join(" ").toLowerCase();
         grid.lastChild.hidden = !grid.lastChild.dataset.search.includes(this.query.toLowerCase());
+      }
+      if (base && !this.allowed.size) {
+        const locked = c.groups.find((g) => g.id === this.group)?.locked;
+        const message = locked
+          ? "Finish the pending motion before connecting to this subassembly."
+          : "No placed brick with a free port is available. Switch subassemblies or start a new one.";
+        body.insertBefore(el("p", "status-line", message), grid);
       }
     } else {
       const base = page === "Base port";

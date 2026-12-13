@@ -1,10 +1,11 @@
+import { createViewControls } from "../view-controls.js";
 import { previewStateKey, saveEditorWorkspace, updateAssetSelection } from "../browser.js";
 import { tabSourceReady } from "../editing.js";
-import { applyAssetSourceMetadata, assetFromRef, assetKey, clearEditorPreviewAutoRefresh, defaultPrimaryViewForAsset, loadAssetContent, loadProjectFileContent, makeElement, normalizePreviewViewState, previewViewModesForTab, titleCase } from "../foundation.js";
+import { applyAssetSourceMetadata, assetFromRef, assetKey, clearEditorPreviewAutoRefresh, defaultPrimaryViewForAsset, loadAssetContent, loadProjectFileContent, makeElement, previewViewModesForTab, titleCase } from "../foundation.js";
 import { createIcon } from "../icons.ts";
 import { previewDimensionsForElement } from "../models.js";
-import { currentEditorPreviewSnapshot, editorDraftPreviewSupportedForTab, editorPreviewAutoRefreshEnabled, generatedPreviewShapeForTab, generatedPreviewSupportedForTab, makePreviewViewButton, makeTagCloudTab, previewOptionsForElement, previewViewControlsEnabled, previewViewSupportedForTab, resetPreviewStatesForAsset } from "../preview.js";
-import { editorPreviewRefreshDelayMs, generatedPreviewAssetTypes, generatedPreviewShapes, previewViewStepDegrees, state, tagCloudTabId } from "../state.js";
+import { currentEditorPreviewSnapshot, editorDraftPreviewSupportedForTab, editorPreviewAutoRefreshEnabled, generatedPreviewShapeForTab, generatedPreviewSupportedForTab, makeTagCloudTab, previewOptionsForElement, previewViewControlsEnabled, previewViewSupportedForTab, resetPreviewStatesForAsset } from "../preview.js";
+import { editorPreviewRefreshDelayMs, generatedPreviewAssetTypes, generatedPreviewShapes, state, tagCloudTabId } from "../state.js";
 import { loadAssetAnnotations, previewElementAsset, previewViewStateForTab, resetBamsStepInspection, syncSelectionToActiveTab } from "../values.js";
 
 export function createPreview({enqueueAssetPreview, renderAssetPreview, renderEditor, renderTree}) {
@@ -125,7 +126,15 @@ export function createPreview({enqueueAssetPreview, renderAssetPreview, renderEd
     if (!tab || !previewViewSupportedForTab(tab) || !previewViewControlsEnabled()) {
       return;
     }
-    container.appendChild(renderPreviewViewControls(tab));
+    container.append(createViewControls({
+      view: previewViewStateForTab(tab),
+      modes: previewViewModesForTab(tab),
+      onChange(view) {
+        tab.companionState.previewView = view;
+        renderEditor();
+        saveEditorWorkspace();
+      },
+    }));
   }
 
   function appendGeneratedObjectShapeControl(asset, container, options) {
@@ -156,64 +165,6 @@ export function createPreview({enqueueAssetPreview, renderAssetPreview, renderEd
       cycleGeneratedPreviewShape(tab);
     });
     return button;
-  }
-
-  function renderPreviewViewControls(tab) {
-    const viewState = previewViewStateForTab(tab);
-    const modes = previewViewModesForTab(tab);
-    const controls = makeElement("div", { className: "preview-view-controls" });
-    const pad = makeElement("div", { className: "preview-view-pad" });
-    pad.appendChild(makePreviewViewButton("up", "Tilt up", "view-up", () =>
-      updatePreviewView(tab, { pitch: viewState.pitch + previewViewStepDegrees }),
-    ));
-    pad.appendChild(makePreviewViewButton("left", "Rotate left", "view-left", () =>
-      updatePreviewView(tab, { yaw: viewState.yaw - previewViewStepDegrees }),
-    ));
-    pad.appendChild(makePreviewViewButton("reset", "Reset view", "refresh", () =>
-      updatePreviewView(tab, { yaw: 0, pitch: 0 }),
-    ));
-    pad.appendChild(makePreviewViewButton("right", "Rotate right", "view-right", () =>
-      updatePreviewView(tab, { yaw: viewState.yaw + previewViewStepDegrees }),
-    ));
-    pad.appendChild(makePreviewViewButton("down", "Tilt down", "view-down", () =>
-      updatePreviewView(tab, { pitch: viewState.pitch - previewViewStepDegrees }),
-    ));
-    controls.appendChild(pad);
-    if (modes.length > 1) {
-      controls.appendChild(makePreviewViewModeButton(tab));
-    }
-    return controls;
-  }
-
-  function makePreviewViewModeButton(tab) {
-    const viewState = previewViewStateForTab(tab);
-    const nextMode = viewState.mode === "camera" ? "object" : "camera";
-    const iconName = viewState.mode === "camera" ? "camera-preset" : "brick-geometry";
-    const label =
-      viewState.mode === "camera"
-        ? "Switch to object rotation"
-        : "Switch to camera rotation";
-    const button = makeElement("button", { className: "preview-view-mode-button" });
-    button.type = "button";
-    button.title = label;
-    button.setAttribute("aria-label", label);
-    button.appendChild(createIcon(iconName, "preview-view-mode-icon"));
-    button.addEventListener("click", (event) => {
-      event.preventDefault();
-      event.stopPropagation();
-      updatePreviewView(tab, { mode: nextMode });
-    });
-    return button;
-  }
-
-  function updatePreviewView(tab, patch) {
-    tab.companionState ||= {};
-    tab.companionState.previewView = normalizePreviewViewState({
-      ...previewViewStateForTab(tab),
-      ...patch,
-    });
-    renderEditor();
-    saveEditorWorkspace();
   }
 
   async function openAsset(asset) {

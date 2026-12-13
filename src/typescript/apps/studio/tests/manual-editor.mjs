@@ -28,8 +28,36 @@ export async function testManualEditor(page) {
   await click("Confirm");
   await editor.locator(".me-image img").waitFor();
   await editor.locator(".me-rendering").waitFor({ state: "detached" });
+  assert.ok(await button("Connect").isEnabled());
+  const gizmo = editor.locator(".preview-view-controls");
+  const controls = gizmo.getByRole("button");
+  assert.equal(await controls.count(), 7);
+  for (const control of await controls.all()) {
+    await control.hover();
+    const label = await control.getAttribute("aria-label");
+    assert.ok(label);
+    assert.equal(await control.evaluate(b => getComputedStyle(b, "::after").content), JSON.stringify(label));
+  }
+  await page.mouse.move(0, 0);
+  await button("Rotate left").press("Shift+Tab");
+  assert.equal(await button("Tilt up").evaluate(b => getComputedStyle(b, "::after").content), '"Tilt up"');
+  await editor.locator(".me-image").press("x");
+  assert.equal(await button("X-ray").getAttribute("aria-pressed"), "true");
+  await page.keyboard.press("x");
+  assert.equal(await button("X-ray").getAttribute("aria-pressed"), "false");
+  await click("Rotate right");
+  await editor.locator(".me-rendering").waitFor({ state: "detached" });
+  await click("Reset view");
+  await editor.locator(".me-rendering").waitFor({ state: "detached" });
   await editor.locator(".me-image img").click();
   await editor.locator(".me-tile.chosen").waitFor({ timeout: 5000 });
+  await click("Isolate selected brick");
+  await click("X-ray");
+  await click("Reset view");
+  assert.equal(await gizmo.locator('[aria-pressed="true"]').count(), 2);
+  assert.ok(await button("Confirm").isEnabled());
+  await click("Isolate selected brick");
+  await click("X-ray");
   await click("Cancel");
   async function connect(which, port, part, other, orientation = 0, staged = false) {
     console.log("Connecting", part, port, other);
@@ -57,6 +85,10 @@ export async function testManualEditor(page) {
     await click("Confirm");
   }
   await connect(0, "right", "brick-02", "bottom", 0, true);
+  await click("Connect");
+  assert.equal(await editor.locator(".me-tile:disabled").count(), 1);
+  assert.equal(await editor.locator(".me-tile:enabled").count(), 1);
+  await click("Cancel");
   await finish();
   await end();
   await connect(0, "top", "brick-01", "left", 4);
@@ -79,8 +111,27 @@ export async function testManualEditor(page) {
   await click("Redo");
   await tab("Source");
   const text = await page.locator(".source-editor").inputValue();
-  assert.equal((text.match(/= step \{/g) || []).length, 11);
+  assert.equal((text.match(/= step \{/g) || []).length, 7);
+  assert.doesNotMatch(text, /_parts|rotate\(/);
   assert.match(text, /repeat\(.*?, 2\)/);
   assert.equal((text.match(/continue_enactment\(/g) || []).length, 2);
-  console.log("Built the eleven-step manual with the port wizard.");
+  console.log("Built the seven-step manual with the port wizard.");
+
+  // Simulate a materialized brick without port definitions on a fresh draft.
+  await page.locator(".source-editor").fill(draft + "\n");
+  await tab("Editor");
+  await click("New");
+  await editor.locator(".me-tile").first().waitFor();
+  await page.route("**/api/manuals/edit", async route => {
+    const response = await route.fetch();
+    const context = await response.json();
+    for (const brick of context.bricks) brick.ports = [];
+    await route.fulfill({ response, json: context });
+  }, { times: 1 });
+  await tile("brick-01-default");
+  await click("Confirm");
+  await click("Connect");
+  await editor.getByText(/No placed brick with a free port/).waitFor();
+  assert.ok(await button("Confirm").isDisabled());
+  await click("Cancel");
 }

@@ -10,18 +10,42 @@ try {
   page.on("console", m => { if (m.type() === "error") console.error(m.text()); });
   await page.goto(process.env.STUDIO_URL || "http://127.0.0.1:8764/", {waitUntil:"networkidle"});
   assert.deepEqual(errors, []);
-  assert.equal(await page.locator("svg.icon-defs symbol").count(),65);
+  assert.equal(await page.locator("svg.icon-defs symbol").count(),67);
   for(const tab of ["structure","assets","operations","settings","overview"]) {
     await page.locator("#"+tab+"-tab").click();
     assert.match(await page.locator("#"+tab+"-tab").getAttribute("class"),/active/);
     if (tab === "assets") {
       await page.locator(".asset-card").filter({hasText: "brick-01-default"}).first().click({timeout: 10000});
       await page.locator(".editor-tab-title").filter({hasText: "brick-01-default"}).first().waitFor({timeout: 10000});
+      const gizmo = page.locator(".preview-view-controls:visible").first();
+      const mode = gizmo.getByRole("button", {name: "Switch to object rotation"});
+      await mode.hover({timeout: 10000});
+      assert.equal(await mode.evaluate(b => getComputedStyle(b, "::after").content), '"Switch to object rotation"');
+      await mode.click();
+      await gizmo.getByRole("button", {name: "Switch to camera rotation"}).click();
     }
   }
   assert.deepEqual(errors, []);
   assert.equal(await page.locator(".error-line:visible").count(),0);
   console.log("Studio loaded and switched all five panels.");
+  await page.locator("#structure-tab").click();
+  await page.locator(".structure-actions").getByText("Expand all").click();
+  const manual = page.locator(".tree-row").filter({hasText: "three-block-line"}).first();
+  await manual.scrollIntoViewIfNeeded();
+  await manual.click({button: "right"});
+  await page.getByText("New manual", {exact: true}).click();
+  const dialog = page.getByRole("dialog");
+  const id = dialog.locator(".asset-operation-id-input");
+  await id.fill("");
+  assert.equal(await id.evaluate(input => input === document.activeElement), true);
+  await id.fill("draft-guide");
+  await dialog.getByText("Ready.", {exact: true}).waitFor();
+  await page.keyboard.press("Home");
+  await page.keyboard.type("a");
+  await dialog.getByText("Ready.", {exact: true}).waitFor();
+  assert.equal(await id.inputValue(), "adraft-guide");
+  assert.equal(await id.evaluate(input => input === document.activeElement && input.selectionStart === 1), true);
+  await dialog.getByRole("button", {name: "Cancel"}).click();
   await testManualEditor(page);
   assert.deepEqual(errors, []);
 } finally {
