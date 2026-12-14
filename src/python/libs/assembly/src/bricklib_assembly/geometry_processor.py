@@ -3,7 +3,9 @@ from __future__ import annotations
 import dataclasses
 import decimal
 import math
-from collections.abc import Sequence
+from collections import defaultdict
+from collections.abc import Mapping, Sequence
+from itertools import product
 
 from bricklib_assembly.brick import BrickInstance
 from bricklib_assembly.connection import (
@@ -814,6 +816,59 @@ class AssemblyGeometryProcessor:
             reference_transform=reference_transform,
             final_transform=final_transform,
         )
+
+    def matching_connections(
+        self,
+        references: Sequence[BrickConnectionReference],
+        moving: Sequence[BrickConnectionReference],
+        final_transforms: Mapping[BrickInstanceId, Transformation],
+    ) -> list[ConnectionInstance]:
+        """Find free candidate pairs fitting an already determined rigid placement.
+
+        Callers supply eligible endpoints from opposite groups. Resolve against
+        the original state, before the proposed merge consumes either endpoint.
+        """
+
+        def cells(endpoint, transform):
+            instance = self._get_registered_instance(endpoint.brick_instance_id)
+            connection = _get_connection(instance, endpoint.connection_name)
+            port = _get_connection_port(instance, connection)
+            for placement in (*port.provided_primitives, *port.accepted_primitives):
+                origin = _primitive_world_frame(connection, placement, transform).origin
+                cell = tuple(math.floor(x / _GEOMETRY_TOLERANCE) for x in origin)
+                yield placement.primitive_id, cell
+
+        index = defaultdict(set)
+        for ref in references:
+            for key in cells(ref, self._get_placed_transform(ref.brick_instance_id)):
+                index[key].add(ref)
+
+        matches = []
+        for end in moving:
+            actual = final_transforms[end.brick_instance_id]
+            nearby = set()
+            for primitive, cell in cells(end, actual):
+                # Coincident points may lie on opposite sides of a cell boundary.
+                for offset in product((-1, 0, 1), repeat=3):
+                    neighbor = tuple(x + d for x, d in zip(cell, offset, strict=True))
+                    nearby.update(index.get((primitive, neighbor), ()))
+            for ref in sorted(
+                nearby,
+                key=lambda r: (r.brick_instance_id.value, r.connection_name.name),
+            ):
+                try:
+                    resolved = self._resolve_connected_placement(
+                        end.brick_instance_id, end.connection_name, ref, None
+                    )
+                except IncompatibleConnectionError:
+                    continue
+                if not transformations_are_close(actual, resolved.final_transform):
+                    resolved = self._infer_secondary_multi_connection_rotation(
+                        resolved, actual
+                    )
+                if resolved is not None:
+                    matches.append(resolved.pending_connection)
+        return matches
 
     def _resolve_multi_connected_placements(
         self,

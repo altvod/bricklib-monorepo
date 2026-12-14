@@ -60,6 +60,7 @@ def view_request(app, c, resolver, payload, view):
         ),
     )
     focus = view.get("focus")
+    pair_focus = None
     selected = set(view.get("highlight", []))
     group = view.get("group")
     objects = []
@@ -97,6 +98,9 @@ def view_request(app, c, resolver, payload, view):
                 style,
             )
         )
+        if pair_port := view.get("pairPorts", {}).get(key):
+            pair_focus = key
+            arrows.append(marker(b, pose, pair_port, True))
         if key == focus:
             for name in view.get("ports", []):
                 arrows.append(marker(b, pose, name, view.get("port") == name))
@@ -151,7 +155,8 @@ def view_request(app, c, resolver, payload, view):
             ),
         ),
         arrows,
-        focus,
+        # Size arrows against a visible brick without fading either endpoint.
+        focus or pair_focus,
     )
 
 

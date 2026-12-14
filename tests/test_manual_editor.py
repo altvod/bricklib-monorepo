@@ -1,12 +1,16 @@
 """End-to-end draft editing against the bundled models, without file writes."""
 
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 from bricklib_application.app import BricklibApplication
 from bricklib_application.manual_editor.commands import edit, evaluate
+from bricklib_application.manual_editor.pairs import pair_choices
 from bricklib_application.manual_editor.render import marker
+from bricklib_application.manual_editor.runtime import Cursor, ports
 from bricklib_application.manual_editor.suggestions import substitution
+from bricklib_core.ids.asset_library import BrickConnectionName
 from bricklib_manuals.dsl.source import ManualSource
 from bricklib_manuals.plan.errors import ManualPlanExecutionError
 from bricklib_workspace.project.project_loader import ProjectLoader
@@ -208,7 +212,7 @@ class ManualEditorTest(unittest.TestCase):
         with self.assertRaises(ManualPlanExecutionError):
             self.connect(base, "top", PIN, "bottom")
 
-    def test_grouped_enactment_on_copy(self):
+    def prepare_join(self):
         left = self.start()
         bridge = self.connect(left, "right", PIN, "bottom")
         right = self.connect(bridge, "top", BLOCK, "left", rotation=4)
@@ -231,6 +235,45 @@ class ManualEditorTest(unittest.TestCase):
             extra=[extra],
             enact=True,
         )
+
+        return args
+
+    def test_ambiguous_pairs(self):
+        args = self.prepare_join()
+        secondary = args.pop("extra")[0]
+        original = Cursor(self.app, self.payload, None)
+        self.apply("connect", rotation=4, **args)
+        preview = evaluate(self.app, self.payload, None)
+
+        # Two coincident ports compete for one moving endpoint.
+        brick = original.by_id[secondary["base"]]
+        twin = replace(ports(brick)["top"], name=BrickConnectionName("twin"))
+        spec = replace(brick.spec, connections=(*brick.spec.connections, twin))
+        original.by_id[brick.id.value] = original.state.brick_instances[brick.id] = (
+            replace(brick, spec=spec)
+        )
+        result = pair_choices(original, preview, dict(args, type="connect"))
+        self.assertEqual({p["port"] for p in result["pairs"]}, {"top", "twin"})
+        self.assertTrue(all(p["ambiguous"] for p in result["pairs"]))
+
+    def test_grouped_enactment_on_copy(self):
+        args = self.prepare_join()
+        extra = args["extra"][0]
+        left, right = args["base"], extra["base"]
+
+        def find(rotation, enact, extras):
+            proposal = dict(
+                args, type="connect", rotation=rotation, enact=enact, extra=extras
+            )
+            request = dict(self.payload, action=proposal, pair_choices=True)
+            return edit(self.app, request, None)["pairs"]
+
+        self.assertEqual(find(0, False, []), [])
+        discovered = find(4, False, [])
+        self.assertEqual(discovered, [dict(extra, rotations=8, ambiguous=False)])
+        self.assertEqual(find(4, True, []), discovered)
+        self.assertEqual(find(4, True, discovered), [])
+        args["extra"] = discovered
         with self.assertRaises(ManualPlanExecutionError):
             self.apply("connect", rotation=0, **args)
         self.apply("connect", rotation=4, **args)

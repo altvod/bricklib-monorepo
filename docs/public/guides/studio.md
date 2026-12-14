@@ -35,14 +35,16 @@ of the selected step. Use the step list or expand an entry under **Steps** and c
    directly before its use in the current step. Choose **End step** when you want
    the next action to start a separate step.
 2. Choose **Connect**. Select a brick in the scene or the grid, confirm, then choose
-   a free port. Port thumbnails keep the scene orientation. Use **X-ray** to see a
+   a free port. When only one port is eligible, the wizard selects it for you.
+   Check the arrow and confirm. Port thumbnails keep the scene orientation. Use **X-ray** to see a
    hidden arrow or **Isolate** to hide surrounding bricks. If no brick can accept
    a connection, the wizard explains why and lets you cancel.
 3. Pick a compatible inventory brick, an allocated brick from the buffer or another
    live subassembly. In a set, the quantity shows what remains at this point in the
    manual. Suggestions favor recent matches on the same materialized base and
    connection primitive, then similar shapes and material combinations.
-4. Choose the moving port if there is a choice. Try different orientations. Use
+4. Confirm the moving port. The wizard preselects a sole compatible port here
+   too. Try different orientations. Use
    **Connected** for immediate placement. **Approach** starts a motion, so use
    **Continue** in a subsequent step to finish it. **Add port pair** lets you
    constrain a subassembly attachment at more than one point.
@@ -56,6 +58,20 @@ step, explicit allocation, tags and checking for leftover bricks. The **Edit** b
 on a statement exposes its port and rotation fields when available. Use **Source**
 for indirect references or expressions that require editing several statements
 together. An earlier change must still allow later steps to run.
+
+### Joining subassemblies at several ports
+
+Choose the primary connection and orientation first. **Add matching pairs** at
+the bottom of the list finds other free ports that align in the final pose,
+even when **Approach** shows the parts separated. Only clicking this button
+adds suggestions. It keeps existing pairs and skips competing matches for the
+same port. Use **Add port pair** to choose among those matches yourself.
+
+Click a pair to highlight its endpoints. **Edit pair** and **Remove pair** affect
+one secondary connection. **Clear suggested pairs** keeps your manual choices.
+If a new orientation invalidates a pair, remove it or restore the orientation.
+Run the search again to find matches for the new pose. **Confirm** records all
+pairs together as one connection action.
 
 ### Inspecting the scene
 

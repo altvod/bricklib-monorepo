@@ -112,6 +112,7 @@ function manualComplexSourceObject(value) {
   const normalized = normalizeManualComplex(value);
   return {
     allow: normalized.allow,
+    repetition_with_subassembly: normalized.repetitionWithSubassembly,
     buffer: manualBufferSourceObject(normalized.buffer),
     repetition: manualRepetitionSourceObject(normalized.repetition),
     base_margin_ratio: numberValue(normalized.baseMarginRatio, 0.1),
@@ -547,6 +548,7 @@ function serializeManualComplexBlock(value) {
   const normalized = normalizeManualComplex(value);
   const lines = ["complex:"];
   lines.push(`  allow: ${formatYamlBoolean(normalized.allow)}`);
+  lines.push(`  repetition_with_subassembly: ${formatYamlBoolean(normalized.repetitionWithSubassembly)}`);
   lines.push(...serializeManualBufferBlock(normalized.buffer).map((line, index) =>
     index === 0 ? "  buffer:" : `  ${line}`,
   ));
@@ -915,6 +917,7 @@ function manualStyleDetailDataFromDraft(tab, draft) {
     },
     complex: {
       allow: normalized.complex.allow,
+      repetition_with_subassembly: normalized.complex.repetitionWithSubassembly,
       buffer: normalized.complex.buffer,
       repetition: normalized.complex.repetition,
       base_margin_ratio: normalized.complex.baseMarginRatio,

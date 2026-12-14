@@ -38,6 +38,7 @@ class ManualPlanSettings:
     enactment_base_style: RenderStyle | None = None
     enactment_moving_style: RenderStyle | None = None
     allow_complex_step_results: bool = False
+    repetition_with_subassembly: bool = False
 
 
 def merge_step_render_overrides(

@@ -192,6 +192,8 @@ class Editor {
     this.action = {};
     this.preview = null;
     this.options = null;
+    this.pairPicker = null;
+    this.focusPair = null;
     this.message = "";
     this.selection = null;
     this.query = "";
@@ -220,6 +222,7 @@ class Editor {
     this.draw();
   }
   back() {
+    this.pairPicker = this.focusPair = null;
     this.stop();
     this.busy = false;
     this.preview = null;
@@ -228,11 +231,13 @@ class Editor {
     Object.assign(this, last);
     this.draw();
   }
-  candidate() {
+  candidate(message = "") {
+    if (this.pairPicker) this.focusPair = this.pairPicker = null;
     this.stop();
     this.preview = null;
     this.request({ ...this.data(), action: { ...this.action, step: this.step } }, (r) => {
       this.preview = r;
+      this.message = message;
       this.draw();
     });
   }
@@ -242,6 +247,7 @@ class Editor {
     this.candidate();
   }
   update() {
+    if (this.pairPicker) this.focusPair = this.pairPicker = null;
     this.preview = null;
     this.controller?.abort();
     clearTimeout(this.timer);
@@ -281,8 +287,7 @@ class Editor {
       a.brick_name = nextName("brick", this.context.names);
     } else a.moving = item.id;
     if (a.type === "new" || a.type === "allocate") return this.adjust();
-    if (item.ports.length === 1) return this.position(item.ports[0]);
-    this.go("Moving port");
+    this.go("Moving port", item.ports.length === 1 ? item.ports[0].name : null);
   }
   position(info) {
     const a = this.action;
@@ -290,6 +295,7 @@ class Editor {
     a.rotation = 0;
     a.enact = false;
     delete a.motion;
+    delete a.extra;
     delete a.name;
     this.adjust();
   }
@@ -303,9 +309,11 @@ class Editor {
     const a = this.action;
     const id = this.selection;
     switch (this.page) {
-      case "Base brick":
+      case "Base brick": {
+        const ports = this.context.bricks.find((b) => b.id === id).ports;
         this.action = { type: "connect", group: this.group, base: id };
-        return this.go("Base port");
+        return this.go("Base port", ports.length === 1 ? ports[0] : null);
+      }
       case "Base port":
         this.action = { type: "connect", group: this.group, base: a.base, port: id };
         return this.loadChoices();
@@ -455,7 +463,7 @@ class Editor {
         this.confirm = button(
           "Confirm",
           () => this.accept(),
-          blocked || (this.page === "Review" ? !this.preview : !this.selection),
+          blocked || (this.page === "Review" ? !this.preview || !!this.pairPicker : !this.selection),
           "save",
         );
         bar.append(this.confirm);
@@ -528,16 +536,18 @@ class Editor {
       if (a.type === "continue") group = this.context.pending.find((m) => m.id === a.motion)?.group;
     } else focus = a.base;
     if (!group) return null;
+    const pair = this.preview && this.focusPair;
     return {
       group,
       focus,
       ports,
       port,
-      approach: a.enact && !!this.preview,
+      approach: a.enact && !!this.preview && !pair,
       pick: !page || page.endsWith("brick") || page.endsWith("port"),
       isolate: v.isolate && !!focus,
       xray: v.xray,
-      highlight: this.preview ? result.new : [],
+      highlight: pair ? [pair.base, pair.moving] : this.preview ? result.new : [],
+      pairPorts: pair ? { [pair.base]: pair.port, [pair.moving]: pair.moving_port } : undefined,
     };
   }
   source() {
@@ -888,6 +898,138 @@ class Editor {
     };
     filter();
   }
+  findPairs(automatic, index = -1) {
+    if (!this.preview || this.busy) return;
+    this.stop();
+    this.scroll = this.body.scrollTop;
+    const a = this.action;
+    const extra = (a.extra || []).filter((_, i) => i !== index);
+    const action = { ...a, extra, step: this.step };
+    this.request({ ...this.data(), action, pair_choices: true }, ({ pairs }) => {
+      if (!pairs.length) {
+        this.message = "No additional matching pairs at this orientation.";
+      } else if (automatic) {
+        const additions = pairs.filter((p) => !p.ambiguous);
+        const skipped = pairs.length - additions.length;
+        const message = "Added " + additions.length + " matching " +
+          (additions.length === 1 ? "pair." : "pairs.") +
+          (skipped ? " Skipped " + skipped + " ambiguous matches. Use Add port pair to choose." : "");
+        if (additions.length) {
+          a.extra = extra.concat(additions.map((p) => ({ ...p, suggested: true })));
+          this.focusPair = a.extra[extra.length];
+          return this.candidate(message);
+        }
+        this.message = message;
+      } else {
+        const existing = a.extra?.[index];
+        const byBase = new Map();
+        for (const p of pairs) byBase.set(p.base + "@" + p.port, p);
+        const bases = [...byBase.values()];
+        this.pairPicker = { pairs, index, bases };
+        this.selectPairBase(existing || (bases.length === 1 ? bases[0] : null), existing);
+      }
+      this.draw();
+    });
+  }
+  selectPairBase(base, existing) {
+    const picker = this.pairPicker;
+    const moving = picker.pairs.filter((p) => p.base === base?.base && p.port === base.port);
+    picker.base = base;
+    picker.moving = moving;
+    picker.choice = moving.length === 1 ? moving[0] :
+      moving.find((p) => p.moving === existing?.moving && p.moving_port === existing.moving_port);
+    this.focusPair = picker.choice;
+  }
+  connectionPairs(body) {
+    const a = this.action;
+    const extra = a.extra || [];
+    const picker = this.pairPicker;
+    const label = (id, port) => this.context.bricks.find((b) => b.id === id).ref + " · " + port;
+    const ready = this.preview && !this.busy && !picker;
+    const show = (pair) => {
+      this.focusPair = this.focusPair === pair ? null : pair;
+      this.scroll = body.scrollTop;
+      this.draw();
+    };
+    for (const [index, pair] of [a, ...extra].entries()) {
+      const row = el("div", "me-row me-pair");
+      const title = label(pair.base, pair.port) + " → " + label(pair.moving, pair.moving_port);
+      row.append(
+        el("strong", "", !index ? "Primary" : pair.suggested ? "Suggested" : "Manual"),
+        button(title, () => show(pair), !ready, this.focusPair === pair ? "chosen" : "", "Highlight port pair"),
+      );
+      if (index) {
+        const change = (value) => {
+          pair.rotation = value;
+          pair.suggested = false;
+          this.focusPair = pair;
+        };
+        if (pair.rotations > 1) {
+          row.append(select("Pair orientation",
+            Array.from({ length: pair.rotations }, (_, i) => [i, "Orientation " + (i + 1) + " / " + pair.rotations]),
+            pair.rotation, (v) => {
+              change(Number(v));
+              this.candidate();
+            }));
+        } else if (!pair.rotations) {
+          row.append(field("Degrees", pair.rotation, (v) => {
+            change(v);
+            this.update();
+          }, "number"));
+        }
+        row.append(
+          button("Edit pair", () => this.findPairs(false, index - 1), !ready),
+          button("Remove pair", () => {
+            extra.splice(index - 1, 1);
+            this.focusPair = null;
+            this.candidate();
+          }, this.busy || picker),
+        );
+      }
+      body.append(row);
+    }
+    const bar = el("div", "me-row");
+    if (picker) {
+      const { bases } = picker;
+      const current = bases.findIndex((p) => p.base === picker.base?.base && p.port === picker.base.port);
+      bar.append(
+        select("Base endpoint", [[-1, "Select base port"], ...bases.map((p, i) => [i, label(p.base, p.port)])],
+          current, (i) => {
+            this.selectPairBase(bases[i]);
+            this.draw();
+          }),
+        select("Moving endpoint", [[-1, "Select moving port"], ...picker.moving.map((p, i) => [i, label(p.moving, p.moving_port)])],
+          picker.moving.indexOf(picker.choice), (i) => {
+            this.focusPair = picker.choice = picker.moving[i];
+            this.draw();
+          }),
+        button("Use pair", () => {
+          const index = picker.index < 0 ? extra.length : picker.index;
+          this.focusPair = extra[index] = picker.choice;
+          this.pairPicker = null;
+          a.extra = extra;
+          this.candidate();
+        }, !picker.choice),
+        button("Discard", () => {
+          this.focusPair = this.pairPicker = null;
+          this.draw();
+        }),
+      );
+    } else {
+      bar.append(
+        button("Add port pair", () => this.findPairs(false), !ready),
+        button("Add matching pairs", () => this.findPairs(true), !ready),
+      );
+      if (extra.some((p) => p.suggested)) {
+        bar.append(button("Clear suggested pairs", () => {
+          a.extra = extra.filter((p) => !p.suggested);
+          this.focusPair = null;
+          this.candidate();
+        }, this.busy));
+      }
+    }
+    body.append(bar);
+  }
   review(body) {
     const a = this.action;
     const row = el("div", "me-row me-review");
@@ -995,52 +1137,7 @@ class Editor {
         if (a.enact) input("name", "Motion name");
       }
       if (!a.asset && this.context.bricks.find((b) => b.id === a.moving)?.group) {
-        row.append(
-          button("Add port pair", () => {
-            (a.extra ??= []).push({});
-            this.preview = null;
-            this.draw();
-          }),
-        );
-        for (const [index, pair] of (a.extra || []).entries()) {
-          const line = el("div", "me-row");
-          for (const [id, key] of [
-            ["base", "port"],
-            ["moving", "moving_port"],
-          ]) {
-            const group = this.context.bricks.find((b) => b.id === a[id]).group;
-            const options = [["", "Select endpoint"]];
-            for (const b of this.context.bricks.filter((b) => b.group === group && b.ref)) {
-              for (const p of b.ports) options.push([b.id + "@" + p, b.ref + " · " + p]);
-            }
-            line.append(
-              select(id, options, pair[id] ? pair[id] + "@" + pair[key] : "", (value) => {
-                [pair[id], pair[key]] = value.split("@");
-                if (pair.port && pair.moving_port) this.candidate();
-                else {
-                  this.preview = null;
-                  this.confirm.disabled = true;
-                }
-              }),
-            );
-          }
-          line.append(
-            field(
-              "Rotation",
-              pair.rotation || 0,
-              (v) => {
-                pair.rotation = v;
-                this.update();
-              },
-              "number",
-            ),
-            button("Remove pair", () => {
-              a.extra.splice(index, 1);
-              this.candidate();
-            }),
-          );
-          body.append(line);
-        }
+        this.connectionPairs(body);
       }
     }
     if (this.preview) body.append(el("code", "me-result", this.preview.statements.at(-1)?.text));

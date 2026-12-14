@@ -111,6 +111,7 @@ repetition:
       font_size_px: 640
 complex:
   allow: true
+  repetition_with_subassembly: true
   buffer:
     view:
       kind: counted
@@ -341,6 +342,14 @@ single BAMS step. A step is complex when it has any combination of:
 
 When `allow` is `false` or omitted, such steps fail during interpretation with a
 clear error. When `allow: true`, the step is rendered as one complex image.
+
+Set `complex.repetition_with_subassembly: true` together with `complex.allow: true`
+to show the original subassembly at normal emphasis behind the repetition box.
+In Studio, select **Show original assembly behind repetitions** under **Complex**.
+This applies to a repeat on its own and to a repeat with allocations. An existing
+assembly view takes priority. The setting defaults to false and has no effect
+when complex steps are disabled. For addition layouts, set
+`complex.repetition.hide_original: true` to show only copies in the box.
 
 The connection/subassembly image is the base. `base_margin_ratio` controls the
 fit-camera margin used when rendering that base image, so the rendered

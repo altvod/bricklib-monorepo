@@ -1448,6 +1448,19 @@ export function createDocumentEditor({applyStructuredAssetDraft, makeCollapsible
         ),
       ),
     );
+    const repetitionBase = renderStructuredCheckbox(
+      "Show original assembly behind repetitions",
+      draft.complex.repetitionWithSubassembly,
+      (checked) => updateManualStyleDraft(
+        tab,
+        (next) => {
+          next.complex.repetitionWithSubassembly = checked;
+        },
+        "Repetition layout updated.",
+      ),
+    );
+    repetitionBase.querySelector("input").disabled = !draft.complex.allow;
+    compact.appendChild(repetitionBase);
     compact.appendChild(
       renderStructuredNumberInput(
         "Base margin ratio",

@@ -2317,6 +2317,8 @@ class BricklibApiServerTest(unittest.TestCase):
             "kind=manual-style&id=default-manual"
         ).json()
         detail_data = content_payload["data"]
+        self.assertFalse(detail_data["complex"]["repetition_with_subassembly"])
+        detail_data["complex"]["repetition_with_subassembly"] = True
         detail_data["buffer"]["presentation"] = {
             **detail_data["buffer"]["presentation"],
             "type": "framed-tiles",
@@ -2348,6 +2350,8 @@ class BricklibApiServerTest(unittest.TestCase):
             },
         )
 
+        self.assertTrue(payload["data"]["complex"]["repetition_with_subassembly"])
+        self.assertIn("repetition_with_subassembly: true", payload["content"])
         presentation = payload["data"]["buffer"]["presentation"]
         self.assertEqual(presentation["type"], "framed-tiles")
         self.assertNotIn("manual-buffer-presentation", presentation["type"])

@@ -438,6 +438,7 @@ class ManualComplexStepStyle:
     """
 
     allow: bool = False
+    repetition_with_subassembly: bool = False
     buffer: ManualBufferStyle | None = None
     repetition: ManualSubassemblyRepetitionStyle | None = None
     base_margin_ratio: float = 0.1

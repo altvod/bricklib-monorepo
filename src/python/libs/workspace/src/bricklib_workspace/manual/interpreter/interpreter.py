@@ -277,10 +277,7 @@ class ManualDslInterpreter:
         return ManualPlanStep(
             name=step_name,
             actions=tuple(frame.actions),
-            output=frame.output_spec(
-                self.settings.allow_complex_step_results,
-                self.settings.complex_buffer_view,
-            ),
+            output=frame.output_spec(self.settings),
             tags=tuple(frame.tags),
         )
 
@@ -2214,18 +2211,26 @@ class _StepFrame:
             names.append("subassembly repetitions")
         return tuple(names)
 
-    def output_spec(
-        self,
-        allow_complex_step_results: bool,
-        complex_buffer_view=None,
-    ) -> ManualStepOutputSpec:
+    def output_spec(self, settings: ManualPlanSettings) -> ManualStepOutputSpec:
         """
         Return the single or complex output declaration for this step.
         """
+        connection = self.connection_output
+        if (
+            settings.allow_complex_step_results
+            and settings.repetition_with_subassembly
+            and connection is None
+            and self.repetition_output is not None
+        ):
+            # Show the original at normal emphasis without adding a physical action.
+            connection = SubassemblyManualStepOutputSpec(
+                self.repetition_output.repetition.source_subassembly,
+                use_default_style=True,
+            )
         components = tuple(
             component
             for component in (
-                self.connection_output,
+                connection,
                 self.buffer_output,
                 self.repetition_output,
             )
@@ -2235,7 +2240,7 @@ class _StepFrame:
             return NoManualStepOutputSpec()
         if len(components) == 1:
             return components[0]
-        if not allow_complex_step_results:
+        if not settings.allow_complex_step_results:
             features = ", ".join(self.feature_names)
             raise ManualDslInterpretationError(
                 f"Manual DSL step {self.name!r} has multiple result features "
@@ -2243,13 +2248,13 @@ class _StepFrame:
                 "complex step results"
             )
         buffer_output = self.buffer_output
-        if buffer_output is not None and complex_buffer_view is not None:
+        if buffer_output is not None:
             buffer_output = dataclasses.replace(
                 buffer_output,
-                view=complex_buffer_view,
+                view=settings.complex_buffer_view,
             )
         return ComplexManualStepOutputSpec(
-            connection=self.connection_output,
+            connection=connection,
             buffer=buffer_output,
             repetition=self.repetition_output,
         )

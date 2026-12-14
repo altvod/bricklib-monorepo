@@ -263,6 +263,7 @@ class SubassemblyStepOutputRequest(StepOutputRequest):
     """
 
     subassembly: SubassemblyHandle
+    use_default_style: bool = False
 
 
 @dataclasses.dataclass(frozen=True)

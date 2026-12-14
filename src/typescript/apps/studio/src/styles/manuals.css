@@ -778,6 +778,14 @@
   max-height: 72px;
   overflow: auto;
 }
+.me-pair .action-button:first-of-type {
+  flex: 1 1 180px;
+  min-width: 0;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+.me-pair,
 .me-statement {
   border-bottom: 1px solid var(--border);
 }

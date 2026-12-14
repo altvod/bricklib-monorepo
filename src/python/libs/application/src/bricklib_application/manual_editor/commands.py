@@ -5,17 +5,18 @@ from __future__ import annotations
 import math
 from functools import lru_cache
 
+from bricklib_application.manual_editor.pairs import pair_choices
 from bricklib_application.manual_editor.runtime import Cursor
 from bricklib_application.manual_editor.suggestions import choices, options
 from bricklib_core.ids.assembly import AssemblyEnactmentId, SubassemblyId
 from bricklib_manuals.dsl.source import identifier, unique
 
 
-def number(n):
+def number(n, precision=6):
     value = float(n)
     if not math.isfinite(value):
         raise ValueError("Enter a finite number")
-    return format(value, "g")
+    return format(value, f".{precision}g")
 
 
 def vector(values, unit):
@@ -54,7 +55,7 @@ def connection(cursor, action, allocation, moving):
         turns.append(
             f"discrete_rotation({int(turn)})"
             if info["rotations"]
-            else f'continuous_rotation("{number(turn)} deg")'
+            else f'continuous_rotation("{number(turn, 16)} deg")'
         )
     grouped = len(bases) > 1
 
@@ -194,6 +195,8 @@ def edit(app, payload, set_id):
     source, index = compose(c, payload["action"])
     draft = dict(payload, updated_content=source, index=index, insert=False)
     result = evaluate(app, draft, set_id)
+    if payload.get("pair_choices"):
+        return pair_choices(c, result, payload["action"])
     final = (
         evaluate(app, dict(draft, index=len(result.source.steps), insert=True), set_id)
         if index + 1 < len(result.source.steps)

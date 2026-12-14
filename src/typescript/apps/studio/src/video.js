@@ -822,6 +822,7 @@ function manualRepetitionDraftFromYaml(value = {}) {
 function manualComplexDraftFromYaml(value = {}, fallbackBuffer = null, fallbackRepetition = null) {
   return {
     allow: Boolean(value.allow),
+    repetitionWithSubassembly: Boolean(value.repetition_with_subassembly),
     buffer: value.buffer
       ? manualBufferDraftFromYaml(value.buffer)
       : cloneStructuredDraft(fallbackBuffer),

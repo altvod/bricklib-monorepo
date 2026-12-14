@@ -276,6 +276,7 @@ class ProjectManualStyleResolver:
                 enactment_base_style=style.render_style.enactment_base,
                 enactment_moving_style=style.render_style.enactment_moving,
                 allow_complex_step_results=style.complex.allow,
+                repetition_with_subassembly=style.complex.repetition_with_subassembly,
             ),
         )
 

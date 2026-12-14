@@ -309,6 +309,58 @@ class ManualDslInterpreterTest(unittest.TestCase):
         self.assertIsNotNone(output.buffer)
         self.assertIsNotNone(output.repetition)
 
+    def test_repetition_with_subassembly_only_supplies_a_missing_base(self) -> None:
+        source = """
+            parts = step { block = allocate($$brick-01-default) }
+            start = step { body = new_subassembly(parts.block) }
+            copies = step { repeat(start.body, 2) }
+        """
+        for allow, enabled in ((False, True), (True, False)):
+            self.interpreter = ManualDslInterpreter(
+                settings=ManualPlanSettings(
+                    allow_complex_step_results=allow,
+                    repetition_with_subassembly=enabled,
+                )
+            )
+            self.assertIsInstance(
+                self._interpret(source).steps[-1].output,
+                SubassemblyRepetitionManualStepOutputSpec,
+            )
+
+        self.interpreter = ManualDslInterpreter(
+            settings=ManualPlanSettings(
+                allow_complex_step_results=True,
+                repetition_with_subassembly=True,
+            )
+        )
+        plan = self._interpret(
+            source
+            + """
+            supplies = step {
+                other = allocate($$brick-01-default)
+                repeat(start.body)
+            }
+            build = step {
+                separate = new_subassembly(supplies.other)
+                repeat(start.body)
+            }
+        """
+        )
+        start, copies, supplies, build = plan.steps[1:]
+        self.assertEqual(len(copies.actions), 1)
+        for step in (copies, supplies):
+            output = step.output
+            self.assertIsInstance(output, ComplexManualStepOutputSpec)
+            self.assertEqual(output.connection.subassembly, start.output.subassembly)
+            self.assertTrue(output.connection.to_processor_request().use_default_style)
+            self.assertIsNotNone(output.repetition)
+        self.assertIsNone(copies.output.buffer)
+        self.assertIsNotNone(supplies.output.buffer)
+        self.assertNotEqual(
+            build.output.connection.subassembly, start.output.subassembly
+        )
+        self.assertFalse(build.output.connection.use_default_style)
+
     def test_complex_step_output_is_rejected_when_style_disallows_it(self) -> None:
         self.interpreter = ManualDslInterpreter(
             settings=ManualPlanSettings(allow_complex_step_results=False)

@@ -539,6 +539,7 @@ function normalizeManualRepetition(value = {}) {
 function defaultManualComplex(buffer = null, repetition = null) {
   return normalizeManualComplex({
     allow: false,
+    repetitionWithSubassembly: false,
     buffer,
     repetition,
     baseMarginRatio: "0.1",
@@ -551,6 +552,7 @@ function normalizeManualComplex(value = {}, fallbackBuffer = null, fallbackRepet
   value ||= {};
   return {
     allow: Boolean(value.allow),
+    repetitionWithSubassembly: Boolean(value.repetitionWithSubassembly),
     buffer: normalizeManualBuffer(value.buffer || cloneStructuredDraft(fallbackBuffer)),
     repetition: normalizeManualRepetition(
       value.repetition || cloneStructuredDraft(fallbackRepetition),

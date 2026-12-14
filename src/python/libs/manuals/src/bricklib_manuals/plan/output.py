@@ -48,12 +48,13 @@ class SubassemblyManualStepOutputSpec(ManualStepOutputSpec):
     """
 
     subassembly: SubassemblyHandle
+    use_default_style: bool = False
 
     def to_processor_request(self) -> StepOutputRequest:
         """
         Convert this declaration to a subassembly processor request.
         """
-        return SubassemblyStepOutputRequest(self.subassembly)
+        return SubassemblyStepOutputRequest(self.subassembly, self.use_default_style)
 
 
 @dataclasses.dataclass(frozen=True)

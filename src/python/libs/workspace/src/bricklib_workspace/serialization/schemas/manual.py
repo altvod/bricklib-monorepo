@@ -761,6 +761,7 @@ class ManualComplexStepStyleSchema(DataclassSchema):
     dataclass_type = ManualComplexStepStyle
 
     allow = fields.Boolean(required=False, load_default=False)
+    repetition_with_subassembly = fields.Boolean(required=False, load_default=False)
     buffer = fields.Nested(
         ManualBufferStyleSchema,
         required=False,

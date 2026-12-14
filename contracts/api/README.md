@@ -144,7 +144,16 @@ enact, motion and extra endpoint pairs. The server checks the resulting source i
 later steps and returns updated_content and a new cursor. Only accept that result for the
 original draft revision. Confirmation adopts the response locally. Neither call saves.
 
+Send `pair_choices: true` with a proposed subassembly connection to inspect
+additional endpoint pairs at its final pose. The response contains `pairs`
+instead of a revised draft. Each entry supplies `base`, `port`, `moving`,
+`moving_port`, inferred `rotation`, discrete `rotations` count (null for
+continuous), and `ambiguous` when an endpoint has competing matches.
+Existing pairs are excluded. Submit selected pairs in `action.extra` through
+the ordinary edit request for validation before confirming.
+
 A preview takes one to 24 views, common width, height, yaw and pitch. Each view specifies
 group, optional focus, isolate, xray, highlight IDs, ports and selected port, or a single asset.
+For pair inspection, `pairPorts` maps highlighted instance IDs to port names.
 The frames array contains PNG data URLs. With pick true the mask encodes a one-based lookup
 index in RGB, least significant byte first. Zero indicates background.

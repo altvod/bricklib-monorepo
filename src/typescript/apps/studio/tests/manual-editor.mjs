@@ -64,7 +64,10 @@ export async function testManualEditor(page) {
     await click("Connect");
     await editor.locator(".me-tile:enabled").nth(which).click();
     await click("Confirm");
-    await tile(new RegExp("^" + port + "$"));
+    if (await editor.locator(".me-tile").count() === 1) {
+      assert.equal(await editor.locator(".me-tile.chosen").innerText(), port);
+      assert.ok(await button("Confirm").isEnabled());
+    } else await tile(new RegExp("^" + port + "$"));
     if (staged) {
       await editor.locator(".me-image img").waitFor();
       await editor.locator(".me-rendering").waitFor({ state: "detached" });
@@ -116,6 +119,61 @@ export async function testManualEditor(page) {
   assert.match(text, /repeat\(.*?, 2\)/);
   assert.equal((text.match(/continue_enactment\(/g) || []).length, 2);
   console.log("Built the seven-step manual with the port wizard.");
+
+  // The two pins on the copy line up with the two blocks on the original.
+  await page.locator(".source-editor").fill(draft + `
+frame = step {
+    left = allocate($$brick-01-default)
+    body = new_subassembly(left)
+    bridge = allocate($$brick-02-default)
+    connect(left@right, bridge@bottom, discrete_rotation(0))
+    right = allocate($$brick-01-default)
+    connect(bridge@top, right@left, discrete_rotation(4))
+}
+copy = step {
+    frame.body { a = frame.left; b = frame.right }
+    other = repeat(frame.body, 1)
+}
+pins = step {
+    first = allocate($$brick-02-default)
+    connect(copy.other.b@bottom, first@top, discrete_rotation(0))
+    second = allocate($$brick-02-default)
+    connect(copy.other.a@bottom, second@top, discrete_rotation(0))
+}
+`);
+  await tab("Editor");
+  await editor.getByLabel("Current subassembly").selectOption({ label: "frame.body" });
+  await click("Connect");
+  await tile("frame.body.a");
+  await click("Confirm");
+  await tile(/^top$/);
+  await click("Confirm");
+  await click("Subassembly");
+  await tile("copy.other");
+  await tile("first");
+  await click("Confirm");
+  assert.equal(await editor.locator(".me-tile.chosen").innerText(), "bottom");
+  await click("Confirm");
+  await editor.getByLabel("Orientation", { exact: true }).selectOption("4");
+  await button("Add matching pairs").and(editor.locator(":enabled")).waitFor();
+  assert.equal(await editor.locator(".me-pair").count(), 1);
+  await click("Add matching pairs");
+  await editor.getByText("Added 1 matching pair.").waitFor();
+  assert.equal(await editor.locator(".me-pair").count(), 2);
+  assert.equal(await editor.getByLabel("Pair orientation").inputValue(), "4");
+  await editor.locator(".me-rendering").waitFor({ state: "detached" });
+  await click("Add matching pairs");
+  await editor.getByText(/No additional matching pairs/).waitFor();
+  await click("Clear suggested pairs");
+  await click("Add port pair");
+  await click("Use pair");
+  await click("Add matching pairs");
+  await editor.getByText(/No additional matching pairs/).waitFor();
+  assert.equal(await editor.locator(".me-pair").count(), 2);
+  await click("Confirm");
+  await tab("Source");
+  assert.match(await page.locator(".source-editor").inputValue(), /connect\(\[.*@top, .*@top\]/);
+  console.log("Matched and confirmed a second port pair.");
 
   // Simulate a materialized brick without port definitions on a fresh draft.
   await page.locator(".source-editor").fill(draft + "\n");

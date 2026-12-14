@@ -598,7 +598,9 @@ class ManualPlanProcessor:
             objects=self._snapshot_subassembly_objects(
                 request.subassembly.subassembly_id
             ),
-            styles=self._snapshot_styles(request.subassembly.subassembly_id),
+            styles={}
+            if request.use_default_style
+            else self._snapshot_styles(request.subassembly.subassembly_id),
         )
 
     def _make_buffer_output(

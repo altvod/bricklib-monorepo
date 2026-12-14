@@ -718,6 +718,7 @@ class SerializationSchemaTest(unittest.TestCase):
             repetition=ManualSubassemblyRepetitionStyle(),
             complex=ManualComplexStepStyle(
                 allow=True,
+                repetition_with_subassembly=True,
                 buffer=ManualBufferStyle(
                     view=ManualBufferViewDefinition(
                         kind=ManualBufferViewKind.LOOSE,
@@ -826,6 +827,7 @@ class SerializationSchemaTest(unittest.TestCase):
             640,
         )
         self.assertTrue(dumped["complex"]["allow"])
+        self.assertTrue(dumped["complex"]["repetition_with_subassembly"])
         self.assertEqual(dumped["complex"]["buffer"]["view"]["kind"], "loose")
         self.assertEqual(
             dumped["complex"]["buffer"]["presentation"]["frame"]["border"]["style"],
