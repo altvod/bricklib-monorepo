@@ -749,7 +749,7 @@ class ProjectWorkspaceEditor:
         asset_ref: AssetRef,
         structural_parent: ProjectRef | AssetRef | None,
     ) -> str:
-        if asset_ref.kind == "manual":
+        if asset_ref.kind in {"manual", "set"}:
             return _fallback_new_asset_source(self.registry, asset_ref)
         for candidate in _template_source_candidates(
             self.registry,

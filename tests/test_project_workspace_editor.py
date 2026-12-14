@@ -439,6 +439,24 @@ class ProjectWorkspaceEditorTest(unittest.TestCase):
             )
         )
 
+    def test_create_set_starts_empty_with_its_id_as_slug(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            project_dir = self._copy_example_workspace(Path(temporary_dir))
+            owner = ProjectRef("example-project")
+            ref = AssetRef(owner, "set", "set-002")
+            editor = ProjectWorkspaceEditor(
+                project_dir, ProjectLoader().load_project(project_dir)
+            )
+            path = "second-set"
+            check = editor.check_asset_create(ref, path, owner)
+            self.assertTrue(check.can_save, check.diagnostics)
+            self.assertTrue(editor.create_asset(ref, path, owner).can_save)
+
+            reloaded = ProjectLoader().load_project(project_dir)
+            created = next(item for item in reloaded.sets if item.id.value == ref.id)
+            self.assertEqual(created.slug, ref.id)
+            self.assertEqual(created.bricks, ())
+
     def test_create_manual_starts_blank_and_accepts_first_step(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             project_dir = self._copy_example_workspace(Path(temporary_dir))
