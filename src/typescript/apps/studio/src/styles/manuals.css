@@ -645,14 +645,14 @@
   place-items: center;
   color: var(--muted);
   overflow: hidden;
+  cursor: grab;
+  touch-action: none;
 }
 .me-image img {
   position: absolute;
   width: 100%;
   height: 100%;
   object-fit: contain;
-  cursor: grab;
-  touch-action: none;
 }
 .me-camera {
   position: absolute;

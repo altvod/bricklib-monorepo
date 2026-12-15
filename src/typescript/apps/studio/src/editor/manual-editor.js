@@ -74,7 +74,13 @@ class Editor {
     this.undo = [];
     this.redo = [];
     this.root.onkeydown = (e) => {
-      if (e.key === "Escape" && this.page) this.cancel();
+      if (e.key === "Escape" && this.page) {
+        e.preventDefault();
+        if (e.repeat) return;
+        if (this.canDeselect) this.deselect();
+        else this.cancel();
+        return;
+      }
       if (
         e.key === "Enter" &&
         this.page &&
@@ -335,6 +341,7 @@ class Editor {
     const inputs = [...root.querySelectorAll("input")];
     const focused = inputs.indexOf(document.activeElement);
     const caret = inputs[focused]?.selectionStart;
+    const hadFocus = root.contains(document.activeElement);
     const restoreViewportFocus = root.querySelector(".me-image") === document.activeElement;
     root.replaceChildren();
     if (!c) {
@@ -447,6 +454,7 @@ class Editor {
     );
     const bar = el("div", "me-row me-bar");
     const body = (this.body = el("div", "me-body"));
+    body.tabIndex = -1;
     const note = el("div", "me-note", this.message);
     root.append(stage, divider, header, bar, note, body);
     if (restoreViewportFocus) viewport.focus({ preventScroll: true });
@@ -457,9 +465,15 @@ class Editor {
       bar.append(
         button("← Back", () => this.back()),
         el("strong", "", this.page),
-        button("Cancel", () => this.cancel()),
       );
-      if (["Base brick", "Base port", "Moving brick", "Moving port", "Review"].includes(this.page)) {
+      if (this.selecting || this.focusPair) {
+        bar.append(button("Deselect", () => this.deselect(), blocked || !this.canDeselect));
+        body.onclick = (event) => {
+          if (event.target === body || event.target.classList.contains("me-grid")) this.deselect();
+        };
+      }
+      bar.append(button("Cancel", () => this.cancel()));
+      if (this.selecting || this.page === "Review") {
         this.confirm = button(
           "Confirm",
           () => this.accept(),
@@ -476,6 +490,8 @@ class Editor {
       input?.focus({ preventScroll: true });
       if (input && caret != null && input.type === "text") input.setSelectionRange(caret, caret);
     }
+    // Retain keyboard control after replacing a focused tile or wizard button.
+    if (hadFocus && !root.contains(document.activeElement)) body.focus({ preventScroll: true });
     body.scrollTop = this.scroll;
     if (this.busy) {
       if (v.last) {
@@ -495,13 +511,14 @@ class Editor {
       : this.data();
     const pick = (type, id) => {
       if (this.busy) return;
+      if (type === "background") return this.deselect();
       if (!this.page && type === "brick") {
         const brick = c.bricks.find((b) => b.id === id);
         if (brick?.ref && brick.ports.length) {
           this.begin("connect");
           this.choose(id);
         }
-      } else if ((type === "port") === this.page.endsWith("port") && this.allowed?.has(id))
+      } else if (this.selecting && (type === "port") === this.page.endsWith("port") && this.allowed?.has(id))
         this.choose(id);
     };
     v.show(viewport, draft, view, this.tiles, pick, (e) => {
@@ -543,7 +560,7 @@ class Editor {
       ports,
       port,
       approach: a.enact && !!this.preview && !pair,
-      pick: !page || page.endsWith("brick") || page.endsWith("port"),
+      pick: !page || this.selecting || !!pair,
       isolate: v.isolate && !!focus,
       xray: v.xray,
       highlight: pair ? [pair.base, pair.moving] : this.preview ? result.new : [],
@@ -639,8 +656,24 @@ class Editor {
       body.append(row);
     });
   }
+  get selecting() {
+    return ["Base brick", "Base port", "Moving brick", "Moving port"].includes(this.page);
+  }
+  get canDeselect() {
+    return this.selecting ? !!this.selection : this.page === "Review" && !!this.focusPair;
+  }
+  deselect() {
+    if (!this.canDeselect || this.busy || this.tab.busy) return;
+    if (this.page.endsWith("brick")) this.viewport.isolate = false;
+    this.selection = null;
+    this.focusPair = null;
+    this.scroll = this.body.scrollTop;
+    this.draw();
+    this.body.focus({ preventScroll: true });
+  }
   choose(id) {
     if (this.busy) return;
+    if (id === this.selection) return this.deselect();
     this.selection = id;
     this.scroll = this.body.scrollTop;
     this.draw();

@@ -1,7 +1,7 @@
 import { sendJson } from "../api.ts";
 
 // A canvas holding the renderer's ID pass allows picking without sending geometry.
-async function picker(frame) {
+async function picker(frame, image) {
   if (!frame.mask) return null;
   const mask = new Image();
   mask.src = frame.mask;
@@ -12,10 +12,11 @@ async function picker(frame) {
   const ctx = canvas.getContext("2d", { willReadFrequently: true });
   ctx.drawImage(mask, 0, 0);
   return (event) => {
-    const rect = event.target.getBoundingClientRect();
+    const rect = image.getBoundingClientRect();
     const scale = Math.min(rect.width / mask.width, rect.height / mask.height);
     const x = (event.clientX - rect.x - rect.width / 2) / scale + mask.width / 2;
     const y = (event.clientY - rect.y - rect.height / 2) / scale + mask.height / 2;
+    if (x < 0 || y < 0 || x >= mask.width || y >= mask.height) return null;
     const [r, g, b] = ctx.getImageData(x, y, 1, 1).data;
     return frame.lookup[r + 256 * g + 65536 * b - 1];
   };
@@ -105,27 +106,36 @@ export class ManualViewport {
       const [frame] = await request([view], 900, 600);
       if (signal.aborted) return;
       this.last = image.src = frame.image;
-      const hit = await picker(frame);
+      const hit = await picker(frame, image);
+      if (signal.aborted) return;
       busy.remove();
+      // The untransformed host also covers blank space exposed by zoom or pan.
       let drag;
-      image.onpointerdown = (e) => {
-        drag = [e.clientX, e.clientY, this.dx, this.dy];
-        image.setPointerCapture(e.pointerId);
+      host.onpointerdown = (e) => {
+        if (!e.isPrimary || e.button !== 0) return;
+        drag = { id: e.pointerId, x: e.clientX, y: e.clientY, dx: this.dx, dy: this.dy };
+        host.setPointerCapture(e.pointerId);
       };
-      image.onpointermove = (e) => {
-        if (!drag) return;
-        this.dx = drag[2] + e.clientX - drag[0];
-        this.dy = drag[3] + e.clientY - drag[1];
+      host.onpointermove = (e) => {
+        if (drag?.id !== e.pointerId) return;
+        const x = e.clientX - drag.x;
+        const y = e.clientY - drag.y;
+        if (!drag.moved && Math.hypot(x, y) < 4) return;
+        drag.moved = true;
+        this.dx = drag.dx + x;
+        this.dy = drag.dy + y;
         transform();
       };
-      image.onpointerup = (e) => {
-        if (drag && Math.hypot(e.clientX - drag[0], e.clientY - drag[1]) < 4) {
-          const id = hit?.(e);
-          if (id) pick(...id);
-        }
-        drag = null;
+      host.onlostpointercapture = (e) => {
+        if (drag?.id === e.pointerId) drag = null;
       };
-      image.onwheel = (e) => {
+      host.onpointerup = (e) => {
+        if (drag?.id !== e.pointerId) return;
+        const click = !drag.moved && Math.hypot(e.clientX - drag.x, e.clientY - drag.y) < 4;
+        drag = null;
+        if (click && hit) pick(...(hit(e) || ["background"]));
+      };
+      host.onwheel = (e) => {
         e.preventDefault();
         this.zoom = Math.min(6, Math.max(0.5, this.zoom * Math.exp(-e.deltaY * 0.002)));
         transform();

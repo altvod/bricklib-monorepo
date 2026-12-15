@@ -59,6 +59,12 @@ on a statement exposes its port and rotation fields when available. Use **Source
 for indirect references or expressions that require editing several statements
 together. An earlier change must still allow later steps to run.
 
+To clear a brick or port selection, click the selected item again, click empty
+space in the scene or gallery, or choose **Deselect**. Escape clears a selection
+first and cancels the action when nothing is selected. Clearing a selection keeps
+earlier choices, the camera and your search. A preselected port stays cleared
+until you select it or re-enter the page.
+
 ### Joining subassemblies at several ports
 
 Choose the primary connection and orientation first. **Add matching pairs** at
@@ -67,7 +73,8 @@ even when **Approach** shows the parts separated. Only clicking this button
 adds suggestions. It keeps existing pairs and skips competing matches for the
 same port. Use **Add port pair** to choose among those matches yourself.
 
-Click a pair to highlight its endpoints. **Edit pair** and **Remove pair** affect
+Click a pair to highlight its endpoints. Click the scene background to clear
+the highlight and keep the pair. **Edit pair** and **Remove pair** affect
 one secondary connection. **Clear suggested pairs** keeps your manual choices.
 If a new orientation invalidates a pair, remove it or restore the orientation.
 Run the search again to find matches for the new pose. **Confirm** records all
