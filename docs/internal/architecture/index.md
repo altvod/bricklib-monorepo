@@ -1,5 +1,7 @@
 # Architecture
 
+See the [Studio UI architecture and design guide](studio/index.md) for navigation, component patterns and preview behaviour.
+
 See [service boundaries and workspace packages](../services.md) for runtime modes and the import graph.
 
 This section is for contributors and advanced users who want to understand how

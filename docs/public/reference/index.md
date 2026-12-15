@@ -1,5 +1,7 @@
 # bricklib Documentation
 
+For navigation, editing gestures and preview controls see the [Studio workspace reference](studio.md).
+
 `bricklib` is a library for rendering reusable 3D brick models and brick
 assemblies. It is meant for workflows where parts are connected step by step and
 the result needs to become clear, repeatable assembly-instruction images.

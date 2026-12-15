@@ -1,0 +1,50 @@
+# Editor catalogue
+
+[Studio guide](index.md) · [Type registry](../../../../src/typescript/apps/studio/src/state.js)
+· [Mode mapping](../../../../src/typescript/apps/studio/src/foundation.js)
+
+Use this as a lookup for existing patterns. Primary Editor content and companion
+content can be visible together. Availability of a rendered result also depends
+on backend capabilities. A dash means no dedicated companion or rotation mode.
+
+## Library assets
+
+| Kind | Editor content | Companion | Rotation | Sample selector |
+| --- | --- | --- | --- | --- |
+| Brick geometry | Model filename, offset, named connections | Brick, Ports | Camera/object | — |
+| Materialized brick | Geometry reference and material assignments | Brick | Camera/object | — |
+| Connection primitive | Rotation symmetry | — | — | — |
+| Connection port | Provided and accepted placements, enactments | — | — | — |
+| Transform template | Ordered transformations | Transformation | — | Yes |
+| Material | Material properties | Material | — | Yes |
+| Variable | Formula | Value | — | — |
+| Camera preset | Camera type and parameters | Preview | Object | Yes |
+| Lighting preset | Typed lights | Preview | Camera/object | Yes |
+| Scene preset | Camera and lighting references, environment | Preview | Object | Yes |
+
+## Project assets
+
+| Kind | Editor content | Companion |
+| --- | --- | --- |
+| Manual | Scene, step controls, wizard, inventory and port choices | Steps |
+| Set | Brick aliases and quantities | Inventory |
+| Document | Ordered sections, page layout and layers | Pages, Export |
+| Page format | Dimensions, orientation and margins | Page |
+| Manual style | Manual rendering and presentation options | — |
+| Document export profile | Document output settings | — |
+| Video | Canvas, ordered clips and layers | Export |
+| Video export profile | Video output settings | — |
+| Manual animation style | Motion, overlays and timing | — |
+
+A manual's own scene uses camera rotation, isolation and X-ray inside **Editor**.
+It remains independent of the Steps inspection policy. A video uses its Export
+companion for explicit output requests. A document has separate page inspection
+and export modes.
+
+## Other workspace items
+
+Project and CLI configuration use Source, Metadata and Diagnostics. Tag cloud
+opens from Overview with a dedicated tool layout. When adding a kind, check the
+registry, type icon, default primary view, companion modes, capability guards,
+draft normalization, serialization, workspace restoration and browser fixtures.
+Update this table along with any changed interaction or [preview policy](previews.md).

@@ -1,3 +1,4 @@
+import { appendList } from "../append-list.js";
 import { defaultVideoFrameSizeDraft, videoExportProfileDraft } from "../assets.js";
 import { saveEditorWorkspace } from "../browser.js";
 import { defaultDocumentSection, defaultDocumentSectionSource, defaultDocumentTileBorder, documentDraft, documentSectionExpanded, documentSections, moveArrayItem, renderManualInlineSection, setDocumentSectionExpanded, setupDocumentSectionDragSource } from "../document-editor.js";
@@ -497,9 +498,6 @@ export function createVideoEditor({makeCollapsibleCompanionSection, renderDocume
   function renderVideoClipsEditor(tab, draft) {
     const section = makeCompanionSection("Clips");
     const list = makeElement("div", { className: "video-clip-list" });
-    for (const [index, clip] of draft.clips.entries()) {
-      list.appendChild(renderVideoClipEditor(tab, clip, index, draft.clips.length));
-    }
     const add = makeElement("div", {
       className: "document-section-editor document-section-add-box",
     });
@@ -514,6 +512,8 @@ export function createVideoEditor({makeCollapsibleCompanionSection, renderDocume
         text: label,
       });
       button.type = "button";
+      const icon = { manual: "manual", composition: "video", hold: "pause" }[type];
+      button.prepend(createIcon(icon, "transformation-add-button-icon"));
       button.addEventListener("click", () => {
         updateVideoDraft(
           tab,
@@ -526,6 +526,14 @@ export function createVideoEditor({makeCollapsibleCompanionSection, renderDocume
       actions.appendChild(button);
     }
     add.appendChild(actions);
+    const append = appendList({
+      list, add, noun: "clip",
+      update: (apply, status) => updateVideoDraft(tab, (next) => apply(next.clips), status),
+    });
+    for (const [index, clip] of draft.clips.entries()) {
+      const row = renderVideoClipEditor(tab, clip, index, draft.clips.length);
+      append(row, row.querySelector(".document-section-header"), index);
+    }
     section.appendChild(list);
     section.appendChild(add);
     return section;
@@ -1190,6 +1198,7 @@ export function createVideoEditor({makeCollapsibleCompanionSection, renderDocume
       `${expanded ? "Collapse" : "Expand"} document section`,
     );
     toggle.classList.add("document-section-toggle");
+    toggle.setAttribute("aria-expanded", String(expanded));
     toggle.addEventListener("click", () => {
       setDocumentSectionExpanded(tab, index, !expanded);
       captureEditorLeftScroll(tab);

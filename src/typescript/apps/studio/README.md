@@ -1,5 +1,7 @@
 # Bricklib Studio
 
+Read the [UI architecture and design guide](../../../../docs/internal/architecture/studio/index.md) and the [illustrated workspace reference](../../../../docs/public/reference/studio.md) before extending Studio.
+
 Run `just server` and `just studio` in separate shells. Vite serves port 8764
 and forwards /api to the native server on 8765. `just studio-build` emits dist
 for the Compose proxy or `brickserver --ui`.

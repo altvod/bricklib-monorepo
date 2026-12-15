@@ -640,6 +640,7 @@ export function createControls({applyMaterializedBrickDraft, applyTransformTempl
     const wrapper = makeElement("div", {
       className: `editable-asset-reference accepts-${options.assetType}`,
     });
+    wrapper.dataset.hint = `Select or drop a ${options.assetType.replaceAll("-", " ")} here.`;
     const value = (options.value || "").trim();
     if (options.onClear && value) {
       wrapper.classList.add("can-clear");
@@ -677,6 +678,9 @@ export function createControls({applyMaterializedBrickDraft, applyTransformTempl
 
     const openButton = makeIconButton("open-in-tab", "Open asset");
     openButton.disabled = !reference || reference.resolved === false;
+    if (openButton.disabled) {
+      openButton.dataset.hint = value ? "This reference could not be resolved." : "Select an asset first.";
+    }
     if (!openButton.disabled) {
       openButton.addEventListener("click", () =>
         openReferenceItem(reference).catch(showError),

@@ -1,3 +1,4 @@
+import { createIcon } from "../icons.ts";
 import { saveEditorWorkspace } from "../browser.js";
 import { cloneDocumentDraft, copyDocumentLayer, copyDocumentSection, defaultDocumentImageLayer, defaultDocumentSection, defaultDocumentTextLayer, documentDraft, documentLayerDropAccepted, documentLayerDropPayload, documentLayerExpanded, documentLayerSummary, documentSections, documentSourceObject, ensureNestedPath, manualBufferAt, manualRepetitionAt, moveArrayItem, normalizeDocumentDistance, normalizeDocumentDraft, renderManualComplexFrameEditor, renderManualComplexOverlayEditor, renderManualInlineSection, renderManualOptionalRenderOutputEditor, renderManualRenderOutputEditor, setDocumentLayerExpanded, setupDocumentLayerDragSource, updateManualBufferAt, updateManualRepetitionAt } from "../document-editor.js";
 import { defaultManualBufferLayout, defaultManualFramedTileLayout, makeElement, renderManualEnumSelect, renderStructuredCheckbox, renderStructuredNumberInput, titleCase } from "../foundation.js";
@@ -288,6 +289,7 @@ export function createDocumentEditor({applyStructuredAssetDraft, makeCollapsible
   function renderDocumentLayerAddButton(tab, sectionIndex, type, label) {
     const button = makeElement("button", { className: "transformation-add-button", text: label });
     button.type = "button";
+    button.prepend(createIcon(type === "text" ? "pencil" : "file", "transformation-add-button-icon"));
     button.addEventListener("click", () =>
       updateDocumentSection(
         tab,
@@ -526,6 +528,8 @@ export function createDocumentEditor({applyStructuredAssetDraft, makeCollapsible
     ]) {
       const button = makeElement("button", { className: "transformation-add-button", text: label });
       button.type = "button";
+      const icon = { manual: "manual", gallery: "assets", "layered-page": "page-format", "set-inventory": "set" }[sectionType];
+      button.prepend(createIcon(icon, "transformation-add-button-icon"));
       button.addEventListener("click", () =>
         updateDocumentDraft(
           tab,

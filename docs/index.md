@@ -1,5 +1,7 @@
 # Bricklib documentation
 
+See the [Studio workspace reference](public/reference/studio.md) and [Studio design guide](internal/architecture/studio/index.md).
+
 ## Using Bricklib
 
 1. [Run and explore the example](public/guides/first-project.md).

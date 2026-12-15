@@ -383,7 +383,7 @@ function stagedActionButtonStyle(action) {
 
 function stagedActionIcon(action) {
   return {
-    reload: "reload",
+    reload: "refresh",
     revert: "revert",
     check: "check",
     save: "save",

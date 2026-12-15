@@ -518,3 +518,18 @@ input[type="range"]:focus-visible::-moz-range-thumb {
   letter-spacing: 0;
   text-transform: uppercase;
 }
+
+.studio-hint {
+  position: fixed;
+  z-index: 10000;
+  max-width: min(300px, calc(100vw - 12px));
+  padding: 6px 9px;
+  pointer-events: none;
+  border-radius: 5px;
+  background: var(--text);
+  color: var(--panel);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+  box-shadow: var(--shadow);
+}

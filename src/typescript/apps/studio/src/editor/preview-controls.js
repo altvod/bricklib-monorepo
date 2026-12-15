@@ -1,3 +1,5 @@
+import { updatePreviewToolbarStatus } from "../preview.js";
+import { clearBamsStepAutoRefresh, selectedPreviewMode } from "../foundation.js";
 import { visitManualStep } from "./manual-editor.js";
 import { previewBatches } from "./preview-batches.js";
 import { sendJson } from "../api.ts";
@@ -12,7 +14,7 @@ import { bamsAutoRefreshEnabled, setBamsAutoRefreshEnabled } from "../structure.
 import { captureEditorLeftScroll } from "../tags.js";
 import { cleanupClosedTab, previewAvailableForTab, previewCapabilityForTab } from "../values.js";
 
-export function createPreviewControls({openManualStepPreviewModal, openReferenceItem, renderEditableAssetReference, renderEditor, renderReferenceItem, scheduleEditorPreviewAutoRefresh, syncAndRenderSelection}) {
+export function createPreviewControls({redrawPreviewContent, openManualStepPreviewModal, openReferenceItem, renderEditableAssetReference, renderEditor, renderReferenceItem, scheduleEditorPreviewAutoRefresh, syncAndRenderSelection}) {
   function renderBamsCompanion(tab) {
     if (tabSourceReady(tab)) {
       ensureBamsStepInspection(tab);
@@ -28,6 +30,8 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
       text: "Refresh",
     });
     refresh.type = "button";
+    refresh.disabled = !tabSourceReady(tab);
+    refresh.dataset.hint = "Update Steps from the current manual without saving.";
     refresh.addEventListener("click", () => {
       refreshBamsStepInspection(tab).catch(showError);
     });
@@ -52,9 +56,14 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
     const autoRefresh = makeElement("label", { className: "bams-auto-refresh" });
     const autoRefreshCheckbox = makeElement("input");
     autoRefreshCheckbox.type = "checkbox";
+    autoRefreshCheckbox.disabled = !tabSourceReady(tab);
+    autoRefresh.dataset.hint = "Refresh Steps after edits in any manual. Turn off to refresh by hand.";
     autoRefreshCheckbox.checked = bamsAutoRefreshEnabled();
     autoRefreshCheckbox.addEventListener("change", () => {
       setBamsAutoRefreshEnabled(autoRefreshCheckbox.checked);
+      if (!autoRefreshCheckbox.checked) {
+        for (const open of state.openTabs) clearBamsStepAutoRefresh(open);
+      }
       if (autoRefreshCheckbox.checked && bamsStepInspection(tab).stale) {
         refreshBamsStepInspection(tab).catch(showError);
       }
@@ -68,6 +77,7 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
     header.appendChild(actions);
     const summary = makeElement("div", { className: "bams-step-summary" });
     summary.dataset.bamsStepSummaryTabId = tab.tabId;
+    summary.setAttribute("role", "status");
     summary.appendChild(renderBamsStepSummaryContent(tab));
     header.appendChild(summary);
     section.appendChild(header);
@@ -114,7 +124,14 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
       return fragment;
     }
     const inspection = bamsStepInspection(tab);
-    if (inspection.status === "loading" && inspection.steps.length === 0) {
+    if (inspection.stale) {
+      fragment.appendChild(makeElement("p", {
+        className: "status-line",
+        text: "Refresh Steps to inspect the edited manual.",
+      }));
+      return fragment;
+    }
+    if (inspection.status === "loading") {
       fragment.appendChild(makeElement("p", { className: "status-line", text: "Inspecting steps..." }));
       return fragment;
     }
@@ -310,11 +327,12 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
   }
 
   function handleSourceEditorInput(tab) {
+    updatePreviewToolbarStatus(tab);
     scheduleEditorPreviewAutoRefresh(tab);
     if (editorMode(tab) === "bams-script") {
       resetBamsStepPreviewQueue();
       markBamsStepsStale(tab);
-      refreshBamsStepSummary(tab);
+      refreshBamsStepPanel(tab);
       if (bamsAutoRefreshEnabled()) {
         scheduleBamsStepAutoRefresh(tab);
       }
@@ -328,6 +346,8 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
     const inspection = bamsStepInspection(tab);
     if (inspection.status === "initial") {
       refreshBamsStepInspection(tab).catch(showError);
+    } else if (inspection.stale && bamsAutoRefreshEnabled()) {
+      scheduleBamsStepAutoRefresh(tab);
     }
   }
 
@@ -336,6 +356,7 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
       return;
     }
     tab.companionState ||= {};
+    clearBamsStepAutoRefresh(tab);
     const content = tab.content;
     const requestId = `${Date.now()}:${Math.random()}`;
     tab.companionState.bamsInspectionRequestId = requestId;
@@ -344,10 +365,7 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
     currentInspection.status = "loading";
     currentInspection.content = content;
     currentInspection.stale = false;
-    refreshBamsStepSummary(tab);
-    if (currentInspection.steps.length === 0) {
-      refreshBamsStepPanel(tab);
-    }
+    refreshBamsStepPanel(tab);
 
     let inspection;
     try {
@@ -542,7 +560,7 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
     tab.companionState ||= {};
     clearTimeout(tab.companionState.bamsAutoRefreshTimer);
     tab.companionState.bamsAutoRefreshTimer = setTimeout(() => {
-      refreshBamsStepInspection(tab).catch(showError);
+      if (bamsAutoRefreshEnabled()) refreshBamsStepInspection(tab).catch(showError);
     }, bamsStepRefreshDelayMs);
   }
 
@@ -557,6 +575,7 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
       className: "collapsible-companion-section-toggle",
     });
     toggle.type = "button";
+    toggle.setAttribute("aria-expanded", String(expanded));
     toggle.setAttribute(
       "aria-label",
       `${expanded ? "Collapse" : "Expand"} ${title}`,
@@ -586,7 +605,7 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
     ) {
       return;
     }
-    if (preview.options && preview.optionsContentHash === contentHash) {
+    if ((preview.options || preview.optionsStatus === "error") && preview.optionsContentHash === contentHash) {
       return;
     }
     preview.optionsStatus = "loading";
@@ -606,7 +625,10 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
         preview.optionsLoadingContentHash = null;
         initializePortPreviewSelections(tab, payload.groups || []);
         maybeRefreshInitialPortPreviewDraft(tab);
-        renderEditor();
+        if (selectedPreviewMode(tab) === "ports") {
+          updatePreviewToolbarStatus(tab);
+          redrawPreviewContent(tab);
+        }
         saveEditorWorkspace();
       })
       .catch((error) => {
@@ -618,9 +640,10 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
         }
         preview.options = null;
         preview.optionsStatus = "error";
+        preview.optionsContentHash = contentHash;
         preview.optionsLoadingContentHash = null;
         preview.optionsError = error.message || "Could not load port matches.";
-        renderEditor();
+        if (selectedPreviewMode(tab) === "ports") redrawPreviewContent(tab);
       });
   }
 
@@ -666,6 +689,7 @@ export function createPreviewControls({openManualStepPreviewModal, openReference
     const closeButton = makeElement("span", {
       className: "editor-tab-close",
     });
+    closeButton.dataset.hint = "Close this tab.";
     closeButton.appendChild(createIcon("close-tab", "editor-tab-close-icon"));
     closeButton.addEventListener("click", (event) => {
       event.stopPropagation();

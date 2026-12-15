@@ -49,6 +49,7 @@ Object.assign(actions, createBrowser({
   refreshAssetPreviewDisplays: (...args) => actions.refreshAssetPreviewDisplays(...args),
 }));
 Object.assign(actions, createPreview({
+  redrawPreviewContent: (...args) => actions.redrawPreviewContent(...args),
   enqueueAssetPreview: (...args) => actions.enqueueAssetPreview(...args),
   renderAssetPreview: (...args) => actions.renderAssetPreview(...args),
   renderEditor: (...args) => actions.renderEditor(...args),
@@ -94,6 +95,8 @@ Object.assign(actions, createTags({
   renderTree: (...args) => actions.renderTree(...args),
 }));
 Object.assign(actions, createInspector({
+  scheduleEditorPreviewAutoRefresh: (...args) => actions.scheduleEditorPreviewAutoRefresh(...args),
+  initializeAssetPreviewsIn: (...args) => actions.initializeAssetPreviewsIn(...args),
   handleSourceEditorInput: (...args) => actions.handleSourceEditorInput(...args),
   loadBrowserItems: (...args) => actions.loadBrowserItems(...args),
   openAsset: (...args) => actions.openAsset(...args),
@@ -115,6 +118,7 @@ Object.assign(actions, createInspector({
   syncAndRenderSelection: (...args) => actions.syncAndRenderSelection(...args),
 }));
 Object.assign(actions, createExports({
+  redrawPreviewContent: (...args) => actions.redrawPreviewContent(...args),
   applyStructuredAssetDraft: (...args) => actions.applyStructuredAssetDraft(...args),
   openDocumentPagePreviewModal: (...args) => actions.openDocumentPagePreviewModal(...args),
   renderAssetSettingsCopyTarget: (...args) => actions.renderAssetSettingsCopyTarget(...args),
@@ -220,6 +224,7 @@ Object.assign(actions, createPageFormat({
   refreshPageFormatPreviews: (...args) => actions.refreshPageFormatPreviews(...args),
 }));
 Object.assign(actions, createPreviewControls({
+  redrawPreviewContent: (...args) => actions.redrawPreviewContent(...args),
   openManualStepPreviewModal: (...args) => actions.openManualStepPreviewModal(...args),
   openReferenceItem: (...args) => actions.openReferenceItem(...args),
   renderEditableAssetReference: (...args) => actions.renderEditableAssetReference(...args),

@@ -1,3 +1,4 @@
+import { appendList } from "../append-list.js";
 import { coefficientPercentToMaterialValue, defaultDocumentExportOutputIntent, documentExportProfileDraft, variableDraft } from "../assets.js";
 import { saveEditorWorkspace } from "../browser.js";
 import { brickGeometryConnectionExpanded, connectionPortPlacementDropMode, connectionPortPlacementDropPayload, copyConnectionPortPlacement, insertConnectionPortPrimitivePlacement, moveConnectionPortPlacement, setBrickGeometryConnectionExpanded, setConnectionPortPlacementValue, setupConnectionPortPlacementDragSource } from "../connection-editor.js";
@@ -95,11 +96,6 @@ export function createConnectionEditor({applyBrickGeometryDraft, applyConnection
     const list = makeElement("div", {
       className: "connection-port-placement-list connection-port-enactment-list",
     });
-    for (const [index, enactment] of (draft.enactments || []).entries()) {
-      list.appendChild(
-        renderConnectionPortEnactmentEditor(tab, draft, enactment, index),
-      );
-    }
     const addBox = makeElement("section", {
       className: "connection-port-enactment-add-box transformation-step-add-box",
     });
@@ -119,6 +115,14 @@ export function createConnectionEditor({applyBrickGeometryDraft, applyConnection
     });
     actions.appendChild(button);
     addBox.appendChild(actions);
+    const append = appendList({
+      list, add: addBox, noun: "enactment",
+      update: (apply, status) => updateConnectionPortDraft(tab, (next) => apply(next.enactments), status),
+    });
+    for (const [index, enactment] of (draft.enactments || []).entries()) {
+      const row = renderConnectionPortEnactmentEditor(tab, draft, enactment, index);
+      append(row, row.querySelector(".connection-port-enactment-header"), index);
+    }
     list.appendChild(addBox);
     section.appendChild(list);
     return section;
@@ -735,6 +739,7 @@ export function createConnectionEditor({applyBrickGeometryDraft, applyConnection
     expandButton.classList.add("brick-geometry-connection-transform-toggle");
     expandButton.classList.toggle("active", expanded);
     expandButton.setAttribute("aria-pressed", expanded ? "true" : "false");
+    expandButton.setAttribute("aria-expanded", String(expanded));
     expandButton.addEventListener("click", () => {
       setBrickGeometryConnectionExpanded(tab, connection.uiKey, !expanded);
       renderEditor();

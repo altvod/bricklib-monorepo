@@ -1,0 +1,78 @@
+# Preview and viewport contract
+
+[Studio guide](index.md) · [User controls](../../../public/reference/studio.md#choose-when-to-refresh)
+· [Shared gizmo API](../../../../src/typescript/apps/studio/README.md#shared-3d-view-controls)
+
+## Decide who refreshes
+
+| Surface | Refresh policy |
+| --- | --- |
+| Asset browser thumbnails | Queue saved representations as needed. Settings controls image refresh and caches. |
+| Rendered asset companion | Initial render, **Refresh** and **Auto-refresh** per open tab when available. |
+| Document Pages | Same draft controls, plus a separate document cache action. |
+| Manual Steps | Initial inspection, **Refresh** and a browser-wide **Auto-refresh** preference for manuals. |
+| Interactive scene or gizmo | Respond directly to navigation, selection and camera actions. |
+| Local swatch, variable value, inventory, page outline | Use their own local or resolved data. Avoid an inactive render switch. |
+| Export | Explicit command using current source, followed in Operations. |
+
+For an expensive draft-derived result, provide **both** a one-shot command and a
+switch. Default to manual for new rendered tabs. Users often need several edits to
+produce a valid formula or useful render. Keep manual refresh available even in
+automatic mode. Never force a user to switch modes to obtain one result.
+
+### State transitions
+
+1. Wait for source before capturing a draft. Ordinary asset previews can start from
+   the saved asset. Pages and Ports capture an initial snapshot. A restored dirty
+   draft can differ from a saved preview immediately.
+2. Compare the latest source with the snapshot, or the loaded original when showing
+   a saved asset. Include chosen matches and appearance in Ports. Show **Stale**
+   immediately, including while typing without a full editor redraw.
+3. In manual mode keep the existing asset snapshot until refresh. Stale manual
+   Steps hide index-based actions until inspection catches up. The visual manual
+   editor and its scene keep working.
+4. In automatic mode debounce edits. Studio currently waits 650 ms for editor
+   previews and 700 ms for manual inspection. Enabling catches up. Disabling clears
+   pending timers. A manual click cancels the queued duplicate. Already submitted
+   work can finish.
+5. Wait for pending structured source before refreshing. Capture content and
+   preview-specific options together. Refresh the companion in place so typing in
+   the primary pane retains focus. A current snapshot can still be queued or fail.
+6. Reuse work only for compatible inputs. Key results by identity, draft, dimensions
+   and applicable view options. Check request identity or generation before publishing
+   asynchronous results. Prevent obsolete replies from updating another tab or mode.
+7. Keep export separate. Wait for pending edits and use the latest source even when
+   the preview intentionally shows an older snapshot.
+
+See [snapshot logic](../../../../src/typescript/apps/studio/src/preview.js),
+[refresh scheduling](../../../../src/typescript/apps/studio/src/editor/preview.js),
+[Steps and match options](../../../../src/typescript/apps/studio/src/editor/preview-controls.js)
+and [page rendering](../../../../src/typescript/apps/studio/src/editor/exports.js).
+
+## View gizmo
+
+Use [createViewControls](../../../../src/typescript/apps/studio/src/view-controls.js)
+in a positioned host alongside the image. Keep the overlay fixed while the image
+moves. The host owns view state, the redraw and the meaning of reset.
+
+- The pad changes yaw and pitch by 15°. Yaw wraps, pitch clamps to ±90°.
+  The default center action zeroes both angles. The manual viewport also resets
+  zoom and pan.
+- Offer the camera/object switch only for two modes. A camera preset should keep
+  its camera fixed while the sample turns. See the [capability table](editor-catalog.md).
+- Extra actions provide a label, icon, callback and optional pressed, disabled
+  and shortcut states. An unavailable action must ignore activation.
+- The manual scene supplies a focusable keyboard target. Keep the overlay setting
+  separate from keyboard access. Scope shortcuts to the viewport, respect modifiers
+  and avoid capturing arrows in a text field.
+- Generated subjects use a separate lower-right shape button. Cycle cube, sphere,
+  dodecahedron, then cube. Retain size and view. Invalidate the affected preview.
+  Actual model previews and browser thumbnails do not need a sample selector.
+
+## Verification
+
+Try manual refresh during an edit, toggle Auto off before its delay, then enable it
+while stale. Repeat after changing primary views. Confirm focus, draft and dirty
+state survive view changes. Check failed rendering, unavailable workers, cold caches,
+changing render scale, switching tabs while waiting and returning to an edited page.
+Use a dark model and a light floor when reviewing overlay legibility.

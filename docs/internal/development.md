@@ -1,5 +1,7 @@
 # Development
 
+For Studio changes consult the [UI architecture and design guide](architecture/studio/index.md). Update the affected pattern, editor catalogue and public reference when behaviour changes. Exercise manual and automatic refresh where relevant.
+
 Start at the [root guide](../../README.md), then read [service boundaries](services.md)
 and the owning module's README. Use the root justfile for cross-language work.
 Local environment notes may live in ignored AGENTS.local.md.

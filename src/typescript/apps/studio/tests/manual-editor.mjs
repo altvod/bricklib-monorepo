@@ -15,7 +15,13 @@ export async function testManualEditor(page) {
   };
   const draft = "id = $$three-block-line\n";
   await tab("Source");
-  await page.locator(".source-editor").fill(draft);
+  const mode = page.locator(".bams-companion-section").getByLabel("Auto-refresh");
+  await mode.check();
+  await page.locator(".source-editor:read-write").fill(draft + "# pending");
+  await mode.uncheck();
+  await page.waitForTimeout(800);
+  assert.ok(await page.locator(".bams-step-status.stale").isVisible());
+  await page.locator(".source-editor:read-write").fill(draft);
   await tab("Editor");
   await click("New");
   await tile("brick-01-default");
@@ -29,6 +35,17 @@ export async function testManualEditor(page) {
   await editor.locator(".me-image img").waitFor();
   await editor.locator(".me-rendering").waitFor({ state: "detached" });
   assert.ok(await button("Connect").isEnabled());
+  const steps = page.locator(".bams-companion-section");
+  const auto = steps.getByLabel("Auto-refresh");
+  assert.equal(await auto.isChecked(), false);
+  await steps.locator(".bams-step-status.stale").waitFor();
+  await steps.getByRole("button", {name: "Refresh", exact: true}).click();
+  await steps.locator(".bams-step-status.stale").waitFor({state: "hidden"});
+  await steps.locator(".bams-step-status.loading").waitFor({state: "hidden"});
+  if (process.env.STUDIO_REFERENCE_IMAGES) {
+    await page.mouse.move(0, 0);
+    await page.screenshot({path: "docs/public/reference/studio/manual.png"});
+  }
   const gizmo = editor.locator(".preview-view-controls");
   const controls = gizmo.getByRole("button");
   assert.equal(await controls.count(), 7);

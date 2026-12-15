@@ -1,14 +1,14 @@
 import { createViewControls } from "../view-controls.js";
 import { previewStateKey, saveEditorWorkspace, updateAssetSelection } from "../browser.js";
 import { tabSourceReady } from "../editing.js";
-import { applyAssetSourceMetadata, assetFromRef, assetKey, clearEditorPreviewAutoRefresh, defaultPrimaryViewForAsset, loadAssetContent, loadProjectFileContent, makeElement, previewViewModesForTab, titleCase } from "../foundation.js";
+import { portPreviewState, selectedPreviewMode, applyAssetSourceMetadata, assetFromRef, assetKey, clearEditorPreviewAutoRefresh, defaultPrimaryViewForAsset, loadAssetContent, loadProjectFileContent, makeElement, previewViewModesForTab, titleCase } from "../foundation.js";
 import { createIcon } from "../icons.ts";
 import { previewDimensionsForElement } from "../models.js";
-import { currentEditorPreviewSnapshot, editorDraftPreviewSupportedForTab, editorPreviewAutoRefreshEnabled, generatedPreviewShapeForTab, generatedPreviewSupportedForTab, makeTagCloudTab, previewOptionsForElement, previewViewControlsEnabled, previewViewSupportedForTab, resetPreviewStatesForAsset } from "../preview.js";
+import { updatePreviewToolbarStatus, currentEditorPreviewSnapshot, editorDraftPreviewSupportedForTab, editorPreviewAutoRefreshEnabled, generatedPreviewShapeForTab, generatedPreviewSupportedForTab, makeTagCloudTab, previewOptionsForElement, previewViewControlsEnabled, previewViewSupportedForTab, resetPreviewStatesForAsset } from "../preview.js";
 import { editorPreviewRefreshDelayMs, generatedPreviewAssetTypes, generatedPreviewShapes, state, tagCloudTabId } from "../state.js";
 import { loadAssetAnnotations, previewElementAsset, previewViewStateForTab, resetBamsStepInspection, syncSelectionToActiveTab } from "../values.js";
 
-export function createPreview({enqueueAssetPreview, renderAssetPreview, renderEditor, renderTree}) {
+export function createPreview({redrawPreviewContent, enqueueAssetPreview, renderAssetPreview, renderEditor, renderTree}) {
   function refreshAssetPreviewDisplays(key) {
     document
       .querySelectorAll(`[data-preview-state-key="${CSS.escape(key)}"]`)
@@ -89,19 +89,41 @@ export function createPreview({enqueueAssetPreview, renderAssetPreview, renderEd
       refreshEditorDraftPreview(tab);
     } else {
       clearEditorPreviewAutoRefresh(tab);
-      renderEditor();
-      saveEditorWorkspace();
     }
   }
 
-  function refreshEditorDraftPreview(tab) {
+  async function refreshEditorDraftPreview(tab, automatic = false) {
+    // A visual change may still be serializing when the user presses Refresh.
+    while (tab.pendingStructuredSourcePromise) {
+      const pending = tab.pendingStructuredSourcePromise;
+      try {
+        await pending;
+      } catch {
+        if (tab.pendingStructuredSourcePromise === pending) return; // Draft editor reports the error.
+      }
+    }
+    if (!state.openTabs.includes(tab)) return;
+    if (automatic && !editorPreviewAutoRefreshEnabled(tab)) return;
     if (!tabSourceReady(tab) || !editorDraftPreviewSupportedForTab(tab)) {
       return;
     }
     clearEditorPreviewAutoRefresh(tab);
     tab.companionState ||= {};
+    if (selectedPreviewMode(tab) === "ports") {
+      const port = portPreviewState(tab);
+      if (port.optionsStatus === "error") port.optionsContentHash = null;
+    }
+    // A one-shot retry of identical input must not reuse a failed response.
+    if (!automatic && state.activeTabId === tab.tabId) {
+      const pane = document.querySelector(".editor-preview-pane");
+      const key = pane?.querySelector("[data-preview-state-key]")?.dataset.previewStateKey;
+      const pages = pane?.querySelector("[data-document-preview-state-key]")?.dataset.documentPreviewStateKey;
+      if (key && state.previewStates[key]?.status === "error") delete state.previewStates[key];
+      if (pages && state.documentPreviewStates[pages]?.status === "error") delete state.documentPreviewStates[pages];
+    }
     tab.companionState.editorPreviewDraft = currentEditorPreviewSnapshot(tab);
-    renderEditor();
+    updatePreviewToolbarStatus(tab);
+    redrawPreviewContent(tab);
     saveEditorWorkspace();
   }
 
@@ -112,7 +134,7 @@ export function createPreview({enqueueAssetPreview, renderAssetPreview, renderEd
     tab.companionState ||= {};
     clearEditorPreviewAutoRefresh(tab);
     tab.companionState.editorPreviewAutoRefreshTimer = setTimeout(() => {
-      refreshEditorDraftPreview(tab);
+      refreshEditorDraftPreview(tab, true);
     }, editorPreviewRefreshDelayMs);
   }
 
@@ -156,7 +178,9 @@ export function createPreview({enqueueAssetPreview, renderAssetPreview, renderEd
       className: "preview-shape-button",
     });
     button.type = "button";
-    button.title = `Preview shape: ${titleCase(shape)}`;
+    const next = generatedPreviewShapes[(generatedPreviewShapes.indexOf(shape) + 1) % generatedPreviewShapes.length];
+    button.dataset.hint = `Preview shape: ${titleCase(shape)}. Switch to ${next}.`;
+    button.setAttribute("aria-label", button.dataset.hint);
     button.appendChild(
       createIcon(`preview-shape-${shape}`, "preview-shape-icon"),
     );

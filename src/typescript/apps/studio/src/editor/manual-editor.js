@@ -5,10 +5,22 @@ import { saveEditorWorkspace } from "../browser.js";
 import { tabRequestPayload, tabSourceReady } from "../editing.js";
 import { nextSourceDraftSequence } from "../foundation.js";
 import { bamsPreviewManualStyleId } from "../preview-controls.js";
-import { resetBamsStepInspection, syncTabDirty } from "../values.js";
+import { syncTabDirty } from "../values.js";
 import { ManualViewport } from "./manual-viewport.js";
 
 const editors = new WeakMap();
+const actionHints = {
+  Undo: "Undo the last confirmed visual edit.",
+  Redo: "Reapply the last undone visual edit.",
+  Rename: "Apply the name in the Step field.",
+  Switch: "Choose another subassembly to work on.",
+  Repeat: "Create additional copies of a subassembly.",
+  More: "Insert a step, allocate a brick, add a tag or check the buffer.",
+  "End step": "Start the next action in a new step.",
+  Deselect: "Clear this selection and keep the current action.",
+  "Add matching pairs": "Suggest other matching ports for this orientation.",
+  "Remove pair": "Remove this secondary connection from the proposal.",
+};
 const el = (tag, cls = "", text = "") => {
   const node = document.createElement(tag);
   node.className = cls;
@@ -19,7 +31,7 @@ function button(text, fn, disabled = false, cls = "", title = "") {
   const node = el("button", "action-button " + cls, text);
   node.type = "button";
   node.disabled = !!disabled;
-  node.title = title || text;
+  node.dataset.hint = title || actionHints[text] || text;
   node.onclick = fn;
   return node;
 }
@@ -168,7 +180,6 @@ class Editor {
     syncTabDirty(tab);
     tab.status = "Manual draft updated.";
     this.callbacks.handleSourceEditorInput(tab);
-    resetBamsStepInspection(tab);
     this.callbacks.renderEditor();
     saveEditorWorkspace();
   }

@@ -1,3 +1,4 @@
+import { testWorkspace } from "./workspace.mjs";
 import { testManualEditor } from "./manual-editor.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
@@ -47,6 +48,7 @@ try {
   assert.equal(await id.evaluate(input => input === document.activeElement && input.selectionStart === 1), true);
   await dialog.getByRole("button", {name: "Cancel"}).click();
   await testManualEditor(page);
+  await testWorkspace(page);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

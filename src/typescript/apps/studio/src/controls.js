@@ -96,6 +96,7 @@ function renderTransformationStepAddBox(tab, scopeKey, steps, onChange, options 
   for (const type of ["identity", "translation", "rotation"]) {
     const button = makeElement("button", { className: "transformation-add-button" });
     button.type = "button";
+    button.dataset.hint = `Append ${transformationStepLabel(type)}. Drop a template here to append its steps or a row to copy it.`;
     button.appendChild(
       createIcon(transformationStepIconName(type), "transformation-add-button-icon"),
     );
@@ -131,6 +132,7 @@ function renderTransformationStepEditor(tab, scopeKey, steps, step, index, optio
     className: `transformation-step-editor transformation-step-${step.type}`,
   });
   const handle = makeIconButton("drag-handle", "Drag to reorder");
+  handle.dataset.hint = "Drag between steps to move or onto Add to duplicate. Drop a template on a step to replace it.";
   handle.classList.add("transformation-step-drag-handle");
   setupTransformationStepDragSource(handle, tab, scopeKey, index);
   row.appendChild(handle);

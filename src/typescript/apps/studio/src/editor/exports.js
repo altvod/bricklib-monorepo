@@ -16,7 +16,7 @@ import { showError } from "../shell.js";
 import { state } from "../state.js";
 import { assetDropPayload } from "../structure.js";
 
-export function createExports({applyStructuredAssetDraft, openDocumentPagePreviewModal, renderAssetSettingsCopyTarget, renderBrickGeometryEditor, renderCameraPresetEditor, renderConnectionPortEditor, renderConnectionPrimitiveEditor, renderDocumentEditor, renderDocumentExportProfileEditor, renderEditableAssetReference, renderEditor, renderLightingPresetEditor, renderManualAnimationStyleEditor, renderManualStyleEditor, renderMaterialEditor, renderMaterializedBrickCompanion, renderPageFormatEditor, renderPageFormatPreviewPane, renderScenePresetEditor, renderTransformTemplateEditor, renderVariableEditor, renderVideoEditor, renderVideoExportProfileEditor}) {
+export function createExports({redrawPreviewContent, applyStructuredAssetDraft, openDocumentPagePreviewModal, renderAssetSettingsCopyTarget, renderBrickGeometryEditor, renderCameraPresetEditor, renderConnectionPortEditor, renderConnectionPrimitiveEditor, renderDocumentEditor, renderDocumentExportProfileEditor, renderEditableAssetReference, renderEditor, renderLightingPresetEditor, renderManualAnimationStyleEditor, renderManualStyleEditor, renderMaterialEditor, renderMaterializedBrickCompanion, renderPageFormatEditor, renderPageFormatPreviewPane, renderScenePresetEditor, renderTransformTemplateEditor, renderVariableEditor, renderVideoEditor, renderVideoExportProfileEditor}) {
   function renderPageFormatPreviewControls(tab) {
     const draft = pageFormatDraft(tab);
     const controls = makeElement("div", { className: "page-format-preview-controls" });
@@ -583,8 +583,9 @@ export function createExports({applyStructuredAssetDraft, openDocumentPagePrevie
         if (generation !== state.documentPreviewGeneration) {
           return;
         }
-        if (activeTab()?.tabId === tab.tabId) {
-          renderEditor();
+        const current = document.querySelector(".document-preview-pane");
+        if (activeTab() === tab && current?.dataset.documentPreviewStateKey === key) {
+          redrawPreviewContent(tab);
         }
       });
   }

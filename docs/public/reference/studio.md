@@ -1,0 +1,152 @@
+# Studio workspace reference
+
+Open [the example](../guides/first-project.md) to follow along. The left side of Studio
+browses the project. The right side keeps your open work. You can change what you browse
+without interrupting an edit.
+
+![Studio with the Assets rail tab selected, transformation template cards on the left, the brick-01 geometry editor in the center and Brick preview on the right](studio/geometry.png)
+
+## Find your way around
+
+In the picture, read from left to right.
+
+1. The **vertical rail** selects the contents of the main panel. **Assets** is selected.
+2. The **main panel** is filtered to transformation templates. The cards here can supply
+   steps to the open geometry.
+3. The **workspace tabs** across the top show open items. The active tab is `brick-01`.
+   An asterisk marks unsaved work. Right-click a tab for bulk closing options, including
+   closing just the clean tabs.
+4. The **primary pane** shows **Editor** for this geometry. **Source**, **Metadata**
+   and **Diagnostics** are other views of the same item.
+5. The **companion pane** shows **Brick**. Switch to **Ports** to inspect connections.
+   You can keep a preview visible while editing the source.
+
+### Where to start
+
+| Rail tab | Use it to |
+| --- | --- |
+| Overview | Read project details or open **Tag cloud** as a separate workspace tool. |
+| Structure | Browse the hierarchy. Right-click a category or asset for available creation and copying actions. A set offers actions for adding its manuals and documents. |
+| Assets | Filter by owner, type and tags. Clear one filter with its chip or use **Clear**. Open items or drag assets onto an editor. |
+| Operations | Expand running work to see progress and individual tasks. Download completed exports before clearing them. |
+| Settings | Choose theme, thumbnail height, render scale, geometry color, generated object size and view controls. Refresh images or clear caches here. |
+
+**Structure** and **Assets** can open the same workspace tab. A configuration file opens
+with source editing. A manual opens as an asset with its own **Editor** view. See
+[building a manual visually](../guides/studio.md#build-a-manual-visually) for the action wizard.
+
+## Work with a draft
+
+| Control | Effect |
+| --- | --- |
+| Editor | Change structured fields or use a specialized editor when available. |
+| Source | Edit the YAML or BAMS text. Allow a pending visual edit to finish before inspecting the result. |
+| Metadata | Inspect owner, storage, references and usages. Available editing actions depend on the item. |
+| Diagnostics | Review validation messages and affected files. |
+| Check | Validate staged changes without writing files. |
+| Save | Validate and write selected changes. Review affected references when changing an ID. |
+| Revert | Discard changes and return to the loaded version. |
+| Reload | Read the file again from storage. Review the discard prompt if you have local changes. |
+
+The filename identifies storage. The ID in the source identifies the asset. Use the
+explicit ID change action for a rename that updates references. Tag changes belong to
+source edits. Switching tabs keeps your drafts. Studio can restore local workspace
+state in the same browser. Save important work to the project before clearing browser data.
+
+## Reuse assets
+
+| What you want | What to do |
+| --- | --- |
+| Link an existing asset | Drop a compatible card, tree asset or draggable reference onto the reference field. Alternatively use the pencil to pick one. |
+| Follow a reference | Choose the open-in-tab icon. An unresolved reference cannot be opened. |
+| Remove an optional reference | Choose its clear action when available. |
+| Reuse selected settings | Drop another asset of the same type on **Drop or select … to copy settings** or activate that area and choose one. Review the proposed changes. |
+| Create a separate asset | Use **Copy** in the Structure context menu and supply a new identity. |
+| Reuse transformation steps | Drop a template in a sequence. Its steps become editable copies. Later changes to the template do not propagate. |
+
+### Lists and Add areas
+
+Look for a dotted handle on the row and a final area with one or more **Add** buttons.
+Each button creates the indicated type with defaults. The whole area can also receive
+a drop in lists that support dragging.
+
+| Drop location | Existing row from that list | Compatible asset from the browser |
+| --- | --- | --- |
+| Gap before a row | Move to that position | Insert there |
+| Final Add area | **Append a copy** | Append a new entry |
+| Reference field | Use a compatible asset instead | Set that field |
+| Transformation step body | Use a gap to reorder | Replace just this step with the template's steps |
+
+To move a row to the end of a list that only has gaps before rows, move the following
+rows above it. Dropping on Add creates a duplicate. Video clips also have up/down buttons.
+On clip and enactment handles use ↑ or ↓ to move one position and Enter to append a copy.
+A copied name can acquire a suffix such as `-copy-2`.
+
+Try this in the example without saving.
+
+1. Open the **Brick geometry** `brick-01`. Filter **Assets** to **Transform template**.
+2. Drag `rotate-quarter-z` to the **Add** area under **Offset**. The identity step remains.
+3. Drag the rotation handle to the gap before Identity. Now drag the handle to Add
+   to duplicate the rotation. Check the sequence in **Source**.
+4. Use **Refresh** to inspect the result. Choose **Revert** to discard the exercise.
+
+Other accepted pairs include a materialized brick in a set, a connection port in
+a geometry and a connection primitive in a port. A rejected target leaves the draft
+unchanged. A reference field inside a row can accept a different drop from the row itself.
+
+## Choose when to refresh
+
+**Leave Auto-refresh unchecked for manual control.** The first preview can load when
+you open a tab. Later edits can mark the preview **Stale**. Finish a group of edits,
+then click **Refresh** once. The result uses the current draft. It does not save it.
+
+| Control or indicator | Meaning |
+| --- | --- |
+| Refresh | Request the latest draft now, in either mode. A cached result may be reused. |
+| Auto-refresh on | Catch up, then refresh after a short pause in editing. This is useful for visual adjustments. |
+| Auto-refresh off | Stop scheduled updates. A request already in progress may finish. |
+| Stale | The displayed input differs from the current draft or port choices. This is separate from the unsaved asterisk. |
+| Queued or rendering | The request is pending. A cleared Stale indicator alone does not mean rendering succeeded. |
+
+Rendered asset previews and document **Pages** have a per-tab switch when rendering
+is available. Manual **Steps** has a separate switch shared across manuals in this
+browser. Refresh stale Steps before using **Edit step**. The interactive manual scene
+still responds to selections and edits in manual refresh mode.
+
+View changes can request new images independently. Settings → **Refresh** for preview
+images, **Assets → Refresh**, and the editor's **Reload** have different scopes.
+Export uses the current draft even if a preview is stale. It requires an explicit action.
+Local information such as a set inventory or page outline does not need a render switch.
+
+## Inspect a preview
+
+![Scene preset with upper-right direction controls and a lower-right sphere selector](studio/scene.png)
+
+The **view gizmo** in the upper-right turns by 15° per click. The center resets
+orientation. Where two rotation modes are available the icon below the pad shows the
+current mode. Its hint names the next one. Camera rotation moves the viewpoint.
+Object rotation turns the preview subject. Neither writes an authored transformation.
+
+The **shape button** in the lower-right cycles cube → sphere → dodecahedron → cube.
+Its icon shows the current shape. Hover or focus it to see what comes next.
+Use **Settings → Generated object size** to change the sample size in millimeters.
+
+| Preview | Rotation | Sample shape |
+| --- | --- | --- |
+| Brick geometry, including Ports, and materialized brick | Camera or object | Actual model |
+| Material and transform template | No directional pad | Selectable |
+| Camera and scene presets | Object | Selectable |
+| Lighting preset | Camera or object | Selectable |
+| Manual scene | Camera | Assembly |
+
+![Manual editor inside the manual workspace tab, beside its independent Steps companion](studio/manual.png)
+
+In the manual viewport drag to pan, scroll to zoom, and focus the scene to use
+arrow keys, Home, I for Isolate and X for X-ray. Reset also restores pan and zoom.
+Isolate needs a selection. Use the manual's **Rotate** action to author a physical
+turn. Hiding the gizmo in **Settings** leaves the manual viewport shortcuts available.
+
+Hover a control or move keyboard focus to it for hints. Escape dismisses the shared
+hint. Some specialized controls use native browser help. If a render fails, read the
+message, correct the draft and refresh. **Retry step** targets a failed manual image.
+See the [Studio guide](../guides/studio.md) for a complete assembly workflow.

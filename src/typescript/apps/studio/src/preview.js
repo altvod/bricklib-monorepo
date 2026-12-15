@@ -181,7 +181,8 @@ function editorPreviewAutoRefreshEnabled(tab) {
 function editorPreviewIsStale(tab) {
   const draft = tab.companionState?.editorPreviewDraft || null;
   if (!draft) {
-    return false;
+    // Until the first refresh, the ordinary asset renderer shows the saved file.
+    return typeof tab.originalContent === "string" && tab.content !== tab.originalContent;
   }
   if (draft.content !== tab.content) {
     return true;
@@ -202,14 +203,8 @@ function updatePreviewToolbarStatus(tab) {
   if (!toolbar) {
     return;
   }
-  toolbar.querySelectorAll(".preview-toolbar-status").forEach((element) => {
-    element.remove();
-  });
-  if (editorPreviewIsStale(tab)) {
-    toolbar.appendChild(
-      makeElement("span", { className: "preview-toolbar-status", text: "Stale" }),
-    );
-  }
+  const status = toolbar.querySelector(".preview-toolbar-status");
+  status.textContent = editorPreviewIsStale(tab) ? "Stale" : "";
 }
 
 function previewViewControlsEnabled() {

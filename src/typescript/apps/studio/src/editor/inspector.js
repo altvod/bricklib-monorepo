@@ -1,7 +1,7 @@
 import { sendJson } from "../api.ts";
 import { previewImageUrl, saveEditorWorkspace, updateAssetSelection } from "../browser.js";
 import { closeAssetReferencePickers, renderSetInventoryPreviewPane } from "../controls.js";
-import { applyRequestError, tabTitle, updateEditorPositionStatus } from "../editing.js";
+import { applyRequestError, tabSourceReady, tabTitle, updateEditorPositionStatus } from "../editing.js";
 import { renderPageFormatPreviewSvg } from "../exports.js";
 import { assetFromRef, editorMode, isTagCloudTab, makeElement, nextSourceDraftSequence, previewModesForTab, selectedPreviewMode, setMainPanelMode, titleCase } from "../foundation.js";
 import { createIcon } from "../icons.ts";
@@ -15,7 +15,7 @@ import { elements, state } from "../state.js";
 import { ownerEntityRef, ownerFilterValueForAsset, ownerFilterValueForConfigFile, setupAssetDragSource, setupAssetDropTarget } from "../structure.js";
 import { applyAssetTagState, findKnownAsset, knownAssetsOfType, resetBamsStepInspection, syncSelectionToActiveTab, syncTabDirty } from "../values.js";
 
-export function createInspector({handleSourceEditorInput, loadBrowserItems, openAsset, refreshEditorDraftPreview, reloadProjectData, renderActiveModal, renderAssets, renderBamsCompanion, renderBrickGeometryCompanion, renderDocumentExportPane, renderDocumentPreviewPane, renderEditor, renderEditorTabsOnly, renderPageFormatPreviewControls, renderTree, renderVideoExportPane, setEditorPreviewAutoRefresh, setupModalOverlayDismiss, syncAndRenderSelection}) {
+export function createInspector({initializeAssetPreviewsIn, scheduleEditorPreviewAutoRefresh, handleSourceEditorInput, loadBrowserItems, openAsset, refreshEditorDraftPreview, reloadProjectData, renderActiveModal, renderAssets, renderBamsCompanion, renderBrickGeometryCompanion, renderDocumentExportPane, renderDocumentPreviewPane, renderEditor, renderEditorTabsOnly, renderPageFormatPreviewControls, renderTree, renderVideoExportPane, setEditorPreviewAutoRefresh, setupModalOverlayDismiss, syncAndRenderSelection}) {
   function renderAssetSettingsCopyTarget(tab) {
     const assetType = tab.asset.asset_type;
     const target = makeElement("div", {
@@ -23,6 +23,14 @@ export function createInspector({handleSourceEditorInput, loadBrowserItems, open
       text: `Drop or select ${assetType} to copy settings`,
     });
     target.tabIndex = 0;
+    target.setAttribute("role", "button");
+    target.dataset.hint = "Choose a compatible asset to review which settings to copy.";
+    target.addEventListener("keydown", (event) => {
+      if (event.target === target && ["Enter", " "].includes(event.key)) {
+        event.preventDefault();
+        target.click();
+      }
+    });
     setupAssetDropTarget(
       target,
       [assetType],
@@ -1012,6 +1020,8 @@ export function createInspector({handleSourceEditorInput, loadBrowserItems, open
       className: `source-editor-shell source-editor-mode-${editorMode(tab)}`,
     });
     const editor = makeElement("textarea", { className: "source-editor" });
+    editor.readOnly = !tabSourceReady(tab);
+    editor.setAttribute("aria-label", "Source");
     editor.value = tab.content;
     editor.spellcheck = false;
     const editorStatus = makeElement("div", { className: "source-editor-status" });
@@ -1066,24 +1076,37 @@ export function createInspector({handleSourceEditorInput, loadBrowserItems, open
     return panel;
   }
 
+  // Refresh only the companion. Rebuilding the primary pane loses the typing cursor.
+  function redrawPreviewContent(tab) {
+    if (state.activeTabId !== tab.tabId) return;
+    const pane = document.querySelector(".editor-preview-pane .preview-pane-content");
+    if (!pane) return;
+    pane.replaceChildren(renderPreviewModeContent(tab, selectedPreviewMode(tab)));
+    initializeAssetPreviewsIn(pane);
+  }
+
   function renderPreviewToolbar(tab) {
     if (!editorDraftPreviewSupportedForTab(tab)) {
       return null;
     }
     const toolbar = makeElement("div", { className: "preview-toolbar" });
     toolbar.dataset.previewToolbarTabId = tab.tabId;
-    if (selectedPreviewMode(tab) === "ports") {
+    if (tabSourceReady(tab) && ["ports", "pages"].includes(selectedPreviewMode(tab))) {
       editorPreviewRenderSnapshot(tab);
     }
     const refresh = makeActionButton("reload compact", "Refresh", "refresh");
     refresh.type = "button";
+    refresh.disabled = !tabSourceReady(tab);
+    refresh.dataset.hint = "Preview the current draft once without saving or changing refresh mode.";
     refresh.addEventListener("click", () => {
       refreshEditorDraftPreview(tab);
     });
     const autoRefresh = makeElement("label", { className: "preview-auto-refresh" });
     const checkbox = makeElement("input");
     checkbox.type = "checkbox";
+    autoRefresh.dataset.hint = "Refresh this preview after edits. Turn off to refresh by hand.";
     checkbox.checked = editorPreviewAutoRefreshEnabled(tab);
+    checkbox.disabled = !tabSourceReady(tab);
     checkbox.addEventListener("change", () => {
       setEditorPreviewAutoRefresh(tab, checkbox.checked);
     });
@@ -1091,11 +1114,13 @@ export function createInspector({handleSourceEditorInput, loadBrowserItems, open
     autoRefresh.appendChild(makeElement("span", { text: "Auto-refresh" }));
     toolbar.appendChild(refresh);
     toolbar.appendChild(autoRefresh);
-    if (editorPreviewIsStale(tab)) {
-      toolbar.appendChild(
-        makeElement("span", { className: "preview-toolbar-status", text: "Stale" }),
-      );
-    }
+    const status = makeElement("span", {
+      className: "preview-toolbar-status",
+      text: editorPreviewIsStale(tab) ? "Stale" : "",
+    });
+    status.setAttribute("role", "status");
+    status.dataset.hint = "The draft has changed. Choose Refresh to update this preview.";
+    toolbar.appendChild(status);
     return toolbar;
   }
 
@@ -1111,6 +1136,7 @@ export function createInspector({handleSourceEditorInput, loadBrowserItems, open
       button.addEventListener("click", () => {
         tab.companionState ||= {};
         tab.companionState.previewMode = mode;
+        if (editorPreviewIsStale(tab)) scheduleEditorPreviewAutoRefresh(tab);
         renderEditor();
         saveEditorWorkspace();
       });
@@ -1190,5 +1216,5 @@ export function createInspector({handleSourceEditorInput, loadBrowserItems, open
     return frame;
   }
 
-  return { openAssetCreateCopyModal, openDocumentPagePreviewModal, openManualStepPreviewModal, openReferenceItem, renderAssetCreateCopyModal, renderAssetReferenceMetadata, renderAssetSettingsCopyTarget, renderCopySettingsModal, renderDocumentPagePreviewModal, renderEditorTitle, renderManualStepPreviewModal, renderPageFormatPreviewModal, renderPageFormatPreviewPane, renderPreviewPane, renderReferenceItem, renderSourcePanel };
+  return { redrawPreviewContent, openAssetCreateCopyModal, openDocumentPagePreviewModal, openManualStepPreviewModal, openReferenceItem, renderAssetCreateCopyModal, renderAssetReferenceMetadata, renderAssetSettingsCopyTarget, renderCopySettingsModal, renderDocumentPagePreviewModal, renderEditorTitle, renderManualStepPreviewModal, renderPageFormatPreviewModal, renderPageFormatPreviewPane, renderPreviewPane, renderReferenceItem, renderSourcePanel };
 }

@@ -523,7 +523,9 @@ function makeActionButton(variant, label, iconName) {
 function makeIconButton(iconName, label) {
   const button = makeElement("button", { className: "icon-button" });
   button.type = "button";
-  button.title = label;
+  button.dataset.hint = iconName === "drag-handle"
+    ? "Drag between rows to move. Drop on Add to duplicate."
+    : label;
   button.setAttribute("aria-label", label);
   button.appendChild(createIcon(iconName, "icon-button-icon"));
   return button;
