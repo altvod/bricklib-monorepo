@@ -108,6 +108,7 @@ function setMainPanelMode(mode) {
     overview: [elements.overviewTab, elements.overviewPanel],
     structure: [elements.structureTab, elements.structurePanel],
     assets: [elements.assetsTab, elements.assetsPanel],
+    models: [document.querySelector("#models-tab"), document.querySelector("#models-panel")],
     operations: [elements.operationsTab, elements.operationsPanel],
     settings: [elements.settingsTab, elements.settingsPanel],
   };

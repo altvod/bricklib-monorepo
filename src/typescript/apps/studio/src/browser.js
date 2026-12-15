@@ -51,6 +51,10 @@ function saveEditorWorkspace() {
 }
 
 function editorWorkspaceTab(tab) {
+  if (tab.creation) {
+    return { creation: tab.creation, tabId: tab.tabId, asset_ref: tab.asset.asset_ref,
+      content: tab.content, data: tab.details.data, primary: tab.primaryView, raw: tab.geometryRaw };
+  }
   if (tab.scope === "tag-cloud") {
     return { scope: "tag-cloud" };
   }
@@ -282,6 +286,7 @@ function previewStateKey(asset, dimensions, options = {}) {
 function previewVariantForAsset(asset, options = {}) {
   const parts = [];
   if (typeof options.draftContent === "string") {
+    if (options.originalModel) parts.push("original");
     parts.push(`draft=${stableStringHash(options.draftContent)}`);
   }
   if (asset.asset_type === "brick-geometry") {

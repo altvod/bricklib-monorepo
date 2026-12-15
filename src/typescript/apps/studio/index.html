@@ -19,6 +19,7 @@
             <button id="overview-tab" class="main-tab active" type="button"><span class="main-tab-label"><svg class="ui-icon main-tab-icon"><use href="#icon-overview"></use></svg><span>Overview</span></span></button>
             <button id="structure-tab" class="main-tab" type="button"><span class="main-tab-label"><svg class="ui-icon main-tab-icon"><use href="#icon-structure"></use></svg><span>Structure</span></span></button>
             <button id="assets-tab" class="main-tab" type="button"><span class="main-tab-label"><svg class="ui-icon main-tab-icon"><use href="#icon-assets"></use></svg><span>Assets</span></span></button>
+            <button id="models-tab" class="main-tab" type="button"><span class="main-tab-label"><svg class="ui-icon main-tab-icon"><use href="#icon-models"></use></svg><span>Models</span></span></button>
             <button id="operations-tab" class="main-tab" type="button"><span class="main-tab-label"><svg class="ui-icon main-tab-icon"><use href="#icon-operations"></use></svg><span>Operations</span></span></button>
             <button id="settings-tab" class="main-tab" type="button"><span class="main-tab-label"><svg class="ui-icon main-tab-icon"><use href="#icon-settings"></use></svg><span>Settings</span></span></button>
           </div>
@@ -41,6 +42,24 @@
                 </div>
                 <div id="active-asset-filters" class="filter-chip-list"></div>
                 <div id="asset-list" class="asset-list"></div>
+              </div>
+            </section>
+            <section id="models-panel" class="main-section">
+              <header class="main-section-heading with-actions">
+                <h2 class="main-section-title">Models</h2>
+                <button class="icon-button" id="refresh-models" type="button" aria-label="Rescan model directories" data-hint="Rescan model directories and refresh thumbnails."><svg class="ui-icon icon-button-icon"><use href="#icon-refresh"></use></svg></button>
+              </header>
+              <div class="main-section-content model-browser">
+                <select id="models-library" aria-label="Model library"></select>
+                <select id="models-directory" aria-label="Model directory"></select>
+                <input type="search" id="models-search" aria-label="Search models" placeholder="Filename, geometry ID or tag">
+                <select id="models-status" aria-label="Model status">
+                  <option value="all">All models</option><option value="missing">Missing geometry</option>
+                  <option value="draft">Open drafts</option><option value="defined">Defined</option>
+                  <option value="multiple">Multiple geometries</option><option value="issues">Issues</option>
+                </select>
+                <div id="models-count" role="status"></div>
+                <div id="models-list" class="model-grid"></div>
               </div>
             </section>
             <section id="operations-panel" class="main-section">

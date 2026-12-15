@@ -1,0 +1,181 @@
+#models-panel .main-section-heading {
+  flex-direction: row;
+  align-items: center;
+  justify-content: space-between;
+}
+
+#models-panel .model-browser {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  overflow: hidden;
+  padding: 8px;
+}
+
+.model-browser > :is(input, select) {
+  width: 100%;
+  min-width: 0;
+  padding: 5px;
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+}
+
+#models-count,
+.model-open small,
+.model-empty {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.model-grid,
+.template-grid {
+  display: grid;
+  align-content: start;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 103px), 1fr));
+  gap: 6px;
+  overflow: auto;
+  min-height: 0;
+}
+
+.model-card,
+.template-item {
+  position: relative;
+  min-width: 0;
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 6px;
+}
+
+.model-card:hover,
+.template-item:hover,
+.model-card.selected,
+.model-chooser button:hover {
+  border-color: var(--accent);
+}
+
+.model-card.selected,
+.model-reference.drag-over {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.model-reference.drag-rejected {
+  outline: 2px solid var(--warn);
+}
+
+.model-open,
+.template-card {
+  display: block;
+  width: 100%;
+  text-align: left;
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  padding: 6px;
+  color: var(--text);
+}
+
+.model-open strong,
+.template-card strong {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+}
+
+.model-thumb {
+  display: grid;
+  place-items: center;
+  height: 84px;
+  background: var(--panel-soft);
+  border-radius: 4px;
+  margin-bottom: 5px;
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.model-thumb img {
+  width: 100%;
+  height: 84px;
+  object-fit: contain;
+  pointer-events: none;
+}
+
+.model-card > .icon-button,
+.template-item > .icon-button {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  background: var(--panel);
+}
+
+.model-card.defined small {
+  color: var(--accent);
+}
+.model-issue,
+.model-empty {
+  grid-column: 1 / -1;
+  overflow-wrap: anywhere;
+}
+.model-issue {
+  color: var(--warn);
+  font-size: 12px;
+}
+.model-reference {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  min-width: 0;
+}
+.model-reference select {
+  min-width: 0;
+  flex: 1;
+}
+.template-bank {
+  padding: 8px;
+  background: var(--panel-soft);
+  border-radius: 6px;
+}
+.template-bank summary {
+  cursor: pointer;
+  font-weight: 600;
+  font-size: 13px;
+}
+.template-bank input {
+  width: 100%;
+  margin: 8px 0;
+}
+.template-grid {
+  max-height: 210px;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 145px), 1fr));
+}
+.template-card {
+  padding-right: 35px;
+  overflow: hidden;
+}
+.model-chooser {
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  box-shadow: var(--shadow);
+}
+.model-chooser .action-button {
+  display: block;
+  width: 100%;
+  margin: 6px 0;
+}
+
+.model-filename {
+  display: block;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  color: var(--muted);
+  font-size: 11px;
+}
+.model-error .model-thumb {
+  color: var(--warn);
+}

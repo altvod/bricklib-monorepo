@@ -35,7 +35,9 @@ from bricklib_server.assets import (
     _asset_tags_update_response,
     _asset_updates_response,
     _browser_items_response,
+    _geometry_draft_response,
     _library_assets_response,
+    _models_response,
 )
 from bricklib_server.cache import (
     _clear_all_cache_response,
@@ -192,6 +194,8 @@ class BricklibApiRouter:
                 return _json_response(_operation_list_response(self._operation_manager))
             if parsed.path.startswith("/api/operations/"):
                 return _operation_get_response(self._operation_manager, parsed.path)
+            if parsed.path == "/api/libraries/models":
+                return _json_response(_models_response(self._app))
             if parsed.path == "/api/libraries/assets":
                 return _json_response(
                     _library_assets_response(
@@ -401,6 +405,8 @@ class BricklibApiRouter:
                         str(self._app.project_dir)
                     )
                 return _json_response(response)
+            if parsed.path == "/api/assets/geometry-draft":
+                return _json_response(_geometry_draft_response(self._app, body))
             if parsed.path == "/api/assets/render-structured-source":
                 return _json_response(
                     _asset_structured_source_response(self._app, body)

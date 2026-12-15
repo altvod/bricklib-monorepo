@@ -36,6 +36,8 @@ class AssetLibraryReference:
     id: AssetLibraryReferenceId
     path: Path
     description: str | None = None
+    model_directories: tuple[str, ...] = ()
+    geometry_id_pattern: str | None = None
     dependency_index: ProjectDependencyIndex = dataclasses.field(
         init=False,
         repr=False,

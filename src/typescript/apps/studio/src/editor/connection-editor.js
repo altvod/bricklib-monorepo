@@ -1,3 +1,4 @@
+import { draftIdentity, modelField, templateBank } from "../model-controls.js";
 import { appendList } from "../append-list.js";
 import { coefficientPercentToMaterialValue, defaultDocumentExportOutputIntent, documentExportProfileDraft, variableDraft } from "../assets.js";
 import { saveEditorWorkspace } from "../browser.js";
@@ -11,7 +12,7 @@ import { assetDropPayload } from "../structure.js";
 import { renderStructuredTextInput, renderStructuredTextarea } from "../style-editor.js";
 import { materialDraft } from "../values.js";
 
-export function createConnectionEditor({applyBrickGeometryDraft, applyConnectionPortDraft, applyConnectionPrimitiveDraft, applyVariableDraft, renderEditableAssetReference, renderEditor, setupBrickGeometryConnectionDropTarget, setupBrickGeometryConnectionRowDropTarget, updateDocumentExportProfileDraft, updateMaterialDraft}) {
+export function createConnectionEditor({openAsset, applyBrickGeometryDraft, applyConnectionPortDraft, applyConnectionPrimitiveDraft, applyVariableDraft, renderEditableAssetReference, renderEditor, setupBrickGeometryConnectionDropTarget, setupBrickGeometryConnectionRowDropTarget, updateDocumentExportProfileDraft, updateMaterialDraft}) {
   function renderConnectionPrimitiveEditor(tab) {
     const section = makeCompanionSection("Rotation symmetry");
     const draft = connectionPrimitiveDraft(tab);
@@ -597,20 +598,13 @@ export function createConnectionEditor({applyBrickGeometryDraft, applyConnection
     const fragment = document.createDocumentFragment();
 
     const modelSection = makeCompanionSection("Model");
-    const filenameField = makeElement("label", { className: "structured-field" });
-    filenameField.appendChild(makeElement("span", { text: "Filename" }));
-    const filenameInput = makeElement("input", {
-      className: "structured-input brick-geometry-filename-input",
-    });
-    filenameInput.type = "text";
-    filenameInput.value = draft.filename;
-    filenameInput.addEventListener("input", () => {
-      updateBrickGeometryDraft(tab, draft, (next) => {
-        next.filename = filenameInput.value;
-      }, "Model filename updated.", { rerender: false });
-    });
-    filenameField.appendChild(filenameInput);
-    modelSection.appendChild(filenameField);
+    if (tab.creation) modelSection.append(draftIdentity(tab));
+    modelSection.append(modelField(tab, draft.filename, filename => {
+      if (tab.creation) tab.creation.filename = filename;
+      updateBrickGeometryDraft(tab, draft, next => {
+        next.filename = filename;
+      }, "Model filename updated.");
+    }));
     fragment.appendChild(modelSection);
 
     const offsetSection = makeCompanionSection("Offset");
@@ -632,6 +626,11 @@ export function createConnectionEditor({applyBrickGeometryDraft, applyConnection
       }),
     );
     fragment.appendChild(offsetSection);
+    fragment.append(templateBank(tab, steps => {
+      updateBrickGeometryDraft(tab, draft, next => {
+        next.offsetSteps.push(...steps);
+      }, "Template steps appended.");
+    }, openAsset));
 
     const portsSection = makeCompanionSection("Connection ports");
     portsSection.appendChild(renderBrickGeometryConnectionList(tab, draft));

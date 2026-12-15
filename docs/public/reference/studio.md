@@ -28,12 +28,44 @@ In the picture, read from left to right.
 | Overview | Read project details or open **Tag cloud** as a separate workspace tool. |
 | Structure | Browse the hierarchy. Right-click a category or asset for available creation and copying actions. A set offers actions for adding its manuals and documents. |
 | Assets | Filter by owner, type and tags. Clear one filter with its chip or use **Clear**. Open items or drag assets onto an editor. |
+| Models | Browse library 3MF files and open or create their geometry definitions. Rescan after adding files to disk. |
 | Operations | Expand running work to see progress and individual tasks. Download completed exports before clearing them. |
 | Settings | Choose theme, thumbnail height, render scale, geometry color, generated object size and view controls. Refresh images or clear caches here. |
 
 **Structure** and **Assets** can open the same workspace tab. A configuration file opens
 with source editing. A manual opens as an asset with its own **Editor** view. See
 [building a manual visually](../guides/studio.md#build-a-manual-visually) for the action wizard.
+
+## Define geometry for a model
+
+![Models selected on the rail, a new geometry in the workspace, its transformation templates expanded and a Brick preview](studio/models.png)
+
+1. Configure [model directories](project-configuration.md#model-directories) in
+   `project.yaml`. Open **Models**, choose a library and filter to **Missing geometry**.
+   Search by filename, suggested ID, existing geometry ID or tag. **Missing** counts
+   files without a saved definition, including files with an open draft.
+2. Select a model. A missing definition opens as an unsaved geometry in the usual
+   workspace. A defined model opens its geometry or offers a choice of definitions.
+   Use **+** on a defined model for another definition. Use **Open drafts** to resume.
+3. Edit **Geometry ID** if needed. Studio suggests a name from the filename and adds
+   a numeric suffix on conflicts. The path under the field shows where Save will write.
+   Choose a file or drag another model from the same library onto the selector to
+   change the file while keeping the offset and ports.
+4. Expand **Transformation templates**. Drag a template onto a step to replace it
+   or onto the append area to add its steps. The **+** on a template also appends.
+   Edit the resulting steps independently. Use **Metadata** for tags.
+5. In **Brick**, switch between **Offset** and **Original** to compare the preview
+   with the untransformed file. The switch leaves the authored offset unchanged.
+   Use **Refresh** for one update or enable **Auto-refresh**. Use **Ports** to inspect
+   connection placements.
+6. **Check** validates without writing. **Revert** resets a new draft to its starting
+   definition. **Save** creates the YAML and opens the saved asset. **Save & Next**
+   reuses the tab for the next missing model in the filtered library, skipping open
+   drafts and wrapping around. When none remain it opens the saved asset.
+
+A 3MF can have several definitions. A file without one is valid. **Issues** lists
+preview errors encountered while browsing. The panel also reports missing directories
+and references to absent or excluded files. Studio leaves the 3MF files untouched.
 
 ## Work with a draft
 

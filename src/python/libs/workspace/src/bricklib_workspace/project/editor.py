@@ -36,6 +36,7 @@ from bricklib_workspace.project.formula_policy import (
     project_policy_diagnostics,
 )
 from bricklib_workspace.project.model.project import Project
+from bricklib_workspace.project.model_files import check_model, model_roots
 from bricklib_workspace.project.project_loader import ProjectLoader
 from bricklib_workspace.project.project_schema import ProjectConfigSchema
 
@@ -393,6 +394,70 @@ class ProjectWorkspaceEditor:
         """
         return _default_source_path_name(asset_type, asset_id)
 
+    def _model_errors(
+        self, ref: AssetRef, geometry: object, *, required: bool = False
+    ) -> list[AssetEditDiagnostic]:
+        if ref.kind != "brick-geometry" or not isinstance(ref.owner, LibraryRef):
+            return []
+        library = _project_library(
+            self.registry, AssetLibraryReferenceId(ref.owner.library_id)
+        )
+        root = _library_root(self.project_dir, library)
+        try:
+            roots = model_roots(root, library.reference)
+            if required and not roots:
+                raise ValueError("Configure model_directories in project.yaml first")
+            if roots:
+                check_model(root / geometry.filename, roots)
+        except (ValueError, OSError) as exc:
+            return [AssetEditDiagnostic("error", str(exc), field_path="filename")]
+        return []
+
+    def preview_new_geometry(
+        self, ref: AssetRef, content: str
+    ) -> WorkspaceAssetEditResult:
+        """Validate a temporary geometry without a workspace copy per thumbnail."""
+        parsed = editable_asset_adapter_for(ref).parse_source(ref, content)
+        errors = self._model_errors(ref, parsed.value, required=True)
+        if parsed.asset_id != ref.id:
+            errors.append(
+                AssetEditDiagnostic("error", "Geometry ID differs from draft ID")
+            )
+        return _asset_creation_result(
+            ref,
+            ref.id + ".yaml",
+            content,
+            None,
+            (),
+            (),
+            tuple(errors),
+            updated_asset=parsed.value,
+        )
+
+    def create_geometry_draft(
+        self, ref: AssetRef, content: str, *, save: bool
+    ) -> WorkspaceAssetEditResult:
+        """Check or persist a user-authored geometry."""
+        if (
+            ref.kind != "brick-geometry"
+            or not isinstance(ref.owner, LibraryRef)
+            or not ref.id.strip()
+            or ref.id != ref.id.strip()
+            or any(c in ref.id for c in "./\\")
+        ):
+            raise ValueError(
+                "Expected a library brick geometry ID without dots or slashes"
+            )
+        return self._create_asset_source(
+            ref,
+            ref.id + ".yaml",
+            content,
+            reason="created-asset",
+            structural_parent=None,
+            require_model=True,
+            save=save,
+        )
+
     def check_asset_create(
         self,
         asset_ref: AssetRef,
@@ -657,6 +722,9 @@ class ProjectWorkspaceEditor:
             file_updates.extend(planned_updates)
             diagnostics.extend(planned_diagnostics)
 
+        if final_parsed is not None:
+            diagnostics.extend(self._model_errors(final_ref, final_parsed.value))
+
         if final_parsed is not None and (
             file_updates or path_moves or updated_references
         ):
@@ -815,6 +883,7 @@ class ProjectWorkspaceEditor:
         reason: str,
         structural_parent: ProjectRef | AssetRef | None,
         save: bool,
+        require_model: bool = False,
     ) -> WorkspaceAssetEditResult:
         diagnostics: list[AssetEditDiagnostic] = []
         destination = None
@@ -885,6 +954,23 @@ class ProjectWorkspaceEditor:
                     ),
                 )
 
+        if parsed is not None:
+            diagnostics.extend(
+                self._model_errors(asset_ref, parsed.value, required=require_model)
+            )
+        if asset_ref.kind == "brick-geometry" and isinstance(
+            asset_ref.owner, LibraryRef
+        ):
+            if any(
+                g.id.value.casefold() == asset_ref.id.casefold()
+                for g in self.registry.asset_library.brick_geometries
+            ):
+                diagnostics.append(
+                    AssetEditDiagnostic(
+                        "error", "Geometry ID already exists", field_path="id"
+                    )
+                )
+
         if parsed is not None and file_updates:
             diagnostics.extend(
                 self._validate_planned_workspace_updates(
@@ -909,7 +995,7 @@ class ProjectWorkspaceEditor:
             for directory in result.directory_creates:
                 directory.path.mkdir(parents=True, exist_ok=True)
             for update in result.file_updates:
-                _atomic_write_text(update.path, update.content)
+                _atomic_write_text(update.path, update.content, create_only=True)
             self.registry = ProjectLoader().load_project(str(self.project_dir))
         return result
 
@@ -1254,6 +1340,20 @@ class ProjectFileEditor:
                     loaded = AssetLibraryLoader().load_library(
                         self.project_dir / library.path
                     )
+                    root = self.project_dir / library.path
+                    roots = model_roots(root, library)
+                    if roots:
+                        for geometry in loaded.brick_geometries:
+                            try:
+                                check_model(root / geometry.filename, roots)
+                            except (OSError, ValueError) as exc:
+                                diagnostics.append(
+                                    AssetEditDiagnostic(
+                                        "error",
+                                        f"{geometry.id.value}: {exc}: "
+                                        f"{geometry.filename}",
+                                    )
+                                )
                     diagnostics.extend(
                         library_policy_diagnostics(loaded, policies, library.id.value)
                     )
@@ -1561,6 +1661,8 @@ def _copy_workspace_libraries(
                 "id": library_id,
                 "path": f"../libraries/{library_id}",
                 "description": project_library.reference.description,
+                "model_directories": list(project_library.reference.model_directories),
+                "geometry_id_pattern": project_library.reference.geometry_id_pattern,
             }
         )
     project_yaml = temporary_project / "project.yaml"
@@ -1919,7 +2021,7 @@ def _is_relative_to(path: Path, parent: Path) -> bool:
     return path == parent or parent in path.parents
 
 
-def _atomic_write_text(path: Path, content: str) -> None:
+def _atomic_write_text(path: Path, content: str, *, create_only: bool = False) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with tempfile.NamedTemporaryFile(
         "w",
@@ -1929,7 +2031,13 @@ def _atomic_write_text(path: Path, content: str) -> None:
     ) as temporary_file:
         temporary_file.write(content)
         temporary_name = temporary_file.name
-    os.replace(temporary_name, path)
+    if create_only:
+        try:
+            os.link(temporary_name, path)
+        finally:
+            os.unlink(temporary_name)
+    else:
+        os.replace(temporary_name, path)
 
 
 _ASSET_ATTRIBUTES = {

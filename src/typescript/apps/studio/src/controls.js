@@ -739,4 +739,5 @@ function renderSetInventoryItem(tab, brick) {
   return item;
 }
 
+export { loadTransformTemplateSteps };
 export { closeAssetReferencePickers, makeAssetReferenceAlignedActions, renderBrickGeometryPortRenderedPreview, renderEditableAssetReferencePicker, renderFormulaGroup, renderFormulaInput, renderMaterialAssignmentPreview, renderPageFormatDistanceInput, renderPortPreviewOpacitySlider, renderSceneDistanceInput, renderSetInventoryPreviewPane, renderTransformationEditor, withMaterialAssignment };

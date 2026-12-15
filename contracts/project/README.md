@@ -16,6 +16,14 @@ assets. Manuals, documents, styles, formats, sets, videos and profiles are asset
 See [directory formats](../../docs/public/reference/project-configuration.md)
 and the [workspace schema](../../src/python/libs/workspace/src/bricklib_workspace/project/project_schema.py).
 
+## Library models
+
+Optional `libraries[].model_directories` entries resolve under that library root.
+For a nonempty list, project validation and geometry edits check resolved paths
+against those directories and require existing 3MF files. Unreferenced files
+are valid. `geometry_id_pattern` is an optional regular expression with at least
+one capture group. It affects suggestions only. See [model directories](../../docs/public/reference/project-configuration.md#model-directories).
+
 ## Distance literals
 
 The optional `project.yaml` key `policies.distance_literals` accepts

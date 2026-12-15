@@ -1,3 +1,4 @@
+import { submitGeometry, revertGeometry, renderModels } from "../model-browser.js";
 import { sendJson } from "../api.ts";
 import { saveEditorWorkspace } from "../browser.js";
 import { applyEditResult, applyRequestError, editorModeClass, normalizedPrimaryView, previewPaneAvailableForTab, refreshAffectedOpenTabs, showDiagnosticsIfMeaningful, stagedUpdatePayload } from "../editing.js";
@@ -46,6 +47,7 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
     if (!tab || tab.busy || !tab.dirty) {
       return;
     }
+    if (tab.creation) return revertGeometry(tab);
     openStagedActionModal(tab, "revert");
   }
 
@@ -66,6 +68,7 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
     if (!tab || tab.busy) {
       return;
     }
+    if (tab.creation) return submitGeometry(tab, false);
     if (tab.dirty) {
       openStagedActionModal(tab, "check");
       return;
@@ -100,6 +103,7 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
     if (!tab || tab.busy) {
       return;
     }
+    if (tab.creation) return submitGeometry(tab, true);
     if (tab.dirty) {
       openStagedActionModal(tab, "save");
       return;
@@ -153,6 +157,7 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
   }
 
   function renderEditor() {
+    if (document.querySelector("#models-panel.active")) renderModels();
     const scrollSnapshot = captureActiveEditorScroll();
     elements.editorTabs.replaceChildren();
     for (const tab of state.openTabs) {
@@ -224,10 +229,18 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
     saveButton.type = "button";
     saveButton.disabled = active.busy;
     saveButton.addEventListener("click", () => saveActiveTab().catch(showError));
-    actions.appendChild(reloadButton);
+    if (!active.creation) actions.appendChild(reloadButton);
     actions.appendChild(revertButton);
     actions.appendChild(checkButton);
     actions.appendChild(saveButton);
+    if (active.creation) {
+      const advance = makeActionButton("save","Save & Next","view-right");
+      advance.disabled = active.busy;
+      advance.dataset.hint = "Save and reuse this tab for the next missing model under the current filters.";
+      advance.onclick = () => submitGeometry(active,true,true);
+      actions.append(advance);
+      title.querySelector("p").append(" / new");
+    }
     header.appendChild(title);
     header.appendChild(actions);
     view.appendChild(header);

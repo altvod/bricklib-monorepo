@@ -431,6 +431,13 @@ def _asset_draft_preview_response(
             "message": "Render cache directory is not configured",
         }
 
+    if payload.get("original_model") is True and asset_ref.kind == "brick-geometry":
+        source = yaml.safe_load(updated_content)
+        if not isinstance(source, dict):
+            raise ValueError("Expected geometry source")
+        source["offset"] = {"steps": [{"type": "identity"}]}
+        updated_content = yaml.safe_dump(source, sort_keys=False)
+
     edit_result = _prepare_draft_preview_update(app, asset_ref, updated_content)
     if not edit_result.can_save or edit_result.asset_result.updated_asset is None:
         return {
@@ -468,11 +475,17 @@ def _asset_draft_preview_response(
         edit_result.asset_result.updated_asset,
     )
     updated_id = updated_asset.id.value
+    cache_content = updated_content
+    if asset_ref.kind == "brick-geometry":
+        model_path = app.project_dir / updated_asset.filename
+        if model_path.is_file():
+            stat = model_path.stat()
+            cache_content += f"\n# model {stat.st_size}-{stat.st_mtime_ns}"
     cache_key = _draft_preview_cache_key(
         app,
         asset_ref=asset_ref,
         updated_asset_id=updated_id,
-        updated_content=updated_content,
+        updated_content=cache_content,
         preview_width=preview_width,
         preview_height=preview_height,
         preview_scale=preview_scale,

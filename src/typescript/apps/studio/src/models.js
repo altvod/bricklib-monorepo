@@ -14,6 +14,7 @@ async function loadAssetPreview(asset, dimensions, options = {}) {
     const payload = {
       asset_ref: asset.asset_ref,
       updated_content: options.draftContent,
+      original_model: options.originalModel,
       preview_width: dimensions.width,
       preview_height: dimensions.height,
       preview_scale: dimensions.scale,

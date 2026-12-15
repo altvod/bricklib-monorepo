@@ -3,4 +3,5 @@ description: Example project using the bundled brick asset library.
 libraries:
   - id: example
     path: ../asset-library
+    model_directories: [bricks]
     description: Example brick assets used by the demo manuals.

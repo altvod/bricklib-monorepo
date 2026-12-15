@@ -2,6 +2,9 @@
 <title>Bricklib Studio icon names</title>
 <rect width="100%" height="100%" fill="#f5f6f8"/>
 <defs>
+<symbol id="icon-models" viewBox="0 0 24 24">
+        <path d="M2 7V3h5m10 0h5v4M2 17v4h5m10 0h5v-4M5 9l7-4 7 4v7l-7 4-7-4zM5 9l7 4 7-4m-7 4v7"/>
+      </symbol>
 <symbol id="icon-isolate" viewBox="0 0 24 24">
         <path d="M3 9V3h6m6 0h6v6m0 6v6h-6m-6 0H3v-6"></path>
         <rect x="8" y="8" width="8" height="8" rx="1"></rect>
@@ -360,138 +363,140 @@
         <path d="M16.5 7.5l-9 9"></path>
       </symbol>
 </defs>
-<use href="#icon-isolate" x="20" y="20" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="37" font-family="monospace" font-size="15" fill="#1e252d">isolate</text>
-<use href="#icon-x-ray" x="20" y="62" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="79" font-family="monospace" font-size="15" fill="#1e252d">x-ray</text>
-<use href="#icon-overview" x="20" y="104" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="121" font-family="monospace" font-size="15" fill="#1e252d">overview</text>
-<use href="#icon-structure" x="20" y="146" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="163" font-family="monospace" font-size="15" fill="#1e252d">structure</text>
-<use href="#icon-assets" x="20" y="188" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="205" font-family="monospace" font-size="15" fill="#1e252d">assets</text>
-<use href="#icon-settings" x="20" y="230" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="247" font-family="monospace" font-size="15" fill="#1e252d">settings</text>
-<use href="#icon-project" x="20" y="272" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="289" font-family="monospace" font-size="15" fill="#1e252d">project</text>
-<use href="#icon-linked-libraries" x="20" y="314" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="331" font-family="monospace" font-size="15" fill="#1e252d">linked-libraries</text>
-<use href="#icon-library" x="20" y="356" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="373" font-family="monospace" font-size="15" fill="#1e252d">library</text>
-<use href="#icon-folder" x="20" y="398" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="415" font-family="monospace" font-size="15" fill="#1e252d">folder</text>
-<use href="#icon-file" x="20" y="440" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="457" font-family="monospace" font-size="15" fill="#1e252d">file</text>
-<use href="#icon-manual" x="20" y="482" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="499" font-family="monospace" font-size="15" fill="#1e252d">manual</text>
-<use href="#icon-document" x="20" y="524" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="541" font-family="monospace" font-size="15" fill="#1e252d">document</text>
-<use href="#icon-set" x="20" y="566" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="583" font-family="monospace" font-size="15" fill="#1e252d">set</text>
-<use href="#icon-manual-style" x="20" y="608" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="625" font-family="monospace" font-size="15" fill="#1e252d">manual-style</text>
-<use href="#icon-page-format" x="20" y="650" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="667" font-family="monospace" font-size="15" fill="#1e252d">page-format</text>
-<use href="#icon-document-export-profile" x="20" y="692" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="709" font-family="monospace" font-size="15" fill="#1e252d">document-export-profile</text>
-<use href="#icon-video-export-profile" x="20" y="734" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="751" font-family="monospace" font-size="15" fill="#1e252d">video-export-profile</text>
-<use href="#icon-manual-animation-style" x="20" y="776" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="793" font-family="monospace" font-size="15" fill="#1e252d">manual-animation-style</text>
-<use href="#icon-video" x="20" y="818" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="835" font-family="monospace" font-size="15" fill="#1e252d">video</text>
-<use href="#icon-connection-primitive" x="20" y="860" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="877" font-family="monospace" font-size="15" fill="#1e252d">connection-primitive</text>
-<use href="#icon-connection-port" x="20" y="902" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="919" font-family="monospace" font-size="15" fill="#1e252d">connection-port</text>
-<use href="#icon-brick-geometry" x="20" y="944" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="58" y="961" font-family="monospace" font-size="15" fill="#1e252d">brick-geometry</text>
-<use href="#icon-material" x="370" y="20" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="37" font-family="monospace" font-size="15" fill="#1e252d">material</text>
-<use href="#icon-materialized-brick" x="370" y="62" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="79" font-family="monospace" font-size="15" fill="#1e252d">materialized-brick</text>
-<use href="#icon-camera-preset" x="370" y="104" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="121" font-family="monospace" font-size="15" fill="#1e252d">camera-preset</text>
-<use href="#icon-lighting-preset" x="370" y="146" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="163" font-family="monospace" font-size="15" fill="#1e252d">lighting-preset</text>
-<use href="#icon-light-ambient" x="370" y="188" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="205" font-family="monospace" font-size="15" fill="#1e252d">light-ambient</text>
-<use href="#icon-light-directional" x="370" y="230" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="247" font-family="monospace" font-size="15" fill="#1e252d">light-directional</text>
-<use href="#icon-light-point" x="370" y="272" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="289" font-family="monospace" font-size="15" fill="#1e252d">light-point</text>
-<use href="#icon-camera-directional" x="370" y="314" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="331" font-family="monospace" font-size="15" fill="#1e252d">camera-directional</text>
-<use href="#icon-camera-positional" x="370" y="356" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="373" font-family="monospace" font-size="15" fill="#1e252d">camera-positional</text>
-<use href="#icon-scene-preset" x="370" y="398" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="415" font-family="monospace" font-size="15" fill="#1e252d">scene-preset</text>
-<use href="#icon-transform-template" x="370" y="440" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="457" font-family="monospace" font-size="15" fill="#1e252d">transform-template</text>
-<use href="#icon-transformation-null" x="370" y="482" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="499" font-family="monospace" font-size="15" fill="#1e252d">transformation-null</text>
-<use href="#icon-transformation-translation" x="370" y="524" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="541" font-family="monospace" font-size="15" fill="#1e252d">transformation-translation</text>
-<use href="#icon-transformation-rotation" x="370" y="566" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="583" font-family="monospace" font-size="15" fill="#1e252d">transformation-rotation</text>
-<use href="#icon-preview-shape-cube" x="370" y="608" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="625" font-family="monospace" font-size="15" fill="#1e252d">preview-shape-cube</text>
-<use href="#icon-preview-shape-sphere" x="370" y="650" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="667" font-family="monospace" font-size="15" fill="#1e252d">preview-shape-sphere</text>
-<use href="#icon-preview-shape-dodecahedron" x="370" y="692" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="709" font-family="monospace" font-size="15" fill="#1e252d">preview-shape-dodecahedron</text>
-<use href="#icon-variable" x="370" y="734" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="751" font-family="monospace" font-size="15" fill="#1e252d">variable</text>
-<use href="#icon-tag-cloud" x="370" y="776" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="793" font-family="monospace" font-size="15" fill="#1e252d">tag-cloud</text>
-<use href="#icon-check" x="370" y="818" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="835" font-family="monospace" font-size="15" fill="#1e252d">check</text>
-<use href="#icon-chevron-right" x="370" y="860" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="877" font-family="monospace" font-size="15" fill="#1e252d">chevron-right</text>
-<use href="#icon-chevron-down" x="370" y="902" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="919" font-family="monospace" font-size="15" fill="#1e252d">chevron-down</text>
-<use href="#icon-clock" x="370" y="944" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="408" y="961" font-family="monospace" font-size="15" fill="#1e252d">clock</text>
-<use href="#icon-activity" x="720" y="20" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="37" font-family="monospace" font-size="15" fill="#1e252d">activity</text>
-<use href="#icon-pause" x="720" y="62" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="79" font-family="monospace" font-size="15" fill="#1e252d">pause</text>
-<use href="#icon-circle-x" x="720" y="104" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="121" font-family="monospace" font-size="15" fill="#1e252d">circle-x</text>
-<use href="#icon-ban" x="720" y="146" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="163" font-family="monospace" font-size="15" fill="#1e252d">ban</text>
-<use href="#icon-save" x="720" y="188" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="205" font-family="monospace" font-size="15" fill="#1e252d">save</text>
-<use href="#icon-download" x="720" y="230" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="247" font-family="monospace" font-size="15" fill="#1e252d">download</text>
-<use href="#icon-refresh" x="720" y="272" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="289" font-family="monospace" font-size="15" fill="#1e252d">refresh</text>
-<use href="#icon-magnify" x="720" y="314" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="331" font-family="monospace" font-size="15" fill="#1e252d">magnify</text>
-<use href="#icon-view-up" x="720" y="356" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="373" font-family="monospace" font-size="15" fill="#1e252d">view-up</text>
-<use href="#icon-view-down" x="720" y="398" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="415" font-family="monospace" font-size="15" fill="#1e252d">view-down</text>
-<use href="#icon-view-left" x="720" y="440" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="457" font-family="monospace" font-size="15" fill="#1e252d">view-left</text>
-<use href="#icon-view-right" x="720" y="482" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="499" font-family="monospace" font-size="15" fill="#1e252d">view-right</text>
-<use href="#icon-revert" x="720" y="524" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="541" font-family="monospace" font-size="15" fill="#1e252d">revert</text>
-<use href="#icon-trash" x="720" y="566" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="583" font-family="monospace" font-size="15" fill="#1e252d">trash</text>
-<use href="#icon-plus" x="720" y="608" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="625" font-family="monospace" font-size="15" fill="#1e252d">plus</text>
-<use href="#icon-minus" x="720" y="650" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="667" font-family="monospace" font-size="15" fill="#1e252d">minus</text>
-<use href="#icon-drag-handle" x="720" y="692" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="709" font-family="monospace" font-size="15" fill="#1e252d">drag-handle</text>
-<use href="#icon-pencil" x="720" y="734" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="751" font-family="monospace" font-size="15" fill="#1e252d">pencil</text>
-<use href="#icon-open-in-tab" x="720" y="776" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="793" font-family="monospace" font-size="15" fill="#1e252d">open-in-tab</text>
-<use href="#icon-operations" x="720" y="818" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="835" font-family="monospace" font-size="15" fill="#1e252d">operations</text>
-<use href="#icon-close-tab" x="720" y="860" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
-<text x="758" y="877" font-family="monospace" font-size="15" fill="#1e252d">close-tab</text>
+<use href="#icon-models" x="20" y="20" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="37" font-family="monospace" font-size="15" fill="#1e252d">models</text>
+<use href="#icon-isolate" x="20" y="62" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="79" font-family="monospace" font-size="15" fill="#1e252d">isolate</text>
+<use href="#icon-x-ray" x="20" y="104" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="121" font-family="monospace" font-size="15" fill="#1e252d">x-ray</text>
+<use href="#icon-overview" x="20" y="146" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="163" font-family="monospace" font-size="15" fill="#1e252d">overview</text>
+<use href="#icon-structure" x="20" y="188" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="205" font-family="monospace" font-size="15" fill="#1e252d">structure</text>
+<use href="#icon-assets" x="20" y="230" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="247" font-family="monospace" font-size="15" fill="#1e252d">assets</text>
+<use href="#icon-settings" x="20" y="272" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="289" font-family="monospace" font-size="15" fill="#1e252d">settings</text>
+<use href="#icon-project" x="20" y="314" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="331" font-family="monospace" font-size="15" fill="#1e252d">project</text>
+<use href="#icon-linked-libraries" x="20" y="356" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="373" font-family="monospace" font-size="15" fill="#1e252d">linked-libraries</text>
+<use href="#icon-library" x="20" y="398" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="415" font-family="monospace" font-size="15" fill="#1e252d">library</text>
+<use href="#icon-folder" x="20" y="440" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="457" font-family="monospace" font-size="15" fill="#1e252d">folder</text>
+<use href="#icon-file" x="20" y="482" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="499" font-family="monospace" font-size="15" fill="#1e252d">file</text>
+<use href="#icon-manual" x="20" y="524" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="541" font-family="monospace" font-size="15" fill="#1e252d">manual</text>
+<use href="#icon-document" x="20" y="566" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="583" font-family="monospace" font-size="15" fill="#1e252d">document</text>
+<use href="#icon-set" x="20" y="608" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="625" font-family="monospace" font-size="15" fill="#1e252d">set</text>
+<use href="#icon-manual-style" x="20" y="650" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="667" font-family="monospace" font-size="15" fill="#1e252d">manual-style</text>
+<use href="#icon-page-format" x="20" y="692" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="709" font-family="monospace" font-size="15" fill="#1e252d">page-format</text>
+<use href="#icon-document-export-profile" x="20" y="734" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="751" font-family="monospace" font-size="15" fill="#1e252d">document-export-profile</text>
+<use href="#icon-video-export-profile" x="20" y="776" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="793" font-family="monospace" font-size="15" fill="#1e252d">video-export-profile</text>
+<use href="#icon-manual-animation-style" x="20" y="818" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="835" font-family="monospace" font-size="15" fill="#1e252d">manual-animation-style</text>
+<use href="#icon-video" x="20" y="860" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="877" font-family="monospace" font-size="15" fill="#1e252d">video</text>
+<use href="#icon-connection-primitive" x="20" y="902" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="919" font-family="monospace" font-size="15" fill="#1e252d">connection-primitive</text>
+<use href="#icon-connection-port" x="20" y="944" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="58" y="961" font-family="monospace" font-size="15" fill="#1e252d">connection-port</text>
+<use href="#icon-brick-geometry" x="370" y="20" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="37" font-family="monospace" font-size="15" fill="#1e252d">brick-geometry</text>
+<use href="#icon-material" x="370" y="62" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="79" font-family="monospace" font-size="15" fill="#1e252d">material</text>
+<use href="#icon-materialized-brick" x="370" y="104" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="121" font-family="monospace" font-size="15" fill="#1e252d">materialized-brick</text>
+<use href="#icon-camera-preset" x="370" y="146" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="163" font-family="monospace" font-size="15" fill="#1e252d">camera-preset</text>
+<use href="#icon-lighting-preset" x="370" y="188" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="205" font-family="monospace" font-size="15" fill="#1e252d">lighting-preset</text>
+<use href="#icon-light-ambient" x="370" y="230" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="247" font-family="monospace" font-size="15" fill="#1e252d">light-ambient</text>
+<use href="#icon-light-directional" x="370" y="272" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="289" font-family="monospace" font-size="15" fill="#1e252d">light-directional</text>
+<use href="#icon-light-point" x="370" y="314" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="331" font-family="monospace" font-size="15" fill="#1e252d">light-point</text>
+<use href="#icon-camera-directional" x="370" y="356" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="373" font-family="monospace" font-size="15" fill="#1e252d">camera-directional</text>
+<use href="#icon-camera-positional" x="370" y="398" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="415" font-family="monospace" font-size="15" fill="#1e252d">camera-positional</text>
+<use href="#icon-scene-preset" x="370" y="440" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="457" font-family="monospace" font-size="15" fill="#1e252d">scene-preset</text>
+<use href="#icon-transform-template" x="370" y="482" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="499" font-family="monospace" font-size="15" fill="#1e252d">transform-template</text>
+<use href="#icon-transformation-null" x="370" y="524" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="541" font-family="monospace" font-size="15" fill="#1e252d">transformation-null</text>
+<use href="#icon-transformation-translation" x="370" y="566" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="583" font-family="monospace" font-size="15" fill="#1e252d">transformation-translation</text>
+<use href="#icon-transformation-rotation" x="370" y="608" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="625" font-family="monospace" font-size="15" fill="#1e252d">transformation-rotation</text>
+<use href="#icon-preview-shape-cube" x="370" y="650" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="667" font-family="monospace" font-size="15" fill="#1e252d">preview-shape-cube</text>
+<use href="#icon-preview-shape-sphere" x="370" y="692" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="709" font-family="monospace" font-size="15" fill="#1e252d">preview-shape-sphere</text>
+<use href="#icon-preview-shape-dodecahedron" x="370" y="734" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="751" font-family="monospace" font-size="15" fill="#1e252d">preview-shape-dodecahedron</text>
+<use href="#icon-variable" x="370" y="776" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="793" font-family="monospace" font-size="15" fill="#1e252d">variable</text>
+<use href="#icon-tag-cloud" x="370" y="818" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="835" font-family="monospace" font-size="15" fill="#1e252d">tag-cloud</text>
+<use href="#icon-check" x="370" y="860" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="877" font-family="monospace" font-size="15" fill="#1e252d">check</text>
+<use href="#icon-chevron-right" x="370" y="902" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="919" font-family="monospace" font-size="15" fill="#1e252d">chevron-right</text>
+<use href="#icon-chevron-down" x="370" y="944" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="408" y="961" font-family="monospace" font-size="15" fill="#1e252d">chevron-down</text>
+<use href="#icon-clock" x="720" y="20" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="37" font-family="monospace" font-size="15" fill="#1e252d">clock</text>
+<use href="#icon-activity" x="720" y="62" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="79" font-family="monospace" font-size="15" fill="#1e252d">activity</text>
+<use href="#icon-pause" x="720" y="104" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="121" font-family="monospace" font-size="15" fill="#1e252d">pause</text>
+<use href="#icon-circle-x" x="720" y="146" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="163" font-family="monospace" font-size="15" fill="#1e252d">circle-x</text>
+<use href="#icon-ban" x="720" y="188" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="205" font-family="monospace" font-size="15" fill="#1e252d">ban</text>
+<use href="#icon-save" x="720" y="230" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="247" font-family="monospace" font-size="15" fill="#1e252d">save</text>
+<use href="#icon-download" x="720" y="272" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="289" font-family="monospace" font-size="15" fill="#1e252d">download</text>
+<use href="#icon-refresh" x="720" y="314" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="331" font-family="monospace" font-size="15" fill="#1e252d">refresh</text>
+<use href="#icon-magnify" x="720" y="356" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="373" font-family="monospace" font-size="15" fill="#1e252d">magnify</text>
+<use href="#icon-view-up" x="720" y="398" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="415" font-family="monospace" font-size="15" fill="#1e252d">view-up</text>
+<use href="#icon-view-down" x="720" y="440" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="457" font-family="monospace" font-size="15" fill="#1e252d">view-down</text>
+<use href="#icon-view-left" x="720" y="482" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="499" font-family="monospace" font-size="15" fill="#1e252d">view-left</text>
+<use href="#icon-view-right" x="720" y="524" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="541" font-family="monospace" font-size="15" fill="#1e252d">view-right</text>
+<use href="#icon-revert" x="720" y="566" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="583" font-family="monospace" font-size="15" fill="#1e252d">revert</text>
+<use href="#icon-trash" x="720" y="608" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="625" font-family="monospace" font-size="15" fill="#1e252d">trash</text>
+<use href="#icon-plus" x="720" y="650" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="667" font-family="monospace" font-size="15" fill="#1e252d">plus</text>
+<use href="#icon-minus" x="720" y="692" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="709" font-family="monospace" font-size="15" fill="#1e252d">minus</text>
+<use href="#icon-drag-handle" x="720" y="734" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="751" font-family="monospace" font-size="15" fill="#1e252d">drag-handle</text>
+<use href="#icon-pencil" x="720" y="776" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="793" font-family="monospace" font-size="15" fill="#1e252d">pencil</text>
+<use href="#icon-open-in-tab" x="720" y="818" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="835" font-family="monospace" font-size="15" fill="#1e252d">open-in-tab</text>
+<use href="#icon-operations" x="720" y="860" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="877" font-family="monospace" font-size="15" fill="#1e252d">operations</text>
+<use href="#icon-close-tab" x="720" y="902" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="919" font-family="monospace" font-size="15" fill="#1e252d">close-tab</text>
 </svg>

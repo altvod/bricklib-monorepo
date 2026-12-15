@@ -8,7 +8,7 @@ function knownAssets() {
     ...state.allBrowserItems,
     ...state.assets,
     ...state.openTabs
-      .filter((tab) => tab.scope === "asset")
+      .filter((tab) => tab.scope === "asset" && !tab.creation)
       .map((tab) => tab.asset),
   ]) {
     if (isBrowserAsset(asset) || asset?.owner) {
@@ -308,7 +308,7 @@ function dirtyCategories(tab) {
 }
 
 function syncTabDirty(tab) {
-  tab.dirty = dirtyCategories(tab).length > 0;
+  tab.dirty = Boolean(tab.creation) || dirtyCategories(tab).length > 0;
   return tab.dirty;
 }
 

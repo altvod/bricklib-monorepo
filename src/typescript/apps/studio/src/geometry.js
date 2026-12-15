@@ -129,7 +129,7 @@ function brickGeometryDraft(tab) {
 function brickGeometryFallbackDraft(tab) {
   const data = assetDetailData(tab) || {};
   return normalizedBrickGeometryDraft({
-    filename: data.filename || data.model_file || "",
+    filename: data.authored_filename || data.filename || data.model_file || "",
     offsetSteps: data.offset_steps || [],
     connections: (data.connections || []).map((connection) => ({
       name: connection.name || "",

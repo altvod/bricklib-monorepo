@@ -1,3 +1,4 @@
+export { loadModels } from "./model-browser.js";
 import { createDrafts } from "./editor/drafts.js";
 import { createOperations } from "./editor/operations.js";
 import { createStructure } from "./editor/structure.js";
@@ -144,6 +145,7 @@ Object.assign(actions, createExports({
   renderVideoExportProfileEditor: (...args) => actions.renderVideoExportProfileEditor(...args),
 }));
 Object.assign(actions, createConnectionEditor({
+  openAsset: (...args) => actions.openAsset(...args),
   applyBrickGeometryDraft: (...args) => actions.applyBrickGeometryDraft(...args),
   applyConnectionPortDraft: (...args) => actions.applyConnectionPortDraft(...args),
   applyConnectionPrimitiveDraft: (...args) => actions.applyConnectionPrimitiveDraft(...args),

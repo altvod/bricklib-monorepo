@@ -1,3 +1,5 @@
+import * as editorActions from "./editor.js";
+import { setupModels, restoreGeometryDraft } from "./model-browser.js";
 import { loadJson, sendJson } from "./api.ts";
 import { newImageUrlSeed, restoreImageUrlSeed, restoreTreeExpansion, saveEditorWorkspace } from "./browser.js";
 import { closeAssetReferencePickers } from "./controls.js";
@@ -219,7 +221,9 @@ async function restoreEditorWorkspace() {
   state.restoringWorkspace = true;
   try {
     for (const tab of workspace.tabs) {
-      if (tab.scope === "asset" && tab.asset_ref) {
+      if (tab.creation) {
+        restoreGeometryDraft(tab);
+      } else if (tab.scope === "asset" && tab.asset_ref) {
         await restoreAssetTab(
           tab.asset_ref,
           tab.primary_view,
@@ -462,6 +466,7 @@ async function start() {
   restorePreviewViewControlsEnabled();
   restoreImageUrlSeed();
   restoreTreeExpansion();
+  setupModels(editorActions);
   bindEvents();
   attachPanelScroller(
     "assets",
@@ -492,7 +497,7 @@ async function start() {
   fillFilters();
   restoreAssetFilters();
   restoreMainPanelMode();
-  await loadAllBrowserItems();
+  await Promise.all([editorActions.loadModels(), loadAllBrowserItems()]);
   await loadBrowserItems();
   await restoreEditorWorkspace();
 }

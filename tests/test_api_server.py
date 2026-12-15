@@ -950,6 +950,74 @@ class BricklibApiServerTest(unittest.TestCase):
             [("config-file", "project-config", "project", "project.yaml")],
         )
 
+    def test_model_inventory_and_geometry_creation(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            root = Path(temporary_dir)
+            library = root / "asset-library"
+            shutil.copytree(self.project_path, root / "project")
+            shutil.copytree(self.project_path.parent / "asset-library", library)
+            model = library / "bricks" / "brick-01.3MF"
+            shutil.copyfile(library / "bricks" / "block.3mf", model)
+            app = BricklibApplication(
+                root / "project", ProjectLoader().load_project(str(root / "project"))
+            )
+            router = _router(app)
+            inventory = router.handle_get("/api/libraries/models").json()["libraries"][
+                0
+            ]
+            files = {item["filename"]: item for item in inventory["models"]}
+            self.assertEqual(
+                files["bricks/block.3mf"]["geometries"][0]["id"], "brick-01"
+            )
+            item = files["bricks/brick-01.3MF"]
+            self.assertEqual(item["suggestion"], "brick-01-2")
+            self.assertEqual(item["geometries"], [])
+            parsed = _post_json(
+                router,
+                "/api/assets/geometry-draft",
+                {
+                    "library_id": "example",
+                    "content": item["content"],
+                    "new_id": "extra",
+                    "tags": ["sample"],
+                },
+            )
+            content = parsed["content"]
+            self.assertIn("sample", content)
+            payload = {
+                "asset_ref": _asset_ref("example", "brick-geometry", "extra"),
+                "initial_content": content,
+            }
+            destination = library / "brick-geometries" / "extra.yaml"
+            check = "/api/assets/check-create"
+            self.assertTrue(_post_json(router, check, payload)["can_save"])
+            shutil.copyfile(model, library / "outside.3mf")
+            for bad in [
+                "bricks/missing.3mf",
+                "bricks/../outside.3mf",
+                "bricks/not-a-model.txt",
+            ]:
+                invalid = dict(
+                    payload, initial_content=content.replace(item["filename"], bad)
+                )
+                self.assertFalse(_post_json(router, check, invalid)["can_save"])
+            self.assertFalse(destination.exists())
+            self.assertTrue(
+                _post_json(router, "/api/assets/create", payload)["can_save"]
+            )
+            self.assertFalse(_post_json(router, check, payload)["can_save"])
+            self.assertEqual(destination.read_text(), content)
+            refreshed = router.handle_get("/api/libraries/models").json()["libraries"][
+                0
+            ]
+            saved = next(
+                m for m in refreshed["models"] if m["filename"] == item["filename"]
+            )
+            self.assertEqual(saved["geometries"], [{"id": "extra", "tags": ["sample"]}])
+            model.unlink()
+            with self.assertRaisesRegex(ValueError, "extra.*missing"):
+                app.validate_project()
+
     def test_asset_create_endpoint_writes_new_library_asset(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             root = Path(temporary_dir)

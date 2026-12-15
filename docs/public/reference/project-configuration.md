@@ -10,6 +10,31 @@ the current format. Its project root is [`../../../examples/basic/project`](../.
 and its linked asset library is
 [`../../../examples/basic/asset-library`](../../../examples/basic/asset-library).
 
+## Model directories
+
+Each library can supply one or more directories relative to its own root.
+
+```yaml
+libraries:
+  - id: example
+    path: ../asset-library
+    model_directories: [bricks, incoming]
+    geometry_id_pattern: '^([A-Z]+[0-9]+)(?:_|$)'
+```
+
+Studio scans these directories recursively for `.3mf` files, ignoring extension
+case. The optional regular expression uses its first capture from the filename
+stem for the initial geometry ID. For example, `AT123_corner.3mf` suggests `AT123`.
+Without a match Studio uses the stem. Suggestions replace punctuation with hyphens
+and avoid occupied IDs and source names.
+
+When directories are configured, validation requires every brick geometry filename
+to resolve to a file within them. Each directory must exist inside the library.
+Geometry filenames remain relative to the library, for example `bricks/block.3mf`.
+Multiple definitions may share a file. Omitting the list or using an empty list
+keeps the free-text filename editor and disables discovery and directory validation
+for that library. See [Studio](studio.md#define-geometry-for-a-model).
+
 ## Directory Layout
 
 ```text

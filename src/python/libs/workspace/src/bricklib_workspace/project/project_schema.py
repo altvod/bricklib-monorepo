@@ -76,6 +76,8 @@ class AssetLibraryReferenceSchema(MarshmallowSchema):
 
     id = AssetLibraryReferenceIdSchema(required=True)
     path = fields.String(required=True)
+    model_directories = fields.List(fields.String(), load_default=list)
+    geometry_id_pattern = fields.String(load_default=None, allow_none=True)
     description = fields.String(required=False, allow_none=True, load_default=None)
 
     @post_load
@@ -83,6 +85,8 @@ class AssetLibraryReferenceSchema(MarshmallowSchema):
         return AssetLibraryReference(
             id=data["id"],
             path=Path(data["path"]),
+            model_directories=tuple(data["model_directories"]),
+            geometry_id_pattern=data["geometry_id_pattern"],
             description=data["description"],
         )
 

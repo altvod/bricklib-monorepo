@@ -955,7 +955,7 @@ export function createInspector({initializeAssetPreviewsIn, scheduleEditorPrevie
       );
     }
     title.appendChild(makeElement("span", { text: tabTitle(tab) }));
-    if (tab.scope === "asset" || tab.scope === "config-file") {
+    if (!tab.creation && (tab.scope === "asset" || tab.scope === "config-file")) {
       const actions = makeElement("span", { className: "editor-title-actions" });
       const findStructure = makeElement("button", {
         className: "editor-title-action",
@@ -1029,6 +1029,7 @@ export function createInspector({initializeAssetPreviewsIn, scheduleEditorPrevie
     editor.addEventListener("input", () => {
       nextSourceDraftSequence(tab);
       tab.content = editor.value;
+      if (tab.asset?.asset_type === "brick-geometry") tab.geometryRaw = true;
       syncTabDirty(tab);
       updateEditorPositionStatus(editor, editorStatus);
       handleSourceEditorInput(tab);
@@ -1114,6 +1115,20 @@ export function createInspector({initializeAssetPreviewsIn, scheduleEditorPrevie
     autoRefresh.appendChild(makeElement("span", { text: "Auto-refresh" }));
     toolbar.appendChild(refresh);
     toolbar.appendChild(autoRefresh);
+    if (tab.asset?.asset_type === "brick-geometry" && selectedPreviewMode(tab) === "brick") {
+      const original = Boolean(tab.companionState.originalModel);
+      const toggle = makeActionButton("compact", original ? "Original" : "Offset", "models");
+      toggle.type = "button";
+      toggle.setAttribute("aria-pressed", String(original));
+      toggle.dataset.hint = original
+        ? "Showing the original model. Click to apply the geometry offset."
+        : "Showing the offset geometry. Click to see the original model.";
+      toggle.onclick = () => {
+        tab.companionState.originalModel = !original;
+        renderEditor();
+      };
+      toolbar.append(toggle);
+    }
     const status = makeElement("span", {
       className: "preview-toolbar-status",
       text: editorPreviewIsStale(tab) ? "Stale" : "",

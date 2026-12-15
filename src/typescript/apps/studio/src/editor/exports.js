@@ -623,7 +623,7 @@ export function createExports({redrawPreviewContent, applyStructuredAssetDraft, 
       );
       return card;
     }
-    card.appendChild(renderAssetSettingsCopyTarget(tab));
+    if (!tab.creation) card.appendChild(renderAssetSettingsCopyTarget(tab));
     switch (tab.asset.asset_type) {
       case "connection-primitive":
         card.appendChild(renderConnectionPrimitiveEditor(tab));

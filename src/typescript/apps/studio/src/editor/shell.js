@@ -1,3 +1,4 @@
+import { loadModels } from "../model-browser.js";
 import { loadJson } from "../api.ts";
 import { captureMainPanelScroll, rememberMainPanelScroll, restoreMainPanelScroll } from "../operations.js";
 import { state } from "../state.js";
@@ -17,6 +18,7 @@ export function createShell({loadBrowserItems, renderOverview, renderTree}) {
     fillFilters();
     await loadAllBrowserItems();
     await loadBrowserItems();
+    await loadModels();
     rememberMainPanelScroll(scrollSnapshot);
     restoreMainPanelScroll(scrollSnapshot);
   }

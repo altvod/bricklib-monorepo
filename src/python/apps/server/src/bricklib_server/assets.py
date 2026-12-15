@@ -4,6 +4,8 @@ import dataclasses
 import enum
 from pathlib import Path
 
+import yaml
+
 from bricklib_application.app import (
     BricklibApplication,
 )
@@ -78,6 +80,7 @@ from bricklib_workspace.project.editor import (
 from bricklib_workspace.project.library import (
     ProjectLibraryCatalog,
 )
+from bricklib_workspace.project.model_files import model_inventory
 
 
 def _library_assets_response(
@@ -247,11 +250,21 @@ def _asset_details_response(
     asset_id = asset_ref.id
     project_library = _project_library(app.registry, library_id)
     asset = _find_asset(project_library.library, asset_type, asset_id)
+    data = _asset_detail_data(app, library_id, asset_type, asset)
+    if asset_type == "brick-geometry":
+        content = ProjectWorkspaceEditor(app.project_dir, app.registry).content(
+            asset_ref
+        )
+        data["authored_filename"] = (
+            editable_asset_adapter_for(asset_ref)
+            .parse_source(asset_ref, content)
+            .value.filename
+        )
     return {
         "asset_ref": _asset_ref_response(asset_ref),
         "source_filename": asset.source_filename,
         "asset_type": asset_type,
-        "data": _asset_detail_data(app, library_id, asset_type, asset),
+        "data": data,
     }
 
 
@@ -433,6 +446,13 @@ def _asset_create_response(
     if not isinstance(asset_ref_payload, dict):
         raise ValueError("Expected object field 'asset_ref'")
     asset_ref = _asset_ref_from_payload(asset_ref_payload)
+    if "initial_content" in payload:
+        result = ProjectWorkspaceEditor(
+            app.project_dir, app.registry
+        ).create_geometry_draft(
+            asset_ref, _required_string(payload, "initial_content"), save=save
+        )
+        return _workspace_asset_edit_result_response(result)
     source_path_name = _required_string(payload, "source_path_name")
     structural_parent = _optional_entity_ref_from_payload(payload)
     workspace_editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
@@ -600,6 +620,47 @@ def _asset_updates_response(
     if save and result.can_save:
         app.registry = workspace_editor.registry
     return _workspace_asset_edit_result_response(result)
+
+
+def _models_response(app: BricklibApplication) -> dict[str, object]:
+    libraries = model_inventory(app.registry, app.project_dir)
+    for library in libraries:
+        for model in library["models"]:
+            model["content"] = yaml.safe_dump(
+                dict(
+                    id=model["suggestion"],
+                    filename=model["filename"],
+                    offset={"steps": [{"type": "identity"}]},
+                    connections=[],
+                ),
+                sort_keys=False,
+            )
+    return {"libraries": libraries}
+
+
+def _geometry_draft_response(
+    app: BricklibApplication, body: bytes
+) -> dict[str, object]:
+    """Parse raw source for the visual editor, optionally replacing a new draft ID."""
+    payload = _json_request(body)
+    library_id = _required_string(payload, "library_id")
+    _project_library(app.registry, AssetLibraryReferenceId(library_id))
+    ref = AssetRef(LibraryRef(library_id), "brick-geometry", "draft")
+    adapter = editable_asset_adapter_for(ref)
+    content = _required_string(payload, "content")
+    if "new_id" in payload:
+        content = adapter.replace_own_id(content, _required_string(payload, "new_id"))
+    if "tags" in payload:
+        tags = payload["tags"]
+        if not isinstance(tags, list) or not all(isinstance(t, str) for t in tags):
+            raise ValueError("Expected string list field 'tags'")
+        content = source_with_tags(content, tags)
+    parsed = adapter.parse_source(ref, content)
+    return {
+        "id": parsed.asset_id,
+        "data": _structured_asset_detail_data(app, parsed.ref, parsed.value),
+        "content": content,
+    }
 
 
 def _asset_structured_source_response(

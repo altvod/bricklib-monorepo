@@ -1,3 +1,4 @@
+import { readGeometrySource } from "../model-browser.js";
 import { manualEditor } from "./manual-editor.js";
 import { sendJson } from "../api.ts";
 import { saveEditorWorkspace } from "../browser.js";
@@ -91,6 +92,7 @@ export function createTags({handleSourceEditorInput, initializeAssetPreview, loa
       className: "editor-subpanel editor-left-pane",
     });
     left.appendChild(renderPrimaryEditorTabs(tab));
+    if (tab.creation && tab.busy) left.inert = true;
     const leftContent = makeElement("div", {
       className: "editor-subpanel-content editor-left-content",
     });
@@ -137,7 +139,16 @@ export function createTags({handleSourceEditorInput, initializeAssetPreview, loa
         text: label,
       });
       button.type = "button";
-      button.addEventListener("click", () => {
+      button.addEventListener("click", async () => {
+        if (tab.idChange) await tab.idChange;
+        if (tab.geometryRaw && ["editor","metadata"].includes(viewName)) {
+          try {
+            await readGeometrySource(tab);
+          } catch (error) {
+            showError(error);
+            return;
+          }
+        }
         tab.primaryView = viewName;
         renderEditor();
         saveEditorWorkspace();
@@ -164,6 +175,12 @@ export function createTags({handleSourceEditorInput, initializeAssetPreview, loa
       addDetail(details, "Asset type", tab.asset.asset_type);
     }
     card.appendChild(details);
+    if (tab.creation) {
+      addDetail(details,"New geometry",tab.asset.asset_id);
+      addDetail(details,"Source file", "brick-geometries/" + tab.asset.asset_id + ".yaml");
+      card.appendChild(renderAssetTagsEditor(tab));
+      return card;
+    }
     if (tab.scope === "asset") {
       const capabilities = assetMetadataCapabilities(tab);
       if (capabilities.source_path_rename) {
@@ -319,6 +336,26 @@ export function createTags({handleSourceEditorInput, initializeAssetPreview, loa
     const targetBeforeRequest =
       state.openTabs.find((candidate) => candidate.tabId === tabId) || tab;
     const sourceSequence = nextSourceDraftSequence(targetBeforeRequest);
+    if (tab.creation) {
+      const pending = sendJson("/api/assets/geometry-draft", {
+        library_id:tab.asset.library_id, content:tab.content, tags,
+      });
+      tab.tagChange = pending;
+      let parsed;
+      try {
+        parsed = await pending;
+      } finally {
+        if (tab.tagChange === pending) tab.tagChange = null;
+      }
+      if (sourceDraftSequence(tab) !== sourceSequence) return tab;
+      tab.content=parsed.content;
+      tab.details={data:parsed.data};
+      tab.tagDraft=tags;
+      handleSourceEditorInput(tab);
+      renderEditor();
+      saveEditorWorkspace();
+      return tab;
+    }
     const result = await sendJson("/api/assets/check-tags-update", {
       asset_ref: targetBeforeRequest.asset.asset_ref,
       updated_content: targetBeforeRequest.content,

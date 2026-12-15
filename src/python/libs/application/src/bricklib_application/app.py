@@ -220,6 +220,7 @@ from bricklib_workspace.project.model.project import (
     Project,
     ProjectAssetLibrary,
 )
+from bricklib_workspace.project.model_files import model_diagnostics
 from bricklib_workspace.project.render_material_library_builder import (
     ProjectRenderMaterialLibraryBuilder,
 )
@@ -585,6 +586,7 @@ class BricklibApplication:
         Validate the loaded project by resolving reusable render and brick data.
         """
         errors = list(project_policy_diagnostics(self.registry, self.project_dir))
+        errors.extend(model_diagnostics(self.registry, self.project_dir))
         if errors:
             raise ValueError("\n".join(error.message for error in errors))
         asset_library = self.registry.asset_library

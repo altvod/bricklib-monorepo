@@ -355,6 +355,16 @@ def _prepare_draft_preview_update(
     asset_ref: AssetRef,
     updated_content: str,
 ) -> WorkspaceAssetEditResult:
+    if asset_ref.kind == "brick-geometry" and isinstance(asset_ref.owner, LibraryRef):
+        library = _project_library(
+            app.registry, AssetLibraryReferenceId(asset_ref.owner.library_id)
+        )
+        if not any(
+            item.id.value == asset_ref.id for item in library.library.brick_geometries
+        ):
+            return ProjectWorkspaceEditor(
+                app.project_dir, app.registry
+            ).preview_new_geometry(asset_ref, updated_content)
     result = ProjectWorkspaceEditor(app.project_dir, app.registry).check_update(
         asset_ref,
         updated_content,

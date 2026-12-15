@@ -44,8 +44,13 @@ survive a switch to Source? Would monitoring obstruct editing?
 
 ## Composition
 
-- The rail switches Overview, Structure, Assets, Operations and Settings in place.
+- The rail switches Overview, Structure, Assets, Models, Operations and Settings in place.
   Overview links to tools. Structure follows placement. Assets filters across owners.
+  [Models](../../../../src/typescript/apps/studio/src/model-browser.js) lists files
+  by library and resolves them to zero or more geometry assets. A new definition
+  has a temporary tab identity so changing its suggested ID keeps the draft open.
+  Its [model selector and template bank](../../../../src/typescript/apps/studio/src/model-controls.js)
+  belong to the shared brick geometry editor.
 - The workspace can be empty. Opening an already open identity activates it.
   The tab strip supports individual close and context actions for all, others,
   tabs to the right and clean tabs. Protect dirty tabs and skip busy tabs.

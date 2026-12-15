@@ -14,6 +14,7 @@ Honor advertised capabilities and refresh all affected assets after a save.
 | `GET /api/health` | Server health and loaded project ID. |
 | `GET /api/project` | Project overview, linked libraries, and counts. |
 | `GET /api/project/tree` | Project tree for navigation panels. |
+| `GET /api/libraries/models` | Library model directories, issues, reserved names and 3MF files with matching geometries, ID suggestions and identity draft YAML. |
 | `GET /api/libraries/assets` | Asset list filtered by `asset_type`, `library_id`, and repeated `tag` query parameters. |
 | `GET /api/previews/capabilities` | Preview availability by editor mode and resolved render cache directory. |
 | `GET /api/previews/asset` | Render or reuse cached asset previews. Supports materialized bricks and brick geometries; brick geometries accept `preview_color=#RRGGBB`. |
@@ -52,6 +53,7 @@ Honor advertised capabilities and refresh all affected assets after a save.
 | `POST /api/assets/copy-settings` | Apply the selected settings to the targets. |
 | `POST /api/assets/check-source-path-rename` | Check a storage path change while preserving identity. |
 | `POST /api/assets/rename-source-path` | Rename the source file or directory. |
+| `POST /api/assets/geometry-draft` | Parse library geometry YAML for the editor. Optional new ID and tags affect only returned source. |
 | `POST /api/assets/check-create` | Validate creation of a new asset. |
 | `POST /api/assets/create` | Create an asset in the requested location. |
 | `POST /api/assets/check-copy` | Validate a copy and its new identity. |
@@ -69,6 +71,13 @@ Studio lists background work in its Operations panel. Operations with worker
 tasks have an expandable task view showing the task hierarchy, current stage,
 progress, worker assignment, retries, duration, and task errors. The collapsed
 card continues to show operation-wide aggregate progress.
+
+For a new library brick geometry, `check-create` and `create` accept `asset_ref`
+and `initial_content` (complete YAML) in place of `source_path_name`. The ID must
+match and the destination is derived from it. Only create writes the file.
+The geometry draft parser takes `library_id`, `content`, optional `new_id` and `tags`.
+Draft previews accept unsaved geometries in configured model directories and
+optional `original_model: true` to preview with an identity offset.
 
 Variable and material items returned by `GET /api/libraries/assets` include a
 `preview` object for web UI preview cards. Variable previews contain the raw

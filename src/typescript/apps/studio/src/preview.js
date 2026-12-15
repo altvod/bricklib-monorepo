@@ -79,6 +79,10 @@ function previewOptionsForElement(element) {
     }
     return options;
   }
+  if (tab.asset?.asset_type === "brick-geometry" && tab.companionState.originalModel) {
+    options.originalModel = true;
+    options.draftContent = editorPreviewDraftContent(tab) ?? tab.originalContent;
+  }
   const draftContent = editorPreviewDraftContent(tab);
   if (element.classList.contains("editor-preview") && draftContent !== null) {
     options.draftContent = draftContent;
