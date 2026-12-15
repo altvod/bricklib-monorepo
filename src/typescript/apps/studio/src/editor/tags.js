@@ -15,7 +15,7 @@ import { elements, state } from "../state.js";
 import { assetMetadataCapabilities, assetSupportsTags, assetTagDraft, dragAssetFromEvent, editorLeftScrollKey, renderTagChips, stagedActionButtonStyle, stagedActionIcon, stagedActionLabel, tagCloudFontSize, tagHashColor, validateAssetTagText } from "../tags.js";
 import { applyAssetTagState, dirtyCategories, knownAssets, previewElementAsset, syncTabDirty } from "../values.js";
 
-export function createTags({handleSourceEditorInput, initializeAssetPreview, loadBrowserItems, performCheckActiveTab, performReloadActiveTab, performRevertActiveTab, performSaveActiveTab, queueBamsStepPreviews, renderAssetCreateCopyModal, renderAssetReferenceMetadata, renderAssets, renderCopySettingsModal, renderDiagnostics, renderDocumentPagePreviewModal, renderEditor, renderEditorTabsOnly, renderManualStepPreviewModal, renderPageFormatPreviewModal, renderPreviewPane, renderSourcePanel, renderStructuredEditorPanel, renderTree}) {
+export function createTags({redrawPreviewContent, handleSourceEditorInput, initializeAssetPreview, loadBrowserItems, performCheckActiveTab, performReloadActiveTab, performRevertActiveTab, performSaveActiveTab, queueBamsStepPreviews, renderAssetCreateCopyModal, renderAssetReferenceMetadata, renderAssets, renderCopySettingsModal, renderDiagnostics, renderDocumentPagePreviewModal, renderEditor, renderEditorTabsOnly, renderManualStepPreviewModal, renderPageFormatPreviewModal, renderPreviewPane, renderSourcePanel, renderStructuredEditorPanel, renderTree}) {
   function renderTagCloudPanel(entries) {
     const panel = makeElement("section", { className: "tag-cloud-panel" });
     if (entries.length === 0) {
@@ -240,6 +240,7 @@ export function createTags({handleSourceEditorInput, initializeAssetPreview, loa
     input.addEventListener("input", () => {
       tab.assetIdRenameName = input.value;
       syncTabDirty(tab);
+      if (tab.companionState.previewMode === "materializations") redrawPreviewContent(tab);
       renderEditorTabsOnly();
       saveEditorWorkspace();
     });

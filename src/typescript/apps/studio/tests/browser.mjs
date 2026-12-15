@@ -48,6 +48,7 @@ try {
   assert.equal(await id.evaluate(input => input === document.activeElement && input.selectionStart === 1), true);
   await dialog.getByRole("button", {name: "Cancel"}).click();
   await testModels(page);
+  await testMaterializations(page);
   await testManualEditor(page);
   await testWorkspace(page);
   assert.deepEqual(errors, []);
@@ -85,8 +86,51 @@ async function testModels(page) {
   assert.match(source, /block_size/);
   assert.match(source, /bricks\/connector.3mf/);
   assert.match(source, /test-model-draft/);
+  await page.getByRole("button", {name:"Materializations",exact:true}).click();
+  await page.getByText("Save this geometry before creating materialized bricks.").waitFor();
+  assert.equal(await page.locator(".materialization-add").count(),0);
   page.once("dialog", dialog => dialog.accept());
   await page.locator(".editor-tab.active .editor-tab-close").click();
   await page.locator("#assets-tab").click();
   console.log("Checked model drafts, ID conflicts, template drops and model reassignment.");
+}
+
+async function testMaterializations(page) {
+  await page.locator("#models-tab").click();
+  await page.locator(".model-open").filter({hasText:"brick-03"}).click();
+  await page.getByRole("button", {name:"Materializations",exact:true}).click();
+  const multi = page.locator(".materialization-card").filter({hasText:"brick-03-two-color"});
+  await multi.locator(".asset-preview-image").waitFor();
+  assert.equal(await multi.locator(".materialization-swatch").count(),2);
+  assert.equal(await page.locator(".preview-toolbar").count(),0);
+  await page.locator(".editor-tab.active .editor-tab-close").click();
+  await page.locator(".model-open").filter({hasText:"brick-02"}).click();
+  await page.getByRole("button", {name:"Materializations",exact:true}).click();
+  await page.getByRole("button",{name:"Find materials in Assets"}).click();
+  const existing = page.locator(".materialization-card").filter({hasText:"brick-02-default"});
+  await page.locator('.asset-card[aria-label^="example-material,"]').dragTo(existing);
+  const dialog = page.getByRole("dialog",{name:"New materialized brick"});
+  await dialog.getByText("Ready.",{exact:true}).waitFor();
+  await dialog.getByText("This material is already used by brick-02-default.").waitFor();
+  const id = dialog.getByLabel("ID",{exact:true});
+  assert.equal(await id.inputValue(),"brick-02-example-material");
+  assert.equal(await dialog.getByLabel("Open in a new tab").isChecked(),false);
+  await dialog.getByRole("combobox",{name:"Material",exact:true}).selectOption({label:"example-accent-material · example"});
+  await dialog.getByText("Ready.",{exact:true}).waitFor();
+  assert.equal(await id.inputValue(),"brick-02-example-accent-material");
+  await id.fill("custom-brick");
+  await dialog.getByRole("combobox",{name:"Material",exact:true}).selectOption({label:"example-material · example"});
+  await dialog.getByText("Ready.",{exact:true}).waitFor();
+  assert.equal(await id.inputValue(),"custom-brick");
+  await page.keyboard.press("Escape");
+  await page.getByRole("button",{name:"Add materialized brick"}).click();
+  await dialog.getByRole("button",{name:"Cancel"}).click();
+  await Promise.all([
+    page.waitForResponse(response => response.url().endsWith("/api/libraries/models")),
+    page.getByRole("button",{name:"Refresh materializations"}).click(),
+  ]);
+  assert.equal(await page.locator("#asset-type-filter").inputValue(),"material");
+  await page.locator(".editor-tab.active .editor-tab-close").click();
+  await page.locator("#asset-type-filter").selectOption("");
+  console.log("Checked materialization cards, drop, ID suggestions, duplicate warning and cancel.");
 }

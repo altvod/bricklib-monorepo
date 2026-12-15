@@ -42,6 +42,7 @@ from bricklib_server.details import (
     _project_asset_detail_data,
     _project_asset_detail_data_for_value,
     _raw_transformation_step_detail,
+    _resolve_project_asset,
     _schema_detail_data,
     _source_location_response,
     _transform_template_preview_response,
@@ -188,14 +189,26 @@ def _browser_asset_preview_response(
     if asset.ref.kind == "brick-geometry":
         return _brick_geometry_preview_response(asset.value)
     if asset.ref.kind == "materialized-brick":
-        project_library = _project_library(
-            app.registry,
-            AssetLibraryReferenceId(asset.ref.owner.library_id),
+        owner = AssetLibraryReferenceId(asset.ref.owner.library_id)
+        library, _ = _resolve_project_asset(
+            app.registry, owner, "brick-geometry", asset.value.geometry_id.value
         )
-        return _materialized_brick_preview_response(
-            project_library.library,
-            asset.value,
-        )
+        preview = _materialized_brick_preview_response(library.library, asset.value)
+        value = asset.value.materialization
+        single = hasattr(value, "material_id")
+        parts = [value] if single else value.materialized_parts
+        preview["geometry_library_id"] = library.reference.id.value
+        preview["materialization_type"] = "single" if single else "multi"
+        preview["assignments"] = [
+            {
+                "part_id": None if single else part.part_id,
+                "material_ref": _maybe_library_asset_ref_response(
+                    app.registry, owner, "material", part.material_id.value
+                )["asset_ref"],
+            }
+            for part in parts
+        ]
+        return preview
     if asset.ref.kind == "transform-template":
         return _transform_template_preview_response(asset.value)
     return None
@@ -442,6 +455,23 @@ def _asset_create_response(
     save: bool,
 ) -> dict[str, object]:
     payload = _json_request(body)
+    if "materialization" in payload:
+        inputs = payload["materialization"]
+        if not isinstance(inputs, dict) or not all(
+            isinstance(inputs.get(k), dict) for k in ("geometry", "material")
+        ):
+            raise ValueError("Expected geometry and material references")
+        geometry = _asset_ref_from_payload(inputs["geometry"])
+        material = _asset_ref_from_payload(inputs["material"])
+        editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
+        if not save and "asset_ref" not in payload:
+            return {"suggestion": editor.suggest_materialization(geometry, material)}
+        if not isinstance(payload.get("asset_ref"), dict):
+            raise ValueError("Expected target asset_ref")
+        result = editor.create_materialization(
+            _asset_ref_from_payload(payload["asset_ref"]), geometry, material, save=save
+        )
+        return _workspace_asset_edit_result_response(result)
     asset_ref_payload = payload.get("asset_ref")
     if not isinstance(asset_ref_payload, dict):
         raise ValueError("Expected object field 'asset_ref'")

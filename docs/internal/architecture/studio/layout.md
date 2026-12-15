@@ -33,7 +33,7 @@ belong to the editor. They do not add destinations to the rail.
 | One persistent item | Workspace tab keyed by identity | Manual or project configuration |
 | Different representation of that item | Primary view | Editor, Source, Metadata, Diagnostics |
 | Support that must coexist with any primary view | Companion | Manual Steps |
-| Choice between supporting displays | Companion mode | Brick or Ports |
+| Choice between supporting displays | Companion mode | Brick, Ports or Materializations |
 | Particular field or current wizard step | Local component | Transform sequence or port tiles |
 | Short decision requiring confirmation | Dialog | Select settings to copy |
 | Long-running work with a life beyond a tab | Operations | Export |

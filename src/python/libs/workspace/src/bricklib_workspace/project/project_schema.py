@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import dataclasses
+import re
 from pathlib import Path
 from typing import Any
 
@@ -9,7 +10,7 @@ from fschema.data.marshmallow import MarshmallowLoader
 from fschema.fields.base import Field, LoadContext
 from fschema.fields.node import File, ListDirectory, NodeField, SchematizedDirectory
 from fschema.readers.yaml import YamlReader
-from marshmallow import EXCLUDE, fields, post_load, validate
+from marshmallow import EXCLUDE, ValidationError, fields, post_load, validate
 from marshmallow import Schema as MarshmallowSchema
 
 from bricklib_assets.asset_library.brick_geometry import BrickGeometry
@@ -46,6 +47,7 @@ from bricklib_workspace.project.model.project import (
     ManualAnimationStyleDefinition,
     ManualDefinition,
     ManualStyleDefinition,
+    MaterializedBrickNaming,
     PageFormatDefinition,
     Project,
     ProjectAssetLibrary,
@@ -69,6 +71,33 @@ class ProjectConfigLoadResult:
     policies: ProjectPolicies
 
 
+class MaterializedBrickNamingSchema(MarshmallowSchema):
+    template = fields.String(load_default="{geometry_id}-{material_code}")
+    material_pattern = fields.String(allow_none=True)
+    material_replacement = fields.String(allow_none=True)
+
+    @post_load
+    def naming(self, data, **_):
+        rule = MaterializedBrickNaming(**data)
+        literals = re.sub(
+            r"\{(geometry_id|material_id|material_code)\}", "", rule.template
+        )
+        if not rule.template.strip() or any(c in literals for c in "{}./\\"):
+            raise ValidationError("Invalid materialized brick ID template")
+        if (rule.material_pattern is None) != (rule.material_replacement is None):
+            raise ValidationError(
+                "Specify both material_pattern and material_replacement"
+            )
+        if rule.material_pattern is not None:
+            try:
+                re.sub(rule.material_pattern, rule.material_replacement, "")
+            except (re.error, IndexError) as exc:
+                raise ValidationError(
+                    f"Invalid material ID substitution: {exc}"
+                ) from exc
+        return rule
+
+
 class AssetLibraryReferenceSchema(MarshmallowSchema):
     """
     Marshmallow schema for project asset library references.
@@ -78,6 +107,9 @@ class AssetLibraryReferenceSchema(MarshmallowSchema):
     path = fields.String(required=True)
     model_directories = fields.List(fields.String(), load_default=list)
     geometry_id_pattern = fields.String(load_default=None, allow_none=True)
+    materialized_brick_id = fields.Nested(
+        MaterializedBrickNamingSchema, load_default=None, allow_none=True
+    )
     description = fields.String(required=False, allow_none=True, load_default=None)
 
     @post_load
@@ -87,6 +119,7 @@ class AssetLibraryReferenceSchema(MarshmallowSchema):
             path=Path(data["path"]),
             model_directories=tuple(data["model_directories"]),
             geometry_id_pattern=data["geometry_id_pattern"],
+            materialized_brick_id=data["materialized_brick_id"],
             description=data["description"],
         )
 

@@ -8,6 +8,7 @@
 | Surface | Refresh policy |
 | --- | --- |
 | Asset browser thumbnails | Queue saved representations as needed. Settings controls image refresh and caches. |
+| [Materializations](../../../../src/typescript/apps/studio/src/editor/materializations.js) | Read the saved catalogue by geometry owner and ID. Refresh on creation and on request. Queue visible thumbnails independently of draft preview controls. |
 | Rendered asset companion | Initial render, **Refresh** and **Auto-refresh** per open tab when available. |
 | Document Pages | Same draft controls, plus a separate document cache action. |
 | Manual Steps | Initial inspection, **Refresh** and a browser-wide **Auto-refresh** preference for manuals. |

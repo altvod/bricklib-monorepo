@@ -72,6 +72,15 @@ tasks have an expandable task view showing the task hierarchy, current stage,
 progress, worker assignment, retries, duration, and task errors. The collapsed
 card continues to show operation-wide aggregate progress.
 
+For a single-material brick, pass `materialization` with `geometry` and `material`
+asset references to `POST /api/assets/check-create`. Omitting the target returns
+`suggestion`. Include the target `asset_ref` to validate, then submit that same
+payload to `POST /api/assets/create` to write the definition in the geometry
+library. The server derives the YAML and filename from the references.
+Materialized brick previews in `GET /api/browser/items` include `geometry_library_id`,
+`brick_geometry_id`, `materialization_type` and `assignments` with `material_ref`
+and a nullable `part_id`.
+
 For a new library brick geometry, `check-create` and `create` accept `asset_ref`
 and `initial_content` (complete YAML) in place of `source_path_name`. The ID must
 match and the destination is derived from it. Only create writes the file.

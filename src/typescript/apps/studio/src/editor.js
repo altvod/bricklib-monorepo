@@ -72,6 +72,7 @@ Object.assign(actions, createEditing({
   syncAndRenderSelection: (...args) => actions.syncAndRenderSelection(...args),
 }));
 Object.assign(actions, createTags({
+  redrawPreviewContent: (...args) => actions.redrawPreviewContent(...args),
   handleSourceEditorInput: (...args) => actions.handleSourceEditorInput(...args),
   initializeAssetPreview: (...args) => actions.initializeAssetPreview(...args),
   loadBrowserItems: (...args) => actions.loadBrowserItems(...args),
@@ -96,6 +97,7 @@ Object.assign(actions, createTags({
   renderTree: (...args) => actions.renderTree(...args),
 }));
 Object.assign(actions, createInspector({
+  saveActiveTab: (...args) => actions.saveActiveTab(...args),
   scheduleEditorPreviewAutoRefresh: (...args) => actions.scheduleEditorPreviewAutoRefresh(...args),
   initializeAssetPreviewsIn: (...args) => actions.initializeAssetPreviewsIn(...args),
   handleSourceEditorInput: (...args) => actions.handleSourceEditorInput(...args),

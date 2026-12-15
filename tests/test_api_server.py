@@ -950,6 +950,90 @@ class BricklibApiServerTest(unittest.TestCase):
             [("config-file", "project-config", "project", "project.yaml")],
         )
 
+    def test_geometry_materialization_creation(self) -> None:
+        with tempfile.TemporaryDirectory() as temporary_dir:
+            root = Path(temporary_dir)
+            project = root / "project"
+            library = root / "asset-library"
+            shutil.copytree(self.project_path, project)
+            shutil.copytree(self.project_path.parent / "asset-library", library)
+            config = project / "project.yaml"
+            config.write_text(
+                config.read_text()
+                + r"""
+    materialized_brick_id:
+      template: '{geometry_id}-{material_code}'
+      material_pattern: '^example-(.*)-material$'
+      material_replacement: 'm-\1'
+"""
+            )
+            app = BricklibApplication(
+                project, ProjectLoader().load_project(str(project))
+            )
+            router = _router(app)
+
+            def ref(kind, name):
+                return _asset_ref("example", kind, name)
+
+            inputs = {
+                "geometry": ref("brick-geometry", "brick-02"),
+                "material": ref("material", "example-accent-material"),
+            }
+            request = {"materialization": inputs}
+            check = "/api/assets/check-create"
+            create = "/api/assets/create"
+            name = "brick-02-m-accent"
+            self.assertEqual(_post_json(router, check, request)["suggestion"], name)
+            payload = dict(request, asset_ref=ref("materialized-brick", name))
+            destination = library / "materialized-bricks" / (name + ".yaml")
+            geometry = library / "brick-geometries" / "brick-02-connector.yaml"
+            original = geometry.read_bytes()
+            self.assertTrue(_post_json(router, check, payload)["can_save"])
+            self.assertFalse(destination.exists())
+            for invalid in [
+                dict(payload, asset_ref=ref("materialized-brick", "../oops")),
+                dict(payload, asset_ref=ref("material", "wrong-kind")),
+                dict(
+                    payload,
+                    materialization=dict(inputs, material=ref("material", "absent")),
+                ),
+                dict(
+                    payload,
+                    materialization=dict(
+                        inputs, geometry=ref("brick-geometry", "unsaved")
+                    ),
+                ),
+                dict(
+                    payload, asset_ref=_asset_ref("other", "materialized-brick", name)
+                ),
+            ]:
+                self.assertIn("error", _post_json(router, create, invalid))
+            self.assertFalse(destination.exists())
+            self.assertTrue(_post_json(router, create, payload)["can_save"])
+            self.assertEqual(geometry.read_bytes(), original)
+            saved = destination.read_bytes()
+            self.assertIn("error", _post_json(router, create, payload))
+            self.assertEqual(destination.read_bytes(), saved)
+            self.assertEqual(
+                _post_json(router, check, request)["suggestion"], name + "-2"
+            )
+            custom = dict(payload, asset_ref=ref("materialized-brick", "custom"))
+            self.assertTrue(_post_json(router, create, custom)["can_save"])
+            items = router.handle_get(
+                "/api/browser/items?asset_type=materialized-brick"
+            ).json()["items"]
+            previews = {item["asset_id"]: item["preview"] for item in items}
+            self.assertEqual(previews[name], previews["custom"])
+            self.assertEqual(previews[name]["brick_geometry_id"], "brick-02")
+            self.assertEqual(previews[name]["geometry_library_id"], "example")
+            self.assertEqual(
+                previews[name]["assignments"],
+                [{"part_id": None, "material_ref": inputs["material"]}],
+            )
+            multi = previews["brick-03-two-color"]
+            self.assertEqual(multi["materialization_type"], "multi")
+            self.assertEqual([a["part_id"] for a in multi["assignments"]], ["2", "3"])
+
     def test_model_inventory_and_geometry_creation(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             root = Path(temporary_dir)

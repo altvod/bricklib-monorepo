@@ -24,6 +24,9 @@ against those directories and require existing 3MF files. Unreferenced files
 are valid. `geometry_id_pattern` is an optional regular expression with at least
 one capture group. It affects suggestions only. See [model directories](../../docs/public/reference/project-configuration.md#model-directories).
 
+A library's optional [materialized brick ID settings](../../docs/public/reference/project-configuration.md#materialized-brick-ids)
+control suggestions for new materializations. Existing references and IDs are unchanged.
+
 ## Distance literals
 
 The optional `project.yaml` key `policies.distance_literals` accepts

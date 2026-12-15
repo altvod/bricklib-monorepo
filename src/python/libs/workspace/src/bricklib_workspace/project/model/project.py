@@ -28,6 +28,13 @@ if TYPE_CHECKING:
 
 
 @dataclasses.dataclass(frozen=True)
+class MaterializedBrickNaming:
+    template: str = "{geometry_id}-{material_code}"
+    material_pattern: str | None = None
+    material_replacement: str | None = None
+
+
+@dataclasses.dataclass(frozen=True)
 class AssetLibraryReference:
     """
     Project-local reference to an external asset library root.
@@ -38,6 +45,7 @@ class AssetLibraryReference:
     description: str | None = None
     model_directories: tuple[str, ...] = ()
     geometry_id_pattern: str | None = None
+    materialized_brick_id: MaterializedBrickNaming | None = None
     dependency_index: ProjectDependencyIndex = dataclasses.field(
         init=False,
         repr=False,

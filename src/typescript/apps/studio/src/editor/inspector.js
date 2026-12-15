@@ -1,3 +1,4 @@
+import { renderMaterializations } from "./materializations.js";
 import { sendJson } from "../api.ts";
 import { previewImageUrl, saveEditorWorkspace, updateAssetSelection } from "../browser.js";
 import { closeAssetReferencePickers, renderSetInventoryPreviewPane } from "../controls.js";
@@ -15,7 +16,7 @@ import { elements, state } from "../state.js";
 import { ownerEntityRef, ownerFilterValueForAsset, ownerFilterValueForConfigFile, setupAssetDragSource, setupAssetDropTarget } from "../structure.js";
 import { applyAssetTagState, findKnownAsset, knownAssetsOfType, resetBamsStepInspection, syncSelectionToActiveTab, syncTabDirty } from "../values.js";
 
-export function createInspector({initializeAssetPreviewsIn, scheduleEditorPreviewAutoRefresh, handleSourceEditorInput, loadBrowserItems, openAsset, refreshEditorDraftPreview, reloadProjectData, renderActiveModal, renderAssets, renderBamsCompanion, renderBrickGeometryCompanion, renderDocumentExportPane, renderDocumentPreviewPane, renderEditor, renderEditorTabsOnly, renderPageFormatPreviewControls, renderTree, renderVideoExportPane, setEditorPreviewAutoRefresh, setupModalOverlayDismiss, syncAndRenderSelection}) {
+export function createInspector({saveActiveTab, initializeAssetPreviewsIn, scheduleEditorPreviewAutoRefresh, handleSourceEditorInput, loadBrowserItems, openAsset, refreshEditorDraftPreview, reloadProjectData, renderActiveModal, renderAssets, renderBamsCompanion, renderBrickGeometryCompanion, renderDocumentExportPane, renderDocumentPreviewPane, renderEditor, renderEditorTabsOnly, renderPageFormatPreviewControls, renderTree, renderVideoExportPane, setEditorPreviewAutoRefresh, setupModalOverlayDismiss, syncAndRenderSelection}) {
   function renderAssetSettingsCopyTarget(tab) {
     const assetType = tab.asset.asset_type;
     const target = makeElement("div", {
@@ -1161,6 +1162,12 @@ export function createInspector({initializeAssetPreviewsIn, scheduleEditorPrevie
   }
 
   function renderPreviewModeContent(tab, mode) {
+    if (mode === "materializations") {
+      return renderMaterializations(tab, {
+        initializeAssetPreviewsIn, loadBrowserItems, openAsset,
+        redrawPreviewContent, reloadProjectData, saveActiveTab,
+      });
+    }
     if (mode === "ports") {
       return renderBrickGeometryCompanion(tab);
     }

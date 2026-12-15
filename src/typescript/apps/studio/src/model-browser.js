@@ -607,6 +607,9 @@ export async function submitGeometry(tab, save, next = false) {
     }
     state.openTabs.splice(state.openTabs.indexOf(tab), 1);
     await actions.openAsset(asset);
+    if (tab.companionState.previewMode === "materializations" && activeTab()?.asset?.asset_id === asset.asset_id) {
+      activeTab().companionState.previewMode = "materializations";
+    }
   } catch (error) {
     applyRequestError(tab, error, "Geometry creation failed.");
     tab.primaryView = "diagnostics";

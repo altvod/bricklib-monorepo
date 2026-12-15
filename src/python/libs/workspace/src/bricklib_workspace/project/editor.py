@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 import os
+import re
 import shutil
 import tempfile
 from pathlib import Path
@@ -35,7 +36,7 @@ from bricklib_workspace.project.formula_policy import (
     manual_source_diagnostics,
     project_policy_diagnostics,
 )
-from bricklib_workspace.project.model.project import Project
+from bricklib_workspace.project.model.project import MaterializedBrickNaming, Project
 from bricklib_workspace.project.model_files import check_model, model_roots
 from bricklib_workspace.project.project_loader import ProjectLoader
 from bricklib_workspace.project.project_schema import ProjectConfigSchema
@@ -432,6 +433,85 @@ class ProjectWorkspaceEditor:
             (),
             tuple(errors),
             updated_asset=parsed.value,
+        )
+
+    def _materialization_inputs(self, geometry: AssetRef, material: AssetRef):
+        if (
+            geometry.kind != "brick-geometry"
+            or material.kind != "material"
+            or not isinstance(geometry.owner, LibraryRef)
+            or not isinstance(material.owner, LibraryRef)
+        ):
+            raise ValueError("Expected a library geometry and material")
+        library = _project_library(
+            self.registry, AssetLibraryReferenceId(geometry.owner.library_id)
+        )
+        _find_asset(library.library, AssetEditReference(geometry.kind, geometry.id))
+        source = _project_library(
+            self.registry, AssetLibraryReferenceId(material.owner.library_id)
+        )
+        _find_asset(source.library, AssetEditReference(material.kind, material.id))
+        if source is not library and any(
+            m.id.value == material.id for m in library.library.materials
+        ):
+            raise ValueError("A local material shadows the selected material")
+        taken = {
+            item.id.value.casefold()
+            for item in self.registry.asset_library.materialized_bricks
+        }
+        directory = _library_root(self.project_dir, library) / "materialized-bricks"
+        taken.update(path.stem.casefold() for path in directory.glob("*.yaml"))
+        return library.reference, taken
+
+    def suggest_materialization(self, geometry: AssetRef, material: AssetRef) -> str:
+        reference, taken = self._materialization_inputs(geometry, material)
+        rule = reference.materialized_brick_id or MaterializedBrickNaming()
+        code = material.id
+        if rule.material_pattern is not None:
+            code = re.sub(
+                rule.material_pattern, rule.material_replacement, code, count=1
+            )
+        base = rule.template.format(
+            geometry_id=geometry.id, material_id=material.id, material_code=code
+        )
+        base = re.sub(r"[./\\]+", "-", base).strip() or "brick"
+        candidate = base
+        index = 2
+        while candidate.casefold() in taken:
+            candidate = f"{base}-{index}"
+            index += 1
+        return candidate
+
+    def create_materialization(
+        self, target: AssetRef, geometry: AssetRef, material: AssetRef, *, save: bool
+    ) -> WorkspaceAssetEditResult:
+        """Create a single-material definition directly in the geometry library."""
+        _, taken = self._materialization_inputs(geometry, material)
+        if target.owner != geometry.owner or target.kind != "materialized-brick":
+            raise ValueError("Expected a materialized brick in the geometry library")
+        if (
+            not target.id.strip()
+            or target.id != target.id.strip()
+            or any(c in target.id for c in "./\\")
+        ):
+            raise ValueError("Enter an ID without dots or slashes")
+        if target.id.casefold() in taken:
+            raise ValueError("Materialized brick ID or filename is already in use")
+        content = yaml.safe_dump(
+            {
+                "id": target.id,
+                "geometry_id": geometry.id,
+                "materialization": {"type": "single", "material_id": material.id},
+            },
+            sort_keys=False,
+        )
+        return self._create_asset_source(
+            target,
+            target.id + ".yaml",
+            content,
+            reason="created-asset",
+            structural_parent=None,
+            save=save,
         )
 
     def create_geometry_draft(
@@ -1663,6 +1743,11 @@ def _copy_workspace_libraries(
                 "description": project_library.reference.description,
                 "model_directories": list(project_library.reference.model_directories),
                 "geometry_id_pattern": project_library.reference.geometry_id_pattern,
+                "materialized_brick_id": dataclasses.asdict(
+                    project_library.reference.materialized_brick_id
+                )
+                if project_library.reference.materialized_brick_id
+                else None,
             }
         )
     project_yaml = temporary_project / "project.yaml"

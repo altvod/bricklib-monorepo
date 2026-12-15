@@ -231,6 +231,8 @@ function collectExpandableTreeNodes(node, parentKey, expansion, expanded) {
 }
 
 function fillFilters() {
+  const previousOwner = elements.libraryFilter.value;
+  const previousType = elements.assetTypeFilter.value;
   elements.libraryFilter.replaceChildren();
   elements.libraryFilter.appendChild(new Option("All owners", ""));
   if (state.project?.id) {
@@ -249,6 +251,10 @@ function fillFilters() {
   for (const assetType of browserItemTypes) {
     elements.assetTypeFilter.appendChild(new Option(titleCase(assetType), assetType));
   }
+  if ([...elements.libraryFilter.options].some(option => option.value === previousOwner)) {
+    elements.libraryFilter.value = previousOwner;
+  }
+  elements.assetTypeFilter.value = previousType;
 }
 
 async function loadAllBrowserItems() {

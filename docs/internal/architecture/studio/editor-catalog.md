@@ -11,7 +11,7 @@ on backend capabilities. A dash means no dedicated companion or rotation mode.
 
 | Kind | Editor content | Companion | Rotation | Sample selector |
 | --- | --- | --- | --- | --- |
-| Brick geometry | Model selector, offset, transformation templates, named connections | Brick (original or offset), Ports | Camera/object | — |
+| Brick geometry | Model selector, offset, transformation templates, named connections | Brick (original or offset), Ports, Materializations | Camera/object in Brick and Ports | — |
 | Materialized brick | Geometry reference and material assignments | Brick | Camera/object | — |
 | Connection primitive | Rotation symmetry | — | — | — |
 | Connection port | Provided and accepted placements, enactments | — | — | — |

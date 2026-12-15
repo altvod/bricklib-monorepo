@@ -431,6 +431,7 @@ function previewModesForTab(tab) {
       return [
         ["brick", "Brick"],
         ["ports", "Ports"],
+        ["materializations", "Materializations"],
       ];
     case "materialized-brick":
       return [["brick", "Brick"]];

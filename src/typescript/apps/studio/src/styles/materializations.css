@@ -1,0 +1,144 @@
+.preview-companion-mode-brick-geometry .preview-mode-tabs {
+  flex-wrap: wrap;
+}
+.preview-pane-content:has(> .materializations) {
+  align-content: stretch;
+  grid-template-columns: minmax(0, 1fr);
+}
+.materializations {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  padding: 3px;
+}
+.materializations-tools,
+.materialization-footer,
+.materialization-swatches {
+  display: flex;
+  gap: 6px;
+  align-items: center;
+}
+.materializations-tools strong {
+  margin-right: auto;
+  font-size: 13px;
+}
+.materializations-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 125px), 1fr));
+  gap: 8px;
+}
+.materialization-card {
+  min-width: 0;
+  cursor: grab;
+  background: var(--panel);
+  color: var(--text);
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 7px;
+  display: grid;
+  gap: 6px;
+  text-align: left;
+  grid-template-columns: minmax(0, 1fr);
+}
+.materialization-card strong,
+.materialization-swatches small {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.materialization-card strong {
+  font-size: 13px;
+}
+.materialization-card:hover {
+  border-color: var(--accent);
+}
+.materialization-preview {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+}
+.materialization-card .asset-preview-image {
+  pointer-events: none;
+}
+.materialization-swatches {
+  color: var(--muted);
+  gap: 4px;
+  overflow: hidden;
+}
+.materialization-swatch {
+  width: 14px;
+  height: 14px;
+  flex-shrink: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: 4px;
+}
+.materialization-help {
+  color: var(--muted);
+  text-align: center;
+}
+.materializations .materialization-add {
+  border: 1px dashed var(--border-strong);
+  min-height: 44px;
+  background: var(--panel-soft);
+  justify-content: center;
+  white-space: normal;
+}
+.materializations.drag-over,
+.materializations.drag-rejected {
+  box-shadow: inset 0 0 0 2px var(--accent);
+  border-radius: 6px;
+}
+.materializations.drag-rejected {
+  box-shadow: inset 0 0 0 2px var(--danger-border);
+}
+.materialization-card.created {
+  animation: materialization-created 2.4s ease-out;
+}
+@keyframes materialization-created {
+  from {
+    background: var(--save);
+    border-color: var(--accent);
+  }
+}
+.materialization-dialog {
+  width: min(410px, 90vw);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  box-shadow: var(--shadow);
+  background: var(--panel);
+  color: var(--text);
+  padding: 20px;
+}
+.materialization-dialog::backdrop {
+  background: rgb(10 20 30 / 0.36);
+}
+.materialization-form {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+  font-size: 14px;
+}
+.materialization-form h3 {
+  margin: 0;
+}
+.materialization-file {
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  margin-top: -6px;
+}
+.materialization-duplicates:empty {
+  display: none;
+}
+.materialization-duplicates {
+  display: grid;
+  justify-items: start;
+  gap: 6px;
+  font-size: 13px;
+  color: var(--warn);
+  overflow-wrap: anywhere;
+}
+.materialization-footer {
+  justify-content: flex-end;
+  border-top: 1px solid var(--border);
+  padding-top: 12px;
+}

@@ -35,6 +35,30 @@ Multiple definitions may share a file. Omitting the list or using an empty list
 keeps the free-text filename editor and disables discovery and directory validation
 for that library. See [Studio](studio.md#define-geometry-for-a-model).
 
+## Materialized brick IDs
+
+In [Studio's Materializations pane](studio.md#create-materialized-bricks), the default
+suggestion joins the geometry and material IDs with a hyphen. To shorten material
+names, configure the library that owns the geometry.
+
+```yaml
+libraries:
+  - id: at
+    path: ../assets
+    materialized_brick_id:
+      template: '{geometry_id}-{material_code}'
+      material_pattern: '^filament-([0-9]+)$'
+      material_replacement: 'f\1'
+```
+
+This example suggests `AT10001-f001` for `AT10001` and `filament-001`. Use single
+quotes to keep the backreference intact. Supply the pattern and replacement
+together. The first regular expression match is replaced to obtain
+`{material_code}`. With no match or no substitution rule, the code is the full
+material ID. The template can also use `{material_id}` for the unchanged ID.
+Studio adds `-2`, `-3` and so on for occupied IDs or filenames. These settings
+only affect suggestions.
+
 ## Directory Layout
 
 ```text

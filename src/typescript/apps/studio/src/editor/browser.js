@@ -129,6 +129,7 @@ export function createBrowser({appendPreviewOverlayControls, observePreviewEleme
     if (previewState?.status === "ready" && previewState.previewUrl) {
       if (
         connectionPreviewAssetTypes.has(asset.asset_type) &&
+        !container.classList.contains("materialization-preview") &&
         container.classList.contains("asset-card-preview")
       ) {
         renderConnectionAssetCardPreview(asset, previewState, container, options);

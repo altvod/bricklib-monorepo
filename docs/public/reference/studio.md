@@ -67,6 +67,31 @@ A 3MF can have several definitions. A file without one is valid. **Issues** list
 preview errors encountered while browsing. The panel also reports missing directories
 and references to absent or excluded files. Studio leaves the 3MF files untouched.
 
+## Create materialized bricks
+
+![Two materializations of a connector shown beside the geometry editor and the material browser](studio/materializations.png)
+
+Open a brick geometry and choose **Materializations** next to **Brick** and
+**Ports**. Each card shows a saved brick that uses this geometry. Hover for
+material IDs and part assignments. Click to open its editor or drag the card
+as a materialized brick.
+
+1. Choose **Find materials in Assets**, then drop a material anywhere in the
+   list, including on an existing card. You can also click **Add materialized
+   brick** and select a material in the dialog.
+2. Review the [suggested ID](project-configuration.md#materialized-brick-ids).
+   Changing the material updates the suggestion until you edit the ID yourself.
+   If a brick already uses that material for the whole geometry, you can open it
+   or create another with a distinct ID.
+3. Choose **Create**. Studio saves a new single-material definition in the
+   geometry's library and highlights its card. **Open in a new tab** starts
+   unchecked. Enable it to edit the new brick immediately, for example to assign
+   different materials to individual parts.
+
+Save new geometries and ID changes first. Other edits can remain unsaved.
+The cards show the saved geometry. **Refresh materializations** reads the project
+catalogue again independently of the Brick and Ports preview controls.
+
 ## Work with a draft
 
 | Control | Effect |
