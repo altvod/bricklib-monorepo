@@ -8,7 +8,7 @@ import { makeIconButton } from "../preview-controls.js";
 import { state } from "../state.js";
 import { renderManualCountLabelEditor, renderManualEnvironmentOverrideEditor, renderManualFramingEditor, renderManualPixelPaddingEditor, renderStructuredTextInput, renderStructuredTextarea } from "../style-editor.js";
 import { captureEditorLeftScroll } from "../tags.js";
-import { assetReferenceDetail, renderManualOptionalRgbaColorEditor, renderManualRgbaColorEditor } from "../values.js";
+import { renderManualOptionalRgbaColorEditor, renderManualRgbaColorEditor } from "../values.js";
 import { manualStyleDraft } from "../video.js";
 
 export function createDocumentEditor({applyStructuredAssetDraft, makeCollapsibleCompanionSection, renderEditableAssetReference, renderEditor, renderManualAdditionSymbolEditor, renderManualRenderStyleSetEditor, updateManualStyleDraft}) {
@@ -665,11 +665,6 @@ export function createDocumentEditor({applyStructuredAssetDraft, makeCollapsible
     applyStructuredAssetDraft(
       tab,
       documentSourceObject(normalized),
-      {
-        description: normalized.description || null,
-        sections: normalized.spec.sections,
-        page_format: assetReferenceDetail(tab, "page-format", normalized.spec.page_format),
-      },
       status,
       {
         ...options,

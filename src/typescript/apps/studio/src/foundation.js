@@ -71,6 +71,17 @@ function pendingStructuredDraft(tab, key) {
   return tab.companionState?.structuredDrafts?.[key] || null;
 }
 
+export function clearStructuredDraftCaches(tab) {
+  if (!tab.companionState) {
+    return;
+  }
+  delete tab.companionState.documentDraft;
+  delete tab.companionState.brickGeometryDraft;
+  delete tab.companionState.videoExportProfileDraft;
+  delete tab.companionState.manualAnimationStyleDraft;
+  delete tab.companionState.videoDraft;
+}
+
 function clearPendingStructuredDraft(tab, key = null) {
   if (!tab.companionState?.structuredDrafts) {
     return;

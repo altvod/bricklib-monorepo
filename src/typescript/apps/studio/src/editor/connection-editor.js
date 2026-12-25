@@ -1168,59 +1168,50 @@ export function createConnectionEditor({openAsset, applyBrickGeometryDraft, appl
       sourceSelect.appendChild(new Option("Registered condition", "registered"));
       sourceSelect.appendChild(new Option("ICC profile path", "icc-profile"));
       sourceSelect.value = draft.outputIntent.source;
-      sourceSelect.addEventListener("change", () => {
-        updateDocumentExportProfileDraft(
-          tab,
-          (next) => {
-            next.outputIntent.source = sourceSelect.value;
-            if (
-              next.outputIntent.source === "registered" &&
-              !next.outputIntent.registered
-            ) {
-              next.outputIntent.registered = "FOGRA27";
-            }
-          },
-          "Output intent source updated.",
-        );
-      });
       sourceField.appendChild(sourceSelect);
       outputIntentEditor.appendChild(sourceField);
 
-      if (draft.outputIntent.source === "icc-profile") {
-        outputIntentEditor.appendChild(
-          renderStructuredTextInput(
-            "ICC profile",
-            draft.outputIntent.iccProfile,
-            (value) => {
-              updateDocumentExportProfileDraft(
-                tab,
-                (next) => {
-                  next.outputIntent.iccProfile = value;
-                },
-                "ICC profile updated.",
-                { rerender: false },
-              );
-            },
-          ),
-        );
-      } else {
-        outputIntentEditor.appendChild(
-          renderStructuredTextInput(
-            "Registered condition",
-            draft.outputIntent.registered,
-            (value) => {
-              updateDocumentExportProfileDraft(
-                tab,
-                (next) => {
-                  next.outputIntent.registered = value;
-                },
-                "Registered condition updated.",
-                { rerender: false },
-              );
-            },
-          ),
+      // Selecting a blank ICC path is an intermediate UI state. Keep the
+      // existing intent until the user supplies a valid replacement.
+      const intent = draft.outputIntent;
+      function updateIntent() {
+        const icc = intent.source === "icc-profile";
+        const value = icc ? intent.iccProfile : intent.registered;
+        if (!value.trim()) return;
+        updateDocumentExportProfileDraft(
+          tab,
+          (next) => {
+            next.outputIntent = { ...intent };
+          },
+          "Output intent updated.",
+          { rerender: false },
         );
       }
+      function renderIntentField() {
+        const icc = intent.source === "icc-profile";
+        const key = icc ? "iccProfile" : "registered";
+        const field = renderStructuredTextInput(
+          icc ? "ICC profile" : "Registered condition",
+          intent[key],
+          (value) => {
+            intent[key] = value;
+            updateIntent();
+          },
+        );
+        const input = field.querySelector("input");
+        input.required = true;
+        input.placeholder = "Enter a value to apply this change";
+        outputIntentEditor.replaceChildren(sourceField, field);
+      }
+      sourceSelect.addEventListener("change", () => {
+        intent.source = sourceSelect.value;
+        if (intent.source === "registered" && !intent.registered) {
+          intent.registered = "FOGRA27";
+        }
+        renderIntentField();
+        updateIntent();
+      });
+      renderIntentField();
       outputIntentSection.appendChild(outputIntentEditor);
       fragment.appendChild(outputIntentSection);
     }

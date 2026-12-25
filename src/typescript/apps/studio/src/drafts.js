@@ -7,10 +7,17 @@ function sourceDraftSequence(tab) {
 }
 
 async function waitForPendingStructuredSource(tab) {
-  if (!tab.pendingStructuredSourcePromise) {
-    return;
+  while (tab.pendingStructuredSourcePromise) {
+    const pending = tab.pendingStructuredSourcePromise;
+    try {
+      await pending;
+    } catch (error) {
+      // A newer edit supersedes any failure from the previous request.
+      if (!tab.pendingStructuredSourcePromise || tab.pendingStructuredSourcePromise === pending) {
+        throw error;
+      }
+    }
   }
-  await tab.pendingStructuredSourcePromise.catch(() => {});
 }
 
 function assetCanHaveEditableTags(tab) {

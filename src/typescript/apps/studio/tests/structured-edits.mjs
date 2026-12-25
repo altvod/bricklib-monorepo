@@ -1,0 +1,93 @@
+import assert from "node:assert/strict";
+
+export async function testStructuredEdits(page) {
+  const view = name => page.locator(".primary-editor-tab", {hasText: name}).click();
+  const action = name => page.locator(".editor-actions").getByRole("button", {name, exact: true}).click();
+  const dialog = page.locator(".staged-action-modal");
+  const source = page.locator(".source-editor");
+  const counts = page.locator(".set-brick-count-input");
+  const filter = page.locator("#asset-type-filter");
+  const card = id => page.locator(".asset-card").filter({hasText: id}).first();
+  await page.locator("#assets-tab").click();
+  await filter.selectOption("set");
+  await card("set-001").click();
+  await counts.first().waitFor();
+  const original = await counts.evaluateAll(nodes => nodes.map(node => node.value));
+  await view("Source");
+  const invalid = "id: set-001\nbricks: [";
+  await source.fill(invalid);
+  await view("Editor");
+  await page.locator(".source-editor-shell [role=alert]").waitFor();
+  assert.equal(await source.inputValue(), invalid);
+  await source.clear();
+  await source.fill("id: set-001\nbricks: []\n");
+  await view("Editor");
+  await page.locator(".set-brick-add-box").waitFor();
+  assert.equal(await counts.count(), 0);
+  await filter.selectOption("materialized-brick");
+  const endpoint = "**/api/assets/render-structured-source";
+  const response = page.waitForResponse(endpoint);
+  await card("brick-01-default").dragTo(page.locator(".set-brick-add-box"));
+  assert.equal((await response).ok(), true);
+  await view("Source");
+  assert.match(await source.inputValue(), /materialized_brick_id: brick-01-default/);
+  await view("Editor");
+  assert.equal(await counts.inputValue(), "1");
+
+  for (const name of ["Check", "Save"]) {
+    const gate = Promise.withResolvers();
+    await page.route(endpoint, async route => {
+      await gate.promise;
+      await route.continue();
+    }, {times: 1});
+    const request = page.waitForRequest(endpoint);
+    await counts.fill(name === "Check" ? "2" : "3");
+    await request;
+    await action(name);
+    assert.equal(await dialog.isVisible(), false);
+    gate.resolve();
+    await dialog.getByRole("button", {name: "Cancel"}).click();
+  }
+  await view("Source");
+  assert.match(await source.inputValue(), /count: 3/);
+  await source.fill((await source.inputValue()).replace("count: 3", "count: 6"));
+  await view("Editor");
+  assert.equal(await counts.inputValue(), "6");
+  await page.reload({waitUntil: "domcontentloaded"});
+  assert.equal(await counts.inputValue(), "6");
+  await action("Revert");
+  await dialog.getByRole("button", {name: "Revert"}).click();
+  assert.deepEqual(await counts.evaluateAll(nodes => nodes.map(node => node.value)), original);
+  await page.locator(".editor-tab.active .editor-tab-close").click();
+  await page.locator("#assets-tab").click();
+  await filter.selectOption("document-export-profile");
+  await card("print-pdf-x1a").click();
+  const intent = page.locator(".document-export-profile-output-intent-editor");
+  await intent.locator("select").selectOption("icc-profile");
+  await intent.locator("input").fill("profiles/custom.icc");
+  await view("Source");
+  assert.match(await source.inputValue(), /icc-profile: profiles\/custom.icc/);
+  await source.fill((await source.inputValue()).replace("custom.icc", "edited.icc"));
+  await view("Editor");
+  assert.equal(await intent.locator("input").inputValue(), "profiles/edited.icc");
+  await intent.locator("select").selectOption("registered");
+  await intent.locator("input").fill("FOGRA39");
+  await view("Source");
+  assert.match(await source.inputValue(), /registered: FOGRA39/);
+  await action("Revert");
+  await dialog.getByRole("button", {name: "Revert"}).click();
+  await page.locator(".editor-tab.active .editor-tab-close").click();
+
+  await filter.selectOption("page-format");
+  await card("a5-landscape-booklet").click();
+  await page.getByLabel("DPI", {exact: true}).fill("450");
+  await view("Source");
+  const format = await source.inputValue();
+  assert.match(format, /dpi: 450/);
+  assert.match(format, /description: A5 landscape/);
+  assert.match(format, /margins:/);
+  await action("Revert");
+  await dialog.getByRole("button", {name: "Revert"}).click();
+  await page.locator(".editor-tab.active .editor-tab-close").click();
+  await filter.selectOption("");
+}

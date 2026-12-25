@@ -1,5 +1,5 @@
 import { sendJson } from "../api.ts";
-import { cloneSetDraft, normalizedSetDraft, setBrickAliases, setBrickErrors, setBrickHasErrors, setDetailDataFromDraft, setDraft, setSourceObject } from "../assets.js";
+import { cloneSetDraft, normalizedSetDraft, setBrickAliases, setBrickErrors, setBrickHasErrors, setDraft, setSourceObject } from "../assets.js";
 import { previewImageUrl, saveEditorWorkspace } from "../browser.js";
 import { copySetBrick, insertSetBrick, moveSetBrick, setBrickDropMode, setBrickDropPayload } from "../connection-editor.js";
 import { makeAssetReferenceAlignedActions } from "../controls.js";
@@ -697,32 +697,11 @@ export function createExports({redrawPreviewContent, applyStructuredAssetDraft, 
 
     const details = makeCompanionSection("Set details");
     const controls = makeElement("div", {
-      className: "structured-editor-controls set-details-editor",
+      className: "structured-editor-controls",
     });
-
-    const slugField = makeElement("label", { className: "structured-field" });
-    slugField.appendChild(makeElement("span", { text: "Slug" }));
-    const slugInput = makeElement("input", {
-      className: "structured-input set-slug-input",
-    });
-    slugInput.type = "text";
-    slugInput.value = draft.slug;
-    slugInput.addEventListener("input", () => {
-      updateSetDraft(
-        tab,
-        draft,
-        (next) => {
-          next.slug = slugInput.value;
-        },
-        "Set slug updated.",
-        { rerender: false },
-      );
-    });
-    slugField.appendChild(slugInput);
-    controls.appendChild(slugField);
 
     const descriptionField = makeElement("label", {
-      className: "structured-field set-description-field",
+      className: "structured-field",
     });
     descriptionField.appendChild(makeElement("span", { text: "Description" }));
     const descriptionInput = makeElement("textarea", {
@@ -925,7 +904,6 @@ export function createExports({redrawPreviewContent, applyStructuredAssetDraft, 
     applyStructuredAssetDraft(
       tab,
       setSourceObject(normalized),
-      setDetailDataFromDraft(tab, normalized),
       status,
       { ...options, draftKey: "set", normalizedDraft: normalized },
     );

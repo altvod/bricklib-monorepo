@@ -248,7 +248,6 @@ class BrickSet:
 
     id: BrickSetId
     root_path: Path
-    slug: str
     bricks: tuple[BrickSet.Brick, ...]
     manuals: tuple[ManualDefinition, ...] = dataclasses.field(default_factory=tuple)
     documents: tuple[DocumentDefinition, ...] = dataclasses.field(default_factory=tuple)
@@ -257,9 +256,6 @@ class BrickSet:
     tags: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
-        if not self.slug:
-            raise ValueError("Brick set slug cannot be empty")
-
         object.__setattr__(self, "tags", normalize_tags(self.tags))
         object.__setattr__(self, "bricks", tuple(self.bricks))
         object.__setattr__(self, "manuals", tuple(self.manuals))
@@ -372,7 +368,6 @@ class Project:
             "loaded asset library reference ID",
         )
         _ensure_unique_values([set_.id.value for set_ in self.sets], "brick set ID")
-        _ensure_unique_values([set_.slug for set_ in self.sets], "brick set slug")
         _ensure_unique_values(
             [manual_style.id.value for manual_style in self.manual_styles],
             "manual style ID",

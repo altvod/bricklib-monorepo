@@ -1,4 +1,4 @@
-import { clonePageFormatDraft, pageFormatDetailDataFromDraft, pageFormatDraft } from "../page-format.js";
+import { clonePageFormatDraft, pageFormatDraft } from "../page-format.js";
 import { normalizedPageFormatDraft, pageFormatSourceObject } from "../values.js";
 
 export function createPageFormat({applyStructuredAssetDraft, refreshPageFormatPreviews}) {
@@ -13,7 +13,6 @@ export function createPageFormat({applyStructuredAssetDraft, refreshPageFormatPr
     applyStructuredAssetDraft(
       tab,
       pageFormatSourceObject(normalized),
-      pageFormatDetailDataFromDraft(normalized),
       status,
       {
         ...options,

@@ -176,7 +176,6 @@ class BrickSetFileSchema(MarshmallowSchema):
     """
 
     id = BrickSetIdSchema(required=True)
-    slug = fields.String(required=True, validate=validate.Length(min=1))
     description = fields.String(required=False, allow_none=True, load_default=None)
     tags = TagsField(load_default=tuple, dump_default=tuple)
     bricks = fields.List(fields.Nested(BrickSetBrickSchema), required=True)
@@ -482,7 +481,6 @@ class BrickSetDirectoryFSchema(Schema):
         return BrickSet(
             id=brick_set_id,
             root_path=data["root_path"],
-            slug=data["config"]["slug"],
             description=data["config"]["description"],
             tags=data["config"]["tags"],
             bricks=tuple(data["config"]["bricks"]),

@@ -1,8 +1,9 @@
 import { submitGeometry, revertGeometry, renderModels } from "../model-browser.js";
+import { waitForPendingStructuredSource } from "../drafts.js";
 import { sendJson } from "../api.ts";
 import { saveEditorWorkspace } from "../browser.js";
 import { applyEditResult, applyRequestError, editorModeClass, normalizedPrimaryView, previewPaneAvailableForTab, refreshAffectedOpenTabs, showDiagnosticsIfMeaningful, stagedUpdatePayload } from "../editing.js";
-import { activeTab, clearTagCloudLayoutObserver, editorMode, isTagCloudTab, makeElement, nextSourceDraftSequence, resetMetadataDrafts } from "../foundation.js";
+import { activeTab, clearStructuredDraftCaches, clearTagCloudLayoutObserver, editorMode, isTagCloudTab, makeElement, nextSourceDraftSequence, resetMetadataDrafts } from "../foundation.js";
 import { reloadTabSource, updateTabAfterAssetMutation } from "../models.js";
 import { resetPreviewStatesForAsset } from "../preview.js";
 import { makeActionButton } from "../preview-controls.js";
@@ -54,6 +55,11 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
   function performRevertActiveTab(tab) {
     nextSourceDraftSequence(tab);
     tab.content = tab.originalContent;
+    tab.sourceNeedsParsing = false;
+    delete tab.sourceParseError;
+    clearStructuredDraftCaches(tab);
+    if (tab.originalDetails) tab.details = tab.originalDetails;
+    if (tab.originalTags) applyAssetTagState(tab, tab.originalTags);
     resetMetadataDrafts(tab);
     resetBamsStepInspection(tab);
     syncTabDirty(tab);
@@ -61,19 +67,37 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
     handleSourceEditorInput(tab);
     renderEditor();
     renderEditorTabsOnly();
+    saveEditorWorkspace();
   }
 
-  async function checkActiveTab() {
+  async function runAssetAction(action) {
     const tab = activeTab();
     if (!tab || tab.busy) {
       return;
     }
-    if (tab.creation) return submitGeometry(tab, false);
+    if (tab.creation) return submitGeometry(tab, action === "save");
+    if (tab.pendingStructuredSourcePromise) {
+      try {
+        await waitForPendingStructuredSource(tab);
+      } catch {
+        return;
+      }
+      if (tab.busy || activeTab() !== tab) return;
+    }
     if (tab.dirty) {
-      openStagedActionModal(tab, "check");
+      openStagedActionModal(tab, action);
       return;
     }
-    await performCheckActiveTab(tab);
+    if (action === "save") await performSaveActiveTab(tab);
+    else await performCheckActiveTab(tab);
+  }
+
+  function checkActiveTab() {
+    return runAssetAction("check");
+  }
+
+  function saveActiveTab() {
+    return runAssetAction("save");
   }
 
   async function performCheckActiveTab(tab) {
@@ -81,6 +105,7 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
     tab.status = "Checking...";
     renderEditor();
     try {
+      await waitForPendingStructuredSource(tab);
       const endpoint =
         tab.scope === "config-file"
           ? "/api/config-files/check-update"
@@ -98,24 +123,12 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
     }
   }
 
-  async function saveActiveTab() {
-    const tab = activeTab();
-    if (!tab || tab.busy) {
-      return;
-    }
-    if (tab.creation) return submitGeometry(tab, true);
-    if (tab.dirty) {
-      openStagedActionModal(tab, "save");
-      return;
-    }
-    await performSaveActiveTab(tab);
-  }
-
   async function performSaveActiveTab(tab) {
     tab.busy = true;
     tab.status = "Saving...";
     renderEditor();
     try {
+      await waitForPendingStructuredSource(tab);
       const savedTagDraft =
         tab.scope === "asset" && Array.isArray(tab.tagDraft) ? [...tab.tagDraft] : null;
       const endpoint =

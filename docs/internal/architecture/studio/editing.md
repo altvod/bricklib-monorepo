@@ -28,6 +28,9 @@ descriptors. Cancel timers and pending work when a tab closes.
 2. **Draft.** Source typing changes the local text. A visual change first updates
    a typed draft, including any previous pending edit. Send schema-shaped data to
    the backend for source generation. Update details and text together.
+   Parse changed YAML on the server before entering Editor or Metadata and
+   when restoring unsaved content. Retain the loaded details for Revert.
+   Wait for the latest structured response before staging Check or Save.
 3. **Order responses.** [Structured edits](../../../../src/typescript/apps/studio/src/editor/drafts.js)
    track both render sequence and source sequence. Ignore superseded results.
    Read live values before applying list operations, delayed callbacks or a second

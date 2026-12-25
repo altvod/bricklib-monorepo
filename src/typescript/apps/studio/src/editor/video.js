@@ -1,7 +1,7 @@
-import { manualStyleDetailDataFromDraft, manualStyleSourceObject } from "../manuals.js";
+import { manualStyleSourceObject } from "../manuals.js";
 import { cloneManualAnimationStyleDraft, manualAnimationStyleDraft, normalizeManualAnimationStyleDraft, normalizedManualStyleDraft } from "../models.js";
 import { captureEditorLeftScroll } from "../tags.js";
-import { cloneManualStyleDraft, cloneVideoDraft, manualAnimationStyleDetailDataFromDraft, manualAnimationStyleSourceObject, manualStyleDraft, normalizeVideoDraft, videoDetailDataFromDraft, videoDraft, videoSourceObject } from "../video.js";
+import { cloneManualStyleDraft, cloneVideoDraft, manualAnimationStyleSourceObject, manualStyleDraft, normalizeVideoDraft, videoDraft, videoSourceObject } from "../video.js";
 
 export function createVideo({applyStructuredAssetDraft}) {
   function updateManualAnimationStyleDraft(tab, updater, status, options = {}) {
@@ -15,7 +15,6 @@ export function createVideo({applyStructuredAssetDraft}) {
     applyStructuredAssetDraft(
       tab,
       manualAnimationStyleSourceObject(normalized),
-      manualAnimationStyleDetailDataFromDraft(tab, normalized),
       status,
       {
         ...options,
@@ -53,7 +52,6 @@ export function createVideo({applyStructuredAssetDraft}) {
     applyStructuredAssetDraft(
       tab,
       videoSourceObject(normalized),
-      videoDetailDataFromDraft(tab, normalized),
       status,
       { ...options, draftKey: "video", normalizedDraft: normalized },
     );
@@ -104,7 +102,6 @@ export function createVideo({applyStructuredAssetDraft}) {
     applyStructuredAssetDraft(
       tab,
       manualStyleSourceObject(normalized),
-      manualStyleDetailDataFromDraft(tab, normalized),
       status,
       {
         ...options,

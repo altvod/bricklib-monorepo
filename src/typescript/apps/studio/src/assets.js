@@ -12,7 +12,6 @@ function setDraft(tab) {
 function normalizedSetDraft(draft = {}, tab = null) {
   return {
     id: String(draft.id || tab?.asset?.asset_id || ""),
-    slug: String(draft.slug || ""),
     description:
       draft.description === null || draft.description === undefined
         ? ""
@@ -47,7 +46,6 @@ function setSourceWithDraft(draft) {
   const normalized = normalizedSetDraft(draft);
   const lines = [
     `id: ${formatYamlScalar(normalized.id)}`,
-    `slug: ${formatYamlScalar(normalized.slug)}`,
   ];
   if (normalized.description.trim()) {
     lines.push(`description: ${formatYamlQuotedScalar(normalized.description)}`);
@@ -79,7 +77,6 @@ function setSourceObject(draft) {
   const normalized = normalizedSetDraft(draft);
   return {
     id: normalized.id,
-    slug: normalized.slug,
     description: nullableTextValue(normalized.description),
     tags: normalized.tags,
     bricks: normalized.bricks.map((brick) => ({
@@ -94,7 +91,6 @@ function setDetailDataFromDraft(tab, draft) {
   const normalized = normalizedSetDraft(draft, tab);
   return {
     id: normalized.id,
-    slug: normalized.slug,
     description: nullableTextValue(normalized.description),
     tags: normalized.tags,
     bricks: normalized.bricks.map((brick) => ({
@@ -352,7 +348,7 @@ function documentExportProfileFallbackDraft(tab) {
     format: data.format || "pdf",
     description: data.description || "",
     conformance: data.conformance || "standard",
-    outputIntent: documentExportOutputIntentFromDetail(data.output_intent),
+    outputIntent: documentExportOutputIntentFromDetail(data["output-intent"]),
   });
 }
 
@@ -386,11 +382,11 @@ function documentExportOutputIntentFromDetail(outputIntent) {
     return defaultDocumentExportOutputIntent();
   }
   const hasIccProfile =
-    outputIntent.icc_profile !== undefined && outputIntent.icc_profile !== null;
+    outputIntent["icc-profile"] !== undefined && outputIntent["icc-profile"] !== null;
   return normalizedDocumentExportOutputIntent({
     source: hasIccProfile ? "icc-profile" : "registered",
     registered: outputIntent.registered || "",
-    iccProfile: outputIntent.icc_profile || "",
+    iccProfile: outputIntent["icc-profile"] || "",
   });
 }
 
@@ -427,7 +423,7 @@ function documentExportProfileDetailDataFromDraft(draft) {
     format: normalized.format,
     description: nullableTextValue(normalized.description),
     conformance: normalized.conformance,
-    output_intent:
+    "output-intent":
       normalized.conformance === "pdf-x-1a-2003"
         ? documentExportOutputIntentDetailFromDraft(normalized.outputIntent)
         : null,
@@ -439,12 +435,12 @@ function documentExportOutputIntentDetailFromDraft(outputIntent) {
   if (normalized.source === "icc-profile") {
     return {
       registered: null,
-      icc_profile: nullableTextValue(normalized.iccProfile),
+      "icc-profile": nullableTextValue(normalized.iccProfile),
     };
   }
   return {
     registered: nullableTextValue(normalized.registered),
-    icc_profile: null,
+    "icc-profile": null,
   };
 }
 

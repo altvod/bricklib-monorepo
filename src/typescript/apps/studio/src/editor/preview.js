@@ -99,7 +99,7 @@ export function createPreview({redrawPreviewContent, enqueueAssetPreview, render
       try {
         await pending;
       } catch {
-        if (tab.pendingStructuredSourcePromise === pending) return; // Draft editor reports the error.
+        if (!tab.pendingStructuredSourcePromise || tab.pendingStructuredSourcePromise === pending) return;
       }
     }
     if (!state.openTabs.includes(tab)) return;

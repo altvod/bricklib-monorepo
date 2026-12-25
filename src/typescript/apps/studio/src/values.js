@@ -280,6 +280,10 @@ async function loadAssetAnnotations(tab) {
   tab.metadataStatus = "Metadata loaded.";
   applyAssetSourceMetadata(tab, metadata);
   tab.details = details;
+  tab.originalDetails = details;
+  tab.originalTags = [...(tab.asset.tags || [])];
+  tab.sourceNeedsParsing = false;
+  delete tab.sourceParseError;
   tab.detailsStatus = "Details loaded.";
 }
 
@@ -660,7 +664,6 @@ function parseSetSource(content) {
   const parsed = parseSimpleYamlDocument(content);
   return {
     id: parsed.id,
-    slug: parsed.slug,
     description: parsed.description,
     tags: parsed.tags,
     bricks: Array.isArray(parsed.bricks) ? parsed.bricks : [],
@@ -1658,6 +1661,7 @@ function normalizedPageFormatDraft(draft = {}) {
     ? normalizePageFormatPadding(draft.margins.even)
     : null;
   return {
+    description: draft.description ?? null,
     pageSize: {
       width: normalizePageFormatDistance(draft.pageSize?.width, pageFormatDistance("210")),
       height: normalizePageFormatDistance(draft.pageSize?.height, pageFormatDistance("297")),
@@ -1686,6 +1690,7 @@ function normalizePageFormatPadding(padding) {
 function pageFormatSourceObject(draft) {
   const normalized = normalizedPageFormatDraft(draft);
   return {
+    description: normalized.description,
     page_size: {
       width: normalized.pageSize.width,
       height: normalized.pageSize.height,

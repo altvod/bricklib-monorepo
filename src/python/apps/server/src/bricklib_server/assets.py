@@ -276,7 +276,7 @@ def _asset_details_response(
             if asset.source_path is not None
             else None,
             "asset_type": asset_ref.kind,
-            "data": _project_asset_detail_data(app, asset_ref.kind, asset),
+            "data": _project_asset_detail_data(app, asset_ref, asset),
         }
     library_id = AssetLibraryReferenceId(asset_ref.owner.library_id)
     asset_type = asset_ref.kind
@@ -722,15 +722,19 @@ def _asset_structured_source_response(
     asset_ref = payload.get("asset_ref")
     if not isinstance(asset_ref, dict):
         raise ValueError("Expected object field 'asset_ref'")
-    detail_data = payload.get("detail_data", payload.get("source_data"))
-    if not isinstance(detail_data, dict):
-        raise ValueError("Expected object field 'detail_data'")
-
     parsed_ref = _asset_ref_from_payload(asset_ref)
     if parsed_ref.kind == "manual":
         raise ValueError("Structured YAML source rendering does not support manuals")
 
-    content = source_text_from_detail(parsed_ref, detail_data)
+    if "content" in payload:
+        if "detail_data" in payload or "source_data" in payload:
+            raise ValueError("Provide either content or detail_data")
+        content = _required_string(payload, "content")
+    else:
+        detail_data = payload.get("detail_data", payload.get("source_data"))
+        if not isinstance(detail_data, dict):
+            raise ValueError("Expected object field 'detail_data'")
+        content = source_text_from_detail(parsed_ref, detail_data)
     parsed = editable_asset_adapter_for(parsed_ref).parse_source(parsed_ref, content)
     if parsed.asset_id != parsed_ref.id:
         raise ValueError("Structured source rendering cannot change asset IDs")
@@ -750,7 +754,7 @@ def _structured_asset_detail_data(
     if isinstance(asset_ref.owner, LibraryRef):
         library_id = AssetLibraryReferenceId(asset_ref.owner.library_id)
         return _asset_detail_data(app, library_id, asset_ref.kind, value)
-    return _project_asset_detail_data_for_value(app, asset_ref.kind, value)
+    return _project_asset_detail_data_for_value(app, asset_ref, value)
 
 
 def _asset_tags_update_response(

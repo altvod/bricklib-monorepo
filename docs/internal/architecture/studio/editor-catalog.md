@@ -35,7 +35,7 @@ port, set inventory and assignment type.
 | Document | Ordered sections, page layout and layers | Pages, Export |
 | Page format | Dimensions, orientation and margins | Page |
 | Manual style | Manual rendering and presentation options | — |
-| Document export profile | Document output settings | — |
+| Document export profile | PDF conformance and registered or ICC output intent | — |
 | Video | Canvas, ordered clips and layers | Export |
 | Video export profile | Video output settings | — |
 | Manual animation style | Motion, overlays and timing | — |

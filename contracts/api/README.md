@@ -46,7 +46,7 @@ Honor advertised capabilities and refresh all affected assets after a save.
 | `POST /api/assets/save-source-update` | Save source while preserving the declared ID. |
 | `POST /api/assets/check-id-change` | Report references affected by a proposed ID change. |
 | `POST /api/assets/change-id` | Rename the asset and rewrite indexed references. |
-| `POST /api/assets/render-structured-source` | Serialize a structured draft using its asset schema. |
+| `POST /api/assets/render-structured-source` | Supply either `detail_data` to generate YAML or `content` to parse existing YAML. Both return source and schema-shaped `data` and preserve the declared asset ID. |
 | `POST /api/assets/check-tags-update` | Validate proposed tags. |
 | `POST /api/assets/save-tags-update` | Persist tag edits through the asset source. |
 | `POST /api/assets/copy-settings-plan` | Preview settings that can be copied to the selected targets. |

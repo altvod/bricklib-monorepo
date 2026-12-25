@@ -190,7 +190,7 @@ function normalizeDocumentDraft(draft = {}) {
     description: draft.description || null,
     tags: Array.isArray(draft.tags) ? draft.tags : [],
     spec: {
-      page_format: spec.page_format || "",
+      page_format: spec.page_format || null,
       page_setup: spec.page_setup || null,
       page_count_policy: spec.page_count_policy || {},
       raster_image_policy: spec.raster_image_policy || {},

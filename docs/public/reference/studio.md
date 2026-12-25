@@ -106,13 +106,17 @@ catalogue again independently of the Brick and Ports preview controls.
 | Control | Effect |
 | --- | --- |
 | Editor | Change structured fields or use a specialized editor when available. |
-| Source | Edit the YAML or BAMS text. Allow a pending visual edit to finish before inspecting the result. |
+| Source | Edit the YAML or BAMS text. Studio waits for pending visual edits and parses changed YAML when you return to Editor or Metadata. |
 | Metadata | Inspect owner, storage, references and usages. Available editing actions depend on the item. |
 | Diagnostics | Review validation messages and affected files. |
 | Check | Validate staged changes without writing files. |
 | Save | Validate and write selected changes. Review affected references when changing an ID. |
 | Revert | Discard changes and return to the loaded version. |
 | Reload | Read the file again from storage. Review the discard prompt if you have local changes. |
+
+Check and Save wait for pending visual edits. If Studio cannot parse your YAML,
+correct it in Source before returning to the structured editor. Revert restores
+both the loaded text and the visual controls.
 
 The filename identifies storage. The ID in the source identifies the asset. Use the
 explicit ID change action for a rename that updates references. Tag changes belong to

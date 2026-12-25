@@ -117,7 +117,7 @@ class ProjectLoaderTest(unittest.TestCase):
         )
         self.assertEqual(registry.manuals[0].id, ManualId("build"))
         self.assertEqual(registry.videos[0].id, VideoId("build-video"))
-        self.assertEqual(registry.sets[0].slug, "basic")
+        self.assertEqual(registry.sets[0].id.value, "basic")
         self.assertEqual(registry.sets[0].bricks[0].count, 2)
         self.assertEqual(registry.sets[0].documents[0].id, DocumentId("set-book"))
         self.assertEqual(registry.sets[0].videos[0].id, VideoId("set-video"))
@@ -510,7 +510,6 @@ class ProjectLoaderTest(unittest.TestCase):
             project_path / "sets" / "basic" / "set.yaml",
             """
             id: basic
-            slug: basic
             bricks:
               - alias: block
                 materialized_brick_id: red-brick

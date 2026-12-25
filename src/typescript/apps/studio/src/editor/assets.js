@@ -1,4 +1,4 @@
-import { cloneDocumentExportProfileDraft, cloneVideoExportProfileDraft, documentExportProfileDetailDataFromDraft, documentExportProfileDraft, documentExportProfileSourceObject, materialDetailDataFromDraft, materialSourceObject, normalizedVariableDraft, refreshMaterialPreviewSummaries, variableDetailDataFromDraft, variableSourceObject, videoExportProfileDetailDataFromDraft, videoExportProfileDraft } from "../assets.js";
+import { cloneDocumentExportProfileDraft, cloneVideoExportProfileDraft, documentExportProfileDraft, documentExportProfileSourceObject, materialSourceObject, normalizedVariableDraft, refreshMaterialPreviewSummaries, variableSourceObject, videoExportProfileDraft } from "../assets.js";
 import { normalizeVideoExportProfileDraft, normalizedDocumentExportProfileDraft, normalizedMaterialDraft } from "../foundation.js";
 import { captureEditorLeftScroll } from "../tags.js";
 import { cloneMaterialDraft, materialDraft, videoExportProfileSourceObject } from "../values.js";
@@ -15,7 +15,6 @@ export function createAssets({applyStructuredAssetDraft}) {
     applyStructuredAssetDraft(
       tab,
       materialSourceObject(normalized),
-      materialDetailDataFromDraft(normalized),
       status,
       { ...options, draftKey: "material", normalizedDraft: normalized },
     );
@@ -27,7 +26,6 @@ export function createAssets({applyStructuredAssetDraft}) {
     applyStructuredAssetDraft(
       tab,
       variableSourceObject(normalized),
-      variableDetailDataFromDraft(normalized),
       status,
       { ...options, draftKey: "variable-definition", normalizedDraft: normalized },
     );
@@ -47,7 +45,6 @@ export function createAssets({applyStructuredAssetDraft}) {
     applyStructuredAssetDraft(
       tab,
       documentExportProfileSourceObject(normalized),
-      documentExportProfileDetailDataFromDraft(normalized),
       status,
       {
         ...options,
@@ -68,7 +65,6 @@ export function createAssets({applyStructuredAssetDraft}) {
     applyStructuredAssetDraft(
       tab,
       videoExportProfileSourceObject(normalized),
-      videoExportProfileDetailDataFromDraft(normalized),
       status,
       { ...options, draftKey: "video-export-profile", normalizedDraft: normalized },
     );

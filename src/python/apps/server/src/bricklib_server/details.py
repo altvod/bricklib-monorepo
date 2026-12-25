@@ -83,24 +83,21 @@ def _schema_detail_data(
 
 def _project_asset_detail_data(
     app: BricklibApplication,
-    asset_type: str,
+    asset_ref: AssetRef,
     asset,
 ) -> dict[str, object]:
-    value = _project_editable_asset_value(app, asset_type, asset)
+    value = _project_editable_asset_value(app, asset_ref.kind, asset)
     if value is None:
         return {}
-    return _project_asset_detail_data_for_value(app, asset_type, value)
+    return _project_asset_detail_data_for_value(app, asset_ref, value)
 
 
 def _project_asset_detail_data_for_value(
     app: BricklibApplication,
-    asset_type: str,
+    asset_ref: AssetRef,
     value,
 ) -> dict[str, object]:
-    asset_id = getattr(getattr(value, "id", None), "value", None)
-    if not isinstance(asset_id, str):
-        return {}
-    asset_ref = AssetRef(ProjectRef(app.registry.id.value), asset_type, asset_id)
+    asset_type = asset_ref.kind
     detail = detail_data_for(asset_ref, value)
     if asset_type == "manual-animation-style":
         style = value

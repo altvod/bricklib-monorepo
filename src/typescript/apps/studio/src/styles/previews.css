@@ -427,15 +427,6 @@
   align-items: end;
 }
 
-.set-details-editor {
-  grid-template-columns: minmax(180px, 0.35fr) minmax(0, 1fr);
-  align-items: start;
-}
-
-.set-description-field {
-  grid-column: span 1;
-}
-
 .set-brick-list {
   display: grid;
   gap: 0;

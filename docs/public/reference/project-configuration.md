@@ -241,7 +241,6 @@ physical bricks included for each alias, and may contain set-local manuals.
 
 ```yaml
 id: set-001
-slug: basic-bricks
 description: Basic example set with block, connector, and two-color block bricks.
 bricks:
   - alias: block
@@ -263,8 +262,7 @@ Set-local documents live in the set folder's `documents/` directory. Document
 paths in document YAML files are relative to the project root, including manual
 script paths and image source paths.
 
-Aliases must be unique within one set. Set IDs and slugs must be unique within
-one project.
+Aliases must be unique within one set. Set IDs must be unique within one project.
 
 When a project links multiple libraries, global references may be qualified with
 the project-local library reference: `$$library-id.materialized-brick-id`.

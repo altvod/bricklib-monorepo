@@ -1,5 +1,4 @@
 id: set-001
-slug: basic-bricks
 description: Basic example set with block, connector, and two-color block bricks.
 bricks:
   - alias: block

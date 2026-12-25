@@ -1,5 +1,4 @@
-import { brickGeometryConnectionDropMode, brickGeometryConnectionDropPayload, brickGeometryConnectionRowDropIndex, brickGeometryConnectionRowDropMode, brickGeometryDraft, brickGeometrySourceObject, cacheBrickGeometryDraft, connectionPortDetailDataFromDraft, connectionPortSourceObject, connectionPrimitiveDetailDataFromDraft, connectionPrimitiveSourceObject, copyBrickGeometryConnection, insertBrickGeometryConnection, moveBrickGeometryConnection, normalizedConnectionPortDraft, normalizedConnectionPrimitiveDraft, normalizedTransformTemplateDraft, transformTemplateDetailDataFromDraft, transformTemplateSourceObject } from "../geometry.js";
-import { brickGeometryDetailDataFromDraft } from "../models.js";
+import { brickGeometryConnectionDropMode, brickGeometryConnectionDropPayload, brickGeometryConnectionRowDropIndex, brickGeometryConnectionRowDropMode, brickGeometryDraft, brickGeometrySourceObject, cacheBrickGeometryDraft, connectionPortSourceObject, connectionPrimitiveSourceObject, copyBrickGeometryConnection, insertBrickGeometryConnection, moveBrickGeometryConnection, normalizedConnectionPortDraft, normalizedConnectionPrimitiveDraft, normalizedTransformTemplateDraft, transformTemplateSourceObject } from "../geometry.js";
 import { assetDropPayload } from "../structure.js";
 import { normalizedBrickGeometryDraft } from "../values.js";
 
@@ -9,7 +8,6 @@ export function createGeometry({applyStructuredAssetDraft}) {
     applyStructuredAssetDraft(
       tab,
       transformTemplateSourceObject(normalized),
-      transformTemplateDetailDataFromDraft(normalized),
       status,
       {
         ...options,
@@ -24,7 +22,6 @@ export function createGeometry({applyStructuredAssetDraft}) {
     applyStructuredAssetDraft(
       tab,
       brickGeometrySourceObject(normalized),
-      brickGeometryDetailDataFromDraft(tab, normalized),
       status,
       {
         ...options,
@@ -193,7 +190,6 @@ export function createGeometry({applyStructuredAssetDraft}) {
     applyStructuredAssetDraft(
       tab,
       connectionPrimitiveSourceObject(normalized),
-      { rotation_symmetry: connectionPrimitiveDetailDataFromDraft(normalized) },
       status,
       {
         draftKey: "connection-primitive",
@@ -207,7 +203,6 @@ export function createGeometry({applyStructuredAssetDraft}) {
     applyStructuredAssetDraft(
       tab,
       connectionPortSourceObject(normalized),
-      connectionPortDetailDataFromDraft(tab, normalized),
       status,
       {
         ...options,

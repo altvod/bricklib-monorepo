@@ -3,6 +3,7 @@ import { manualEditor } from "./manual-editor.js";
 import { sendJson } from "../api.ts";
 import { saveEditorWorkspace } from "../browser.js";
 import { closeAssetReferencePickers } from "../controls.js";
+import { readStructuredSource } from "../models.js";
 import { sourceDraftSequence, waitForPendingStructuredSource } from "../drafts.js";
 import { applyEditResult, hasMeaningfulDiagnostics, normalizedPrimaryView, primaryEditorViewsForTab, showDiagnosticsIfMeaningful, tabTitle } from "../editing.js";
 import { addDetail, assetFromRef, assetIdDraft, assetSourceLocation, editorMode, loadAssetMetadata, makeElement, nextSourceDraftSequence, setMainPanelMode, sourcePathDraftName } from "../foundation.js";
@@ -141,13 +142,24 @@ export function createTags({redrawPreviewContent, handleSourceEditorInput, initi
       button.type = "button";
       button.addEventListener("click", async () => {
         if (tab.idChange) await tab.idChange;
-        if (tab.geometryRaw && ["editor","metadata"].includes(viewName)) {
+        if (tab.pendingStructuredSourcePromise) {
           try {
-            await readGeometrySource(tab);
+            await waitForPendingStructuredSource(tab);
+          } catch {
+            return; // The draft handler displays diagnostics.
+          }
+        }
+        if ((tab.geometryRaw || tab.sourceNeedsParsing) && ["editor", "metadata"].includes(viewName)) {
+          try {
+            if (tab.creation) await readGeometrySource(tab);
+            else await readStructuredSource(tab);
           } catch (error) {
-            showError(error);
+            tab.sourceParseError = error.message;
+            tab.primaryView = "source";
+            renderEditor();
             return;
           }
+          delete tab.sourceParseError;
         }
         tab.primaryView = viewName;
         renderEditor();

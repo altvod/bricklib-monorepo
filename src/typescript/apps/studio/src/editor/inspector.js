@@ -2,11 +2,11 @@ import { renderMaterializations } from "./materializations.js";
 import { sendJson } from "../api.ts";
 import { previewImageUrl, saveEditorWorkspace, updateAssetSelection } from "../browser.js";
 import { closeAssetReferencePickers, renderSetInventoryPreviewPane } from "../controls.js";
-import { applyRequestError, tabSourceReady, tabTitle, updateEditorPositionStatus } from "../editing.js";
+import { applyRequestError, structuredEditorAvailableForTab, tabSourceReady, tabTitle, updateEditorPositionStatus } from "../editing.js";
 import { renderPageFormatPreviewSvg } from "../exports.js";
-import { assetFromRef, editorMode, isTagCloudTab, makeElement, nextSourceDraftSequence, previewModesForTab, selectedPreviewMode, setMainPanelMode, titleCase } from "../foundation.js";
+import { assetFromRef, clearPendingStructuredDraft, clearStructuredDraftCaches, editorMode, isTagCloudTab, makeElement, nextSourceDraftSequence, previewModesForTab, selectedPreviewMode, setMainPanelMode, titleCase } from "../foundation.js";
 import { createIcon } from "../icons.ts";
-import { assetCreateCopyPayload, assetCreateCopySubtitle, assetSettingsCopyCandidate, clearStructuredDraftCaches, copySettingsModalStillActive, copySettingsSelectedKeys, defaultAssetOperationId, derivedAssetSourcePathName, documentPreviewModalPageIndex, groupReferenceItemsByType, loadCopySettingsPlan, makeDocumentPreviewPageButton, renderAssetCreateCopyValidation, renderEditorPreview, renderMaterialEditorPreview, renderVariablePreviewPane, scrollSelectedBrowserItemIntoView, scrollSelectedTreeNodeIntoView } from "../inspector.js";
+import { assetCreateCopyPayload, assetCreateCopySubtitle, assetSettingsCopyCandidate, copySettingsModalStillActive, copySettingsSelectedKeys, defaultAssetOperationId, derivedAssetSourcePathName, documentPreviewModalPageIndex, groupReferenceItemsByType, loadCopySettingsPlan, makeDocumentPreviewPageButton, renderAssetCreateCopyValidation, renderEditorPreview, renderMaterialEditorPreview, renderVariablePreviewPane, scrollSelectedBrowserItemIntoView, scrollSelectedTreeNodeIntoView } from "../inspector.js";
 import { attachPanelScroller } from "../operations.js";
 import { editorDraftPreviewSupportedForTab, editorPreviewAutoRefreshEnabled, editorPreviewIsStale, editorPreviewRenderSnapshot } from "../preview.js";
 import { assetIconName, configFileIconName, makeActionButton, makeIconButton } from "../preview-controls.js";
@@ -1027,10 +1027,25 @@ export function createInspector({saveActiveTab, initializeAssetPreviewsIn, sched
     editor.spellcheck = false;
     const editorStatus = makeElement("div", { className: "source-editor-status" });
     updateEditorPositionStatus(editor, editorStatus);
+    editorShell.appendChild(editor);
+    const parseError = makeElement("div", { className: "error-line" });
+    parseError.setAttribute("role", "alert");
+    if (tab.sourceParseError) {
+      parseError.textContent = tab.sourceParseError;
+      editorShell.appendChild(parseError);
+    }
     editor.addEventListener("input", () => {
+      delete tab.sourceParseError;
+      parseError.remove();
       nextSourceDraftSequence(tab);
       tab.content = editor.value;
-      if (tab.asset?.asset_type === "brick-geometry") tab.geometryRaw = true;
+      if (tab.creation) {
+        tab.geometryRaw = true;
+      } else if (structuredEditorAvailableForTab(tab)) {
+        tab.sourceNeedsParsing = true;
+        delete tab.tagDraft;
+      }
+      clearPendingStructuredDraft(tab);
       syncTabDirty(tab);
       updateEditorPositionStatus(editor, editorStatus);
       handleSourceEditorInput(tab);
@@ -1043,7 +1058,6 @@ export function createInspector({saveActiveTab, initializeAssetPreviewsIn, sched
     editor.addEventListener("keyup", () => updateEditorPositionStatus(editor, editorStatus));
     editor.addEventListener("click", () => updateEditorPositionStatus(editor, editorStatus));
     editor.addEventListener("select", () => updateEditorPositionStatus(editor, editorStatus));
-    editorShell.appendChild(editor);
     editorShell.appendChild(editorStatus);
     return editorShell;
   }

@@ -10,6 +10,8 @@ import unittest
 from http import HTTPStatus
 from pathlib import Path
 
+import yaml
+
 from bricklib_application.app import (
     BricklibApplication,
     DocumentDraftExportResult,
@@ -1491,6 +1493,66 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(enactment["subject_role"], "provider")
         self.assertEqual(enactment["steps"][0]["type"], "translation")
 
+    def test_set_draft_details_follow_addition_and_raw_edits(self) -> None:
+        router = _router(self.app)
+        endpoint = "/api/assets/render-structured-source"
+        ref = _project_asset_ref("example-project", "set", "set-001")
+        brick = {
+            "alias": "block",
+            "materialized_brick_id": "brick-01-default",
+            "count": 1,
+        }
+        draft = _post_json(
+            router, endpoint, {"asset_ref": ref, "detail_data": {"bricks": [brick]}}
+        )
+        self.assertEqual(draft["data"]["bricks"], [brick])
+        self.assertEqual(yaml.safe_load(draft["content"])["bricks"], [brick])
+        content = "# keep this comment\n" + draft["content"].replace(
+            "count: 1", "count: 2"
+        )
+        parsed = _post_json(router, endpoint, {"asset_ref": ref, "content": content})
+        self.assertEqual(parsed["content"], content)
+        self.assertEqual(parsed["data"]["bricks"], [{**brick, "count": 2}])
+        for invalid in ("id: other\nbricks: []", "id: set-001\nbricks: ["):
+            response = router.handle_post(
+                endpoint, json.dumps({"asset_ref": ref, "content": invalid}).encode()
+            )
+            self.assertEqual(response.status, HTTPStatus.BAD_REQUEST)
+
+    def test_page_margins_round_trip_in_formats_and_inline_documents(self) -> None:
+        router = _router(self.app)
+        endpoint = "/api/assets/render-structured-source"
+        page = yaml.safe_load(
+            (self.project_path / "page-formats/a5-landscape-booklet.yaml").read_text()
+        )
+        page["margins"]["odd"] = page["bleed"]
+        document = yaml.safe_load(
+            (
+                self.project_path
+                / "sets/set-001-basic-bricks/documents/instruction-book.yaml"
+            ).read_text()
+        )
+        del document["spec"]["page_format"]
+        document["spec"]["page_setup"] = {
+            "trim_size": page["page_size"],
+            "resolution": page["resolution"],
+            "margins": page["margins"],
+        }
+        for kind, data in (("page-format", page), ("document", document)):
+            with self.subTest(kind=kind):
+                ref = _project_asset_ref("example-project", kind, data["id"])
+                result = _post_json(
+                    router, endpoint, {"asset_ref": ref, "detail_data": data}
+                )
+                for value in (result["data"], yaml.safe_load(result["content"])):
+                    setup = (
+                        value if kind == "page-format" else value["spec"]["page_setup"]
+                    )
+                    self.assertEqual(
+                        setup["margins"]["default"], page["margins"]["default"]
+                    )
+                    self.assertEqual(setup["margins"]["odd"], page["bleed"])
+
     def test_asset_structured_source_endpoint_renders_schema_valid_yaml(self) -> None:
         payload = _post_json(
             _router(self.app),
@@ -1687,7 +1749,8 @@ class BricklibApiServerTest(unittest.TestCase):
         )
 
         self.assertEqual(payload["asset_type"], "set")
-        self.assertEqual(payload["data"]["slug"], "basic-bricks")
+        self.assertEqual(payload["data"]["id"], "set-001")
+        self.assertNotIn("slug", payload["data"])
         bricks = payload["data"]["bricks"]
         self.assertEqual(len(bricks), 3)
         self.assertEqual(bricks[0]["alias"], "block")
@@ -1826,7 +1889,6 @@ class BricklibApiServerTest(unittest.TestCase):
                 "updated_content": textwrap.dedent(
                     """
                     id: set-001
-                    slug: basic-bricks
                     bricks:
                       - alias: block
                         materialized_brick_id: brick-01-default

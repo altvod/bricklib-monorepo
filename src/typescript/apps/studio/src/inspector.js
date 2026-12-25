@@ -151,17 +151,6 @@ function copySettingsSelectedKeys(modalState) {
     : [];
 }
 
-function clearStructuredDraftCaches(tab) {
-  if (!tab.companionState) {
-    return;
-  }
-  delete tab.companionState.documentDraft;
-  delete tab.companionState.brickGeometryDraft;
-  delete tab.companionState.videoExportProfileDraft;
-  delete tab.companionState.manualAnimationStyleDraft;
-  delete tab.companionState.videoDraft;
-}
-
 function documentPreviewModalPageIndex(modalState, pages) {
   if (pages.length === 0) {
     return -1;
@@ -256,4 +245,4 @@ function renderVariablePreviewPane(tab) {
   return preview;
 }
 
-export { assetCreateCopyPayload, assetCreateCopySubtitle, assetSettingsCopyCandidate, clearStructuredDraftCaches, copySettingsModalStillActive, copySettingsSelectedKeys, defaultAssetOperationId, derivedAssetSourcePathName, documentPreviewModalPageIndex, groupReferenceItemsByType, loadCopySettingsPlan, makeDocumentPreviewPageButton, renderAssetCreateCopyValidation, renderEditorPreview, renderMaterialEditorPreview, renderVariablePreviewPane, scrollSelectedBrowserItemIntoView, scrollSelectedTreeNodeIntoView };
+export { assetCreateCopyPayload, assetCreateCopySubtitle, assetSettingsCopyCandidate, copySettingsModalStillActive, copySettingsSelectedKeys, defaultAssetOperationId, derivedAssetSourcePathName, documentPreviewModalPageIndex, groupReferenceItemsByType, loadCopySettingsPlan, makeDocumentPreviewPageButton, renderAssetCreateCopyValidation, renderEditorPreview, renderMaterialEditorPreview, renderVariablePreviewPane, scrollSelectedBrowserItemIntoView, scrollSelectedTreeNodeIntoView };

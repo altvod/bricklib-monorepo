@@ -1692,7 +1692,7 @@ def _fallback_new_asset_source(project: Project, asset_ref: AssetRef) -> str:
     if asset_ref.kind == "variable":
         return f"id: {asset_id}\nvalue: '1'\n"
     if asset_ref.kind == "set":
-        return f"id: {asset_id}\nslug: {asset_id}\nbricks: []\n"
+        return f"id: {asset_id}\nbricks: []\n"
     if asset_ref.kind == "document":
         return (
             f"id: {asset_id}\n"

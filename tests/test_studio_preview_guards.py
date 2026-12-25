@@ -304,7 +304,7 @@ class StudioPreviewGuardTests(unittest.TestCase):
             structured_source,
         )
         self.assertIn("tab.content = result.content", structured_source)
-        self.assertIn("data: result.data || {}", structured_source)
+        self.assertIn("data: result.data", structured_source)
         self.assertIn("clearPendingStructuredDraft(tab, draftKey)", structured_source)
         self.assertIn("detail_data: sourceDataWithEffectiveTags", structured_source)
         self.assertNotIn("source_data:", structured_source)

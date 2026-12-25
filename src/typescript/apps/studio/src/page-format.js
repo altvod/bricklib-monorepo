@@ -26,6 +26,7 @@ function pageFormatDraft(tab) {
   }
   const data = assetDetailData(tab) || {};
   return normalizedPageFormatDraft({
+    description: data.description,
     pageSize: pageFormatSizeDraftFromDetail(data.page_size),
     resolutionDpi: data.resolution?.dpi,
     margins: pageFormatMarginsDraftFromDetail(data.margins),

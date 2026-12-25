@@ -1,5 +1,5 @@
 import { loadJson, sendJson } from "./api.ts";
-import { applyAssetSourceMetadata, assetDetailData, assetFromRef, assetKey, assetSourceLocation, brickGeometryPreviewColor, cloneStructuredDraft, cloneTransformationSteps, configuredAssetPreviewHeight, defaultManualBufferLayout, defaultManualComplexOverlay, defaultManualFramedTileLayout, defaultManualFraming, isDefaultPreviewViewState, loadAssetContent, loadProjectFileContent, makeElement, manualBufferLayoutFromYaml, manualComplexFrameFromYaml, manualFramedTileLayoutFromYaml, manualPixelPaddingFromYaml, nextSourceDraftSequence, normalizeAssetRef, normalizeHexColor, normalizeManualAdditionSymbol, normalizeManualCollageContentFit, normalizeManualComplexFrame, normalizeManualComplexOverlay, normalizeManualEnvironmentOverride, normalizeManualFraming, normalizeManualPixelPadding, normalizeRgbaHexColor, pendingStructuredDraft, portPreviewEnact, portPreviewMainOpacity, portPreviewMatchingOpacity, previewRenderScale, renderManualEnumSelect, renderManualRgbColorEditor, renderSceneEdgeFixedSwatch, renderStructuredCheckbox, renderStructuredNumberInput, sceneEdgeShadingTypes, videoFrameRelativeTextPlacementFromYaml, zeroManualPixelPadding } from "./foundation.js";
+import { clearStructuredDraftCaches, structuredEditorAvailableForAsset, applyAssetSourceMetadata, assetDetailData, assetFromRef, assetKey, assetSourceLocation, brickGeometryPreviewColor, cloneStructuredDraft, cloneTransformationSteps, configuredAssetPreviewHeight, defaultManualBufferLayout, defaultManualComplexOverlay, defaultManualFramedTileLayout, defaultManualFraming, isDefaultPreviewViewState, loadAssetContent, loadProjectFileContent, makeElement, manualBufferLayoutFromYaml, manualComplexFrameFromYaml, manualFramedTileLayoutFromYaml, manualPixelPaddingFromYaml, nextSourceDraftSequence, normalizeAssetRef, normalizeHexColor, normalizeManualAdditionSymbol, normalizeManualCollageContentFit, normalizeManualComplexFrame, normalizeManualComplexOverlay, normalizeManualEnvironmentOverride, normalizeManualFraming, normalizeManualPixelPadding, normalizeRgbaHexColor, pendingStructuredDraft, portPreviewEnact, portPreviewMainOpacity, portPreviewMatchingOpacity, previewRenderScale, renderManualEnumSelect, renderManualRgbColorEditor, renderSceneEdgeFixedSwatch, renderStructuredCheckbox, renderStructuredNumberInput, sceneEdgeShadingTypes, videoFrameRelativeTextPlacementFromYaml, zeroManualPixelPadding } from "./foundation.js";
 import { defaultGeneratedObjectSize, elements, generatedPreviewAssetTypes, minAssetPreviewHeight, state } from "./state.js";
 import { applyAssetTagState, assetCardPreviewDimensions, assetReferenceDetail, cloneScenePresetDraft, defaultManualAdditionSymbol, defaultManualCountLabel, defaultManualEdgeStyle, defaultManualRenderOutput, defaultManualRenderStyle, defaultManualScenePresetId, findKnownAsset, loadAssetAnnotations, makeSourceTab, manualCountLabelFromYaml, manualRenderOutputFromYaml, normalizeManualBufferPresentation, normalizeManualCountLabel, normalizeManualRenderOutput, normalizeManualRenderStyleSet, normalizeManualSubassembly, normalizeVideoBufferPopupDraft, normalizeVideoCameraDraft, normalizeVideoConnectionStylesDraft, normalizeVideoOverlayTextDraft, normalizeVideoSubassemblyRotationDraft, normalizedBrickGeometryDraft, normalizedSceneEdgeStyleDraft, normalizedScenePresetDraft, portPreviewMatchingColor, portPreviewSelectedMatches, previewElementAsset, previewViewStateForTab, renderSceneEdgeCommonFieldsForManual, renderSceneOpacityEditor, resetBamsStepInspection, sceneEdgeStyleDraftFromDetail, sceneEnvironmentDraftFromDetail, serializeSimpleYamlDocument, syncTabDirty, videoBufferPopupFromYaml, videoCameraFromYaml, videoConnectionStylesFromYaml, videoExportProfileSourceObject, videoFrameRelativeTextStyleFromYaml, videoSubassemblyRotationFromYaml, videoTransitionAnimationFromYaml } from "./values.js";
 
@@ -82,6 +82,24 @@ function previewDimensionsForElement(element) {
   };
 }
 
+export async function readStructuredSource(tab) {
+  const sequence = tab.sourceDraftSequence;
+  const result = await sendJson("/api/assets/render-structured-source", {
+    asset_ref: tab.asset.asset_ref,
+    content: tab.content,
+  });
+  if (sequence !== tab.sourceDraftSequence || result.content !== tab.content) {
+    throw new Error("Source changed during validation.");
+  }
+  if (!result.data || !Object.keys(result.data).length) {
+    throw new Error("Missing structured editor data.");
+  }
+  clearStructuredDraftCaches(tab);
+  tab.details = { ...tab.details, data: result.data };
+  if (Array.isArray(result.data.tags)) tab.tagDraft = result.data.tags;
+  tab.sourceNeedsParsing = false;
+}
+
 async function restoreAssetTab(assetRef, primaryView = null, fallback = {}) {
   const normalizedRef = normalizeAssetRef(assetRef);
   const asset =
@@ -116,6 +134,15 @@ async function restoreAssetTab(assetRef, primaryView = null, fallback = {}) {
     tab.content = fallback.content;
     if (Array.isArray(fallback.tags)) {
       tab.tagDraft = fallback.tags;
+    }
+    if (tab.content !== tab.originalContent && structuredEditorAvailableForAsset(asset)) {
+      tab.sourceNeedsParsing = true;
+      try {
+        await readStructuredSource(tab);
+      } catch (error) {
+        tab.primaryView = "source";
+        tab.sourceParseError = error.message;
+      }
     }
   }
   if (typeof fallback.source_path_draft === "string") {

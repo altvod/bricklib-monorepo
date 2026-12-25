@@ -201,6 +201,9 @@ class PageMarginPolicyField(fields.Field):
     Field accepting either old direct margins or a margin policy object.
     """
 
+    def _serialize(self, value: PageMarginPolicy, attr: str, obj: Any, **kwargs) -> Any:
+        return PageMarginPolicySchema().dump(value)
+
     def _deserialize(
         self,
         value: Any,

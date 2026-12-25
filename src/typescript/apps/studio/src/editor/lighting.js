@@ -1,7 +1,6 @@
 import { normalizedMaterializedBrickDraft } from "../foundation.js";
-import { cameraPresetDetailDataFromDraft, cameraPresetSourceObject, lightingPresetDetailDataFromDraft, lightingPresetSourceObject, materializedBrickSourceObject, normalizedCameraPresetDraft, normalizedLightingPresetDraft, orderedMaterializedBrickAssignments, scenePresetDetailDataFromDraft, scenePresetSourceObject } from "../lighting.js";
+import { cameraPresetSourceObject, lightingPresetSourceObject, materializedBrickSourceObject, normalizedCameraPresetDraft, normalizedLightingPresetDraft, orderedMaterializedBrickAssignments, scenePresetSourceObject } from "../lighting.js";
 import { refreshSceneEdgeSwatches, scenePresetDraft } from "../models.js";
-import { materializedBrickDetailDataFromDraft } from "../page-format.js";
 import { cloneScenePresetDraft, normalizedScenePresetDraft } from "../values.js";
 
 export function createLighting({applyStructuredAssetDraft}) {
@@ -11,7 +10,6 @@ export function createLighting({applyStructuredAssetDraft}) {
     applyStructuredAssetDraft(
       tab,
       materializedBrickSourceObject(normalized),
-      materializedBrickDetailDataFromDraft(tab, normalized),
       status,
       {
         draftKey: "materialized-brick",
@@ -25,7 +23,6 @@ export function createLighting({applyStructuredAssetDraft}) {
     applyStructuredAssetDraft(
       tab,
       cameraPresetSourceObject(normalized),
-      cameraPresetDetailDataFromDraft(normalized),
       status,
       {
         ...options,
@@ -40,7 +37,6 @@ export function createLighting({applyStructuredAssetDraft}) {
     applyStructuredAssetDraft(
       tab,
       lightingPresetSourceObject(normalized),
-      lightingPresetDetailDataFromDraft(normalized),
       status,
       {
         ...options,
@@ -55,7 +51,6 @@ export function createLighting({applyStructuredAssetDraft}) {
     applyStructuredAssetDraft(
       tab,
       scenePresetSourceObject(normalized),
-      scenePresetDetailDataFromDraft(tab, normalized),
       status,
       {
         ...options,
