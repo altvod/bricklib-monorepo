@@ -906,6 +906,27 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertIn(("orchestration-config", "orchestration"), config_files)
         self.assertNotIn(("server-config", "server"), config_files)
 
+    def test_browser_filters_use_resolved_inventory_and_distinct_ports(self) -> None:
+        items = _router(self.app).handle_get("/api/browser/items").json()["items"]
+        assets = {
+            item["asset_id"]: item for item in items if item["item_type"] == "asset"
+        }
+        self.assertCountEqual(
+            assets["set-001"]["preview"]["brick_refs"],
+            [
+                assets[identifier]["asset_ref"]
+                for identifier in (
+                    "brick-01-default",
+                    "brick-02-default",
+                    "brick-03-two-color",
+                )
+            ],
+        )
+        self.assertEqual(
+            assets["brick-01"]["preview"]["port_refs"],
+            [assets["block-socket"]["asset_ref"]],
+        )
+
     def test_browser_items_endpoint_filters_project_assets(self) -> None:
         payload = (
             _router(self.app)

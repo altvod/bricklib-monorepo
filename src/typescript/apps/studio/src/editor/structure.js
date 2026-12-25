@@ -1,5 +1,6 @@
+import { buildAssetFilters, renderSpecificFilters } from "../asset-filters.js";
 import { loadJson } from "../api.ts";
-import { assetFromRef, assetFromTreeNode, closeStructureContextMenu, makeElement, saveTreeExpansion } from "../foundation.js";
+import { assetFromRef, assetFromTreeNode, closeStructureContextMenu, makeElement, renderMaterialSwatch, saveTreeExpansion } from "../foundation.js";
 import { captureMainPanelScroll, rememberMainPanelScroll, restoreMainPanelScroll } from "../operations.js";
 import { showError } from "../shell.js";
 import { allAssetTypes, elements, state } from "../state.js";
@@ -100,71 +101,77 @@ export function createStructure({openAsset, openAssetCreateCopyModal, openProjec
     }
   }
 
-  async function loadBrowserItems(options = {}) {
-    const preserveScroll = options.preserveScroll !== false;
-    const scrollSnapshot = preserveScroll ? captureMainPanelScroll() : null;
-    if (preserveScroll) {
-      rememberMainPanelScroll(scrollSnapshot);
-    }
-    saveAssetFilters();
-    renderAssetFilterChips();
-    state.assetsLoading = true;
-    state.assetsError = null;
-    renderAssets();
-    if (preserveScroll) {
-      restoreMainPanelScroll(scrollSnapshot);
-    }
-    const params = new URLSearchParams();
-    const ownerFilter = parseOwnerFilterValue(elements.libraryFilter.value);
-    if (ownerFilter) {
-      params.append("owner_type", ownerFilter.ownerType);
-      params.append("owner_id", ownerFilter.ownerId);
-    }
-    if (elements.assetTypeFilter.value) {
-      params.append("asset_type", elements.assetTypeFilter.value);
-    }
-    for (const tag of elements.tagFilter.value.split(/[,\s]+/).filter(Boolean)) {
-      params.append("tag", tag);
-    }
+  let catalogFilters = buildAssetFilters([]);
+  let request = 0;
 
-    const suffix = params.toString() ? `?${params.toString()}` : "";
-    try {
-      const payload = await loadJson(`/api/browser/items${suffix}`);
-      state.assets = payload.items.map(browserItemFromResponse);
-    } catch (error) {
-      state.assets = [];
-      state.assetsError = error.message;
-    } finally {
-      state.assetsLoading = false;
+  async function loadBrowserItems(options = {}) {
+    const scrollSnapshot = options.preserveScroll === false ? null : captureMainPanelScroll();
+    if (options.refresh) {
+      const current = ++request;
+      state.assetsLoading = true;
       renderAssets();
-      if (preserveScroll) {
-        rememberMainPanelScroll(scrollSnapshot);
-        restoreMainPanelScroll(scrollSnapshot);
+      try {
+        const payload = await loadJson("/api/browser/items");
+        if (current !== request) return;
+        const items = payload.items.map(browserItemFromResponse);
+        catalogFilters = buildAssetFilters(items);
+        state.allBrowserItems = items;
+        state.assetsError = null;
+        for (const [key, value] of Object.entries(state.refinements)) {
+          if (!catalogFilters[key]?.options.some(option => option.value === value)) {
+            delete state.refinements[key];
+          }
+        }
+      } catch (error) {
+        if (current !== request) return;
+        state.assetsError = error.message;
+      } finally {
+        if (current === request) state.assetsLoading = false;
       }
+    }
+    const filters = activeAssetFilters();
+    const apply = () => loadBrowserItems().catch(showError);
+    const tests = renderSpecificFilters(catalogFilters, filters, apply, options.locate);
+    saveAssetFilters();
+    renderAssetFilterChips(filters);
+    const owner = parseOwnerFilterValue(elements.libraryFilter.value);
+    const type = elements.assetTypeFilter.value;
+    const tags = elements.tagFilter.value.split(/[,\s]+/).filter(Boolean);
+    state.assets = state.allBrowserItems.filter(item =>
+      (!owner || (item.owner_type === owner.ownerType && item.owner_id === owner.ownerId)) &&
+      (!type || (item.asset_type || item.kind) === type) &&
+      tags.every(tag => item.tags.includes(tag)) &&
+      tests.every(test => test(item))
+    );
+    renderAssets();
+    if (scrollSnapshot) {
+      rememberMainPanelScroll(scrollSnapshot);
+      restoreMainPanelScroll(scrollSnapshot);
     }
   }
 
-  function renderAssetFilterChips() {
+  function renderAssetFilterChips(filters) {
     elements.activeAssetFilters.replaceChildren();
-    const filters = activeAssetFilters();
-    if (filters.length === 0) {
-      elements.activeAssetFilters.hidden = true;
-      return;
-    }
-    elements.activeAssetFilters.hidden = false;
+    elements.assetFilterSummary.hidden = filters.length === 0;
+    elements.assetFilterCount.textContent = filters.length ? " (" + filters.length + ")" : "";
     for (const filter of filters) {
-      const chip = makeElement("button", {
-        className: "filter-chip",
-        text: `${filter.label}: ${filter.value}`,
-      });
+      const chip = makeElement("button", { className: "filter-chip" });
       chip.type = "button";
+      chip.setAttribute("aria-label", "Remove " + filter.label + " " + filter.value);
+      if (filter.swatch) {
+        chip.append(renderMaterialSwatch(filter.swatch.color, filter.swatch.opacity));
+      }
+      const prefix = filter.label === "Tag" ? "#" : filter.swatch ? "" : filter.label + ": ";
+      chip.append(makeElement("span", { text: prefix + filter.value }));
       chip.addEventListener("click", () => {
         filter.remove();
         loadBrowserItems().catch(showError);
+        (elements.activeAssetFilters.firstElementChild ||
+          elements.assetFilterSection.querySelector("summary")).focus({ preventScroll: true });
       });
-      elements.activeAssetFilters.appendChild(chip);
+      elements.activeAssetFilters.append(chip);
     }
   }
 
-  return { collapseAllTreeNodes, expandAllTreeNodes, loadBrowserItems, openStructureContextMenu, openTreeNode, renderAssetFilterChips };
+  return { collapseAllTreeNodes, expandAllTreeNodes, loadBrowserItems, openStructureContextMenu, openTreeNode };
 }

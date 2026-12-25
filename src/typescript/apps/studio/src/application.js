@@ -4,7 +4,7 @@ import { loadJson, sendJson } from "./api.ts";
 import { newImageUrlSeed, restoreImageUrlSeed, restoreTreeExpansion, saveEditorWorkspace } from "./browser.js";
 import { closeAssetReferencePickers } from "./controls.js";
 import { loadOperations } from "./drafts.js";
-import { checkActiveTab, closeTab, enqueueAssetPreview, loadBrowserItems, queueBamsStepPreviews, renderActiveModal, renderAssetFilterChips, renderAssetPreview, renderBamsStepPreviewElement, renderCompanionReferenceButton, renderEditor, renderOverview, renderTree, saveActiveTab, syncAndRenderSelection } from "./editor.js";
+import { checkActiveTab, closeTab, enqueueAssetPreview, loadBrowserItems, queueBamsStepPreviews, renderActiveModal, renderAssetPreview, renderBamsStepPreviewElement, renderCompanionReferenceButton, renderEditor, renderOverview, renderTree, saveActiveTab, syncAndRenderSelection } from "./editor.js";
 import { activeTab, assetDetailData, assetKey, closeStructureContextMenu, editorMode, isBrowserAsset, makeElement, normalizeHexColor, resetBamsStepPreviewQueue, restoreMainPanelMode, setMainPanelMode } from "./foundation.js";
 import { restoreAssetTab } from "./models.js";
 import { attachPanelScroller, clearCompletedOperations, hydrateOperationRegistry, loadPreviewCapabilities, renderOperationsPanel, subscribeOperations } from "./operations.js";
@@ -12,7 +12,7 @@ import { resetAllPreviewStates, resetPreviewQueue, restoreProjectFileTab, restor
 import { bamsStepForPreviewElement, closeEditorTabContextMenu, flattenDetailFields, hasDirtyTabs, makeCompanionSection, renderCompanionFields } from "./preview-controls.js";
 import { applyTheme, restoreTheme, showError } from "./shell.js";
 import { assetFiltersStorageKey, assetPreviewHeightStorageKey, brickGeometryPreviewColorStorageKey, defaultAssetPreviewHeight, defaultBrickGeometryPreviewColor, defaultGeneratedObjectSize, editorWorkspaceStorageKey, elements, generatedObjectSizeStorageKey, imageUrlSeedStorageKey, maxAssetPreviewHeight, maxGeneratedObjectSize, minAssetPreviewHeight, minGeneratedObjectSize, previewRenderScaleStorageKey, previewViewControlsStorageKey, state } from "./state.js";
-import { fillFilters, loadAllBrowserItems, normalizeOwnerFilterValue } from "./structure.js";
+import { fillFilters, saveAssetFilters, normalizeOwnerFilterValue } from "./structure.js";
 
 function restoreAssetFilters() {
   const value = localStorage.getItem(assetFiltersStorageKey);
@@ -25,7 +25,8 @@ function restoreAssetFilters() {
     elements.libraryFilter.value = normalizeOwnerFilterValue(owner);
     elements.assetTypeFilter.value = filters.assetType || "";
     elements.tagFilter.value = filters.tags || "";
-    renderAssetFilterChips();
+    elements.assetFilterSection.open = filters.expanded === true;
+    state.refinements = { ...filters.refinements };
   } catch (_error) {
     localStorage.removeItem(assetFiltersStorageKey);
   }
@@ -33,7 +34,7 @@ function restoreAssetFilters() {
 
 function clearAssetFilters() {
   elements.libraryFilter.value = "";
-  elements.assetTypeFilter.value = "";
+  state.refinements = {};
   elements.tagFilter.value = "";
   loadBrowserItems().catch(showError);
 }
@@ -360,8 +361,9 @@ function bindEvents() {
     setMainPanelMode("operations"),
   );
   elements.settingsTab.addEventListener("click", () => setMainPanelMode("settings"));
+  elements.assetFilterSection.addEventListener("toggle", saveAssetFilters);
   elements.refreshAssets.addEventListener("click", () =>
-    loadBrowserItems().catch(showError),
+    loadBrowserItems({ refresh: true }).catch(showError),
   );
   elements.clearAssetFilters.addEventListener("click", clearAssetFilters);
   elements.clearCompletedOperations.addEventListener("click", clearCompletedOperations);
@@ -497,8 +499,7 @@ async function start() {
   fillFilters();
   restoreAssetFilters();
   restoreMainPanelMode();
-  await Promise.all([editorActions.loadModels(), loadAllBrowserItems()]);
-  await loadBrowserItems();
+  await Promise.all([editorActions.loadModels(), loadBrowserItems({ refresh: true })]);
   await restoreEditorWorkspace();
 }
 

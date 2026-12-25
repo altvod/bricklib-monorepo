@@ -362,6 +362,9 @@
         <path d="M7.5 7.5l9 9"></path>
         <path d="M16.5 7.5l-9 9"></path>
       </symbol>
+<symbol id="icon-clear-filters" viewBox="0 0 24 24">
+        <path d="M3 4h18l-8 9v6l-3 2v-8zM17 15l5 5m0-5-5 5"/>
+      </symbol>
 </defs>
 <use href="#icon-models" x="20" y="20" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="58" y="37" font-family="monospace" font-size="15" fill="#1e252d">models</text>
@@ -499,4 +502,6 @@
 <text x="758" y="877" font-family="monospace" font-size="15" fill="#1e252d">operations</text>
 <use href="#icon-close-tab" x="720" y="902" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
 <text x="758" y="919" font-family="monospace" font-size="15" fill="#1e252d">close-tab</text>
+<use href="#icon-clear-filters" x="720" y="944" width="24" height="24" color="#166579" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>
+<text x="758" y="961" font-family="monospace" font-size="15" fill="#1e252d">clear-filters</text>
 </svg>

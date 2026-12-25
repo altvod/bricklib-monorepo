@@ -1,3 +1,4 @@
+import { testAssetFilters } from "./asset-filters.mjs";
 import { testMaterialSpecks } from "./material-specks.mjs";
 import { testWorkspace } from "./workspace.mjs";
 import { testManualEditor } from "./manual-editor.mjs";
@@ -12,7 +13,8 @@ try {
   page.on("console", m => { if (m.type() === "error") console.error(m.text()); });
   await page.goto(process.env.STUDIO_URL || "http://127.0.0.1:8764/", {waitUntil:"networkidle"});
   assert.deepEqual(errors, []);
-  assert.equal(await page.locator("svg.icon-defs symbol").count(),68);
+  assert.equal(await page.locator("svg.icon-defs symbol").count(),69);
+  await testAssetFilters(page);
   for(const tab of ["structure","assets","models","operations","settings","overview"]) {
     await page.locator("#"+tab+"-tab").click();
     assert.match(await page.locator("#"+tab+"-tab").getAttribute("class"),/active/);

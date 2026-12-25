@@ -79,7 +79,10 @@ payload to `POST /api/assets/create` to write the definition in the geometry
 library. The server derives the YAML and filename from the references.
 Materialized brick previews in `GET /api/browser/items` include `geometry_library_id`,
 `brick_geometry_id`, `materialization_type` and `assignments` with `material_ref`
-and a nullable `part_id`.
+and a nullable `part_id`. In the same browser listing, geometry previews
+include `port_refs`, the distinct resolved connection port asset references.
+Set previews include `brick_refs`, the distinct resolved materialized brick
+references in the saved inventory, independent of manual usage and quantities.
 
 For a new library brick geometry, `check-create` and `create` accept `asset_ref`
 and `initial_content` (complete YAML) in place of `source_path_name`. The ID must

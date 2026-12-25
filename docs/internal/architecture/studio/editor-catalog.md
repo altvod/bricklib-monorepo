@@ -7,6 +7,10 @@ Use this as a lookup for existing patterns. Primary Editor content and companion
 content can be visible together. Availability of a rendered result also depends
 on backend capabilities. A dash means no dedicated companion or rotation mode.
 
+The [Assets pane](assets.md#assets-pane-filters) can narrow geometries by port
+and materialization status, and materialized bricks by material, geometry,
+port, set inventory and assignment type.
+
 ## Library assets
 
 | Kind | Editor content | Companion | Rotation | Sample selector |

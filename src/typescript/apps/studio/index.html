@@ -27,20 +27,24 @@
             <section id="overview-panel" class="main-section active"></section>
             <section id="structure-panel" class="main-section"></section>
             <section id="assets-panel" class="main-section">
-              <header class="main-section-heading">
+              <header class="main-section-heading assets-heading">
                 <h2 class="main-section-title">Assets</h2>
+                <button id="refresh-assets" class="icon-button" type="button" aria-label="Refresh assets"><svg class="ui-icon" aria-hidden="true"><use href="#icon-refresh"></use></svg></button>
+                <select id="asset-type-filter" aria-label="Item type"></select>
               </header>
               <div class="main-section-content assets-content">
-                <div class="main-section-actions">
-                  <button id="refresh-assets" class="action-button" type="button">Refresh</button>
+                <details id="asset-filter-section">
+                  <summary>Filters<span id="asset-filter-count"></span></summary>
+                  <div class="asset-filters">
+                    <label>Owner<select id="library-filter"></select></label>
+                    <label>Tags<input id="tag-filter" type="search" placeholder="Separate with spaces"></label>
+                    <div id="asset-specific-filters"></div>
+                  </div>
+                </details>
+                <div id="asset-filter-summary" hidden>
+                  <div id="active-asset-filters" class="filter-chip-list"></div>
+                  <button id="clear-asset-filters" class="icon-button" type="button" aria-label="Clear all filters"><svg class="ui-icon" aria-hidden="true"><use href="#icon-clear-filters"></use></svg></button>
                 </div>
-                <div class="asset-filters">
-                  <select id="library-filter" aria-label="Owner"></select>
-                  <select id="asset-type-filter" aria-label="Item type"></select>
-                  <input id="tag-filter" type="search" placeholder="tags" aria-label="Tags">
-                  <button id="clear-asset-filters" class="action-button" type="button">Clear</button>
-                </div>
-                <div id="active-asset-filters" class="filter-chip-list"></div>
                 <div id="asset-list" class="asset-list"></div>
               </div>
             </section>

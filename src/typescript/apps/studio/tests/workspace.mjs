@@ -44,7 +44,7 @@ export async function testWorkspace(page) {
   await page.waitForTimeout(800);
   assert.ok(await stale.isVisible());
 
-  await page.locator("#clear-asset-filters").click();
+  await page.locator("#asset-type-filter").selectOption("");
   await open(/^default-trimetric, .*scene-preset$/);
   const shape = preview.locator(".preview-shape-button");
   await shape.click();

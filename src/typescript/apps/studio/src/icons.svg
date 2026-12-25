@@ -359,4 +359,7 @@
         <path d="M7.5 7.5l9 9"></path>
         <path d="M16.5 7.5l-9 9"></path>
       </symbol>
+      <symbol id="icon-clear-filters" viewBox="0 0 24 24">
+        <path d="M3 4h18l-8 9v6l-3 2v-8zM17 15l5 5m0-5-5 5"/>
+      </symbol>
     </svg>

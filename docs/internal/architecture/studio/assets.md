@@ -24,6 +24,17 @@ Keep selection, expansion and activation distinct. A wizard choice can represent
 placed instance or a set allocation. Only expose asset dragging where a real asset
 reference is available. Preserve the current filter and destination draft during drag.
 
+## Assets pane filters
+
+Keep item type and refresh in the fixed heading. Owner, tags and type-specific
+controls scroll inside a disclosure. Chips remain outside the disclosure.
+[Filter controls](../../../../src/typescript/apps/studio/src/asset-filters.js)
+derive membership, port and materialization lookups from the complete saved
+browser catalog on load and refresh. Apply all restrictions locally. Use the
+geometry's qualified reference to look up ports for either brick type. Set
+membership follows direct inventory dependencies. Hidden criteria are dormant
+until their type returns. Clear resets all refinements while keeping the type.
+
 ## Drag protocol
 
 Use `setupAssetDragSource`. The payload includes the canonical asset reference,

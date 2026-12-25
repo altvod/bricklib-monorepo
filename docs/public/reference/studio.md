@@ -27,7 +27,7 @@ In the picture, read from left to right.
 | --- | --- |
 | Overview | Read project details or open **Tag cloud** as a separate workspace tool. |
 | Structure | Browse the hierarchy. Right-click a category or asset for available creation and copying actions. A set offers actions for adding its manuals and documents. |
-| Assets | Filter by owner, type and tags. Clear one filter with its chip or use **Clear**. Open items or drag assets onto an editor. |
+| Assets | Choose an item type and expand **Filters** to narrow the results. Open items or drag assets onto an editor. |
 | Models | Browse library 3MF files and open or create their geometry definitions. Rescan after adding files to disk. |
 | Operations | Expand running work to see progress and individual tasks. Download completed exports before clearing them. |
 | Settings | Choose theme, thumbnail height, render scale, geometry color, generated object size and view controls. Refresh images or clear caches here. |
@@ -116,6 +116,28 @@ The filename identifies storage. The ID in the source identifies the asset. Use 
 explicit ID change action for a rename that updates references. Tag changes belong to
 source edits. Switching tabs keeps your drafts. Studio can restore local workspace
 state in the same browser. Save important work to the project before clearing browser data.
+
+## Filter assets
+
+The Assets heading, refresh button and item type stay visible as you scroll.
+Expand **Filters** to choose an owner and enter tags separated by spaces or commas.
+Results must match every tag and every active filter. Collapse the section to leave
+more room for cards. Select a chip to remove one filter. The funnel with an × clears
+all filters, including remembered choices, and keeps the selected item type.
+
+- **Materialized brick** lets you search materials by ID alongside color swatches,
+  choose a geometry, port or set, and select single or multi-material assignments.
+  A match on any part includes the brick. **In set** checks the saved inventory
+  regardless of which bricks the set's manuals use.
+- **Brick geometry** lets you choose a port and show geometries with or without
+  materializations across all linked libraries. **Port** matches the connection
+  port definition used by the geometry. Both types share this selection.
+
+For example, select **Materialized brick**, choose **example-accent-material**
+and **set-001** in the bundled project. The two-color brick matches. Switch to
+**Brick geometry** to browse shapes. The material and set apply again when you
+return to **Materialized brick**. Studio remembers filter choices and whether
+the section is open. Refresh reloads the catalog and filter options.
 
 ## Reuse assets
 

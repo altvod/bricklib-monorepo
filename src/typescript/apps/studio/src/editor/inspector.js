@@ -1006,7 +1006,7 @@ export function createInspector({saveActiveTab, initializeAssetPreviewsIn, sched
       elements.assetTypeFilter.value = fileRef?.kind || "";
     }
     elements.tagFilter.value = "";
-    await loadBrowserItems({ preserveScroll: false });
+    await loadBrowserItems({ preserveScroll: false, locate: true });
     syncSelectionToActiveTab();
     updateAssetSelection();
     requestAnimationFrame(scrollSelectedBrowserItemIntoView);

@@ -1,4 +1,3 @@
-import { loadJson } from "./api.ts";
 import { assetFromRef, assetRefKey, projectFileKey, titleCase } from "./foundation.js";
 import { assetDragMimeType, assetFiltersStorageKey, bamsAutoRefreshStorageKey, browserItemTypes, defaultGeneratedObjectSize, elements, state } from "./state.js";
 
@@ -257,15 +256,6 @@ function fillFilters() {
   elements.assetTypeFilter.value = previousType;
 }
 
-async function loadAllBrowserItems() {
-  try {
-    const payload = await loadJson("/api/browser/items");
-    state.allBrowserItems = payload.items.map(browserItemFromResponse);
-  } catch (_error) {
-    state.allBrowserItems = [];
-  }
-}
-
 function browserItemFromResponse(item) {
   if (item.item_type === "config-file") {
     return { ...item, item_type: "config-file" };
@@ -307,6 +297,8 @@ function saveAssetFilters() {
       owner: elements.libraryFilter.value,
       assetType: elements.assetTypeFilter.value,
       tags: elements.tagFilter.value,
+      expanded: elements.assetFilterSection.open,
+      refinements: state.refinements,
     }),
   );
 }
@@ -319,15 +311,6 @@ function activeAssetFilters() {
       value: ownerFilterLabel(elements.libraryFilter.value),
       remove: () => {
         elements.libraryFilter.value = "";
-      },
-    });
-  }
-  if (elements.assetTypeFilter.value) {
-    filters.push({
-      label: "Type",
-      value: titleCase(elements.assetTypeFilter.value),
-      remove: () => {
-        elements.assetTypeFilter.value = "";
       },
     });
   }
@@ -379,4 +362,4 @@ function setBamsAutoRefreshEnabled(enabled) {
   localStorage.setItem(bamsAutoRefreshStorageKey, enabled ? "true" : "false");
 }
 
-export { activeAssetFilters, assetDropAccepted, assetDropPayload, bamsAutoRefreshEnabled, browserItemFromResponse, collectExpandableTreeNodes, copyAssetAction, eventHasAssetDrag, fillFilters, generatedObjectSize, isCollapsedTreeNode, loadAllBrowserItems, newAssetActionFromAsset, newAssetActionFromCategory, normalizeOwnerFilterValue, ownerEntityRef, ownerFilterValueForAsset, ownerFilterValueForConfigFile, parseOwnerFilterValue, registerTreeNode, saveAssetFilters, setBamsAutoRefreshEnabled, setContainedAssetAction, setupAssetDragSource, setupAssetDropTarget, treeNodeKey, updateStructureTreeSelection };
+export { activeAssetFilters, assetDropAccepted, assetDropPayload, bamsAutoRefreshEnabled, browserItemFromResponse, collectExpandableTreeNodes, copyAssetAction, eventHasAssetDrag, fillFilters, generatedObjectSize, isCollapsedTreeNode, newAssetActionFromAsset, newAssetActionFromCategory, normalizeOwnerFilterValue, ownerEntityRef, ownerFilterValueForAsset, ownerFilterValueForConfigFile, parseOwnerFilterValue, registerTreeNode, saveAssetFilters, setBamsAutoRefreshEnabled, setContainedAssetAction, setupAssetDragSource, setupAssetDropTarget, treeNodeKey, updateStructureTreeSelection };

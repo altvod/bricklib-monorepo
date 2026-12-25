@@ -180,6 +180,14 @@ def _browser_asset_preview_response(
     app: BricklibApplication,
     asset,
 ) -> dict[str, object] | None:
+    if asset.ref.kind == "set":
+        return {
+            "brick_refs": [
+                _asset_ref_response(ref)
+                for ref in app.registry.dependency_index.direct_dependencies(asset.ref)
+                if ref.kind == "materialized-brick"
+            ]
+        }
     if not isinstance(asset.ref.owner, LibraryRef):
         return None
     if asset.ref.kind == "variable":
@@ -187,7 +195,19 @@ def _browser_asset_preview_response(
     if asset.ref.kind == "material":
         return _material_preview_response(asset.value)
     if asset.ref.kind == "brick-geometry":
-        return _brick_geometry_preview_response(asset.value)
+        preview = _brick_geometry_preview_response(asset.value)
+        owner = AssetLibraryReferenceId(asset.ref.owner.library_id)
+        port_ids = dict.fromkeys(
+            c.connection_port_id.value for c in asset.value.connections
+        )
+        preview["port_refs"] = []
+        for port_id in port_ids:
+            port = _maybe_library_asset_ref_response(
+                app.registry, owner, "connection-port", port_id
+            )
+            if port["resolved"]:
+                preview["port_refs"].append(port["asset_ref"])
+        return preview
     if asset.ref.kind == "materialized-brick":
         owner = AssetLibraryReferenceId(asset.ref.owner.library_id)
         library, _ = _resolve_project_asset(

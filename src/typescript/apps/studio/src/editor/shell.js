@@ -2,7 +2,7 @@ import { loadModels } from "../model-browser.js";
 import { loadJson } from "../api.ts";
 import { captureMainPanelScroll, rememberMainPanelScroll, restoreMainPanelScroll } from "../operations.js";
 import { state } from "../state.js";
-import { fillFilters, loadAllBrowserItems } from "../structure.js";
+import { fillFilters } from "../structure.js";
 
 export function createShell({loadBrowserItems, renderOverview, renderTree}) {
   async function reloadProjectData() {
@@ -16,8 +16,7 @@ export function createShell({loadBrowserItems, renderOverview, renderTree}) {
     renderOverview();
     renderTree();
     fillFilters();
-    await loadAllBrowserItems();
-    await loadBrowserItems();
+    await loadBrowserItems({ refresh: true });
     await loadModels();
     rememberMainPanelScroll(scrollSnapshot);
     restoreMainPanelScroll(scrollSnapshot);
