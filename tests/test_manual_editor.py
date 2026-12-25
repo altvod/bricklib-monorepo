@@ -13,6 +13,10 @@ from bricklib_application.manual_editor.suggestions import substitution
 from bricklib_core.ids.asset_library import BrickConnectionName
 from bricklib_manuals.dsl.source import ManualSource
 from bricklib_manuals.plan.errors import ManualPlanExecutionError
+from bricklib_workspace.project.model.policies import (
+    DistanceLiteralPolicy,
+    ProjectPolicies,
+)
 from bricklib_workspace.project.project_loader import ProjectLoader
 
 BLOCK = "example.brick-01-default"
@@ -169,6 +173,28 @@ pending = step {
         self.assertEqual(len(reopened["bricks"]), 21)
         self.assertTrue(all(b["ref"] for b in reopened["bricks"]))
         self.assertEqual(len(reopened["groups"]), 3)
+
+    def test_zero_pivots_with_variables_only(self):
+        policies = ProjectPolicies(DistanceLiteralPolicy.VARIABLES_ONLY)
+        self.app = BricklibApplication(
+            self.app.project_dir, replace(self.app.registry, policies=policies)
+        )
+        self.apply("new", step="frame", asset=BLOCK, angle=45)
+        self.end()
+        self.apply(
+            "rotate",
+            step="turn",
+            group=self.ctx["groups"][0]["id"],
+            angle=90,
+            pivot=[0, -0.0, 0],
+        )
+        self.assertEqual(
+            self.payload["updated_content"].count('point("0", "0", "0")'), 2
+        )
+
+    def test_mixed_pivot_preserves_nonzero_units(self):
+        self.apply("new", step="frame", asset=BLOCK, angle=45, pivot=[-2, 0, 3])
+        self.assertIn('point("-2 mm", "0", "3 mm")', self.payload["updated_content"])
 
     def test_merge_and_rotate(self):
         base = self.start()

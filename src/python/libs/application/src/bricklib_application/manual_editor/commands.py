@@ -22,7 +22,11 @@ def number(n, precision=6):
 def vector(values, unit):
     if len(values) != 3:
         raise ValueError("Expected three coordinates")
-    return ", ".join(f'"{number(v)}{unit}"' for v in values)
+    coordinates = []
+    for value in values:
+        numeric = float(value)
+        coordinates.append('"0"' if numeric == 0 else f'"{number(numeric)}{unit}"')
+    return ", ".join(coordinates)
 
 
 def rotation(action):
