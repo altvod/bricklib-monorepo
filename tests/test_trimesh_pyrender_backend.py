@@ -33,7 +33,11 @@ from bricklib_rendering.errors import (
     UnsupportedRenderMaterialError,
 )
 from bricklib_rendering.lighting import AmbientLight, DirectionalLight, PointLight
-from bricklib_rendering.material import RenderMaterial, RenderMaterialLibrary
+from bricklib_rendering.material import (
+    RenderMaterial,
+    RenderMaterialLibrary,
+    RenderSpeck,
+)
 from bricklib_rendering.materialization import MultiRenderMaterial, SingleRenderMaterial
 from bricklib_rendering.renderer import Renderer
 from bricklib_rendering.scene import (
@@ -97,6 +101,22 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         backend.clear.assert_called_once()
         cache.get_program("mesh.vert", "mesh.frag", defines={"lights": 1})
         self.assertEqual(backend.get_program.call_count, 3)
+
+    def test_speck_shader_is_isolated_from_plain_and_depth_passes(self):
+        backend = Mock()
+        backend.get_program.side_effect = lambda *args: Mock()
+        cache = _ContextPrograms(backend)
+        plain = cache.get_program("mesh.vert", "mesh.frag")
+        depth = cache.get_program("mesh_depth.vert", "mesh_depth.frag")
+        cache.specks = (1, 2)
+        speckled = cache.get_program("mesh.vert", "mesh.frag")
+        self.assertIsNot(plain, speckled)
+        self.assertIs(depth, cache.get_program("mesh_depth.vert", "mesh_depth.frag"))
+        cache.specks = (3, 4)
+        self.assertIs(speckled, cache.get_program("mesh.vert", "mesh.frag"))
+        self.assertEqual(speckled._bricklib_values, (3, 4))
+        cache.specks = ()
+        self.assertIs(plain, cache.get_program("mesh.vert", "mesh.frag"))
 
     def test_native_offscreen_renderer_retries_empty_display_list(self) -> None:
         renderer = object()
@@ -316,6 +336,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
                     material_id: RenderMaterial(
                         color=RgbColor(1.0, 0.0, 0.0),
                         opacity=0.5,
+                        specks=(RenderSpeck(RgbColor(0, 0, 1), 0.2, 0.1),),
                     )
                 }
             )
@@ -327,6 +348,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         )
 
         self.assertEqual(material.rgba, (0.0, 1.0, 0.0, 0.5))
+        self.assertEqual(material.specks, (RenderSpeck(RgbColor(0, 1, 0), 0.2, 0.1),))
 
     def test_material_resolver_supports_named_model_parts(self) -> None:
         first_id = MaterialId("first")

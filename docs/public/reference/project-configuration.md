@@ -579,10 +579,23 @@ representation:
   opacity: 1
   metallic: 0
   roughness: 0.65
+  specks:
+    - color: "#152030"
+      size: 0.35
+      coverage: 0.04
+    - color: "#FFFFFF"
+      size: 0.18
+      coverage: 0.08
 ```
 
 `opacity`, `metallic`, and `roughness` are optional. `opacity` defaults to
 `1.0`, `metallic` defaults to `0.0`, and `roughness` defaults to `0.65`.
+
+Omit `specks` or use `[]` for uniform color. Each entry requires an RGB
+`color`, a positive particle diameter `size` in millimeters and a
+`coverage` fraction between 0 and 1. Total coverage may reach 1.
+The example targets 4% dark and 8% white. Actual coverage varies across
+the surface. Specks share the material's opacity, metallic and roughness.
 
 ## Materialized Bricks
 

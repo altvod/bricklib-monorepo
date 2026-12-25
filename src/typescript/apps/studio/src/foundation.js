@@ -641,6 +641,11 @@ function normalizedMaterialDraft(draft) {
     opacity: normalizeMaterialOpacity(draft.opacity),
     metallic: normalizeMaterialCoefficient(draft.metallic, 0),
     roughness: normalizeMaterialCoefficient(draft.roughness, 0.65),
+    specks: (draft.specks || []).map(({ color, size, coverage }) => ({
+      color: normalizeRgbHexColor(color) || "#FFFFFF",
+      size: Number(size),
+      coverage: Number(coverage),
+    })),
     vendorInfo: {
       vendorName: draft.vendorInfo?.vendorName || "",
       vendorMaterialId: draft.vendorInfo?.vendorMaterialId || "",

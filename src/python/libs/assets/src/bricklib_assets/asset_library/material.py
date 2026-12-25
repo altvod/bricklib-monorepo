@@ -7,6 +7,15 @@ from bricklib_core.models.identified import IdentifiedItem
 
 
 @dataclasses.dataclass(frozen=True)
+class MaterialSpeck:
+    """One population of colored inclusions with a diameter in millimeters."""
+
+    color: RgbColor
+    size: float
+    coverage: float
+
+
+@dataclasses.dataclass(frozen=True)
 class MaterialRepresentation:
     """
     Renderable appearance information for a material.
@@ -16,6 +25,7 @@ class MaterialRepresentation:
     opacity: float = 1.0
     metallic: float = 0.0
     roughness: float = 0.65
+    specks: tuple[MaterialSpeck, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)

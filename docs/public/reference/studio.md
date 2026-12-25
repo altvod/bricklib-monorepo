@@ -67,6 +67,13 @@ A 3MF can have several definitions. A file without one is valid. **Issues** list
 preview errors encountered while browsing. The panel also reports missing directories
 and references to absent or excluded files. Studio leaves the 3MF files untouched.
 
+## Edit material specks
+
+Open a material and choose **Add speck** for each color. Set its diameter in
+millimeters and coverage in percent. Keep the total at or below 100%.
+Use **Refresh** or enable **Auto-refresh** to inspect the rendered material.
+The Assets card shows the base color and the number of speck types.
+
 ## Create materialized bricks
 
 ![Two materializations of a connector shown beside the geometry editor and the material browser](studio/materializations.png)

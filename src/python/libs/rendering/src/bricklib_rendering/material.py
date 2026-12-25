@@ -18,6 +18,15 @@ class TextureReference:
 
 
 @dataclasses.dataclass(frozen=True)
+class RenderSpeck:
+    """One population of colored inclusions with a diameter in millimeters."""
+
+    color: RgbColor
+    size: float
+    coverage: float
+
+
+@dataclasses.dataclass(frozen=True)
 class RenderMaterial:
     """
     Renderer-facing material definition.
@@ -28,6 +37,7 @@ class RenderMaterial:
     metallic: float = 0.0
     roughness: float = 0.65
     texture: TextureReference | None = None
+    specks: tuple[RenderSpeck, ...] = ()
 
 
 @dataclasses.dataclass(frozen=True)

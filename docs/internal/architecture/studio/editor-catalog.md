@@ -16,7 +16,7 @@ on backend capabilities. A dash means no dedicated companion or rotation mode.
 | Connection primitive | Rotation symmetry | — | — | — |
 | Connection port | Provided and accepted placements, enactments | — | — | — |
 | Transform template | Ordered transformations | Transformation | — | Yes |
-| Material | Material properties | Material | — | Yes |
+| Material | Material properties and repeatable speck colors, diameters and coverage | Material | — | Yes |
 | Variable | Formula | Value | — | — |
 | Camera preset | Camera type and parameters | Preview | Object | Yes |
 | Lighting preset | Typed lights | Preview | Camera/object | Yes |

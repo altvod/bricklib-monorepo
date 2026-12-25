@@ -4,12 +4,17 @@ from bricklib_assets.asset_library.material import (
     Material,
     MaterialId,
     MaterialRepresentation,
+    MaterialSpeck,
     MaterialType,
     MaterialVendorInfo,
 )
 from bricklib_assets.asset_library.model import AssetLibrary
 from bricklib_core.colors.model import RgbColor
-from bricklib_rendering.material import RenderMaterial, RenderMaterialLibrary
+from bricklib_rendering.material import (
+    RenderMaterial,
+    RenderMaterialLibrary,
+    RenderSpeck,
+)
 from bricklib_workspace.project.render_material_library_builder import (
     DuplicateMaterialDefinitionError,
     InvalidMaterialCoefficientError,
@@ -28,6 +33,7 @@ class ProjectRenderMaterialLibraryBuilderTest(unittest.TestCase):
                 opacity=0.4,
                 metallic=0.25,
                 roughness=0.8,
+                specks=(MaterialSpeck(RgbColor(1, 0, 0), 0.2, 0.1),),
             ),
             self._material("black", RgbColor(0.0, 0.0, 0.0)),
             self._material("white", RgbColor(1.0, 1.0, 1.0)),
@@ -44,6 +50,7 @@ class ProjectRenderMaterialLibraryBuilderTest(unittest.TestCase):
                         opacity=0.4,
                         metallic=0.25,
                         roughness=0.8,
+                        specks=(RenderSpeck(RgbColor(1, 0, 0), 0.2, 0.1),),
                     ),
                     MaterialId("black"): RenderMaterial(RgbColor(0.0, 0.0, 0.0)),
                     MaterialId("white"): RenderMaterial(RgbColor(1.0, 1.0, 1.0)),
@@ -116,6 +123,7 @@ class ProjectRenderMaterialLibraryBuilderTest(unittest.TestCase):
         opacity: float = 1.0,
         metallic: float = 0.0,
         roughness: float = 0.65,
+        specks: tuple[MaterialSpeck, ...] = (),
     ) -> Material:
         return Material(
             id=MaterialId(value),
@@ -126,5 +134,6 @@ class ProjectRenderMaterialLibraryBuilderTest(unittest.TestCase):
                 opacity=opacity,
                 metallic=metallic,
                 roughness=roughness,
+                specks=specks,
             ),
         )

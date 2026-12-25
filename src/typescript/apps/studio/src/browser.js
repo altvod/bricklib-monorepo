@@ -236,6 +236,7 @@ function renderMaterialPreview(asset, container) {
   appendMaterialPreviewField(details, "Type", preview.type);
   appendMaterialPreviewField(details, "Metallic", metallicLabel);
   appendMaterialPreviewField(details, "Roughness", roughnessLabel);
+  if (preview.specks?.length) appendMaterialPreviewField(details, "Speck types", String(preview.specks.length));
   appendMaterialPreviewField(details, "Vendor", preview.vendor_name);
   appendMaterialPreviewField(details, "Vendor ID", preview.vendor_material_id);
   appendMaterialPreviewField(details, "Name", preview.vendor_material_name, {

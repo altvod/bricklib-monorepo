@@ -5,7 +5,11 @@ from typing import Any
 
 from bricklib_core.ids.asset_library import MaterialId
 from bricklib_rendering.errors import UnsupportedRenderMaterialError
-from bricklib_rendering.material import RenderMaterial, RenderMaterialLibrary
+from bricklib_rendering.material import (
+    RenderMaterial,
+    RenderMaterialLibrary,
+    RenderSpeck,
+)
 from bricklib_rendering.materialization import (
     MultiRenderMaterial,
     RenderMaterialization,
@@ -23,6 +27,7 @@ class ResolvedPbrMaterial:
     rgba: tuple[float, float, float, float]
     metallic: float = 0.0
     roughness: float = 0.65
+    specks: tuple[RenderSpeck, ...] = ()
 
 
 class RenderMaterialResolver:
@@ -57,6 +62,13 @@ class RenderMaterialResolver:
                 _clamp_channel(color.green),
                 _clamp_channel(color.blue),
                 _clamp_channel(opacity),
+            ),
+            specks=tuple(
+                dataclasses.replace(
+                    item, color=style.emphasis.apply_to_color(item.color)
+                )
+                for item in material.specks
+                if item.coverage
             ),
             metallic=_clamp_channel(material.metallic),
             roughness=_clamp_channel(material.roughness),

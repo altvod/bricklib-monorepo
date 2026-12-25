@@ -235,6 +235,11 @@ function serializeMaterialRepresentationBlock(draft) {
     `  opacity: ${formatMaterialOpacity(normalized.opacity)}`,
     `  metallic: ${formatMaterialCoefficient(normalized.metallic, 0)}`,
     `  roughness: ${formatMaterialCoefficient(normalized.roughness, 0.65)}`,
+    ...(normalized.specks.length ? ["  specks:", ...normalized.specks.flatMap((item) => [
+      `    - color: ${formatYamlQuotedScalar(item.color)}`,
+      `      size: ${item.size}`,
+      `      coverage: ${item.coverage}`,
+    ])] : []),
   ];
 }
 
@@ -248,6 +253,7 @@ function materialSourceObject(draft) {
       opacity: normalized.opacity,
       metallic: normalized.metallic,
       roughness: normalized.roughness,
+      ...(normalized.specks.length ? { specks: normalized.specks } : {}),
     },
   };
 }
@@ -260,6 +266,7 @@ function materialDetailDataFromDraft(draft) {
     opacity: normalized.opacity,
     metallic: normalized.metallic,
     roughness: normalized.roughness,
+    specks: normalized.specks,
     vendor_info: {
       vendor_name: nullableTextValue(normalized.vendorInfo.vendorName),
       vendor_material_id: nullableTextValue(normalized.vendorInfo.vendorMaterialId),

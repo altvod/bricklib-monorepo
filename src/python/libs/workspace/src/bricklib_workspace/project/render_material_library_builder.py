@@ -4,7 +4,11 @@ from bricklib_assets.asset_library.material import Material
 from bricklib_assets.asset_library.model import AssetLibrary
 from bricklib_core.colors.model import RgbColor
 from bricklib_core.ids.asset_library import MaterialId
-from bricklib_rendering.material import RenderMaterial, RenderMaterialLibrary
+from bricklib_rendering.material import (
+    RenderMaterial,
+    RenderMaterialLibrary,
+    RenderSpeck,
+)
 
 __all__ = [
     "DuplicateMaterialDefinitionError",
@@ -77,6 +81,12 @@ class ProjectRenderMaterialLibraryBuilder:
                 material.id,
                 "metallic",
                 material.representation.metallic,
+            ),
+            specks=tuple(
+                RenderSpeck(
+                    _convert_color(material.id, item.color), item.size, item.coverage
+                )
+                for item in material.representation.specks
             ),
             roughness=_validate_coefficient(
                 material.id,

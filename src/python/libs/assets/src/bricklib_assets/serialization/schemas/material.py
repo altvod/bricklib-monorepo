@@ -1,10 +1,19 @@
+from math import fsum
 from typing import Any
 
-from marshmallow import ValidationError, fields, validate
+from marshmallow import (
+    ValidationError,
+    fields,
+    post_dump,
+    post_load,
+    validate,
+    validates_schema,
+)
 
 from bricklib_assets.asset_library.material import (
     Material,
     MaterialRepresentation,
+    MaterialSpeck,
     MaterialType,
     MaterialVendorInfo,
 )
@@ -12,6 +21,17 @@ from bricklib_assets.serialization.schemas.tags import TagsField
 from bricklib_core.serialization.schemas.base import DataclassSchema
 from bricklib_core.serialization.schemas.color import RgbColorSchema
 from bricklib_core.serialization.schemas.ids import MaterialIdSchema
+
+
+class MaterialSpeckSchema(DataclassSchema):
+    """Validate a speck diameter and target surface fraction."""
+
+    dataclass_type = MaterialSpeck
+    color = RgbColorSchema(required=True)
+    size = fields.Float(
+        required=True, validate=validate.Range(min=0, min_inclusive=False)
+    )
+    coverage = fields.Float(required=True, validate=validate.Range(min=0, max=1))
 
 
 class MaterialRepresentationSchema(DataclassSchema):
@@ -34,6 +54,24 @@ class MaterialRepresentationSchema(DataclassSchema):
         load_default=0.65,
         validate=validate.Range(min=0.0, max=1.0),
     )
+
+    specks = fields.List(fields.Nested(MaterialSpeckSchema), load_default=tuple)
+
+    @post_dump
+    def omit_empty_specks(self, data, **kwargs):
+        # Keep plain material source and cache fingerprints unchanged.
+        if not data.get("specks"):
+            data.pop("specks", None)
+        return data
+
+    @validates_schema
+    def validate_specks(self, data, **kwargs):
+        if fsum(item.coverage for item in data["specks"]) > 1:
+            raise ValidationError("Total speck coverage cannot exceed 100%.", "specks")
+
+    @post_load
+    def make_dataclass(self, data, **kwargs):
+        return MaterialRepresentation(**{**data, "specks": tuple(data["specks"])})
 
 
 class MaterialVendorInfoSchema(DataclassSchema):

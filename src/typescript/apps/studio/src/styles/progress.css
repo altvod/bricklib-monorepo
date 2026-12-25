@@ -779,3 +779,19 @@
   min-width: 0;
   padding: 0 8px;
 }
+
+.material-speck-row {
+  display: grid;
+  grid-template-columns: auto auto minmax(0, 1fr) minmax(0, 1fr) auto;
+  align-items: end;
+  gap: 6px;
+}
+
+.material-speck-row input[type="number"] {
+  width: 100%;
+  min-width: 0;
+}
+
+.material-specks > button {
+  margin-top: 8px;
+}

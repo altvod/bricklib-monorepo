@@ -220,6 +220,9 @@ The current material representation supports:
 - opacity
 - metallic coefficient
 - roughness coefficient
+- optional [colored specks](project-configuration.md#materials) fixed to the
+  object during motion. Small specks blend into the average color as the
+  camera moves away.
 
 Materialized bricks may use a single material for the whole model or assign
 materials to named model parts.

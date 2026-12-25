@@ -90,6 +90,11 @@ from bricklib_rendering_pyrender.mesh_extraction import (
     extract_meshes,
 )
 from bricklib_rendering_pyrender.model_cache import TrimeshModelCache
+from bricklib_rendering_pyrender.specks import (
+    install_speck_programs,
+    specialize_program,
+    speck_uniforms,
+)
 
 _EDGE_LINE_MODE = 1
 _TRIANGLE_MODE = 4
@@ -352,6 +357,8 @@ class TrimeshPyrenderRenderer(Renderer):
             )
             for mesh in loaded_object.meshes
         )
+        if any(material.specks for material in materials):
+            pyrender_scene._bricklib_has_specks = True
         key = (render_object.model, materials, edge_style)
         pose = _matrix_to_numpy(loaded_object.transform, dependencies)
         if key not in prototypes:
@@ -387,6 +394,10 @@ class TrimeshPyrenderRenderer(Renderer):
                 material=make_pyrender_material(dependencies.pyrender, material),
                 smooth=self._smooth,
             )
+            if material.specks:
+                values = speck_uniforms(material.specks, dependencies.numpy)
+                for primitive in pyrender_mesh.primitives:
+                    primitive._bricklib_specks = values
             edge_mesh = None
             if edge_style is not None:
                 edge_mesh = _make_edge_mesh(
@@ -961,6 +972,12 @@ def _render_with_edge_depth_bias(
     if internal_renderer is None:
         return offscreen_renderer.render(pyrender_scene, flags=flags)
 
+    if getattr(pyrender_scene, "_bricklib_has_specks", False) is True and not getattr(
+        internal_renderer, "_bricklib_specks_installed", False
+    ):
+        install_speck_programs(internal_renderer)
+        internal_renderer._bricklib_specks_installed = True
+
     original_draw_primitive = internal_renderer._bind_and_draw_primitive
 
     def draw_primitive_with_edge_bias(
@@ -1044,10 +1061,14 @@ class _ContextPrograms:
     def __init__(self, cache):
         self._cache = cache
         self._variants = {}
+        self.specks = ()
 
     def get_program(
         self, vertex_shader, fragment_shader, geometry_shader=None, defines=None
     ):
+        count = len(self.specks) if fragment_shader == "mesh.frag" else 0
+        if count:
+            defines = {**(defines or {}), "BRICKLIB_SPECK_COUNT": count}
         key = (
             vertex_shader,
             fragment_shader,
@@ -1058,7 +1079,12 @@ class _ContextPrograms:
             self._variants[key] = self._cache.get_program(
                 vertex_shader, fragment_shader, geometry_shader, defines
             )
-        return self._variants[key]
+            if count:
+                specialize_program(self._variants[key], count)
+        program = self._variants[key]
+        if count:
+            program._bricklib_values = self.specks
+        return program
 
     def clear(self):
         self._variants.clear()

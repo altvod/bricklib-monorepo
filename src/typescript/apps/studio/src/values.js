@@ -382,6 +382,12 @@ function renderMaterialPreviewSummary(tab) {
   summary.appendChild(makeElement("span", { text: metallic, title: "Metallic" }));
   const roughness = `R ${materialCoefficientToPercent(draft.roughness, 0.65)}%`;
   summary.appendChild(makeElement("span", { text: roughness, title: "Roughness" }));
+  if (draft.specks.length) {
+    const total = draft.specks.reduce((sum, item) => sum + item.coverage, 0);
+    const label = makeElement("span", { text: `Specks ${Number((total * 100).toFixed(4))}%`, title: "Total speck coverage" });
+    if (total > 1 + Number.EPSILON) label.setAttribute("role", "alert");
+    summary.appendChild(label);
+  }
   return summary;
 }
 
@@ -677,6 +683,7 @@ function materialFallbackDraft(tab) {
     opacity: data.opacity,
     metallic: data.metallic,
     roughness: data.roughness,
+    specks: data.specks ?? data.representation?.specks,
     vendorInfo: {
       vendorName: data.vendor_info?.vendor_name || "",
       vendorMaterialId: data.vendor_info?.vendor_material_id || "",
@@ -715,6 +722,7 @@ function parseMaterialSource(content) {
     result.opacity = parseYamlNullableScalar(fields.opacity);
     result.metallic = parseYamlNullableScalar(fields.metallic);
     result.roughness = parseYamlNullableScalar(fields.roughness);
+    result.specks = parseSimpleYamlDocument(content).representation?.specks || [];
   }
   return result;
 }

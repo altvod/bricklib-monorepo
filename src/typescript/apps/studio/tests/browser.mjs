@@ -1,3 +1,4 @@
+import { testMaterialSpecks } from "./material-specks.mjs";
 import { testWorkspace } from "./workspace.mjs";
 import { testManualEditor } from "./manual-editor.mjs";
 import assert from "node:assert/strict";
@@ -51,6 +52,7 @@ try {
   await testMaterializations(page);
   await testManualEditor(page);
   await testWorkspace(page);
+  await testMaterialSpecks(page);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

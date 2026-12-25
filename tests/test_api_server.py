@@ -1384,6 +1384,47 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(payload["data"]["vendor_info"]["vendor_material_id"], None)
         self.assertEqual(payload["data"]["vendor_info"]["vendor_material_name"], None)
 
+    def test_material_specks_structured_and_raw_source(self):
+        router = _router(self.app)
+        ref = {
+            "owner": {"type": "library", "id": "example"},
+            "kind": "material",
+            "id": "example-material",
+        }
+        specks = [
+            {"color": "#223344", "size": 0.4, "coverage": 0.05},
+            {"color": "#FFFFFF", "size": 0.2, "coverage": 0.08},
+        ]
+        detail = {
+            "type": "generic",
+            "vendor_info": dict.fromkeys(
+                ["vendor_name", "vendor_material_id", "vendor_material_name"]
+            ),
+            "representation": {"color": "#3094FF", "specks": specks},
+        }
+        result = _post_json(
+            router,
+            "/api/assets/render-structured-source",
+            {"asset_ref": ref, "detail_data": detail},
+        )
+        self.assertEqual(result["data"]["specks"], specks)
+        content = result["content"]
+        for source, valid in [
+            (content, True),
+            (content.replace("coverage: 0.08", "coverage: 1.0"), False),
+        ]:
+            check = _post_json(
+                router,
+                "/api/assets/check-updates",
+                {
+                    "asset_ref": ref,
+                    "updates": {"source": {"content": source}},
+                },
+            )
+            self.assertEqual(check["can_save"], valid)
+            if not valid:
+                self.assertIn("coverage", str(check["diagnostics"]))
+
     def test_asset_details_endpoint_returns_variable_editor_data(self) -> None:
         payload = (
             _router(self.app)

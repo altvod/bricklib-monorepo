@@ -934,8 +934,54 @@ export function createConnectionEditor({openAsset, applyBrickGeometryDraft, appl
     vendor.appendChild(vendorEditor);
     const fragment = document.createDocumentFragment();
     fragment.appendChild(section);
+    fragment.appendChild(renderSpecks(tab, draft));
     fragment.appendChild(vendor);
     return fragment;
+  }
+
+  function renderSpecks(tab, draft) {
+    const section = makeCompanionSection("Specks");
+    const list = makeElement("div", { className: "material-specks" });
+    const add = makeElement("button", { className: "transformation-add-button", text: "Add speck" });
+    add.type = "button";
+    const update = (apply, status, options = {}) =>
+      updateMaterialDraft(tab, (next) => apply(next.specks), status, options);
+    add.onclick = () => update((items) => {
+      items.push({ color: "#FFFFFF", size: 0.25, coverage: 0.05 });
+    }, "Speck added.");
+    const append = appendList({ list, add, noun: "speck", update });
+    draft.specks.forEach((item, index) => {
+      const row = makeElement("div", { className: "material-speck-row" });
+      for (const [key, title] of [["color", "Color"], ["size", "Size (mm)"], ["coverage", "Coverage (%)"]]) {
+        const label = makeElement("label", { className: "structured-field" });
+        label.appendChild(makeElement("span", { text: title }));
+        const color = key === "color";
+        const percent = key === "coverage";
+        const input = makeElement("input", { className: color ? "material-color-picker" : "structured-input" });
+        input.type = color ? "color" : "number";
+        if (!color) {
+          input.step = "any";
+          input.min = "0";
+          input.required = true;
+          if (percent) input.max = "100";
+        }
+        input.value = percent ? String(Number((item.coverage * 100).toPrecision(12))) : String(item[key]);
+        // A partially typed decimal (for example "0.") is not a valid diameter.
+        input.addEventListener(color ? "input" : "change", () => {
+          const value = color ? input.value : input.valueAsNumber / (percent ? 100 : 1);
+          update((items) => { items[index][key] = value; }, "Speck updated.", { rerender: false });
+        });
+        label.appendChild(input);
+        row.appendChild(label);
+      }
+      const remove = makeIconButton("trash", "Remove speck");
+      remove.onclick = () => update((items) => items.splice(index, 1), "Speck removed.");
+      row.appendChild(remove);
+      append(row, row, index);
+    });
+    list.appendChild(add);
+    section.appendChild(list);
+    return section;
   }
 
   function renderMaterialOpacityEditor(tab, draft) {

@@ -72,7 +72,10 @@ from bricklib_assets.serialization.schemas.asset_library import (
     TransformTemplateSchema,
     VariableDefinitionSchema,
 )
-from bricklib_assets.serialization.schemas.material import MaterialSchema
+from bricklib_assets.serialization.schemas.material import (
+    MaterialRepresentationSchema,
+    MaterialSchema,
+)
 from bricklib_assets.serialization.schemas.rendering import (
     CameraPresetSchema,
     LightingPresetSchema,
@@ -287,6 +290,26 @@ class SerializationSchemaTest(unittest.TestCase):
         )
         with self.assertRaises(ValidationError):
             schema.deserialize("#336699")
+
+    def test_material_specks_round_trip_and_validate(self):
+        schema = MaterialRepresentationSchema()
+        base = {"color": "#113355"}
+        self.assertEqual(schema.load(base).specks, ())
+        self.assertNotIn("specks", schema.dump(schema.load(base)))
+        first = {"color": "#ABCDEF", "size": 0.3, "coverage": 0.7}
+        second = {"color": "#000000", "size": 0.1, "coverage": 0.3}
+        value = schema.load({**base, "specks": [first, second]})
+        self.assertEqual(schema.dump(value)["specks"], [first, second])
+        self.assertEqual(schema.load(schema.dump(value)), value)
+        for invalid in (
+            {"color": "oops"},
+            {"size": 0},
+            {"size": -1},
+            {"coverage": -0.1},
+            {"coverage": 0.31},
+        ):
+            with self.subTest(invalid=invalid), self.assertRaises(ValidationError):
+                schema.load({**base, "specks": [first, {**second, **invalid}]})
 
     def test_material_schema_round_trip(self) -> None:
         material = Material(
