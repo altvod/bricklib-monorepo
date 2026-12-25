@@ -126,6 +126,18 @@ export function createBrowser({appendPreviewOverlayControls, observePreviewEleme
     const previewState = state.previewStates[key];
     container.replaceChildren();
     container.dataset.previewStatus = previewState?.status || "placeholder";
+    if (container.classList.contains("set-brick-thumbnail")) {
+      container.title = "";
+      if (previewState?.status === "error") {
+        container.title = previewState.message || "Preview error";
+        container.appendChild(createIcon("file", "asset-card-preview-icon"));
+        return;
+      }
+      if (["queued", "rendering"].includes(previewState?.status)) {
+        container.appendChild(makeElement("span", { className: "preview-spinner" }));
+        return;
+      }
+    }
     if (previewState?.status === "ready" && previewState.previewUrl) {
       if (
         connectionPreviewAssetTypes.has(asset.asset_type) &&

@@ -108,6 +108,22 @@ export function createTags({redrawPreviewContent, handleSourceEditorInput, initi
   }
 
   function initializeAssetPreviewsIn(root) {
+    const lazy = root.querySelectorAll("[data-lazy-preview-asset-key]");
+    if (lazy.length) {
+      const observer = new IntersectionObserver((entries) => {
+        if (!root.isConnected) return observer.disconnect();
+        for (const { target, isIntersecting } of entries) {
+          if (!target.isConnected) observer.unobserve(target);
+          if (!isIntersecting || !target.isConnected) continue;
+          observer.unobserve(target);
+          target.dataset.previewAssetKey = target.dataset.lazyPreviewAssetKey;
+          delete target.dataset.lazyPreviewAssetKey;
+          const asset = previewElementAsset(target);
+          if (asset) initializeAssetPreview(asset, target);
+        }
+      });
+      lazy.forEach((element) => observer.observe(element));
+    }
     root.querySelectorAll("[data-preview-asset-key]").forEach((element) => {
       const asset = previewElementAsset(element);
       if (asset) {

@@ -672,71 +672,74 @@ function closeAssetReferencePickers() {
     });
 }
 
-function renderSetInventoryPreviewPane(tab) {
-  const draft = setDraft(tab);
-  const pane = makeElement("div", { className: "set-inventory-preview-pane" });
-  const totalCount = draft.bricks.reduce(
+export function renderSetBrickThumbnail(tab, brick) {
+  const ref = assetReferenceDetail(tab, "materialized-brick", brick.materializedBrickId);
+  const preview = makeElement("div", {
+    className: "asset-card-preview materialization-preview set-brick-thumbnail",
+  });
+  if (ref.resolved) {
+    preview.dataset.lazyPreviewAssetKey = assetKey(ref);
+  } else {
+    preview.classList.add("unresolved");
+    preview.title = brick.materializedBrickId
+      ? `Unknown materialized brick: ${brick.materializedBrickId}`
+      : "Missing materialized brick";
+    preview.appendChild(createIcon("materialized-brick", "asset-card-preview-icon"));
+  }
+  return preview;
+}
+
+function inventoryTotal(draft) {
+  return draft.bricks.reduce(
     (total, brick) => total + normalizedSetBrickCountNumber(brick.count),
     0,
   );
-  const summary = makeElement("div", { className: "set-inventory-summary" });
-  summary.appendChild(
-    renderSetInventoryStat("Entries", String(draft.bricks.length)),
-  );
-  summary.appendChild(renderSetInventoryStat("Total bricks", String(totalCount)));
-  pane.appendChild(summary);
+}
 
-  const list = makeElement("div", { className: "set-inventory-list" });
-  if (draft.bricks.length === 0) {
-    list.appendChild(
-      makeElement("p", { className: "status-line", text: "Set has no bricks." }),
-    );
+function renderSetInventoryPreviewPane(tab) {
+  const draft = setDraft(tab);
+  const pane = makeElement("div", { className: "set-inventory-preview-pane" });
+  const summary = makeElement("div", { className: "set-inventory-summary" });
+  summary.append(
+    makeElement("span", { text: `Entries ${draft.bricks.length}` }),
+    makeElement("span", { className: "set-inventory-total", text: `Total bricks ${inventoryTotal(draft)}` }),
+  );
+  pane.appendChild(summary);
+  if (!draft.bricks.length) {
+    pane.appendChild(makeElement("p", { className: "status-line", text: "Set has no bricks." }));
+    return pane;
   }
+  const list = makeElement("div", { className: "set-inventory-list" });
   for (const brick of draft.bricks) {
-    list.appendChild(renderSetInventoryItem(tab, brick));
+    const item = makeElement("div", { className: "set-inventory-item" });
+    const frame = makeElement("div", { className: "set-inventory-frame" });
+    frame.append(renderSetBrickThumbnail(tab, brick), makeElement("span", { className: "set-inventory-count" }));
+    const id = makeElement("span", {
+      className: "set-inventory-id",
+      text: brick.materializedBrickId || "Missing materialized brick",
+    });
+    id.title = id.textContent;
+    item.append(frame, makeElement("strong", { className: "set-inventory-alias" }), id);
+    updateInventoryLabels(item, brick);
+    list.appendChild(item);
   }
   pane.appendChild(list);
   return pane;
 }
 
-function renderSetInventoryStat(label, value) {
-  const stat = makeElement("div", { className: "set-inventory-stat" });
-  stat.appendChild(makeElement("span", { text: label }));
-  stat.appendChild(makeElement("strong", { text: value }));
-  return stat;
+function updateInventoryLabels(item, brick) {
+  const alias = item.querySelector(".set-inventory-alias");
+  alias.textContent = brick.alias || "-";
+  alias.title = alias.textContent;
+  item.querySelector(".set-inventory-count").textContent = `×${brick.count || "0"}`;
 }
 
-function renderSetInventoryItem(tab, brick) {
-  const item = makeElement("div", {
-    className: `set-inventory-item${
-      assetReferenceDetail(tab, "materialized-brick", brick.materializedBrickId)
-        ?.resolved === false
-        ? " unresolved"
-        : ""
-    }`,
-  });
-  item.appendChild(createIcon("materialized-brick", "set-inventory-item-icon"));
-  const text = makeElement("div", { className: "set-inventory-item-text" });
-  text.appendChild(
-    makeElement("strong", {
-      text: brick.alias || "-",
-      title: brick.alias || "-",
-    }),
-  );
-  text.appendChild(
-    makeElement("span", {
-      text: brick.materializedBrickId || "Missing materialized brick",
-      title: brick.materializedBrickId || "Missing materialized brick",
-    }),
-  );
-  item.appendChild(text);
-  item.appendChild(
-    makeElement("span", {
-      className: "set-inventory-count",
-      text: `x${brick.count || "0"}`,
-    }),
-  );
-  return item;
+export function updateSetInventoryEntry(draft, index) {
+  const pane = document.querySelector(".set-inventory-preview-pane");
+  const item = pane?.querySelector(".set-inventory-list")?.children[index];
+  if (!item) return;
+  updateInventoryLabels(item, draft.bricks[index]);
+  pane.querySelector(".set-inventory-total").textContent = `Total bricks ${inventoryTotal(draft)}`;
 }
 
 export { loadTransformTemplateSteps };

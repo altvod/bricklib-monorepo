@@ -9,11 +9,12 @@
 | --- | --- |
 | Asset browser thumbnails | Queue saved representations as needed. Settings controls image refresh and caches. |
 | [Materializations](../../../../src/typescript/apps/studio/src/editor/materializations.js) | Read the saved catalogue by geometry owner and ID. Refresh on creation and on request. Queue visible thumbnails independently of draft preview controls. |
+| Set editor and Inventory | Show entries in draft order. Update aliases and quantities locally. Queue visible thumbnails of saved materialized bricks using the browser cache and dimensions. |
 | Rendered asset companion | Initial render, **Refresh** and **Auto-refresh** per open tab when available. |
 | Document Pages | Same draft controls, plus a separate document cache action. |
 | Manual Steps | Initial inspection, **Refresh** and a browser-wide **Auto-refresh** preference for manuals. |
 | Interactive scene or gizmo | Respond directly to navigation, selection and camera actions. |
-| Local swatch, variable value, inventory, page outline | Use their own local or resolved data. Avoid an inactive render switch. |
+| Local swatch, variable value, page outline | Use their own local or resolved data. Avoid an inactive render switch. |
 | Export | Explicit command using current source, followed in Operations. |
 
 For an expensive draft-derived result, provide **both** a one-shot command and a

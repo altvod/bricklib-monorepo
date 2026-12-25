@@ -210,6 +210,17 @@ images, **Assets → Refresh**, and the editor's **Reload** have different scope
 Export uses the current draft even if a preview is stale. It requires an explicit action.
 Local information such as a set inventory or page outline does not need a render switch.
 
+## Review a set inventory
+
+Open **set-001** in the example project. Each **Bricks** row shows the referenced
+brick beside its alias. **Inventory** shows the same entries in order, with a
+quantity on each image and the alias and brick ID below. Hover over a shortened
+label to see it in full.
+
+Change the count for **block** from 4 to 5. Its badge changes to **×5** and
+**Total bricks** rises from 10 to 11 before you save. Two aliases for the same
+brick keep separate tiles. Images use the saved materialized bricks.
+
 ## Inspect a preview
 
 ![Scene preset with upper-right direction controls and a lower-right sphere selector](studio/scene.png)

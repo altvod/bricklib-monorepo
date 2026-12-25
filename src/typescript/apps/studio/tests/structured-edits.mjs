@@ -12,6 +12,17 @@ export async function testStructuredEdits(page) {
   await filter.selectOption("set");
   await card("set-001").click();
   await counts.first().waitFor();
+  const tiles = page.locator(".set-inventory-item");
+  const rowPreview = page.locator(".set-brick-editor .set-brick-thumbnail").first();
+  const tilePreview = tiles.first().locator(".set-brick-thumbnail");
+  await rowPreview.locator("img").waitFor();
+  await tilePreview.locator("img").waitFor();
+  assert.equal(await tiles.count(), await counts.count());
+  assert.equal(await rowPreview.getAttribute("data-preview-state-key"),
+    await tilePreview.getAttribute("data-preview-state-key"));
+  assert.equal(await rowPreview.evaluate(el => el.offsetWidth), 48);
+  assert.ok(await tilePreview.evaluate(el => el.offsetWidth === el.offsetHeight && el.offsetWidth > 48));
+  assert.equal(await tiles.first().locator(".set-inventory-id").textContent(), "brick-01-default");
   const original = await counts.evaluateAll(nodes => nodes.map(node => node.value));
   await view("Source");
   const invalid = "id: set-001\nbricks: [";
@@ -24,6 +35,7 @@ export async function testStructuredEdits(page) {
   await view("Editor");
   await page.locator(".set-brick-add-box").waitFor();
   assert.equal(await counts.count(), 0);
+  assert.equal(await tiles.count(), 0);
   await filter.selectOption("materialized-brick");
   const endpoint = "**/api/assets/render-structured-source";
   const response = page.waitForResponse(endpoint);
@@ -34,6 +46,10 @@ export async function testStructuredEdits(page) {
   await view("Editor");
   assert.equal(await counts.inputValue(), "1");
 
+  const aliasUpdate = page.waitForResponse(endpoint);
+  await page.locator(".set-brick-alias-input").fill("base");
+  assert.equal(await tiles.locator(".set-inventory-alias").textContent(), "base");
+  await aliasUpdate;
   for (const name of ["Check", "Save"]) {
     const gate = Promise.withResolvers();
     await page.route(endpoint, async route => {
@@ -43,6 +59,9 @@ export async function testStructuredEdits(page) {
     const request = page.waitForRequest(endpoint);
     await counts.fill(name === "Check" ? "2" : "3");
     await request;
+    const count = await counts.inputValue();
+    assert.equal(await tiles.locator(".set-inventory-count").textContent(), `×${count}`);
+    assert.equal(await page.locator(".set-inventory-total").textContent(), `Total bricks ${count}`);
     await action(name);
     assert.equal(await dialog.isVisible(), false);
     gate.resolve();

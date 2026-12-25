@@ -31,7 +31,7 @@ port, set inventory and assignment type.
 | Kind | Editor content | Companion |
 | --- | --- | --- |
 | Manual | Scene, step controls, wizard, inventory and port choices | Steps |
-| Set | Brick aliases and quantities | Inventory |
+| Set | Brick thumbnails, aliases, references and quantities | Inventory grid with counts and IDs |
 | Document | Ordered sections, page layout and layers | Pages, Export |
 | Page format | Dimensions, orientation and margins | Page |
 | Manual style | Manual rendering and presentation options | — |

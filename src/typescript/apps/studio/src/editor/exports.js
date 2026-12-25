@@ -2,7 +2,7 @@ import { sendJson } from "../api.ts";
 import { cloneSetDraft, normalizedSetDraft, setBrickAliases, setBrickErrors, setBrickHasErrors, setDraft, setSourceObject } from "../assets.js";
 import { previewImageUrl, saveEditorWorkspace } from "../browser.js";
 import { copySetBrick, insertSetBrick, moveSetBrick, setBrickDropMode, setBrickDropPayload } from "../connection-editor.js";
-import { makeAssetReferenceAlignedActions } from "../controls.js";
+import { makeAssetReferenceAlignedActions, renderSetBrickThumbnail, updateSetInventoryEntry } from "../controls.js";
 import { loadOperation, startOperation } from "../drafts.js";
 import { structuredEditorAvailableForTab, tabSourceReady } from "../editing.js";
 import { clearDocumentExportPoll, clearVideoExportPoll, documentExportFormats, documentExportState, documentPreviewStateKey, pageFormatPreviewPage, pageFormatPreviewPageLabel, pageFormatPreviewPageOptions, renderDocumentExportRunningState, renderVideoExportRunningState, setDocumentExportFormat, setDocumentExportProfileId, setPageFormatPreviewPage, setVideoExportProfileId, setupSetBrickDragSource, videoExportState } from "../exports.js";
@@ -748,7 +748,7 @@ export function createExports({redrawPreviewContent, applyStructuredAssetDraft, 
     const handle = makeIconButton("drag-handle", "Drag to reorder");
     handle.classList.add("set-brick-drag-handle");
     setupSetBrickDragSource(handle, tab, index);
-    row.appendChild(handle);
+    row.append(handle, renderSetBrickThumbnail(tab, brick));
 
     const aliasField = makeElement("label", {
       className: "structured-field set-brick-alias-field",
@@ -891,6 +891,7 @@ export function createExports({redrawPreviewContent, applyStructuredAssetDraft, 
       status,
       options,
     );
+    if (options.rerender === false) updateSetInventoryEntry(setDraft(tab), index);
   }
 
   function updateSetDraft(tab, draft, updater, status, options = {}) {
