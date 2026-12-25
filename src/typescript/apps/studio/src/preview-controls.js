@@ -24,6 +24,7 @@ function materialPreviewForId(tab, materialId) {
       opacity: existing.opacity,
       metallic: existing.metallic,
       roughness: existing.roughness,
+      specks: existing.specks,
     };
   }
   const material = findKnownAssetByTypeAndId(
@@ -36,6 +37,7 @@ function materialPreviewForId(tab, materialId) {
     opacity: material?.preview?.opacity,
     metallic: material?.preview?.metallic,
     roughness: material?.preview?.roughness,
+    specks: material?.preview?.specks,
   };
 }
 

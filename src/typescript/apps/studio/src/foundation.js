@@ -1,3 +1,4 @@
+import { applySpeckTexture } from "./material-specks.js";
 import { loadJson } from "./api.ts";
 import { defaultAssetPreviewHeight, defaultBrickGeometryPreviewColor, editorModeRegistry, elements, mainPanelModeStorageKey, minAssetPreviewHeight, previewViewPitchLimit, previewViewSupportedAssetTypes, state, structuredEditorAssetTypes, treeExpansionStorageKey } from "./state.js";
 
@@ -1957,13 +1958,14 @@ function hslToHex(hue, saturation, lightness) {
   return `#${toHex(channel(0))}${toHex(channel(8))}${toHex(channel(4))}`;
 }
 
-function renderMaterialSwatch(color, opacity = 1) {
+function renderMaterialSwatch(color, opacity = 1, specks = [], size = 18) {
   const swatch = makeElement("span", { className: "material-swatch" });
   const normalizedHex = typeof color === "string" ? color.trim() : "";
   const match = normalizedHex.match(/^#?([0-9a-fA-F]{6})$/);
   if (match) {
     const fill = makeElement("span", { className: "material-swatch-fill" });
     fill.style.backgroundColor = materialPreviewFillColor(normalizedHex, opacity);
+    applySpeckTexture(fill, "#" + match[1], opacity, specks, size);
     swatch.appendChild(fill);
   }
   return swatch;

@@ -72,7 +72,9 @@ and references to absent or excluded files. Studio leaves the 3MF files untouche
 Open a material and choose **Add speck** for each color. Set its diameter in
 millimeters and coverage in percent. Keep the total at or below 100%.
 Use **Refresh** or enable **Auto-refresh** to inspect the rendered material.
-The Assets card shows the base color and the number of speck types.
+The Assets card, material summary, brick assignments and Materializations
+swatches magnify small specks so you can identify colors at a glance.
+Use the 3D preview to judge physical size. The hex value describes the base color.
 
 ## Create materialized bricks
 

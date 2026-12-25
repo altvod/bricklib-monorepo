@@ -417,6 +417,7 @@ function materializedBrickDetailDataFromDraft(tab, draft) {
         opacity: material.opacity,
         metallic: material.metallic,
         roughness: material.roughness,
+        specks: material.specks,
       };
     }),
   };

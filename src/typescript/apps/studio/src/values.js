@@ -373,7 +373,7 @@ function renderMaterialPreviewSummary(tab) {
   const draft = materialDraft(tab);
   const summary = makeElement("div", { className: "material-preview-summary" });
   summary.dataset.materialPreviewSummaryTabId = tab.tabId;
-  summary.appendChild(renderMaterialSwatch(draft.color, draft.opacity));
+  summary.appendChild(renderMaterialSwatch(draft.color, draft.opacity, draft.specks, 24));
   const hex = materialPreviewDisplayHex(draft.color);
   summary.appendChild(makeElement("strong", { text: hex, title: hex }));
   const opacity = `${materialOpacityToPercent(draft.opacity)}%`;

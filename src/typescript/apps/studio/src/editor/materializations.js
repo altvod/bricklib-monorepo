@@ -3,6 +3,7 @@ import {
   assetKey,
   isAssetIdDirty,
   makeElement,
+  renderMaterialSwatch,
   setMainPanelMode,
 } from "../foundation.js";
 import { makeActionButton, makeIconButton } from "../preview-controls.js";
@@ -37,8 +38,12 @@ function brickCard(item, materials, openAsset) {
   const hints = [item.asset_id];
   for (const { part_id, material_ref } of item.preview.assignments) {
     const material = materials.get(assetKey(material_ref));
-    const swatch = el("span", "materialization-swatch");
-    swatch.style.backgroundColor = material?.preview?.color || "transparent";
+    const appearance = material?.preview;
+    const swatch = appearance?.specks?.length
+      ? renderMaterialSwatch(appearance.color, appearance.opacity, appearance.specks, 14)
+      : el("span", "materialization-swatch");
+    swatch.classList.add("materialization-swatch");
+    if (!appearance?.specks?.length) swatch.style.backgroundColor = appearance?.color || "transparent";
     info.append(swatch);
     hints.push(
       (part_id == null ? "" : "Part " + part_id + ": ") + material_ref.id,

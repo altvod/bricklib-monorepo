@@ -589,7 +589,7 @@ function withMaterialAssignment(materials, partId, materialId, fallbackIndex) {
 function renderMaterialAssignmentPreview(tab, materialId) {
   const preview = makeElement("div", { className: "material-assignment-preview" });
   const material = materialPreviewForId(tab, materialId);
-  preview.appendChild(renderMaterialSwatch(material.color, material.opacity));
+  preview.appendChild(renderMaterialSwatch(material.color, material.opacity, material.specks));
   const hex = materialPreviewDisplayHex(material.color);
   if (Number.isFinite(Number(material.opacity))) {
     preview.title = `${hex}, ${Math.round(Number(material.opacity) * 100)}% opacity`;

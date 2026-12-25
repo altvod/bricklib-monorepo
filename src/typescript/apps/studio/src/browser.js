@@ -1,3 +1,4 @@
+import { applySpeckTexture } from "./material-specks.js";
 import { genericPreviewAvailableForAsset } from "./editing.js";
 import { assetIdDraft, assetKey, brickGeometryPreviewColor, isAssetIdDirty, isBrowserAsset, isDefaultPreviewViewState, isSourcePathDirty, makeElement, materialPreviewDisplayHex, materialPreviewFillColor, sourcePathDraftName, stableStringHash, text } from "./foundation.js";
 import { createIcon } from "./icons.ts";
@@ -226,6 +227,7 @@ function renderMaterialPreview(asset, container) {
   const swatch = makeElement("div", { className: "material-preview-swatch" });
   const fill = makeElement("div", { className: "material-preview-fill" });
   fill.style.backgroundColor = materialPreviewFillColor(hex, opacity);
+  applySpeckTexture(fill, hex, opacity, preview.specks, 46);
   swatch.appendChild(fill);
   visual.appendChild(swatch);
   visual.appendChild(makeElement("strong", { text: hex, title: hex }));
