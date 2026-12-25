@@ -45,6 +45,10 @@ It remains independent of the Steps inspection policy. A video uses its Export
 companion for explicit output requests. A document has separate page inspection
 and export modes.
 
+The set manual toolbar offers **Ignore set quantities** and **Usage**.
+Inventory labels reflect the cursor. Usage requests totals for the full draft
+on demand and leaves the cursor in place.
+
 ## Other workspace items
 
 Project and CLI configuration use Source, Metadata and Diagnostics. Tag cloud

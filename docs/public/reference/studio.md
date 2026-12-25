@@ -221,6 +221,10 @@ Change the count for **block** from 4 to 5. Its badge changes to **×5** and
 **Total bricks** rises from 10 to 11 before you save. Two aliases for the same
 brick keep separate tiles. Images use the saved materialized bricks.
 
+In a set manual, **Ignore set quantities** lets you exceed stock for this tab.
+**Usage** compares allocations across the whole draft with the saved set.
+See [Build before deciding quantities](../guides/studio.md#build-before-deciding-quantities).
+
 ## Inspect a preview
 
 ![Scene preset with upper-right direction controls and a lower-right sphere selector](studio/scene.png)

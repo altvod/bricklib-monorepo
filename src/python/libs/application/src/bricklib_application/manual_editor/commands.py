@@ -187,9 +187,23 @@ def evaluate(app, payload, set_id):
 
 
 def edit(app, payload, set_id):
+    if payload.get("usage") is True:
+        final = evaluate(app, dict(payload, index=None, insert=False), set_id)
+        return dict(
+            usage=[
+                dict(
+                    id=asset["id"],
+                    syntax=asset["syntax"],
+                    count=asset["count"],
+                    uses=final.used[asset["id"]],
+                )
+                for asset in final.catalog
+            ]
+        )
+    enforce_counts = payload.get("ignore_set_quantities") is not True
     c = evaluate(app, payload, set_id)
     if payload.get("choices"):
-        return choices(c, payload)
+        return choices(c, payload, enforce_counts=enforce_counts)
     if not payload.get("action"):
         return c.context()
     source, index = compose(c, payload["action"])
@@ -202,7 +216,7 @@ def edit(app, payload, set_id):
         if index + 1 < len(result.source.steps)
         else result
     )
-    if set_id:
+    if set_id and enforce_counts:
         for asset in final.catalog:
             if final.used[asset["id"]] > asset["count"]:
                 before = evaluate(

@@ -123,7 +123,7 @@ def rank(cursor, base, items):
     items.sort(key=score)
 
 
-def choices(cursor, payload):
+def choices(cursor, payload, *, enforce_counts=True):
     base = cursor.by_id[payload["base"]] if payload.get("base") else None
     port = payload.get("port")
     if base and port not in cursor.available(base):
@@ -153,7 +153,7 @@ def choices(cursor, payload):
         remaining = asset["count"]
         if remaining is not None:
             remaining -= cursor.used[asset["id"]]
-            if remaining <= 0:
+            if enforce_counts and remaining <= 0:
                 continue
         brick = factory.instantiate(asset["id"], BrickInstanceId(f"candidate-{i}"))
         candidates = options(cursor, base, port, brick)

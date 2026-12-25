@@ -67,6 +67,24 @@ first and cancels the action when nothing is selected. Clearing a selection keep
 earlier choices, the camera and your search. A preselected port stays cleared
 until you select it or re-enter the page.
 
+### Build before deciding quantities
+
+In a set manual, check **Ignore set quantities** in the Editor toolbar to use
+more copies of the listed bricks. You can also change it while picking inventory.
+**New**, **Connect**, **Allocate** and **Repeat** still respect the set's brick
+types and the usual placement rules. The picker shows **used / in set** through
+the selected step. For example, **4 / 4** means you can select a fifth copy
+while the option is checked.
+
+Finish or cancel the action and choose **Usage** to count the entire draft,
+including later steps, repeated copies and allocations still in the buffer.
+Five copies against four in the set show **1** under **Additional needed**.
+Check the buffer for unused allocations before finalizing the quantities.
+Update the set separately if you want to supply more copies.
+
+Uncheck the option to prevent further increases beyond stock. Existing extra
+copies stay in the manual. The option starts off in each newly opened tab.
+
 ### Joining subassemblies at several ports
 
 Choose the primary connection and orientation first. **Add matching pairs** at

@@ -20,6 +20,11 @@ Treat browser state as recoverable convenience. A restored dirty draft is not pr
 of a successful save. Avoid storing large renders or transient requests with tab
 descriptors. Cancel timers and pending work when a tab closes.
 
+**Ignore set quantities** belongs to the open manual tab. Keep it across
+Editor reconstruction and undo/redo. Exclude it from saved workspace state,
+source history and the set inventory. Refresh open inventory choices when
+the setting changes and keep it fixed while reviewing a candidate.
+
 ## Edit lifecycle
 
 1. **Open.** Resolve by reference, activate an existing tab or create one. Load

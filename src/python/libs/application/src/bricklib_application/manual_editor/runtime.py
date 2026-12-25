@@ -237,6 +237,7 @@ class Cursor:
             for k, m in self.state.active_connection_enactments.items()
         ]
         return dict(
+            set_id=self.set_id,
             index=i,
             insert=self.insert,
             name=name,

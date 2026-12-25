@@ -2,7 +2,7 @@ import { testStructuredEdits } from "./structured-edits.mjs";
 import { testAssetFilters } from "./asset-filters.mjs";
 import { testMaterialSpecks } from "./material-specks.mjs";
 import { testWorkspace } from "./workspace.mjs";
-import { testManualEditor } from "./manual-editor.mjs";
+import { testManualEditor, testSetQuantities } from "./manual-editor.mjs";
 import assert from "node:assert/strict";
 import { chromium } from "playwright-core";
 
@@ -57,6 +57,7 @@ try {
   await testManualEditor(page);
   await testWorkspace(page);
   await testMaterialSpecks(page);
+  await testSetQuantities(page);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

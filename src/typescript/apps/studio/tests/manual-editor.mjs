@@ -264,3 +264,42 @@ pins = step {
   assert.ok(await button("Confirm").isDisabled());
   await click("Cancel");
 }
+
+export async function testSetQuantities(page) {
+  await page.locator("#assets-tab").click();
+  await page.locator("#asset-type-filter").selectOption("");
+  await page.locator(".asset-card").filter({ hasText: "set-001-three-block-line" }).first().click();
+  const tab = (name) => page.locator(".primary-editor-tab").filter({ hasText: name }).click();
+  const editor = page.locator(".manual-editor");
+  const click = (name) => editor.getByRole("button", { name, exact: true }).click();
+  const toggle = editor.getByLabel("Ignore set quantities");
+  await tab("Source");
+  await page.locator(".source-editor:read-write").fill(
+    "id = $$set-001-three-block-line\nparts = step {\n" +
+    [1, 2, 3, 4].map(i => "    b" + i + " = allocate($block)\n").join("") + "}\n",
+  );
+  await tab("Editor");
+  await toggle.waitFor();
+  assert.equal(await toggle.isChecked(), false);
+  await click("More");
+  await click("Allocate");
+  await editor.getByText("connector × 4").waitFor();
+  const block = editor.locator(".me-tile").filter({ hasText: /^block/ });
+  assert.equal(await block.count(), 0);
+  await toggle.check();
+  await block.getByText("4 / 4").click();
+  await click("Confirm");
+  await click("Usage");
+  const row = editor.locator(".me-usage .me-over");
+  await row.waitFor();
+  assert.deepEqual(await row.locator("th, td").allTextContents(), ["block", "5", "4", "1"]);
+  await click("Cancel");
+  await toggle.uncheck();
+  await click("New");
+  await editor.getByText("connector × 4").waitFor();
+  assert.equal(await block.count(), 0);
+  await click("Cancel");
+  await tab("Source");
+  assert.equal((await page.locator(".source-editor").inputValue()).match(/allocate\(\$block\)/g).length, 5);
+  console.log("Exceeded set stock, checked usage and restored limits.");
+}

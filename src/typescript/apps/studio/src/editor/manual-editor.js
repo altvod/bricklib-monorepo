@@ -9,6 +9,7 @@ import { syncTabDirty } from "../values.js";
 import { ManualViewport } from "./manual-viewport.js";
 
 const editors = new WeakMap();
+const unlimitedTabs = new WeakSet();
 const actionHints = {
   Undo: "Undo the last confirmed visual edit.",
   Redo: "Reapply the last undone visual edit.",
@@ -139,7 +140,11 @@ class Editor {
     this.message = "";
     this.draw();
     try {
-      const result = await sendJson("/api/manuals/edit", payload, controller.signal);
+      const result = await sendJson(
+        "/api/manuals/edit",
+        { ignore_set_quantities: unlimitedTabs.has(this.tab), ...payload },
+        controller.signal,
+      );
       if (!current()) return;
       this.busy = false;
       success(result);
@@ -209,6 +214,7 @@ class Editor {
     this.action = {};
     this.preview = null;
     this.options = null;
+    this.usage = null;
     this.pairPicker = null;
     this.focusPair = null;
     this.message = "";
@@ -286,9 +292,23 @@ class Editor {
     if (type === "tag") this.action.name = "important";
     this.adjust();
   }
+  setUnlimited(enabled) {
+    const apply = () => {
+      if (enabled) unlimitedTabs.add(this.tab);
+      else unlimitedTabs.delete(this.tab);
+      this.draw();
+    };
+    if (this.page !== "Inventory") return apply();
+    this.request({ ...this.choiceRequest(), ignore_set_quantities: enabled }, (options) => {
+      this.options = options;
+      apply();
+    });
+  }
+  choiceRequest() {
+    return { ...this.data(), choices: true, base: this.action.base, port: this.action.port };
+  }
   loadChoices() {
-    const a = this.action;
-    this.request({ ...this.data(), choices: true, base: a.base, port: a.port }, (r) => {
+    this.request(this.choiceRequest(), (r) => {
       this.options = r;
       if (r.instances.some((v) => v.group) && (r.items.length || r.instances.some((v) => !v.group)))
         this.go("Attachment");
@@ -463,6 +483,20 @@ class Editor {
       button("Undo", () => this.history(false), blocked || !this.undo.length),
       button("Redo", () => this.history(true), blocked || !this.redo.length),
     );
+    if (c.set_id) {
+      const label = el("label", "me-limit");
+      const toggle = el("input");
+      toggle.type = "checkbox";
+      toggle.checked = unlimitedTabs.has(this.tab);
+      toggle.disabled = blocked || (!!this.page && this.page !== "Inventory");
+      label.dataset.hint = "Allow extra copies of bricks in this set for this tab.";
+      toggle.onchange = () => this.setUnlimited(toggle.checked);
+      label.append(toggle, "Ignore set quantities");
+      header.append(
+        label,
+        button("Usage", () => this.showUsage(), blocked || this.page, "", "Count bricks across all steps"),
+      );
+    }
     const bar = el("div", "me-row me-bar");
     const body = (this.body = el("div", "me-body"));
     body.tabIndex = -1;
@@ -698,6 +732,7 @@ class Editor {
     this.tiles.set(img, view);
     tile.append(img, el("span", "", label));
     grid.append(tile);
+    return tile;
   }
   wizard(body) {
     const c = this.context,
@@ -726,6 +761,7 @@ class Editor {
       }
       body.append(summary);
     }
+    if (page === "Usage") return this.usageTable(body);
     if (page === "More") {
       body.append(
         button("Allocate", () => this.begin("allocate")),
@@ -878,6 +914,29 @@ class Editor {
       }
     }
   }
+  showUsage() {
+    this.request({ ...this.data(), usage: true }, ({ usage }) => {
+      this.usage = usage;
+      this.go("Usage");
+    });
+  }
+  usageTable(body) {
+    const table = el("table", "me-usage");
+    table.createCaption().textContent = "All steps, including repeated copies and bricks still in the buffer";
+    const header = table.createTHead().insertRow();
+    for (const name of ["Brick", "Used", "In set", "Additional needed"])
+      header.append(el("th", "", name));
+    const rows = table.createTBody();
+    for (const item of this.usage) {
+      const row = rows.insertRow();
+      const extra = Math.max(0, item.uses - item.count);
+      if (extra) row.className = "me-over";
+      row.title = item.id;
+      row.append(el("th", "", item.syntax.slice(1)));
+      for (const value of [item.uses, item.count, extra]) row.insertCell().textContent = value;
+    }
+    body.append(table);
+  }
   inventory(body) {
     const a = this.action;
     const buffered = a.type === "allocate" ? [] : this.options.instances.filter((b) => !b.group);
@@ -926,15 +985,23 @@ class Editor {
       else if (this.sort === "Most used") items.sort((x, y) => y.uses - x.uses);
       else if (this.sort !== "Suggested") items.sort((x, y) => key(x).localeCompare(key(y)));
       for (const b of items) {
-        const label = b.remaining == null ? b.asset : b.syntax.slice(1) + " × " + b.remaining;
-        this.tile(
+        const unlimited = b.remaining != null && unlimitedTabs.has(this.tab);
+        const label = b.remaining == null ? b.asset : b.syntax.slice(1);
+        const hint = [b.id, b.reason];
+        if (unlimited) hint.push(b.uses + " used / " + b.count + " in set");
+        if (b.remaining < 0) hint.push(-b.remaining + " additional needed");
+        const tile = this.tile(
           grid,
-          label,
+          unlimited || b.remaining == null ? label : label + " × " + b.remaining,
           { asset: b.id },
           () => this.moving(b, true),
           false,
-          [b.id, b.reason].filter(Boolean).join(" · "),
+          hint.filter(Boolean).join(" · "),
         );
+        if (unlimited) {
+          tile.append(el("span", "", b.uses + " / " + b.count));
+          if (b.remaining < 0) tile.classList.add("me-over");
+        }
       }
       if (!items.length) grid.append(el("p", "status-line", "No matching bricks available."));
       if (this.viewport.observer && grid.isConnected)

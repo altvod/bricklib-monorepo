@@ -133,6 +133,56 @@ class ManualEditorTest(unittest.TestCase):
             )
         self.assertEqual(len(edit(self.app, self.payload, self.set_id)["bricks"]), 2)
 
+    def test_ignore_set_quantities_and_report_whole_draft(self):
+        self.set_id = "set-001"
+        base = self.start()
+        self.connect(base, "top", PIN, "bottom")
+        self.end()
+        self.payload["ignore_set_quantities"] = True
+        self.apply("repeat", step="many", group=self.ctx["groups"][0]["id"], count=4)
+
+        def request(**options):
+            return edit(self.app, dict(self.payload, **options), self.set_id)
+
+        usage = request(usage=True, index=0, insert=True)["usage"]
+        self.assertEqual(
+            [(r["id"], r["uses"], r["count"]) for r in usage],
+            [(BLOCK, 5, 4), (PIN, 5, 4), (TOP, 0, 2)],
+        )
+        self.assertEqual([i["id"] for i in request(choices=True)["items"]], [TOP])
+        choices = dict(
+            choices=True, base=base, port="right", ignore_set_quantities=True
+        )
+        items = request(**choices)["items"]
+        self.assertEqual([(i["id"], i["remaining"]) for i in items], [(PIN, -1)])
+        self.assertEqual(
+            request(**dict(choices, ignore_set_quantities=False))["items"], []
+        )
+        with self.assertRaisesRegex(ValueError, "No more"):
+            self.connect(base, "right", PIN, "bottom")
+        self.payload["ignore_set_quantities"] = True
+        self.connect(base, "right", PIN, "bottom")
+        self.assertEqual(request(usage=True)["usage"][1]["uses"], 6)
+        self.apply("tag", name="still_editable")
+
+    def test_exhausted_set_brick_and_earlier_step(self):
+        self.set_id = "set-001"
+        self.start()
+        self.end()
+        self.apply("repeat", step="more", group=self.ctx["groups"][0]["id"], count=3)
+        self.payload["ignore_set_quantities"] = True
+        result = edit(self.app, dict(self.payload, choices=True), self.set_id)
+        block = next(i for i in result["items"] if i["id"] == BLOCK)
+        self.assertEqual(block["remaining"], 0)
+        self.payload["index"] = 0
+        self.payload["ignore_set_quantities"] = "false"
+        with self.assertRaisesRegex(ValueError, "No more"):
+            self.apply("allocate", asset=BLOCK)
+        self.payload["ignore_set_quantities"] = True
+        self.apply("allocate", asset=BLOCK)
+        usage = edit(self.app, dict(self.payload, usage=True), self.set_id)["usage"]
+        self.assertEqual(usage[0]["uses"], 5)
+
     def test_rename_and_remove(self):
         self.payload["updated_content"] += "step {}\n"
         base = self.start()

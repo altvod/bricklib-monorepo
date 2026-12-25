@@ -165,6 +165,16 @@ enact, motion and extra endpoint pairs. The server checks the resulting source i
 later steps and returns updated_content and a new cursor. Only accept that result for the
 original draft revision. Confirmation adopts the response locally. Neither call saves.
 
+The edit cursor includes `set_id` (null for a global manual). By default the
+picker hides exhausted set items and edits cannot increase a whole-manual
+shortage. Send `ignore_set_quantities: true` on choices and proposed edits
+to relax those two checks. Choices keep signed `remaining`, supplied `count`
+and allocated `uses` at the cursor. Set membership and placement rules still
+apply. Send `usage: true` alone to request a `usage` array for the entire draft
+regardless of cursor position. Each entry has `id`, `syntax`, `count` and
+`uses`, including repeated and buffered allocations. Aliases for the same
+materialized brick share a row and their supplied counts are summed.
+
 Send `pair_choices: true` with a proposed subassembly connection to inspect
 additional endpoint pairs at its final pose. The response contains `pairs`
 instead of a revised draft. Each entry supplies `base`, `port`, `moving`,

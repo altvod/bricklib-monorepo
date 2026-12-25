@@ -907,3 +907,30 @@
 .me-body > .me-field {
   margin: 3px 4px 8px;
 }
+.me-limit {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.me-usage {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.me-usage caption,
+.me-usage th:first-child {
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.me-usage caption,
+.me-usage th,
+.me-usage td {
+  padding: 5px;
+  border-bottom: 1px solid var(--border);
+}
+.me-usage .me-over td:last-child,
+.me-tile.me-over span:last-child {
+  color: var(--warn);
+  font-weight: bold;
+}
