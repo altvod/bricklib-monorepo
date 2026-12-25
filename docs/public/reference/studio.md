@@ -248,6 +248,19 @@ Use **Settings → Generated object size** to change the sample size in millimet
 
 ![Manual editor inside the manual workspace tab, beside its independent Steps companion](studio/manual.png)
 
+In **Connect → Review**, choose **Immediate** for the finished pose or **Enact**
+to show an intermediate pose. Enact requires a configured motion on either
+port. Choose the default or a named motion. Leave the enactment name blank
+unless you want to continue it individually.
+
+Keep immediate connections and enactments in separate steps. You can enact
+several independent connections on one subassembly in the same step. Choose
+**End step & continue all** to preview the next step, or **End step** followed
+by **Continue all enactments**. Confirm to continue every motion by one stage.
+Use **Continue** on named entries for individual control. Continue all pending
+motions before ending a continuation step. Tags and buffer checks are allowed.
+Repeat for any remaining stages. Source editing supports more flexible ordering.
+
 In the manual viewport drag to pan, scroll to zoom, and focus the scene to use
 arrow keys, Home, I for Isolate and X for X-ray. Reset also restores pan and zoom.
 Isolate needs a selection. Use the manual's **Rotate** action to author a physical

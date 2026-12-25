@@ -13,13 +13,13 @@ from bricklib_manuals.rendering.renderer import (
 from bricklib_manuals.rendering.request import StepOutputRenderRequest
 from bricklib_manuals.requests import (
     EmphasizeBricksRequest,
-    EmphasizeEnactmentRequest,
     FinalizeStepRequest,
     InitializeStepRequest,
 )
 from bricklib_rendering.scene import RenderStyle
 from bricklib_workspace.manual.plan.actions import (
     ConnectBricksAction,
+    ContinueAllEnactmentsAction,
     ContinueEnactmentAction,
     EnactConnectionAction,
     MultiConnectBricksAction,
@@ -69,11 +69,14 @@ class ManualPlanAssembler:
             self._processor.initialize_step(InitializeStepRequest(step.name))
             should_emphasize_bricks = False
             has_enactment_action = False
+            emphasized = []
             for index, action in enumerate(step.actions):
                 try:
-                    if isinstance(action, ContinueEnactmentAction):
+                    if isinstance(
+                        action, (ContinueAllEnactmentsAction, ContinueEnactmentAction)
+                    ):
                         has_enactment_action = True
-                        self._apply_default_enactment_styles(plan, action)
+                        self._apply_default_enactment_styles(plan, action, emphasized)
                     if before_action:
                         before_action(index, action)
                     action.apply(context)
@@ -82,7 +85,7 @@ class ManualPlanAssembler:
                         (EnactConnectionAction, MultiEnactConnectionAction),
                     ):
                         has_enactment_action = True
-                        self._apply_default_enactment_styles(plan, action)
+                        self._apply_default_enactment_styles(plan, action, emphasized)
                     elif isinstance(
                         action,
                         (
@@ -152,8 +155,12 @@ class ManualPlanAssembler:
         self,
         plan: ManualPlan,
         action: (
-            EnactConnectionAction | MultiEnactConnectionAction | ContinueEnactmentAction
+            EnactConnectionAction
+            | MultiEnactConnectionAction
+            | ContinueEnactmentAction
+            | ContinueAllEnactmentsAction
         ),
+        emphasized,
     ) -> None:
         settings = plan.settings
         if (
@@ -163,14 +170,29 @@ class ManualPlanAssembler:
         ):
             return
 
-        self._processor.emphasize_enactment(
-            EmphasizeEnactmentRequest(
-                enactment=action.enactment,
-                base_style=settings.enactment_base_style or RenderStyle(),
-                moving_style=settings.enactment_moving_style or RenderStyle(),
-                other_brick_style=settings.old_brick_style,
-            )
+        active = self._processor.state.active_connection_enactments
+        if isinstance(action, ContinueAllEnactmentsAction):
+            emphasized.extend(active.values())
+        elif action.enactment.enactment_id in active:
+            emphasized.append(active[action.enactment.enactment_id])
+        self._processor.emphasize_enactments(
+            emphasized,
+            settings.enactment_base_style or RenderStyle(),
+            settings.enactment_moving_style or RenderStyle(),
+            settings.old_brick_style,
         )
+
+    def require_complete(self, plan: ManualPlan) -> None:
+        """Drafts and replay prefixes may end mid-motion."""
+        pending = self._processor.state.active_connection_enactments
+        if pending:
+            name = plan.steps[-1].name
+            raise ManualPlanExecutionError(
+                f"Step {name!r} ends the manual with unfinished enactments "
+                f"({len(pending)}). "
+                "Add continue_all_enactments() or continue_enactment() next.",
+                step_name=name,
+            )
 
 
 class ManualPlanRunner(ManualPlanAssembler):
@@ -198,6 +220,7 @@ class ManualPlanRunner(ManualPlanAssembler):
         """
         for result, image in self.render_prepared(self.iter_prepared(plan)):
             yield dataclasses.replace(result, image=image)
+        self.require_complete(plan)
 
     def render_prepared(self, steps):
         """Render a sequence of (metadata, request) pairs in a bounded session."""

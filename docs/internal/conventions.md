@@ -8,6 +8,20 @@
 - Keep documentation current when changing public behavior, config formats, DSL syntax, CLI commands, generated artifacts, or architecture.
 - When adding or changing user-facing asset settings, update the full Studio path in the same change: schemas/API detail data, source parsing, draft normalization, visual editor controls, serialization back to source, and tests. Public config settings and the UI editor must stay in sync.
 
+## Terminology and naming consistency
+
+- During design, implementation and review, check related operations, public
+  contracts, code, documentation and UI labels before choosing names.
+- Reuse the same nouns and verbs for the same concepts and operations. Follow
+  the family's patterns for modifiers, word order, number and argument names.
+  Adapt casing and punctuation to each language or interface.
+- Reserve distinct terms for meaningful differences in behavior or role.
+  Explanatory prose can describe an effect without adding another command name.
+- If a suggested name conflicts with established usage, point it out and
+  recommend the consistent alternative. If existing usage varies, explain
+  which term you recommend and why. Respect deliberate terminology changes
+  and account for compatibility before changing public names.
+
 ## Python Design Preferences
 
 - Use inheritance for polymorphism. Do not model polymorphic concepts as closed unions or tag-dispatch structures unless there is a strong, explicit reason.

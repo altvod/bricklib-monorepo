@@ -85,6 +85,45 @@ def match(base, port, moving, other):
     )
 
 
+class StepRules:
+    """Studio sequencing for one step. Handwritten BAMS may interleave motions."""
+
+    def __init__(self, inherited, statements=()):
+        self.due = set(inherited)
+        self.continuation = bool(self.due)
+        self.mode = None
+        self.error = None
+        for action in statements:
+            if isinstance(
+                action,
+                (actions.ContinueAllEnactmentsAction, actions.ContinueEnactmentAction),
+            ):
+                if not self.continuation:
+                    self.error = "End the step before continuing its enactments."
+                elif isinstance(action, actions.ContinueAllEnactmentsAction):
+                    self.due.clear()
+                else:
+                    self.due.discard(action.enactment.enactment_id)
+            elif isinstance(action, actions.AssertExhaustedAction):
+                continue
+            elif self.continuation:
+                self.error = "Use a separate step to continue pending enactments."
+            elif isinstance(
+                action,
+                (actions.EnactConnectionAction, actions.MultiEnactConnectionAction),
+            ):
+                self.connection("enact")
+            elif isinstance(
+                action, (actions.ConnectBricksAction, actions.MultiConnectBricksAction)
+            ):
+                self.connection("immediate")
+
+    def connection(self, mode):
+        if self.mode and self.mode != mode:
+            self.error = "Immediate connections and enactments need separate steps."
+        self.mode = mode
+
+
 class Cursor:
     """Immutable after evaluation. All speculative commands replay a different draft."""
 
@@ -105,6 +144,8 @@ class Cursor:
         self.order = []
         self.changed = []
 
+        self.issues = {}
+        self.rules = StepRules(())
         self.style = payload.get("manual_style_id")
         if cut:
             doc = (
@@ -122,9 +163,20 @@ class Cursor:
             plan, scope = interpreter.interpret_with_scope(doc)
             self.refs = bindings(scope, doc, not self.insert)
             assembler = ManualPlanAssembler(p)
-            for step in plan.steps:
+            for index, step in enumerate(plan.steps):
                 self.changed = []
+                self.rules = StepRules(
+                    self.state.active_connection_enactments, step.actions
+                )
                 assembler.prepare_step(plan, step, after_action=self.observe)
+                if self.rules.error:
+                    self.issues[index] = self.rules.error
+                elif self.rules.due and index < len(src.steps) - 1:
+                    self.issues[index] = (
+                        "Continue every inherited enactment before ending the step."
+                    )
+            if self.insert:
+                self.rules = StepRules(self.state.active_connection_enactments)
         self.used = Counter(
             materialized_brick_reference_name(b)
             for b in p.materialized_brick_ids.values()
@@ -233,6 +285,10 @@ class Cursor:
                 ref=self.refs.get(k),
                 group=m.subassembly_id.value,
                 remaining=len(m.remaining_steps),
+                due=k in self.rules.due,
+                moving=self.refs.get(
+                    m.moving.brick_instance_id, m.moving.brick_instance_id.value
+                ),
             )
             for k, m in self.state.active_connection_enactments.items()
         ]
@@ -257,6 +313,12 @@ class Cursor:
             bricks=bricks,
             groups=groups,
             pending=pending,
+            continuation=self.rules.continuation,
+            connection_mode=self.rules.mode,
+            sequencing_error=self.issues.get(i),
+            can_continue_all=bool(pending)
+            and all(item["due"] for item in pending)
+            and len({item["group"] for item in pending}) == 1,
             names=list(sorted(src.names)),
             new=list(
                 dict.fromkeys(

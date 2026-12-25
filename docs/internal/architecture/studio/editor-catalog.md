@@ -30,7 +30,7 @@ port, set inventory and assignment type.
 
 | Kind | Editor content | Companion |
 | --- | --- | --- |
-| Manual | Scene, step controls, wizard, inventory and port choices | Steps |
+| Manual | Scene, steps, inventory, Connect (Immediate or Enact), Continue and Continue all enactments | Steps |
 | Set | Brick thumbnails, aliases, references and quantities | Inventory grid with counts and IDs |
 | Document | Ordered sections, page layout and layers | Pages, Export |
 | Page format | Dimensions, orientation and margins | Page |

@@ -1,5 +1,9 @@
 [
   {
+    "source": "id = $$demo\nfinish = step { continue_all_enactments() }",
+    "valid": true
+  },
+  {
     "source": "id = $$demo\nparts = step {\n    block = allocate($$brick-01-default)\n}",
     "valid": true
   },

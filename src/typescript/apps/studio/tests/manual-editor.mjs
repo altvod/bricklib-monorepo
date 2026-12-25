@@ -138,15 +138,21 @@ export async function testManualEditor(page) {
     await click("Confirm");
     if (orientation)
       await editor.getByLabel("Orientation", { exact: true }).selectOption(String(orientation));
-    if (staged) await editor.getByLabel("Attachment", { exact: true }).selectOption("default");
+    assert.equal(await button("Immediate").getAttribute("aria-pressed"), "true");
+    if (staged) {
+      await click("Enact");
+      await editor.getByLabel("Enactment name (optional)").waitFor();
+    }
     await click("Confirm");
   }
   async function finish() {
     await end();
-    await click("Continue");
+    assert.equal(await button("Connect").isDisabled(), true);
+    await click("Continue all enactments");
     await click("Confirm");
   }
   await connect(0, "right", "brick-02", "bottom", 0, true);
+  assert.equal(await button("Continue all enactments").count(), 0);
   await click("Connect");
   assert.equal(await editor.locator(".me-tile:disabled").count(), 1);
   assert.equal(await editor.locator(".me-tile:enabled").count(), 1);
@@ -161,7 +167,8 @@ export async function testManualEditor(page) {
   await connect(1, "top", "brick-02", "bottom");
   await end();
   await connect(0, "top", "brick-03", "bottom", 1, true);
-  await finish();
+  await click("End step & continue all");
+  await click("Confirm");
   await click("More");
   await click("Check buffer empty");
   await click("Confirm");
@@ -175,8 +182,9 @@ export async function testManualEditor(page) {
   const text = await page.locator(".source-editor").inputValue();
   assert.equal((text.match(/= step \{/g) || []).length, 7);
   assert.doesNotMatch(text, /_parts|rotate\(/);
+  assert.equal((text.match(/^ +enact\(/gm) || []).length, 2);
   assert.match(text, /repeat\(.*?, 2\)/);
-  assert.equal((text.match(/continue_enactment\(/g) || []).length, 2);
+  assert.equal((text.match(/continue_all_enactments\(/g) || []).length, 2);
   console.log("Built the seven-step manual with the port wizard.");
 
   // The two pins on the copy line up with the two blocks on the original.

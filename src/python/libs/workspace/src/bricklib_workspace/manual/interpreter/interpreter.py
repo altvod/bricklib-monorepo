@@ -133,6 +133,7 @@ from bricklib_workspace.manual.plan.actions import (
     AllocateBricksAction,
     AssertExhaustedAction,
     ConnectBricksAction,
+    ContinueAllEnactmentsAction,
     ContinueEnactmentAction,
     EnactConnectionAction,
     ManualStepAction,
@@ -528,6 +529,13 @@ class ManualDslInterpreter:
                 frame,
                 state,
             )
+
+        if call.name == "continue_all_enactments":
+            self._require_call_context(call.name, context, _EvaluationContext.STEP)
+            self._require_argument_count(call.name, positional, keywords, 0)
+            frame.actions.append(ContinueAllEnactmentsAction())
+            frame.connection_output = SubassemblyManualStepOutputSpec(None)
+            return NoValue()
 
         if call.name == "continue_enactment":
             self._require_call_context(call.name, context, _EvaluationContext.STEP)

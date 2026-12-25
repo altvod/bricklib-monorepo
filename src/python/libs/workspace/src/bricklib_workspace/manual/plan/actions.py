@@ -23,6 +23,7 @@ from bricklib_manuals.requests import (
     AssertExhaustedRequest,
     ConnectBricksRequest,
     ConnectionItemRequest,
+    ContinueAllEnactmentsRequest,
     ContinueEnactmentRequest,
     EmphasizeBricksRequest,
     EmphasizeEnactmentRequest,
@@ -205,6 +206,16 @@ class MultiEnactConnectionAction(ManualStepAction):
                 enactment_name=self.enactment_name,
             )
         )
+
+
+@dataclasses.dataclass(frozen=True)
+class ContinueAllEnactmentsAction(ManualStepAction):
+    """Continue all active enactments in a single animation event."""
+
+    step_count = 1
+
+    def apply(self, context: ManualPlanExecutionContext) -> None:
+        context.processor.continue_all_enactments(ContinueAllEnactmentsRequest())
 
 
 @dataclasses.dataclass(frozen=True)

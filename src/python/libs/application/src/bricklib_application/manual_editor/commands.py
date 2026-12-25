@@ -84,6 +84,25 @@ def compose(c, a):
         return renamed, i
     if kind in {"remove", "edit", "rename-local", "adjust"}:
         return src.change(i, a), i
+    if c.rules.continuation and kind not in {
+        "continue",
+        "continue-all",
+        "tag",
+        "exhausted",
+    }:
+        raise ValueError("Use a separate step to continue pending enactments.")
+    if kind == "connect":
+        mode = "enact" if a.get("enact") else "immediate"
+        if c.rules.mode and mode != c.rules.mode:
+            raise ValueError(
+                "Immediate connections and enactments need separate steps."
+            )
+        if a.get("enact") and any(
+            m.subassembly_id
+            != c.state.brick_instance_subassemblies[c.by_id[a["base"]].id]
+            for m in c.state.active_connection_enactments.values()
+        ):
+            raise ValueError("Enact connections on one subassembly per step.")
     step = identifier(a["step"]) if c.insert else src.document.steps[i].name
     if c.insert and step in src.names:
         raise ValueError("Choose an unused step name")
@@ -125,7 +144,9 @@ def compose(c, a):
             line = f"{name('name', 'assembly')} = new_subassembly({origin}{transform})"
         else:
             expr = connection(c, a, allocation, moving)
-            if allocation and not a.get("enact"):
+            if (allocation and not a.get("enact")) or (
+                a.get("enact") and not a.get("name")
+            ):
                 line = expr
             else:
                 binding = name("name", "motion" if a.get("enact") else "attachment")
@@ -149,8 +170,14 @@ def compose(c, a):
                     entries.append(f"{key} = {c.refs[bid]}")
             bindings = target + " { " + "; ".join(entries) + " }; " if entries else ""
             line = f"{bindings}{name('name', 'copies')} = repeat({target}, {count})"
+    elif kind == "continue-all":
+        if not c.rules.due or c.rules.due != set(c.state.active_connection_enactments):
+            raise ValueError("Continue each enactment once in the following step.")
+        line = "continue_all_enactments()"
     elif kind == "continue":
         handle = AssemblyEnactmentId(a["motion"])
+        if handle not in c.rules.due or handle not in c.refs:
+            raise ValueError("Continue a named enactment in the following step.")
         n = int(a.get("count", 1))
         line = f"continue_enactment({c.refs[handle]}, {n})"
     elif kind == "tag":
@@ -216,6 +243,17 @@ def edit(app, payload, set_id):
         if index + 1 < len(result.source.steps)
         else result
     )
+    if final.issues:
+        # Preserve pre-existing exceptions in handwritten steps.
+        original = evaluate(
+            app, dict(payload, index=len(c.source.steps), insert=True), set_id
+        )
+        for position, error in final.issues.items():
+            previous = position - int(c.insert and position >= index)
+            if (c.insert and position == index) or original.issues.get(
+                previous
+            ) != error:
+                raise ValueError(f"Step {position + 1}: {error}")
     if set_id and enforce_counts:
         for asset in final.catalog:
             if final.used[asset["id"]] > asset["count"]:

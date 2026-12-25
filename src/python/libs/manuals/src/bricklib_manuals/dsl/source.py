@@ -181,7 +181,7 @@ class ManualSource:
             values = [self.fragment(arg) for arg in args]
             target = str(node.children[0]) if node.data == "assignment" else ""
             if name in ("connect", "enact") and len(values) >= 2:
-                verb = "Attach" if name == "connect" else "Approach"
+                verb = "Connect" if name == "connect" else "Enact"
                 return f"{verb} {values[1]} → {values[0]}"
             if name == "new_subassembly" and values:
                 return f"Start {target or 'subassembly'} with {values[0]}"
@@ -191,6 +191,8 @@ class ManualSource:
                 return f"Repeat {values[0]} × {values[1] if len(values) > 1 else 1}"
             if name == "allocate" and values:
                 return f"Allocate {target} · " + ", ".join(values)
+            if name == "continue_all_enactments":
+                return "Continue all enactments"
             if name == "continue_enactment" and values:
                 return f"Continue {values[0]}"
             if name in ("exhausted", "assert_exhausted"):

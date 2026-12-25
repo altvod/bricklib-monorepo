@@ -47,7 +47,8 @@ class SubassemblyManualStepOutputSpec(ManualStepOutputSpec):
     Declares output that renders one subassembly.
     """
 
-    subassembly: SubassemblyHandle
+    # None selects the subassembly resolved by continue_all_enactments at runtime.
+    subassembly: SubassemblyHandle | None
     use_default_style: bool = False
 
     def to_processor_request(self) -> StepOutputRequest:

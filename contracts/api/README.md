@@ -158,12 +158,21 @@ precedes that step. An index equal to the step count appends. An ID-only draft s
 The edit response lists steps, statements, named references, groups, brick instances with
 free ports, and pending motions. Send choices true and optionally base (instance ID) and port
 (connection name) to obtain compatible items and instances. A proposed action uses a type
-such as new, connect, rotate, repeat, continue, allocate, tag, exhausted, rename, rename-local,
+such as new, connect, rotate, repeat, continue, continue-all, allocate, tag, exhausted, rename, rename-local,
 edit or remove. A new step requires action.step. A connection takes base, port, asset
 (qualified materialized ID) or moving (instance ID), moving_port and optional rotation,
 enact, motion and extra endpoint pairs. The server checks the resulting source including
 later steps and returns updated_content and a new cursor. Only accept that result for the
 original draft revision. Confirmation adopts the response locally. Neither call saves.
+
+For `connect` with `enact: true`, `motion` selects a configured enactment and an
+optional `name` binds it for individual continuation. `continue-all` needs no
+handle and continues each active enactment once. `continue` takes a named
+enactment's ID in `motion` and an optional positive stage count.
+The cursor reports `connection_mode` (null, immediate or enact), `continuation`,
+`can_continue_all` and any `sequencing_error`. Each pending entry includes its
+moving brick, optional reference, remaining stages and whether it is due in this
+step. Editing checks the affected sequence while allowing unfinished drafts.
 
 The edit cursor includes `set_id` (null for a global manual). By default the
 picker hides exhausted set items and edits cannot increase a whole-manual

@@ -78,6 +78,18 @@ class ManualDslInterpreterTest(unittest.TestCase):
             settings=ManualPlanSettings(allow_complex_step_results=True)
         )
 
+    def test_continue_all_requires_step_and_no_arguments(self):
+        for source in (
+            "step { continue_all_enactments(2) }",
+            "step { continue_all_enactments(count=2) }",
+            "result = continue_all_enactments()\nstep { assert_exhausted() }",
+        ):
+            with (
+                self.subTest(source=source),
+                self.assertRaises(InvalidManualDslCallError),
+            ):
+                self._interpret(source)
+
     def test_value_base_class_is_abstract(self) -> None:
         with self.assertRaises(TypeError):
             ManualDslValue()

@@ -8,6 +8,7 @@ from bricklib_assembly.placement import (
     EnactedConnectedPlacement,
 )
 from bricklib_assembly.state import (
+    ActiveConnectionEnactment,
     AssemblyState,
     BrickConnectionReference,
     ConnectionEnactmentProgress,
@@ -19,6 +20,7 @@ from bricklib_manuals.buffer import BrickBuffer, BufferedBrickItem
 from bricklib_manuals.errors import InvalidManualStepError
 from bricklib_manuals.handles import (
     BrickHandle,
+    EnactmentHandle,
     SubassemblyCopyPlan,
     SubassemblyHandle,
 )
@@ -40,6 +42,7 @@ from bricklib_manuals.requests import (
     ComplexStepOutputRequest,
     ConnectBricksRequest,
     ConnectionItemRequest,
+    ContinueAllEnactmentsRequest,
     ContinueEnactmentRequest,
     EmphasizeBricksRequest,
     EmphasizeEnactmentRequest,
@@ -83,12 +86,15 @@ class ManualPlanProcessor:
             BrickInstanceId, MaterializedBrickAssetReference
         ] = {}
         self.brick_handles_by_id: dict[BrickInstanceId, BrickHandle] = {}
+        self.subassembly_handles: dict[SubassemblyId, SubassemblyHandle] = {}
+        self.continued_subassembly: SubassemblyHandle | None = None
         self.current_step_name: str | None = None
 
     def initialize_step(self, request: InitializeStepRequest) -> None:
         """
         Start collecting manual actions for a new plan step.
         """
+        self.continued_subassembly = None
         self.current_step_name = request.step_name
         self.step_allocated_bricks.clear()
         self.new_brick_ids.clear()
@@ -136,6 +142,9 @@ class ManualPlanProcessor:
         )
         self.brick_buffer.consume(request.brick)
         self._record_placed_brick(request.brick)
+        self.subassembly_handles[request.subassembly.subassembly_id] = (
+            request.subassembly
+        )
         return request.subassembly
 
     def connect_bricks(self, request: ConnectBricksRequest) -> BrickHandle:
@@ -200,6 +209,7 @@ class ManualPlanProcessor:
                 moving=self._connection_reference(request.moving),
                 reference=self._connection_reference(request.base),
                 rotation=request.rotation,
+                enactment_name=request.enactment_name,
             )
             self._record_moved_bricks(moving_brick_ids)
             return request.enactment
@@ -211,6 +221,7 @@ class ManualPlanProcessor:
                 moving_connection_name=request.moving.connection_name,
                 reference=self._connection_reference(request.base),
                 rotation=request.rotation,
+                enactment_name=request.enactment_name,
             ),
         )
         self.brick_buffer.consume(request.moving.brick)
@@ -238,6 +249,28 @@ class ManualPlanProcessor:
         )
         self._record_moved_bricks(moving_brick_ids)
         return request.enactment
+
+    def active_enactment_subassembly(self) -> SubassemblyHandle:
+        """Resolve the single output before any active enactment completes."""
+        groups = {
+            m.subassembly_id for m in self.state.active_connection_enactments.values()
+        }
+        if not groups:
+            raise InvalidManualStepError("No active enactments to continue")
+        if len(groups) != 1:
+            raise InvalidManualStepError(
+                "Continue all requires a single subassembly. "
+                "Use continue_enactment for separate subassemblies."
+            )
+        group = groups.pop()
+        return self.subassembly_handles.get(group, SubassemblyHandle(group))
+
+    def continue_all_enactments(self, request: ContinueAllEnactmentsRequest) -> None:
+        """Continue a snapshot because completion removes active entries."""
+        self._ensure_step_initialized()
+        self.continued_subassembly = self.active_enactment_subassembly()
+        for key in tuple(self.state.active_connection_enactments):
+            self.continue_enactment(ContinueEnactmentRequest(EnactmentHandle(key)))
 
     def continue_enactment(
         self,
@@ -283,16 +316,34 @@ class ManualPlanProcessor:
         if active_enactment is None:
             raise InvalidManualStepError("Active connection enactment cannot be found")
 
+        self.emphasize_enactments(
+            [active_enactment],
+            request.base_style,
+            request.moving_style,
+            request.other_brick_style,
+        )
+
+    def emphasize_enactments(
+        self,
+        motions: list[ActiveConnectionEnactment],
+        base_style: RenderStyle,
+        moving_style: RenderStyle,
+        other_style: RenderStyle | None,
+    ) -> None:
+        """Style the union, including motions completed earlier in this step."""
         base_ids = {
-            reference.brick_instance_id for reference in active_enactment.references
+            ref.brick_instance_id for motion in motions for ref in motion.references
         }
-        for brick_instance_id in self._placed_brick_ids():
-            if brick_instance_id in base_ids:
-                self.styles[brick_instance_id] = request.base_style
-            elif brick_instance_id in active_enactment.moving_brick_instance_ids:
-                self.styles[brick_instance_id] = request.moving_style
-            elif request.other_brick_style is not None:
-                self.styles[brick_instance_id] = request.other_brick_style
+        moving_ids = {
+            bid for motion in motions for bid in motion.moving_brick_instance_ids
+        }
+        for bid in self._placed_brick_ids():
+            if bid in moving_ids:
+                self.styles[bid] = moving_style
+            elif bid in base_ids:
+                self.styles[bid] = base_style
+            elif other_style is not None:
+                self.styles[bid] = other_style
 
     def repeat_subassembly(
         self,
@@ -472,6 +523,7 @@ class ManualPlanProcessor:
         copy: SubassemblyCopyPlan,
     ) -> SubassemblyId:
         self.geometry_processor.initialize_subassembly(copy.subassembly.subassembly_id)
+        self.subassembly_handles[copy.subassembly.subassembly_id] = copy.subassembly
         source_objects = self.state.get_objects(source_subassembly.subassembly_id)
         brick_id_map: dict[BrickInstanceId, BrickInstanceId] = {}
 
@@ -593,6 +645,11 @@ class ManualPlanProcessor:
         self,
         request: SubassemblyStepOutputRequest,
     ) -> SubassemblyStepOutput:
+        if request.subassembly is None:
+            request = SubassemblyStepOutputRequest(
+                self.continued_subassembly or self.active_enactment_subassembly(),
+                request.use_default_style,
+            )
         return SubassemblyStepOutput(
             subassembly_name=request.subassembly.display_name,
             objects=self._snapshot_subassembly_objects(

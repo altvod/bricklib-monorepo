@@ -166,6 +166,11 @@ class MultiEnactConnectionRequest(ManualProcessorRequest):
 
 
 @dataclasses.dataclass(frozen=True)
+class ContinueAllEnactmentsRequest(ManualProcessorRequest):
+    """Continue every active enactment by one stage."""
+
+
+@dataclasses.dataclass(frozen=True)
 class ContinueEnactmentRequest(ManualProcessorRequest):
     """
     Request to advance an active connection enactment.
@@ -262,7 +267,8 @@ class SubassemblyStepOutputRequest(StepOutputRequest):
     Request output for a subassembly.
     """
 
-    subassembly: SubassemblyHandle
+    # None selects the subassembly resolved by continue_all_enactments at runtime.
+    subassembly: SubassemblyHandle | None
     use_default_style: bool = False
 
 

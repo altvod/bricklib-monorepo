@@ -57,9 +57,82 @@ class ManualEditorTest(unittest.TestCase):
         )
         return self.ctx["bricks"][0]["id"]
 
+    def test_continue_all_follows_edits_to_earlier_steps(self):
+        block = self.start()
+        self.connect(block, "right", PIN, "bottom", enact=True)
+        self.assertIsNone(self.ctx["pending"][0]["ref"])
+        self.assertFalse(self.ctx["can_continue_all"])
+        with self.assertRaisesRegex(ValueError, "following step"):
+            self.apply("continue-all")
+        with self.assertRaisesRegex(ValueError, "separate steps"):
+            self.connect(block, "left", PIN, "bottom")
+        self.end()
+        with self.assertRaisesRegex(ValueError, "separate step"):
+            self.connect(block, "left", PIN, "bottom", step="skip")
+        self.apply("continue-all", step="finish")
+        self.assertFalse(self.ctx["pending"])
+        self.payload.update(index=0)
+        self.connect(block, "left", PIN, "bottom", enact=True, name="second")
+        self.assertEqual(len(self.ctx["pending"]), 2)
+        self.assertEqual(
+            self.payload["updated_content"].count("continue_all_enactments()"), 1
+        )
+        self.payload.update(index=1)
+        final = evaluate(self.app, self.payload, None)
+        self.assertFalse(final.state.active_connection_enactments)
+        self.assertEqual(len(final.state.connections), 2)
+        self.assertTrue(final.rules.continuation)
+        with self.assertRaisesRegex(ValueError, "separate step"):
+            self.connect(block, "top", PIN, "bottom")
+        self.payload.update(index=1, insert=True)
+        with self.assertRaisesRegex(ValueError, "inherited"):
+            self.apply("tag", step="skip", name="skip_tag")
+
+    def test_named_motion_is_resolved_during_review(self):
+        block = self.start()
+        with self.assertRaisesRegex(ManualPlanExecutionError, "missing-motion"):
+            self.connect(
+                block, "right", PIN, "bottom", enact=True, motion="missing-motion"
+            )
+
+    def test_manual_sequence_errors_allow_draft_previews(self):
+        block = self.start()
+        self.connect(block, "right", PIN, "bottom")
+        with self.assertRaisesRegex(ValueError, "separate steps"):
+            self.connect(block, "left", PIN, "bottom", enact=True)
+        self.end()
+        with self.assertRaisesRegex(ManualPlanExecutionError, "No active"):
+            Cursor(
+                self.app,
+                dict(updated_content="id = $$demo\nstep { continue_all_enactments() }"),
+                None,
+            )
+        start = self.payload["updated_content"]
+        source = (
+            start
+            + """
+pending = step {
+    pin = allocate($$brick-02-default)
+    enact(frame.left@left, pin@bottom)
+    block = allocate($$brick-01-default)
+    other = new_subassembly(block)
+    another = allocate($$brick-02-default)
+    enact(block@right, another@bottom)
+}
+"""
+        )
+        cursor = Cursor(self.app, dict(updated_content=source), None)
+        self.assertEqual(len(cursor.state.active_connection_enactments), 2)
+        with self.assertRaisesRegex(ManualPlanExecutionError, "single subassembly"):
+            Cursor(
+                self.app,
+                dict(updated_content=source + "step { continue_all_enactments() }"),
+                None,
+            )
+
     def test_build_three_block_line(self):
         first = self.start()
-        pin = self.connect(first, "right", PIN, "bottom", enact=True)
+        pin = self.connect(first, "right", PIN, "bottom", enact=True, name="pin_motion")
         self.assertEqual(len(self.ctx["steps"]), 1)
         self.assertTrue(self.ctx["groups"][0]["locked"])
         self.assertFalse(self.ctx["bricks"][0]["ports"])
@@ -72,7 +145,16 @@ class ManualEditorTest(unittest.TestCase):
         self.end()
         pin3 = self.connect(middle, "top", PIN, "bottom", step="top_pin")
         self.end()
-        self.connect(pin3, "top", TOP, "bottom", step="cap", rotation=1, enact=True)
+        self.connect(
+            pin3,
+            "top",
+            TOP,
+            "bottom",
+            step="cap",
+            rotation=1,
+            enact=True,
+            name="cap_motion",
+        )
         self.end()
         self.apply("continue", step="finished", motion=self.ctx["pending"][0]["id"])
         self.apply("exhausted")
@@ -329,7 +411,7 @@ class ManualEditorTest(unittest.TestCase):
         self.apply("connect", rotation=4, **args)
         self.assertEqual(len(self.ctx["pending"]), 1)
         self.end()
-        self.apply("continue", step="done", motion=self.ctx["pending"][0]["id"])
+        self.apply("continue-all", step="done")
         self.assertEqual(len(self.ctx["groups"]), 1)
         self.assertFalse(self.ctx["pending"])
         self.assertTrue(

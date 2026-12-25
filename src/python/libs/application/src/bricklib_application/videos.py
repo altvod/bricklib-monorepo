@@ -121,6 +121,7 @@ from bricklib_video.timeline import (
 )
 from bricklib_workspace.manual.plan.actions import (
     ConnectBricksAction,
+    ContinueAllEnactmentsAction,
     ContinueEnactmentAction,
     EnactConnectionAction,
     MultiConnectBricksAction,
@@ -1289,7 +1290,9 @@ def _run_manual_plan_for_animation_sources(
                             step.render_overrides,
                         )
                     )
-                if isinstance(action, ContinueEnactmentAction):
+                if isinstance(
+                    action, (ContinueAllEnactmentsAction, ContinueEnactmentAction)
+                ):
                     if _should_trace_enactment_continue(action, event):
                         assert timeline_event_index is not None
                         animated_source = _manual_animated_action_source(
@@ -1389,6 +1392,8 @@ def _run_manual_plan_for_animation_sources(
                 step_name=step.name,
             ) from exc
 
+    if len(steps) == len(clip.plan.steps):
+        runtime.runner.require_complete(clip.plan)
     return (
         ManualPlanResult(tuple(step_results)),
         tuple(action_sources),
@@ -1451,6 +1456,7 @@ def _step_has_enactment_action(step) -> bool:
             (
                 EnactConnectionAction,
                 MultiEnactConnectionAction,
+                ContinueAllEnactmentsAction,
                 ContinueEnactmentAction,
             ),
         )
@@ -1487,7 +1493,7 @@ def _should_trace_enactment_continue(
     event: ManualActionTimelineEvent | None,
 ) -> bool:
     return (
-        isinstance(action, ContinueEnactmentAction)
+        isinstance(action, (ContinueAllEnactmentsAction, ContinueEnactmentAction))
         and event is not None
         and event.kind == ManualAnimationActionKind.ENACTMENT_CONTINUE
         and event.motion == ConnectionAnimationMotion.ANIMATED
@@ -1713,17 +1719,19 @@ def _manual_animated_action_source(
     step,
     action_index: int,
     timeline_event_index: int,
-    action: ContinueEnactmentAction,
+    action: ContinueAllEnactmentsAction | ContinueEnactmentAction,
     event: ManualActionTimelineEvent,
 ) -> ManualAnimatedActionFrameSource | None:
     output_spec = _main_subassembly_output_spec(step.output)
     if output_spec is None:
         return None
 
-    active_enactment = processor.state.active_connection_enactments.get(
-        action.enactment.enactment_id
-    )
-    if active_enactment is None:
+    active = processor.state.active_connection_enactments
+    if isinstance(action, ContinueAllEnactmentsAction):
+        motions = tuple(active.values())
+    elif action.enactment.enactment_id in active:
+        motions = (active[action.enactment.enactment_id],)
+    else:
         return None
 
     output = processor._make_subassembly_output(output_spec.to_processor_request())
@@ -1738,10 +1746,12 @@ def _manual_animated_action_source(
             ManualAnimatedBrickTransform(
                 transform.brick_instance_id,
                 transform.final_transform,
+                motion.remaining_steps if len(motions) > 1 else None,
             )
-            for transform in active_enactment.final_transforms
+            for motion in motions
+            for transform in motion.final_transforms
         ),
-        remaining_steps=active_enactment.remaining_steps,
+        remaining_steps=motions[0].remaining_steps if len(motions) == 1 else (),
         consumed_step_count=action.step_count,
         overrides=step.render_overrides,
     )

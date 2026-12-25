@@ -155,12 +155,13 @@ class Editor {
       this.draw();
     }
   }
-  open(index, insert = false) {
+  open(index, insert = false, continueAll = false) {
     this.stop();
     this.resetWizard();
     this.request({ ...this.data(), index, insert }, (context) => {
       this.setContext(context);
       this.start = this.snapshot();
+      if (continueAll && context.can_continue_all) return this.begin("continue-all");
       this.draw();
     });
   }
@@ -330,7 +331,7 @@ class Editor {
     const a = this.action;
     a.moving_port = info.name;
     a.rotation = 0;
-    a.enact = false;
+    a.enact = this.context.connection_mode === "enact";
     delete a.motion;
     delete a.extra;
     delete a.name;
@@ -557,7 +558,7 @@ class Editor {
     const pick = (type, id) => {
       if (this.busy) return;
       if (type === "background") return this.deselect();
-      if (!this.page && type === "brick") {
+      if (!this.page && !c.continuation && type === "brick") {
         const brick = c.bricks.find((b) => b.id === id);
         if (brick?.ref && brick.ports.length) {
           this.begin("connect");
@@ -595,6 +596,7 @@ class Editor {
     } else if (page === "Review" && this.preview) {
       if (a.type === "new") group = result.groups.at(-1)?.id;
       if (a.type === "allocate") return { asset: a.asset };
+      if (a.type === "continue-all") group = this.context.pending[0]?.group;
       if (a.type === "continue") group = this.context.pending.find((m) => m.id === a.motion)?.group;
     } else focus = a.base;
     if (!group) return null;
@@ -620,15 +622,16 @@ class Editor {
   home(bar, body, blocked) {
     const c = this.context;
     const group = c.groups.find((g) => g.id === this.group);
-    const locked = !group?.ref || group.locked;
+    const locked = !group?.ref || group.locked || c.continuation;
+    const due = c.pending.filter((motion) => motion.due);
     const connect = group && c.bricks.some((b) => b.group === group.id);
     bar.append(
       button(
         "Connect",
         () => this.begin("connect"),
-        blocked || !connect,
+        blocked || !connect || c.continuation,
         "",
-        connect ? "Connect a brick or subassembly" : "Start a subassembly first",
+        c.continuation ? "End the continuation step before connecting" : connect ? "Connect a brick or subassembly" : "Start a subassembly first",
       ),
       button(
         "Rotate",
@@ -638,13 +641,13 @@ class Editor {
         "Rotate a named, stationary subassembly",
       ),
       button("Switch", () => this.begin("switch"), blocked || c.groups.length < 2),
-      button("New", () => this.begin("new"), blocked, "", "Start a subassembly"),
+      button("New", () => this.begin("new"), blocked || c.continuation, "", "Start a subassembly"),
       button("Repeat", () => this.begin("repeat"), blocked || locked),
       button("More", () => this.go("More"), blocked),
       button(
         "End step",
         () => this.open(c.index + 1, true),
-        blocked || c.insert || !c.statements.length,
+        blocked || c.insert || !c.statements.length || due.length > 0,
         "save",
       ),
       button(
@@ -659,19 +662,32 @@ class Editor {
         "Restore the step as opened",
       ),
     );
-    for (const motion of c.pending) {
-      const row = el("div", "me-row me-motion", motion.ref + " · " + motion.remaining + " stages left");
-      row.append(
-        button(
-          "Continue",
-          () => {
+    if (c.sequencing_error) body.append(el("p", "error-line", c.sequencing_error));
+    if (c.pending.length) {
+      const header = el("div", "me-row me-motion");
+      header.append(el("strong", "", "Pending enactments · " + c.pending.length));
+      if (due.length) {
+        header.append(button("Continue all enactments", () => this.begin("continue-all"),
+          blocked || !c.can_continue_all, "save", c.can_continue_all
+            ? "Continue every pending enactment by one stage"
+            : "Continue the remaining named enactments individually"));
+      } else if (c.index === c.steps.length - 1 && !c.insert) {
+        header.append(button("End step & continue all", () => this.open(c.index + 1, true, true),
+          blocked, "", "Review the next step before confirming"));
+      }
+      body.append(header);
+      for (const motion of c.pending) {
+        const row = el("div", "me-row me-motion",
+          (motion.ref || motion.moving) + " · " + motion.remaining +
+          (motion.remaining === 1 ? " stage left" : " stages left"));
+        if (motion.due && motion.ref)
+          row.append(button("Continue", () => {
             this.action = { type: "continue", motion: motion.id, count: 1 };
             this.adjust();
-          },
-          blocked || !motion.ref,
-        ),
-      );
-      body.append(row);
+          }, blocked || (motion.remaining > 1 && due.some((other) => !other.ref)),
+          "", "Continue this named enactment"));
+        body.append(row);
+      }
     }
     if (!c.statements.length)
       body.append(
@@ -764,7 +780,7 @@ class Editor {
     if (page === "Usage") return this.usageTable(body);
     if (page === "More") {
       body.append(
-        button("Allocate", () => this.begin("allocate")),
+        button("Allocate", () => this.begin("allocate"), c.continuation),
         button("Add tag", () => this.begin("tag")),
         button("Check buffer empty", () => this.begin("exhausted")),
         button("Insert before", () => this.open(c.index, true), c.insert),
@@ -1157,6 +1173,8 @@ class Editor {
       );
       row.append(f);
     };
+    if (a.type === "continue-all")
+      row.append(el("strong", "", "Continue all enactments by one stage"));
     if (a.asset) input("brick_name", "Brick name");
     if (a.type === "connect" && !a.asset && !a.enact) {
       a.name ??= nextName("attachment", this.context.names);
@@ -1225,27 +1243,40 @@ class Editor {
           ),
         );
       } else if (!info.rotations) input("rotation", "Degrees", "number");
-      if (info.motions.length) {
-        const modes = [
-          ["", "Connected"],
-          ["default", "Approach"],
-          ...info.motions.filter(Boolean).map((m) => ["motion/" + m, m]),
-        ];
-        row.append(
-          select(
-            "Attachment",
-            modes,
-            a.enact ? (a.motion ? "motion/" + a.motion : "default") : "",
-            (v) => {
-              a.enact = !!v;
-              a.motion = v.startsWith("motion/") ? v.slice(7) : "";
-              if (a.enact) a.name = nextName("motion", this.context.names);
-              else delete a.name;
-              this.candidate();
-            },
-          ),
-        );
-        if (a.enact) input("name", "Motion name");
+      const mode = this.context.connection_mode;
+      const modes = el("div", "me-row");
+      modes.setAttribute("role", "group");
+      modes.setAttribute("aria-label", "Connection mode");
+      modes.append(el("strong", "", "Connection mode"));
+      const reason = !info.motions.length ? "Neither port defines an enactment."
+        : mode === "immediate" ? "End this step before starting an enactment."
+        : mode === "enact" ? "This step contains enactments. Use a new step for immediate connections." : "";
+      for (const enact of [false, true]) {
+        const active = a.enact === enact;
+        const disabled = enact ? !info.motions.length || mode === "immediate" : mode === "enact";
+        const choice = button(enact ? "Enact" : "Immediate", () => {
+          if (active) return;
+          a.enact = enact;
+          delete a.name;
+          delete a.motion;
+          this.candidate();
+        }, disabled, active ? "chosen" : "", disabled ? reason : enact
+          ? "Show an intermediate pose and continue in the next step" : "Show the completed connection");
+        choice.setAttribute("aria-pressed", String(active));
+        modes.append(choice);
+      }
+      body.prepend(modes);
+      if (reason) modes.append(el("span", "status-line", reason));
+      if (a.enact && info.motions.length) {
+        const names = info.motions.filter(Boolean);
+        if (names.length) row.append(select("Enactment", [["", "Default enactment"],
+          ...names.map((name) => [name, name])], a.motion || "", (value) => {
+            a.motion = value;
+            this.candidate();
+          }));
+        a.name ??= "";
+        input("name", "Enactment name (optional)");
+        row.append(el("span", "status-line", "Name it to continue individually, or leave blank for Continue all."));
       }
       if (!a.asset && this.context.bricks.find((b) => b.id === a.moving)?.group) {
         this.connectionPairs(body);

@@ -577,6 +577,28 @@ The optional second argument advances more than one enactment step:
 continue_enactment(start_connection.enactment, 2)
 ```
 
+Use `continue_all_enactments()` to continue every active enactment by one
+stage. You can leave the enactments unnamed.
+
+```bams
+insert_pins = step {
+    enact(parts.block@left, parts.left_pin@bottom)
+    enact(parts.block@right, parts.right_pin@bottom)
+}
+
+finish_pins = step {
+    continue_all_enactments()
+}
+```
+
+The call takes no arguments and returns no value. It requires at least one active
+enactment, and all must belong to one subassembly. Each grouped enactment counts
+once. In video the motions play together. Completed enactments drop out, so
+repeat the call in later steps while stages remain. For separate subassemblies
+or individual timing, name the enactments and use `continue_enactment`.
+Finish all enactments before full validation or export. You can preview a draft
+while motions are pending.
+
 Most current example enactments have one configured transformation, so one
 continuation reaches the final connected state.
 

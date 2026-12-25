@@ -46,9 +46,9 @@ of the selected step. Use the step list or expand an entry under **Steps** and c
    manual. Suggestions favor recent matches on the same materialized base and
    connection primitive, then similar shapes and material combinations.
 4. Confirm the moving port. The wizard preselects a sole compatible port here
-   too. Try different orientations. Use
-   **Connected** for immediate placement. **Approach** starts a motion, so use
-   **Continue** in a subsequent step to finish it. **Add port pair** lets you
+   too. Try different orientations. Choose **Immediate** for final placement.
+   Choose **Enact** for a staged connection. After confirming, use **End step &
+   continue all** to review the next stage. **Add port pair** lets you
    constrain a subassembly attachment at more than one point.
 5. Confirm to update the draft, or cancel to abandon the candidate. Keep adding
    actions or choose **End step**. **Clear step** restores the draft as it was
@@ -89,7 +89,7 @@ copies stay in the manual. The option starts off in each newly opened tab.
 
 Choose the primary connection and orientation first. **Add matching pairs** at
 the bottom of the list finds other free ports that align in the final pose,
-even when **Approach** shows the parts separated. Only clicking this button
+even when **Enact** shows the parts separated. Only clicking this button
 adds suggestions. It keeps existing pairs and skips competing matches for the
 same port. Use **Add port pair** to choose among those matches yourself.
 

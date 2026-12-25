@@ -56,6 +56,13 @@ The manual editor has an additional cursor, candidate and undo history. Its wiza
 can preview a proposal before committing it to the draft. A manual step confirmation
 is still a local edit. See [manual drafts](../ui-source-editing.md#bams-drafts).
 
+For connection edits, use the cursor's mode and pending enactments to guide
+the wizard. A motion started in the current step becomes due in the next.
+Review **Continue all enactments** as one candidate and one undo operation.
+The server replays later steps to check changes to the active set. Keep the
+stricter ordering checks in the visual editor so Source can interleave
+independent work and previews can show an unfinished motion.
+
 ## Regression example
 
 Edit a field and immediately duplicate its row. Inspect the copied parameters,

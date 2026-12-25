@@ -25,6 +25,7 @@ from bricklib_workspace.manual.plan.actions import (
     AllocateBricksAction,
     AssertExhaustedAction,
     ConnectBricksAction,
+    ContinueAllEnactmentsAction,
     ContinueEnactmentAction,
     EmphasizeBricksAction,
     EmphasizeEnactmentAction,
@@ -238,7 +239,7 @@ def _action_kind(action) -> ManualAnimationActionKind:
         return ManualAnimationActionKind.DIRECT_CONNECTION
     if isinstance(action, (EnactConnectionAction, MultiEnactConnectionAction)):
         return ManualAnimationActionKind.ENACTMENT_START
-    if isinstance(action, ContinueEnactmentAction):
+    if isinstance(action, (ContinueAllEnactmentsAction, ContinueEnactmentAction)):
         return ManualAnimationActionKind.ENACTMENT_CONTINUE
     if isinstance(action, (EmphasizeBricksAction, EmphasizeEnactmentAction)):
         return ManualAnimationActionKind.EMPHASIS
@@ -256,7 +257,7 @@ def _action_duration_seconds(action, style: ManualAnimationStyle) -> float:
         return style.connections.direct.timing.duration_seconds
     if isinstance(action, (EnactConnectionAction, MultiEnactConnectionAction)):
         return 0.0
-    if isinstance(action, ContinueEnactmentAction):
+    if isinstance(action, (ContinueAllEnactmentsAction, ContinueEnactmentAction)):
         return style.connections.enacted.timing.duration_seconds * action.step_count
     if isinstance(action, RepeatSubassemblyAction):
         return style.camera.timing.duration_seconds
@@ -270,7 +271,12 @@ def _action_easing(action, style: ManualAnimationStyle) -> AnimationEasing:
         return style.connections.direct.timing.easing
     if isinstance(
         action,
-        (EnactConnectionAction, MultiEnactConnectionAction, ContinueEnactmentAction),
+        (
+            EnactConnectionAction,
+            MultiEnactConnectionAction,
+            ContinueAllEnactmentsAction,
+            ContinueEnactmentAction,
+        ),
     ):
         return style.connections.enacted.timing.easing
     if isinstance(action, RepeatSubassemblyAction):
@@ -285,7 +291,12 @@ def _action_motion(action, style: ManualAnimationStyle) -> ConnectionAnimationMo
         return style.connections.direct.motion
     if isinstance(
         action,
-        (EnactConnectionAction, MultiEnactConnectionAction, ContinueEnactmentAction),
+        (
+            EnactConnectionAction,
+            MultiEnactConnectionAction,
+            ContinueAllEnactmentsAction,
+            ContinueEnactmentAction,
+        ),
     ):
         return style.connections.enacted.motion
     if isinstance(action, RotateSubassemblyAction):

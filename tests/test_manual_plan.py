@@ -3,6 +3,7 @@ import unittest
 from pathlib import Path
 
 from bricklib_application.manual import ProjectManualRuntimeFactory
+from bricklib_assembly.state import AssemblyState
 from bricklib_core.colors.model import RgbaColor
 from bricklib_core.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib_core.geometry.primitives.transformation import (
@@ -363,6 +364,7 @@ class FakeManualPlanProcessor:
 
     def __init__(self) -> None:
         self.calls = []
+        self.state = AssemblyState.empty()
         self.current_step_name = None
 
     def initialize_step(self, request: InitializeStepRequest) -> None:

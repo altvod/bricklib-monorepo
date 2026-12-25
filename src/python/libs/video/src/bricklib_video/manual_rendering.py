@@ -128,6 +128,8 @@ class ManualAnimatedBrickTransform:
 
     brick_instance_id: BrickInstanceId
     final_transform: Transformation
+    # Concurrent enactments can have different paths within one timeline event.
+    remaining_steps: tuple[TransformationStep, ...] | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -796,7 +798,11 @@ def sample_manual_animated_action_output(
     sampled_transforms = {
         transform.brick_instance_id: _enactment_transform(
             transform.final_transform,
-            remaining_steps,
+            remaining_steps
+            if transform.remaining_steps is None
+            else _sample_remaining_steps(
+                transform.remaining_steps, source.consumed_step_count, progress
+            ),
         )
         for transform in source.final_transforms
     }

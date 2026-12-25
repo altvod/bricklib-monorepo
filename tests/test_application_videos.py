@@ -61,6 +61,7 @@ from bricklib_manuals.output import (
     ManualPlanProcessorStepResult,
     SubassemblyStepOutput,
 )
+from bricklib_manuals.plan.errors import ManualPlanExecutionError
 from bricklib_manuals.plan.results import ManualPlanResult, ManualPlanStepResult
 from bricklib_manuals.rendering.config import FramedTilesBufferPresentationConfig
 from bricklib_manuals.rendering.renderer import StepOutputRenderer
@@ -72,12 +73,17 @@ from bricklib_video.frames import FrameTimelineEvent, VideoFramePlan
 from bricklib_video.manual_rendering import (
     ManualAnimatedActionFrameSource,
     ManualAnimatedBrickTransform,
+    sample_manual_animated_action_output,
 )
 from bricklib_video.model import ManualAnimationClip
 from bricklib_video.progress import VideoProgress, VideoProgressReporter
 from bricklib_video.timeline import (
     ManualActionTimelineEvent,
     ManualAnimationActionKind,
+)
+from bricklib_workspace.manual.animation.resolution import (
+    ManualAnimationTimelineRequest,
+    ManualAnimationTimelineResolver,
 )
 from bricklib_workspace.manual.plan.model import ManualPlan, ManualPlanStep
 from bricklib_workspace.manual.plan.runner import ManualPlanRunner
@@ -373,6 +379,87 @@ class ApplicationVideoTest(unittest.TestCase):
                 )
 
             self.assertEqual(sentinel.read_text(encoding="utf-8"), "keep me\n")
+
+    def test_continue_all_samples_two_paths_in_one_event(self):
+        root = Path("examples/basic/project")
+        runtime = ProjectManualRuntimeFactory(
+            root, ProjectLoader().load_project(root)
+        ).build_runtime()
+        dsl = runtime.dsl_runner
+        plan = dsl.interpreter.interpret(
+            dsl.parser.parse("""
+id = $$pins
+parts = step {
+    block = allocate($$brick-01-default)
+    pins = allocate($$brick-02-default, 2)
+}
+start = step {
+    body = new_subassembly(parts.block)
+    enact(parts.block@left, parts.pins[0]@bottom)
+    enact(parts.block@right, parts.pins[1]@bottom)
+}
+finish = step { continue_all_enactments() }
+""")
+        )
+        style = ManualAnimationStyle(ManualAnimationStyleId("demo"))
+        timeline = ManualAnimationTimelineResolver().resolve(
+            ManualAnimationTimelineRequest(plan.steps, style)
+        )
+        clip = ResolvedManualAnimationClip(
+            source=ManualAnimationClip(ManualId("pins")),
+            manual_id=ManualId("pins"),
+            plan=plan,
+            steps=plan.steps,
+            animation_style=style,
+            manual_style_id=None,
+            events=timeline.events,
+            layers=(),
+            duration_seconds=timeline.duration_seconds,
+        )
+        result, _, animations = _run_manual_plan_for_animation_sources(clip, runtime)
+        (motion,) = animations
+        self.assertEqual(
+            motion.duration_seconds, style.connections.enacted.timing.duration_seconds
+        )
+        self.assertEqual(len(motion.final_transforms), 2)
+        for step in result.steps[1:]:
+            output = step.processor_result.output
+            self.assertEqual(
+                output.styles[output.objects[0].brick_instance_id],
+                plan.settings.enactment_base_style,
+            )
+            for transform in motion.final_transforms:
+                self.assertEqual(
+                    output.styles[transform.brick_instance_id],
+                    plan.settings.enactment_moving_style,
+                )
+        start = sample_manual_animated_action_output(motion, 0)
+        middle = sample_manual_animated_action_output(motion, 0.5)
+        end = sample_manual_animated_action_output(motion, 1)
+        self.assertEqual(end.objects, result.steps[-1].processor_result.output.objects)
+        for before, during, after in zip(
+            start.objects[1:], middle.objects[1:], end.objects[1:], strict=True
+        ):
+            self.assertNotEqual(before.transform, during.transform)
+            self.assertNotEqual(during.transform, after.transform)
+
+        # A draft can stop mid-motion. A finished manual cannot.
+        runtime = ProjectManualRuntimeFactory(
+            root, ProjectLoader().load_project(root)
+        ).build_runtime()
+        prefix = dataclasses.replace(plan, steps=plan.steps[:-1])
+        list(runtime.runner.iter_prepared(prefix))
+        with self.assertRaisesRegex(ManualPlanExecutionError, "unfinished enactments"):
+            runtime.runner.require_complete(prefix)
+        active = runtime.processor.state.active_connection_enactments
+        key = next(iter(active))
+        active[key] = dataclasses.replace(
+            active[key], remaining_steps=active[key].remaining_steps * 2
+        )
+        runtime.runner.prepare_step(plan, plan.steps[-1])
+        self.assertEqual(list(active), [key])
+        runtime.runner.prepare_step(plan, plan.steps[-1])
+        self.assertFalse(active)
 
     def test_house_video_enactment_final_sources_are_timed_after_motion(self) -> None:
         project_dir = Path("projects/at-sets/project")
