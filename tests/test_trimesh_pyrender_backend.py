@@ -791,10 +791,25 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         self.assertEqual(primitive.mode, 4)
         self.assertEqual(
             primitive.material.baseColorFactor,
-            (0.8, 0.9, 1.0, 1.0),
+            (0.6038273388553378, 0.7874122893956174, 1.0, 1.0),
         )
         self.assertEqual(primitive.material.metallicFactor, 0.0)
         self.assertEqual(primitive.material.roughnessFactor, 0.65)
+
+    def test_fixed_floor_ignores_bounds_and_preset_offset(self):
+        deps = Mock()
+        deps.numpy.asarray.side_effect = lambda value, dtype: value
+        _make_floor_mesh(
+            FloorSettings(
+                position="fixed", fixed_z=self._mm("-1"), offset_z=self._mm("2")
+            ),
+            ((0, 0, -10), (1, 1, 2)),
+            deps,
+        )
+        self.assertEqual(
+            {p[2] for p in deps.pyrender.Primitive.call_args.kwargs["positions"]},
+            {-1.0},
+        )
 
     def test_no_edge_shading_suppresses_edge_geometry(self) -> None:
         mesh = types.SimpleNamespace(
@@ -888,7 +903,10 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         self.assertEqual(relative_material.baseColorFactor, (0.0, 0.0, 0.0, 0.4))
         self.assertTrue(relative_material.doubleSided)
         self.assertTrue(natural_is_shaded)
-        self.assertEqual(natural_material.baseColorFactor, object_material.rgba)
+        self.assertEqual(
+            natural_material.baseColorFactor,
+            (0.033104766570885055, 0.21404114048223255, 0.6038273388553378, 0.4),
+        )
         self.assertEqual(natural_material.metallicFactor, object_material.metallic)
         self.assertEqual(natural_material.roughnessFactor, object_material.roughness)
 

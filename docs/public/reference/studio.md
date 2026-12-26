@@ -210,6 +210,19 @@ images, **Assets → Refresh**, and the editor's **Reload** have different scope
 Export uses the current draft even if a preview is stale. It requires an explicit action.
 Local information such as a set inventory or page outline does not need a render switch.
 
+## Scatter bricks
+
+Run `just scatter-server` in place of `just server` to enable generation.
+For a local container deployment use `BRICKLIB_SCATTERING=1 just local-up`.
+Save the set, open its editor and select **Scatter bricks**. Choose a
+Composition ID, seed, inventory and initial scene preset. Select **Preview**
+to inspect the result. Change the seed and preview again for another pile.
+
+**Create composition** saves a set-owned snapshot with a cropped cover and
+an overview. Both use a fixed floor at Z = 0. Choosing an existing ID in the
+same set offers **Update draft**, keeping its saved views. Review before
+saving. The physics engine is only needed to generate new placements.
+
 ## Review a set inventory
 
 Open **set-001** in the example project. Each **Bricks** row shows the referenced
@@ -322,6 +335,11 @@ message, correct the draft and refresh. **Retry step** targets a failed manual i
 See the [Studio guide](../guides/studio.md) for a complete assembly workflow.
 
 ## Compositions
+
+Floor position applies across all views when the scene preset enables a floor.
+In Rendering defaults, choose Bounding box, Lowest vertex or Fixed world Z.
+For a simulated pile, set Floor Z (mm) to the physical support height.
+Choose the scene preset separately to change lighting and outlines.
 
 Open **assembled-line** under **Structure → composition** in the basic
 example. Choose a view, drag to orbit, Shift-drag to pan and use the zoom

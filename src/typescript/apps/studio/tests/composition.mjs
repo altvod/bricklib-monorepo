@@ -18,11 +18,15 @@ export async function testComposition(page) {
   await editor.getByLabel("Width (mm)", { exact: true }).waitFor();
   await click("Duplicate");
   await editor.getByText("view-1", { exact: true }).waitFor();
+  await editor.getByLabel("Floor position").selectOption("fixed");
+  await editor.getByLabel("Floor Z (mm)").waitFor();
   await click("Add brick");
   await editor.getByText("Instances · 8").waitFor();
   await page.locator(".primary-editor-tab").filter({ hasText: "Source" }).click();
   const source = await page.locator(".source-editor").inputValue();
   assert.match(source, /type: fixed/);
+  assert.match(source, /floor_position: fixed/);
+  assert.match(source, /floor_z_mm: 0/);
   assert.match(source, /id: view-1/);
   await page.locator(".editor-actions").getByRole("button", { name: "Revert" }).click();
   await page.locator(".staged-action-modal").getByRole("button", { name: "Revert" }).click();

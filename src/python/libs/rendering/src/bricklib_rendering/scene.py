@@ -274,8 +274,12 @@ class FloorSettings:
     )
     offset_z: Distance = dataclasses.field(default_factory=lambda: millimeters("0"))
     padding: Distance = dataclasses.field(default_factory=lambda: millimeters("40"))
+    position: str = "bounds"
+    fixed_z: Distance = dataclasses.field(default_factory=lambda: millimeters("0"))
 
     def __post_init__(self) -> None:
+        if self.position not in ("bounds", "geometry", "fixed"):
+            raise ValueError("Invalid floor position")
         if self.offset_z.value < 0:
             raise ValueError("Floor offset_z cannot be negative")
         if self.padding.value < 0:

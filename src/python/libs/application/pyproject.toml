@@ -10,3 +10,6 @@ build-backend = "setuptools.build_meta"
 
 [tool.setuptools.package-data]
 "*" = ["*.lark"]
+
+[project.optional-dependencies]
+scattering = ["rapier3d==0.36.1"]

@@ -1,4 +1,4 @@
-import { compositionEditor } from "./composition.js";
+import { compositionEditor, scatterButton } from "./composition.js";
 import { sendJson } from "../api.ts";
 import { cloneSetDraft, normalizedSetDraft, setBrickAliases, setBrickErrors, setBrickHasErrors, setDraft, setSourceObject } from "../assets.js";
 import { previewImageUrl, saveEditorWorkspace } from "../browser.js";
@@ -17,7 +17,7 @@ import { showError } from "../shell.js";
 import { state } from "../state.js";
 import { assetDropPayload } from "../structure.js";
 
-export function createExports({redrawPreviewContent, applyStructuredAssetDraft, openDocumentPagePreviewModal, renderAssetSettingsCopyTarget, renderBrickGeometryEditor, renderCameraPresetEditor, renderConnectionPortEditor, renderConnectionPrimitiveEditor, renderDocumentEditor, renderDocumentExportProfileEditor, renderEditableAssetReference, renderEditor, renderLightingPresetEditor, renderManualAnimationStyleEditor, renderManualStyleEditor, renderMaterialEditor, renderMaterializedBrickCompanion, renderPageFormatEditor, renderPageFormatPreviewPane, renderScenePresetEditor, renderTransformTemplateEditor, renderVariableEditor, renderVideoEditor, renderVideoExportProfileEditor}) {
+export function createExports({openAsset, reloadProjectData, redrawPreviewContent, applyStructuredAssetDraft, openDocumentPagePreviewModal, renderAssetSettingsCopyTarget, renderBrickGeometryEditor, renderCameraPresetEditor, renderConnectionPortEditor, renderConnectionPrimitiveEditor, renderDocumentEditor, renderDocumentExportProfileEditor, renderEditableAssetReference, renderEditor, renderLightingPresetEditor, renderManualAnimationStyleEditor, renderManualStyleEditor, renderMaterialEditor, renderMaterializedBrickCompanion, renderPageFormatEditor, renderPageFormatPreviewPane, renderScenePresetEditor, renderTransformTemplateEditor, renderVariableEditor, renderVideoEditor, renderVideoExportProfileEditor}) {
   function renderPageFormatPreviewControls(tab) {
     const draft = pageFormatDraft(tab);
     const controls = makeElement("div", { className: "page-format-preview-controls" });
@@ -729,6 +729,7 @@ export function createExports({redrawPreviewContent, applyStructuredAssetDraft, 
     fragment.appendChild(details);
 
     const bricks = makeCompanionSection("Bricks");
+    bricks.appendChild(scatterButton(tab, { openAsset, reloadProjectData, applyStructuredAssetDraft }));
     bricks.appendChild(renderSetBrickList(tab, draft));
     fragment.appendChild(bricks);
     return fragment;

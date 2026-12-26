@@ -5,6 +5,10 @@ After `just setup`, run `just local-up` from the repository root. Visit
 Use `just local-logs` and `just local-down` to inspect or stop the stack.
 The local cache volume survives normal shutdown.
 
+Run `BRICKLIB_SCATTERING=1 just local-up` to build with optional set scattering.
+The server simulates the pile during generation. The normal image can render
+saved compositions without the optional physics package.
+
 Copy .env.example to .env here for local port or path overrides. The default
 source root is examples/basic. To edit a different project use the absolute path
 of its parent as BRICKLIB_SOURCE. That directory must contain project/ and its

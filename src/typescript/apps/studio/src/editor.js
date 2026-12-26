@@ -124,6 +124,8 @@ Object.assign(actions, createInspector({
   syncAndRenderSelection: (...args) => actions.syncAndRenderSelection(...args),
 }));
 Object.assign(actions, createExports({
+  openAsset: (...args) => actions.openAsset(...args),
+  reloadProjectData: (...args) => actions.reloadProjectData(...args),
   redrawPreviewContent: (...args) => actions.redrawPreviewContent(...args),
   applyStructuredAssetDraft: (...args) => actions.applyStructuredAssetDraft(...args),
   openDocumentPagePreviewModal: (...args) => actions.openDocumentPagePreviewModal(...args),

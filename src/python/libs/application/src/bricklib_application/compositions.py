@@ -37,7 +37,12 @@ from bricklib_rendering.framing import (
     FrameWholeScene,
 )
 from bricklib_rendering.output import ImageSize, PixelRenderOutput
-from bricklib_rendering.scene import RenderObject, RenderRequest, RenderScene
+from bricklib_rendering.scene import (
+    RenderObject,
+    RenderRequest,
+    RenderScene,
+    millimeters,
+)
 from bricklib_rendering_pyrender.matrix import (
     add_vectors,
     cross_vectors,
@@ -249,12 +254,20 @@ def composition_request(app, config, view):
         if ids and framing["type"] == "fit"
         else FrameWholeScene()
     )
+    environment = presets.resolve_environment(
+        preset_id, bg, settings.get("floor_color")
+    )
+    floor = replace(
+        environment.floor,
+        position=config.get("floor_position", "bounds"),
+        fixed_z=millimeters(str(config.get("floor_z_mm", 0))),
+    )
     return RenderRequest(
         RenderScene(tuple(objects), bg),
         replace(preset, camera=camera),
         PixelRenderOutput(ImageSize(settings["width_px"], settings["height_px"])),
         FitCameraFraming(target, framing["margin_ratio"]),
-        presets.resolve_environment(preset_id, bg, settings.get("floor_color")),
+        replace(environment, floor=floor),
     )
 
 
@@ -271,7 +284,7 @@ def render_view(app, data, *, cache_dir=None, dependencies=()):
         key = hashlib.sha256(
             json.dumps([dependencies, source], sort_keys=True).encode()
         ).hexdigest()
-        directory = Path(cache_dir) / "compositions-v1"
+        directory = Path(cache_dir) / "compositions-v2"
         path = directory / (key + ".png")
         meta = path.with_suffix(".json")
         if meta.is_file() and path.is_file():
@@ -366,10 +379,6 @@ def render_files(app, name, output_dir, view_id=None):
 
 def export_saved_manual(app, manual_id, name, *, group=None, style=None, update=False):
     """Create a sibling composition or explicitly refresh saved placements."""
-    from bricklib_assets.references import AssetRef, ProjectRef
-    from bricklib_workspace.assets.editing.dtos import source_text_from_detail
-    from bricklib_workspace.project.editor import ProjectWorkspaceEditor
-
     manual = app._get_manual_definition(manual_id)
     set_id = manual.owner_set_id.value if manual.owner_set_id else None
     data = export_manual(
@@ -384,6 +393,16 @@ def export_saved_manual(app, manual_id, name, *, group=None, style=None, update=
     )
     if "groups" in data:
         raise ValueError("Choose --group from " + ", ".join(data["groups"]))
+    save_generated_composition(app, set_id, name, data, update)
+    return data["buffered"]
+
+
+def save_generated_composition(app, set_id, name, data, update):
+    """Persist an explicit CLI export through the regular workspace editor."""
+    from bricklib_assets.references import AssetRef, ProjectRef
+    from bricklib_workspace.assets.editing.dtos import source_text_from_detail
+    from bricklib_workspace.project.editor import ProjectWorkspaceEditor
+
     owner = ProjectRef(app.registry.id.value)
     target = AssetRef(owner, "composition", name)
     editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
@@ -402,4 +421,3 @@ def export_saved_manual(app, manual_id, name, *, group=None, style=None, update=
     if not result.can_save:
         raise ValueError(" ".join(item.message for item in result.diagnostics))
     app.registry = editor.registry
-    return data["buffered"]

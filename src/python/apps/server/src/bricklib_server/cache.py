@@ -168,7 +168,7 @@ def _draft_preview_cache_key(
     generated_object_size: float | None = None,
 ) -> str:
     payload = {
-        "version": 2,
+        "version": 3,
         "project_id": app.registry.id.value,
         "asset_ref": _asset_ref_response(asset_ref),
         "updated_asset_id": updated_asset_id,
@@ -209,7 +209,7 @@ def _brick_geometry_port_preview_cache_key(
     preview_view: _PreviewViewState,
 ) -> str:
     payload = {
-        "version": 1,
+        "version": 2,
         "project_id": app.registry.id.value,
         "asset_ref": _asset_ref_response(asset_ref),
         "updated_asset_id": updated_asset_id,

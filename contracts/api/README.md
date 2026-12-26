@@ -60,6 +60,7 @@ Honor advertised capabilities and refresh all affected assets after a save.
 | `POST /api/assets/copy` | Copy the asset with the selected ID. |
 | `POST /api/sets/usage` | Resolve set draft rows and evaluate selected set manuals for Calculator. |
 | `POST /api/manuals/edit` | Inspect an editing cursor, rank attachments or evaluate a proposed BAMS edit. |
+| `POST /api/sets/scatter` | Generate a Composition draft from a saved set. |
 | `POST /api/manuals/composition` | Assemble a manual draft and return final group choices or composition detail. |
 | `POST /api/previews/composition` | Render one composition view or a ZIP of every view. |
 | `POST /api/previews/manual-editor` | Render a batch of editor views and optional picking masks. |
@@ -220,6 +221,13 @@ The frames array contains PNG data URLs. With pick true the mask encodes a one-b
 index in RGB, least significant byte first. Zero indicates background.
 
 ## Compositions
+
+For scattering, send `set_id` and `composition_id`. Optional fields are
+`seed` (safe integer, default 0), `include_extras` (default false) and
+`scene_preset_id` for new compositions. The server needs the scattering extra.
+The response contains `detail` and `existing`. It never writes files.
+Existing compositions must belong to this set and retain their views.
+Use the normal asset endpoints for creation or review the updated draft.
 
 Send a manual asset_ref, updated_content and composition_id with optional
 manual_style_id, scene_preset_id and group. Repeat with one returned group

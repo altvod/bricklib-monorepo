@@ -55,6 +55,7 @@ from bricklib_cli.commands import (
     RenderCompositionCommand,
     RenderConnectionCommand,
     RenderEnactmentCommand,
+    SetScatterCommand,
     SetValidateCommand,
     ValidateCommand,
     VideoRenderCommand,
@@ -494,6 +495,27 @@ class BricklibCli:
             self._stdout.write(f"Kept video frames: {result.frames_directory}.\n")
         return 0
 
+    def scatter_set(self, command: SetScatterCommand):
+        from bricklib_application.compositions import save_generated_composition
+        from bricklib_application.scattering.generate import generate_scattering
+
+        data = generate_scattering(
+            self._app,
+            command.set_id,
+            command.composition_id,
+            seed=command.seed,
+            scene_preset_id=command.preset,
+            include_extras=command.extras,
+        )
+        save_generated_composition(
+            self._app, command.set_id, command.composition_id, data, command.update
+        )
+        self._stdout.write(
+            f"Saved composition {command.composition_id} with "
+            f"{len(data['detail']['instances'])} bricks (seed {command.seed}).\n"
+        )
+        return 0
+
     def render_composition(self, name, output_dir, view):
         for path in render_files(self._app, name, output_dir, view):
             self._stdout.write(f"Rendered {path}.\n")
@@ -726,10 +748,35 @@ def _build_parser() -> _ArgumentParser:
     validate_parser = subparsers.add_parser("validate", help="validate project config")
     validate_parser.set_defaults(command_factory=lambda _namespace: ValidateCommand())
 
-    set_parser = subparsers.add_parser("set", help="validate brick sets")
+    set_parser = subparsers.add_parser("set", help="validate or scatter brick sets")
     set_subparsers = set_parser.add_subparsers(
         dest="set_command_name",
         required=True,
+    )
+    scatter = set_subparsers.add_parser(
+        "scatter", help="drop set bricks into a composition"
+    )
+    scatter.add_argument("set_id")
+    scatter.add_argument("composition_id")
+    scatter.add_argument("--seed", type=int, default=0)
+    scatter.add_argument("--scene-preset", help="scene preset for a new composition")
+    scatter.add_argument(
+        "--include-extras", action="store_true", help="include spare bricks"
+    )
+    scatter.add_argument(
+        "--update",
+        action="store_true",
+        help="replace placements and reset the floor, retaining saved views",
+    )
+    scatter.set_defaults(
+        command_factory=lambda ns: SetScatterCommand(
+            ns.set_id,
+            ns.composition_id,
+            ns.seed,
+            ns.scene_preset,
+            ns.include_extras,
+            ns.update,
+        )
     )
     set_validate_parser = set_subparsers.add_parser(
         "validate",

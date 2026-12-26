@@ -39,6 +39,12 @@ rule. See [policy tests](../../tests/test_distance_policy.py).
 
 ## Compositions
 
+Floor position applies across all views when the scene preset enables a floor.
+Set `floor_position` to `bounds` (default) or `geometry` to subtract the
+preset offset from the lowest visible bounding box or mesh vertex respectively.
+Use `floor_position: fixed` with `floor_z_mm: 0` for a pile resting at world
+Z = 0. Only fixed positioning accepts a height and it ignores the preset offset.
+
 Project and set `compositions/` directories share a project-wide ID namespace.
 [CompositionSchema](../../src/python/libs/workspace/src/bricklib_workspace/serialization/schemas/composition.py)
 validates source and structured edits. Index references to materialized bricks

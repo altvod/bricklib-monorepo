@@ -18,3 +18,10 @@ snake_case. Tagged types and serialized enum values use kebab-case.
 define directories and source tracking. [Schemas](../../src/python/libs/assets/src/bricklib_assets/serialization/schemas)
 define the payloads. Validate formulas before creating runtime geometry. Preserve
 tag edits in source. Asset mutations follow the [HTTP contract](../api/README.md).
+
+## Rendering colors
+
+Author material, speck, floor and light colors as sRGB. The pyrender backend
+decodes these channels to linear RGB before lighting. Opacity, metallic and
+roughness are scalar factors and keep their original values. For surfaces
+without accent lines, use `edge_style.shading.type: no-lines`.

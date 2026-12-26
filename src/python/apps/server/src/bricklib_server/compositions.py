@@ -56,3 +56,23 @@ def composition_response(app, config, workers, body, generate):
         raise
     except Exception as exc:
         raise ValueError(str(exc) or "Invalid composition") from exc
+
+
+def scatter_response(app, body):
+    """Prepare a set composition locally, leaving persistence to assets/create."""
+    from bricklib_application.scattering.generate import generate_scattering
+
+    data = _json_request(body)
+    try:
+        return generate_scattering(
+            app,
+            _required_string(data, "set_id"),
+            _required_string(data, "composition_id"),
+            seed=data.get("seed", 0),
+            scene_preset_id=data.get("scene_preset_id"),
+            include_extras=data.get("include_extras", False),
+        )
+    except TaskCancelledError:
+        raise
+    except Exception as exc:
+        raise ValueError(str(exc) or "Could not scatter bricks.") from exc

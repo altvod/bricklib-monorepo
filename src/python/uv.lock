@@ -46,6 +46,11 @@ dependencies = [
     { name = "pyyaml" },
 ]
 
+[package.optional-dependencies]
+scattering = [
+    { name = "rapier3d" },
+]
+
 [package.metadata]
 requires-dist = [
     { name = "bricklib-assembly", editable = "libs/assembly" },
@@ -62,7 +67,9 @@ requires-dist = [
     { name = "bricklib-workspace", editable = "libs/workspace" },
     { name = "marshmallow", specifier = ">=4" },
     { name = "pyyaml", specifier = ">=6" },
+    { name = "rapier3d", marker = "extra == 'scattering'", specifier = "==0.36.1" },
 ]
+provides-extras = ["scattering"]
 
 [[package]]
 name = "bricklib-assembly"
@@ -758,6 +765,19 @@ wheels = [
     { url = "https://files.pythonhosted.org/packages/bb/85/62d54e223b4bc89ff85f087a5ce2648e5d929d3214d64613dbae17d5e045/pyyaml-6.0.4-cp315-cp315t-musllinux_1_2_x86_64.whl", hash = "sha256:a65339c24f2fb8d4419e06ceec1bda98bdcff727b3b533a81d5af6bb2dd34520", size = 845763, upload-time = "2026-11-20T23:37:01.331Z" },
     { url = "https://files.pythonhosted.org/packages/eb/40/6bd9090368664be984a83fd7fe64f8e044b067a52449679c309706e3199d/pyyaml-6.0.4-cp315-cp315t-win_amd64.whl", hash = "sha256:a3cc63af3d639d1609143711837b926183418260aae89ed95193c07b25b99d33", size = 163170, upload-time = "2026-11-20T23:37:02.3Z" },
     { url = "https://files.pythonhosted.org/packages/0d/22/468d36762a0c650cf2295052998eb1d419053335ea9ff48a043f5ae4d578/pyyaml-6.0.4-cp315-cp315t-win_arm64.whl", hash = "sha256:d276f23e2371deb5ee68dd252cc9c2402b806b54d8d2cc7efbb6c34c3a78d886", size = 156942, upload-time = "2026-11-20T23:37:03.209Z" },
+]
+
+[[package]]
+name = "rapier3d"
+version = "0.36.1"
+source = { registry = "https://pypi.org/simple" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/09/75/404417210b79fbbd8f87e2a5b32b290c9ecdbc2a2b9ec4bebb18b2bae872/rapier3d-0.36.1-cp39-abi3-macosx_11_0_arm64.whl", hash = "sha256:4f90d242f231d128af718295d9ab8ef3e526a6bb0d4fe5a0e0eefde0ad819e7d", size = 5105513, upload-time = "2026-10-06T19:23:55.565Z" },
+    { url = "https://files.pythonhosted.org/packages/8d/e1/e82ce553c792238ba374ae539e09fe362588552d9edebabe990c0aa021c0/rapier3d-0.36.1-cp39-abi3-manylinux_2_17_aarch64.manylinux2014_aarch64.whl", hash = "sha256:015883055a9f43bd400ca9d7944e1dd35d87c2609eb66c56011bd1732f1f307e", size = 5713821, upload-time = "2026-10-06T19:23:57.791Z" },
+    { url = "https://files.pythonhosted.org/packages/b5/f0/7ac0d9ea98e1350b155ff14ee72d6459d57ef68a697047642bfb8c985731/rapier3d-0.36.1-cp39-abi3-manylinux_2_17_x86_64.manylinux2014_x86_64.whl", hash = "sha256:5cabbb375f73c9c9eae912c7e41ff3fca2be62e8c988dcbaa5754f2418fec3bb", size = 5615193, upload-time = "2026-10-06T19:23:59.672Z" },
+    { url = "https://files.pythonhosted.org/packages/b9/4c/b2cc8c59e2d096502ea2ff211ecd0ceab89de2d2864af8f5e1b295a03cb3/rapier3d-0.36.1-cp39-abi3-musllinux_1_2_aarch64.whl", hash = "sha256:f111b5f99208173299b8e91dfbdb45bd32d756b5bd09670281175cded64203c3", size = 5882810, upload-time = "2026-10-06T19:24:01.282Z" },
+    { url = "https://files.pythonhosted.org/packages/bc/c9/024234f0f6c072748bcdc0d24297c66ef2e21a4e00e2ff07324e0dda9602/rapier3d-0.36.1-cp39-abi3-musllinux_1_2_x86_64.whl", hash = "sha256:6c195c810fee3270de427cf0881cc5a36f03c7d48cc1a2e93c898d7295c3172c", size = 6107516, upload-time = "2026-10-06T19:24:03.012Z" },
+    { url = "https://files.pythonhosted.org/packages/ab/05/f925ede82ee10f5de07430949f13352465a91a9e707bdee25c6486c97e35/rapier3d-0.36.1-cp39-abi3-win_amd64.whl", hash = "sha256:8a4c9a3eb561ed805b5d9fb5ae04d8d3a85990386c6c4049823965879d2b25cc", size = 4994219, upload-time = "2026-10-06T19:24:04.635Z" },
 ]
 
 [[package]]

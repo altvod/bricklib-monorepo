@@ -53,10 +53,41 @@ class CompositionTest(unittest.TestCase):
             "detail"
         ]
 
+    def test_floor_position(self):
+        from marshmallow import ValidationError
+
+        from bricklib_application.compositions import composition_request
+        from bricklib_workspace.serialization.schemas.composition import (
+            CompositionSchema,
+        )
+
+        data = self.export()
+        schema = CompositionSchema()
+        for invalid in [
+            dict(floor_position="fixed"),
+            dict(floor_z_mm=0),
+            dict(floor_position="bad"),
+        ]:
+            with self.assertRaises(ValidationError):
+                schema.load(data | invalid)
+        for settings in [
+            {},
+            dict(floor_position="geometry"),
+            dict(floor_position="fixed", floor_z_mm=-3.5),
+        ]:
+            config = schema.load(data | settings)
+            for view in config["views"]:
+                floor = composition_request(self.app, config, view).environment.floor
+                self.assertEqual(
+                    floor.position, settings.get("floor_position", "bounds")
+                )
+                self.assertEqual(floor.fixed_z.value, settings.get("floor_z_mm", 0))
+
     def test_roundtrip(self):
         data = self.export()
         self.assertEqual([v["yaw_degrees"] for v in data["views"]], [0, 90, 180, 270])
         self.assertEqual(len(data["instances"]), 7)
+        data.update(floor_position="fixed", floor_z_mm=0.0)
         data["views"][1].update(yaw_degrees=42, camera_preset_id="default-isometric")
         created = self.post(
             "assets/create",

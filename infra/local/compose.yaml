@@ -4,6 +4,8 @@ x-runtime: &runtime
   build:
     context: ../../src/python
     dockerfile: ../../infra/local/Dockerfile
+    args:
+      SCATTERING: ${BRICKLIB_SCATTERING:-0}
   init: true
 x-worker: &worker
   environment:

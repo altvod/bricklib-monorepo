@@ -2729,7 +2729,7 @@ class _ApplicationInventoryContentResolver(InventoryContentResolver):
         options: ApplicationRenderOptions,
     ) -> Path:
         payload = {
-            "version": 2,
+            "version": 3,
             "materialized_brick_id": materialized_brick_id,
             "rendering": _inventory_rendering_cache_payload(options),
         }

@@ -40,6 +40,128 @@ function presets(kind) {
   return knownAssetsOfType(kind).map((asset) => asset.asset_id);
 }
 
+async function openGenerated(tab, actions, result, parent, changes, message) {
+  const name = result.detail.id;
+  const ref = { owner: tab.asset.asset_ref.owner, kind: "composition", id: name };
+  if (!result.existing) {
+    const created = await sendJson("/api/assets/create", {
+      asset_ref: ref,
+      structural_parent: parent,
+      source_path_name: name + ".yaml",
+      detail_data: result.detail,
+    });
+    if (!created.can_save) throw new Error(created.diagnostics.map((item) => item.message).join(" "));
+    await actions.reloadProjectData();
+  }
+  await actions.openAsset(findKnownAsset(ref) || { asset_ref: ref });
+  if (result.existing) {
+    const target = activeTab();
+    if (target?.asset.asset_type !== "composition" || target.asset.asset_id !== name) {
+      throw new Error("Could not open the target composition.");
+    }
+    if (target.dirty || target.pendingStructuredSourcePromise) {
+      throw new Error("Save or revert the existing composition draft before updating its placements.");
+    }
+    actions.applyStructuredAssetDraft(
+      target,
+      { ...target.details.data, instances: result.detail.instances, ...changes },
+      message,
+      { draftKey: "composition" },
+    );
+  }
+}
+
+export function scatterButton(tab, actions) {
+  return button("Scatter bricks", () => {
+    const dialog = element("dialog", "", "composition-dialog");
+    const inputs = element("div", "", "composition-fields");
+    const status = element("p", "Preview a pile from the saved set. Change the seed for another arrangement.");
+    status.setAttribute("role", "status");
+    const preview = element("img");
+    preview.alt = "Scattering preview";
+    preview.hidden = true;
+    preview.style.width = "100%";
+    const controller = new AbortController();
+    const request = {
+      set_id: tab.asset.asset_id,
+      composition_id: tab.asset.asset_id + "-scatter",
+      seed: 0,
+      scene_preset_id: "",
+      include_extras: false,
+    };
+    let result;
+    function invalidate() {
+      result = null;
+      preview.hidden = true;
+      save.disabled = true;
+      status.textContent = "Generate a preview to review this arrangement.";
+    }
+    inputs.oninput = invalidate;
+    inputs.append(
+      field("Composition ID", request.composition_id, (v) => { request.composition_id = v.trim(); }),
+      field("Seed", 0, (v) => { request.seed = v; }),
+      field("New scene preset", "", (v) => { request.scene_preset_id = v; },
+        [["", "Studio realistic if available"], ...presets("scene-preset")]),
+      field("Inventory", "regular", (v) => { request.include_extras = v === "all"; },
+        [["regular", "Standard quantities"], ["all", "Include extras"]]),
+    );
+    function busy(value) {
+      inputs.querySelectorAll("input,select").forEach((input) => { input.disabled = value; });
+      generate.disabled = value;
+      save.disabled = value || !result;
+    }
+    const generate = button("Preview", async () => {
+      invalidate();
+      busy(true);
+      try {
+        if (tab.dirty || tab.pendingStructuredSourcePromise) throw new Error("Save or revert the set before scattering.");
+        if (!Number.isSafeInteger(request.seed)) throw new Error("Enter a whole number for the seed.");
+        status.textContent = "Scattering bricks…";
+        const draft = await sendJson("/api/sets/scatter", request, controller.signal);
+        const view = draft.detail.views[0];
+        const width = view.width_px ?? draft.detail.width_px;
+        const height = view.height_px ?? draft.detail.height_px;
+        const scale = Math.min(1, 720 / Math.max(width, height));
+        const first = { ...view, width_px: Math.max(1, Math.round(width * scale)), height_px: Math.max(1, Math.round(height * scale)) };
+        const rendered = await sendJson("/api/previews/composition", {
+          detail: { ...draft.detail, views: [first] }, view_id: view.id,
+        }, controller.signal);
+        preview.src = rendered.image;
+        preview.hidden = false;
+        result = draft;
+        status.textContent = draft.detail.instances.length + " bricks · " + draft.detail.scene_preset_id +
+          (draft.existing ? ". Keep saved views and update placements and floor in a draft." : ". Create with cover and overview views.");
+        save.textContent = draft.existing ? "Update draft" : "Create composition";
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        busy(false);
+      }
+    });
+    const save = button("Create composition", async () => {
+      busy(true);
+      try {
+        await openGenerated(tab, actions, result, { type: "asset", asset_ref: tab.asset.asset_ref },
+          { floor_position: "fixed", floor_z_mm: 0 }, "Updated scattering.");
+        dialog.close();
+      } catch (error) {
+        status.textContent = error.message;
+      } finally {
+        busy(false);
+      }
+    }, true);
+    const footer = element("div", "", "composition-actions");
+    footer.append(button("Cancel", () => dialog.close()), generate, save);
+    dialog.append(element("h2", "Scatter bricks"), inputs, status, preview, footer);
+    dialog.onclose = () => {
+      controller.abort();
+      dialog.remove();
+    };
+    document.body.append(dialog);
+    dialog.showModal();
+  });
+}
+
 export function exportComposition(tab, payload, actions) {
   const dialog = element("dialog", "", "composition-dialog");
   const status = element("p", "Use the final assembly of the entire manual draft.");
@@ -102,30 +224,8 @@ export function exportComposition(tab, payload, actions) {
         submit.textContent = result.existing ? "Update draft" : "Create composition";
         return;
       }
-      const ref = { owner: tab.asset.asset_ref.owner, kind: "composition", id: name };
-      if (!result.existing) {
-        const created = await sendJson("/api/assets/create", {
-          asset_ref: ref,
-          structural_parent: tab.structuralParent || tab.asset.structural_parent,
-          source_path_name: name + ".yaml",
-          detail_data: result.detail,
-        });
-        if (!created.can_save) throw new Error(created.diagnostics.map((item) => item.message).join(" "));
-        await actions.reloadProjectData();
-      }
-      await actions.openAsset(findKnownAsset(ref) || { asset_ref: ref });
-      if (result.existing) {
-        const target = activeTab();
-        if (target.dirty || target.pendingStructuredSourcePromise) {
-          throw new Error("Save or revert the existing composition draft before updating its placements.");
-        }
-        actions.applyStructuredAssetDraft(
-          target,
-          { ...target.details.data, instances: result.detail.instances },
-          "Updated placements from manual.",
-          { draftKey: "composition" },
-        );
-      }
+      await openGenerated(tab, actions, result, tab.structuralParent || tab.asset.structural_parent,
+        {}, "Updated placements from manual.");
       dialog.close();
     } catch (error) {
       status.textContent = error.message;
@@ -460,7 +560,7 @@ export function compositionEditor(tab, data, apply) {
     }
 
     function renderDefaults() {
-      section(
+      const defaults = section(
         "Rendering defaults",
         edit(draft, "scene_preset_id", "Scene preset", presets("scene-preset")),
         edit(draft, "camera_preset_id", "Camera", [["", "Scene camera"], ...presets("camera-preset")]),
@@ -473,7 +573,20 @@ export function compositionEditor(tab, data, apply) {
           else delete draft.floor_color;
           save();
         }),
+        field("Floor position", draft.floor_position ?? "bounds", (mode) => {
+          draft.floor_position = mode;
+          if (mode === "fixed") draft.floor_z_mm ??= 0;
+          else delete draft.floor_z_mm;
+          save();
+        }, [
+          ["bounds", "Bounding box"],
+          ["geometry", "Lowest vertex"],
+          ["fixed", "Fixed world Z"],
+        ]),
       );
+      if (draft.floor_position === "fixed") {
+        defaults.append(edit(draft, "floor_z_mm", "Floor Z (mm)"));
+      }
     }
 
     function renderInstances() {

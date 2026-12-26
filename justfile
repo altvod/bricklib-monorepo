@@ -100,3 +100,10 @@ test-integration: studio-build
 # Run against an already running example stack with local Chrome.
 test-browser:
     node src/typescript/apps/studio/tests/browser.mjs
+
+# Opt in to the physics engine only for scattering generation.
+scatter-cli *args:
+    exec uv run --locked --project src/python --all-packages --extra scattering brickcli "$@"
+
+scatter-server *args:
+    BRICKLIB_PROJECT_DIR="${BRICKLIB_PROJECT_DIR:-examples/basic/project}" exec uv run --locked --project src/python --all-packages --extra scattering brickserver "$@"

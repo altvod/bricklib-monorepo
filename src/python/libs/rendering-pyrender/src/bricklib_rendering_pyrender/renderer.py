@@ -63,6 +63,7 @@ from bricklib_rendering_pyrender.dependencies import (
 from bricklib_rendering_pyrender.material import (
     RenderMaterialResolver,
     ResolvedPbrMaterial,
+    linear_channel,
     make_pyrender_material,
 )
 from bricklib_rendering_pyrender.matrix import (
@@ -499,17 +500,27 @@ class TrimeshPyrenderRenderer(Renderer):
         if not floor.enabled:
             return None
 
-        visible_bounds = [
-            loaded_object.bounds
+        visible = [
+            loaded_object
             for loaded_object in loaded_objects
             if loaded_object.render_object.style.emphasis.is_visible()
         ]
-        if not visible_bounds:
+        if not visible:
             return None
 
+        bounds = combine_bounds([obj.bounds for obj in visible])
+        if floor.position == "geometry":
+            # A rotated local bounding box can extend well below the mesh.
+            z = min(
+                float((part.mesh.vertices @ obj.transform[2][:3]).min())
+                + obj.transform[2][3]
+                for obj in visible
+                for part in obj.meshes
+            )
+            bounds = ((*bounds[0][:2], z), bounds[1])
         floor_mesh = _make_floor_mesh(
             floor,
-            combine_bounds(visible_bounds),
+            bounds,
             dependencies,
         )
         return pyrender_scene.add(floor_mesh)
@@ -1290,7 +1301,11 @@ def _make_floor_mesh(
     if min_y == max_y:
         min_y -= 1.0
         max_y += 1.0
-    z = min_bounds[2] - offset_z
+    z = (
+        distance_to_length(floor.fixed_z)
+        if floor.position == "fixed"
+        else min_bounds[2] - offset_z
+    )
     positions = [
         (min_x, min_y, z),
         (max_x, min_y, z),
@@ -1658,9 +1673,9 @@ def _ambient_light(request: RenderRequest) -> tuple[float, float, float]:
     red = green = blue = 0.0
     for light in request.scene_preset.lights:
         if isinstance(light, AmbientLight):
-            red += light.color.red * light.intensity
-            green += light.color.green * light.intensity
-            blue += light.color.blue * light.intensity
+            red += linear_channel(light.color.red) * light.intensity
+            green += linear_channel(light.color.green) * light.intensity
+            blue += linear_channel(light.color.blue) * light.intensity
 
     return (_clamp(red), _clamp(green), _clamp(blue))
 
@@ -1675,7 +1690,11 @@ def _color_to_rgba(color: RgbaColor) -> tuple[float, float, float, float]:
 
 
 def _color_to_rgb(color: RgbColor) -> tuple[float, float, float]:
-    return (_clamp(color.red), _clamp(color.green), _clamp(color.blue))
+    return (
+        linear_channel(color.red),
+        linear_channel(color.green),
+        linear_channel(color.blue),
+    )
 
 
 def _clamp(value: float) -> float:

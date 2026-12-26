@@ -5,6 +5,8 @@ from math import pi
 from pathlib import Path
 from zlib import crc32
 
+from bricklib_rendering_pyrender.material import linear_channel
+
 # Nearest-center distance quantiles in unit cells with one uniform point
 # per cell. Estimated from 200k uniform samples (numpy default_rng seed 42)
 # and their 26 neighbor cells. At low density use sphere volume directly.
@@ -45,7 +47,14 @@ def speck_uniforms(specks, numpy):
         c = item.color
         result.append(
             (
-                numpy.array([c.red, c.green, c.blue, fraction]),
+                numpy.array(
+                    [
+                        linear_channel(c.red),
+                        linear_channel(c.green),
+                        linear_channel(c.blue),
+                        fraction,
+                    ]
+                ),
                 numpy.array([item.size, _radius(fraction)]),
             )
         )

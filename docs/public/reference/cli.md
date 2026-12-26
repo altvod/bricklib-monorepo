@@ -153,8 +153,24 @@ brickcli project --project-dir examples/basic/project library --library-id examp
 ## Set Commands
 
 ```text
-brickcli project set {validate} ...
+brickcli project set {validate,scatter} ...
 ```
+
+### `set scatter`
+
+Generate a set-owned Composition from the saved inventory with the optional
+scattering extra. Choose an unused ID for a new file.
+
+```bash
+just scatter-cli project --project-dir examples/basic/project set scatter set-001 pile --seed 34
+just cli project --project-dir examples/basic/project render composition pile --output-dir build/pile
+```
+
+The default seed is 0. Use `--include-extras` to add spare pieces and
+`--scene-preset ID` to select the initial look. New compositions use
+`studio-realistic` when available, otherwise the project default. An explicit
+`--update` replaces placements and sets the floor to Z = 0 while preserving
+views and rendering settings. The target must belong to this set.
 
 ### `set validate`
 

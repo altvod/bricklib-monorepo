@@ -753,6 +753,9 @@ class FloorSettingsSchema(DataclassSchema):
 
     dataclass_type = FloorSettings
 
+    position = fields.String()
+    fixed_z = fields.Nested(DistanceSchema)
+
     enabled = fields.Boolean(required=False, load_default=False)
     color = RgbColorSchema(
         required=False,

@@ -64,6 +64,10 @@ class CompositionViewSchema(CompositionSettingsSchema):
 class CompositionSchema(CompositionSettingsSchema):
     """Full composition with output defaults and ordered views."""
 
+    floor_position = fields.String(
+        validate=validate.OneOf(["bounds", "geometry", "fixed"])
+    )
+    floor_z_mm = fields.Float()
     id = CompositionIdSchema(required=True)
     description = fields.String(allow_none=True, load_default=None)
     tags = TagsField(load_default=tuple, dump_default=tuple)
@@ -88,6 +92,10 @@ class CompositionSchema(CompositionSettingsSchema):
 
     @validates_schema
     def validate_ids(self, data, **kwargs):
+        if ("floor_z_mm" in data) != (data.get("floor_position") == "fixed"):
+            raise ValidationError(
+                "Specify floor_z_mm exactly when floor_position is fixed."
+            )
         for name in ("instances", "views"):
             if len({item["id"] for item in data[name]}) != len(data[name]):
                 raise ValidationError(f"Duplicate ID in {name}")

@@ -80,6 +80,19 @@ def main():
     assert view["image"].startswith("data:image/png;base64,")
     assert view["crop"]["width_mm"] > 0
     print("Composition export and render ready")
+    if os.getenv("BRICKLIB_SCATTERING") == "1":
+        pile = request(
+            "/api/sets/scatter",
+            {"set_id": "set-001", "composition_id": "pile", "seed": 34},
+        )["detail"]
+        assert len(pile["instances"]) == 10
+        assert pile["floor_position"] == "fixed" and pile["floor_z_mm"] == 0
+        pile.update(width_px=320, height_px=240)
+        view = request(
+            "/api/previews/composition", {"detail": pile, "view_id": "cover"}
+        )
+        assert view["image"].startswith("data:image/png;base64,")
+        print("Scattering generation and render ready")
     cursor = request("/api/manuals/edit", {**manual, "index": 2})
     base = next(
         b

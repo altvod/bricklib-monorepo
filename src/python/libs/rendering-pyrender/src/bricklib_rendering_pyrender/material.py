@@ -109,6 +109,13 @@ class RenderMaterialResolver:
             ) from None
 
 
+def linear_channel(value: float) -> float:
+    """Decode an sRGB channel for pyrender's linear lighting calculations."""
+    if value <= 0.04045:
+        return value / 12.92
+    return ((value + 0.055) / 1.055) ** 2.4
+
+
 def make_pyrender_material(
     pyrender: Any,
     material: ResolvedPbrMaterial,
@@ -118,7 +125,7 @@ def make_pyrender_material(
     """
     alpha_mode = "BLEND" if material.rgba[3] < 1.0 else "OPAQUE"
     return pyrender.MetallicRoughnessMaterial(
-        baseColorFactor=material.rgba,
+        baseColorFactor=(*map(linear_channel, material.rgba[:3]), material.rgba[3]),
         metallicFactor=material.metallic,
         roughnessFactor=material.roughness,
         alphaMode=alpha_mode,

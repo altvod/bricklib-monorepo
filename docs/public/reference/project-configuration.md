@@ -863,6 +863,12 @@ the script syntax.
 
 ## Compositions
 
+Floor position applies across all views when the scene preset enables a floor.
+Set `floor_position` to `bounds` (default) or `geometry` to subtract the
+preset offset from the lowest visible bounding box or mesh vertex respectively.
+Use `floor_position: fixed` with `floor_z_mm: 0` for a pile resting at world
+Z = 0. Only fixed positioning accepts a height and it ignores the preset offset.
+
 A composition stores materialized brick placements and ordered views in
 `compositions/*.yaml` under the project or a set. IDs are unique across
 both locations. See the [assembled line](../../../examples/basic/project/compositions/assembled-line.yaml).

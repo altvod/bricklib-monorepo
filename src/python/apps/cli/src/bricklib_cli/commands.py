@@ -423,3 +423,18 @@ class ManualExportCompositionCommand(CliCommand):
         return tool.export_composition(
             self.manual_id, self.name, self.group, self.style, self.update
         )
+
+
+@dataclasses.dataclass(frozen=True)
+class SetScatterCommand(CliCommand):
+    """Generate an editable scattering from a saved set."""
+
+    set_id: str
+    composition_id: str
+    seed: int
+    preset: str | None
+    extras: bool
+    update: bool
+
+    def invoke(self, tool: BricklibCli) -> int:
+        return tool.scatter_set(self)

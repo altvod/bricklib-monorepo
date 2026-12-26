@@ -46,7 +46,7 @@ from bricklib_server.cache import (
     _preview_cache_dir,
 )
 from bricklib_server.catalog import _project_tree_response
-from bricklib_server.compositions import composition_response
+from bricklib_server.compositions import composition_response, scatter_response
 from bricklib_server.editing import (
     _asset_copy_settings_plan_response,
     _asset_metadata_response,
@@ -510,6 +510,8 @@ class BricklibApiRouter:
                         str(self._app.project_dir)
                     )
                 return _json_response(response)
+            if parsed.path == "/api/sets/scatter":
+                return _json_response(scatter_response(self._app, body))
             if parsed.path in ("/api/manuals/composition", "/api/previews/composition"):
                 return _json_response(
                     composition_response(
