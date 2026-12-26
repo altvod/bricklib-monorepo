@@ -4,7 +4,7 @@ import { coefficientPercentToMaterialValue, defaultDocumentExportOutputIntent, d
 import { saveEditorWorkspace } from "../browser.js";
 import { brickGeometryConnectionExpanded, connectionPortPlacementDropMode, connectionPortPlacementDropPayload, copyConnectionPortPlacement, insertConnectionPortPrimitivePlacement, moveConnectionPortPlacement, setBrickGeometryConnectionExpanded, setConnectionPortPlacementValue, setupConnectionPortPlacementDragSource } from "../connection-editor.js";
 import { makeAssetReferenceAlignedActions, renderFormulaGroup, renderFormulaInput, renderTransformationEditor } from "../controls.js";
-import { makeElement, materialCoefficientToPercent, materialOpacityToPercent, normalizeRgbHexColor, normalizedOpacityPercent, opacityPercentToMaterialValue, titleCase } from "../foundation.js";
+import { normalizeSurfaceTexture, renderStructuredNumberInput, makeElement, materialCoefficientToPercent, materialOpacityToPercent, normalizeRgbHexColor, normalizedOpacityPercent, opacityPercentToMaterialValue, titleCase } from "../foundation.js";
 import { brickGeometryDraft, cloneBrickGeometryDraft, cloneConnectionPortDraft, connectionPortDraft, connectionPortListProperty, connectionPrimitiveDraft, defaultConnectionPortEnactment, insertBrickGeometryConnection, setupBrickGeometryConnectionDragSource } from "../geometry.js";
 import { createIcon } from "../icons.ts";
 import { makeCompanionSection, makeIconButton } from "../preview-controls.js";
@@ -934,9 +934,46 @@ export function createConnectionEditor({openAsset, applyBrickGeometryDraft, appl
     vendor.appendChild(vendorEditor);
     const fragment = document.createDocumentFragment();
     fragment.appendChild(section);
+    fragment.appendChild(renderSurfaceTexture(tab, draft));
     fragment.appendChild(renderSpecks(tab, draft));
     fragment.appendChild(vendor);
     return fragment;
+  }
+
+  function renderSurfaceTexture(tab, draft) {
+    const section = makeCompanionSection("Surface texture");
+    const fields = makeElement("div", { className: "structured-editor-controls material-editor" });
+    const field = makeElement("label", { className: "structured-field" });
+    field.appendChild(makeElement("span", { text: "Finish" }));
+    const mode = makeElement("select", { className: "structured-input" });
+    mode.append(new Option("Automatic", "auto"), new Option("Smooth", "smooth"), new Option("Fine grain", "grain"));
+    mode.title = "Automatic applies fine grain to opaque PLA and leaves other materials smooth.";
+    const texture = draft.surface_texture;
+    mode.value = !texture ? "auto" : texture.enabled ? "grain" : "smooth";
+    mode.onchange = () => updateMaterialDraft(tab, (next) => {
+      next.surface_texture = mode.value === "auto" ? null : normalizeSurfaceTexture({
+        ...next.surface_texture, enabled: mode.value === "grain",
+      });
+    }, "Surface texture updated.");
+    field.appendChild(mode);
+    fields.appendChild(field);
+    if (texture?.enabled) {
+      for (const [key, label] of [
+        ["scale_mm", "Grain size (mm)"],
+        ["color_variation", "Color variation"],
+        ["roughness_variation", "Roughness variation"],
+        ["normal_strength", "Normal strength"],
+      ]) {
+        const range = key === "scale_mm" ? { min: "0.001", max: "1000" } : { min: "0", max: "1" };
+        fields.appendChild(renderStructuredNumberInput(label, texture[key], { ...range, step: "any" },
+          (value) => updateMaterialDraft(tab, (next) => {
+            next.surface_texture[key] = Number(value);
+          }, "Surface texture updated.", { rerender: false }),
+        ));
+      }
+    }
+    section.appendChild(fields);
+    return section;
   }
 
   function renderSpecks(tab, draft) {

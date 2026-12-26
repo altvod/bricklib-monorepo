@@ -25,3 +25,8 @@ Author material, speck, floor and light colors as sRGB. The pyrender backend
 decodes these channels to linear RGB before lighting. Opacity, metallic and
 roughness are scalar factors and keep their original values. For surfaces
 without accent lines, use `edge_style.shading.type: no-lines`.
+
+The optional [material surface texture](../../docs/public/reference/project-configuration.md#materials)
+uses a scale in millimeters and unitless variation strengths. Omitting it selects
+automatic grain for opaque PLA. An explicit disabled texture keeps that material
+smooth. The setting is independent of colored specks.

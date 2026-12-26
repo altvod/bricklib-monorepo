@@ -2,8 +2,6 @@
 
 from bisect import bisect_left
 from math import pi
-from pathlib import Path
-from zlib import crc32
 
 from bricklib_rendering_pyrender.material import linear_channel
 
@@ -61,82 +59,9 @@ def speck_uniforms(specks, numpy):
     return tuple(reversed(result))
 
 
-def install_speck_programs(renderer):
-    """Select a program by population count and bind values per instance."""
-    cache = renderer._program_cache
-    select = renderer._get_primitive_program
-    light = renderer._bind_lighting
-
-    def select_program(primitive, flags, program_flags):
-        cache.specks = getattr(primitive, "_bricklib_specks", ())
-        try:
-            return select(primitive, flags, program_flags)
-        finally:
-            cache.specks = ()
-
-    def bind_lighting(scene, program, node, flags):
-        light(scene, program, node, flags)
-        if getattr(program, "_bricklib_speck_shader", False):
-            # Nodes are named <object id>/<part index>. Share across parts.
-            name = (node.name or "").rsplit("/", 1)[0]
-            program.set_uniform("objectSeed", crc32(name.encode()) & 0x7FFFFFFF)
-            for i, (color, shape) in enumerate(program._bricklib_values):
-                program.set_uniform(f"speckColor[{i}]", color)
-                program.set_uniform(f"speckShape[{i}]", shape)
-
-    renderer._get_primitive_program = select_program
-    renderer._bind_lighting = bind_lighting
-
-
-def specialize_program(program, count):
-    """Extend the installed pyrender shader after its define substitution."""
-    load = program._load
-
-    def source(filename):
-        text = load(filename)
-        if Path(filename).name == "mesh.vert":
-            return _insert(
-                _insert(text, "out vec3 frag_position;", "out vec3 objectPosition;"),
-                "void main()\n{",
-                "objectPosition = position;",
-            )
-        if Path(filename).name == "mesh.frag":
-            text = _insert(
-                text, "in vec3 frag_position;", _GLSL.replace("COUNT", str(count))
-            )
-            return _insert(
-                text,
-                "vec4 base_color = material.base_color_factor;",
-                "base_color.rgb = speckled(base_color.rgb);",
-            )
-        return text
-
-    program._load = source
-    program._bricklib_speck_shader = True
-
-
-def _insert(text, anchor, code):
-    if text.count(anchor) != 1:
-        raise RuntimeError(f"Unsupported pyrender shader, expected {anchor!r}")
-    return text.replace(anchor, anchor + "\n" + code)
-
-
-_GLSL = """
-in vec3 objectPosition;
-uniform int objectSeed;
+SPECK_GLSL = """
 uniform vec4 speckColor[COUNT];
 uniform vec2 speckShape[COUNT];
-
-// Mix integer cell coordinates before converting to floating point.
-vec3 centerOffset(ivec3 cell, int layer) {
-    uvec3 v = uvec3(cell) * 1664525u + uint(objectSeed) + uint(layer)*1013904223u;
-    v ^= v.yzx * 2246822519u;
-    v ^= v.zxy * 3266489917u;
-    v ^= v >> 16u;
-    v *= 2246822519u;
-    v ^= v >> 13u;
-    return vec3(v & 16777215u) / 16777216.0;
-}
 
 vec3 speckled(vec3 base) {
     float pixel = max(length(dFdx(objectPosition)), length(dFdy(objectPosition)));

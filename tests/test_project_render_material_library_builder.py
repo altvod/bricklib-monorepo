@@ -1,4 +1,5 @@
 import unittest
+from dataclasses import replace
 
 from bricklib_assets.asset_library.material import (
     Material,
@@ -7,6 +8,7 @@ from bricklib_assets.asset_library.material import (
     MaterialSpeck,
     MaterialType,
     MaterialVendorInfo,
+    SurfaceTexture,
 )
 from bricklib_assets.asset_library.model import AssetLibrary
 from bricklib_core.colors.model import RgbColor
@@ -14,6 +16,7 @@ from bricklib_rendering.material import (
     RenderMaterial,
     RenderMaterialLibrary,
     RenderSpeck,
+    RenderSurfaceTexture,
 )
 from bricklib_workspace.project.render_material_library_builder import (
     DuplicateMaterialDefinitionError,
@@ -114,6 +117,31 @@ class ProjectRenderMaterialLibraryBuilderTest(unittest.TestCase):
             camera_presets=[],
             lighting_presets=[],
             variable_definitions=[],
+        )
+
+    def test_grain_defaults_only_for_opaque_pla_and_can_be_overridden(self):
+        def resolve(kind, opacity=1, texture=None):
+            material = self._material("sample", RgbColor(1, 1, 1), opacity=opacity)
+            material = replace(
+                material,
+                type=MaterialType(kind),
+                representation=replace(
+                    material.representation, surface_texture=texture
+                ),
+            )
+            library = ProjectRenderMaterialLibraryBuilder(
+                self._registry(material)
+            ).build_library()
+            return library.materials[material.id].surface_texture
+
+        self.assertEqual(
+            resolve("PLA"), RenderSurfaceTexture(0.15, 0.055, 0.055, 0.045)
+        )
+        self.assertIsNone(resolve("pla", 0.5))
+        self.assertIsNone(resolve("pla", texture=SurfaceTexture(enabled=False)))
+        self.assertIsNone(resolve("generic"))
+        self.assertEqual(
+            resolve("generic", texture=SurfaceTexture(scale_mm=0.3)).scale_mm, 0.3
         )
 
     def _material(

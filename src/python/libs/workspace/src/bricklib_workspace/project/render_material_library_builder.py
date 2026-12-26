@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from bricklib_assets.asset_library.material import Material
+from bricklib_assets.asset_library.material import Material, SurfaceTexture
 from bricklib_assets.asset_library.model import AssetLibrary
 from bricklib_core.colors.model import RgbColor
 from bricklib_core.ids.asset_library import MaterialId
@@ -8,6 +8,7 @@ from bricklib_rendering.material import (
     RenderMaterial,
     RenderMaterialLibrary,
     RenderSpeck,
+    RenderSurfaceTexture,
 )
 
 __all__ = [
@@ -74,7 +75,22 @@ class ProjectRenderMaterialLibraryBuilder:
         return RenderMaterialLibrary(render_materials)
 
     def _build_material(self, material: Material) -> RenderMaterial:
+        surface = material.representation.surface_texture
+        if (
+            surface is None
+            and material.type.value.lower() == "pla"
+            and material.representation.opacity == 1
+        ):
+            surface = SurfaceTexture()
         return RenderMaterial(
+            surface_texture=RenderSurfaceTexture(
+                surface.scale_mm,
+                surface.color_variation,
+                surface.roughness_variation,
+                surface.normal_strength,
+            )
+            if surface and surface.enabled
+            else None,
             color=_convert_color(material.id, material.representation.color),
             opacity=_validate_opacity(material.id, material.representation.opacity),
             metallic=_validate_coefficient(

@@ -253,6 +253,13 @@ implementations.
   horizons up to 18 mm away. Transparent parts and accent strips do not occlude.
   Mask renders and scenes with no ambient occlusion skip the extra pass.
 
+The workspace resolves the automatic opaque PLA finish before creating render
+materials. The material shader shares object coordinates and a stable instance
+seed between grain and specks. Grain samples two bands of 3D value noise,
+attenuated by projected pixel size. Its analytic gradient perturbs the shading
+normal. Shadow depth comparisons and ambient occlusion use the geometric normal.
+Depth and segmentation passes omit both surface effects.
+
 Renderer extension should happen through renderer base classes and inheritance.
 
 ## Model Inspection

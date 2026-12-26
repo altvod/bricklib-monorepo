@@ -101,10 +101,10 @@ from bricklib_rendering_pyrender.shadows import (
     install_shadow_controls,
     specialize_shadows,
 )
-from bricklib_rendering_pyrender.specks import (
-    install_speck_programs,
+from bricklib_rendering_pyrender.specks import speck_uniforms
+from bricklib_rendering_pyrender.surface import (
+    install_surface_programs,
     specialize_program,
-    speck_uniforms,
 )
 
 _EDGE_LINE_MODE = 1
@@ -373,8 +373,8 @@ class TrimeshPyrenderRenderer(Renderer):
             )
             for mesh in loaded_object.meshes
         )
-        if any(material.specks for material in materials):
-            pyrender_scene._bricklib_has_specks = True
+        if any(material.specks or material.surface_texture for material in materials):
+            pyrender_scene._bricklib_has_surface_effects = True
         key = (render_object.model, materials, edge_style)
         pose = _matrix_to_numpy(loaded_object.transform, dependencies)
         if key not in prototypes:
@@ -410,6 +410,19 @@ class TrimeshPyrenderRenderer(Renderer):
                 material=make_pyrender_material(dependencies.pyrender, material),
                 smooth=self._smooth,
             )
+            if material.surface_texture:
+                surface = material.surface_texture
+                params = dependencies.numpy.array(
+                    [
+                        surface.scale_mm,
+                        surface.color_variation,
+                        surface.roughness_variation,
+                        surface.normal_strength,
+                    ],
+                    dtype=float,
+                )
+                for primitive in pyrender_mesh.primitives:
+                    primitive._bricklib_grain = params
             if material.specks:
                 values = speck_uniforms(material.specks, dependencies.numpy)
                 for primitive in pyrender_mesh.primitives:
@@ -1008,11 +1021,11 @@ def _render_frame(
     if internal_renderer is None:
         return offscreen_renderer.render(pyrender_scene, flags=flags)
 
-    if getattr(pyrender_scene, "_bricklib_has_specks", False) is True and not getattr(
-        internal_renderer, "_bricklib_specks_installed", False
-    ):
-        install_speck_programs(internal_renderer)
-        internal_renderer._bricklib_specks_installed = True
+    if getattr(
+        pyrender_scene, "_bricklib_has_surface_effects", False
+    ) is True and not getattr(internal_renderer, "_bricklib_surface_installed", False):
+        install_surface_programs(internal_renderer)
+        internal_renderer._bricklib_surface_installed = True
 
     render_flags = dependencies.pyrender.RenderFlags
     directional = flags & render_flags.SHADOWS_DIRECTIONAL
@@ -1111,11 +1124,15 @@ class _ContextPrograms:
         self._cache = cache
         self._variants = {}
         self.specks = ()
+        self.grain = None
 
     def get_program(
         self, vertex_shader, fragment_shader, geometry_shader=None, defines=None
     ):
         count = len(self.specks) if fragment_shader == "mesh.frag" else 0
+        grain = self.grain is not None and fragment_shader == "mesh.frag"
+        if grain:
+            defines = {**(defines or {}), "BRICKLIB_GRAIN": 1}
         if count:
             defines = {**(defines or {}), "BRICKLIB_SPECK_COUNT": count}
         key = (
@@ -1134,11 +1151,12 @@ class _ContextPrograms:
                 defines or {}
             ):
                 specialize_shadows(self._variants[key])
-            if count:
-                specialize_program(self._variants[key], count)
+            if count or grain:
+                specialize_program(self._variants[key], count, grain)
         program = self._variants[key]
-        if count:
+        if count or grain:
             program._bricklib_values = self.specks
+            program._bricklib_grain = self.grain
         return program
 
     def clear(self):

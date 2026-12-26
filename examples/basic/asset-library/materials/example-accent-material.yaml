@@ -7,3 +7,8 @@ vendor_info:
 representation:
   color: "#ff8b32"
   opacity: 1.0
+  surface_texture:
+    scale_mm: 0.15
+    color_variation: 0.055
+    roughness_variation: 0.055
+    normal_strength: 0.045

@@ -238,6 +238,10 @@ The current material representation supports:
 - opacity
 - metallic coefficient
 - roughness coefficient
+- [procedural surface texture](project-configuration.md#materials) with grain
+  size in millimeters, color variation, roughness variation and normal strength.
+  Grain follows the brick during motion and fades as it becomes too small to
+  resolve. No texture images or UV coordinates are required.
 - optional [colored specks](project-configuration.md#materials) fixed to the
   object during motion. Small specks blend into the average color as the
   camera moves away.

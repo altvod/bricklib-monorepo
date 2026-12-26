@@ -585,6 +585,12 @@ representation:
   opacity: 1
   metallic: 0
   roughness: 0.65
+  surface_texture:
+    enabled: true
+    scale_mm: 0.15
+    color_variation: 0.055
+    roughness_variation: 0.055
+    normal_strength: 0.045
   specks:
     - color: "#152030"
       size: 0.35
@@ -597,7 +603,17 @@ representation:
 `opacity`, `metallic`, and `roughness` are optional. `opacity` defaults to
 `1.0`, `metallic` defaults to `0.0`, and `roughness` defaults to `0.65`.
 
-Omit `specks` or use `[]` for uniform color. Each entry requires an RGB
+When `surface_texture` is omitted, opaque `pla` materials use the fine grain
+shown above. Other materials stay smooth. Use `surface_texture: {enabled: false}`
+to make PLA smooth, or `surface_texture: {}` to enable grain on any material.
+
+- `scale_mm` sets the fine grain scale from 0.001 to 1000 millimeters.
+- `color_variation` modulates the base color in linear RGB.
+- `roughness_variation` varies the base roughness across the surface.
+- `normal_strength` changes the apparent relief under lighting without altering geometry.
+
+The last three controls range from 0 to 1. Set one to 0 to disable its effect.
+Omit `specks` or use `[]` to remove colored inclusions. Each entry requires an RGB
 `color`, a positive particle diameter `size` in millimeters and a
 `coverage` fraction between 0 and 1. Total coverage may reach 1.
 The example targets 4% dark and 8% white. Actual coverage varies across

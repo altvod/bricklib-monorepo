@@ -169,17 +169,37 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         )
         cache = _ContextPrograms(backend)
         cache.specks = (1,)
+        cache.grain = np.array([0.15, 0.05, 0.05, 0.04])
         defines = {"DIRECTIONAL_LIGHT_SHADOWS": 1}
         shader = cache.get_program("mesh.vert", "mesh.frag", defines=defines)
         source = shader._load("mesh.frag")
         self.assertIn("bricklibShadow(directional_lights[i].light_matrix", source)
         self.assertIn("speckled(base_color.rgb)", source)
+        self.assertIn("surfaceNoise()", source)
+        self.assertIn("grainFrame = mat3(N)", shader._load("mesh.vert"))
+        self.assertIn("objectPosition = position;", shader._load("mesh.vert"))
         self.assertIn("base_color.xyz * indirectLight(n)", source)
         self.assertIn("ambientOcclusion(normal)", source)
         depth = cache.get_program("mesh_depth.vert", "mesh_depth.frag", defines=defines)
         self.assertEqual(
             depth._load("mesh_depth.frag"), (shaders / "mesh_depth.frag").read_text()
         )
+
+    def test_grain_uniforms_reuse_shaders_and_leave_plain_materials_untouched(self):
+        backend = Mock()
+        backend.get_program.side_effect = lambda *args: Mock()
+        cache = _ContextPrograms(backend)
+        plain = cache.get_program("mesh.vert", "mesh.frag")
+        depth = cache.get_program("mesh_depth.vert", "mesh_depth.frag")
+        cache.grain = np.array([0.15, 0.055, 0.055, 0.045])
+        grain = cache.get_program("mesh.vert", "mesh.frag")
+        self.assertIsNot(plain, grain)
+        self.assertIs(depth, cache.get_program("mesh_depth.vert", "mesh_depth.frag"))
+        cache.grain = np.array([0.45, 0, 0, 0.2])
+        self.assertIs(grain, cache.get_program("mesh.vert", "mesh.frag"))
+        self.assertIs(grain._bricklib_grain, cache.grain)
+        cache.grain = None
+        self.assertIs(plain, cache.get_program("mesh.vert", "mesh.frag"))
 
     def test_shader_variants_are_scoped_to_one_context(self):
         backend = Mock()

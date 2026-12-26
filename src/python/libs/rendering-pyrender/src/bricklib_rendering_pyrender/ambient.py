@@ -167,8 +167,9 @@ float ambientOcclusion(vec3 normal) {
     return min(1.0, 1.65 * sum / float(directions));
 }
 
-vec3 indirectLight(vec3 normal) {
-    float down = 0.5 * (1.0 - normal.z);
+vec3 indirectLight(vec3 shadingNormal) {
+    vec3 normal = normalize(get_normal());
+    float down = 0.5 * (1.0 - shadingNormal.z);
     vec3 light = ambient_light - down * hemisphereLight;
     if (any(greaterThan(occludedLight, vec3(0.0))))
         light -= ambientOcclusion(normal) * (occludedLight - down * occludedHemisphere);

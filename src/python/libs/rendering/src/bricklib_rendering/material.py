@@ -27,6 +27,16 @@ class RenderSpeck:
 
 
 @dataclasses.dataclass(frozen=True)
+class RenderSurfaceTexture:
+    """Resolved procedural grain parameters in model space."""
+
+    scale_mm: float
+    color_variation: float
+    roughness_variation: float
+    normal_strength: float
+
+
+@dataclasses.dataclass(frozen=True)
 class RenderMaterial:
     """
     Renderer-facing material definition.
@@ -38,6 +48,7 @@ class RenderMaterial:
     roughness: float = 0.65
     texture: TextureReference | None = None
     specks: tuple[RenderSpeck, ...] = ()
+    surface_texture: RenderSurfaceTexture | None = None
 
 
 @dataclasses.dataclass(frozen=True)

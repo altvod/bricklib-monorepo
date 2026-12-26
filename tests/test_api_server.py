@@ -1423,7 +1423,11 @@ class BricklibApiServerTest(unittest.TestCase):
             "vendor_info": dict.fromkeys(
                 ["vendor_name", "vendor_material_id", "vendor_material_name"]
             ),
-            "representation": {"color": "#3094FF", "specks": specks},
+            "representation": {
+                "color": "#3094FF",
+                "specks": specks,
+                "surface_texture": {"scale_mm": 0.32, "normal_strength": 0},
+            },
         }
         result = _post_json(
             router,
@@ -1431,6 +1435,8 @@ class BricklibApiServerTest(unittest.TestCase):
             {"asset_ref": ref, "detail_data": detail},
         )
         self.assertEqual(result["data"]["specks"], specks)
+        self.assertEqual(result["data"]["surface_texture"]["scale_mm"], 0.32)
+        self.assertEqual(result["data"]["surface_texture"]["normal_strength"], 0)
         content = result["content"]
         for source, valid in [
             (content, True),

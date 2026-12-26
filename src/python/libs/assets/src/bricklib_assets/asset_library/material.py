@@ -16,6 +16,17 @@ class MaterialSpeck:
 
 
 @dataclasses.dataclass(frozen=True)
+class SurfaceTexture:
+    """Procedural grain with a physical scale and independent shading controls."""
+
+    enabled: bool = True
+    scale_mm: float = 0.15
+    color_variation: float = 0.055
+    roughness_variation: float = 0.055
+    normal_strength: float = 0.045
+
+
+@dataclasses.dataclass(frozen=True)
 class MaterialRepresentation:
     """
     Renderable appearance information for a material.
@@ -26,6 +37,7 @@ class MaterialRepresentation:
     metallic: float = 0.0
     roughness: float = 0.65
     specks: tuple[MaterialSpeck, ...] = ()
+    surface_texture: SurfaceTexture | None = None
 
 
 @dataclasses.dataclass(frozen=True)

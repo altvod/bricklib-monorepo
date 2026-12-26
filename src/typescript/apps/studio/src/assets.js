@@ -237,6 +237,9 @@ function serializeMaterialRepresentationBlock(draft) {
     `  opacity: ${formatMaterialOpacity(normalized.opacity)}`,
     `  metallic: ${formatMaterialCoefficient(normalized.metallic, 0)}`,
     `  roughness: ${formatMaterialCoefficient(normalized.roughness, 0.65)}`,
+    ...(normalized.surface_texture ? ["  surface_texture:",
+      ...Object.entries(normalized.surface_texture).map(([key, value]) => `    ${key}: ${value}`),
+    ] : []),
     ...(normalized.specks.length ? ["  specks:", ...normalized.specks.flatMap((item) => [
       `    - color: ${formatYamlQuotedScalar(item.color)}`,
       `      size: ${item.size}`,
@@ -255,6 +258,7 @@ function materialSourceObject(draft) {
       opacity: normalized.opacity,
       metallic: normalized.metallic,
       roughness: normalized.roughness,
+      ...(normalized.surface_texture ? { surface_texture: normalized.surface_texture } : {}),
       ...(normalized.specks.length ? { specks: normalized.specks } : {}),
     },
   };
@@ -268,6 +272,7 @@ function materialDetailDataFromDraft(draft) {
     opacity: normalized.opacity,
     metallic: normalized.metallic,
     roughness: normalized.roughness,
+    surface_texture: normalized.surface_texture,
     specks: normalized.specks,
     vendor_info: {
       vendor_name: nullableTextValue(normalized.vendorInfo.vendorName),

@@ -5,6 +5,17 @@ export async function testMaterialSpecks(page) {
   await page.locator("#assets-tab").click();
   await page.locator("#asset-type-filter").selectOption("material");
   await page.locator(".asset-card").filter({hasText: "example-accent-material"}).click();
+  const finish = page.getByRole("combobox", {name: "Finish"});
+  await finish.waitFor();
+  assert.equal(await finish.inputValue(), "grain");
+  const grain = page.getByLabel("Grain size (mm)", {exact: true});
+  assert.equal(await grain.inputValue(), "0.15");
+  await grain.fill("0.24");
+  await page.getByLabel("Normal strength", {exact: true}).fill("0");
+  await finish.selectOption("smooth");
+  await grain.waitFor({state: "detached"});
+  await finish.selectOption("grain");
+  assert.equal(await grain.inputValue(), "0.24");
   const add = page.getByRole("button", {name: "Add speck"});
   const texture = () => page.locator(".material-preview-summary .material-swatch-fill")
     .evaluate(element => element.style.backgroundImage);
@@ -29,6 +40,8 @@ export async function testMaterialSpecks(page) {
   const text = await page.locator(".source-editor").inputValue();
   assert.match(text, /#221133/);
   assert.match(text, /size: 0.4/);
+  assert.match(text, /scale_mm: 0.24/);
+  assert.match(text, /normal_strength: 0(?:\.0)?\s/);
   await page.locator(".primary-editor-tab", {hasText: "Editor"}).click();
   await rows.last().getByRole("button", {name: "Remove speck"}).click();
   await rows.nth(1).waitFor({state: "detached"});

@@ -16,6 +16,7 @@ from bricklib_assets.asset_library.material import (
     MaterialSpeck,
     MaterialType,
     MaterialVendorInfo,
+    SurfaceTexture,
 )
 from bricklib_assets.serialization.schemas.tags import TagsField
 from bricklib_core.serialization.schemas.base import DataclassSchema
@@ -32,6 +33,29 @@ class MaterialSpeckSchema(DataclassSchema):
         required=True, validate=validate.Range(min=0, min_inclusive=False)
     )
     coverage = fields.Float(required=True, validate=validate.Range(min=0, max=1))
+
+
+class SurfaceTextureSchema(DataclassSchema):
+    """Validate procedural surface parameters in millimeters and fractions."""
+
+    dataclass_type = SurfaceTexture
+    enabled = fields.Boolean(load_default=SurfaceTexture.enabled)
+    scale_mm = fields.Float(
+        load_default=SurfaceTexture.scale_mm,
+        validate=validate.Range(min=0.001, max=1000),
+    )
+    color_variation = fields.Float(
+        load_default=SurfaceTexture.color_variation,
+        validate=validate.Range(min=0, max=1),
+    )
+    roughness_variation = fields.Float(
+        load_default=SurfaceTexture.roughness_variation,
+        validate=validate.Range(min=0, max=1),
+    )
+    normal_strength = fields.Float(
+        load_default=SurfaceTexture.normal_strength,
+        validate=validate.Range(min=0, max=1),
+    )
 
 
 class MaterialRepresentationSchema(DataclassSchema):
@@ -55,11 +79,14 @@ class MaterialRepresentationSchema(DataclassSchema):
         validate=validate.Range(min=0.0, max=1.0),
     )
 
+    surface_texture = fields.Nested(SurfaceTextureSchema)
     specks = fields.List(fields.Nested(MaterialSpeckSchema), load_default=tuple)
 
     @post_dump
-    def omit_empty_specks(self, data, **kwargs):
+    def omit_empty_effects(self, data, **kwargs):
         # Keep plain material source and cache fingerprints unchanged.
+        if data.get("surface_texture") is None:
+            data.pop("surface_texture", None)
         if not data.get("specks"):
             data.pop("specks", None)
         return data

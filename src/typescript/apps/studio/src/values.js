@@ -686,6 +686,7 @@ function materialFallbackDraft(tab) {
     opacity: data.opacity,
     metallic: data.metallic,
     roughness: data.roughness,
+    surface_texture: data.surface_texture ?? data.representation?.surface_texture,
     specks: data.specks ?? data.representation?.specks,
     vendorInfo: {
       vendorName: data.vendor_info?.vendor_name || "",
@@ -725,7 +726,9 @@ function parseMaterialSource(content) {
     result.opacity = parseYamlNullableScalar(fields.opacity);
     result.metallic = parseYamlNullableScalar(fields.metallic);
     result.roughness = parseYamlNullableScalar(fields.roughness);
-    result.specks = parseSimpleYamlDocument(content).representation?.specks || [];
+    const representation = parseSimpleYamlDocument(content).representation;
+    result.specks = representation?.specks || [];
+    result.surface_texture = representation?.surface_texture;
   }
   return result;
 }

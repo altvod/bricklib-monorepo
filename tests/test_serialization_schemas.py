@@ -291,6 +291,29 @@ class SerializationSchemaTest(unittest.TestCase):
         with self.assertRaises(ValidationError):
             schema.deserialize("#336699")
 
+    def test_surface_texture_optional_round_trip_and_ranges(self):
+        schema = MaterialRepresentationSchema()
+        base = {"color": "#113355"}
+        self.assertNotIn("surface_texture", schema.dump(schema.load(base)))
+        texture = {
+            "enabled": False,
+            "scale_mm": 0.2,
+            "normal_strength": 0,
+            "roughness_variation": 1,
+            "color_variation": 0.1,
+        }
+        value = schema.load({**base, "surface_texture": texture})
+        self.assertEqual(schema.dump(value)["surface_texture"], texture)
+        self.assertEqual(schema.load(schema.dump(value)), value)
+        for key, invalid in [
+            ("scale_mm", 0),
+            ("color_variation", -0.1),
+            ("roughness_variation", 2),
+            ("normal_strength", 1.01),
+        ]:
+            with self.subTest(key=key), self.assertRaises(ValidationError):
+                schema.load({**base, "surface_texture": {key: invalid}})
+
     def test_material_specks_round_trip_and_validate(self):
         schema = MaterialRepresentationSchema()
         base = {"color": "#113355"}

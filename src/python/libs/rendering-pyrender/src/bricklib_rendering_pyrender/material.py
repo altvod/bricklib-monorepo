@@ -9,6 +9,7 @@ from bricklib_rendering.material import (
     RenderMaterial,
     RenderMaterialLibrary,
     RenderSpeck,
+    RenderSurfaceTexture,
 )
 from bricklib_rendering.materialization import (
     MultiRenderMaterial,
@@ -28,6 +29,7 @@ class ResolvedPbrMaterial:
     metallic: float = 0.0
     roughness: float = 0.65
     specks: tuple[RenderSpeck, ...] = ()
+    surface_texture: RenderSurfaceTexture | None = None
 
 
 class RenderMaterialResolver:
@@ -63,6 +65,7 @@ class RenderMaterialResolver:
                 _clamp_channel(color.blue),
                 _clamp_channel(opacity),
             ),
+            surface_texture=material.surface_texture,
             specks=tuple(
                 dataclasses.replace(
                     item, color=style.emphasis.apply_to_color(item.color)

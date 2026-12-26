@@ -436,6 +436,15 @@ def _material_detail_data(
         "opacity": asset.representation.opacity,
         "metallic": asset.representation.metallic,
         "roughness": asset.representation.roughness,
+        **(
+            {
+                "surface_texture": dataclasses.asdict(
+                    asset.representation.surface_texture
+                )
+            }
+            if asset.representation.surface_texture
+            else {}
+        ),
         **({"specks": _speck_details(asset)} if asset.representation.specks else {}),
         "vendor_info": _plain_detail_value(asset.vendor_info),
     }
@@ -911,6 +920,15 @@ def _material_preview_response(material) -> dict[str, object]:
         "opacity": material.representation.opacity,
         "metallic": material.representation.metallic,
         "roughness": material.representation.roughness,
+        **(
+            {
+                "surface_texture": dataclasses.asdict(
+                    material.representation.surface_texture
+                )
+            }
+            if material.representation.surface_texture
+            else {}
+        ),
         **(
             {"specks": _speck_details(material)}
             if material.representation.specks

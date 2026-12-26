@@ -83,6 +83,14 @@ edges. Choose 0 for hard edges or increase the size for a wider transition.
 Turning off **Cast shadows** preserves the size and leaves illumination enabled.
 Enable shadows in the scene preset to see the effect.
 
+## Adjust surface texture
+
+In a material's **Surface texture** section, choose a **Finish**. **Automatic**
+adds fine grain to opaque PLA only. **Smooth** disables grain. **Fine grain**
+reveals controls for **Grain size (mm)**, **Color variation**, **Roughness
+variation** and **Normal strength**. Zoom in on the rendered material to judge
+the finish. Color swatches show pigment and specks without the lighting effects.
+
 ## Edit material specks
 
 Open a material and choose **Add speck** for each color. Set its diameter in

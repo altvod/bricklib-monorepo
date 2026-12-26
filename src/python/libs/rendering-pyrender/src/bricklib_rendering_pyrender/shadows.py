@@ -88,7 +88,8 @@ def specialize_shadows(program):
         return text.replace(anchor, _GLSL + anchor).replace(
             call,
             "bricklibShadow(directional_lights[i].light_matrix, "
-            "directional_lights[i].shadow_map, n, directional_lights[i].shadow_radius)",
+            "directional_lights[i].shadow_map, normalize(get_normal()), "
+            "directional_lights[i].shadow_radius)",
         )
 
     program._load = source

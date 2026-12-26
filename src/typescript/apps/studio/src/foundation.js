@@ -648,6 +648,16 @@ function parseYamlNullableScalar(value) {
   return parsed === "null" ? "" : parsed;
 }
 
+export function normalizeSurfaceTexture(value) {
+  return {
+    enabled: value.enabled ?? true,
+    scale_mm: Number(value.scale_mm ?? 0.15),
+    color_variation: Number(value.color_variation ?? 0.055),
+    roughness_variation: Number(value.roughness_variation ?? 0.055),
+    normal_strength: Number(value.normal_strength ?? 0.045),
+  };
+}
+
 function normalizedMaterialDraft(draft) {
   return {
     type: draft.type || "",
@@ -655,6 +665,7 @@ function normalizedMaterialDraft(draft) {
     opacity: normalizeMaterialOpacity(draft.opacity),
     metallic: normalizeMaterialCoefficient(draft.metallic, 0),
     roughness: normalizeMaterialCoefficient(draft.roughness, 0.65),
+    surface_texture: draft.surface_texture ? normalizeSurfaceTexture(draft.surface_texture) : null,
     specks: (draft.specks || []).map(({ color, size, coverage }) => ({
       color: normalizeRgbHexColor(color) || "#FFFFFF",
       size: Number(size),

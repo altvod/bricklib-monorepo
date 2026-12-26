@@ -20,7 +20,7 @@ port, set inventory and assignment type.
 | Connection primitive | Rotation symmetry | — | — | — |
 | Connection port | Provided and accepted placements, enactments | — | — | — |
 | Transform template | Ordered transformations | Transformation | — | Yes |
-| Material | Material properties and repeatable speck colors, diameters and coverage | Material | — | Yes |
+| Material | Material properties, surface finish and repeatable speck colors, diameters and coverage | Material | — | Yes |
 | Variable | Formula | Value | — | — |
 | Camera preset | Camera type and parameters | Preview | Object | Yes |
 | Lighting preset | Typed lights, hemisphere strength, ambient occlusion, directional shadow casting and angular size | Preview | Camera/object | Yes |
