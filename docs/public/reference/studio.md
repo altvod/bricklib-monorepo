@@ -67,6 +67,14 @@ A 3MF can have several definitions. A file without one is valid. **Issues** list
 preview errors encountered while browsing. The panel also reports missing directories
 and references to absent or excluded files. Studio leaves the 3MF files untouched.
 
+## Adjust ambient light
+
+Open a lighting preset and find an **Ambient** light. Increase **Hemisphere
+strength** to bring out the difference between upward and downward faces.
+Increase **Ambient occlusion** to deepen shading at contacts and in recesses.
+Each control ranges from 0 to 1. Set both to 0 for uniform lighting. Use
+**Refresh** or **Auto-refresh** to compare the preview as you edit.
+
 ## Adjust directional shadows
 
 Open a lighting preset and select **Cast shadows** for each directional light

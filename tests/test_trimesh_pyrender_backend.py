@@ -55,6 +55,7 @@ from bricklib_rendering.scene import (
     ShadowSettings,
     Transparent,
 )
+from bricklib_rendering_pyrender.ambient import ambient_terms, install_ambient
 from bricklib_rendering_pyrender.dependencies import (
     OpenGlPlatform,
     TrimeshPyrenderDependencies,
@@ -96,6 +97,39 @@ from bricklib_rendering_pyrender.shadows import (
 
 
 class TrimeshPyrenderBackendTest(unittest.TestCase):
+    def test_ambient_controls_combine_per_light_in_linear_color(self):
+        terms = ambient_terms(
+            [
+                AmbientLight(RgbColor(1, 0, 0), 0.25, 1, 0),
+                AmbientLight(RgbColor(0, 1, 0), 0.5, 0, 1),
+                AmbientLight(RgbColor(0, 0, 1), 2, 0.5, 0.75),
+            ],
+            np,
+        )
+        base, hemisphere, occluded, cross = terms
+        np.testing.assert_allclose(base, [0.25, 0.5, 1])
+        np.testing.assert_allclose(base - hemisphere, [0, 0.5, 0.5])
+        np.testing.assert_allclose(base - occluded, [0.25, 0, 0.25])
+        np.testing.assert_allclose(base - hemisphere - occluded + cross, [0, 0, 0.125])
+
+    def test_ambient_depth_skipped_for_masks_and_unoccluded_lighting(self):
+        renderer = Mock()
+        forward = renderer._forward_pass
+        backend = Mock(RenderFlags=types.SimpleNamespace(SEG=1, DEPTH_ONLY=2, FLAT=4))
+        install_ambient(renderer, backend)
+        scene = Mock()
+        scene._bricklib_ambient = ambient_terms(
+            [AmbientLight(RgbColor(1, 1, 1), 1)], np
+        )
+        for flag in (1, 2, 4):
+            renderer._forward_pass(scene, flag)
+        scene._bricklib_ambient = ambient_terms(
+            [AmbientLight(RgbColor(1, 1, 1), 1, 0.6, 0)], np
+        )
+        renderer._forward_pass(scene, 0)
+        backend.Texture.assert_not_called()
+        self.assertEqual(forward.call_count, 4)
+
     def test_shadow_fit_ignores_floor_and_refreshes_for_moving_bricks(self):
         brick = types.SimpleNamespace(
             mesh=types.SimpleNamespace(
@@ -140,6 +174,8 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         source = shader._load("mesh.frag")
         self.assertIn("bricklibShadow(directional_lights[i].light_matrix", source)
         self.assertIn("speckled(base_color.rgb)", source)
+        self.assertIn("base_color.xyz * indirectLight(n)", source)
+        self.assertIn("ambientOcclusion(normal)", source)
         depth = cache.get_program("mesh_depth.vert", "mesh_depth.frag", defines=defines)
         self.assertEqual(
             depth._load("mesh_depth.frag"), (shaders / "mesh_depth.frag").read_text()

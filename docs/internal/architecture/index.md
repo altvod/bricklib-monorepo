@@ -244,6 +244,14 @@ implementations.
   The search radius is capped at one eighth of each shadow map dimension.
   Zero diameter keeps the contact filter. Disabling all directional shadows
   skips directional shadow passes.
+- Ambient lights use world +Z as the upper hemisphere. Each light scales its
+  linear RGB contribution by orientation and then by screen-space occlusion.
+  The renderer combines the coefficients per channel, preserving independent
+  strengths on differently colored lights. An opaque camera depth pass shares
+  the shadow framebuffer after the directional passes, with a separate texture
+  for the frame. The shader reconstructs view-space positions and samples
+  horizons up to 18 mm away. Transparent parts and accent strips do not occlude.
+  Mask renders and scenes with no ambient occlusion skip the extra pass.
 
 Renderer extension should happen through renderer base classes and inheritance.
 

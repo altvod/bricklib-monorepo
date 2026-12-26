@@ -801,6 +801,7 @@
 
 .light-type-fields-ambient {
   align-self: center;
+  gap: 6px;
 }
 
 .light-type-fields-directional,

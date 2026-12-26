@@ -386,12 +386,17 @@ export function createStyleEditor({applyCameraPresetDraft, applyLightingPresetDr
       const fields = makeElement("div", {
         className: "light-type-fields light-type-fields-ambient",
       });
-      fields.appendChild(
-        makeElement("span", {
-          className: "transformation-step-no-params",
-          text: "No parameters",
-        }),
-      );
+      for (const [key, label, title] of [
+        ["hemisphere_strength", "Hemisphere strength", "Darken downward-facing surfaces. Use 0 for uniform light."],
+        ["occlusion_strength", "Ambient occlusion", "Darken corners and contact areas. Use 0 to disable."],
+      ]) {
+        fields.appendChild(renderStructuredNumberInput(
+          label, light[key], { min: "0", max: "1", step: "any", title },
+          (value) => updateLightingPresetLight(tab, lights, index, (next) => {
+            next[key] = value;
+          }, "Ambient light updated.", { rerender: false }),
+        ));
+      }
       return fields;
     }
     const fields = makeElement("div", {

@@ -373,6 +373,8 @@ function parseLightingPresetLights(lines) {
       current.color = parseYamlScalar(rawValue);
     } else if (key === "intensity") {
       current.intensity = parseYamlScalar(rawValue);
+    } else if (key === "hemisphere_strength" || key === "occlusion_strength") {
+      current[key] = parseYamlScalar(rawValue);
     } else if (key === "casts_shadows") {
       current.casts_shadows = parseYamlBoolean(rawValue);
     } else if (key === "angular_size_degrees") {
@@ -425,7 +427,11 @@ function normalizeLightingPresetLight(light) {
       }),
     };
   }
-  return base;
+  return {
+    ...base,
+    hemisphere_strength: String(light?.hemisphere_strength ?? 0.65),
+    occlusion_strength: String(light?.occlusion_strength ?? 0.85),
+  };
 }
 
 function defaultLightingPresetLight(type, previous = {}) {
@@ -433,6 +439,8 @@ function defaultLightingPresetLight(type, previous = {}) {
     type,
     color: normalizeRgbHexColor(previous.color) || "#FFFFFF",
     intensity: previous.intensity ?? "1",
+    hemisphere_strength: previous.hemisphere_strength,
+    occlusion_strength: previous.occlusion_strength,
     casts_shadows: previous.casts_shadows,
     angular_size_degrees: previous.angular_size_degrees,
     direction: previous.direction,
@@ -467,7 +475,10 @@ function serializeLightingPresetBlock(draft) {
       `    color: ${formatYamlQuotedScalar(normalizeRgbHexColor(light.color) || "#FFFFFF")}`,
     );
     lines.push(`    intensity: ${formatYamlNumberScalar(light.intensity)}`);
-    if (light.type === "directional") {
+    if (light.type === "ambient") {
+      lines.push(`    hemisphere_strength: ${formatYamlNumberScalar(light.hemisphere_strength)}`);
+      lines.push(`    occlusion_strength: ${formatYamlNumberScalar(light.occlusion_strength)}`);
+    } else if (light.type === "directional") {
       lines.push(`    casts_shadows: ${formatYamlBoolean(light.casts_shadows)}`);
       lines.push(`    angular_size_degrees: ${formatYamlNumberScalar(light.angular_size_degrees)}`);
       lines.push("    direction:");
@@ -525,6 +536,8 @@ function lightDefinitionDetailFromDraft(light) {
   }
   return {
     type: "ambient",
+    hemisphere_strength: Number(light.hemisphere_strength),
+    occlusion_strength: Number(light.occlusion_strength),
     color: light.color,
     intensity: Number(light.intensity),
   };

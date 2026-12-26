@@ -109,12 +109,19 @@ camera:
 
 Supported lights:
 
-- `ambient`: uniform base light.
+- `ambient`: base light with optional hemispherical shading and ambient occlusion.
 - `directional`: light with direction but no position.
 - `point`: light emitted from a position.
 
 Directional and point lights use formula-capable vectors and points. Ambient
-lights only need color and intensity.
+lights require color and intensity. The [lighting preset](project-configuration.md#lighting-presets)
+also controls how surface orientation and nearby geometry affect ambient light.
+These effects work independently of directional shadows and leave direct
+highlights and emissive outlines unchanged.
+
+Ambient occlusion uses opaque surfaces visible to the camera, including the
+floor. It can miss hidden geometry or change near the image boundary as the
+camera moves. Set `occlusion_strength` to 0 on all ambient lights to skip this pass.
 
 ## Output Size
 

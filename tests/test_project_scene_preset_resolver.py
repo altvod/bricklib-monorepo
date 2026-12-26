@@ -28,7 +28,10 @@ from bricklib_assets.asset_library.variable_definition import (
     VariableDefinition,
     VariableDefinitionId,
 )
-from bricklib_assets.serialization.schemas.rendering import DirectionalLightSchema
+from bricklib_assets.serialization.schemas.rendering import (
+    AmbientLightSchema,
+    DirectionalLightSchema,
+)
 from bricklib_core.colors.model import RgbaColor, RgbColor
 from bricklib_core.formula.formula import Formula
 from bricklib_core.geometry.primitives.point import Point
@@ -102,6 +105,8 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
                         AmbientLightDefinition(
                             RgbColor(1.0, 1.0, 1.0),
                             intensity=0.4,
+                            hemisphere_strength=0,
+                            occlusion_strength=0.3,
                         ),
                         DirectionalLightDefinition(
                             RgbColor(1.0, 0.95, 0.9),
@@ -199,6 +204,21 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
             ),
         )
 
+    def test_ambient_light_defaults_and_independent_controls(self):
+        schema = AmbientLightSchema()
+        data = {"intensity": 0.5, "color": "#ffffff"}
+        default = schema.load(data)
+        self.assertEqual(default.hemisphere_strength, 0.65)
+        self.assertEqual(default.occlusion_strength, 0.85)
+        for key in ("hemisphere_strength", "occlusion_strength"):
+            for value in (0, 0.45, 1):
+                light = schema.load({**data, key: value})
+                self.assertEqual(getattr(light, key), value)
+                self.assertEqual(schema.load(schema.dump(light)), light)
+            for value in (-0.01, 1.01):
+                with self.assertRaises(ValidationError):
+                    schema.load({**data, key: value})
+
     def test_directional_shadow_defaults_and_round_trip(self):
         schema = DirectionalLightSchema()
         data = {
@@ -228,7 +248,12 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
         self.assertEqual(
             lights,
             (
-                AmbientLight(RgbColor(1.0, 1.0, 1.0), intensity=0.4),
+                AmbientLight(
+                    RgbColor(1.0, 1.0, 1.0),
+                    intensity=0.4,
+                    hemisphere_strength=0,
+                    occlusion_strength=0.3,
+                ),
                 DirectionalLight(
                     RgbColor(1.0, 0.95, 0.9),
                     intensity=1.5,

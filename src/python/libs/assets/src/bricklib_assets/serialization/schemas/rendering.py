@@ -296,6 +296,12 @@ class AmbientLightSchema(TaggedDataclassSchema):
     type = fields.Constant("ambient", dump_only=True)
     color = RgbColorSchema(required=True)
     intensity = fields.Float(required=True, validate=validate.Range(min=0))
+    hemisphere_strength = fields.Float(
+        load_default=0.65, validate=validate.Range(min=0, max=1)
+    )
+    occlusion_strength = fields.Float(
+        load_default=0.85, validate=validate.Range(min=0, max=1)
+    )
 
 
 class DirectionalLightSchema(TaggedDataclassSchema):

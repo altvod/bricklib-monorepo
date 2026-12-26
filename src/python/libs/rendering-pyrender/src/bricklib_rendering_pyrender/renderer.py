@@ -53,6 +53,11 @@ from bricklib_rendering.scene import (
     RenderScene,
     ScenePreset,
 )
+from bricklib_rendering_pyrender.ambient import (
+    ambient_terms,
+    install_ambient,
+    specialize_ambient,
+)
 from bricklib_rendering_pyrender.annotations import arrow_mesh
 from bricklib_rendering_pyrender.dependencies import (
     OpenGlPlatform,
@@ -322,10 +327,14 @@ class TrimeshPyrenderRenderer(Renderer):
         request: RenderRequest,
         dependencies: TrimeshPyrenderDependencies,
     ) -> Any:
-        return dependencies.pyrender.Scene(
-            bg_color=_color_to_rgba(request.scene.background),
-            ambient_light=_ambient_light(request),
+        scene = dependencies.pyrender.Scene(
+            bg_color=_color_to_rgba(request.scene.background)
         )
+        scene._bricklib_ambient = ambient_terms(
+            request.scene_preset.lights, dependencies.numpy
+        )
+        scene.ambient_light = scene._bricklib_ambient[0]
+        return scene
 
     def _add_mesh_nodes(
         self,
@@ -600,7 +609,10 @@ class TrimeshPyrenderRenderSession(RendererSession):
 
             self._request = delta.request
             self._scene.bg_color = _color_to_rgba(delta.request.scene.background)
-            self._scene.ambient_light = _ambient_light(delta.request)
+            self._scene._bricklib_ambient = ambient_terms(
+                delta.request.scene_preset.lights, self._dependencies.numpy
+            )
+            self._scene.ambient_light = self._scene._bricklib_ambient[0]
             for change in delta.object_changes:
                 if isinstance(change, AddRenderObject):
                     self._add_object(change.render_object)
@@ -1116,6 +1128,8 @@ class _ContextPrograms:
             self._variants[key] = self._cache.get_program(
                 vertex_shader, fragment_shader, geometry_shader, defines
             )
+            if fragment_shader == "mesh.frag":
+                specialize_ambient(self._variants[key])
             if fragment_shader == "mesh.frag" and "DIRECTIONAL_LIGHT_SHADOWS" in (
                 defines or {}
             ):
@@ -1149,6 +1163,7 @@ def _make_offscreen_renderer(
                     internal._sorted_mesh_nodes = _ordered_mesh_nodes
                 if hasattr(internal, "_bind_lighting"):
                     install_shadow_controls(internal)
+                    install_ambient(internal, dependencies.pyrender)
                 if hasattr(internal, "_program_cache"):
                     internal._program_cache = _ContextPrograms(internal._program_cache)
                 return renderer
@@ -1702,17 +1717,6 @@ def _position_edge_key(
         for index in edge
     )
     return points[0], points[1]
-
-
-def _ambient_light(request: RenderRequest) -> tuple[float, float, float]:
-    red = green = blue = 0.0
-    for light in request.scene_preset.lights:
-        if isinstance(light, AmbientLight):
-            red += linear_channel(light.color.red) * light.intensity
-            green += linear_channel(light.color.green) * light.intensity
-            blue += linear_channel(light.color.blue) * light.intensity
-
-    return (_clamp(red), _clamp(green), _clamp(blue))
 
 
 def _color_to_rgba(color: RgbaColor) -> tuple[float, float, float, float]:

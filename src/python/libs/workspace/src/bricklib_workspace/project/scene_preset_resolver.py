@@ -242,7 +242,12 @@ class ProjectScenePresetResolver:
 
     def _evaluate_light(self, light: LightDefinition) -> Light:
         if isinstance(light, AmbientLightDefinition):
-            return AmbientLight(light.color, light.intensity)
+            return AmbientLight(
+                light.color,
+                light.intensity,
+                hemisphere_strength=light.hemisphere_strength,
+                occlusion_strength=light.occlusion_strength,
+            )
 
         if isinstance(light, DirectionalLightDefinition):
             return DirectionalLight(

@@ -3,6 +3,8 @@ lights:
   - type: ambient
     color: "#FFFFFF"
     intensity: 0.25
+    hemisphere_strength: 0.65
+    occlusion_strength: 0.85
   - type: directional
     color: "#FFFFFF"
     intensity: 2
