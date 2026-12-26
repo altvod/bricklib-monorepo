@@ -178,30 +178,12 @@
 .composition-stage img:active {
   cursor: grabbing;
 }
-.composition-stage > button,
-.composition-stage .preview-view-controls {
+.composition-capture {
   position: absolute;
-  background: color-mix(in srgb, var(--panel) 90%, transparent);
-  border-radius: 6px;
-}
-.composition-stage > button {
   bottom: 8px;
   left: 8px;
-}
-.composition-stage .composition-expand {
-  right: 8px;
-  left: auto;
-}
-.composition-stage .preview-view-controls {
-  grid-template-columns: 1fr 1fr;
-  padding: 4px;
-  align-items: center;
-}
-.composition-stage .preview-view-pad {
-  grid-column: span 2;
-}
-.composition-stage .preview-view-controls > button {
-  margin: 4px 0 0;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  border-radius: 6px;
 }
 .composition-filmstrip {
   display: flex;
@@ -271,12 +253,6 @@
 .composition-filmstrip img:not([src]) {
   visibility: hidden;
 }
-.composition-stage .preview-view-controls {
-  opacity: 0.8;
-}
-.composition-stage .preview-view-controls:is(:hover, :focus-within) {
-  opacity: 1;
-}
 .composition-divider {
   cursor: col-resize;
   touch-action: none;
@@ -328,19 +304,9 @@
   padding: 7px 10px;
 }
 .composition-view-badge,
-.composition-stage > button,
-.composition-stage .preview-view-controls {
+.composition-capture {
   box-shadow: 0 2px 6px rgb(0 0 0 / 12%);
   border: 1px solid var(--border);
-}
-.composition-stage .preview-view-controls button {
-  color: var(--muted);
-}
-.composition-stage .preview-view-controls button:hover {
-  color: var(--accent);
-}
-.composition-stage .preview-view-mode-button {
-  border-top: 1px solid var(--border);
 }
 .composition-preview .action-button {
   font-size: 12px;

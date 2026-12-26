@@ -1,3 +1,4 @@
+import { checkViewControls } from "./view-controls.mjs";
 import assert from "node:assert/strict";
 
 // Exercise Studio on an unsaved draft. The example on disk is never updated.
@@ -63,6 +64,7 @@ export async function testManualEditor(page) {
     await page.screenshot({path: "docs/public/reference/studio/manual.png"});
   }
   const gizmo = editor.locator(".preview-view-controls");
+  await checkViewControls(gizmo);
   const controls = gizmo.getByRole("button");
   assert.equal(await controls.count(), 7);
   for (const control of await controls.all()) {

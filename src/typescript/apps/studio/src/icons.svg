@@ -365,4 +365,10 @@
       <symbol id="icon-clear-filters" viewBox="0 0 24 24">
         <path d="M3 4h18l-8 9v6l-3 2v-8zM17 15l5 5m0-5-5 5"/>
       </symbol>
+      <symbol id="icon-expand" viewBox="0 0 24 24">
+        <path d="M4 10V4h6m4 0h6v6m0 4v6h-6m-4 0H4v-6"/>
+      </symbol>
+      <symbol id="icon-collapse" viewBox="0 0 24 24">
+        <path d="M10 4v6H4m16 0h-6V4m0 16v-6h6M4 14h6v6"/>
+      </symbol>
     </svg>

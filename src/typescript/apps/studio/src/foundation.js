@@ -274,16 +274,17 @@ function normalizePreviewViewState(value = {}, defaultMode = "camera") {
 }
 
 function normalizePreviewYaw(value) {
-  const parsed = Number.parseInt(value, 10);
+  const parsed = Number.parseFloat(value);
   if (!Number.isFinite(parsed)) {
     return 0;
   }
-  const normalized = ((parsed + 180) % 360) - 180;
-  return normalized === -180 ? 180 : normalized;
+  const normalized = parsed % 360;
+  if (normalized <= -180) return normalized + 360;
+  return normalized > 180 ? normalized - 360 : normalized;
 }
 
 function normalizePreviewPitch(value) {
-  const parsed = Number.parseInt(value, 10);
+  const parsed = Number.parseFloat(value);
   if (!Number.isFinite(parsed)) {
     return 0;
   }

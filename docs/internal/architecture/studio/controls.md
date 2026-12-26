@@ -8,6 +8,7 @@
 | Need | Pattern |
 | --- | --- |
 | Main command | Use the common action button with an icon and short verb. Group related actions in a stable order. |
+| Viewport navigation | Use the [shared view gizmo](previews.md#view-gizmo) with transparent, borderless icon buttons and hover and focus hints. |
 | Repeated row action | Compact icon button with an accessible name specific to the row action. |
 | Destructive action | Use the danger treatment and a verb describing what will be removed. Confirm significant losses. |
 | Binary setting | Labelled checkbox for explicit settings, pressed state for a toggle in a toolbar. |

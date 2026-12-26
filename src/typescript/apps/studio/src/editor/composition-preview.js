@@ -1,10 +1,10 @@
 import { stillActions } from "./still-render.js";
 import { sendJson } from "../api.ts";
-import { makeElement, pendingStructuredDraft } from "../foundation.js";
+import { makeElement, normalizePreviewViewState, pendingStructuredDraft } from "../foundation.js";
 import { createIcon } from "../icons.ts";
 import { readStructuredSource } from "../models.js";
 import { previewViewControlsEnabled } from "../preview.js";
-import { createViewControls } from "../view-controls.js";
+import { createViewAction, createViewControls } from "../view-controls.js";
 import { nextId } from "./composition.js";
 
 const node = (tag, className, text) => makeElement(tag, { className, text });
@@ -161,18 +161,19 @@ export function compositionPreview(tab, apply, renderEditor) {
       exports.before(viewer);
     }
     toggle.setAttribute("aria-label", open ? "Exit full window" : "Full window");
-    toggle.title = toggle.getAttribute("aria-label") + " (F)";
-    toggle.replaceChildren(createIcon(open ? "close-tab" : "open-in-tab"));
+    toggle.replaceChildren(createIcon(open ? "collapse" : "expand", "preview-view-mode-icon"));
     stage.focus();
   }
   dialog.oncancel = (event) => {
     event.preventDefault();
     expand(false);
   };
-  const toggle = action("", () => expand(!dialog.open), "open-in-tab");
-  toggle.setAttribute("aria-label", "Full window");
-  toggle.title = "Full window (F)";
-  toggle.classList.add("composition-expand");
+  const toggle = createViewAction({
+    label: "Full window", icon: "expand", onClick: () => expand(!dialog.open),
+  });
+  toggle.setAttribute("aria-keyshortcuts", "F");
+  const corner = node("div", "preview-view-overlay preview-view-corner");
+  corner.append(toggle);
   const capture = action(
     "Capture current view",
     () =>
@@ -194,26 +195,29 @@ export function compositionPreview(tab, apply, renderEditor) {
     if (!crop) return;
     adjust({ framing: { ...settings.framing, ...crop, width_mm: crop.width_mm * scale } });
   }
-  function rotate(yaw, pitch) {
-    if (pose) adjust({ yaw_degrees: pose.yaw_degrees + yaw, pitch_degrees: pose.pitch_degrees + pitch });
+  function setAngles({ yaw, pitch }) {
+    adjust({ yaw_degrees: yaw, pitch_degrees: pitch });
   }
   const controls = createViewControls({
-    // Use the pad for relative steps so fractional angles survive navigation.
-    view: {},
-    onChange: ({ yaw, pitch }) => rotate(yaw, pitch),
+    view: () => pose,
+    keyboardTarget: viewer,
+    arrowKeys: false, // Left and right select filmstrip views.
+    inlineActions: true,
+    onChange: setAngles,
     onReset: () => {
       ui.pose = null;
       refresh();
     },
     actions: [
-      { label: "Zoom out", icon: "minus", onClick: () => zoom(1.2) },
-      { label: "Zoom in", icon: "plus", onClick: () => zoom(1 / 1.2) },
+      { label: "Zoom out", icon: "minus", key: "-", disabled: true, onClick: () => zoom(1.2) },
+      { label: "Zoom in", icon: "plus", key: "+", disabled: true, onClick: () => zoom(1 / 1.2) },
     ],
   });
-  stage.append(image, badge, capture, toggle);
+  capture.classList.add("composition-capture");
+  stage.append(image, badge, capture, corner);
   if (previewViewControlsEnabled()) stage.append(controls);
   viewer.onkeydown = (event) => {
-    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
     const count = current()?.views?.length;
     if (!count) return;
     switch (event.key.toLowerCase()) {
@@ -226,16 +230,8 @@ export function compositionPreview(tab, apply, renderEditor) {
       case "arrowright":
         select((ui.view + 1) % count);
         break;
-      case "+":
       case "=":
         zoom(1 / 1.2);
-        break;
-      case "-":
-        zoom(1.2);
-        break;
-      case "home":
-        ui.pose = null;
-        refresh();
         break;
       default:
         return;
@@ -257,7 +253,13 @@ export function compositionPreview(tab, apply, renderEditor) {
       dy = event.clientY - drag[1];
     drag = null;
     if (!dx && !dy) return;
-    if (!event.shiftKey) return rotate(dx / 2, -dy / 2);
+    if (!pose) return;
+    if (!event.shiftKey) {
+      return setAngles(normalizePreviewViewState({
+        yaw: pose.yaw_degrees + dx / 2,
+        pitch: pose.pitch_degrees - dy / 2,
+      }));
+    }
     if (!result?.axes) return;
     const {
       crop,
@@ -302,6 +304,7 @@ export function compositionPreview(tab, apply, renderEditor) {
     result = ui.crop = null;
     still.setAvailable(tab.sourceNeedsParsing || Boolean(current()?.views?.length && current()?.instances?.length));
     capture.disabled = true;
+    controls.setActionsDisabled(true);
   }
   function refresh(overlayOnly = false) {
     if (overlayOnly) abort();
@@ -342,8 +345,7 @@ export function compositionPreview(tab, apply, renderEditor) {
         image.hidden = false;
         still.setAvailable(true);
         capture.disabled = false;
-        for (const button of controls.querySelectorAll(".preview-view-mode-button"))
-          button.disabled = !result.crop;
+        controls.setActionsDisabled(!result.crop);
         status.textContent =
           settings.width_px +
           " × " +
@@ -400,11 +402,12 @@ export function compositionPreview(tab, apply, renderEditor) {
       status.textContent = "Draft changed · Refresh to preview";
     }
   };
-  if (ui.fullscreen)
-    requestAnimationFrame(() => {
-      if (root.isConnected) expand(true);
+  // Restore the modal after the viewer mounts and before the next key event.
+  if (ui.fullscreen) {
+    queueMicrotask(() => {
+      if (ui.fullscreen && root.isConnected) expand(true);
     });
-  if (ui.focusViewer && !ui.fullscreen) requestAnimationFrame(() => stage.focus());
+  } else if (ui.focusViewer) requestAnimationFrame(() => stage.focus());
   ui.focusViewer = false;
   if (ui.lastImage) {
     image.src = ui.lastImage;

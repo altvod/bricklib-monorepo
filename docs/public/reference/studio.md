@@ -439,9 +439,10 @@ to switch views, drag thumbnails to reorder them or use **+ View** to add one.
 - **Defaults** sets the shared camera, scene, output and floor settings.
 
 Drag the preview to orbit, Shift-drag to pan and scroll to zoom. Pan and
-zoom require a directional camera. With the preview focused, press **F**
-for the full window, use the left and right arrows to switch views and
-press **Esc** to return. Turn off **Auto-refresh** to batch edits before
+zoom require a directional camera. The upper-right gizmo turns the view in
+15° steps. Use **−** and **+** below it to zoom. With the preview focused,
+press **Home** to reset, **F** for the full window or the left and right
+arrows to switch views. Press **Esc** to return. Turn off **Auto-refresh** to batch edits before
 choosing **Refresh**.
 
 **Capture current view** transfers temporary navigation to the draft,

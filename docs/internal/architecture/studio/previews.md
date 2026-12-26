@@ -57,9 +57,26 @@ Use [createViewControls](../../../../src/typescript/apps/studio/src/view-control
 in a positioned host alongside the image. Keep the overlay fixed while the image
 moves. The host owns view state, the redraw and the meaning of reset.
 
+### Appearance and reuse
+
+- Keep the container and icon buttons transparent and borderless, with no
+  background panel, shadow or separators. This applies to extra actions
+  such as zoom and full-window controls, including on hover.
+- Use the [shared styles](../../../../src/typescript/apps/studio/src/styles/previews.css)
+  for size, spacing and theme colors. Keep keyboard focus visible. The shared
+  hover and focus hint may have an opaque background.
+- Configure actions, layout and shortcuts through the component. Extend the
+  shared implementation for a new arrangement and document it here. Avoid
+  editor-specific overrides of gizmo styles.
+- A command that changes the draft, such as **Capture current view**, can
+  keep a separate labelled action button.
+
+### Interaction
+
 - The pad changes yaw and pitch by 15°. Yaw wraps, pitch clamps to ±90°.
   The default center action zeroes both angles. The manual viewport also resets
-  zoom and pan.
+  zoom and pan. Composition resets to the selected draft view and reserves
+  the left and right arrows for filmstrip navigation.
 - Offer the camera/object switch only for two modes. A camera preset should keep
   its camera fixed while the sample turns. See the [capability table](editor-catalog.md).
 - Extra actions provide a label, icon, callback and optional pressed, disabled
@@ -78,6 +95,9 @@ while stale. Repeat after changing primary views. Confirm focus, draft and dirty
 state survive view changes. Check failed rendering, unavailable workers, cold caches,
 changing render scale, switching tabs while waiting and returning to an edited page.
 Use a dark model and a light floor when reviewing overlay legibility.
+Run the [shared browser checks](../../../../src/typescript/apps/studio/tests/view-controls.mjs)
+on each viewport to catch visible backgrounds, borders and shadows at rest
+and on hover. Check the focus hint and the full-window layout where available.
 
 ## Explicit stills
 

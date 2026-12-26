@@ -224,7 +224,7 @@
   color: var(--muted);
 }
 
-.preview-view-controls {
+.preview-view-overlay {
   position: absolute;
   top: 8px;
   right: 8px;
@@ -232,6 +232,16 @@
   justify-items: center;
   gap: 0;
   padding: 2px;
+}
+
+.preview-view-row {
+  display: flex;
+  padding-top: 4px;
+}
+
+.preview-view-corner {
+  top: auto;
+  bottom: 8px;
 }
 
 .preview-view-pad {
@@ -316,19 +326,19 @@
   height: 16px;
 }
 
-.preview-view-controls button {
+.preview-view-overlay button {
   position: relative;
   overflow: visible;
 }
-.preview-view-controls button[aria-pressed="true"],
-.preview-view-controls button:focus-visible {
+.preview-view-overlay button[aria-pressed="true"],
+.preview-view-overlay button:focus-visible {
   color: var(--accent-strong);
 }
-.preview-view-controls button[aria-disabled="true"] {
+.preview-view-overlay button[aria-disabled="true"] {
   cursor: default;
   color: var(--muted);
 }
-.preview-view-controls button:is(:hover, :focus-visible)::after {
+.preview-view-overlay button:is(:hover, :focus-visible)::after {
   content: attr(aria-label);
   position: absolute;
   right: calc(100% + 6px);
@@ -342,7 +352,7 @@
   white-space: nowrap;
   pointer-events: none;
 }
-.preview-view-controls button:is(:hover, :focus-visible) {
+.preview-view-overlay button:is(:hover, :focus-visible) {
   z-index: 1;
 }
 .preview-view-controls > button + button {

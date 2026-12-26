@@ -58,5 +58,17 @@ and `disabled` to block activation while keeping the hint available. An optional
 focusable `keyboardTarget` handles arrows, Home and action keys even if the
 overlay is hidden. Supply a fresh target on each redraw to avoid duplicate listeners.
 
+Follow the [gizmo appearance rules](../../../../docs/internal/architecture/studio/previews.md#appearance-and-reuse).
+Keep the shared overlay transparent. Use `inlineActions: true` for a row of
+actions under the pad. For a separate corner control, put a
+`createViewAction` button inside a `preview-view-overlay preview-view-corner`
+host. Both arrangements use the same icon and hint styles.
+
+A persistent viewport such as [Composition](src/editor/composition-preview.js)
+can pass a function as `view` to read the current angles on each step. Use
+`controls.setActionsDisabled(true)` to suspend the extra actions while
+rendering and `false` to enable them together. Set `arrowKeys: false` when
+the host reserves arrows for navigation. Home and action keys still work.
+
 See [asset previews](src/editor/preview.js) for mode switching and the
 [manual editor](src/editor/manual-editor.js) for custom reset and selection controls.

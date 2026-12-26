@@ -1,3 +1,4 @@
+import { checkViewControls } from "./view-controls.mjs";
 import { testLightShadows } from "./light-shadows.mjs";
 import { testComposition } from "./composition.mjs";
 import { testStructuredEdits } from "./structured-edits.mjs";
@@ -16,7 +17,7 @@ try {
   page.on("console", m => { if (m.type() === "error") console.error(m.text()); });
   await page.goto(process.env.STUDIO_URL || "http://127.0.0.1:8764/", {waitUntil:"networkidle"});
   assert.deepEqual(errors, []);
-  assert.equal(await page.locator("svg.icon-defs symbol").count(),70);
+  assert.equal(await page.locator("svg.icon-defs symbol").count(),72);
   await testComposition(page);
   await testStructuredEdits(page);
   await testAssetFilters(page);
@@ -27,6 +28,7 @@ try {
       await page.locator(".asset-card").filter({hasText: "brick-01-default"}).first().click({timeout: 10000});
       await page.locator(".editor-tab-title").filter({hasText: "brick-01-default"}).first().waitFor({timeout: 10000});
       const gizmo = page.locator(".preview-view-controls:visible").first();
+      await checkViewControls(gizmo);
       const mode = gizmo.getByRole("button", {name: "Switch to object rotation"});
       await mode.hover({timeout: 10000});
       assert.equal(await mode.evaluate(b => getComputedStyle(b, "::after").content), '"Switch to object rotation"');

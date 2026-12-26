@@ -1,3 +1,4 @@
+import { checkViewControls } from "./view-controls.mjs";
 import assert from "node:assert/strict";
 
 // Inspect the bundled composition without changing any source files.
@@ -12,6 +13,8 @@ export async function testComposition(page) {
   await image.waitFor();
   const strip = preview.locator(".composition-filmstrip");
   await strip.locator("img[src]").nth(3).waitFor();
+  await checkViewControls(preview.locator(".preview-view-controls"));
+  await checkViewControls(preview.locator(".preview-view-corner"));
   const profile = preview.getByLabel("Export profile");
   assert.equal(await profile.inputValue(), "interactive");
   const path = "**/api/previews/composition";
@@ -45,10 +48,13 @@ export async function testComposition(page) {
   await preview.getByText("640 × 480 px").waitFor();
   await preview.getByLabel("Full window").click();
   await preview.locator("dialog[open]").waitFor();
+  await checkViewControls(preview.locator(".preview-view-controls"));
+  await preview.getByLabel("Exit full window").waitFor();
   await page.keyboard.press("ArrowRight");
   await strip.getByRole("button", { name: "right", pressed: true }).waitFor();
+  await preview.locator("dialog[open]").waitFor();
   await page.keyboard.press("Escape");
-  await preview.locator("dialog").waitFor({ state: "hidden" });
+  await preview.getByLabel("Full window", { exact: true }).waitFor();
   await strip.getByRole("button", { name: "default" }).click();
   await preview.getByText("640 × 480 px").waitFor();
   const original = await image.getAttribute("src");
