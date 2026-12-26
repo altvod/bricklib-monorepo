@@ -250,3 +250,7 @@ or an archive ZIP data URL with one PNG per view in source order.
 An optional `highlight_id` outlines one instance in a single preview.
 Outlined previews bypass the image cache. ZIP requests ignore the field.
 Both operations leave source files untouched.
+
+Material details and material preview summaries include `transmission` when
+configured. Structured material updates use `representation.transmission`
+with the same [asset fields](../asset-library/README.md#rendering-colors).

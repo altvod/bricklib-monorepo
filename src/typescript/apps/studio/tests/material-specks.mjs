@@ -8,6 +8,11 @@ export async function testMaterialSpecks(page) {
   const finish = page.getByRole("combobox", {name: "Finish"});
   await finish.waitFor();
   assert.equal(await finish.inputValue(), "grain");
+  const optics = page.getByRole("combobox", {name: "Transmission", exact: true});
+  await optics.selectOption("on");
+  await page.getByLabel("Transmission weight").fill("0.87");
+  await page.getByLabel("Index of refraction").fill("1.52");
+  await page.getByLabel("Layer height (mm)", {exact: true}).fill("0.18");
   const grain = page.getByLabel("Grain size (mm)", {exact: true});
   assert.equal(await grain.inputValue(), "0.15");
   await grain.fill("0.24");
@@ -38,16 +43,21 @@ export async function testMaterialSpecks(page) {
   await source.click();
   await page.waitForFunction(() => document.querySelector(".source-editor")?.value.includes("coverage: 0.08"));
   const text = await page.locator(".source-editor").inputValue();
+  assert.match(text, /weight: 0.87/);
+  assert.match(text, /ior: 1.52/);
+  assert.match(text, /layer_height_mm: 0.18/);
   assert.match(text, /#221133/);
   assert.match(text, /size: 0.4/);
   assert.match(text, /scale_mm: 0.24/);
   assert.match(text, /normal_strength: 0(?:\.0)?\s/);
   await page.locator(".primary-editor-tab", {hasText: "Editor"}).click();
+  assert.equal(await page.getByLabel("Transmission weight").inputValue(), "0.87");
+  await optics.selectOption("off");
   await rows.last().getByRole("button", {name: "Remove speck"}).click();
   await rows.nth(1).waitFor({state: "detached"});
   await rows.first().getByRole("button", {name: "Remove speck"}).click();
   await rows.first().waitFor({state: "detached"});
   assert.equal(await texture(), "");
   await source.click();
-  assert.doesNotMatch(await page.locator(".source-editor").inputValue(), /specks:/);
+  assert.doesNotMatch(await page.locator(".source-editor").inputValue(), /specks:|transmission:/);
 }

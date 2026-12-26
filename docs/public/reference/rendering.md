@@ -62,6 +62,23 @@ their own views, sizes and scene settings. Studio provides a separate
 renders and PNG or ZIP downloads. Studio's automatic previews,
 manuals, videos and other commands keep their existing renderer.
 
+### Translucent materials
+
+A [transmissive material](project-configuration.md#materials) passes tinted
+light through a surface. In Studio, increase **Roughness** to soften the view
+through a pane. Use **Layer height (mm)** for fine printed ridges.
+
+Interactive previews sample a blurred copy of the scene behind the first
+visible pane. Blur grows with the distance to the opaque surface. Off-camera
+detail and successive refractions through overlapping panes are unavailable.
+The shadow map estimates partial occlusion without a color tint.
+
+Cycles profiles trace reflection and rough refraction through solid geometry.
+Use closed meshes with outward-facing normals. Direct shadows approximate
+tinted transmission along straight light rays. The model omits internal
+volume scattering and focused caustics. It can take longer to render many
+panes. Use Realistic to check overlapping windows and close-up print details.
+
 ### Optional Blender installation
 
 Install Blender with Cycles on the machine executing the render. The adapter

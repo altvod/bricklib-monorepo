@@ -9,6 +9,7 @@ from bricklib_rendering.material import (
     RenderMaterialLibrary,
     RenderSpeck,
     RenderSurfaceTexture,
+    RenderTransmission,
 )
 
 __all__ = [
@@ -76,13 +77,33 @@ class ProjectRenderMaterialLibraryBuilder:
 
     def _build_material(self, material: Material) -> RenderMaterial:
         surface = material.representation.surface_texture
+        optical = material.representation.transmission
+        transmission = None
+        if optical:
+            weight = _validate_coefficient(
+                material.id, "transmission.weight", optical.weight
+            )
+            if not 1 <= optical.ior <= 3:
+                raise InvalidMaterialCoefficientError(
+                    "Expected transmission IOR between 1 and 3"
+                )
+            if weight:
+                if not 0 <= optical.layer_height_mm <= 10:
+                    raise InvalidMaterialCoefficientError(
+                        "Expected layer height between 0 and 10 mm"
+                    )
+                transmission = RenderTransmission(
+                    weight, optical.ior, optical.layer_height_mm
+                )
         if (
             surface is None
+            and transmission is None
             and material.type.value.lower() == "pla"
             and material.representation.opacity == 1
         ):
             surface = SurfaceTexture()
         return RenderMaterial(
+            transmission=transmission,
             surface_texture=RenderSurfaceTexture(
                 surface.scale_mm,
                 surface.color_variation,

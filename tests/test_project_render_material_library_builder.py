@@ -9,6 +9,7 @@ from bricklib_assets.asset_library.material import (
     MaterialType,
     MaterialVendorInfo,
     SurfaceTexture,
+    Transmission,
 )
 from bricklib_assets.asset_library.model import AssetLibrary
 from bricklib_core.colors.model import RgbColor
@@ -17,6 +18,7 @@ from bricklib_rendering.material import (
     RenderMaterialLibrary,
     RenderSpeck,
     RenderSurfaceTexture,
+    RenderTransmission,
 )
 from bricklib_workspace.project.render_material_library_builder import (
     DuplicateMaterialDefinitionError,
@@ -60,6 +62,34 @@ class ProjectRenderMaterialLibraryBuilderTest(unittest.TestCase):
                 }
             ),
         )
+
+    def test_transmission_does_not_enable_opaque_pla_grain_or_override_opacity(self):
+        material = self._material("ice", RgbColor(0.7, 0.9, 1))
+
+        def resolve(weight, opacity=1):
+            asset = replace(
+                material,
+                type=MaterialType("pla"),
+                representation=replace(
+                    material.representation,
+                    opacity=opacity,
+                    transmission=Transmission(weight, 1.49, 0.2),
+                ),
+            )
+            library = ProjectRenderMaterialLibraryBuilder(
+                self._registry(asset)
+            ).build_library()
+            return library.materials[asset.id]
+
+        self.assertIsNone(resolve(0.92).surface_texture)
+        self.assertEqual(
+            resolve(0.92).transmission, RenderTransmission(0.92, 1.49, 0.2)
+        )
+        self.assertEqual(resolve(0.92, 0.45).opacity, 0.45)
+        self.assertIsNone(resolve(0).transmission)
+        self.assertIsNotNone(resolve(0).surface_texture)
+        with self.assertRaises(InvalidMaterialCoefficientError):
+            resolve(-1)
 
     def test_build_library_rejects_invalid_color_channel(self) -> None:
         registry = self._registry(self._material("invalid", RgbColor(1.2, 0.0, 0.0)))

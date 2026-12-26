@@ -36,6 +36,10 @@ def setup(s, data, samples, device):
     c.adaptive_min_samples = 8
     c.seed = 31
     c.max_bounces = 5
+    if any(part.get("transmission") for part in data["parts"]):
+        # A closed insert uses two transmission events. Allow several panes.
+        c.max_bounces = 10
+        c.transmission_bounces = 8
     c.diffuse_bounces = 3
     c.glossy_bounces = 2
     c.use_denoising = True
@@ -88,6 +92,10 @@ def material(p):
     bs.inputs["Roughness"].default_value = p["rough"]
     bs.inputs["Metallic"].default_value = p["metal"]
     bs.inputs["Alpha"].default_value = p["base"][3]
+    if optical := p.get("transmission"):
+        bs.inputs["Transmission Weight"].default_value = optical[0]
+        bs.inputs["IOR"].default_value = optical[1]
+        shadow_transmission(t, bs, p)
     if p["typ"] == "edge":
         e = t.nodes.new("ShaderNodeEmission")
         e.inputs[0].default_value = [v * v for v in p["emit"]] + [1]
@@ -96,6 +104,25 @@ def material(p):
     elif p["typ"] != "chamfer":
         texture(t, bs, p)
     return m
+
+
+def shadow_transmission(t, bs, p):
+    """Approximate direct light through panes without tracing noisy caustics."""
+    weight, ior, _ = p["transmission"]
+    f0 = ((ior - 1) / (ior + 1)) ** 2
+    coverage = p["base"][3]
+    strength = weight * (1 - p["metal"]) * (1 - f0) * (1 - 0.35 * p["rough"])
+    # Shadow rays cross two interfaces. Reflection and camera rays continue
+    # to use rough refraction and the actual solid geometry.
+    shadow = node(t, "BsdfTransparent")
+    shadow.inputs["Color"].default_value = [
+        1 - coverage + coverage * strength * math.sqrt(c) for c in p["base"][:3]
+    ] + [1]
+    mix = node(t, "MixShader")
+    put(t, mix.inputs[0], node(t, "LightPath").outputs["Is Shadow Ray"])
+    put(t, mix.inputs[1], bs.outputs[0])
+    put(t, mix.inputs[2], shadow.outputs[0])
+    put(t, t.nodes["Material Output"].inputs["Surface"], mix.outputs[0])
 
 
 def build(s, data, a):
@@ -170,6 +197,9 @@ def texture(t, bs, p):
     )
     xyz = shift.outputs[0]
     color = [v * 0.83 for v in p["base"][:3]] + [1]
+    if p.get("transmission"):
+        # The tint is encountered at both interfaces of a solid pane.
+        color = [math.sqrt(v) for v in p["base"][:3]] + [1]
     for rgb, (diam, radius) in p["specks"]:
         vor = node(t, "TexVoronoi")
         put(t, vor.inputs["Vector"], xyz)
@@ -208,6 +238,23 @@ def texture(t, bs, p):
         put(t, bump.inputs["Height"], value)
         put(t, bump.inputs["Strength"], strength)
         put(t, bump.inputs["Distance"], size)
+        normal = bump.outputs[0]
+    if p.get("transmission") and (height := p["transmission"][2]):
+        # A shallow, slightly uneven extrusion profile in local model space.
+        axes = node(t, "SeparateXYZ")
+        put(t, axes.inputs[0], xyz)
+        noise = node(t, "TexNoise")
+        put(t, noise.inputs["Vector"], xyz)
+        put(t, noise.inputs["Scale"], 0.65)
+        put(t, noise.inputs["Detail"], 1.5)
+        phase = scalar(t, "MULTIPLY", axes.outputs["Z"], math.tau / height)
+        phase = scalar(t, "ADD", phase, scalar(t, "MULTIPLY", noise.outputs["Fac"], 2))
+        wave = scalar(t, "SINE", phase, 0)
+        bump = node(t, "Bump")
+        put(t, bump.inputs["Normal"], normal)
+        put(t, bump.inputs["Height"], wave)
+        put(t, bump.inputs["Strength"], 0.28)
+        put(t, bump.inputs["Distance"], height * 0.024)
         normal = bump.outputs[0]
     put(t, bs.inputs["Normal"], normal)
     put(t, bs.inputs["Base Color"], color)

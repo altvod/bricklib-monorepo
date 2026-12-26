@@ -1438,6 +1438,7 @@ class BricklibApiServerTest(unittest.TestCase):
             "representation": {
                 "color": "#3094FF",
                 "specks": specks,
+                "transmission": {"weight": 0.87, "ior": 1.49, "layer_height_mm": 0.2},
                 "surface_texture": {"scale_mm": 0.32, "normal_strength": 0},
             },
         }
@@ -1446,6 +1447,10 @@ class BricklibApiServerTest(unittest.TestCase):
             "/api/assets/render-structured-source",
             {"asset_ref": ref, "detail_data": detail},
         )
+        self.assertEqual(
+            result["data"]["transmission"], detail["representation"]["transmission"]
+        )
+        self.assertIn("layer_height_mm: 0.2", result["content"])
         self.assertEqual(result["data"]["specks"], specks)
         self.assertEqual(result["data"]["surface_texture"]["scale_mm"], 0.32)
         self.assertEqual(result["data"]["surface_texture"]["normal_strength"], 0)

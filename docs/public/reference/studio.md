@@ -92,6 +92,16 @@ reveals controls for **Grain size (mm)**, **Color variation**, **Roughness
 variation** and **Normal strength**. Zoom in on the rendered material to judge
 the finish. Color swatches show pigment and specks without the lighting effects.
 
+## Edit translucent plastic
+
+In a material, turn **Transmission** on under **Light transmission**.
+Set **Transmission weight** to 0.92, **Index of refraction** to 1.47 and
+**Roughness** to 0.27 for a lightly frosted starting point. Set **Layer height
+(mm)** to 0.2 for printing lines or 0 for a smooth surface. Keep **Opacity**
+at 1 and **Metallic** at 0. Check the effect in a composition with contrasting
+objects behind the insert. **Render realistic** shows the refracted view.
+Saving the material affects every assignment that references it.
+
 ## Edit material specks
 
 Open a material and choose **Add speck** for each color. Set its diameter in

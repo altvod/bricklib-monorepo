@@ -13,6 +13,7 @@ def install_surface_programs(renderer):
     light = renderer._bind_lighting
 
     def select_program(primitive, flags, program_flags):
+        cache.transmission = hasattr(primitive, "_bricklib_transmission")
         cache.grain = getattr(primitive, "_bricklib_grain", None)
         cache.specks = getattr(primitive, "_bricklib_specks", ())
         try:
@@ -20,6 +21,7 @@ def install_surface_programs(renderer):
         finally:
             cache.specks = ()
             cache.grain = None
+            cache.transmission = False
 
     def bind_lighting(scene, program, node, flags):
         light(scene, program, node, flags)

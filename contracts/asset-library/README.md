@@ -30,3 +30,9 @@ The optional [material surface texture](../../docs/public/reference/project-conf
 uses a scale in millimeters and unitless variation strengths. Omitting it selects
 automatic grain for opaque PLA. An explicit disabled texture keeps that material
 smooth. The setting is independent of colored specks.
+
+Optional [material transmission](../../docs/public/reference/project-configuration.md#materials)
+uses `representation.transmission` with required `weight` and optional
+`ior` and `layer_height_mm`. When weight is positive, automatic PLA grain
+is suppressed. Explicit surface texture still applies. Existing opacity and
+emphasis control coverage independently.

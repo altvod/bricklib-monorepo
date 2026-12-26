@@ -37,6 +37,15 @@ class RenderSurfaceTexture:
 
 
 @dataclasses.dataclass(frozen=True)
+class RenderTransmission:
+    """Dielectric light transmission, independent of surface coverage."""
+
+    weight: float
+    ior: float = 1.47
+    layer_height_mm: float = 0.0
+
+
+@dataclasses.dataclass(frozen=True)
 class RenderMaterial:
     """
     Renderer-facing material definition.
@@ -49,6 +58,7 @@ class RenderMaterial:
     texture: TextureReference | None = None
     specks: tuple[RenderSpeck, ...] = ()
     surface_texture: RenderSurfaceTexture | None = None
+    transmission: RenderTransmission | None = None
 
 
 @dataclasses.dataclass(frozen=True)

@@ -686,6 +686,7 @@ function materialFallbackDraft(tab) {
     opacity: data.opacity,
     metallic: data.metallic,
     roughness: data.roughness,
+    transmission: data.transmission ?? data.representation?.transmission,
     surface_texture: data.surface_texture ?? data.representation?.surface_texture,
     specks: data.specks ?? data.representation?.specks,
     vendorInfo: {
@@ -728,6 +729,7 @@ function parseMaterialSource(content) {
     result.roughness = parseYamlNullableScalar(fields.roughness);
     const representation = parseSimpleYamlDocument(content).representation;
     result.specks = representation?.specks || [];
+    result.transmission = representation?.transmission;
     result.surface_texture = representation?.surface_texture;
   }
   return result;

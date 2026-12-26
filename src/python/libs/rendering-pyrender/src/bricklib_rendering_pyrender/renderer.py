@@ -107,6 +107,11 @@ from bricklib_rendering_pyrender.surface import (
     install_surface_programs,
     specialize_program,
 )
+from bricklib_rendering_pyrender.transmission import (
+    shadow_fraction,
+    specialize_shadow_transmission,
+    specialize_transmission,
+)
 
 _EDGE_LINE_MODE = 1
 _TRIANGLE_MODE = 4
@@ -380,7 +385,10 @@ class TrimeshPyrenderRenderer(Renderer):
             )
             for mesh in loaded_object.meshes
         )
-        if any(material.specks or material.surface_texture for material in materials):
+        if any(
+            material.specks or material.surface_texture or material.transmission
+            for material in materials
+        ):
             pyrender_scene._bricklib_has_surface_effects = True
         key = (render_object.model, materials, edge_style)
         pose = _matrix_to_numpy(loaded_object.transform, dependencies)
@@ -423,6 +431,11 @@ class TrimeshPyrenderRenderer(Renderer):
                 primitive.normals, primitive.tangents = finish_geometry(
                     mesh.mesh, dependencies.numpy
                 )
+            if material.transmission:
+                pyrender_mesh._bricklib_transmission = material.transmission
+                pyrender_mesh._bricklib_thickness = float(min(mesh.mesh.extents))
+                for primitive in pyrender_mesh.primitives:
+                    primitive._bricklib_transmission = material.transmission
             if material.surface_texture:
                 surface = material.surface_texture
                 params = dependencies.numpy.array(
@@ -1059,6 +1072,10 @@ def _render_frame(
             primitive, "_bricklib_floor", False
         ):
             return None
+        if flags & render_flags.DEPTH_ONLY and hasattr(
+            primitive, "_bricklib_transmission"
+        ):
+            program.set_uniform("lightThrough", shadow_fraction(primitive))
         edge_depth_bias = getattr(primitive, _EDGE_DEPTH_BIAS_ATTRIBUTE, None)
         if edge_depth_bias is None:
             return original_draw_primitive(primitive, pose, program, flags)
@@ -1118,6 +1135,7 @@ def _ordered_mesh_nodes(scene):
     return sorted(
         scene.mesh_nodes,
         key=lambda node: (
+            bool(getattr(node.mesh, "_bricklib_transmission", None)),
             node.mesh.is_transparent,
             -math.dist(scene.get_pose(node)[:3, 3], camera),
             node.name or "",
@@ -1138,12 +1156,17 @@ class _ContextPrograms:
         self._variants = {}
         self.specks = ()
         self.grain = None
+        self.transmission = False
 
     def get_program(
         self, vertex_shader, fragment_shader, geometry_shader=None, defines=None
     ):
         count = len(self.specks) if fragment_shader == "mesh.frag" else 0
         grain = self.grain is not None and fragment_shader == "mesh.frag"
+        optical = self.transmission and fragment_shader == "mesh.frag"
+        shadow = self.transmission and fragment_shader == "mesh_depth.frag"
+        if optical or shadow:
+            defines = {**(defines or {}), "BRICKLIB_TRANSMISSION": 1}
         if grain:
             defines = {**(defines or {}), "BRICKLIB_GRAIN": 1}
         if count:
@@ -1164,6 +1187,10 @@ class _ContextPrograms:
                 defines or {}
             ):
                 specialize_shadows(self._variants[key])
+            if shadow:
+                specialize_shadow_transmission(self._variants[key])
+            if optical:
+                specialize_transmission(self._variants[key])
             if count or grain:
                 specialize_program(self._variants[key], count, grain)
             if fragment_shader == "mesh.frag" and "TANGENT_LOC" in (defines or {}):

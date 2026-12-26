@@ -291,6 +291,25 @@ class SerializationSchemaTest(unittest.TestCase):
         with self.assertRaises(ValidationError):
             schema.deserialize("#336699")
 
+    def test_transmission_round_trip_and_ranges(self):
+        schema = MaterialRepresentationSchema()
+        base = {"color": "#113355", "opacity": 0.6}
+        self.assertNotIn("transmission", schema.dump(schema.load(base)))
+        optical = {"weight": 0.85, "ior": 1.49, "layer_height_mm": 0.2}
+        value = schema.load({**base, "transmission": optical})
+        self.assertEqual(value.opacity, 0.6)
+        self.assertEqual(schema.dump(value)["transmission"], optical)
+        for invalid in [
+            {},
+            {"weight": 1, "layer_height_mm": -1},
+            {"weight": -1},
+            {"weight": 2},
+            {"weight": 1, "ior": 0.9},
+            {"weight": 1, "ior": 4},
+        ]:
+            with self.assertRaises(ValidationError):
+                schema.load({**base, "transmission": invalid})
+
     def test_surface_texture_optional_round_trip_and_ranges(self):
         schema = MaterialRepresentationSchema()
         base = {"color": "#113355"}

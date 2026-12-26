@@ -271,6 +271,15 @@ World-space studio reflections use the viewing ray, shading normal, Fresnel
 term and roughness. Ambient lights supply separate RGB coefficients for
 reflected light and its occluded fraction.
 
+[Rough transmission](../../../src/python/libs/rendering-pyrender/src/bricklib_rendering_pyrender/transmission.py)
+uses the camera depth prepass even with occlusion disabled. It skips panes
+in that prepass, draws opaque geometry first and resolves one color pyramid
+before drawing transmissive meshes. Material-specific program variants
+sample that pyramid with a depth-dependent footprint. Light-space coverage
+is dithered before the existing contact and penumbra filters. Cycles uses
+the same material coefficients with Principled transmission, a model-local
+bump pattern and a separate transparent shader for direct shadow rays.
+
 Still requests use `RenderProfile` for per-request selection. The application
 keeps one interactive renderer. `CyclesRenderer` shares its model cache and
 scene preparation without creating an offscreen GL context. A private

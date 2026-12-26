@@ -603,6 +603,34 @@ representation:
 `opacity`, `metallic`, and `roughness` are optional. `opacity` defaults to
 `1.0`, `metallic` defaults to `0.0`, and `roughness` defaults to `0.65`.
 
+Use optional `transmission` for clear or frosted plastic. This example
+models an ice-blue printed insert with a 0.2 mm layer pitch.
+
+```yaml
+representation:
+  color: "#C6E2F6"
+  opacity: 1
+  metallic: 0
+  roughness: 0.27
+  transmission:
+    weight: 0.92
+    ior: 1.47
+    layer_height_mm: 0.2
+```
+
+- `weight` is required within `transmission`. It ranges from 0 to 1.
+  Zero or omission of the section disables transmission.
+- `ior` is the index of refraction, from 1 to 3. It defaults to 1.47.
+- `layer_height_mm` is the pitch of printed ridges along model-local Z,
+  from 0 to 10 mm. Zero or omission disables ridges. Rotate the model
+  with the brick to keep the pattern attached to it.
+- `roughness` controls the spread of reflected and transmitted light.
+  Increasing it softens distant details. Keep `opacity` at 1 for a solid
+  pane. It independently controls surface coverage for faded depictions.
+
+These values are visual starting points. See [rendering differences](rendering.md#translucent-materials)
+for the preview and export approximations.
+
 When `surface_texture` is omitted, opaque `pla` materials use the fine grain
 shown above. Other materials stay smooth. Use `surface_texture: {enabled: false}`
 to make PLA smooth, or `surface_texture: {}` to enable grain on any material.

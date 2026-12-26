@@ -17,6 +17,7 @@ from bricklib_assets.asset_library.material import (
     MaterialType,
     MaterialVendorInfo,
     SurfaceTexture,
+    Transmission,
 )
 from bricklib_assets.serialization.schemas.tags import TagsField
 from bricklib_core.serialization.schemas.base import DataclassSchema
@@ -58,6 +59,25 @@ class SurfaceTextureSchema(DataclassSchema):
     )
 
 
+class TransmissionSchema(DataclassSchema):
+    """Fraction of transmitted light and index of refraction."""
+
+    dataclass_type = Transmission
+    ior = fields.Float(
+        load_default=Transmission.ior, validate=validate.Range(min=1, max=3)
+    )
+    weight = fields.Float(required=True, validate=validate.Range(min=0, max=1))
+    layer_height_mm = fields.Float(
+        load_default=0.0, validate=validate.Range(min=0, max=10)
+    )
+
+    @post_dump
+    def omit_smooth(self, data, **kwargs):
+        if not data["layer_height_mm"]:
+            del data["layer_height_mm"]
+        return data
+
+
 class MaterialRepresentationSchema(DataclassSchema):
     """
     Marshmallow schema for material render representations.
@@ -79,12 +99,15 @@ class MaterialRepresentationSchema(DataclassSchema):
         validate=validate.Range(min=0.0, max=1.0),
     )
 
+    transmission = fields.Nested(TransmissionSchema)
     surface_texture = fields.Nested(SurfaceTextureSchema)
     specks = fields.List(fields.Nested(MaterialSpeckSchema), load_default=tuple)
 
     @post_dump
     def omit_empty_effects(self, data, **kwargs):
         # Keep plain material source and cache fingerprints unchanged.
+        if data.get("transmission") is None:
+            data.pop("transmission", None)
         if data.get("surface_texture") is None:
             data.pop("surface_texture", None)
         if not data.get("specks"):

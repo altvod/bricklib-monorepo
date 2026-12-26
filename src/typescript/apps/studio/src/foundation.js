@@ -665,6 +665,10 @@ function normalizedMaterialDraft(draft) {
     opacity: normalizeMaterialOpacity(draft.opacity),
     metallic: normalizeMaterialCoefficient(draft.metallic, 0),
     roughness: normalizeMaterialCoefficient(draft.roughness, 0.65),
+    transmission: draft.transmission ? {
+      ...(Number(draft.transmission.layer_height_mm) ? { layer_height_mm: Number(draft.transmission.layer_height_mm) } : {}),
+      weight: Number(draft.transmission.weight), ior: Number(draft.transmission.ior ?? 1.47),
+    } : null,
     surface_texture: draft.surface_texture ? normalizeSurfaceTexture(draft.surface_texture) : null,
     specks: (draft.specks || []).map(({ color, size, coverage }) => ({
       color: normalizeRgbHexColor(color) || "#FFFFFF",

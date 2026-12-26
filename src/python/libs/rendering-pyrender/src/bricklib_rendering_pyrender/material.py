@@ -10,6 +10,7 @@ from bricklib_rendering.material import (
     RenderMaterialLibrary,
     RenderSpeck,
     RenderSurfaceTexture,
+    RenderTransmission,
 )
 from bricklib_rendering.materialization import (
     MultiRenderMaterial,
@@ -30,6 +31,7 @@ class ResolvedPbrMaterial:
     roughness: float = 0.65
     specks: tuple[RenderSpeck, ...] = ()
     surface_texture: RenderSurfaceTexture | None = None
+    transmission: RenderTransmission | None = None
 
 
 class RenderMaterialResolver:
@@ -66,6 +68,7 @@ class RenderMaterialResolver:
                 _clamp_channel(opacity),
             ),
             surface_texture=material.surface_texture,
+            transmission=material.transmission,
             specks=tuple(
                 dataclasses.replace(
                     item, color=style.emphasis.apply_to_color(item.color)

@@ -934,10 +934,44 @@ export function createConnectionEditor({openAsset, applyBrickGeometryDraft, appl
     vendor.appendChild(vendorEditor);
     const fragment = document.createDocumentFragment();
     fragment.appendChild(section);
+    fragment.appendChild(renderTransmission(tab, draft));
     fragment.appendChild(renderSurfaceTexture(tab, draft));
     fragment.appendChild(renderSpecks(tab, draft));
     fragment.appendChild(vendor);
     return fragment;
+  }
+
+  function renderTransmission(tab, draft) {
+    const section = makeCompanionSection("Light transmission");
+    const fields = makeElement("div", { className: "structured-editor-controls material-editor" });
+    const label = makeElement("label", { className: "structured-field" });
+    const mode = makeElement("select", { className: "structured-input" });
+    mode.append(new Option("Off", "off"), new Option("On", "on"));
+    mode.value = draft.transmission ? "on" : "off";
+    mode.onchange = () => updateMaterialDraft(tab, (next) => {
+      next.transmission = mode.value === "on" ? { weight: 0.9, ior: 1.47 } : null;
+    }, "Light transmission updated.");
+    label.append(makeElement("span", { text: "Transmission" }), mode);
+    fields.appendChild(label);
+    if (draft.transmission) {
+      for (const [key, title, min, max] of [
+        ["weight", "Transmission weight", "0", "1"],
+        ["ior", "Index of refraction", "1", "3"],
+        ["layer_height_mm", "Layer height (mm)", "0", "10"],
+      ]) {
+        fields.appendChild(renderStructuredNumberInput(title, draft.transmission[key] ?? 0,
+          { min, max, step: "any" }, (value) => updateMaterialDraft(tab, (next) => {
+            next.transmission[key] = Number(value);
+          }, "Light transmission updated.", { rerender: false })));
+      }
+    }
+    section.appendChild(fields);
+    if (draft.transmission) {
+      section.appendChild(makeElement("p", { className: "status-line",
+        text: "Raise Roughness to blur the view through the material. Set layer height to 0 for a smooth surface.",
+      }));
+    }
+    return section;
   }
 
   function renderSurfaceTexture(tab, draft) {

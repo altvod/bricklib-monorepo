@@ -4,6 +4,7 @@ from pathlib import Path
 
 from bricklib_rendering.lighting import AmbientLight
 from bricklib_rendering_pyrender.material import linear_channel
+from bricklib_rendering_pyrender.transmission import capture_background
 
 
 def ambient_terms(lights, numpy):
@@ -29,12 +30,15 @@ def install_ambient(renderer, pyrender):
     draw = renderer._bind_and_draw_primitive
     flags_type = pyrender.RenderFlags
     depth = None
+    background = None
 
     def forward_pass(scene, flags, seg_node_map=None):
-        nonlocal depth
-        if (
-            flags & (flags_type.SEG | flags_type.DEPTH_ONLY | flags_type.FLAT)
-            or not scene._bricklib_ambient[2].any()
+        nonlocal depth, background
+        if flags & (flags_type.SEG | flags_type.DEPTH_ONLY | flags_type.FLAT) or (
+            not scene._bricklib_ambient[2].any()
+            and not any(
+                hasattr(n.mesh, "_bricklib_transmission") for n in scene.mesh_nodes
+            )
         ):
             return forward(scene, flags, seg_node_map)
         from OpenGL import GL  # noqa: PLC0415
@@ -50,11 +54,24 @@ def install_ambient(renderer, pyrender):
             _camera_depth(renderer, scene, depth, draw, flags_type.DEPTH_ONLY, GL)
             return forward(scene, flags, seg_node_map)
         finally:
+            if background is not None:
+                background.delete()
+                background = None
             depth.delete()
             depth = None
 
     def bind_lighting(scene, program, node, flags):
+        nonlocal background
+        optical = getattr(node.mesh, "_bricklib_transmission", None)
+        if optical and background is None:
+            background = capture_background(renderer, pyrender, flags)
         bind(scene, program, node, flags)
+        if optical:
+            renderer._bind_texture(background, "opaqueColor", program)
+            program.set_uniform("transmissionWeight", optical.weight)
+            program.set_uniform("transmissionIOR", optical.ior)
+            program.set_uniform("layerHeight", optical.layer_height_mm)
+            program.set_uniform("sheetThickness", node.mesh._bricklib_thickness)
         _, hemisphere, occlusion, cross, reflection, blocked = scene._bricklib_ambient
         # The floor and illustration strips are separate receiver materials.
         if not getattr(node.mesh, "_bricklib_surface", False):
@@ -87,7 +104,7 @@ def _camera_depth(renderer, scene, depth, draw, flags, gl):
         gl.glClear(gl.GL_DEPTH_BUFFER_BIT)
         view, projection = renderer._get_camera_matrices(scene)
         for node in scene.mesh_nodes:
-            if not node.mesh.is_visible:
+            if not node.mesh.is_visible or hasattr(node.mesh, "_bricklib_transmission"):
                 continue
             for primitive in node.mesh.primitives:
                 if primitive.material.alphaMode == "BLEND" or hasattr(

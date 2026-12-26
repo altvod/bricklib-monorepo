@@ -147,7 +147,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         forward = renderer._forward_pass
         backend = Mock(RenderFlags=types.SimpleNamespace(SEG=1, DEPTH_ONLY=2, FLAT=4))
         install_ambient(renderer, backend)
-        scene = Mock()
+        scene = Mock(mesh_nodes=[])
         scene._bricklib_ambient = ambient_terms(
             [AmbientLight(RgbColor(1, 1, 1), 1)], np
         )
@@ -233,6 +233,52 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         self.assertIs(grain._bricklib_grain, cache.grain)
         cache.grain = None
         self.assertIs(plain, cache.get_program("mesh.vert", "mesh.frag"))
+
+    def test_transmission_program_isolated_from_opaque_materials(self):
+        backend = Mock()
+        backend.get_program.side_effect = lambda *args: Mock()
+        cache = _ContextPrograms(backend)
+        plain = cache.get_program("mesh.vert", "mesh.frag")
+        cache.transmission = True
+        glass = cache.get_program("mesh.vert", "mesh.frag")
+        self.assertIsNot(plain, glass)
+        self.assertIs(glass, cache.get_program("mesh.vert", "mesh.frag"))
+        cache.transmission = False
+        self.assertIs(plain, cache.get_program("mesh.vert", "mesh.frag"))
+
+    def test_transmission_composes_with_surface_shading_and_filtered_shadow_maps(self):
+        from importlib.util import find_spec
+
+        from bricklib_rendering_pyrender.transmission import shadow_fraction
+
+        shaders = Path(find_spec("pyrender").origin).parent / "shaders"
+        backend = Mock()
+        backend.get_program.side_effect = lambda *args: types.SimpleNamespace(
+            _load=lambda name: (shaders / name).read_text()
+        )
+        cache = _ContextPrograms(backend)
+        cache.transmission = True
+        cache.grain = np.array([0.15, 0.05, 0.05, 0.04])
+        cache.specks = (1,)
+        program = cache.get_program(
+            "mesh.vert", "mesh.frag", defines={"TANGENT_LOC": 2}
+        )
+        source = program._load("mesh.frag")
+        self.assertIn("printedNormal(n)", source)
+        self.assertIn("speckled(base_color.rgb)", source)
+        self.assertIn("textureLod(opaqueColor", source)
+        self.assertIn("printAxis = vec4", program._load("mesh.vert"))
+        depth = cache.get_program("mesh_depth.vert", "mesh_depth.frag")
+        self.assertIn("lightThrough", depth._load("mesh_depth.frag"))
+        primitive = types.SimpleNamespace(
+            material=types.SimpleNamespace(
+                baseColorFactor=[1, 1, 1, 1], roughnessFactor=0, metallicFactor=0
+            ),
+            _bricklib_transmission=types.SimpleNamespace(weight=0.9, ior=1.5),
+        )
+        self.assertAlmostEqual(shadow_fraction(primitive), (0.9 * 0.96) ** 2)
+        primitive.material.metallicFactor = 1
+        self.assertEqual(shadow_fraction(primitive), 0)
 
     def test_shader_variants_are_scoped_to_one_context(self):
         backend = Mock()

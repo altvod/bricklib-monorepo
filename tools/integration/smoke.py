@@ -57,6 +57,29 @@ def main():
     )
     assert preview["status"] == "ready", str(preview)[:1200]
     print("Preview ready")
+    material = Path(
+        "examples/basic/asset-library/materials/example-material.yaml"
+    ).read_text()
+    optical = request(
+        "/api/previews/asset/draft",
+        {
+            "asset_ref": {
+                "owner": {"type": "library", "id": "example"},
+                "kind": "material",
+                "id": "example-material",
+            },
+            "updated_content": material.rstrip()
+            + "\n  transmission: {weight: 0.9, ior: 1.47, layer_height_mm: 0.2}\n",
+            "preview_width": 320,
+            "preview_height": 180,
+            "preview_scale": 1,
+            "generated_object_shape": "sphere",
+            "generated_object_size": 30,
+        },
+    )
+    assert optical["status"] == "ready", str(optical)[:1200]
+    assert request(optical["preview_url"], raw=True).startswith(b"\x89PNG")
+    print("Transmissive material preview ready")
     manual = {
         "updated_content": Path(
             "examples/basic/project/manuals/three-block-line.bams"

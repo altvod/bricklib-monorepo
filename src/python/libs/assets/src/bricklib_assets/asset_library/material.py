@@ -27,6 +27,15 @@ class SurfaceTexture:
 
 
 @dataclasses.dataclass(frozen=True)
+class Transmission:
+    """Dielectric light transmission, independent of surface coverage."""
+
+    weight: float
+    ior: float = 1.47
+    layer_height_mm: float = 0.0
+
+
+@dataclasses.dataclass(frozen=True)
 class MaterialRepresentation:
     """
     Renderable appearance information for a material.
@@ -38,6 +47,7 @@ class MaterialRepresentation:
     roughness: float = 0.65
     specks: tuple[MaterialSpeck, ...] = ()
     surface_texture: SurfaceTexture | None = None
+    transmission: Transmission | None = None
 
 
 @dataclasses.dataclass(frozen=True)
