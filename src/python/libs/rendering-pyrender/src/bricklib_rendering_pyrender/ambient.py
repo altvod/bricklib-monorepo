@@ -4,7 +4,7 @@ from pathlib import Path
 
 from bricklib_rendering.lighting import AmbientLight
 from bricklib_rendering_pyrender.material import linear_channel
-from bricklib_rendering_pyrender.transmission import capture_background
+from bricklib_rendering_pyrender.transmission import capture_background, dielectric_f0
 
 
 def ambient_terms(lights, numpy):
@@ -66,10 +66,15 @@ def install_ambient(renderer, pyrender):
         if optical and background is None:
             background = capture_background(renderer, pyrender, flags)
         bind(scene, program, node, flags)
+        strength = getattr(node.mesh, "_bricklib_specular", 0.5)
+        program.set_uniform(
+            "dielectricF0", dielectric_f0(optical.ior if optical else 1.5, strength)
+        )
+        program.set_uniform("transmissionWeight", optical.weight if optical else 0.0)
         if optical:
             renderer._bind_texture(background, "opaqueColor", program)
-            program.set_uniform("transmissionWeight", optical.weight)
             program.set_uniform("transmissionIOR", optical.ior)
+            program.set_uniform("transmissionHaze", optical.haze)
             program.set_uniform("sheetThickness", node.mesh._bricklib_thickness)
         _, hemisphere, occlusion, cross, reflection, blocked = scene._bricklib_ambient
         # The floor and illustration strips are separate receiver materials.
@@ -123,7 +128,7 @@ def _camera_depth(renderer, scene, depth, draw, flags, gl):
 
 
 def specialize_ambient(program):
-    """Modify only the linear ambient contribution, leaving direct light intact."""
+    """Share dielectric reflectance and diffuse coverage across lighting passes."""
     load = program._load
 
     def source(filename):
@@ -133,6 +138,17 @@ def specialize_ambient(program):
         anchor = "color.xyz += base_color.xyz * ambient_light;"
         if text.count(anchor) != 1 or text.count("void main()") != 1:
             raise RuntimeError("Unsupported pyrender ambient shader")
+        # Transmission replaces diffuse light only. Surface highlights and
+        # environment reflections are evaluated once, even on a clear pane.
+        direct = "vec3 dialectric_spec = vec3(min_roughness);"
+        diffuse = "base_color.rgb * (1 - min_roughness)"
+        if text.count(direct) != 1 or text.count(diffuse) != 1:
+            raise RuntimeError("Unsupported pyrender material shader")
+        text = text.replace(direct, "vec3 dialectric_spec = vec3(dielectricF0);")
+        text = text.replace(
+            diffuse,
+            "base_color.rgb * (1.0 - dielectricF0) * (1.0 - transmissionWeight)",
+        )
         return text.replace("void main()", _GLSL + "void main()").replace(
             anchor,
             "color.xyz += indirectLight(n, base_color.rgb, metallic, roughness);",
@@ -142,6 +158,8 @@ def specialize_ambient(program):
 
 
 _GLSL = """
+uniform float dielectricF0;
+uniform float transmissionWeight;
 uniform mat4 V;
 uniform mat4 P;
 // Interpolated shading normals must not tilt the receiver plane.
@@ -217,7 +235,7 @@ vec3 studioReflection(vec3 n, vec3 base, float metal, float rough) {
     vec3 radiance = vec3(0.32 + 0.85 * sky)
                   + vec3(7.5, 7.3, 7.0) * key + vec3(4.0, 4.3, 4.6) * fill
                   + vec3(15.0, 15.3, 15.75) * strip;
-    vec3 f0 = mix(vec3(0.04), base, metal);
+    vec3 f0 = mix(vec3(dielectricF0), base, metal);
     float grazing = pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 5.0);
     vec3 fresnel = mix(f0, max(vec3(1.0 - rough), f0), grazing);
     return radiance * fresnel;
@@ -232,7 +250,8 @@ vec3 indirectLight(vec3 shadingNormal, vec3 base, float metal, float rough) {
         ao = ambientOcclusion(normal);
     light -= ao * (occludedLight - down * occludedHemisphere);
     vec3 reflected = studioReflection(shadingNormal, base, metal, rough);
-    return base * max(light, vec3(0.0))
+    float diffuse = 1.0 - transmissionWeight * (1.0 - metal);
+    return base * diffuse * max(light, vec3(0.0))
          + reflected * (studioLight - ao * occludedStudio);
 }
 """

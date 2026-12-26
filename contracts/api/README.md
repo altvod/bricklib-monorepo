@@ -107,7 +107,7 @@ Variable and material items returned by `GET /api/libraries/assets` include a
 `preview` object for web UI preview cards. Variable previews contain the raw
 formula, evaluated value, formatted value, and any evaluation error. Material
 previews contain the material color hex value, opacity, metallic coefficient,
-and roughness coefficient.
+roughness and specular strength.
 
 Asset update requests use an `asset_ref` object:
 
@@ -256,6 +256,8 @@ the component formulas and include `resolved_print_direction` as a normalized
 XYZ array or `print_direction_error` for invalid expressions. Only the authored
 field belongs in structured updates.
 
-Material details and material preview summaries include `print_layers` and `transmission` when
+Material details and material preview summaries include `specular_strength`
+(default 0.5) and report `transmission.haze` (default 0) on transmissive
+materials. Both accept values from 0 to 1. They include `print_layers` and `transmission` when
 configured. Structured material updates use `representation.print_layers` and `representation.transmission`
 with the same [asset fields](../asset-library/README.md#rendering-colors).

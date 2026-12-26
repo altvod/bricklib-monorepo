@@ -91,6 +91,7 @@ def material(p):
     bs.inputs["Base Color"].default_value = p["base"]
     bs.inputs["Roughness"].default_value = p["rough"]
     bs.inputs["Metallic"].default_value = p["metal"]
+    bs.inputs["Specular IOR Level"].default_value = p["specular"]
     bs.inputs["Alpha"].default_value = p["base"][3]
     if optical := p.get("transmission"):
         bs.inputs["Transmission Weight"].default_value = optical[0]
@@ -109,7 +110,7 @@ def material(p):
 def shadow_transmission(t, bs, p):
     """Approximate direct light through panes without tracing noisy caustics."""
     weight, ior = p["transmission"]
-    f0 = ((ior - 1) / (ior + 1)) ** 2
+    f0 = 2 * p["specular"] * ((ior - 1) / (ior + 1)) ** 2
     coverage = p["base"][3]
     strength = weight * (1 - p["metal"]) * (1 - f0) * (1 - 0.35 * p["rough"])
     # Shadow rays cross two interfaces. Reflection and camera rays continue
@@ -213,6 +214,7 @@ def texture(t, bs, p):
     bevel = node(t, "Bevel", samples=4)
     put(t, bevel.inputs["Radius"], 0.12)
     normal = bevel.outputs[0]
+    roughness = p["rough"]
     if p["grain"]:
         size, pigment, rough, strength = p["grain"]
         noise = node(t, "TexNoise")
@@ -229,17 +231,25 @@ def texture(t, bs, p):
             scalar(t, "ADD", 1, scalar(t, "MULTIPLY", signed, pigment)),
         )
         color = scale.outputs[0]
-        put(
-            t,
-            bs.inputs["Roughness"],
-            scalar(t, "ADD", p["rough"], scalar(t, "MULTIPLY", signed, rough)),
-        )
+        roughness = scalar(t, "ADD", roughness, scalar(t, "MULTIPLY", signed, rough))
         bump = node(t, "Bump")
         put(t, bump.inputs["Normal"], normal)
         put(t, bump.inputs["Height"], value)
         put(t, bump.inputs["Strength"], strength)
         put(t, bump.inputs["Distance"], size)
         normal = bump.outputs[0]
+    if haze := p.get("haze"):
+        # Approximate internal scatter at the exit interface of a solid.
+        # Match the interactive reference thickness and maximum path length.
+        distance = node(t, "LightPath").outputs["Ray Length"]
+        exit_face = node(t, "NewGeometry").outputs["Backfacing"]
+        path = scalar(t, "MINIMUM", scalar(t, "DIVIDE", distance, 2.25), 4)
+        width = scalar(t, "MULTIPLY", scalar(t, "SQRT", path, 0), 1.35 * haze**2)
+        extra = scalar(t, "MULTIPLY", exit_face, width)
+        surface = scalar(t, "MAXIMUM", roughness, 0)
+        combined = scalar(t, "ADD", scalar(t, "MULTIPLY", surface, surface), extra)
+        roughness = scalar(t, "MINIMUM", scalar(t, "SQRT", combined, 0), 1)
+    put(t, bs.inputs["Roughness"], roughness)
     if layers := p.get("print_layers"):
         height, strength, direction = layers
         projection = node(t, "VectorMath", operation="DOT_PRODUCT")

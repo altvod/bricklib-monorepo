@@ -66,13 +66,18 @@ def specialize_shadow_transmission(program):
     program._load = source
 
 
+def dielectric_f0(ior, strength):
+    """Normal-incidence reflectance with a neutral specular setting of 0.5."""
+    return 2.0 * strength * ((ior - 1.0) / (ior + 1.0)) ** 2
+
+
 def shadow_fraction(primitive):
     """Single-sided depth draw approximates entry and exit, in linear light."""
     material = primitive.material
     optical = primitive._bricklib_transmission
     red, green, blue, alpha = material.baseColorFactor
     luminance = 0.2126 * red + 0.7152 * green + 0.0722 * blue
-    reflect = ((optical.ior - 1) / (optical.ior + 1)) ** 2
+    reflect = dielectric_f0(optical.ior, getattr(primitive, "_bricklib_specular", 0.5))
     gain = optical.weight * (1 - material.metallicFactor) * (1 - reflect)
     gain *= 1 - 0.35 * material.roughnessFactor
     return float((1 - alpha + alpha * gain * luminance**0.5) ** 2)
@@ -99,8 +104,8 @@ def specialize_transmission(program):
 
 _GLSL = """
 uniform sampler2D opaqueColor;
-uniform float transmissionWeight;
 uniform float transmissionIOR;
+uniform float transmissionHaze;
 uniform float sheetThickness;
 
 vec3 transmit(vec3 lit, vec3 tint, vec3 n, float rough, float metal) {
@@ -111,8 +116,7 @@ vec3 transmit(vec3 lit, vec3 tint, vec3 n, float rough, float metal) {
     vec3 eye = P[3][3] == 1.0 ? vec3(0,0,1) : normalize(-surface);
     float facing = clamp(dot(eye, normal), 0.0, 1.0);
     float ratio = 1.0 / transmissionIOR;
-    float f0 = pow((1.0-ratio)/(1.0+ratio), 2.0);
-    float fresnel = mix(f0, 1.0, pow(1.0-facing, 5.0));
+    float fresnel = mix(dielectricF0, 1.0, pow(1.0-facing, 5.0));
     float depth = texture(cameraDepth, uv).r;
     vec4 point = inverse(P) * vec4(uv * 2.0 - 1.0, depth * 2.0 - 1.0, 1.0);
     float gap = depth >= 1.0 ? 40.0 : max(0.0, surface.z - point.z / point.w);
@@ -121,8 +125,11 @@ vec3 transmit(vec3 lit, vec3 tint, vec3 n, float rough, float metal) {
     // while the cone of transmitted directions widens behind the exit face.
     vec3 ray = refract(-eye, normal, ratio);
     vec2 shift = (ray + eye).xy * pixels * min(gap, sheetThickness);
-    float radius = min(pixels * (gap + 0.45*sheetThickness)
-                       * rough * rough * (1.0-ratio) * 4.1,
+    // Calibrate haze for a 2.25 mm pane. Bound long paths in large solids.
+    float pathMM = sheetThickness / max(abs(dot(ray, normal)), 0.25);
+    float haze = transmissionHaze * transmissionHaze * sqrt(min(pathMM / 2.25, 4.0));
+    float spread = length(vec2(rough * rough * (1.0-ratio) * 4.1, 1.35*haze));
+    float radius = min(pixels * (gap + 0.45*sheetThickness) * spread,
                        min(size.x,size.y)*0.15);
     float lod = log2(max(1.0, radius * 0.65));
     vec3 sum = vec3(0);
@@ -142,7 +149,6 @@ vec3 transmit(vec3 lit, vec3 tint, vec3 n, float rough, float metal) {
     // The forward pass writes gamma-encoded RGB. Return to linear light.
     vec3 transmitted = pow(through, vec3(2.2)) * tint;
     float weight = transmissionWeight * (1.0-metal);
-    vec3 reflection = studioReflection(n,tint,0.0,rough) * studioLight;
-    return mix(lit, (1.0-fresnel)*transmitted + reflection, weight);
+    return lit + weight * (1.0 - fresnel) * transmitted;
 }
 """

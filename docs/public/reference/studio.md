@@ -110,9 +110,11 @@ A geometry preview uses a sample finish for explicit directions. Check
 the materialized brick to see its actual filament settings. Zoom in to inspect ridges at their physical scale.
 
 In a material, turn **Transmission** on under **Light transmission**.
-Set **Transmission weight** to 0.92, **Index of refraction** to 1.47 and
-**Roughness** to 0.27 for a lightly frosted starting point. Keep **Opacity**
-at 1 and **Metallic** at 0. Check the effect in a composition with contrasting
+For glossy printed plastic, try **Transmission weight** of 0.92, **Index of
+refraction** of 1.47 and **Transmission haze** of 0.25. Set **Roughness** to
+8% for sharp reflections. Adjust **Specular strength** above or below the
+natural level of 50% to brighten or dim them. This control also works on
+opaque plastic. Keep **Opacity** at 100% and **Metallic** at 0%. Check the effect in a composition with contrasting
 objects behind the insert. **Render realistic** shows the refracted view.
 Saving the material affects every assignment that references it.
 

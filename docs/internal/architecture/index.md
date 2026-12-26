@@ -275,7 +275,11 @@ reflected light and its occluded fraction.
 uses the camera depth prepass even with occlusion disabled. It skips panes
 in that prepass, draws opaque geometry first and resolves one color pyramid
 before drawing transmissive meshes. Material-specific program variants
-sample that pyramid with a depth-dependent footprint. Light-space coverage
+sample that pyramid with a depth-dependent footprint including haze.
+Transmission attenuates diffuse shading while preserving surface highlights.
+The default specular strength of 0.5 matches the Cycles Specular IOR Level.
+Cycles approximates haze with extra roughness on back faces using ray length.
+Both engines use 2.25 mm as the reference path and cap haze growth at 9 mm. Light-space coverage
 is dithered before the existing contact and penumbra filters. Cycles uses
 the same material coefficients with Principled transmission and a separate
 transparent shader for direct shadow rays. Model-local print layers compose

@@ -669,8 +669,10 @@ function normalizedMaterialDraft(draft) {
     opacity: normalizeMaterialOpacity(draft.opacity),
     metallic: normalizeMaterialCoefficient(draft.metallic, 0),
     roughness: normalizeMaterialCoefficient(draft.roughness, 0.65),
+    specular_strength: normalizeMaterialCoefficient(draft.specular_strength, 0.5),
     transmission: draft.transmission ? {
       weight: Number(draft.transmission.weight), ior: Number(draft.transmission.ior ?? 1.47),
+      haze: Number(draft.transmission.haze ?? 0),
     } : null,
     print_layers: layers ? {
       enabled: layers.enabled ?? true,

@@ -443,6 +443,7 @@ class TrimeshPyrenderRenderer(Renderer):
                 smooth=self._smooth is True,
             )
             pyrender_mesh._bricklib_surface = True
+            pyrender_mesh._bricklib_specular = material.specular_strength
             if self._smooth is None:
                 primitive = pyrender_mesh.primitives[0]
                 primitive.normals, primitive.tangents = finish_geometry(
@@ -456,6 +457,7 @@ class TrimeshPyrenderRenderer(Renderer):
                 pyrender_mesh._bricklib_thickness = float(min(mesh.mesh.extents))
                 for primitive in pyrender_mesh.primitives:
                     primitive._bricklib_transmission = material.transmission
+                    primitive._bricklib_specular = material.specular_strength
             if material.surface_texture:
                 surface = material.surface_texture
                 params = dependencies.numpy.array(

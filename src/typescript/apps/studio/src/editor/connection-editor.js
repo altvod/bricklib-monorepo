@@ -883,7 +883,18 @@ export function createConnectionEditor({openAsset, applyBrickGeometryDraft, appl
         status: "Material roughness coefficient updated.",
       }),
     );
+    editor.appendChild(
+      renderMaterialCoefficientEditor(tab, draft, {
+        label: "Specular strength",
+        field: "specular_strength",
+        fallback: 0.5,
+        status: "Surface reflection strength updated.",
+      }),
+    );
     section.appendChild(editor);
+    section.appendChild(makeElement("p", { className: "status-line",
+      text: "50% gives the natural reflection strength. Lower roughness sharpens reflections.",
+    }));
 
     const vendor = makeCompanionSection("Vendor info");
     const vendorEditor = makeElement("div", {
@@ -955,15 +966,20 @@ export function createConnectionEditor({openAsset, applyBrickGeometryDraft, appl
     const mode = makeElement("select", { className: "structured-input" });
     mode.append(new Option("Off", "off"), new Option("On", "on"));
     mode.value = draft.transmission ? "on" : "off";
-    mode.onchange = () => updateMaterialDraft(tab, (next) => {
-      next.transmission = mode.value === "on" ? { weight: 0.9, ior: 1.47 } : null;
-    }, "Light transmission updated.");
+    mode.onchange = () => {
+      updateMaterialDraft(tab, (next) => {
+        next.transmission = mode.value === "on" ? { weight: 0.9, ior: 1.47, haze: 0 } : null;
+      }, "Light transmission updated.", { rerender: false });
+      // Keep newly focused numeric inputs mounted when the source response arrives.
+      section.replaceWith(renderTransmission(tab, materialDraft(tab)));
+    };
     label.append(makeElement("span", { text: "Transmission" }), mode);
     fields.appendChild(label);
     if (draft.transmission) {
       for (const [key, title, min, max] of [
         ["weight", "Transmission weight", "0", "1"],
         ["ior", "Index of refraction", "1", "3"],
+        ["haze", "Transmission haze", "0", "1"],
       ]) {
         fields.appendChild(renderStructuredNumberInput(title, draft.transmission[key] ?? 0,
           { min, max, step: "any" }, (value) => updateMaterialDraft(tab, (next) => {
@@ -974,7 +990,7 @@ export function createConnectionEditor({openAsset, applyBrickGeometryDraft, appl
     section.appendChild(fields);
     if (draft.transmission) {
       section.appendChild(makeElement("p", { className: "status-line",
-        text: "Raise Roughness to blur the view through the material.",
+        text: "Haze (0–1) blurs the view through the material while keeping the front surface glossy. Roughness also softens reflections.",
       }));
     }
     return section;

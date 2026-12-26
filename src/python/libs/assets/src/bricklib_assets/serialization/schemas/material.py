@@ -105,9 +105,12 @@ class PrintLayersSchema(DataclassSchema):
 
 
 class TransmissionSchema(DataclassSchema):
-    """Fraction of transmitted light and index of refraction."""
+    """Light transmission, index of refraction and additional haze."""
 
     dataclass_type = Transmission
+    haze = fields.Float(
+        load_default=Transmission.haze, validate=validate.Range(min=0, max=1)
+    )
     ior = fields.Float(
         load_default=Transmission.ior, validate=validate.Range(min=1, max=3)
     )
@@ -117,7 +120,9 @@ class TransmissionSchema(DataclassSchema):
     )
 
     @post_dump
-    def omit_smooth(self, data, **kwargs):
+    def omit_transmission_defaults(self, data, **kwargs):
+        if not data["haze"]:
+            del data["haze"]
         if not data["layer_height_mm"]:
             del data["layer_height_mm"]
         return data
@@ -144,6 +149,10 @@ class MaterialRepresentationSchema(DataclassSchema):
         validate=validate.Range(min=0.0, max=1.0),
     )
 
+    specular_strength = fields.Float(
+        load_default=MaterialRepresentation.specular_strength,
+        validate=validate.Range(min=0, max=1),
+    )
     print_layers = fields.Nested(PrintLayersSchema)
     transmission = fields.Nested(TransmissionSchema)
     surface_texture = fields.Nested(SurfaceTextureSchema)
@@ -152,6 +161,8 @@ class MaterialRepresentationSchema(DataclassSchema):
     @post_dump
     def omit_empty_effects(self, data, **kwargs):
         # Keep plain material source and cache fingerprints unchanged.
+        if data.get("specular_strength") == MaterialRepresentation.specular_strength:
+            data.pop("specular_strength", None)
         if data.get("print_layers") is None:
             data.pop("print_layers", None)
         if data.get("transmission") is None:

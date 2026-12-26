@@ -77,7 +77,8 @@ class ProjectRenderMaterialLibraryBuilderTest(unittest.TestCase):
                     material.representation,
                     opacity=opacity,
                     print_layers=layers,
-                    transmission=Transmission(weight, 1.49, 0.2),
+                    specular_strength=0.63,
+                    transmission=Transmission(weight, 1.49, 0.2, haze=0.25),
                 ),
             )
             library = ProjectRenderMaterialLibraryBuilder(
@@ -86,7 +87,10 @@ class ProjectRenderMaterialLibraryBuilderTest(unittest.TestCase):
             return library.materials[asset.id]
 
         self.assertIsNone(resolve(0.92).surface_texture)
-        self.assertEqual(resolve(0.92).transmission, RenderTransmission(0.92, 1.49))
+        self.assertEqual(
+            resolve(0.92).transmission, RenderTransmission(0.92, 1.49, haze=0.25)
+        )
+        self.assertEqual(resolve(0).specular_strength, 0.63)
         self.assertEqual(resolve(0.92, 0.45).opacity, 0.45)
         self.assertEqual(resolve(0.92).print_layers, RenderPrintLayers(0.2))
         self.assertIsNone(resolve(0.92, layers=PrintLayers(enabled=False)).print_layers)

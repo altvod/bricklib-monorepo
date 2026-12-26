@@ -249,7 +249,14 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
     def test_transmission_composes_with_surface_shading_and_filtered_shadow_maps(self):
         from importlib.util import find_spec
 
-        from bricklib_rendering_pyrender.transmission import shadow_fraction
+        from bricklib_rendering_pyrender.transmission import (
+            dielectric_f0,
+            shadow_fraction,
+        )
+
+        self.assertAlmostEqual(dielectric_f0(1.5, 0.5), 0.04)
+        self.assertAlmostEqual(dielectric_f0(1.5, 1), 0.08)
+        self.assertEqual(dielectric_f0(1.47, 0), 0)
 
         shaders = Path(find_spec("pyrender").origin).parent / "shaders"
         backend = Mock()
@@ -277,6 +284,9 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         self.assertIn("printedNormal(n)", source)
         self.assertIn("speckled(base_color.rgb)", source)
         self.assertIn("textureLod(opaqueColor", source)
+        self.assertIn("uniform float transmissionHaze", source)
+        self.assertIn("return lit + weight * (1.0 - fresnel) * transmitted", source)
+        self.assertIn("vec3 dialectric_spec = vec3(dielectricF0)", source)
         self.assertIn("dot(position, printDirection)", program._load("mesh.vert"))
         self.assertIn("mat3(N) * printDirection", program._load("mesh.vert"))
         depth = cache.get_program("mesh_depth.vert", "mesh_depth.frag")

@@ -386,6 +386,14 @@ function renderMaterialPreviewSummary(tab) {
   summary.appendChild(makeElement("span", { text: metallic, title: "Metallic" }));
   const roughness = `R ${materialCoefficientToPercent(draft.roughness, 0.65)}%`;
   summary.appendChild(makeElement("span", { text: roughness, title: "Roughness" }));
+  if (draft.specular_strength !== 0.5) {
+    const strength = materialCoefficientToPercent(draft.specular_strength, 0.5);
+    summary.appendChild(makeElement("span", { text: `Specular ${strength}%`, title: "Specular strength" }));
+  }
+  if (draft.transmission?.haze) {
+    const haze = materialCoefficientToPercent(draft.transmission.haze, 0);
+    summary.appendChild(makeElement("span", { text: `Haze ${haze}%`, title: "Transmission haze" }));
+  }
   if (draft.specks.length) {
     const total = draft.specks.reduce((sum, item) => sum + item.coverage, 0);
     const label = makeElement("span", { text: `Specks ${Number((total * 100).toFixed(4))}%`, title: "Total speck coverage" });
@@ -686,6 +694,7 @@ function materialFallbackDraft(tab) {
     opacity: data.opacity,
     metallic: data.metallic,
     roughness: data.roughness,
+    specular_strength: data.specular_strength ?? data.representation?.specular_strength,
     transmission: data.transmission ?? data.representation?.transmission,
     surface_texture: data.surface_texture ?? data.representation?.surface_texture,
     print_layers: data.print_layers ?? data.representation?.print_layers,
@@ -728,6 +737,7 @@ function parseMaterialSource(content) {
     result.opacity = parseYamlNullableScalar(fields.opacity);
     result.metallic = parseYamlNullableScalar(fields.metallic);
     result.roughness = parseYamlNullableScalar(fields.roughness);
+    result.specular_strength = parseYamlNullableScalar(fields.specular_strength);
     const representation = parseSimpleYamlDocument(content).representation;
     result.specks = representation?.specks || [];
     result.transmission = representation?.transmission;

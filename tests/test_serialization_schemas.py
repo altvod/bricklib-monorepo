@@ -339,6 +339,22 @@ class SerializationSchemaTest(unittest.TestCase):
         value = schema.load({**base, "transmission": optical})
         self.assertEqual(value.opacity, 0.6)
         self.assertEqual(schema.dump(value)["transmission"], optical)
+        self.assertEqual(value.specular_strength, 0.5)
+        self.assertEqual(value.transmission.haze, 0)
+        for level in (0, 0.6, 1):
+            data = {
+                **base,
+                "specular_strength": level,
+                "transmission": {**optical, "haze": level},
+            }
+            restored = schema.load(schema.dump(schema.load(data)))
+            self.assertEqual(restored.specular_strength, level)
+            self.assertEqual(restored.transmission.haze, level)
+        for level in (-0.01, 1.01):
+            with self.assertRaises(ValidationError):
+                schema.load({**base, "specular_strength": level})
+            with self.assertRaises(ValidationError):
+                schema.load({**base, "transmission": {**optical, "haze": level}})
         for invalid in [
             {},
             {"weight": 1, "layer_height_mm": -1},

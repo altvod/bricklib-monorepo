@@ -18,7 +18,12 @@ export async function testMaterialSpecks(page) {
   await page.getByLabel("Layer strength").waitFor({state: "detached"});
   await layers.selectOption("on");
   assert.equal(await page.getByLabel("Layer strength").inputValue(), "0.24");
+  const specular = page.locator(".material-coefficient-field", {hasText: "Specular strength"})
+    .locator("input[type=number]");
+  assert.equal(await specular.inputValue(), "50");
+  await specular.fill("67");
   await optics.selectOption("on");
+  await page.getByLabel("Transmission haze").fill("0.29");
   await page.getByLabel("Transmission weight").fill("0.87");
   await page.getByLabel("Index of refraction").fill("1.52");
   await page.getByLabel("Layer height (mm)", {exact: true}).fill("0.18");
@@ -53,6 +58,8 @@ export async function testMaterialSpecks(page) {
   await page.waitForFunction(() => document.querySelector(".source-editor")?.value.includes("coverage: 0.08"));
   const text = await page.locator(".source-editor").inputValue();
   assert.match(text, /weight: 0.87/);
+  assert.match(text, /specular_strength: 0.67/);
+  assert.match(text, /haze: 0.29/);
   assert.match(text, /ior: 1.52/);
   assert.match(text, /print_layers:/);
   assert.match(text, /direction:\s+dx: 0(?:\.0)?\s+dy: 1/);
@@ -63,6 +70,8 @@ export async function testMaterialSpecks(page) {
   assert.match(text, /normal_strength: 0(?:\.0)?\s/);
   await page.locator(".primary-editor-tab", {hasText: "Editor"}).click();
   assert.equal(await page.getByLabel("Transmission weight").inputValue(), "0.87");
+  assert.equal(await specular.inputValue(), "67");
+  assert.equal(await page.getByLabel("Transmission haze").inputValue(), "0.29");
   await optics.selectOption("off");
   assert.equal(await page.getByLabel("Default print direction").inputValue(), "y");
   await rows.last().getByRole("button", {name: "Remove speck"}).click();

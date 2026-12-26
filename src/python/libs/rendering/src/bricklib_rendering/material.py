@@ -51,6 +51,7 @@ class RenderTransmission:
 
     weight: float
     ior: float = 1.47
+    haze: float = 0.0
 
 
 @dataclasses.dataclass(frozen=True)
@@ -68,6 +69,7 @@ class RenderMaterial:
     surface_texture: RenderSurfaceTexture | None = None
     transmission: RenderTransmission | None = None
     print_layers: RenderPrintLayers | None = None
+    specular_strength: float = 0.5
 
 
 @dataclasses.dataclass(frozen=True)

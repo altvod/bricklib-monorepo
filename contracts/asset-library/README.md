@@ -31,9 +31,11 @@ uses a scale in millimeters and unitless variation strengths. Omitting it select
 automatic grain for opaque PLA. An explicit disabled texture keeps that material
 smooth. The setting is independent of colored specks.
 
+Optional `representation.specular_strength` ranges from 0 to 1 and defaults
+to 0.5 for natural dielectric reflectance. It applies independently of transmission.
 Optional [material transmission](../../docs/public/reference/project-configuration.md#materials)
 uses `representation.transmission` with required `weight` and optional
-`ior`. When weight is positive, automatic PLA grain
+`ior` and `haze`. Haze ranges from 0 to 1 and defaults to 0. When weight is positive, automatic PLA grain
 is suppressed. Explicit surface texture still applies. Existing opacity and
 emphasis control coverage independently.
 

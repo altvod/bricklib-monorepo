@@ -436,6 +436,7 @@ def _material_detail_data(
         "opacity": asset.representation.opacity,
         "metallic": asset.representation.metallic,
         "roughness": asset.representation.roughness,
+        "specular_strength": asset.representation.specular_strength,
         **(
             {"transmission": dataclasses.asdict(asset.representation.transmission)}
             if asset.representation.transmission
@@ -930,6 +931,7 @@ def _material_preview_response(material) -> dict[str, object]:
         "opacity": material.representation.opacity,
         "metallic": material.representation.metallic,
         "roughness": material.representation.roughness,
+        "specular_strength": material.representation.specular_strength,
         **(
             {"transmission": dataclasses.asdict(material.representation.transmission)}
             if material.representation.transmission

@@ -87,6 +87,7 @@ class ProjectRenderMaterialLibraryBuilder:
             weight = _validate_coefficient(
                 material.id, "transmission.weight", optical.weight
             )
+            haze = _validate_coefficient(material.id, "transmission.haze", optical.haze)
             if not 1 <= optical.ior <= 3:
                 raise InvalidMaterialCoefficientError(
                     "Expected transmission IOR between 1 and 3"
@@ -96,7 +97,7 @@ class ProjectRenderMaterialLibraryBuilder:
                     raise InvalidMaterialCoefficientError(
                         "Expected layer height between 0 and 10 mm"
                     )
-                transmission = RenderTransmission(weight, optical.ior)
+                transmission = RenderTransmission(weight, optical.ior, haze)
                 # Legacy assets put pitch under transmission. Explicit Off wins.
                 if layers is None and optical.layer_height_mm:
                     print_layers = RenderPrintLayers(optical.layer_height_mm)
@@ -123,6 +124,11 @@ class ProjectRenderMaterialLibraryBuilder:
         ):
             surface = SurfaceTexture()
         return RenderMaterial(
+            specular_strength=_validate_coefficient(
+                material.id,
+                "specular_strength",
+                material.representation.specular_strength,
+            ),
             print_layers=print_layers,
             transmission=transmission,
             surface_texture=RenderSurfaceTexture(

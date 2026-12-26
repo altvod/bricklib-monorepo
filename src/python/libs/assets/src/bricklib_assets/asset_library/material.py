@@ -52,6 +52,7 @@ class Transmission:
     weight: float
     ior: float = 1.47
     layer_height_mm: float = 0.0
+    haze: float = 0.0
 
 
 @dataclasses.dataclass(frozen=True)
@@ -68,6 +69,7 @@ class MaterialRepresentation:
     surface_texture: SurfaceTexture | None = None
     transmission: Transmission | None = None
     print_layers: PrintLayers | None = None
+    specular_strength: float = 0.5
 
 
 @dataclasses.dataclass(frozen=True)

@@ -624,6 +624,11 @@ representation:
 `opacity`, `metallic`, and `roughness` are optional. `opacity` defaults to
 `1.0`, `metallic` defaults to `0.0`, and `roughness` defaults to `0.65`.
 
+Optional `specular_strength` controls nonmetallic reflections on opaque and
+transmissive materials. The range is 0 to 1. The default of 0.5 gives the
+natural reflectance for the index of refraction. At normal incidence, 1
+doubles that reflectance. Use lower roughness for sharper reflections.
+
 Use optional `transmission` for clear or frosted plastic. This example
 models an ice-blue printed insert with a 0.2 mm layer pitch.
 
@@ -632,10 +637,12 @@ representation:
   color: "#C6E2F6"
   opacity: 1
   metallic: 0
-  roughness: 0.27
+  roughness: 0.08
+  specular_strength: 0.5
   transmission:
     weight: 0.92
     ior: 1.47
+    haze: 0.25
   print_layers:
     enabled: true
     layer_height_mm: 0.2
@@ -646,6 +653,9 @@ representation:
 - `weight` is required within `transmission`. It ranges from 0 to 1.
   Zero or omission of the section disables transmission.
 - `ior` is the index of refraction, from 1 to 3. It defaults to 1.47.
+- `haze` ranges from 0 to 1 and defaults to 0. It adds blur through the
+  plastic while preserving the sharpness of front surface reflections.
+  Surface roughness and print layers can still distort the view at zero haze.
 - Optional `print_layers` works independently of grain and transmission.
   The example shows its defaults. Use `enabled: false` to retain settings
   without rendering ridges. Height is the pitch in mm (0.001 to 10).

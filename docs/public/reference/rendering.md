@@ -65,16 +65,21 @@ manuals, videos and other commands keep their existing renderer.
 ### Translucent materials
 
 A [transmissive material](project-configuration.md#materials) passes tinted
-light through a surface. In Studio, increase **Roughness** to soften the view
-through a pane. Use **Print layers** for ridges on opaque or transparent surfaces.
+light through a surface. **Specular strength** scales dielectric reflections.
+**Roughness** softens both highlights and the view through a pane.
+**Transmission haze** adds blur inside the pane while keeping front
+reflections sharp. Use **Print layers** for ridges on opaque or transparent surfaces.
 
 Interactive previews sample a blurred copy of the scene behind the first
-visible pane. Blur grows with the distance to the opaque surface. Off-camera
+visible pane. Blur grows with the distance to the opaque surface.
+Haze uses the shortest dimension of the mesh bounds as estimated thickness,
+so curved and hollow parts can appear more diffuse than in Cycles. Off-camera
 detail and successive refractions through overlapping panes are unavailable.
 The shadow map estimates partial occlusion without a color tint.
 
 Cycles profiles trace reflection and rough refraction through solid geometry.
-Use closed meshes with outward-facing normals. Direct shadows approximate
+Haze broadens the exit surface response based on the distance the ray
+traveled inside the material. Use closed meshes with outward-facing normals. Direct shadows approximate
 tinted transmission along straight light rays. The model omits internal
 volume scattering and focused caustics. It can take longer to render many
 panes. Use Realistic to check overlapping windows and close-up print details.
@@ -328,7 +333,8 @@ The current material representation supports:
 - hex color
 - opacity
 - metallic coefficient
-- roughness coefficient
+- roughness and specular strength coefficients
+- optional transmission weight, index of refraction and haze
 - [procedural surface texture](project-configuration.md#materials) with grain
   size in millimeters, color variation, roughness variation and normal strength.
   Grain follows the brick during motion and fades as it becomes too small to

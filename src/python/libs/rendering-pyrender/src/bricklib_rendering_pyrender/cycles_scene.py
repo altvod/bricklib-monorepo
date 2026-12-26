@@ -77,6 +77,7 @@ def write_scene(root, scene, size, shadows, np):
                         typ=kind,
                         base=material.baseColorFactor,
                         rough=material.roughnessFactor,
+                        specular=getattr(node.mesh, "_bricklib_specular", 0.5),
                         metal=material.metallicFactor,
                         emit=material.emissiveFactor,
                         grain=getattr(primitive, "_bricklib_grain", None),
@@ -91,6 +92,7 @@ def write_scene(root, scene, size, shadows, np):
                     ]
                 optical = getattr(primitive, "_bricklib_transmission", None)
                 if optical:
+                    info["parts"][-1]["haze"] = optical.haze
                     info["parts"][-1]["transmission"] = [
                         optical.weight,
                         optical.ior,

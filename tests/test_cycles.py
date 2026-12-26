@@ -16,6 +16,7 @@ from bricklib_cli.config import BricklibCliConfigLoader
 from bricklib_cli.tool import BricklibCli, _build_parser
 from bricklib_core.orchestration.cancellation import TaskCancelledError
 from bricklib_rendering.errors import MissingRenderDependencyError, RenderBackendError
+from bricklib_rendering.material import RenderTransmission
 from bricklib_rendering.output import ImageSize
 from bricklib_rendering.profile import RenderProfile
 from bricklib_rendering_pyrender import cycles
@@ -127,6 +128,40 @@ class CyclesTest(unittest.TestCase):
             self.assertEqual([p["typ"] for p in info["parts"]], ["edge"])
             with np.load(root / "scene.npz", allow_pickle=False) as arrays:
                 np.testing.assert_array_equal(arrays["f0"], [[0, 1, 2]])
+
+    def test_gloss_and_haze_reach_cycles_independently_of_roughness(self):
+        primitive = SimpleNamespace(
+            mode=4,
+            material=SimpleNamespace(
+                baseColorFactor=[1, 1, 1, 1],
+                roughnessFactor=0.08,
+                metallicFactor=0,
+                emissiveFactor=[0, 0, 0],
+            ),
+            positions=np.eye(3),
+            normals=np.eye(3),
+            indices=None,
+            _bricklib_transmission=RenderTransmission(0.92, 1.47, haze=0.25),
+        )
+        mesh = SimpleNamespace(
+            primitives=[primitive], _bricklib_surface=True, _bricklib_specular=0.65
+        )
+        scene = Mock(
+            mesh_nodes=[SimpleNamespace(name="pane", mesh=mesh)],
+            light_nodes=[],
+            ambient_light=[1, 1, 1],
+            _bricklib_ambient=np.zeros((6, 3)),
+        )
+        scene.get_pose.return_value = np.eye(4)
+        scene.main_camera_node.camera = SimpleNamespace(xmag=12, ymag=18)
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            write_scene(root, scene, ImageSize(120, 180), True, np)
+            (part,) = json.loads((root / "scene.json").read_text())["parts"]
+        self.assertEqual(part["transmission"], [0.92, 1.47])
+        self.assertEqual(part["rough"], 0.08)
+        self.assertEqual(part["specular"], 0.65)
+        self.assertEqual(part["haze"], 0.25)
 
     def test_line_expansion_scales_with_projection(self):
         line = Mock(positions=np.array([[0, 0, 0], [1, 0, 0]]), indices=[[0, 1]])
