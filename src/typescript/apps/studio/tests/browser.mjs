@@ -1,3 +1,4 @@
+import { testLightShadows } from "./light-shadows.mjs";
 import { testComposition } from "./composition.mjs";
 import { testStructuredEdits } from "./structured-edits.mjs";
 import { testAssetFilters } from "./asset-filters.mjs";
@@ -59,6 +60,7 @@ try {
   await testManualEditor(page);
   await testWorkspace(page);
   await testMaterialSpecks(page);
+  await testLightShadows(page);
   await testSetQuantities(page);
   assert.deepEqual(errors, []);
 } finally {

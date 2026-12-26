@@ -309,6 +309,10 @@ class DirectionalLightSchema(TaggedDataclassSchema):
     color = RgbColorSchema(required=True)
     intensity = fields.Float(required=True, validate=validate.Range(min=0))
     direction = fields.Nested(DirectionVectorSchema, required=True)
+    casts_shadows = fields.Boolean(load_default=True)
+    angular_size_degrees = fields.Float(
+        load_default=6.0, validate=validate.Range(min=0, max=90)
+    )
 
 
 class PointLightSchema(TaggedDataclassSchema):

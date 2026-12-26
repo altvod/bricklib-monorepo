@@ -67,6 +67,14 @@ A 3MF can have several definitions. A file without one is valid. **Issues** list
 preview errors encountered while browsing. The panel also reports missing directories
 and references to absent or excluded files. Studio leaves the 3MF files untouched.
 
+## Adjust directional shadows
+
+Open a lighting preset and select **Cast shadows** for each directional light
+that should cast a shadow. **Angular size (°)** controls the softness of distant
+edges. Choose 0 for hard edges or increase the size for a wider transition.
+Turning off **Cast shadows** preserves the size and leaves illumination enabled.
+Enable shadows in the scene preset to see the effect.
+
 ## Edit material specks
 
 Open a material and choose **Add speck** for each color. Set its diameter in

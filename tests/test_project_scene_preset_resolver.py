@@ -1,6 +1,8 @@
 import decimal
 import unittest
 
+from marshmallow import ValidationError
+
 from bricklib_assets.asset_library.geometry.point import RawPoint
 from bricklib_assets.asset_library.geometry.vector import RawDirectionVector
 from bricklib_assets.asset_library.model import AssetLibrary
@@ -26,6 +28,7 @@ from bricklib_assets.asset_library.variable_definition import (
     VariableDefinition,
     VariableDefinitionId,
 )
+from bricklib_assets.serialization.schemas.rendering import DirectionalLightSchema
 from bricklib_core.colors.model import RgbaColor, RgbColor
 from bricklib_core.formula.formula import Formula
 from bricklib_core.geometry.primitives.point import Point
@@ -103,6 +106,8 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
                         DirectionalLightDefinition(
                             RgbColor(1.0, 0.95, 0.9),
                             intensity=1.5,
+                            casts_shadows=False,
+                            angular_size_degrees=12.5,
                             direction=RawDirectionVector(
                                 Formula("-1"),
                                 Formula("-1"),
@@ -194,6 +199,27 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
             ),
         )
 
+    def test_directional_shadow_defaults_and_round_trip(self):
+        schema = DirectionalLightSchema()
+        data = {
+            "intensity": 2,
+            "color": "#ffffff",
+            "direction": {"dx": "1", "dy": "0", "dz": "-1"},
+        }
+        default = schema.load(data)
+        self.assertTrue(default.casts_shadows)
+        self.assertEqual(default.angular_size_degrees, 6)
+        for degrees in (0, 12.5, 90):
+            light = schema.load(
+                dict(data, casts_shadows=False, angular_size_degrees=degrees)
+            )
+            self.assertFalse(light.casts_shadows)
+            self.assertEqual(light.angular_size_degrees, degrees)
+            self.assertEqual(schema.load(schema.dump(light)), light)
+        for degrees in (-1, 91):
+            with self.assertRaises(ValidationError):
+                schema.load(dict(data, angular_size_degrees=degrees))
+
     def test_resolve_lighting_preset(self) -> None:
         lights = ProjectScenePresetResolver(self.registry).resolve_lighting_preset(
             LightingPresetId("studio")
@@ -206,6 +232,8 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
                 DirectionalLight(
                     RgbColor(1.0, 0.95, 0.9),
                     intensity=1.5,
+                    casts_shadows=False,
+                    angular_size_degrees=12.5,
                     direction=DirectionVector(
                         self._number("-1"),
                         self._number("-1"),

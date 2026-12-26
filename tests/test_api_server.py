@@ -1722,6 +1722,9 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(lights[0]["definition"]["color"], "#FFFFFF")
         self.assertEqual(lights[1]["light_type"], "directional")
         self.assertEqual(lights[1]["definition"]["direction"]["dz"], "-2")
+        self.assertTrue(lights[1]["definition"]["casts_shadows"])
+        self.assertEqual(lights[1]["definition"]["angular_size_degrees"], 6)
+        self.assertFalse(lights[2]["definition"]["casts_shadows"])
 
     def test_model_parts_endpoint_returns_inspected_brick_geometry_parts(self) -> None:
         app = FakePreviewApplication(self.app)

@@ -248,6 +248,8 @@ class ProjectScenePresetResolver:
             return DirectionalLight(
                 color=light.color,
                 intensity=light.intensity,
+                casts_shadows=light.casts_shadows,
+                angular_size_degrees=light.angular_size_degrees,
                 direction=self._geometry_evaluator.evaluate_direction_vector(
                     light.direction
                 ),

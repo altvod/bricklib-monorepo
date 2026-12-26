@@ -373,6 +373,10 @@ function parseLightingPresetLights(lines) {
       current.color = parseYamlScalar(rawValue);
     } else if (key === "intensity") {
       current.intensity = parseYamlScalar(rawValue);
+    } else if (key === "casts_shadows") {
+      current.casts_shadows = parseYamlBoolean(rawValue);
+    } else if (key === "angular_size_degrees") {
+      current.angular_size_degrees = parseYamlScalar(rawValue);
     } else if (section && ["x", "y", "z", "dx", "dy", "dz"].includes(key)) {
       current[section][key] = parseYamlFormulaScalar(rawValue);
     }
@@ -402,6 +406,8 @@ function normalizeLightingPresetLight(light) {
   if (type === "directional") {
     return {
       ...base,
+      casts_shadows: light.casts_shadows ?? true,
+      angular_size_degrees: String(light.angular_size_degrees ?? 6),
       direction: normalizeFormulaVector(light.direction, {
         dx: "-1",
         dy: "-1",
@@ -427,6 +433,8 @@ function defaultLightingPresetLight(type, previous = {}) {
     type,
     color: normalizeRgbHexColor(previous.color) || "#FFFFFF",
     intensity: previous.intensity ?? "1",
+    casts_shadows: previous.casts_shadows,
+    angular_size_degrees: previous.angular_size_degrees,
     direction: previous.direction,
     position: previous.position,
   });
@@ -460,6 +468,8 @@ function serializeLightingPresetBlock(draft) {
     );
     lines.push(`    intensity: ${formatYamlNumberScalar(light.intensity)}`);
     if (light.type === "directional") {
+      lines.push(`    casts_shadows: ${formatYamlBoolean(light.casts_shadows)}`);
+      lines.push(`    angular_size_degrees: ${formatYamlNumberScalar(light.angular_size_degrees)}`);
       lines.push("    direction:");
       lines.push(`      dx: ${formatYamlFormulaScalar(light.direction.dx)}`);
       lines.push(`      dy: ${formatYamlFormulaScalar(light.direction.dy)}`);
@@ -500,6 +510,8 @@ function lightDefinitionDetailFromDraft(light) {
       type: "directional",
       color: light.color,
       intensity: Number(light.intensity),
+      casts_shadows: light.casts_shadows,
+      angular_size_degrees: Number(light.angular_size_degrees),
       direction: { ...light.direction },
     };
   }

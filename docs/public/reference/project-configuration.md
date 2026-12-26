@@ -677,6 +677,8 @@ lights:
   - type: directional
     color: "#FFFFFF"
     intensity: 2
+    casts_shadows: true
+    angular_size_degrees: 6
     direction: {dx: "-1", dy: "0.5", dz: "-1"}
 ```
 
@@ -685,6 +687,12 @@ Supported light types:
 - `ambient`
 - `directional`
 - `point`
+
+Directional lights accept two optional settings when scene shadows are enabled.
+`casts_shadows` defaults to `true`. Set it to `false` on a fill light to keep its
+illumination without a second shadow. `angular_size_degrees` sets the apparent
+diameter of the light from 0 to 90 degrees. Existing presets use 6 degrees
+when the field is omitted. Use 0 for hard shadows.
 
 ## Scene Presets
 

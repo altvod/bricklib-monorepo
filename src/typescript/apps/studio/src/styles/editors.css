@@ -762,6 +762,12 @@
   stroke-width: 3;
 }
 
+.light-shadow-fields {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 6px;
+}
+
 .light-common-fields {
   display: grid;
   grid-template-columns: minmax(48px, 0.42fr) minmax(66px, 0.58fr);

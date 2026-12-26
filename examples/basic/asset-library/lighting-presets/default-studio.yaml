@@ -6,6 +6,8 @@ lights:
   - type: directional
     color: "#FFFFFF"
     intensity: 2
+    casts_shadows: true
+    angular_size_degrees: 6
     direction:
       dx: "-1"
       dy: "-1"
@@ -13,6 +15,7 @@ lights:
   - type: directional
     color: "#FFFFFF"
     intensity: 0.5
+    casts_shadows: false
     direction:
       dx: "1"
       dy: "1"

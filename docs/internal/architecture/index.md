@@ -235,7 +235,15 @@ implementations.
   background, and objects.
 - Asset-library materials are converted into renderer materials before
   rendering.
-- The current concrete backend uses `trimesh` and `pyrender`.
+- The current concrete backend uses `trimesh` and `pyrender`. Each frame fits
+  directional shadow maps to visible mesh bounds in light space. The procedural
+  floor only receives shadows. Each light uses the same matrices for depth and
+  material passes, with depth comparisons adjusted for the receiving surface's slope.
+  The material shader estimates the distance to blockers in light space and
+  scales the filter disk by the tangent of half the light's angular diameter.
+  The search radius is capped at one eighth of each shadow map dimension.
+  Zero diameter keeps the contact filter. Disabling all directional shadows
+  skips directional shadow passes.
 
 Renderer extension should happen through renderer base classes and inheritance.
 

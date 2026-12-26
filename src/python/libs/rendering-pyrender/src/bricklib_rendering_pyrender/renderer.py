@@ -91,6 +91,11 @@ from bricklib_rendering_pyrender.mesh_extraction import (
     extract_meshes,
 )
 from bricklib_rendering_pyrender.model_cache import TrimeshModelCache
+from bricklib_rendering_pyrender.shadows import (
+    fitted_light_matrices,
+    install_shadow_controls,
+    specialize_shadows,
+)
 from bricklib_rendering_pyrender.specks import (
     install_speck_programs,
     specialize_program,
@@ -232,9 +237,10 @@ class TrimeshPyrenderRenderer(Renderer):
                 dependencies,
                 self._opengl_platform,
             )
-            color, _depth = _render_with_edge_depth_bias(
+            color, _depth = _render_frame(
                 renderer,
                 pyrender_scene,
+                dependencies,
                 flags=_render_flags(request, dependencies),
             )
             image = _encode_png(color, dependencies)
@@ -461,6 +467,11 @@ class TrimeshPyrenderRenderer(Renderer):
                     color=_color_to_rgb(light.color),
                     intensity=light.intensity,
                 )
+                pyrender_light._bricklib_shadow_radius = (
+                    math.tan(math.radians(light.angular_size_degrees) / 2)
+                    if light.casts_shadows
+                    else -1.0
+                )
                 pose = _direction_pose(direction_to_tuple(light.direction))
                 nodes.append(
                     pyrender_scene.add(
@@ -607,9 +618,10 @@ class TrimeshPyrenderRenderSession(RendererSession):
         """
         with pyopengl_platform_environment(self._owner._opengl_platform):
             try:
-                color, _depth = _render_with_edge_depth_bias(
+                color, _depth = _render_frame(
                     self._renderer,
                     self._scene,
+                    self._dependencies,
                     flags=_render_flags(self._request, self._dependencies),
                 )
                 image = _encode_png(color, self._dependencies)
@@ -974,9 +986,10 @@ def _effective_edge_style(
     return scene_preset.edge_style
 
 
-def _render_with_edge_depth_bias(
+def _render_frame(
     offscreen_renderer: Any,
     pyrender_scene: Any,
+    dependencies: TrimeshPyrenderDependencies,
     flags: int,
 ) -> Any:
     internal_renderer = getattr(offscreen_renderer, "_renderer", None)
@@ -989,6 +1002,13 @@ def _render_with_edge_depth_bias(
         install_speck_programs(internal_renderer)
         internal_renderer._bricklib_specks_installed = True
 
+    render_flags = dependencies.pyrender.RenderFlags
+    directional = flags & render_flags.SHADOWS_DIRECTIONAL
+    if directional:
+        original_matrices = internal_renderer._get_light_cam_matrices
+        internal_renderer._get_light_cam_matrices = fitted_light_matrices(
+            pyrender_scene, dependencies.numpy, original_matrices
+        )
     original_draw_primitive = internal_renderer._bind_and_draw_primitive
 
     def draw_primitive_with_edge_bias(
@@ -997,6 +1017,10 @@ def _render_with_edge_depth_bias(
         program: Any,
         flags: int,
     ) -> Any:
+        if flags & render_flags.DEPTH_ONLY and getattr(
+            primitive, "_bricklib_floor", False
+        ):
+            return None
         edge_depth_bias = getattr(primitive, _EDGE_DEPTH_BIAS_ATTRIBUTE, None)
         if edge_depth_bias is None:
             return original_draw_primitive(primitive, pose, program, flags)
@@ -1027,6 +1051,8 @@ def _render_with_edge_depth_bias(
         return offscreen_renderer.render(pyrender_scene, flags=flags)
     finally:
         internal_renderer._bind_and_draw_primitive = original_draw_primitive
+        if directional:
+            internal_renderer._get_light_cam_matrices = original_matrices
 
 
 def _render_flags(
@@ -1038,7 +1064,7 @@ def _render_flags(
         return flags
 
     for light in request.scene_preset.lights:
-        if isinstance(light, DirectionalLight):
+        if isinstance(light, DirectionalLight) and light.casts_shadows:
             flags |= dependencies.pyrender.RenderFlags.SHADOWS_DIRECTIONAL
         elif isinstance(light, PointLight):
             raise UnsupportedRenderGeometryError(
@@ -1090,6 +1116,10 @@ class _ContextPrograms:
             self._variants[key] = self._cache.get_program(
                 vertex_shader, fragment_shader, geometry_shader, defines
             )
+            if fragment_shader == "mesh.frag" and "DIRECTIONAL_LIGHT_SHADOWS" in (
+                defines or {}
+            ):
+                specialize_shadows(self._variants[key])
             if count:
                 specialize_program(self._variants[key], count)
         program = self._variants[key]
@@ -1117,6 +1147,8 @@ def _make_offscreen_renderer(
                 internal = getattr(renderer, "_renderer", None)
                 if hasattr(internal, "_sorted_mesh_nodes"):
                     internal._sorted_mesh_nodes = _ordered_mesh_nodes
+                if hasattr(internal, "_bind_lighting"):
+                    install_shadow_controls(internal)
                 if hasattr(internal, "_program_cache"):
                     internal._program_cache = _ContextPrograms(internal._program_cache)
                 return renderer
@@ -1332,7 +1364,10 @@ def _make_floor_mesh(
         material=material,
         mode=_TRIANGLE_MODE,
     )
-    return dependencies.pyrender.Mesh(primitives=[primitive])
+    primitive._bricklib_floor = True
+    mesh = dependencies.pyrender.Mesh(primitives=[primitive])
+    mesh._bricklib_floor = True
+    return mesh
 
 
 def _make_edge_mesh(

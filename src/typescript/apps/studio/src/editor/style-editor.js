@@ -360,6 +360,24 @@ export function createStyleEditor({applyCameraPresetDraft, applyLightingPresetDr
     });
     intensityField.appendChild(intensityInput);
     fields.appendChild(intensityField);
+    if (light.type === "directional") {
+      const controls = makeElement("div", { className: "light-shadow-fields" });
+      controls.appendChild(renderStructuredCheckbox("Cast shadows", light.casts_shadows, (checked) => {
+        updateLightingPresetLight(tab, lights, index, (next) => {
+          next.casts_shadows = checked;
+        }, "Shadow casting updated.");
+      }));
+      if (light.casts_shadows) {
+        controls.appendChild(renderStructuredNumberInput(
+          "Angular size (°)", light.angular_size_degrees,
+          { min: "0", max: "90", step: "any", title: "Larger lights soften distant shadows. Use 0 for hard shadows." },
+          (value) => updateLightingPresetLight(tab, lights, index, (next) => {
+            next.angular_size_degrees = value;
+          }, "Light size updated.", { rerender: false }),
+        ));
+      }
+      fields.appendChild(controls);
+    }
     return fields;
   }
 

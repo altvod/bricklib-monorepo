@@ -9,6 +9,8 @@ import unittest
 from pathlib import Path
 from unittest.mock import Mock, patch
 
+import numpy as np
+
 from bricklib_core.colors.model import RgbaColor, RgbColor
 from bricklib_core.geometry.primitives.axis import Axis
 from bricklib_core.geometry.primitives.point import Point
@@ -87,9 +89,62 @@ from bricklib_rendering_pyrender.renderer import (
     _render_flags,
     _shared_mesh_edge_keys,
 )
+from bricklib_rendering_pyrender.shadows import (
+    fitted_light_matrices,
+    install_shadow_controls,
+)
 
 
 class TrimeshPyrenderBackendTest(unittest.TestCase):
+    def test_shadow_fit_ignores_floor_and_refreshes_for_moving_bricks(self):
+        brick = types.SimpleNamespace(
+            mesh=types.SimpleNamespace(
+                is_visible=True, bounds=[[-2, -1, 0], [2, 1, 0]]
+            ),
+            pose=np.eye(4),
+        )
+        floor = types.SimpleNamespace(
+            mesh=types.SimpleNamespace(is_visible=True, _bricklib_floor=True),
+            pose=np.eye(4),
+        )
+        scene = types.SimpleNamespace(
+            mesh_nodes=[brick, floor], get_pose=lambda node: node.pose
+        )
+        light = Mock(pose=np.eye(4))
+        light.pose[:2, :2] = [[0, -1], [1, 0]]
+        fallback = Mock()
+        frame = fitted_light_matrices(scene, np, fallback)
+        view, projection = frame(scene, light, 0)
+        self.assertIs(frame(scene, light, 0)[0], view)
+        # A rotated light swaps the two footprint axes, including for a flat mesh.
+        corner = projection @ view @ [2, 1, 0, 1]
+        np.testing.assert_allclose(corner, [1 / 1.02, -1 / 1.02, 0, 1])
+        brick.pose[:3, 3] = [20, 10, 5]
+        view, projection = fitted_light_matrices(scene, np, fallback)(scene, light, 0)
+        np.testing.assert_allclose(projection @ view @ [20, 10, 5, 1], [0, 0, 0, 1])
+        brick.mesh.is_visible = False
+        self.assertIs(fitted_light_matrices(scene, np, fallback), fallback)
+
+    def test_shadow_shader_composes_with_specks_and_leaves_depth_pass_alone(self):
+        from importlib.util import find_spec
+
+        shaders = Path(find_spec("pyrender").origin).parent / "shaders"
+        backend = Mock()
+        backend.get_program.side_effect = lambda *args: types.SimpleNamespace(
+            _load=lambda name: (shaders / name).read_text()
+        )
+        cache = _ContextPrograms(backend)
+        cache.specks = (1,)
+        defines = {"DIRECTIONAL_LIGHT_SHADOWS": 1}
+        shader = cache.get_program("mesh.vert", "mesh.frag", defines=defines)
+        source = shader._load("mesh.frag")
+        self.assertIn("bricklibShadow(directional_lights[i].light_matrix", source)
+        self.assertIn("speckled(base_color.rgb)", source)
+        depth = cache.get_program("mesh_depth.vert", "mesh_depth.frag", defines=defines)
+        self.assertEqual(
+            depth._load("mesh_depth.frag"), (shaders / "mesh_depth.frag").read_text()
+        )
+
     def test_shader_variants_are_scoped_to_one_context(self):
         backend = Mock()
         cache = _ContextPrograms(backend)
@@ -591,6 +646,38 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
             3,
         )
 
+    def test_directional_light_can_illuminate_without_casting_shadows(self):
+        light = DirectionalLight(
+            RgbColor(1, 1, 1),
+            1.0,
+            DirectionVector(self._none("0"), self._none("0"), self._none("-1")),
+            casts_shadows=False,
+        )
+        request = types.SimpleNamespace(
+            environment=RenderEnvironment(shadows=ShadowSettings(enabled=True)),
+            scene_preset=types.SimpleNamespace(lights=(light,)),
+        )
+        deps = Mock()
+        deps.pyrender.RenderFlags.RGBA = 1
+        deps.pyrender.RenderFlags.SHADOWS_DIRECTIONAL = 2
+        self.assertEqual(_render_flags(request, deps), 1)
+
+    def test_shadow_controls_follow_light_slots_and_respect_limit(self):
+        renderer = Mock()
+        install_shadow_controls(renderer)
+        lights = [Mock() for _ in range(3)]
+        for node, radius in zip(lights, [0.0, -1.0, 0.1], strict=True):
+            node.light._bricklib_shadow_radius = radius
+        scene = Mock(light_nodes=lights)
+        renderer._sorted_nodes_by_distance.return_value = lights[::-1]
+        program = Mock(
+            defines={"DIRECTIONAL_LIGHT_SHADOWS": 1, "MAX_DIRECTIONAL_LIGHTS": 2}
+        )
+        renderer._bind_lighting(scene, program, Mock(), 1)
+        self.assertEqual(program.set_uniform.call_count, 2)
+        program.set_uniform.assert_any_call("directional_lights[0].shadow_radius", 0.1)
+        program.set_uniform.assert_any_call("directional_lights[1].shadow_radius", -1.0)
+
     def test_render_flags_reject_unsupported_point_light_shadows(self) -> None:
         dependencies = TrimeshPyrenderDependencies(
             numpy=None,
@@ -787,6 +874,8 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
                 (-10.0, 40.0, 2.0),
             ],
         )
+        self.assertTrue(floor_mesh._bricklib_floor)
+        self.assertTrue(primitive._bricklib_floor)
         self.assertEqual(primitive.indices, [(0, 1, 2), (0, 2, 3)])
         self.assertEqual(primitive.mode, 4)
         self.assertEqual(

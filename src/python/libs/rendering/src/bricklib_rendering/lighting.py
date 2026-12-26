@@ -39,6 +39,8 @@ class DirectionalLight(Light):
     color: RgbColor
     intensity: float
     direction: DirectionVector
+    casts_shadows: bool = True
+    angular_size_degrees: float = 6.0
 
 
 @dataclasses.dataclass(frozen=True)

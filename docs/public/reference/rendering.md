@@ -211,6 +211,17 @@ edge_style:
 `surface_offset_mm` controls explicit displacement from the surface. Keep it at
 `0` if edge strips should not float above the model.
 
+## Directional shadows
+
+With `environment.shadows.enabled: true`, the renderer fits shadows to the
+visible geometry. For example, increasing floor padding from 200 mm to 1000 mm
+extends the floor without reducing shadow detail on the bricks.
+
+Shadows stay sharp near contact and soften as the gap between the casting
+object and the receiving surface grows. Adjust each directional light's
+[angular size and shadow casting](project-configuration.md#lighting-presets)
+in its lighting preset. The scene shadow switch overrides all lights.
+
 ## Materials
 
 Asset-library materials are converted to renderer materials before rendering.
