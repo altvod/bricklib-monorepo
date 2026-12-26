@@ -299,6 +299,9 @@ class AmbientLightSchema(TaggedDataclassSchema):
     hemisphere_strength = fields.Float(
         load_default=0.65, validate=validate.Range(min=0, max=1)
     )
+    reflection_strength = fields.Float(
+        load_default=0.65, validate=validate.Range(min=0, max=1)
+    )
     occlusion_strength = fields.Float(
         load_default=0.85, validate=validate.Range(min=0, max=1)
     )

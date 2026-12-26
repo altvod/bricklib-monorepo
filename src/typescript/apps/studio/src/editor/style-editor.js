@@ -389,6 +389,7 @@ export function createStyleEditor({applyCameraPresetDraft, applyLightingPresetDr
       for (const [key, label, title] of [
         ["hemisphere_strength", "Hemisphere strength", "Darken downward-facing surfaces. Use 0 for uniform light."],
         ["occlusion_strength", "Ambient occlusion", "Darken corners and contact areas. Use 0 to disable."],
+        ["reflection_strength", "Environment reflections", "Reflect the studio lights on brick surfaces. Use 0 to disable."],
       ]) {
         fields.appendChild(renderStructuredNumberInput(
           label, light[key], { min: "0", max: "1", step: "any", title },

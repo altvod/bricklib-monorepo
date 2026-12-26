@@ -12,9 +12,12 @@ export async function testLightShadows(page) {
   assert.equal(await lights.last().getByLabel("Cast shadows").isChecked(), false);
   const ambient = page.locator(".light-type-fields-ambient");
   const hemisphere = ambient.getByLabel("Hemisphere strength");
+  const reflections = ambient.getByLabel("Environment reflections");
   const occlusion = ambient.getByLabel("Ambient occlusion");
   assert.equal(await hemisphere.inputValue(), "0.65");
   assert.equal(await occlusion.inputValue(), "0.85");
+  assert.equal(await reflections.inputValue(), "0.65");
+  await reflections.fill("0.35");
   await hemisphere.fill("0");
   await occlusion.fill("0.45");
   await size.fill("12.5");
@@ -25,11 +28,13 @@ export async function testLightShadows(page) {
   await page.waitForFunction(() => {
     const text = document.querySelector(".source-editor")?.value || "";
     return text.includes("hemisphere_strength: 0") && text.includes("occlusion_strength: 0.45") &&
+      text.includes("reflection_strength: 0.35") &&
       text.includes("angular_size_degrees: 12.5") && text.match(/casts_shadows: false/g)?.length === 2;
   });
   await page.locator(".primary-editor-tab", {hasText: "Editor"}).click();
   await lights.first().getByLabel("Cast shadows").check();
   assert.equal(await size.inputValue(), "12.5");
+  assert.equal(await reflections.inputValue(), "0.35");
   assert.equal(await hemisphere.inputValue(), "0");
   assert.equal(await occlusion.inputValue(), "0.45");
 }

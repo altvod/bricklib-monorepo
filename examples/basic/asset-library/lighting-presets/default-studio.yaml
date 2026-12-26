@@ -5,6 +5,7 @@ lights:
     intensity: 0.25
     hemisphere_strength: 0.65
     occlusion_strength: 0.85
+    reflection_strength: 0.65
   - type: directional
     color: "#FFFFFF"
     intensity: 2

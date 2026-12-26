@@ -107,6 +107,7 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
                             intensity=0.4,
                             hemisphere_strength=0,
                             occlusion_strength=0.3,
+                            reflection_strength=0.42,
                         ),
                         DirectionalLightDefinition(
                             RgbColor(1.0, 0.95, 0.9),
@@ -210,7 +211,8 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
         default = schema.load(data)
         self.assertEqual(default.hemisphere_strength, 0.65)
         self.assertEqual(default.occlusion_strength, 0.85)
-        for key in ("hemisphere_strength", "occlusion_strength"):
+        self.assertEqual(default.reflection_strength, 0.65)
+        for key in ("hemisphere_strength", "occlusion_strength", "reflection_strength"):
             for value in (0, 0.45, 1):
                 light = schema.load({**data, key: value})
                 self.assertEqual(getattr(light, key), value)
@@ -253,6 +255,7 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
                     intensity=0.4,
                     hemisphere_strength=0,
                     occlusion_strength=0.3,
+                    reflection_strength=0.42,
                 ),
                 DirectionalLight(
                     RgbColor(1.0, 0.95, 0.9),

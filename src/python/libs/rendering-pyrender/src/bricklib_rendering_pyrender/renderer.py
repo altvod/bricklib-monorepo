@@ -65,6 +65,7 @@ from bricklib_rendering_pyrender.dependencies import (
     import_trimesh_pyrender_dependencies,
     pyopengl_platform_environment,
 )
+from bricklib_rendering_pyrender.finish import finish_geometry, specialize_edges
 from bricklib_rendering_pyrender.material import (
     RenderMaterialResolver,
     ResolvedPbrMaterial,
@@ -161,7 +162,7 @@ class TrimeshPyrenderRenderer(Renderer):
         model_cache: TrimeshModelCache | None = None,
         dependencies: TrimeshPyrenderDependencies | None = None,
         opengl_platform: OpenGlPlatform | None = None,
-        smooth: bool = False,
+        smooth: bool | None = None,
     ) -> None:
         self._dependencies = dependencies
         self._opengl_platform = opengl_platform
@@ -408,8 +409,14 @@ class TrimeshPyrenderRenderer(Renderer):
             pyrender_mesh = dependencies.pyrender.Mesh.from_trimesh(
                 mesh.mesh,
                 material=make_pyrender_material(dependencies.pyrender, material),
-                smooth=self._smooth,
+                smooth=self._smooth is True,
             )
+            pyrender_mesh._bricklib_surface = True
+            if self._smooth is None:
+                primitive = pyrender_mesh.primitives[0]
+                primitive.normals, primitive.tangents = finish_geometry(
+                    mesh.mesh, dependencies.numpy
+                )
             if material.surface_texture:
                 surface = material.surface_texture
                 params = dependencies.numpy.array(
@@ -1153,6 +1160,8 @@ class _ContextPrograms:
                 specialize_shadows(self._variants[key])
             if count or grain:
                 specialize_program(self._variants[key], count, grain)
+            if fragment_shader == "mesh.frag" and "TANGENT_LOC" in (defines or {}):
+                specialize_edges(self._variants[key])
         program = self._variants[key]
         if count or grain:
             program._bricklib_values = self.specks

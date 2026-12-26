@@ -1727,6 +1727,7 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(lights[0]["light_type"], "ambient")
         self.assertEqual(lights[0]["definition"]["hemisphere_strength"], 0.65)
         self.assertEqual(lights[0]["definition"]["occlusion_strength"], 0.85)
+        self.assertEqual(lights[0]["definition"]["reflection_strength"], 0.65)
         self.assertEqual(lights[0]["definition"]["color"], "#FFFFFF")
         self.assertEqual(lights[1]["light_type"], "directional")
         self.assertEqual(lights[1]["definition"]["direction"]["dz"], "-2")

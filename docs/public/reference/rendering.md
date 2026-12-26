@@ -109,7 +109,8 @@ camera:
 
 Supported lights:
 
-- `ambient`: base light with optional hemispherical shading and ambient occlusion.
+- `ambient`: base light with optional hemispherical shading, ambient occlusion and
+  studio reflections.
 - `directional`: light with direction but no position.
 - `point`: light emitted from a position.
 
@@ -122,6 +123,20 @@ highlights and emissive outlines unchanged.
 Ambient occlusion uses opaque surfaces visible to the camera, including the
 floor. It can miss hidden geometry or change near the image boundary as the
 camera moves. Set `occlusion_strength` to 0 on all ambient lights to skip this pass.
+
+### Surface highlights
+
+The renderer smooths shading across adjacent faces that turn by less than 20°.
+This softens curved walls while preserving sharp ridges. On sharp convex edges
+it simulates a 0.12 mm rounded lip. These shading effects preserve the mesh,
+silhouette, shadow shape and separately configured illustration lines.
+
+Brick surfaces reflect a procedural studio with overhead and side lights.
+The reflection changes with viewing angle, surface orientation, metallic
+finish and roughness. Rough finishes spread highlights over a wider area.
+Nearby geometry can darken the reflection through ambient occlusion. Other
+bricks do not appear in the reflection. The floor and illustration lines
+receive no studio reflections.
 
 ## Output Size
 

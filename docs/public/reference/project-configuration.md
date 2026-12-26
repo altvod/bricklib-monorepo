@@ -692,6 +692,7 @@ lights:
     intensity: 0.25
     hemisphere_strength: 0.65
     occlusion_strength: 0.85
+    reflection_strength: 0.65
   - type: directional
     color: "#FFFFFF"
     intensity: 2
@@ -706,14 +707,16 @@ Supported light types:
 - `directional`
 - `point`
 
-Ambient lights accept two optional strengths between 0 and 1. Existing lights
-use the defaults shown above. Set both to 0 for uniform ambient light.
+Ambient lights accept three optional strengths between 0 and 1. Existing lights
+use the defaults shown above. Set all three to 0 for uniform ambient light.
 
 - `hemisphere_strength` controls how much less ambient light reaches downward
   faces. At 0.65, upward faces receive 100%, vertical faces 67.5% and downward
   faces 35% before occlusion.
 - `occlusion_strength` controls how much ambient light nearby geometry can
   block. At 0.85, fully occluded surfaces retain 15% of their ambient light.
+- `reflection_strength` controls the brightness of studio reflections on brick
+  surfaces. At 0, the light contributes only diffuse ambient lighting.
 
 Directional lights accept two optional settings when scene shadows are enabled.
 `casts_shadows` defaults to `true`. Set it to `false` on a fill light to keep its

@@ -88,7 +88,7 @@ def specialize_shadows(program):
         return text.replace(anchor, _GLSL + anchor).replace(
             call,
             "bricklibShadow(directional_lights[i].light_matrix, "
-            "directional_lights[i].shadow_map, normalize(get_normal()), "
+            "directional_lights[i].shadow_map, faceNormal(), "
             "directional_lights[i].shadow_radius)",
         )
 
@@ -130,6 +130,11 @@ float bricklibShadow(mat4 lightMatrix, sampler2D depths, vec3 normal, float radi
     vec3 plane = transpose(inverse(mat3(lightMatrix))) * normal;
     if (plane.z >= 0.0) return 0.0;
     vec2 slope = -plane.xy / plane.z / vec2(size);
+    // At a smooth join, the adjacent facet can sit just above the local
+    // receiver plane. Allow the normal deviation over the contact footprint.
+    float bend = length(cross(normal, normalize(get_normal())));
+    float texelDepth = length(axes[2]) / (length(axes[0]) * float(size.x));
+    uvz.z -= min(0.35, 3.0 * bend) * length(vec3(slope, texelDepth));
     float shadow = 0.0;
     if (radius > 0.0) {
         const int searchSamples = 64;

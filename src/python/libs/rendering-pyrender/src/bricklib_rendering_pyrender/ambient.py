@@ -8,13 +8,14 @@ from bricklib_rendering_pyrender.material import linear_channel
 
 def ambient_terms(lights, numpy):
     """Expand each light's (1 - h * down) * (1 - a * occlusion) per channel."""
-    terms = numpy.zeros((4, 3))
+    terms = numpy.zeros((6, 3))
     for light in lights:
         if isinstance(light, AmbientLight):
             h, a = light.hemisphere_strength, light.occlusion_strength
+            r = light.reflection_strength
             color = light.color
             rgb = [linear_channel(c) for c in (color.red, color.green, color.blue)]
-            terms += light.intensity * numpy.outer([1, h, a, h * a], rgb)
+            terms += light.intensity * numpy.outer([1, h, a, h * a, r, r * a], rgb)
     # Preserve the renderer's original per-channel ambient ceiling.
     return terms / numpy.maximum(1, terms[0])
 
@@ -54,7 +55,12 @@ def install_ambient(renderer, pyrender):
 
     def bind_lighting(scene, program, node, flags):
         bind(scene, program, node, flags)
-        _, hemisphere, occlusion, cross = scene._bricklib_ambient
+        _, hemisphere, occlusion, cross, reflection, blocked = scene._bricklib_ambient
+        # The floor and illustration strips are separate receiver materials.
+        if not getattr(node.mesh, "_bricklib_surface", False):
+            reflection = blocked = reflection * 0
+        program.set_uniform("studioLight", reflection)
+        program.set_uniform("occludedStudio", blocked)
         program.set_uniform("hemisphereLight", hemisphere)
         program.set_uniform("occludedLight", occlusion)
         program.set_uniform("occludedHemisphere", cross)
@@ -112,7 +118,8 @@ def specialize_ambient(program):
         if text.count(anchor) != 1 or text.count("void main()") != 1:
             raise RuntimeError("Unsupported pyrender ambient shader")
         return text.replace("void main()", _GLSL + "void main()").replace(
-            anchor, "color.xyz += base_color.xyz * indirectLight(n);"
+            anchor,
+            "color.xyz += indirectLight(n, base_color.rgb, metallic, roughness);",
         )
 
     program._load = source
@@ -121,10 +128,17 @@ def specialize_ambient(program):
 _GLSL = """
 uniform mat4 V;
 uniform mat4 P;
+// Interpolated shading normals must not tilt the receiver plane.
+vec3 faceNormal() {
+    vec3 n = cross(dFdx(frag_position), dFdy(frag_position));
+    return dot(n,n) > 0.0 ? normalize(n) : normalize(get_normal());
+}
 uniform sampler2D cameraDepth;
 uniform vec3 hemisphereLight;
 uniform vec3 occludedLight;
 uniform vec3 occludedHemisphere;
+uniform vec3 studioLight;
+uniform vec3 occludedStudio;
 
 // Find the highest nearby occluder in each screen-space direction. Sampling
 // logarithmically covers small grooves and broad contacts in the same pass.
@@ -167,12 +181,42 @@ float ambientOcclusion(vec3 normal) {
     return min(1.0, 1.65 * sum / float(directions));
 }
 
-vec3 indirectLight(vec3 shadingNormal) {
-    vec3 normal = normalize(get_normal());
+// World-space studio with a broad overhead panel, side strip and floor bounce.
+// Widen each panel as roughness increases, conserving integrated lobe energy.
+float panel(vec3 ray, vec3 axis, float width, float blur) {
+    float spread = width + blur;
+    return width / spread * exp((dot(ray, normalize(axis)) - 1.0) / spread);
+}
+
+vec3 studioReflection(vec3 n, vec3 base, float metal, float rough) {
+    vec3 eye = P[3][3] == 1.0 ? transpose(mat3(V))[2]
+                              : normalize(cam_pos - frag_position);
+    vec3 ray = reflect(-eye, n);
+    float blur = 0.55 * pow(rough, 4.0);
+    float sky = smoothstep(-0.2 - blur, 0.65 + blur, ray.z);
+    float key = panel(ray, vec3(-0.65, 0.45, 0.8), 0.12, blur);
+    float fill = panel(ray, vec3(0.9, -0.5, 0.25), 0.045, blur);
+    // A tall softbox spans the horizon and reads on vertical cylinder walls.
+    float strip = panel(ray, vec3(1.0, 0.15, -0.3), 0.075, blur);
+    vec3 radiance = vec3(0.32 + 0.85 * sky)
+                  + vec3(7.5, 7.3, 7.0) * key + vec3(4.0, 4.3, 4.6) * fill
+                  + vec3(15.0, 15.3, 15.75) * strip;
+    vec3 f0 = mix(vec3(0.04), base, metal);
+    float grazing = pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 5.0);
+    vec3 fresnel = mix(f0, max(vec3(1.0 - rough), f0), grazing);
+    return radiance * fresnel;
+}
+
+vec3 indirectLight(vec3 shadingNormal, vec3 base, float metal, float rough) {
+    vec3 normal = faceNormal();
     float down = 0.5 * (1.0 - shadingNormal.z);
     vec3 light = ambient_light - down * hemisphereLight;
+    float ao = 0.0;
     if (any(greaterThan(occludedLight, vec3(0.0))))
-        light -= ambientOcclusion(normal) * (occludedLight - down * occludedHemisphere);
-    return max(light, vec3(0.0));
+        ao = ambientOcclusion(normal);
+    light -= ao * (occludedLight - down * occludedHemisphere);
+    vec3 reflected = studioReflection(shadingNormal, base, metal, rough);
+    return base * max(light, vec3(0.0))
+         + reflected * (studioLight - ao * occludedStudio);
 }
 """

@@ -260,6 +260,17 @@ attenuated by projected pixel size. Its analytic gradient perturbs the shading
 normal. Shadow depth comparisons and ambient occlusion use the geometric normal.
 Depth and segmentation passes omit both surface effects.
 
+Automatic shading computes angle-weighted normals per connected fan of
+triangle corners. The unindexed brick primitive uses its spare tangent channel
+for three interpolated distances to convex edges. The fragment shader uses
+their gradients to rotate the shading normal near each edge before applying
+grain. This assumes brick materials have no tangent-space normal map.
+Explicit flat and smooth renderer overrides bypass this automatic treatment.
+The shadow receiver bias allows for shallow changes between neighboring facets.
+World-space studio reflections use the viewing ray, shading normal, Fresnel
+term and roughness. Ambient lights supply separate RGB coefficients for
+reflected light and its occluded fraction.
+
 Renderer extension should happen through renderer base classes and inheritance.
 
 ## Model Inspection

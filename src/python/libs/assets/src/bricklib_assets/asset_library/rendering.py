@@ -76,6 +76,7 @@ class AmbientLightDefinition(LightDefinition):
     intensity: float
     hemisphere_strength: float = 0.65
     occlusion_strength: float = 0.85
+    reflection_strength: float = 0.65
 
 
 @dataclasses.dataclass(frozen=True)

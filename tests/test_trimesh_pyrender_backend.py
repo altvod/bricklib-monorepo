@@ -10,6 +10,7 @@ from pathlib import Path
 from unittest.mock import Mock, patch
 
 import numpy as np
+import trimesh
 
 from bricklib_core.colors.model import RgbaColor, RgbColor
 from bricklib_core.geometry.primitives.axis import Axis
@@ -61,6 +62,7 @@ from bricklib_rendering_pyrender.dependencies import (
     TrimeshPyrenderDependencies,
     pyopengl_platform_environment,
 )
+from bricklib_rendering_pyrender.finish import finish_geometry
 from bricklib_rendering_pyrender.material import (
     RenderMaterialResolver,
     ResolvedPbrMaterial,
@@ -97,16 +99,44 @@ from bricklib_rendering_pyrender.shadows import (
 
 
 class TrimeshPyrenderBackendTest(unittest.TestCase):
+    def test_finish_smooths_cylinder_walls_and_keeps_sharp_caps(self):
+        cylinder = trimesh.creation.cylinder(radius=2, height=3, sections=64)
+        normals, distances = finish_geometry(cylinder, np)
+        caps = np.repeat(abs(cylinder.face_normals[:, 2]) > 0.9, 3)
+        expected = cylinder.triangles.reshape(-1, 3).copy()
+        expected[:, 2] = 0
+        expected /= 2
+        expected[caps] = np.repeat(cylinder.face_normals, 3, axis=0)[caps]
+        np.testing.assert_allclose(normals, expected, atol=1e-6)
+        # Each wall triangle touches one rim, with no bevel on the diagonal.
+        wall = distances[~caps, :3].reshape(-1, 3, 3)
+        self.assertTrue(np.all((wall == 0).sum(axis=(1, 2)) == 2))
+
+    def test_finish_excludes_concave_edges_and_open_boundaries(self):
+        mesh = trimesh.Trimesh(
+            vertices=[[0, 0, 0], [1, 0, 0], [0, 1, 0], [0, 0, 1]],
+            faces=[[0, 1, 2], [1, 0, 3]],
+            process=False,
+        )
+        normals, edges = finish_geometry(mesh, np)
+        np.testing.assert_allclose(normals, np.repeat(mesh.face_normals, 3, axis=0))
+        self.assertTrue((edges[:, :3] > 1).all())
+        mesh = trimesh.Trimesh(mesh.vertices, mesh.faces[:, ::-1], process=False)
+        _, edges = finish_geometry(mesh, np)
+        self.assertEqual((edges[:, :3] == 0).sum(), 4)
+
     def test_ambient_controls_combine_per_light_in_linear_color(self):
         terms = ambient_terms(
             [
-                AmbientLight(RgbColor(1, 0, 0), 0.25, 1, 0),
+                AmbientLight(RgbColor(1, 0, 0), 0.25, 1, 0, 0),
                 AmbientLight(RgbColor(0, 1, 0), 0.5, 0, 1),
                 AmbientLight(RgbColor(0, 0, 1), 2, 0.5, 0.75),
             ],
             np,
         )
-        base, hemisphere, occluded, cross = terms
+        base, hemisphere, occluded, cross, reflected, blocked = terms
+        np.testing.assert_allclose(reflected, [0, 0.325, 0.65])
+        np.testing.assert_allclose(blocked, [0, 0.325, 0.4875])
         np.testing.assert_allclose(base, [0.25, 0.5, 1])
         np.testing.assert_allclose(base - hemisphere, [0, 0.5, 0.5])
         np.testing.assert_allclose(base - occluded, [0.25, 0, 0.25])
@@ -170,7 +200,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         cache = _ContextPrograms(backend)
         cache.specks = (1,)
         cache.grain = np.array([0.15, 0.05, 0.05, 0.04])
-        defines = {"DIRECTIONAL_LIGHT_SHADOWS": 1}
+        defines = {"DIRECTIONAL_LIGHT_SHADOWS": 1, "TANGENT_LOC": 2}
         shader = cache.get_program("mesh.vert", "mesh.frag", defines=defines)
         source = shader._load("mesh.frag")
         self.assertIn("bricklibShadow(directional_lights[i].light_matrix", source)
@@ -178,7 +208,10 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         self.assertIn("surfaceNoise()", source)
         self.assertIn("grainFrame = mat3(N)", shader._load("mesh.vert"))
         self.assertIn("objectPosition = position;", shader._load("mesh.vert"))
-        self.assertIn("base_color.xyz * indirectLight(n)", source)
+        self.assertIn("indirectLight(n, base_color.rgb, metallic, roughness)", source)
+        self.assertIn("studioReflection(shadingNormal", source)
+        self.assertIn("edgeDistances = tangent.xyz", shader._load("mesh.vert"))
+        self.assertIn("dFdx(edgeDistances)", source)
         self.assertIn("ambientOcclusion(normal)", source)
         depth = cache.get_program("mesh_depth.vert", "mesh_depth.frag", defines=defines)
         self.assertEqual(

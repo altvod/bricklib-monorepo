@@ -72,7 +72,8 @@ and references to absent or excluded files. Studio leaves the 3MF files untouche
 Open a lighting preset and find an **Ambient** light. Increase **Hemisphere
 strength** to bring out the difference between upward and downward faces.
 Increase **Ambient occlusion** to deepen shading at contacts and in recesses.
-Each control ranges from 0 to 1. Set both to 0 for uniform lighting. Use
+Increase **Environment reflections** to brighten highlights on curved surfaces.
+Each control ranges from 0 to 1. Set all three to 0 for uniform ambient light. Use
 **Refresh** or **Auto-refresh** to compare the preview as you edit.
 
 ## Adjust directional shadows

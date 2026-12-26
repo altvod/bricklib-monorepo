@@ -247,6 +247,7 @@ class ProjectScenePresetResolver:
                 light.intensity,
                 hemisphere_strength=light.hemisphere_strength,
                 occlusion_strength=light.occlusion_strength,
+                reflection_strength=light.reflection_strength,
             )
 
         if isinstance(light, DirectionalLightDefinition):
