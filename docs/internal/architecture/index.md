@@ -277,8 +277,14 @@ in that prepass, draws opaque geometry first and resolves one color pyramid
 before drawing transmissive meshes. Material-specific program variants
 sample that pyramid with a depth-dependent footprint. Light-space coverage
 is dithered before the existing contact and penumbra filters. Cycles uses
-the same material coefficients with Principled transmission, a model-local
-bump pattern and a separate transparent shader for direct shadow rays.
+the same material coefficients with Principled transmission and a separate
+transparent shader for direct shadow rays. Model-local print layers compose
+with grain in the surface shader and the Cycles bump chain. Interactive
+fades unresolved ridges using screen-space derivatives. Geometry evaluation
+carries an optional normalized print direction on the file model reference.
+It overrides the direction of enabled layers before prototype caching. Both
+shaders project model-local positions onto the unit vector before dividing
+by pitch.
 
 Still requests use `RenderProfile` for per-request selection. The application
 keeps one interactive renderer. `CyclesRenderer` shares its model cache and

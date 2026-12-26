@@ -1,3 +1,4 @@
+import { directionField, refreshDirection } from "../print-direction.js";
 import { draftIdentity, modelField, templateBank } from "../model-controls.js";
 import { appendList } from "../append-list.js";
 import { coefficientPercentToMaterialValue, defaultDocumentExportOutputIntent, documentExportProfileDraft, variableDraft } from "../assets.js";
@@ -605,6 +606,11 @@ export function createConnectionEditor({openAsset, applyBrickGeometryDraft, appl
         next.filename = filename;
       }, "Model filename updated.");
     }));
+    modelSection.append(directionField(draft.print_direction, true, (direction) => {
+      updateBrickGeometryDraft(tab, draft, next => {
+        next.print_direction = direction;
+      }, "Print direction updated.", { rerender: false, onApplied: () => refreshDirection(tab) });
+    }));
     fragment.appendChild(modelSection);
 
     const offsetSection = makeCompanionSection("Offset");
@@ -936,6 +942,7 @@ export function createConnectionEditor({openAsset, applyBrickGeometryDraft, appl
     fragment.appendChild(section);
     fragment.appendChild(renderTransmission(tab, draft));
     fragment.appendChild(renderSurfaceTexture(tab, draft));
+    fragment.appendChild(renderPrintLayers(tab, draft));
     fragment.appendChild(renderSpecks(tab, draft));
     fragment.appendChild(vendor);
     return fragment;
@@ -957,7 +964,6 @@ export function createConnectionEditor({openAsset, applyBrickGeometryDraft, appl
       for (const [key, title, min, max] of [
         ["weight", "Transmission weight", "0", "1"],
         ["ior", "Index of refraction", "1", "3"],
-        ["layer_height_mm", "Layer height (mm)", "0", "10"],
       ]) {
         fields.appendChild(renderStructuredNumberInput(title, draft.transmission[key] ?? 0,
           { min, max, step: "any" }, (value) => updateMaterialDraft(tab, (next) => {
@@ -968,9 +974,50 @@ export function createConnectionEditor({openAsset, applyBrickGeometryDraft, appl
     section.appendChild(fields);
     if (draft.transmission) {
       section.appendChild(makeElement("p", { className: "status-line",
-        text: "Raise Roughness to blur the view through the material. Set layer height to 0 for a smooth surface.",
+        text: "Raise Roughness to blur the view through the material.",
       }));
     }
+    return section;
+  }
+
+  function renderPrintLayers(tab, draft) {
+    const section = makeCompanionSection("Print layers");
+    const fields = makeElement("div", { className: "structured-editor-controls material-editor" });
+    const layers = draft.print_layers;
+    function select(title, value, options, update) {
+      const field = makeElement("label", { className: "structured-field" });
+      const input = makeElement("select", { className: "structured-input" });
+      for (const [label, key] of options) input.append(new Option(label, key));
+      input.value = value;
+      input.onchange = () => updateMaterialDraft(tab, (next) => {
+        update(next, input.value);
+      }, "Print layers updated.");
+      field.append(makeElement("span", { text: title }), input);
+      fields.appendChild(field);
+    }
+    select("Layers", layers?.enabled ? "on" : "off", [["Off", "off"], ["On", "on"]], (next, value) => {
+      next.print_layers = { ...next.print_layers, enabled: value === "on" };
+    });
+    if (layers?.enabled) {
+      for (const [key, title, min, max] of [
+        ["layer_height_mm", "Layer height (mm)", "0.001", "10"],
+        ["strength", "Layer strength", "0", "1"],
+      ]) {
+        fields.appendChild(renderStructuredNumberInput(title, layers[key],
+          { min, max, step: "any" }, (value) => updateMaterialDraft(tab, (next) => {
+            next.print_layers[key] = Number(value);
+          }, "Print layers updated.", { rerender: false })));
+      }
+      fields.append(directionField(layers.direction, false, (direction) => {
+        updateMaterialDraft(tab, next => {
+          next.print_layers.direction = direction;
+        }, "Default print direction updated.", { rerender: false, onApplied: () => refreshDirection(tab) });
+      }));
+    }
+    section.appendChild(fields);
+    section.appendChild(makeElement("p", { className: "status-line",
+      text: "A geometry can override this direction. Turning layers off keeps your settings.",
+    }));
     return section;
   }
 

@@ -569,6 +569,27 @@ authored relative to that offset brick-local coordinate system.
 The connection `offset` transforms from the offset brick-local coordinates to
 the connection port's local coordinates.
 
+### Print direction
+
+Optional `print_direction` sets the build direction for every material with
+print layers enabled on this geometry. Omit it to use each material's default.
+Use the original model coordinates, before the geometry offset. The direction
+rotates with the brick and leaves placement, ports and model files unchanged.
+
+For a window lying flat with its broad face in the XZ plane, use
+`print_direction: {dx: 0, dy: 1, dz: 0}`. For an inclined face, use unitless
+numbers or project formulas. For example, a 30° tilt from Z toward Y uses
+
+```yaml
+print_direction:
+  dx: "0"
+  dy: "sin(30 deg)"
+  dz: "cos(30 deg)"
+```
+
+Both renderers normalize the evaluated vector. Its magnitude does not
+change layer spacing. Zero-length vectors and components with units are invalid.
+
 ## Materials
 
 Materials describe renderable appearance.
@@ -615,15 +636,27 @@ representation:
   transmission:
     weight: 0.92
     ior: 1.47
+  print_layers:
+    enabled: true
     layer_height_mm: 0.2
+    strength: 0.12
+    direction: {dx: 0, dy: 0, dz: 1}
 ```
 
 - `weight` is required within `transmission`. It ranges from 0 to 1.
   Zero or omission of the section disables transmission.
 - `ior` is the index of refraction, from 1 to 3. It defaults to 1.47.
-- `layer_height_mm` is the pitch of printed ridges along model-local Z,
-  from 0 to 10 mm. Zero or omission disables ridges. Rotate the model
-  with the brick to keep the pattern attached to it.
+- Optional `print_layers` works independently of grain and transmission.
+  The example shows its defaults. Use `enabled: false` to retain settings
+  without rendering ridges. Height is the pitch in mm (0.001 to 10).
+  Strength ranges from 0 to 1 and controls the surface slope.
+  Direction is a nonzero vector with three finite numeric components.
+  The default is local Z. Axis shorthand (`x`, `y`, `z`) remains valid.
+  Ridges run perpendicular to the [effective build direction](#print-direction).
+  Geometry overrides only the direction, preserving material height and strength.
+  Without this section, only legacy transmissive materials with positive
+  `transmission.layer_height_mm` have ridges. Studio migrates that pitch
+  when you edit the material in the structured editor.
 - `roughness` controls the spread of reflected and transmitted light.
   Increasing it softens distant details. Keep `opacity` at 1 for a solid
   pane. It independently controls surface coverage for faded depictions.

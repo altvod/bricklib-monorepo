@@ -257,6 +257,16 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
             _load=lambda name: (shaders / name).read_text()
         )
         cache = _ContextPrograms(backend)
+        cache.layers = object()
+        opaque = cache.get_program("mesh.vert", "mesh.frag")
+        self.assertIn("printedNormal(n)", opaque._load("mesh.frag"))
+        self.assertNotIn("opaqueColor", opaque._load("mesh.frag"))
+        cache.layers = None
+        self.assertNotIn(
+            "printedNormal",
+            cache.get_program("mesh.vert", "mesh.frag")._load("mesh.frag"),
+        )
+        cache.layers = object()
         cache.transmission = True
         cache.grain = np.array([0.15, 0.05, 0.05, 0.04])
         cache.specks = (1,)
@@ -267,7 +277,8 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         self.assertIn("printedNormal(n)", source)
         self.assertIn("speckled(base_color.rgb)", source)
         self.assertIn("textureLod(opaqueColor", source)
-        self.assertIn("printAxis = vec4", program._load("mesh.vert"))
+        self.assertIn("dot(position, printDirection)", program._load("mesh.vert"))
+        self.assertIn("mat3(N) * printDirection", program._load("mesh.vert"))
         depth = cache.get_program("mesh_depth.vert", "mesh_depth.frag")
         self.assertIn("lightThrough", depth._load("mesh_depth.frag"))
         primitive = types.SimpleNamespace(

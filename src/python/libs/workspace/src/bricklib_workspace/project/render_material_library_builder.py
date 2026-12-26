@@ -3,10 +3,12 @@ from __future__ import annotations
 from bricklib_assets.asset_library.material import Material, SurfaceTexture
 from bricklib_assets.asset_library.model import AssetLibrary
 from bricklib_core.colors.model import RgbColor
+from bricklib_core.geometry.primitives.vector import unit_direction
 from bricklib_core.ids.asset_library import MaterialId
 from bricklib_rendering.material import (
     RenderMaterial,
     RenderMaterialLibrary,
+    RenderPrintLayers,
     RenderSpeck,
     RenderSurfaceTexture,
     RenderTransmission,
@@ -78,6 +80,8 @@ class ProjectRenderMaterialLibraryBuilder:
     def _build_material(self, material: Material) -> RenderMaterial:
         surface = material.representation.surface_texture
         optical = material.representation.transmission
+        layers = material.representation.print_layers
+        print_layers = None
         transmission = None
         if optical:
             weight = _validate_coefficient(
@@ -92,9 +96,25 @@ class ProjectRenderMaterialLibraryBuilder:
                     raise InvalidMaterialCoefficientError(
                         "Expected layer height between 0 and 10 mm"
                     )
-                transmission = RenderTransmission(
-                    weight, optical.ior, optical.layer_height_mm
-                )
+                transmission = RenderTransmission(weight, optical.ior)
+                # Legacy assets put pitch under transmission. Explicit Off wins.
+                if layers is None and optical.layer_height_mm:
+                    print_layers = RenderPrintLayers(optical.layer_height_mm)
+        if layers is not None:
+            if not 0.001 <= layers.layer_height_mm <= 10:
+                raise InvalidMaterialCoefficientError("Invalid print layer height")
+            direction = layers.direction
+            if isinstance(direction, str):
+                if direction not in ("x", "y", "z"):
+                    raise InvalidMaterialCoefficientError("Invalid print direction")
+                axis = tuple(float(direction == name) for name in "xyz")
+            else:
+                axis = unit_direction(direction.dx, direction.dy, direction.dz)
+            strength = _validate_coefficient(
+                material.id, "print_layers.strength", layers.strength
+            )
+            if layers.enabled and strength:
+                print_layers = RenderPrintLayers(layers.layer_height_mm, strength, axis)
         if (
             surface is None
             and transmission is None
@@ -103,6 +123,7 @@ class ProjectRenderMaterialLibraryBuilder:
         ):
             surface = SurfaceTexture()
         return RenderMaterial(
+            print_layers=print_layers,
             transmission=transmission,
             surface_texture=RenderSurfaceTexture(
                 surface.scale_mm,

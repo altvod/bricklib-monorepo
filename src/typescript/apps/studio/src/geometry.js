@@ -129,6 +129,7 @@ function brickGeometryDraft(tab) {
 function brickGeometryFallbackDraft(tab) {
   const data = assetDetailData(tab) || {};
   return normalizedBrickGeometryDraft({
+    print_direction: data.print_direction,
     filename: data.authored_filename || data.filename || data.model_file || "",
     offsetSteps: data.offset_steps || [],
     connections: (data.connections || []).map((connection) => ({
@@ -156,6 +157,7 @@ function brickGeometrySourceObject(draft) {
   const normalized = normalizedBrickGeometryDraft(draft);
   return {
     filename: normalized.filename,
+    ...(normalized.print_direction ? { print_direction: normalized.print_direction } : {}),
     offset: transformationSourceObject({ steps: normalized.offsetSteps }),
     connections: normalized.connections.map((connection) => ({
       name: connection.name,

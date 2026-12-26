@@ -251,6 +251,11 @@ An optional `highlight_id` outlines one instance in a single preview.
 Outlined previews bypass the image cache. ZIP requests ignore the field.
 Both operations leave source files untouched.
 
-Material details and material preview summaries include `transmission` when
-configured. Structured material updates use `representation.transmission`
+Brick geometry source accepts optional `print_direction`. Details preserve
+the component formulas and include `resolved_print_direction` as a normalized
+XYZ array or `print_direction_error` for invalid expressions. Only the authored
+field belongs in structured updates.
+
+Material details and material preview summaries include `print_layers` and `transmission` when
+configured. Structured material updates use `representation.print_layers` and `representation.transmission`
 with the same [asset fields](../asset-library/README.md#rendering-colors).

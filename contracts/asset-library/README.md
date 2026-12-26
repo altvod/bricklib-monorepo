@@ -33,6 +33,16 @@ smooth. The setting is independent of colored specks.
 
 Optional [material transmission](../../docs/public/reference/project-configuration.md#materials)
 uses `representation.transmission` with required `weight` and optional
-`ior` and `layer_height_mm`. When weight is positive, automatic PLA grain
+`ior`. When weight is positive, automatic PLA grain
 is suppressed. Explicit surface texture still applies. Existing opacity and
 emphasis control coverage independently.
+
+Optional `representation.print_layers` controls local ridges on any material.
+Its fields are `enabled`, `layer_height_mm`, `strength` and `direction`.
+This section takes precedence over legacy `transmission.layer_height_mm`,
+including when disabled.
+
+Material `direction` accepts a numeric `{dx, dy, dz}` vector or a legacy
+axis string. Geometry `print_direction` overrides it using three unitless
+components or formulas. Omission inherits each material's direction.
+See [print direction](../../docs/public/reference/project-configuration.md#print-direction).

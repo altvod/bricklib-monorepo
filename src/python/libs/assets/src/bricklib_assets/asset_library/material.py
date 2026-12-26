@@ -27,6 +27,25 @@ class SurfaceTexture:
 
 
 @dataclasses.dataclass(frozen=True)
+class PrintDirection:
+    """Numeric material default in local model coordinates."""
+
+    dx: float
+    dy: float
+    dz: float
+
+
+@dataclasses.dataclass(frozen=True)
+class PrintLayers:
+    """Ridges perpendicular to a model-local print direction."""
+
+    enabled: bool = True
+    layer_height_mm: float = 0.2
+    strength: float = 0.12
+    direction: PrintDirection | str = "z"
+
+
+@dataclasses.dataclass(frozen=True)
 class Transmission:
     """Dielectric light transmission, independent of surface coverage."""
 
@@ -48,6 +67,7 @@ class MaterialRepresentation:
     specks: tuple[MaterialSpeck, ...] = ()
     surface_texture: SurfaceTexture | None = None
     transmission: Transmission | None = None
+    print_layers: PrintLayers | None = None
 
 
 @dataclasses.dataclass(frozen=True)

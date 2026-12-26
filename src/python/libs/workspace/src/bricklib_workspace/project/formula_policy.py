@@ -4,6 +4,7 @@ from pathlib import Path
 
 from bricklib_assets.asset_library.model import AssetLibrary
 from bricklib_assets.editing.model import AssetEditDiagnostic
+from bricklib_assets.evaluation.geometry_evaluator import GeometryEvaluator
 from bricklib_core.exc import EvaluationError
 from bricklib_core.formula.formula import Formula
 from bricklib_expressions.evaluation.nodes import contains_distance_literal
@@ -11,6 +12,7 @@ from bricklib_expressions.evaluation.parser.lark.parser import LarkFormulaParser
 from bricklib_manuals.dsl.ast import FormulaLiteralExpression, ManualDslDocument
 from bricklib_manuals.dsl.errors import ManualDslParseError
 from bricklib_manuals.dsl.parser.lark.parser import LarkManualDslParser
+from bricklib_workspace.project.formula_evaluator import ProjectFormulaEvaluator
 from bricklib_workspace.project.model.policies import ProjectPolicies
 from bricklib_workspace.project.model.project import Project
 
@@ -81,6 +83,17 @@ def project_policy_diagnostics(
         yield from library_policy_diagnostics(
             library.library, project.policies, library.reference.id.value
         )
+    # Validate even unused geometries, including formulas that resolve to zero.
+    evaluator = GeometryEvaluator(
+        ProjectFormulaEvaluator(project.asset_library.variable_definitions)
+    )
+    for geometry in project.asset_library.brick_geometries:
+        if geometry.print_direction is not None:
+            try:
+                evaluator.model_reference(geometry)
+            except (EvaluationError, ValueError, ArithmeticError) as exc:
+                path = f"{geometry.id.value}.print_direction"
+                yield AssetEditDiagnostic("error", f"{path}: {exc}", field_path=path)
     yield from manual_source_diagnostics(project, root, project.policies)
 
 

@@ -730,3 +730,51 @@
   margin: 10px auto 0;
   object-fit: contain;
 }
+
+.print-direction {
+  grid-column: 1 / -1;
+  min-width: 0;
+  display: grid;
+  gap: 6px;
+}
+
+.print-components {
+  display: grid;
+  gap: 6px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.print-components:empty, .print-direction .status-line:empty {
+  display: none;
+}
+
+.print-components .formula-input, .print-components input {
+  min-width: 0;
+  width: 100%;
+}
+
+.direction-preview {
+  font-size: 13px;
+  color: var(--muted);
+}
+
+.direction-preview summary {
+  cursor: pointer;
+}
+
+.direction-preview[open] {
+  flex-basis: 100%;
+}
+
+.direction-preview > div {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+  overflow-wrap: anywhere;
+}
+
+.direction-preview canvas {
+  width: 104px;
+  height: 104px;
+  flex: none;
+}

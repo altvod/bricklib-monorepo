@@ -1,6 +1,6 @@
 from typing import Any
 
-from marshmallow import Schema, ValidationError, fields, validate
+from marshmallow import Schema, ValidationError, fields, post_dump, pre_load, validate
 
 from bricklib_assets.asset_library.brick_geometry import BrickGeometry
 from bricklib_assets.asset_library.connection import (
@@ -15,6 +15,7 @@ from bricklib_assets.asset_library.materialized_brick import MaterializedBrick
 from bricklib_assets.asset_library.transform_template import TransformTemplate
 from bricklib_assets.asset_library.variable_definition import VariableDefinition
 from bricklib_assets.serialization.schemas.geometry import (
+    DirectionVectorSchema,
     FrameSchema,
     TransformationSchema,
     TransformationStepSchema,
@@ -235,12 +236,33 @@ class OffsetConnectionSchema(DataclassSchema):
     connection_port_id = ConnectionPortIdSchema(required=True)
 
 
+class PrintVectorSchema(DirectionVectorSchema):
+    """Accept literal numbers as well as the usual formula strings."""
+
+    @pre_load
+    def literals(self, data, **kwargs):
+        if not isinstance(data, dict):
+            return data
+        return {
+            key: str(value) if type(value) in (float, int) else value
+            for key, value in data.items()
+        }
+
+
 class BrickGeometrySchema(DataclassSchema):
     """
     Marshmallow schema for asset-library brick geometries.
     """
 
     dataclass_type = BrickGeometry
+
+    print_direction = fields.Nested(PrintVectorSchema)
+
+    @post_dump
+    def omit_inherited_direction(self, data, **kwargs):
+        if data.get("print_direction") is None:
+            data.pop("print_direction", None)
+        return data
 
     id = BrickGeometryIdSchema(required=True)
     filename = fields.String(required=True)

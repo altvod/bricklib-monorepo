@@ -1439,6 +1439,12 @@ class BricklibApiServerTest(unittest.TestCase):
                 "color": "#3094FF",
                 "specks": specks,
                 "transmission": {"weight": 0.87, "ior": 1.49, "layer_height_mm": 0.2},
+                "print_layers": {
+                    "enabled": False,
+                    "direction": "x",
+                    "layer_height_mm": 0.18,
+                    "strength": 0.25,
+                },
                 "surface_texture": {"scale_mm": 0.32, "normal_strength": 0},
             },
         }
@@ -1451,13 +1457,18 @@ class BricklibApiServerTest(unittest.TestCase):
             result["data"]["transmission"], detail["representation"]["transmission"]
         )
         self.assertIn("layer_height_mm: 0.2", result["content"])
+        self.assertEqual(
+            result["data"]["print_layers"], detail["representation"]["print_layers"]
+        )
         self.assertEqual(result["data"]["specks"], specks)
         self.assertEqual(result["data"]["surface_texture"]["scale_mm"], 0.32)
         self.assertEqual(result["data"]["surface_texture"]["normal_strength"], 0)
         content = result["content"]
-        for source, valid in [
-            (content, True),
-            (content.replace("coverage: 0.08", "coverage: 1.0"), False),
+        for source, diagnostic in [
+            (content, None),
+            (content.replace("coverage: 0.08", "coverage: 1.0"), "coverage"),
+            (content.replace("strength: 0.25", "strength: 2"), "strength"),
+            (content.replace("direction: x", "direction: w"), "direction"),
         ]:
             check = _post_json(
                 router,
@@ -1467,9 +1478,9 @@ class BricklibApiServerTest(unittest.TestCase):
                     "updates": {"source": {"content": source}},
                 },
             )
-            self.assertEqual(check["can_save"], valid)
-            if not valid:
-                self.assertIn("coverage", str(check["diagnostics"]))
+            self.assertEqual(check["can_save"], diagnostic is None)
+            if diagnostic:
+                self.assertIn(diagnostic, str(check["diagnostics"]))
 
     def test_asset_details_endpoint_returns_variable_editor_data(self) -> None:
         payload = (

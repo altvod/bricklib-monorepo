@@ -659,6 +659,10 @@ export function normalizeSurfaceTexture(value) {
 }
 
 function normalizedMaterialDraft(draft) {
+  const legacyPitch = Number(draft.transmission?.layer_height_mm);
+  const layers = draft.print_layers ?? (legacyPitch > 0
+    ? { enabled: Number(draft.transmission.weight) > 0, layer_height_mm: legacyPitch }
+    : null);
   return {
     type: draft.type || "",
     color: normalizeRgbHexColor(draft.color) || "#FFFFFF",
@@ -666,8 +670,13 @@ function normalizedMaterialDraft(draft) {
     metallic: normalizeMaterialCoefficient(draft.metallic, 0),
     roughness: normalizeMaterialCoefficient(draft.roughness, 0.65),
     transmission: draft.transmission ? {
-      ...(Number(draft.transmission.layer_height_mm) ? { layer_height_mm: Number(draft.transmission.layer_height_mm) } : {}),
       weight: Number(draft.transmission.weight), ior: Number(draft.transmission.ior ?? 1.47),
+    } : null,
+    print_layers: layers ? {
+      enabled: layers.enabled ?? true,
+      layer_height_mm: Number(layers.layer_height_mm ?? 0.2),
+      strength: Number(layers.strength ?? 0.12),
+      direction: layers.direction ?? { dx: 0, dy: 0, dz: 1 },
     } : null,
     surface_texture: draft.surface_texture ? normalizeSurfaceTexture(draft.surface_texture) : null,
     specks: (draft.specks || []).map(({ color, size, coverage }) => ({

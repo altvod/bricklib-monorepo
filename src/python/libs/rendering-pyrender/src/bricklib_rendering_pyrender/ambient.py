@@ -70,7 +70,6 @@ def install_ambient(renderer, pyrender):
             renderer._bind_texture(background, "opaqueColor", program)
             program.set_uniform("transmissionWeight", optical.weight)
             program.set_uniform("transmissionIOR", optical.ior)
-            program.set_uniform("layerHeight", optical.layer_height_mm)
             program.set_uniform("sheetThickness", node.mesh._bricklib_thickness)
         _, hemisphere, occlusion, cross, reflection, blocked = scene._bricklib_ambient
         # The floor and illustration strips are separate receiver materials.

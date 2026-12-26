@@ -37,12 +37,20 @@ class RenderSurfaceTexture:
 
 
 @dataclasses.dataclass(frozen=True)
+class RenderPrintLayers:
+    """Ridges perpendicular to a model-local print direction."""
+
+    layer_height_mm: float = 0.2
+    strength: float = 0.12
+    direction: tuple[float, float, float] = (0.0, 0.0, 1.0)
+
+
+@dataclasses.dataclass(frozen=True)
 class RenderTransmission:
     """Dielectric light transmission, independent of surface coverage."""
 
     weight: float
     ior: float = 1.47
-    layer_height_mm: float = 0.0
 
 
 @dataclasses.dataclass(frozen=True)
@@ -59,6 +67,7 @@ class RenderMaterial:
     specks: tuple[RenderSpeck, ...] = ()
     surface_texture: RenderSurfaceTexture | None = None
     transmission: RenderTransmission | None = None
+    print_layers: RenderPrintLayers | None = None
 
 
 @dataclasses.dataclass(frozen=True)

@@ -8,6 +8,8 @@ from bricklib_assets.asset_library.material import (
     MaterialSpeck,
     MaterialType,
     MaterialVendorInfo,
+    PrintDirection,
+    PrintLayers,
     SurfaceTexture,
     Transmission,
 )
@@ -16,6 +18,7 @@ from bricklib_core.colors.model import RgbColor
 from bricklib_rendering.material import (
     RenderMaterial,
     RenderMaterialLibrary,
+    RenderPrintLayers,
     RenderSpeck,
     RenderSurfaceTexture,
     RenderTransmission,
@@ -66,13 +69,14 @@ class ProjectRenderMaterialLibraryBuilderTest(unittest.TestCase):
     def test_transmission_does_not_enable_opaque_pla_grain_or_override_opacity(self):
         material = self._material("ice", RgbColor(0.7, 0.9, 1))
 
-        def resolve(weight, opacity=1):
+        def resolve(weight, opacity=1, layers=None):
             asset = replace(
                 material,
                 type=MaterialType("pla"),
                 representation=replace(
                     material.representation,
                     opacity=opacity,
+                    print_layers=layers,
                     transmission=Transmission(weight, 1.49, 0.2),
                 ),
             )
@@ -82,10 +86,19 @@ class ProjectRenderMaterialLibraryBuilderTest(unittest.TestCase):
             return library.materials[asset.id]
 
         self.assertIsNone(resolve(0.92).surface_texture)
-        self.assertEqual(
-            resolve(0.92).transmission, RenderTransmission(0.92, 1.49, 0.2)
-        )
+        self.assertEqual(resolve(0.92).transmission, RenderTransmission(0.92, 1.49))
         self.assertEqual(resolve(0.92, 0.45).opacity, 0.45)
+        self.assertEqual(resolve(0.92).print_layers, RenderPrintLayers(0.2))
+        self.assertIsNone(resolve(0.92, layers=PrintLayers(enabled=False)).print_layers)
+        self.assertIsNone(resolve(0.92, layers=PrintLayers(strength=0)).print_layers)
+        self.assertIsNone(resolve(0).print_layers)
+        opaque = resolve(0, layers=PrintLayers(direction="x", strength=0.4))
+        self.assertEqual(
+            opaque.print_layers, RenderPrintLayers(0.2, 0.4, (1.0, 0.0, 0.0))
+        )
+        tilted = resolve(0, layers=PrintLayers(direction=PrintDirection(0, -3, 4)))
+        self.assertEqual(tilted.print_layers.direction, (0, -0.6, 0.8))
+        self.assertIsNotNone(opaque.surface_texture)
         self.assertIsNone(resolve(0).transmission)
         self.assertIsNotNone(resolve(0).surface_texture)
         with self.assertRaises(InvalidMaterialCoefficientError):

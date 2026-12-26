@@ -78,6 +78,27 @@ class BricklibApplicationTest(unittest.TestCase):
             background=RgbaColor(1.0, 1.0, 1.0),
         )
 
+    def test_renderer_follows_draft_registry_and_restored_materials(self):
+        seen = []
+
+        def factory(_project_dir, registry):
+            seen.append(registry)
+            return FakeRenderer()
+
+        app = BricklibApplication(
+            self.project_path, self.registry, renderer_factory=factory
+        )
+        original = app._renderer_instance()
+        self.assertIs(app._renderer_instance(), original)
+        draft = dataclasses.replace(self.registry)
+        app.registry = draft
+        preview = app._renderer_instance()
+        self.assertIsNot(preview, original)
+        app.registry = self.registry
+        self.assertIsNot(app._renderer_instance(), preview)
+        self.assertIs(seen[1], draft)
+        self.assertIs(seen[2], self.registry)
+
     def test_validate_project_resolves_registered_data(self) -> None:
         result = self.app.validate_project()
 

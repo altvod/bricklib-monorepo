@@ -66,6 +66,7 @@ from bricklib_assets.asset_library.material import (
     MaterialRepresentation,
     MaterialType,
     MaterialVendorInfo,
+    PrintLayers,
 )
 from bricklib_assets.asset_library.materialization import SingleMaterial
 from bricklib_assets.asset_library.materialized_brick import MaterializedBrick
@@ -559,6 +560,7 @@ class BricklibApplication:
         )
         self._renderer_factory = renderer_factory or _make_default_renderer
         self._renderer: Renderer | None = None
+        self._renderer_registry = registry
 
     def project_manuals_cache_dir(self) -> Path:
         """
@@ -1373,16 +1375,26 @@ class BricklibApplication:
         library_id = _asset_library_reference_id(spec.library_id)
         brick_geometry_id = _brick_geometry_id(spec.brick_geometry_id)
         project_library = _get_project_library(self.registry, library_id)
-        if not any(
-            brick_geometry.id == brick_geometry_id
-            for brick_geometry in project_library.library.brick_geometries
-        ):
+        geometry = next(
+            (
+                g
+                for g in project_library.library.brick_geometries
+                if g.id == brick_geometry_id
+            ),
+            None,
+        )
+        if geometry is None:
             raise BricklibApplicationError(
                 f"Unknown brick geometry {brick_geometry_id.value!r} "
                 f"in asset library {library_id.value!r}"
             )
 
-        preview_material = _preview_geometry_material(spec.preview_color)
+        preview_material = _preview_geometry_material(
+            spec.preview_color,
+            print_layers=PrintLayers(strength=0.35)
+            if geometry.print_direction
+            else None,
+        )
         preview_brick = MaterializedBrick(
             id=_PREVIEW_GEOMETRY_BRICK_ID,
             geometry_id=brick_geometry_id,
@@ -1902,8 +1914,10 @@ class BricklibApplication:
         return CyclesRenderer(source, profile)
 
     def _renderer_instance(self) -> Renderer:
-        if self._renderer is None:
+        # A draft swaps in a registry with its own material library.
+        if self._renderer is None or self.registry is not self._renderer_registry:
             self._renderer = self._renderer_factory(self.project_dir, self.registry)
+            self._renderer_registry = self.registry
 
         return self._renderer
 
@@ -2377,6 +2391,7 @@ def _preview_geometry_material(
     color: RgbColor,
     *,
     material_id: MaterialId = _PREVIEW_GEOMETRY_MATERIAL_ID,
+    print_layers: PrintLayers | None = None,
     opacity: float = 1.0,
 ) -> Material:
     return Material(
@@ -2389,6 +2404,7 @@ def _preview_geometry_material(
         ),
         representation=MaterialRepresentation(
             color=color,
+            print_layers=print_layers,
             opacity=opacity,
         ),
     )

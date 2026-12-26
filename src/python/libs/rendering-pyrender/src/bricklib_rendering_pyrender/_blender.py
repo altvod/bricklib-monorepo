@@ -108,7 +108,7 @@ def material(p):
 
 def shadow_transmission(t, bs, p):
     """Approximate direct light through panes without tracing noisy caustics."""
-    weight, ior, _ = p["transmission"]
+    weight, ior = p["transmission"]
     f0 = ((ior - 1) / (ior + 1)) ** 2
     coverage = p["base"][3]
     strength = weight * (1 - p["metal"]) * (1 - f0) * (1 - 0.35 * p["rough"])
@@ -188,6 +188,7 @@ def texture(t, bs, p):
         calibrate(t, bs, p)
         return
     xyz = node(t, "TexCoord").outputs["Object"]
+    local = xyz
     shift = node(t, "VectorMath", operation="ADD")
     put(t, shift.inputs[0], xyz)
     put(
@@ -239,22 +240,18 @@ def texture(t, bs, p):
         put(t, bump.inputs["Strength"], strength)
         put(t, bump.inputs["Distance"], size)
         normal = bump.outputs[0]
-    if p.get("transmission") and (height := p["transmission"][2]):
-        # A shallow, slightly uneven extrusion profile in local model space.
-        axes = node(t, "SeparateXYZ")
-        put(t, axes.inputs[0], xyz)
-        noise = node(t, "TexNoise")
-        put(t, noise.inputs["Vector"], xyz)
-        put(t, noise.inputs["Scale"], 0.65)
-        put(t, noise.inputs["Detail"], 1.5)
-        phase = scalar(t, "MULTIPLY", axes.outputs["Z"], math.tau / height)
-        phase = scalar(t, "ADD", phase, scalar(t, "MULTIPLY", noise.outputs["Fac"], 2))
+    if layers := p.get("print_layers"):
+        height, strength, direction = layers
+        projection = node(t, "VectorMath", operation="DOT_PRODUCT")
+        put(t, projection.inputs[0], local)
+        put(t, projection.inputs[1], direction)
+        phase = scalar(t, "MULTIPLY", projection.outputs["Value"], math.tau / height)
         wave = scalar(t, "SINE", phase, 0)
         bump = node(t, "Bump")
         put(t, bump.inputs["Normal"], normal)
         put(t, bump.inputs["Height"], wave)
-        put(t, bump.inputs["Strength"], 0.28)
-        put(t, bump.inputs["Distance"], height * 0.024)
+        put(t, bump.inputs["Strength"], strength)
+        put(t, bump.inputs["Distance"], height * 0.1 / math.tau)
         normal = bump.outputs[0]
     put(t, bs.inputs["Normal"], normal)
     put(t, bs.inputs["Base Color"], color)

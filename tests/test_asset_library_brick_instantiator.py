@@ -1,5 +1,6 @@
 import decimal
 import unittest
+from dataclasses import replace
 
 from bricklib_assembly.connection import AssemblyOffsetConnection
 from bricklib_assembly.errors import (
@@ -23,7 +24,10 @@ from bricklib_assets.asset_library.geometry.transformation import (
     RawTransformation,
     RawTranslationStep,
 )
-from bricklib_assets.asset_library.geometry.vector import RawDistanceVector
+from bricklib_assets.asset_library.geometry.vector import (
+    RawDirectionVector,
+    RawDistanceVector,
+)
 from bricklib_assets.asset_library.material import (
     Material,
     MaterialId,
@@ -124,6 +128,23 @@ class AssetLibraryBrickInstantiatorTest(unittest.TestCase):
             camera_presets=[],
             lighting_presets=[],
             variable_definitions=[],
+        )
+
+    def test_model_direction_is_evaluated_once_in_local_coordinates(self):
+        geometry = replace(
+            self.registry.brick_geometries[0],
+            print_direction=RawDirectionVector(
+                Formula("0"), Formula("3"), Formula("2 * 2")
+            ),
+        )
+        library = replace(self.registry, brick_geometries=(geometry,))
+        instantiator = AssetLibraryBrickInstantiator(library)
+        instance = instantiator.instantiate(
+            self.materialized_brick_id, BrickInstanceId("block-1")
+        )
+        self.assertEqual(instance.spec.model.print_direction, (0, 0.6, 0.8))
+        self.assertEqual(
+            instantiator.get_render_reference(instance.id).model, instance.spec.model
         )
 
     def test_instantiate_creates_brick_instance_from_registry(self) -> None:

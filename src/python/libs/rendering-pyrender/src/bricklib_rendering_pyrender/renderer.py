@@ -385,8 +385,25 @@ class TrimeshPyrenderRenderer(Renderer):
             )
             for mesh in loaded_object.meshes
         )
+        # A geometry override rotates the ridges of every enabled material.
+        # Resolve before caching prototypes, without mutating shared filaments.
+        if direction := getattr(render_object.model, "print_direction", None):
+            materials = tuple(
+                dataclasses.replace(
+                    material,
+                    print_layers=dataclasses.replace(
+                        material.print_layers, direction=direction
+                    ),
+                )
+                if material.print_layers
+                else material
+                for material in materials
+            )
         if any(
-            material.specks or material.surface_texture or material.transmission
+            material.specks
+            or material.surface_texture
+            or material.transmission
+            or material.print_layers
             for material in materials
         ):
             pyrender_scene._bricklib_has_surface_effects = True
@@ -431,6 +448,9 @@ class TrimeshPyrenderRenderer(Renderer):
                 primitive.normals, primitive.tangents = finish_geometry(
                     mesh.mesh, dependencies.numpy
                 )
+            if layers := material.print_layers:
+                for primitive in pyrender_mesh.primitives:
+                    primitive._bricklib_layers = layers
             if material.transmission:
                 pyrender_mesh._bricklib_transmission = material.transmission
                 pyrender_mesh._bricklib_thickness = float(min(mesh.mesh.extents))
@@ -1155,6 +1175,7 @@ class _ContextPrograms:
         self._cache = cache
         self._variants = {}
         self.specks = ()
+        self.layers = None
         self.grain = None
         self.transmission = False
 
@@ -1165,6 +1186,9 @@ class _ContextPrograms:
         grain = self.grain is not None and fragment_shader == "mesh.frag"
         optical = self.transmission and fragment_shader == "mesh.frag"
         shadow = self.transmission and fragment_shader == "mesh_depth.frag"
+        layers = self.layers is not None and fragment_shader == "mesh.frag"
+        if layers:
+            defines = {**(defines or {}), "BRICKLIB_LAYERS": 1}
         if optical or shadow:
             defines = {**(defines or {}), "BRICKLIB_TRANSMISSION": 1}
         if grain:
@@ -1191,13 +1215,14 @@ class _ContextPrograms:
                 specialize_shadow_transmission(self._variants[key])
             if optical:
                 specialize_transmission(self._variants[key])
-            if count or grain:
-                specialize_program(self._variants[key], count, grain)
+            if count or grain or layers:
+                specialize_program(self._variants[key], count, grain, layers)
             if fragment_shader == "mesh.frag" and "TANGENT_LOC" in (defines or {}):
                 specialize_edges(self._variants[key])
         program = self._variants[key]
-        if count or grain:
+        if count or grain or layers:
             program._bricklib_values = self.specks
+            program._bricklib_layers = self.layers
             program._bricklib_grain = self.grain
         return program
 

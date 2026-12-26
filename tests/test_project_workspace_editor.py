@@ -12,6 +12,36 @@ from bricklib_workspace.project.project_loader import ProjectLoader
 
 
 class ProjectWorkspaceEditorTest(unittest.TestCase):
+    def test_print_direction_edit_checks_units_and_resolved_length(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = self._copy_example_workspace(Path(directory))
+            editor = ProjectWorkspaceEditor(
+                project, ProjectLoader().load_project(project)
+            )
+            ref = AssetRef(LibraryRef("example"), "brick-geometry", "brick-01")
+            path = project.parent / "asset-library/brick-geometries/brick-01-block.yaml"
+            source = path.read_text()
+            for dy in ("1 - 1", "3 mm", "[unknown]"):
+                invalid = source + f'\nprint_direction: {{dx: 0, dy: "{dy}", dz: 0}}\n'
+                result = editor.check_update(ref, invalid)
+                self.assertFalse(result.can_save, result)
+                self.assertIn("print_direction", str(result.diagnostics))
+            self.assertEqual(path.read_text(), source)
+            valid = (
+                source
+                + '\nprint_direction: {dx: 0, dy: "sin(30 deg)", dz: "cos(30 deg)"}\n'
+            )
+            result = editor.save_update(ref, valid)
+            self.assertTrue(result.can_save, result.diagnostics)
+            reloaded = ProjectLoader().load_project(project)
+            geometry = next(
+                g
+                for g in reloaded.asset_library.brick_geometries
+                if g.id.value == "brick-01"
+            )
+            self.assertEqual(geometry.print_direction.dy.body, "sin(30 deg)")
+            self.assertEqual(path.read_text(), valid)
+
     def test_variable_id_change_rewrites_formula_references(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
             project_dir = self._copy_example_workspace(Path(temporary_dir))

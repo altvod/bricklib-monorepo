@@ -8,6 +8,7 @@ from bricklib_rendering.errors import UnsupportedRenderMaterialError
 from bricklib_rendering.material import (
     RenderMaterial,
     RenderMaterialLibrary,
+    RenderPrintLayers,
     RenderSpeck,
     RenderSurfaceTexture,
     RenderTransmission,
@@ -32,6 +33,7 @@ class ResolvedPbrMaterial:
     specks: tuple[RenderSpeck, ...] = ()
     surface_texture: RenderSurfaceTexture | None = None
     transmission: RenderTransmission | None = None
+    print_layers: RenderPrintLayers | None = None
 
 
 class RenderMaterialResolver:
@@ -69,6 +71,7 @@ class RenderMaterialResolver:
             ),
             surface_texture=material.surface_texture,
             transmission=material.transmission,
+            print_layers=material.print_layers,
             specks=tuple(
                 dataclasses.replace(
                     item, color=style.emphasis.apply_to_color(item.color)

@@ -94,10 +94,24 @@ the finish. Color swatches show pigment and specks without the lighting effects.
 
 ## Edit translucent plastic
 
+Under **Print layers**, turn **Layers** on for opaque or transparent
+materials. **Layer height (mm)** controls spacing, **Layer strength** controls
+the relief and **Default print direction** sets the local build vector.
+Choose **Off** to hide ridges while keeping your settings. Fine grain
+remains independent.
+
+In a brick geometry, use **Model → Print direction** to override the
+material. Choose **Material default** to remove the override. Both editors
+offer X, Y, Z and **Custom**. Enter three numbers for materials. Geometry
+components also accept [formulas](project-configuration.md#print-direction).
+Expand **Build direction** in the preview toolbar to see the unit vector in
+the original model frame. The diagram stays fixed when the camera moves.
+A geometry preview uses a sample finish for explicit directions. Check
+the materialized brick to see its actual filament settings. Zoom in to inspect ridges at their physical scale.
+
 In a material, turn **Transmission** on under **Light transmission**.
 Set **Transmission weight** to 0.92, **Index of refraction** to 1.47 and
-**Roughness** to 0.27 for a lightly frosted starting point. Set **Layer height
-(mm)** to 0.2 for printing lines or 0 for a smooth surface. Keep **Opacity**
+**Roughness** to 0.27 for a lightly frosted starting point. Keep **Opacity**
 at 1 and **Metallic** at 0. Check the effect in a composition with contrasting
 objects behind the insert. **Render realistic** shows the refracted view.
 Saving the material affects every assignment that references it.

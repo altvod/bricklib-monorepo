@@ -8,6 +8,7 @@ from __future__ import annotations
 import dataclasses
 
 from bricklib_assets.asset_library.geometry.transformation import RawTransformation
+from bricklib_assets.asset_library.geometry.vector import RawDirectionVector
 from bricklib_assets.asset_library.tags import normalize_tags
 from bricklib_core.ids.asset_library import (
     BrickConnectionName,
@@ -32,6 +33,7 @@ class BrickGeometry(IdentifiedItem[BrickGeometryId]):
     connections: tuple[OffsetConnection, ...]
     tags: tuple[str, ...] = ()
     source_filename: str | None = None
+    print_direction: RawDirectionVector | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "connections", tuple(self.connections))

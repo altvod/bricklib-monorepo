@@ -9,6 +9,15 @@ export async function testMaterialSpecks(page) {
   await finish.waitFor();
   assert.equal(await finish.inputValue(), "grain");
   const optics = page.getByRole("combobox", {name: "Transmission", exact: true});
+  const layers = page.getByRole("combobox", {name: "Layers", exact: true});
+  assert.equal(await layers.inputValue(), "off");
+  await layers.selectOption("on");
+  await page.getByLabel("Layer strength").fill("0.24");
+  await page.getByLabel("Default print direction").selectOption("y");
+  await layers.selectOption("off");
+  await page.getByLabel("Layer strength").waitFor({state: "detached"});
+  await layers.selectOption("on");
+  assert.equal(await page.getByLabel("Layer strength").inputValue(), "0.24");
   await optics.selectOption("on");
   await page.getByLabel("Transmission weight").fill("0.87");
   await page.getByLabel("Index of refraction").fill("1.52");
@@ -45,6 +54,8 @@ export async function testMaterialSpecks(page) {
   const text = await page.locator(".source-editor").inputValue();
   assert.match(text, /weight: 0.87/);
   assert.match(text, /ior: 1.52/);
+  assert.match(text, /print_layers:/);
+  assert.match(text, /direction:\s+dx: 0(?:\.0)?\s+dy: 1/);
   assert.match(text, /layer_height_mm: 0.18/);
   assert.match(text, /#221133/);
   assert.match(text, /size: 0.4/);
@@ -53,6 +64,7 @@ export async function testMaterialSpecks(page) {
   await page.locator(".primary-editor-tab", {hasText: "Editor"}).click();
   assert.equal(await page.getByLabel("Transmission weight").inputValue(), "0.87");
   await optics.selectOption("off");
+  assert.equal(await page.getByLabel("Default print direction").inputValue(), "y");
   await rows.last().getByRole("button", {name: "Remove speck"}).click();
   await rows.nth(1).waitFor({state: "detached"});
   await rows.first().getByRole("button", {name: "Remove speck"}).click();

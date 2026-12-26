@@ -15,12 +15,12 @@ port, set inventory and assignment type.
 
 | Kind | Editor content | Companion | Rotation | Sample selector |
 | --- | --- | --- | --- | --- |
-| Brick geometry | Model selector, offset, transformation templates, named connections | Brick (original or offset), Ports, Materializations | Camera/object in Brick and Ports | — |
+| Brick geometry | Model selector, print direction override with formulas, offset, transformation templates, named connections | Brick (original or offset), Ports, Materializations | Camera/object in Brick and Ports | — |
 | Materialized brick | Geometry reference and material assignments | Brick | Camera/object | — |
 | Connection primitive | Rotation symmetry | — | — | — |
 | Connection port | Provided and accepted placements, enactments | — | — | — |
 | Transform template | Ordered transformations | Transformation | — | Yes |
-| Material | Material properties, light transmission, layer height, surface finish and repeatable speck colors, diameters and coverage | Material | — | Yes |
+| Material | Material properties, light transmission, independent print layers (height, strength and default vector), surface finish and repeatable speck colors, diameters and coverage | Material | — | Yes |
 | Variable | Formula | Value | — | — |
 | Camera preset | Camera type and parameters | Preview | Object | Yes |
 | Lighting preset | Typed lights, hemisphere strength, ambient occlusion, environment reflections, directional shadow casting and angular size | Preview | Camera/object | Yes |

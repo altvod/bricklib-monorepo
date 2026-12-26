@@ -83,24 +83,11 @@ def specialize_transmission(program):
 
     def source(filename):
         text = load(filename)
-        if Path(filename).name == "mesh.vert":
-            return text.replace(
-                "out vec3 frag_position;",
-                "out vec3 frag_position;\nout vec4 printAxis;",
-            ).replace(
-                "mat4 N = transpose(inverse(M * inst_m));",
-                "mat4 N = transpose(inverse(M * inst_m));\n"
-                "printAxis = vec4(mat3(N)[2], position.z);",
-            )
         if Path(filename).name != "mesh.frag":
             return text
         anchor = "frag_color = clamp(vec4(pow(color.xyz,"
         if text.count(anchor) != 1:
             raise RuntimeError("Unsupported pyrender transmission shader")
-        text = text.replace(
-            "vec3 n = normalize(get_normal());",
-            "vec3 n = normalize(get_normal());\n    n = printedNormal(n);",
-        )
         return text.replace("void main()", _GLSL + "void main()").replace(
             anchor,
             "color.xyz = transmit(color.xyz, base_color.rgb, n, "
@@ -111,20 +98,7 @@ def specialize_transmission(program):
 
 
 _GLSL = """
-in vec4 printAxis;
-uniform float layerHeight;
 uniform sampler2D opaqueColor;
-
-vec3 printedNormal(vec3 n) {
-    if (layerHeight <= 0.0) return n;
-    float layer = printAxis.w / layerHeight;
-    // Fade layers once the pitch approaches two pixels to avoid moire.
-    float visibility = 1.0 - smoothstep(0.23, 0.50, fwidth(layer));
-    float slope = 0.042 * cos(6.2831853 * layer + 0.35*sin(layer*0.4));
-    vec3 axis = normalize(printAxis.xyz);
-    return normalize(n - visibility * slope * (axis - n*dot(axis, n)));
-}
-
 uniform float transmissionWeight;
 uniform float transmissionIOR;
 uniform float sheetThickness;

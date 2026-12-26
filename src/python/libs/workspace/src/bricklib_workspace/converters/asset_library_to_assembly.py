@@ -41,7 +41,6 @@ from bricklib_core.models.asset_reference import (
     MaterializedBrickAssetReference,
     ResolvedMaterializedBrickReference,
 )
-from bricklib_core.models.reference import FileModelReference
 from bricklib_rendering.converters.render_reference import BrickRenderReference
 from bricklib_workspace.project.asset_resolver import (
     MaterializedBrickReference,
@@ -114,7 +113,7 @@ class AssetLibraryBrickInstantiator:
 
         materialized_brick = self._get_materialized_brick(materialized_brick_id)
         brick_geometry = self._get_brick_geometry(materialized_brick.geometry_id)
-        model = FileModelReference(brick_geometry.filename)
+        model = self._geometry_evaluator.model_reference(brick_geometry)
         model_offset = self._geometry_evaluator.evaluate_transformation(
             brick_geometry.offset
         )

@@ -66,7 +66,7 @@ manuals, videos and other commands keep their existing renderer.
 
 A [transmissive material](project-configuration.md#materials) passes tinted
 light through a surface. In Studio, increase **Roughness** to soften the view
-through a pane. Use **Layer height (mm)** for fine printed ridges.
+through a pane. Use **Print layers** for ridges on opaque or transparent surfaces.
 
 Interactive previews sample a blurred copy of the scene behind the first
 visible pane. Blur grows with the distance to the opaque surface. Off-camera

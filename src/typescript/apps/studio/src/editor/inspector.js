@@ -1,3 +1,4 @@
+import { directionPreview } from "../print-direction.js";
 import { renderMaterializations } from "./materializations.js";
 import { sendJson } from "../api.ts";
 import { previewImageUrl, saveEditorWorkspace, updateAssetSelection } from "../browser.js";
@@ -1175,6 +1176,10 @@ export function createInspector({applyStructuredAssetDraft, saveActiveTab, initi
     status.setAttribute("role", "status");
     status.dataset.hint = "The draft has changed. Choose Refresh to update this preview.";
     toolbar.appendChild(status);
+    if ((tab.asset?.asset_type === "brick-geometry" && selectedPreviewMode(tab) === "brick") ||
+        tab.asset?.asset_type === "material") {
+      toolbar.append(directionPreview(tab));
+    }
     return toolbar;
   }
 

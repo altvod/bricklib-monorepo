@@ -442,6 +442,11 @@ def _material_detail_data(
             else {}
         ),
         **(
+            {"print_layers": dataclasses.asdict(asset.representation.print_layers)}
+            if asset.representation.print_layers
+            else {}
+        ),
+        **(
             {
                 "surface_texture": dataclasses.asdict(
                     asset.representation.surface_texture
@@ -928,6 +933,11 @@ def _material_preview_response(material) -> dict[str, object]:
         **(
             {"transmission": dataclasses.asdict(material.representation.transmission)}
             if material.representation.transmission
+            else {}
+        ),
+        **(
+            {"print_layers": dataclasses.asdict(material.representation.print_layers)}
+            if material.representation.print_layers
             else {}
         ),
         **(

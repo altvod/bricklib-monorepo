@@ -83,12 +83,17 @@ def write_scene(root, scene, size, shadows, np):
                         specks=getattr(primitive, "_bricklib_specks", ()),
                     )
                 )
+                if layers := getattr(primitive, "_bricklib_layers", None):
+                    info["parts"][-1]["print_layers"] = [
+                        layers.layer_height_mm,
+                        layers.strength,
+                        layers.direction,
+                    ]
                 optical = getattr(primitive, "_bricklib_transmission", None)
                 if optical:
                     info["parts"][-1]["transmission"] = [
                         optical.weight,
                         optical.ior,
-                        optical.layer_height_mm,
                     ]
                 vertices = primitive.positions
                 faces = primitive.indices

@@ -1,5 +1,6 @@
 import dataclasses
 
+from bricklib_assets.asset_library.brick_geometry import BrickGeometry
 from bricklib_assets.asset_library.geometry.axis import RawAxis
 from bricklib_assets.asset_library.geometry.frame import RawFrame
 from bricklib_assets.asset_library.geometry.geometry import RawGeometry
@@ -26,7 +27,12 @@ from bricklib_core.geometry.primitives.transformation import (
     TransformationStep,
     TranslationStep,
 )
-from bricklib_core.geometry.primitives.vector import DirectionVector, DistanceVector
+from bricklib_core.geometry.primitives.vector import (
+    DirectionVector,
+    DistanceVector,
+    unit_direction,
+)
+from bricklib_core.models.reference import FileModelReference
 from bricklib_expressions.evaluation.formula_evaluator import FormulaEvaluator
 from bricklib_expressions.evaluation.quantity_resolver import QuantityResolver
 
@@ -95,6 +101,16 @@ class GeometryEvaluator:
             self._evaluate_number(vector.dy),
             self._evaluate_number(vector.dz),
         )
+
+    def model_reference(self, geometry: BrickGeometry) -> FileModelReference:
+        """Keep the build direction in file space, before the geometry offset."""
+        if geometry.print_direction is None:
+            return FileModelReference(geometry.filename)
+        vector = self.evaluate_direction_vector(geometry.print_direction)
+        direction = unit_direction(
+            float(vector.dx.value), float(vector.dy.value), float(vector.dz.value)
+        )
+        return FileModelReference(geometry.filename, direction)
 
     def evaluate_axis(self, axis: RawAxis) -> Axis:
         """

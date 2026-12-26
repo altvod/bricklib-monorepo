@@ -3,6 +3,8 @@
 from pathlib import Path
 from zlib import crc32
 
+import numpy as np
+
 from bricklib_rendering_pyrender.specks import SPECK_GLSL
 
 
@@ -14,12 +16,14 @@ def install_surface_programs(renderer):
 
     def select_program(primitive, flags, program_flags):
         cache.transmission = hasattr(primitive, "_bricklib_transmission")
+        cache.layers = getattr(primitive, "_bricklib_layers", None)
         cache.grain = getattr(primitive, "_bricklib_grain", None)
         cache.specks = getattr(primitive, "_bricklib_specks", ())
         try:
             return select(primitive, flags, program_flags)
         finally:
             cache.specks = ()
+            cache.layers = None
             cache.grain = None
             cache.transmission = False
 
@@ -29,6 +33,12 @@ def install_surface_programs(renderer):
             # Nodes are named <object id>/<part index>. Share across parts.
             name = (node.name or "").rsplit("/", 1)[0]
             program.set_uniform("objectSeed", crc32(name.encode()) & 0x7FFFFFFF)
+            if layers := program._bricklib_layers:
+                program.set_uniform(
+                    "printDirection", np.asarray(layers.direction, dtype=float)
+                )
+                program.set_uniform("layerHeight", layers.layer_height_mm)
+                program.set_uniform("layerStrength", layers.strength)
             if program._bricklib_grain is not None:
                 program.set_uniform("surfaceGrain", program._bricklib_grain)
             for i, (color, shape) in enumerate(program._bricklib_values):
@@ -39,13 +49,25 @@ def install_surface_programs(renderer):
     renderer._bind_lighting = bind_lighting
 
 
-def specialize_program(program, count, grain):
+def specialize_program(program, count, grain, layers=False):
     """Extend the installed pyrender shader after its define substitution."""
     load = program._load
 
     def source(filename):
         text = load(filename)
         if Path(filename).name == "mesh.vert":
+            if layers:
+                text = _insert(
+                    text,
+                    "out vec3 frag_position;",
+                    "uniform vec3 printDirection;\nout vec4 printAxis;",
+                )
+                text = _insert(
+                    text,
+                    "mat4 N = transpose(inverse(M * inst_m));",
+                    "printAxis = vec4(mat3(N) * printDirection, "
+                    "dot(position, printDirection));",
+                )
             if grain:
                 text = _insert(text, "out vec3 frag_position;", "out mat3 grainFrame;")
                 text = _insert(
@@ -60,6 +82,11 @@ def specialize_program(program, count, grain):
             )
         if Path(filename).name == "mesh.frag":
             code = _COMMON
+            if layers:
+                code += _LAYERS
+                text = _insert(
+                    text, "vec3 n = normalize(get_normal());", "n = printedNormal(n);"
+                )
             if count:
                 code += SPECK_GLSL.replace("COUNT", str(count))
                 text = _insert(
@@ -114,6 +141,21 @@ vec3 centerOffset(ivec3 cell, int layer) {
     return vec3(v & 16777215u) / 16777216.0;
 }
 
+"""
+
+_LAYERS = """
+in vec4 printAxis;
+uniform float layerHeight;
+uniform float layerStrength;
+
+vec3 printedNormal(vec3 n) {
+    float layer = printAxis.w / layerHeight;
+    // Roll off before the two-pixel limit, including on grazing faces.
+    float visibility = 1.0 - smoothstep(0.15, 0.45, fwidth(layer));
+    float slope = 0.1 * layerStrength * cos(6.2831853 * layer);
+    vec3 axis = normalize(printAxis.xyz);
+    return normalize(n - visibility * slope * (axis - n*dot(axis, n)));
+}
 """
 
 _GRAIN = """

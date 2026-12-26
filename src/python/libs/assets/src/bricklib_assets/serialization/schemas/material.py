@@ -16,6 +16,8 @@ from bricklib_assets.asset_library.material import (
     MaterialSpeck,
     MaterialType,
     MaterialVendorInfo,
+    PrintDirection,
+    PrintLayers,
     SurfaceTexture,
     Transmission,
 )
@@ -59,6 +61,49 @@ class SurfaceTextureSchema(DataclassSchema):
     )
 
 
+class PrintDirectionSchema(DataclassSchema):
+    dataclass_type = PrintDirection
+    dx = fields.Float(required=True)
+    dy = fields.Float(required=True)
+    dz = fields.Float(required=True)
+
+    @validates_schema
+    def validate_direction(self, data, **kwargs):
+        if not any(data.values()):
+            raise ValidationError("Print direction must be a nonzero vector")
+
+
+class PrintDirectionField(fields.Nested):
+    """Preserve existing shorthand when round-tripping old materials."""
+
+    def _deserialize(self, value, attr, data, **kwargs):
+        if isinstance(value, str) and value in ("x", "y", "z"):
+            return value
+        return super()._deserialize(value, attr, data, **kwargs)
+
+    def _serialize(self, value, attr, obj, **kwargs):
+        if isinstance(value, str):
+            return value
+        return super()._serialize(value, attr, obj, **kwargs)
+
+
+class PrintLayersSchema(DataclassSchema):
+    """Model-local layer pitch and bump strength independent of transmission."""
+
+    dataclass_type = PrintLayers
+    enabled = fields.Boolean(load_default=PrintLayers.enabled)
+    layer_height_mm = fields.Float(
+        load_default=PrintLayers.layer_height_mm,
+        validate=validate.Range(min=0.001, max=10),
+    )
+    strength = fields.Float(
+        load_default=PrintLayers.strength, validate=validate.Range(min=0, max=1)
+    )
+    direction = PrintDirectionField(
+        PrintDirectionSchema, load_default=PrintLayers.direction
+    )
+
+
 class TransmissionSchema(DataclassSchema):
     """Fraction of transmitted light and index of refraction."""
 
@@ -99,6 +144,7 @@ class MaterialRepresentationSchema(DataclassSchema):
         validate=validate.Range(min=0.0, max=1.0),
     )
 
+    print_layers = fields.Nested(PrintLayersSchema)
     transmission = fields.Nested(TransmissionSchema)
     surface_texture = fields.Nested(SurfaceTextureSchema)
     specks = fields.List(fields.Nested(MaterialSpeckSchema), load_default=tuple)
@@ -106,6 +152,8 @@ class MaterialRepresentationSchema(DataclassSchema):
     @post_dump
     def omit_empty_effects(self, data, **kwargs):
         # Keep plain material source and cache fingerprints unchanged.
+        if data.get("print_layers") is None:
+            data.pop("print_layers", None)
         if data.get("transmission") is None:
             data.pop("transmission", None)
         if data.get("surface_texture") is None:

@@ -170,7 +170,7 @@ def _draft_preview_cache_key(
     generated_object_size: float | None = None,
 ) -> str:
     payload = {
-        "version": 4,
+        "version": 5,
         "project_id": app.registry.id.value,
         "asset_ref": _asset_ref_response(asset_ref),
         "updated_asset_id": updated_asset_id,

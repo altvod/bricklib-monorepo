@@ -291,6 +291,46 @@ class SerializationSchemaTest(unittest.TestCase):
         with self.assertRaises(ValidationError):
             schema.deserialize("#336699")
 
+    def test_print_layers_without_optics(self):
+        schema = MaterialRepresentationSchema()
+        base = {"color": "#113355"}
+        self.assertNotIn("print_layers", schema.dump(schema.load(base)))
+        layers = {
+            "enabled": False,
+            "direction": "y",
+            "strength": 0.7,
+            "layer_height_mm": 0.25,
+        }
+        dump = schema.dump(schema.load({**base, "print_layers": layers}))
+        self.assertEqual(dump["print_layers"], layers)
+        self.assertNotIn("transmission", dump)
+        for key, invalid in [
+            ("strength", -1),
+            ("strength", 1.1),
+            ("direction", "w"),
+            ("layer_height_mm", 0),
+            ("layer_height_mm", 11),
+        ]:
+            with self.assertRaises(ValidationError):
+                schema.load({**base, "print_layers": {key: invalid}})
+
+    def test_material_print_vectors_round_trip_and_reject_invalid_values(self):
+        schema = MaterialRepresentationSchema()
+        base = {"color": "#113355"}
+        for vector in ["x", "y", "z", {"dx": 0.5, "dy": 1, "dz": -1}]:
+            source = {**base, "print_layers": {"direction": vector}}
+            self.assertEqual(
+                schema.dump(schema.load(source))["print_layers"]["direction"], vector
+            )
+        for vector in [
+            {"dx": 0, "dy": 0, "dz": 0},
+            {"dx": 1, "dy": 1},
+            {"dx": 1, "dy": 0, "dz": float("inf")},
+            "custom",
+        ]:
+            with self.assertRaises(ValidationError):
+                schema.load({**base, "print_layers": {"direction": vector}})
+
     def test_transmission_round_trip_and_ranges(self):
         schema = MaterialRepresentationSchema()
         base = {"color": "#113355", "opacity": 0.6}

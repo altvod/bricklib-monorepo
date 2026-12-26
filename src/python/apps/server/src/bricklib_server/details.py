@@ -18,7 +18,9 @@ from bricklib_assets.asset_library.geometry.transformation import (
 )
 from bricklib_assets.catalog import ProjectAssetCatalog
 from bricklib_assets.editing.capabilities import asset_edit_capabilities
+from bricklib_assets.evaluation.geometry_evaluator import GeometryEvaluator
 from bricklib_assets.references import AssetRef, LibraryRef, ProjectRef
+from bricklib_core.exc import EvaluationError
 from bricklib_core.ids.project import (
     AssetLibraryReferenceId,
 )
@@ -33,6 +35,7 @@ from bricklib_video.loaders import VideoConfigLoader, VideoExportProfileLoader
 from bricklib_workspace.assets.editing.dtos import (
     detail_data_for,
 )
+from bricklib_workspace.project.formula_evaluator import ProjectFormulaEvaluator
 from bricklib_workspace.project.model.project import Project
 
 
@@ -208,6 +211,17 @@ def _brick_geometry_detail_data(
     asset,
 ) -> dict[str, object]:
     detail = _schema_detail_data(library_id, "brick-geometry", asset)
+    if asset.print_direction is not None:
+        evaluator = GeometryEvaluator(
+            ProjectFormulaEvaluator(app.registry.asset_library.variable_definitions)
+        )
+        try:
+            detail["resolved_print_direction"] = evaluator.model_reference(
+                asset
+            ).print_direction
+        except (EvaluationError, ValueError, ArithmeticError) as exc:
+            # Keep incomplete drafts editable while the user types a formula.
+            detail["print_direction_error"] = str(exc)
     schema_connections = detail.get("connections")
     schema_connections = (
         schema_connections if isinstance(schema_connections, list) else []

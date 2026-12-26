@@ -688,6 +688,7 @@ function materialFallbackDraft(tab) {
     roughness: data.roughness,
     transmission: data.transmission ?? data.representation?.transmission,
     surface_texture: data.surface_texture ?? data.representation?.surface_texture,
+    print_layers: data.print_layers ?? data.representation?.print_layers,
     specks: data.specks ?? data.representation?.specks,
     vendorInfo: {
       vendorName: data.vendor_info?.vendor_name || "",
@@ -731,6 +732,7 @@ function parseMaterialSource(content) {
     result.specks = representation?.specks || [];
     result.transmission = representation?.transmission;
     result.surface_texture = representation?.surface_texture;
+    result.print_layers = representation?.print_layers;
   }
   return result;
 }
@@ -1415,6 +1417,7 @@ function parseBrickGeometrySource(content) {
   const lines = content.replaceAll("\r\n", "\n").split("\n");
   const result = {
     filename: null,
+    print_direction: parseSimpleYamlDocument(content).print_direction,
     offsetSteps: null,
     connections: null,
   };
@@ -1491,6 +1494,9 @@ function parseBrickGeometryConnections(lines) {
 function normalizedBrickGeometryDraft(draft) {
   return {
     filename: draft.filename || "",
+    print_direction: draft.print_direction ? Object.fromEntries(
+      ["dx", "dy", "dz"].map(key => [key, String(draft.print_direction[key] ?? "0")]),
+    ) : null,
     offsetSteps: normalizedTransformationSteps(draft.offsetSteps || []),
     connections: (draft.connections || []).map((connection) =>
       normalizeBrickGeometryConnection(connection),
@@ -1513,6 +1519,14 @@ function brickGeometrySourceWithDraft(content, draft) {
   }
   const normalized = normalizedBrickGeometryDraft(draft);
   replaceOrInsertRootScalar(lines, "filename", normalized.filename, "id");
+  if (normalized.print_direction) {
+    replaceOrInsertRootBlock(lines, "print_direction", [
+      "print_direction:",
+      ...Object.entries(normalized.print_direction).map(([key, value]) => `  ${key}: ${formatYamlFormulaScalar(value)}`),
+    ], "filename");
+  } else {
+    removeRootYamlNode(lines, "print_direction");
+  }
   replaceOrInsertRootBlock(
     lines,
     "offset",
