@@ -1,3 +1,4 @@
+import { instanceList } from "./composition-instances.js";
 import { sendJson } from "../api.ts";
 import { activeTab, pendingStructuredDraft } from "../foundation.js";
 import { findKnownAsset, knownAssetsOfType } from "../values.js";
@@ -31,7 +32,13 @@ function field(title, value, change, options = null) {
     input.step = "any";
   }
   input.value = value;
-  input.onchange = () => change(input.type === "number" ? input.valueAsNumber : input.value);
+  input.onchange = () => {
+    if (input.type === "number" && !Number.isFinite(input.valueAsNumber)) {
+      input.value = value;
+      return;
+    }
+    change(input.type === "number" ? input.valueAsNumber : input.value);
+  };
   label.append(input);
   return label;
 }
@@ -244,25 +251,31 @@ export function exportComposition(tab, payload, actions) {
   dialog.showModal();
 }
 
-function nextId(items, base) {
+export function nextId(items, base) {
   let index = 1;
   while (items.some((item) => item.id === base + index)) index++;
   return base + index;
 }
 
-function download(url, filename) {
-  const link = element("a");
-  link.download = filename;
-  link.href = url;
-  link.click();
-}
-
-export function compositionEditor(tab, data, apply) {
+export function compositionEditor(tab, data, apply, initialize) {
   const root = element("section", "", "composition-editor");
-  const ui = (tab.companionState.composition ||= { view: 0, instance: 0 });
+  const ui = (tab.companionState.composition ||= { view: 0 });
   const draft = structuredClone(pendingStructuredDraft(tab, "composition") || data);
   const { views, instances } = draft;
-  const save = () => apply(tab, draft, "Edited composition.", { draftKey: "composition" });
+  const save = (rerender = true) =>
+    apply(tab, draft, "Edited composition.", { draftKey: "composition", rerender });
+  const rail = element("div", "", "composition-rail");
+  const content = element("div", "", "composition-section");
+  root.append(rail, content);
+  const tabs = ["View", "Instances", "Defaults"].map((name, index) => {
+    const choice = button(name, () => {
+      ui.section = index;
+      redraw();
+      initialize(content);
+    });
+    rail.append(choice);
+    return choice;
+  });
   const actions = (...buttons) => {
     const row = element("div", "", "composition-actions");
     row.append(...buttons);
@@ -270,8 +283,11 @@ export function compositionEditor(tab, data, apply) {
   };
   function section(title, ...fields) {
     const grid = element("div", "", "composition-fields");
-    grid.append(...fields);
-    root.append(element("h3", title), grid);
+    for (const item of fields) {
+      if (!item.querySelector('input[type="number"]')) item.classList.add("composition-wide");
+      grid.append(item);
+    }
+    content.append(element("h3", title), grid);
     return grid;
   }
   function edit(obj, key, title, options, fallback) {
@@ -286,161 +302,25 @@ export function compositionEditor(tab, data, apply) {
       options,
     );
   }
-  function vector(obj, key, label) {
-    return ["X", "Y", "Z"].map((axis, i) =>
-      field(label + " " + axis, obj[key][i], (value) => {
-        obj[key][i] = value;
-        save();
-      }),
-    );
-  }
   function redraw() {
-    ui.controller?.abort();
-    ui.controller = new AbortController();
-    const signal = ui.controller.signal;
-    root.replaceChildren();
+    content.replaceChildren();
+    ui.section ??= 0;
+    tabs.forEach((tab, i) => tab.setAttribute("aria-pressed", String(i === ui.section)));
+    tabs[1].textContent = "Instances · " + instances.length;
     ui.view = Math.max(0, Math.min(views.length - 1, ui.view));
-    ui.instance = Math.max(0, Math.min(instances.length - 1, ui.instance));
     const view = views[ui.view];
-    const instance = instances[ui.instance];
     const settings = { ...draft, ...view };
-    let crop;
-    renderViewBar();
-    renderPreview();
-    renderViewSettings();
-    renderFraming();
-    renderDefaults();
-    renderInstances();
-
-    function renderViewBar() {
-      const bar = actions();
-      for (const [i, item] of views.entries()) {
-        const choice = button(item.id, () => {
-          ui.view = i;
-          redraw();
-        });
-        choice.setAttribute("aria-pressed", i === ui.view);
-        bar.append(choice);
-      }
-      bar.append(
-        button("+ View", () => {
-          ui.view = views.push({ id: nextId(views, "view-"), yaw_degrees: 0, pitch_degrees: 0 }) - 1;
-          save();
-        }),
-      );
-      root.append(bar);
-    }
-
-    function renderPreview() {
-      const image = element("img");
-      image.alt = "Composition preview";
-      image.draggable = false;
-      image.hidden = true;
-      const status = element("div", "", "status-line");
-      const orbit = structuredClone(view);
-      let rendered;
-      let serial = 0;
-      const capture = button(
-        "Capture current view",
-        () => {
-          Object.assign(view, orbit);
-          if (crop) view.framing = { ...settings.framing, ...crop };
-          save();
-        },
-        true,
-      );
-      const png = button(
-        "Download PNG",
-        () => download(rendered.image, draft.id + "-" + view.id + ".png"),
-        true,
-      );
-      const all = button(
-        "Export all views",
-        async () => {
-          all.disabled = true;
-          status.textContent = "Rendering saved views…";
-          try {
-            const result = await sendJson("/api/previews/composition", { detail: draft, all: true });
-            download(result.archive, draft.id + ".zip");
-            status.textContent = views.length + " images exported.";
-          } catch (error) {
-            status.textContent = error.message;
-          } finally {
-            all.disabled = false;
-          }
-        },
-        !instances.length,
-      );
-      async function preview() {
-        const revision = ++serial;
-        png.disabled = capture.disabled = zoomOut.disabled = zoomIn.disabled = true;
-        if (!instances.length) {
-          status.textContent = "Add a brick to preview this composition.";
-          return;
-        }
-        const detail = { ...draft, views: [orbit] };
-        status.textContent = "Rendering…";
-        try {
-          const result = await sendJson("/api/previews/composition", { detail, view_id: view.id }, signal);
-          if (revision !== serial || signal.aborted) return;
-          rendered = result;
-          crop = result.crop;
-          image.src = result.image;
-          image.hidden = false;
-          capture.disabled = png.disabled = false;
-          zoomOut.disabled = zoomIn.disabled = !crop;
-          status.textContent =
-            settings.width_px +
-            " × " +
-            settings.height_px +
-            " px · Drag to orbit. " +
-            (crop ? "Shift-drag to pan. " : "") +
-            "Capture to keep this view.";
-        } catch (error) {
-          if (!signal.aborted && revision === serial) status.textContent = error.message;
-        }
-      }
-      let drag;
-      image.onpointerdown = (e) => {
-        image.setPointerCapture(e.pointerId);
-        drag = [e.clientX, e.clientY];
-      };
-      image.onpointerup = (e) => {
-        if (!drag) return;
-        const dx = e.clientX - drag[0];
-        const dy = e.clientY - drag[1];
-        if (e.shiftKey && crop && rendered.axes) {
-          const [right, up] = rendered.axes;
-          const width = Math.min(
-            image.clientWidth,
-            (image.clientHeight * settings.width_px) / settings.height_px,
-          );
-          const center_mm = crop.center_mm.map(
-            (x, i) => x + ((dy * up[i] - dx * right[i]) * crop.width_mm) / width,
-          );
-          orbit.framing = { ...settings.framing, ...crop, center_mm };
-        } else {
-          orbit.yaw_degrees += Math.round(dx / 2);
-          orbit.pitch_degrees -= Math.round(dy / 2);
-        }
-        drag = null;
-        preview();
-      };
-      const zoom = (scale) => {
-        if (!crop) return;
-        orbit.framing = { ...settings.framing, ...crop, width_mm: crop.width_mm * scale };
-        preview();
-      };
-      const zoomOut = button("Zoom out", () => zoom(1.2), true);
-      const zoomIn = button("Zoom in", () => zoom(1 / 1.2), true);
-      root.append(image, status, actions(zoomOut, zoomIn, capture, button("Reset view", redraw), png, all));
-      setTimeout(() => {
-        if (root.isConnected && !signal.aborted) preview();
-      }, 150);
+    if (ui.section === 1) {
+      content.append(instanceList(draft, ui, save, initialize, tabs[1]));
+    } else if (ui.section === 2) {
+      renderDefaults();
+    } else {
+      renderViewSettings();
+      renderFraming();
     }
 
     function renderViewSettings() {
-      const viewFields = section(
+      section(
         "View",
         edit(view, "id", "View ID"),
         edit(view, "yaw_degrees", "Yaw (°)"),
@@ -464,9 +344,17 @@ export function compositionEditor(tab, data, apply) {
           ["custom", "Custom"],
         ],
       );
-      viewFields.append(output);
+      const overrides = element("details", "", "composition-output");
+      overrides.open = custom;
+      const outputs = element("div", "", "composition-fields");
+      outputs.append(output);
+      overrides.append(
+        element("summary", "Output · " + settings.width_px + " × " + settings.height_px + " px"),
+        outputs,
+      );
+      content.append(overrides);
       if (custom) {
-        viewFields.append(
+        outputs.append(
           edit(view, "width_px", "View width (px)", null, settings.width_px),
           edit(view, "height_px", "View height (px)", null, settings.height_px),
           edit(view, "background", "View background (RGBA)", null, settings.background),
@@ -483,7 +371,7 @@ export function compositionEditor(tab, data, apply) {
         views.splice(ui.view, 0, item);
         save();
       };
-      root.append(
+      content.append(
         actions(
           button("Duplicate", () => {
             ui.view = views.push({ ...structuredClone(view), id: nextId(views, "view-") }) - 1;
@@ -521,7 +409,7 @@ export function compositionEditor(tab, data, apply) {
               return;
             }
             frame.type = value;
-            if (value === "fixed" && crop) Object.assign(frame, crop);
+            if (value === "fixed" && ui.crop) Object.assign(frame, ui.crop);
             commitFrame();
           },
           [
@@ -573,83 +461,24 @@ export function compositionEditor(tab, data, apply) {
           else delete draft.floor_color;
           save();
         }),
-        field("Floor position", draft.floor_position ?? "bounds", (mode) => {
-          draft.floor_position = mode;
-          if (mode === "fixed") draft.floor_z_mm ??= 0;
-          else delete draft.floor_z_mm;
-          save();
-        }, [
-          ["bounds", "Bounding box"],
-          ["geometry", "Lowest vertex"],
-          ["fixed", "Fixed world Z"],
-        ]),
+        field(
+          "Floor position",
+          draft.floor_position ?? "bounds",
+          (mode) => {
+            draft.floor_position = mode;
+            if (mode === "fixed") draft.floor_z_mm ??= 0;
+            else delete draft.floor_z_mm;
+            save();
+          },
+          [
+            ["bounds", "Bounding box"],
+            ["geometry", "Lowest vertex"],
+            ["fixed", "Fixed world Z"],
+          ],
+        ),
       );
       if (draft.floor_position === "fixed") {
         defaults.append(edit(draft, "floor_z_mm", "Floor Z (mm)"));
-      }
-    }
-
-    function renderInstances() {
-      const bricks = knownAssetsOfType("materialized-brick").map(
-        (asset) => asset.library_id + "." + asset.asset_id,
-      );
-      root.append(element("h3", "Instances · " + instances.length));
-      const picker = field(
-        "Instance",
-        ui.instance,
-        (value) => {
-          ui.instance = Number(value);
-          redraw();
-        },
-        instances.map((item, i) => [i, item.id + " · " + item.materialized_brick_id]),
-      );
-      root.append(
-        actions(
-          picker,
-          button(
-            "Add brick",
-            () => {
-              ui.instance =
-                instances.push({
-                  id: nextId(instances, "brick-"),
-                  materialized_brick_id: bricks[0],
-                  position_mm: [0, 0, 0],
-                  rotation_degrees: [0, 0, 0],
-                }) - 1;
-              save();
-            },
-            !bricks.length,
-          ),
-          button(
-            "Remove brick",
-            () => {
-              instances.splice(ui.instance, 1);
-              for (const item of [draft, ...views])
-                if (item.framing)
-                  item.framing.object_ids = item.framing.object_ids.filter((id) => id !== instance.id);
-              save();
-            },
-            !instance,
-          ),
-        ),
-      );
-      if (instance) {
-        const options = [...new Set([instance.materialized_brick_id, ...bricks])];
-        section(
-          "Placement",
-          field("Instance ID", instance.id, (value) => {
-            for (const item of [draft, ...views])
-              if (item.framing)
-                item.framing.object_ids = item.framing.object_ids.map((id) =>
-                  id === instance.id ? value : id,
-                );
-            instance.id = value;
-            save();
-          }),
-          edit(instance, "materialized_brick_id", "Materialized brick", options),
-          ...vector(instance, "position_mm", "mm"),
-          ...vector(instance, "rotation_degrees", "Degrees"),
-        );
       }
     }
   }

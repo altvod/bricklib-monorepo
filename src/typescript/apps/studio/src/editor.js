@@ -100,6 +100,7 @@ Object.assign(actions, createTags({
   renderTree: (...args) => actions.renderTree(...args),
 }));
 Object.assign(actions, createInspector({
+  applyStructuredAssetDraft: (...args) => actions.applyStructuredAssetDraft(...args),
   saveActiveTab: (...args) => actions.saveActiveTab(...args),
   scheduleEditorPreviewAutoRefresh: (...args) => actions.scheduleEditorPreviewAutoRefresh(...args),
   initializeAssetPreviewsIn: (...args) => actions.initializeAssetPreviewsIn(...args),
@@ -124,6 +125,7 @@ Object.assign(actions, createInspector({
   syncAndRenderSelection: (...args) => actions.syncAndRenderSelection(...args),
 }));
 Object.assign(actions, createExports({
+  initializeAssetPreviewsIn: (...args) => actions.initializeAssetPreviewsIn(...args),
   openAsset: (...args) => actions.openAsset(...args),
   reloadProjectData: (...args) => actions.reloadProjectData(...args),
   redrawPreviewContent: (...args) => actions.redrawPreviewContent(...args),

@@ -460,6 +460,8 @@ function previewModesForTab(tab) {
       ];
     case "video":
       return [["export", "Export"]];
+    case "composition":
+      return [["composition", "Preview"]];
     case "set":
       return [["inventory", "Inventory"]];
     case "camera-preset":

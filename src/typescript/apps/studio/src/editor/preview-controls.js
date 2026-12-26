@@ -327,6 +327,7 @@ export function createPreviewControls({redrawPreviewContent, openManualStepPrevi
   }
 
   function handleSourceEditorInput(tab) {
+    tab.companionState?.composition?.changed?.();
     updatePreviewToolbarStatus(tab);
     scheduleEditorPreviewAutoRefresh(tab);
     if (editorMode(tab) === "bams-script") {

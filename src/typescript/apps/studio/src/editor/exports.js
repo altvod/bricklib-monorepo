@@ -17,7 +17,7 @@ import { showError } from "../shell.js";
 import { state } from "../state.js";
 import { assetDropPayload } from "../structure.js";
 
-export function createExports({openAsset, reloadProjectData, redrawPreviewContent, applyStructuredAssetDraft, openDocumentPagePreviewModal, renderAssetSettingsCopyTarget, renderBrickGeometryEditor, renderCameraPresetEditor, renderConnectionPortEditor, renderConnectionPrimitiveEditor, renderDocumentEditor, renderDocumentExportProfileEditor, renderEditableAssetReference, renderEditor, renderLightingPresetEditor, renderManualAnimationStyleEditor, renderManualStyleEditor, renderMaterialEditor, renderMaterializedBrickCompanion, renderPageFormatEditor, renderPageFormatPreviewPane, renderScenePresetEditor, renderTransformTemplateEditor, renderVariableEditor, renderVideoEditor, renderVideoExportProfileEditor}) {
+export function createExports({initializeAssetPreviewsIn, openAsset, reloadProjectData, redrawPreviewContent, applyStructuredAssetDraft, openDocumentPagePreviewModal, renderAssetSettingsCopyTarget, renderBrickGeometryEditor, renderCameraPresetEditor, renderConnectionPortEditor, renderConnectionPrimitiveEditor, renderDocumentEditor, renderDocumentExportProfileEditor, renderEditableAssetReference, renderEditor, renderLightingPresetEditor, renderManualAnimationStyleEditor, renderManualStyleEditor, renderMaterialEditor, renderMaterializedBrickCompanion, renderPageFormatEditor, renderPageFormatPreviewPane, renderScenePresetEditor, renderTransformTemplateEditor, renderVariableEditor, renderVideoEditor, renderVideoExportProfileEditor}) {
   function renderPageFormatPreviewControls(tab) {
     const draft = pageFormatDraft(tab);
     const controls = makeElement("div", { className: "page-format-preview-controls" });
@@ -682,7 +682,7 @@ export function createExports({openAsset, reloadProjectData, redrawPreviewConten
         card.appendChild(renderManualStyleEditor(tab));
         break;
       case "composition":
-        card.appendChild(compositionEditor(tab, data, applyStructuredAssetDraft));
+        card.appendChild(compositionEditor(tab, data, applyStructuredAssetDraft, initializeAssetPreviewsIn));
         break;
       case "video":
         card.appendChild(renderVideoEditor(tab));

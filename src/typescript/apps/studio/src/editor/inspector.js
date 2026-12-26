@@ -16,7 +16,9 @@ import { elements, state } from "../state.js";
 import { ownerEntityRef, ownerFilterValueForAsset, ownerFilterValueForConfigFile, setupAssetDragSource, setupAssetDropTarget } from "../structure.js";
 import { applyAssetTagState, findKnownAsset, knownAssetsOfType, resetBamsStepInspection, syncSelectionToActiveTab, syncTabDirty } from "../values.js";
 
-export function createInspector({saveActiveTab, initializeAssetPreviewsIn, scheduleEditorPreviewAutoRefresh, handleSourceEditorInput, loadBrowserItems, openAsset, refreshEditorDraftPreview, reloadProjectData, renderActiveModal, renderAssets, renderBamsCompanion, renderBrickGeometryCompanion, renderDocumentExportPane, renderDocumentPreviewPane, renderEditor, renderEditorTabsOnly, renderPageFormatPreviewControls, renderTree, renderVideoExportPane, setEditorPreviewAutoRefresh, setupModalOverlayDismiss, syncAndRenderSelection}) {
+import { compositionPreview } from "./composition-preview.js";
+
+export function createInspector({applyStructuredAssetDraft, saveActiveTab, initializeAssetPreviewsIn, scheduleEditorPreviewAutoRefresh, handleSourceEditorInput, loadBrowserItems, openAsset, refreshEditorDraftPreview, reloadProjectData, renderActiveModal, renderAssets, renderBamsCompanion, renderBrickGeometryCompanion, renderDocumentExportPane, renderDocumentPreviewPane, renderEditor, renderEditorTabsOnly, renderPageFormatPreviewControls, renderTree, renderVideoExportPane, setEditorPreviewAutoRefresh, setupModalOverlayDismiss, syncAndRenderSelection}) {
   function renderAssetSettingsCopyTarget(tab) {
     const assetType = tab.asset.asset_type;
     const target = makeElement("div", {
@@ -1176,6 +1178,7 @@ export function createInspector({saveActiveTab, initializeAssetPreviewsIn, sched
   }
 
   function renderPreviewModeContent(tab, mode) {
+    if (mode === "composition") return compositionPreview(tab, applyStructuredAssetDraft, renderEditor);
     if (mode === "materializations") {
       return renderMaterializations(tab, {
         initializeAssetPreviewsIn, loadBrowserItems, openAsset,

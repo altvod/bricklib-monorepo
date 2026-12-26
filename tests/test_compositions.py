@@ -269,3 +269,24 @@ class CompositionTest(unittest.TestCase):
         preset.write_text(preset.read_text() + "\n")
         self.post("previews/composition", detail=data, view_id="default")
         self.assertEqual(renderer.render.call_count, 6)
+        plain = renderer.render.call_args.args[0].scene.objects
+        selected = data["instances"][0]["id"]
+        self.post(
+            "previews/composition",
+            detail=data,
+            view_id="default",
+            highlight_id=selected,
+        )
+        outlined = renderer.render.call_args.args[0].scene.objects
+        self.assertEqual(
+            [
+                obj.id
+                for obj, original in zip(outlined, plain, strict=True)
+                if obj != original
+            ],
+            [selected],
+        )
+        self.assertEqual(outlined[0].style.edge_style.width_mm, 0.6)
+        self.post("previews/composition", detail=data, all=True, highlight_id=selected)
+        self.assertEqual(renderer.render.call_args.args[0].scene.objects, plain)
+        self.assertEqual(renderer.render.call_count, 10)

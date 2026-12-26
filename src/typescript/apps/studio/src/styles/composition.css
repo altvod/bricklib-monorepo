@@ -1,0 +1,376 @@
+.editor-workspace.has-preview-pane.composition-workspace {
+  grid-template-columns: minmax(0, calc(var(--editor-width) - 6px)) 12px minmax(0, 1fr);
+  column-gap: 0;
+}
+.composition-workspace .preview-pane-content {
+  align-content: stretch;
+  grid-template-rows: minmax(0, 1fr);
+}
+.composition-workspace .structured-editor-panel:has(.composition-editor),
+.composition-editor,
+.instance-list,
+.composition-preview,
+.composition-viewer {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  min-height: 0;
+  min-width: 0;
+  height: 100%;
+}
+.composition-editor,
+.composition-section,
+.composition-viewer,
+.instance-rows {
+  flex: 1;
+  min-height: 0;
+  min-width: 0;
+}
+.composition-section,
+.instance-rows {
+  overflow: auto;
+}
+.composition-rail {
+  display: flex;
+  gap: 4px;
+  padding: 3px;
+  background: var(--panel-soft);
+  border-radius: 6px;
+}
+.composition-rail button {
+  background: transparent;
+  flex: 1;
+  border: 1px solid transparent;
+  font-size: 13px;
+  color: var(--muted);
+}
+.composition-rail button[aria-pressed="true"] {
+  border-color: var(--border);
+  background: var(--panel);
+  color: var(--accent);
+}
+.composition-section > h3:first-child {
+  margin-top: 4px;
+}
+.composition-editor .composition-fields,
+.instance-fields {
+  display: grid;
+  min-width: 0;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 6px 10px;
+}
+.composition-wide {
+  grid-column: 1 / -1;
+}
+.composition-output {
+  margin: 14px 0;
+  font-size: 13px;
+}
+.composition-output summary {
+  cursor: pointer;
+  margin-bottom: 8px;
+}
+.composition-preview .composition-actions,
+.instance-list .composition-actions {
+  align-items: center;
+  margin: 0;
+}
+.instance-list .composition-actions input {
+  flex: 1;
+  min-width: 0;
+}
+.instance-card {
+  display: grid;
+  grid-template-columns: 22px 46px minmax(0, 1fr) 24px;
+  align-items: start;
+  gap: 6px;
+  border: 1px dashed var(--border);
+  background: color-mix(in srgb, var(--panel-soft) 32%, var(--panel));
+  border-radius: 6px;
+  padding: 8px 4px;
+}
+.instance-card:focus-within {
+  border-color: var(--accent);
+}
+.instance-card.dragging {
+  opacity: 0.5;
+}
+.instance-card [draggable="true"] {
+  cursor: grab;
+}
+.instance-card .set-brick-thumbnail {
+  width: 46px;
+  height: 46px;
+  align-self: start;
+}
+.instance-fields .formula-input-group {
+  padding: 0;
+}
+.instance-fields .formula-input-group + .formula-input-group {
+  padding-left: 8px;
+}
+.instance-fields .formula-input {
+  grid-template-columns: 12px minmax(0, 1fr) auto;
+}
+.instance-fields input[type="number"] {
+  appearance: textfield;
+}
+.instance-fields input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.instance-fields :is(.structured-input, .structured-select) {
+  min-width: 0;
+  width: 100%;
+  font-size: 12px;
+  padding: 3px 4px;
+}
+.instance-summary {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 11px;
+  color: var(--muted);
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  min-width: 0;
+}
+.instance-summary span {
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.instance-summary:hover {
+  color: var(--accent);
+}
+.instance-list .set-brick-insert-zone {
+  height: 9px;
+}
+.instance-list .drag-over {
+  background: var(--accent);
+  color: var(--panel);
+}
+.instance-list .set-brick-add-box {
+  width: 100%;
+  flex-shrink: 0;
+}
+.composition-preview .composition-actions label {
+  flex: initial;
+  min-width: 0;
+}
+
+.composition-stage {
+  flex: 1;
+  min-height: 148px;
+  position: relative;
+  background: var(--panel-soft);
+  border-radius: 6px;
+  border: 1px solid var(--border);
+  overflow: hidden;
+}
+.composition-stage img {
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+  touch-action: none;
+  cursor: grab;
+}
+.composition-stage img:active {
+  cursor: grabbing;
+}
+.composition-stage > button,
+.composition-stage .preview-view-controls {
+  position: absolute;
+  background: color-mix(in srgb, var(--panel) 90%, transparent);
+  border-radius: 6px;
+}
+.composition-stage > button {
+  bottom: 8px;
+  left: 8px;
+}
+.composition-stage .composition-expand {
+  right: 8px;
+  left: auto;
+}
+.composition-stage .preview-view-controls {
+  grid-template-columns: 1fr 1fr;
+  padding: 4px;
+  align-items: center;
+}
+.composition-stage .preview-view-pad {
+  grid-column: span 2;
+}
+.composition-stage .preview-view-controls > button {
+  margin: 4px 0 0;
+}
+.composition-filmstrip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  position: relative;
+  flex-shrink: 0;
+}
+.composition-filmstrip button {
+  display: block;
+  flex: 0 0 clamp(68px, 20%, 120px);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: 12px;
+  padding: 4px;
+}
+.composition-filmstrip img {
+  display: block;
+  width: 100%;
+  height: clamp(54px, 8vh, 85px);
+  object-fit: contain;
+}
+.composition-filmstrip button[aria-pressed="true"] {
+  color: var(--accent);
+  border-color: var(--accent);
+  box-shadow: inset 0 0 0 1px var(--accent);
+}
+.composition-fullscreen {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  background: var(--panel);
+  border: none;
+  padding: 10px;
+}
+.composition-editor {
+  container-type: inline-size;
+}
+@container (width < 405px) {
+  .instance-card {
+    grid-template-columns: 20px minmax(0, 1fr) 22px;
+    gap: 3px;
+  }
+  .instance-card .set-brick-thumbnail {
+    display: none;
+  }
+  .instance-fields {
+    column-gap: 5px;
+  }
+  .composition-rail button {
+    padding-inline: 5px;
+  }
+}
+.composition-preview .status-line {
+  font-size: 12px;
+  overflow-wrap: anywhere;
+  max-height: 4em;
+  overflow-y: auto;
+  flex-shrink: 0;
+}
+.composition-viewer {
+  min-height: 275px;
+}
+
+.composition-filmstrip img:not([src]) {
+  visibility: hidden;
+}
+.composition-stage .preview-view-controls {
+  opacity: 0.8;
+}
+.composition-stage .preview-view-controls:is(:hover, :focus-within) {
+  opacity: 1;
+}
+.composition-divider {
+  cursor: col-resize;
+  touch-action: none;
+}
+.composition-divider:hover,
+.composition-divider:active {
+  background: linear-gradient(to right, transparent 45%, var(--accent) 45% 55%, transparent 55%);
+}
+.composition-workspace .asset-settings-copy-target {
+  padding: 4px;
+  min-height: 28px;
+}
+.composition-workspace .preview-companion {
+  position: relative;
+  gap: 0;
+  container-type: inline-size;
+}
+.composition-workspace .preview-pane-content {
+  border: 1px solid var(--border);
+  border-top: none;
+  border-radius: 0 0 6px 6px;
+  padding: 10px;
+  background: var(--panel);
+}
+@container (width >= 320px) {
+  .composition-toolbar {
+    position: absolute;
+    top: 0;
+    right: 0;
+  }
+}
+.composition-toolbar button {
+  background: transparent;
+  border-color: transparent;
+}
+.composition-view-badge {
+  position: absolute;
+  top: 10px;
+  left: 10px;
+  max-width: calc(100% - 96px);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--text);
+  background: var(--panel);
+  border-radius: 6px;
+  padding: 7px 10px;
+}
+.composition-view-badge,
+.composition-stage > button,
+.composition-stage .preview-view-controls {
+  box-shadow: 0 2px 6px rgb(0 0 0 / 12%);
+  border: 1px solid var(--border);
+}
+.composition-stage .preview-view-controls button {
+  color: var(--muted);
+}
+.composition-stage .preview-view-controls button:hover {
+  color: var(--accent);
+}
+.composition-stage .preview-view-mode-button {
+  border-top: 1px solid var(--border);
+}
+.composition-preview .action-button {
+  font-size: 12px;
+}
+.composition-downloads {
+  border-top: 1px solid var(--border);
+  justify-content: flex-end;
+  padding-top: 8px;
+}
+.composition-downloads button:last-child,
+.composition-downloads button:last-child:hover {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--panel);
+}
+.composition-filmstrip button:last-child {
+  flex: 1 0 48px;
+  max-width: 62px;
+  border-style: dashed;
+  color: var(--accent);
+}
+.composition-filmstrip button:last-child svg {
+  display: block;
+  margin: 0 auto 6px;
+}
+.asset-editor-view:has(.composition-workspace) {
+  max-width: none;
+}
+@container (width < 380px) {
+  .composition-filmstrip button:not(:last-child) {
+    flex-basis: max(56px, calc((100% - 72px) / 4));
+  }
+}

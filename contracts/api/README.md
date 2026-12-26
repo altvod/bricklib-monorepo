@@ -239,4 +239,6 @@ review the replacement instances and use the standard staged updates.
 The render endpoint takes schema-shaped detail and either view_id or
 `all: true`. It returns an image PNG data URL and an optional fixed crop,
 or an archive ZIP data URL with one PNG per view in source order.
+An optional `highlight_id` outlines one instance in a single preview.
+Outlined previews bypass the image cache. ZIP requests ignore the field.
 Both operations leave source files untouched.

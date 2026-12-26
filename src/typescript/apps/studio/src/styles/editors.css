@@ -1277,11 +1277,3 @@
 }
 .composition-actions label { flex: 1; min-width: min(100%, 180px); }
 .composition-actions button[aria-pressed="true"] { border-color: var(--accent); color: var(--accent); }
-.composition-editor img {
-  width: 100%;
-  max-height: 46vh;
-  object-fit: contain;
-  touch-action: none;
-  cursor: grab;
-  background: var(--border);
-}

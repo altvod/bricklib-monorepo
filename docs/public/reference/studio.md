@@ -350,15 +350,29 @@ For a simulated pile, set Floor Z (mm) to the physical support height.
 Choose the scene preset separately to change lighting and outlines.
 
 Open **assembled-line** under **Structure → composition** in the basic
-example. Choose a view, drag to orbit, Shift-drag to pan and use the zoom
-buttons to inspect it. **Capture current view** transfers the preview to the
-draft, including the fixed crop for a directional camera. **Reset view**
-discards temporary navigation. **Download PNG** takes the current preview.
-**Export all views** downloads the draft's named views as a ZIP.
+example. The left pane edits the draft. Select a thumbnail on the right
+to switch views, drag thumbnails to reorder them or use **+ View** to add one.
 
-Use **View** to edit camera angles, override output settings and duplicate
-or reorder views. Under **Instances**, select a brick to edit its reference,
-translation or rotation. **Save** persists these changes.
+- **View** edits the selected camera, framing and output overrides.
+- **Instances** lists placed bricks. Filter by ID or brick, or use **Compact**
+  and click a transform to expand it. Enter numbers in the left column for
+  position in millimetres and the right column for rotation in degrees.
+  Focus a field to see its full precision. Drag a handle between rows to
+  reorder, or onto **Add brick** to duplicate. Drop a materialized brick
+  between rows to insert it or onto a selector to replace its reference.
+- **Defaults** sets the shared camera, scene, output and floor settings.
+
+Drag the preview to orbit, Shift-drag to pan and scroll to zoom. Pan and
+zoom require a directional camera. With the preview focused, press **F**
+for the full window, use the left and right arrows to switch views and
+press **Esc** to return. Turn off **Auto-refresh** to batch edits before
+choosing **Refresh**.
+
+**Capture current view** transfers temporary navigation to the draft,
+including the fixed crop for a directional camera. **Reset view** discards
+temporary navigation. **Download PNG** takes the current preview.
+**Export all views (ZIP)** uses the draft's named views. Neither includes
+the focused brick outline. **Save** persists draft changes.
 
 In a manual's **Editor**, choose **Export as composition** and **Prepare**.
 Studio processes the whole draft and asks which subassembly to use if several

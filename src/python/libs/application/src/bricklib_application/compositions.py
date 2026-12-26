@@ -17,6 +17,7 @@ from bricklib_application.previews import (
     _rotation_transform,
     _tuple_to_direction_vector,
 )
+from bricklib_core.colors.model import RgbaColor
 from bricklib_core.geometry.primitives.point import Point
 from bricklib_core.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib_core.geometry.primitives.transformation import (
@@ -38,6 +39,8 @@ from bricklib_rendering.framing import (
 )
 from bricklib_rendering.output import ImageSize, PixelRenderOutput
 from bricklib_rendering.scene import (
+    EdgeStyle,
+    FixedEdgeShading,
     RenderObject,
     RenderRequest,
     RenderScene,
@@ -277,6 +280,9 @@ def render_view(app, data, *, cache_dir=None, dependencies=()):
     config = CompositionSchema().load(data["detail"])
 
     def render(item):
+        # Editor-only overlays never enter the export cache or a ZIP.
+        if data.get("highlight_id") and data.get("all") is not True:
+            return _render(app, config, item, highlight_id=data["highlight_id"])
         if not cache_dir:
             return _render(app, config, item)
         # One cache entry per effective view, shared by preview and ZIP export.
@@ -326,8 +332,17 @@ def render_view(app, data, *, cache_dir=None, dependencies=()):
     )
 
 
-def _render(app, config, view):
+def _render(app, config, view, *, highlight_id=None):
     request = composition_request(app, config, view)
+    if highlight_id:
+        edge = EdgeStyle(FixedEdgeShading(RgbaColor(0, 0.8, 1)), width_mm=0.6)
+        objects = tuple(
+            replace(obj, style=replace(obj.style, edge_style=edge))
+            if obj.id == highlight_id
+            else obj
+            for obj in request.scene.objects
+        )
+        request = replace(request, scene=replace(request.scene, objects=objects))
     renderer = app._renderer_instance()
     framing = view.get("framing", config["framing"])
     crop = None
