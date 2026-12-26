@@ -36,3 +36,12 @@ formulas outside variable definitions and in project and set BAMS formulas.
 Check before variable expansion, including nested expressions and zero with
 units. Unitless zero is valid. Project validation and staged edits share this
 rule. See [policy tests](../../tests/test_distance_policy.py).
+
+## Compositions
+
+Project and set `compositions/` directories share a project-wide ID namespace.
+[CompositionSchema](../../src/python/libs/workspace/src/bricklib_workspace/serialization/schemas/composition.py)
+validates source and structured edits. Index references to materialized bricks
+and camera and scene presets in defaults and views. Manual export freezes the
+placements at export time. Rendering depends only on the composition and its
+referenced assets.

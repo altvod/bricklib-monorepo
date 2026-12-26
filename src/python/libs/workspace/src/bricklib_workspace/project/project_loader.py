@@ -5,6 +5,7 @@ from fschema import FSLoader
 
 from bricklib_workspace.project.model.project import (
     BrickSet,
+    CompositionDefinition,
     DocumentDefinition,
     DocumentExportProfileDefinition,
     ManualAnimationStyleDefinition,
@@ -67,6 +68,10 @@ def _project_with_relative_paths(project: Project, project_root: Path) -> Projec
             _document_with_relative_path(item, project_root)
             for item in project.documents
         ),
+        compositions=tuple(
+            _composition_with_relative_path(item, project_root)
+            for item in project.compositions
+        ),
         videos=tuple(
             _video_with_relative_path(item, project_root) for item in project.videos
         ),
@@ -91,6 +96,10 @@ def _set_with_relative_paths(brick_set: BrickSet, project_root: Path) -> BrickSe
         documents=tuple(
             _document_with_relative_path(item, project_root)
             for item in brick_set.documents
+        ),
+        compositions=tuple(
+            _composition_with_relative_path(item, project_root)
+            for item in brick_set.compositions
         ),
         videos=tuple(
             _video_with_relative_path(item, project_root) for item in brick_set.videos
@@ -165,6 +174,16 @@ def _video_export_profile_with_relative_path(
     return dataclasses.replace(
         profile,
         path=_relative_to_project(profile.path, project_root),
+    )
+
+
+def _composition_with_relative_path(
+    composition: CompositionDefinition,
+    project_root: Path,
+) -> CompositionDefinition:
+    return dataclasses.replace(
+        composition,
+        path=_relative_to_project(composition.path, project_root),
     )
 
 

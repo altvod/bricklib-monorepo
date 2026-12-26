@@ -1,3 +1,4 @@
+import { exportComposition } from "./composition.js";
 import { createIcon } from "../icons.ts";
 import { createViewControls } from "../view-controls.js";
 import { previewViewControlsEnabled } from "../preview.js";
@@ -501,6 +502,7 @@ class Editor {
         button("Rename", () => this.change({ type: "rename", name: this.step }), blocked || this.page),
       );
     header.append(
+      button("Export as composition", () => exportComposition(this.tab, this.data(), this.callbacks), blocked || this.page),
       button("Undo", () => this.history(false), blocked || !this.undo.length),
       button("Redo", () => this.history(true), blocked || !this.redo.length),
     );

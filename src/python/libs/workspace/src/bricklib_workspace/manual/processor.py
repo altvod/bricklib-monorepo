@@ -652,7 +652,7 @@ class ManualPlanProcessor:
             )
         return SubassemblyStepOutput(
             subassembly_name=request.subassembly.display_name,
-            objects=self._snapshot_subassembly_objects(
+            objects=self.snapshot_subassembly_objects(
                 request.subassembly.subassembly_id
             ),
             styles={}
@@ -723,12 +723,13 @@ class ManualPlanProcessor:
             self._get_subassembly(subassembly_id)
         except InvalidManualStepError:
             return self._snapshot_brick_objects(fallback_brick_instance_ids)
-        return self._snapshot_subassembly_objects(subassembly_id)
+        return self.snapshot_subassembly_objects(subassembly_id)
 
-    def _snapshot_subassembly_objects(
+    def snapshot_subassembly_objects(
         self,
         subassembly_id: SubassemblyId,
     ) -> tuple[AssemblyObjectSnapshot, ...]:
+        """Capture final placements independently of the visible step output."""
         return self._snapshot_brick_objects(
             tuple(
                 placed_brick.brick_instance_id

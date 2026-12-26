@@ -291,3 +291,24 @@ Hover a control or move keyboard focus to it for hints. Escape dismisses the sha
 hint. Some specialized controls use native browser help. If a render fails, read the
 message, correct the draft and refresh. **Retry step** targets a failed manual image.
 See the [Studio guide](../guides/studio.md) for a complete assembly workflow.
+
+## Compositions
+
+Open **assembled-line** under **Structure → composition** in the basic
+example. Choose a view, drag to orbit, Shift-drag to pan and use the zoom
+buttons to inspect it. **Capture current view** transfers the preview to the
+draft, including the fixed crop for a directional camera. **Reset view**
+discards temporary navigation. **Download PNG** takes the current preview.
+**Export all views** downloads the draft's named views as a ZIP.
+
+Use **View** to edit camera angles, override output settings and duplicate
+or reorder views. Under **Instances**, select a brick to edit its reference,
+translation or rotation. **Save** persists these changes.
+
+In a manual's **Editor**, choose **Export as composition** and **Prepare**.
+Studio processes the whole draft and asks which subassembly to use if several
+remain. Finish pending motions first. Buffered bricks are excluded.
+New compositions start with the manual style and four camera angles.
+Using an existing composition ID in the same scope stages replacement
+placements for review. Its views are preserved. Save or revert any earlier
+edits to that composition before updating it.

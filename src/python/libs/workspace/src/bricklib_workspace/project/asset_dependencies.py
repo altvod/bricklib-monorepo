@@ -279,6 +279,45 @@ def _project_asset_occurrences(
         occurrences.extend(
             _manual_animation_style_occurrences(project, manual_animation_style)
         )
+    for composition in project.all_compositions:
+        source = _project_node(project, "composition", composition.id.value)
+        config = composition.config
+        for prefix, settings in [
+            ("", config),
+            *((f"views[{i}].", v) for i, v in enumerate(config["views"])),
+        ]:
+            for key, kind in (
+                ("scene_preset_id", "scene-preset"),
+                ("camera_preset_id", "camera-preset"),
+            ):
+                if key in settings:
+                    occurrences.append(
+                        _library_asset_occurrence(
+                            project,
+                            source,
+                            kind,
+                            settings[key],
+                            field_path=prefix + key,
+                        )
+                    )
+        for index, instance in enumerate(config["instances"]):
+            raw = instance["materialized_brick_id"]
+            path = f"instances[{index}].materialized_brick_id"
+            try:
+                resolved = resolver.resolve_materialized_brick(raw)
+                occurrences.append(
+                    _resolved_materialized_occurrence(source, resolved, path, raw)
+                )
+            except ProjectAssetResolutionError as exc:
+                occurrences.append(
+                    _unresolved_materialized_occurrence(
+                        source,
+                        _parse_materialized_brick_reference(raw),
+                        path,
+                        raw,
+                        str(exc),
+                    )
+                )
     for video in _project_videos(project):
         occurrences.extend(_video_occurrences(project, video))
     for set_ in project.sets:

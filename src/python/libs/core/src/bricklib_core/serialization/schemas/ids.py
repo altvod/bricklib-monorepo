@@ -18,6 +18,7 @@ from bricklib_core.ids.project import (
     AssetLibraryReferenceId,
     BrickAlias,
     BrickSetId,
+    CompositionId,
     DocumentExportProfileId,
     DocumentId,
     ManualAnimationStyleId,
@@ -214,6 +215,12 @@ class DocumentExportProfileIdSchema(ItemIdSchema):
     """
 
     dataclass_type = DocumentExportProfileId
+
+
+class CompositionIdSchema(ItemIdSchema):
+    """Field for composition IDs."""
+
+    dataclass_type = CompositionId
 
 
 class VideoIdSchema(ItemIdSchema):

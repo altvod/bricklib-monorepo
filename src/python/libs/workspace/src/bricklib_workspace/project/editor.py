@@ -514,6 +514,21 @@ class ProjectWorkspaceEditor:
             save=save,
         )
 
+    def create_composition(
+        self, asset_ref, source_path_name, structural_parent, content, *, save
+    ):
+        """Stage a generated composition through normal creation checks."""
+        if asset_ref.kind != "composition":
+            raise ValueError("Expected a composition asset")
+        return self._create_asset_source(
+            asset_ref,
+            source_path_name,
+            content,
+            reason="created-asset",
+            structural_parent=structural_parent,
+            save=save,
+        )
+
     def create_geometry_draft(
         self, ref: AssetRef, content: str, *, save: bool
     ) -> WorkspaceAssetEditResult:
@@ -897,7 +912,7 @@ class ProjectWorkspaceEditor:
         asset_ref: AssetRef,
         structural_parent: ProjectRef | AssetRef | None,
     ) -> str:
-        if asset_ref.kind in {"manual", "set"}:
+        if asset_ref.kind in {"manual", "set", "composition"}:
             return _fallback_new_asset_source(self.registry, asset_ref)
         for candidate in _template_source_candidates(
             self.registry,
@@ -1702,6 +1717,16 @@ def _fallback_new_asset_source(project: Project, asset_ref: AssetRef) -> str:
             "    fixed: 1\n"
             "  sections: []\n"
         )
+    if asset_ref.kind == "composition":
+        return yaml.safe_dump(
+            dict(
+                id=asset_id,
+                scene_preset_id=_first_library_asset_id(project, "scene-preset"),
+                views=[dict(id="default")],
+                instances=[],
+            ),
+            sort_keys=False,
+        )
     if asset_ref.kind == "video":
         return f"id: {asset_id}\nclips:\n  - type: hold\n    duration_seconds: 1.0\n"
     raise ValueError(f"No new-asset template is available for {asset_ref.kind!r}")
@@ -1816,6 +1841,14 @@ def _source_path_rename_affected_assets(
                     direct=False,
                 )
                 for document in set_.documents
+            )
+            affected.extend(
+                AffectedAsset(
+                    AssetRef(asset_ref.owner, "composition", composition.id.value),
+                    "structural-parent-path-rename",
+                    direct=False,
+                )
+                for composition in set_.compositions
             )
             affected.extend(
                 AffectedAsset(
@@ -1980,6 +2013,8 @@ def _project_file_path(
             project.manual_animation_styles,
             reference.id,
         )
+    elif reference.kind == "composition":
+        relative_path = _definition_path(project.all_compositions, reference.id)
     elif reference.kind == "video":
         relative_path = _definition_path(_project_videos(project), reference.id)
     elif reference.kind == "set":
@@ -2160,11 +2195,13 @@ _PROJECT_ASSET_DIRECTORIES = {
     "document-export-profile": "document-export-profiles",
     "video-export-profile": "video-export-profiles",
     "manual-animation-style": "manual-animation-styles",
+    "composition": "compositions",
     "video": "videos",
 }
 
 _SET_CONTAINED_ASSET_DIRECTORIES = {
     "manual": "manuals",
     "document": "documents",
+    "composition": "compositions",
     "video": "videos",
 }

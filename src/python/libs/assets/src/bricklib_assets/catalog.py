@@ -147,6 +147,18 @@ class ProjectAssetCatalog(AssetCatalog):
         )
         result.extend(
             Asset(
+                ref=AssetRef(project_ref, "composition", item.id.value),
+                source_path=item.path,
+                value=item,
+                structural_parent=_project_asset_structural_parent(
+                    project_ref,
+                    item.owner_set_id.value if item.owner_set_id is not None else None,
+                ),
+            )
+            for item in self.project.all_compositions
+        )
+        result.extend(
+            Asset(
                 ref=AssetRef(project_ref, "video", item.id.value),
                 source_path=item.path,
                 value=item,

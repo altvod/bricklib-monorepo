@@ -46,6 +46,7 @@ from bricklib_server.cache import (
     _preview_cache_dir,
 )
 from bricklib_server.catalog import _project_tree_response
+from bricklib_server.compositions import composition_response
 from bricklib_server.editing import (
     _asset_copy_settings_plan_response,
     _asset_metadata_response,
@@ -509,6 +510,16 @@ class BricklibApiRouter:
                         str(self._app.project_dir)
                     )
                 return _json_response(response)
+            if parsed.path in ("/api/manuals/composition", "/api/previews/composition"):
+                return _json_response(
+                    composition_response(
+                        self._app,
+                        self._config,
+                        self._worker_orchestrator,
+                        body,
+                        parsed.path == "/api/manuals/composition",
+                    )
+                )
             if parsed.path in ("/api/manuals/edit", "/api/previews/manual-editor"):
                 return _json_response(
                     manual_editor_response(
@@ -632,6 +643,7 @@ class _BricklibRequestHandler(BaseHTTPRequestHandler):
         if urlparse(self.path).path in (
             "/api/manuals/edit",
             "/api/previews/manual-steps",
+            "/api/previews/composition",
             "/api/previews/manual-editor",
         ):
             try:

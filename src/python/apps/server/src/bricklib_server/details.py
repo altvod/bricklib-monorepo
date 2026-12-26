@@ -154,6 +154,8 @@ def _project_editable_asset_value(
         return DocumentConfigLoader().load(_project_asset_source_path(app, asset))
     if asset_type == "video":
         return VideoConfigLoader().load(_project_asset_source_path(app, asset))
+    if asset_type == "composition":
+        return asset.value.config
     if asset_type == "set":
         return asset.value
     return None

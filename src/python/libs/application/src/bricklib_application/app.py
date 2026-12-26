@@ -71,6 +71,7 @@ from bricklib_assets.asset_library.materialization import SingleMaterial
 from bricklib_assets.asset_library.materialized_brick import MaterializedBrick
 from bricklib_assets.asset_library.model import AssetLibrary
 from bricklib_assets.evaluation.geometry_evaluator import GeometryEvaluator
+from bricklib_assets.references import AssetRef
 from bricklib_core.cache_paths import (
     default_cache_root_dir,
     project_documents_cache_dir,
@@ -281,6 +282,7 @@ class ProjectValidationResult:
     video_export_profiles: int
     manuals: int
     documents: int
+    compositions: int
     videos: int
     sets: int
     variable_definitions: int
@@ -589,6 +591,15 @@ class BricklibApplication:
         errors.extend(model_diagnostics(self.registry, self.project_dir))
         if errors:
             raise ValueError("\n".join(error.message for error in errors))
+        for occurrence in self.registry.dependency_index.unresolved_references:
+            if (
+                isinstance(occurrence.source, AssetRef)
+                and occurrence.source.kind == "composition"
+            ):
+                raise ValueError(
+                    f"{occurrence.source.id} {occurrence.field_path}: "
+                    f"{occurrence.message}"
+                )
         asset_library = self.registry.asset_library
         ProjectRenderMaterialLibraryBuilder(asset_library).build_library()
         scene_resolver = ProjectScenePresetResolver(asset_library)
@@ -648,6 +659,7 @@ class BricklibApplication:
             video_export_profiles=len(self.registry.video_export_profiles),
             manuals=len(self.registry.manuals),
             documents=len(self.registry.documents),
+            compositions=len(self.registry.all_compositions),
             videos=len(_project_videos(self.registry)),
             sets=len(self.registry.sets),
             variable_definitions=len(asset_library.variable_definitions),

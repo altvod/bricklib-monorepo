@@ -62,6 +62,13 @@ class DocumentExportProfileId(ItemId):
 
 
 @dataclasses.dataclass(frozen=True)
+class CompositionId(ItemId):
+    """
+    Identifies a project composition.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
 class VideoId(ItemId):
     """
     Identifies a project video composition.

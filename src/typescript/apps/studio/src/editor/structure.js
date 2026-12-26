@@ -45,6 +45,10 @@ export function createStructure({openAsset, openAssetCreateCopyModal, openProjec
           run: () => openAssetCreateCopyModal(copyAssetAction(asset)),
         },
         {
+          label: "Add composition",
+          run: () => openAssetCreateCopyModal(setContainedAssetAction(asset, "composition")),
+        },
+        {
           label: "Add manual",
           run: () =>
             openAssetCreateCopyModal(setContainedAssetAction(asset, "manual")),

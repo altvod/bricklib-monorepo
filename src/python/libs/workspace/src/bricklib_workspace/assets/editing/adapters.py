@@ -45,6 +45,7 @@ from bricklib_video.serialization.schemas.video import (
     VideoSchema,
 )
 from bricklib_workspace.project.project_schema import BrickSetFileSchema
+from bricklib_workspace.serialization.schemas.composition import CompositionSchema
 from bricklib_workspace.serialization.schemas.manual import ManualStyleSchema
 
 
@@ -457,6 +458,7 @@ _SCHEMAS_BY_KIND: dict[str, type[Schema]] = {
     "manual-animation-style": ManualAnimationStyleSchema,
     "page-format": PageFormatSchema,
     "document-export-profile": DocumentExportProfileSchema,
+    "composition": CompositionSchema,
     "video": VideoSchema,
     "video-export-profile": VideoExportProfileSchema,
 }

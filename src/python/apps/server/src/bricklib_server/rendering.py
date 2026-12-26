@@ -488,6 +488,7 @@ def _project_counts(project: Project) -> dict[str, int]:
         "video_export_profiles": len(project.video_export_profiles),
         "manuals": len(_project_manuals(project)),
         "documents": len(_project_documents(project)),
+        "compositions": len(project.all_compositions),
         "videos": len(_project_videos(project)),
         "sets": len(project.sets),
     }

@@ -1,3 +1,4 @@
+import { compositionEditor } from "./composition.js";
 import { sendJson } from "../api.ts";
 import { cloneSetDraft, normalizedSetDraft, setBrickAliases, setBrickErrors, setBrickHasErrors, setDraft, setSourceObject } from "../assets.js";
 import { previewImageUrl, saveEditorWorkspace } from "../browser.js";
@@ -679,6 +680,9 @@ export function createExports({redrawPreviewContent, applyStructuredAssetDraft, 
         break;
       case "manual-style":
         card.appendChild(renderManualStyleEditor(tab));
+        break;
+      case "composition":
+        card.appendChild(compositionEditor(tab, data, applyStructuredAssetDraft));
         break;
       case "video":
         card.appendChild(renderVideoEditor(tab));

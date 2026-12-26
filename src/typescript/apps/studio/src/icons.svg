@@ -196,6 +196,9 @@
         <path d="M12 21s3-3.2 3-5.2"></path>
         <path d="M12 21s-3-3.2-3-5.2"></path>
       </symbol>
+      <symbol id="icon-composition" viewBox="0 0 24 24">
+        <path d="M3 8V3h5m8 0h5v5M3 16v5h5m8 0h5v-5M6 9l6-3 6 3v6l-6 3-6-3zM6 9l6 3 6-3m-6 3v6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/>
+      </symbol>
       <symbol id="icon-scene-preset" viewBox="0 0 24 24">
         <path d="M4 6h16v12H4z"></path>
         <path d="M7 15l4-4 3 3 2-2 3 3"></path>

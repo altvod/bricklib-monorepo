@@ -395,3 +395,31 @@ class VideoRenderCommand(CliCommand):
             self.keep_frames,
             self.ffmpeg_executable,
         )
+
+
+@dataclasses.dataclass(frozen=True)
+class RenderCompositionCommand(CliCommand):
+    """Render the ordered views of a composition."""
+
+    name: str
+    output_dir: Path
+    view: str | None
+
+    def invoke(self, tool: BricklibCli) -> int:
+        return tool.render_composition(self.name, self.output_dir, self.view)
+
+
+@dataclasses.dataclass(frozen=True)
+class ManualExportCompositionCommand(CliCommand):
+    """Snapshot a saved manual into a project or set composition."""
+
+    manual_id: ManualId
+    name: str
+    group: str | None
+    style: str | None
+    update: bool
+
+    def invoke(self, tool: BricklibCli) -> int:
+        return tool.export_composition(
+            self.manual_id, self.name, self.group, self.style, self.update
+        )

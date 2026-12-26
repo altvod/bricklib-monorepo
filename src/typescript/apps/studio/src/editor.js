@@ -72,6 +72,9 @@ Object.assign(actions, createEditing({
   syncAndRenderSelection: (...args) => actions.syncAndRenderSelection(...args),
 }));
 Object.assign(actions, createTags({
+  openAsset: (...args) => actions.openAsset(...args),
+  reloadProjectData: (...args) => actions.reloadProjectData(...args),
+  applyStructuredAssetDraft: (...args) => actions.applyStructuredAssetDraft(...args),
   redrawPreviewContent: (...args) => actions.redrawPreviewContent(...args),
   handleSourceEditorInput: (...args) => actions.handleSourceEditorInput(...args),
   initializeAssetPreview: (...args) => actions.initializeAssetPreview(...args),

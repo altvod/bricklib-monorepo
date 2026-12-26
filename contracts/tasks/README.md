@@ -55,3 +55,10 @@ The `api.render-manual-editor` task uses the render pool. Its JSON payload conta
 the worker project and cache paths, project and model fingerprints, resolved set ID
 and the draft view request. The worker returns ordered PNG frames with optional picking
 masks and lookup tables. A cancelled batch stops between views.
+
+## Composition views
+
+The render pool handles `api.render-composition` with project and cache paths,
+source and model fingerprints and a draft render request. The worker reuses
+cached PNGs and camera framing per view. Batch export checks cancellation
+between views and preserves the declared order in the ZIP archive.

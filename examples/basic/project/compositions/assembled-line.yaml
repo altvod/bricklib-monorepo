@@ -1,0 +1,39 @@
+id: assembled-line
+description: First completed subassembly from three-block-line.
+scene_preset_id: default-trimetric
+width_px: 640
+height_px: 480
+floor_color: "#F2F2F2"
+framing: {type: fit, margin_ratio: 0.12}
+instances:
+  - id: left_block-1
+    materialized_brick_id: example.brick-01-default
+  - id: first_connector-1
+    materialized_brick_id: example.brick-02-default
+    position_mm: [10, 0, 0]
+    rotation_degrees: [0, 90, 0]
+  - id: middle_block-1
+    materialized_brick_id: example.brick-01-default
+    position_mm: [20, 0, 0]
+  - id: second_connector-1
+    materialized_brick_id: example.brick-02-default
+    position_mm: [30, 0, 0]
+    rotation_degrees: [0, 90, 0]
+  - id: right_block-1
+    materialized_brick_id: example.brick-01-default
+    position_mm: [40, 0, 0]
+  - id: top_connector-1
+    materialized_brick_id: example.brick-02-default
+    position_mm: [20, 0, 10]
+  - id: top_block-1
+    materialized_brick_id: example.brick-03-two-color
+    position_mm: [20, 0, 20]
+    rotation_degrees: [0, 0, 45]
+views:
+  - id: default
+  - id: right
+    yaw_degrees: 90
+  - id: rear
+    yaw_degrees: 180
+  - id: left
+    yaw_degrees: 270

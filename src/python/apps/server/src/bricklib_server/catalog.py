@@ -96,6 +96,11 @@ def _project_tree_response(project: Project) -> dict[str, object]:
                     ),
                     _definition_group(
                         project.id.value,
+                        "composition",
+                        project.compositions,
+                    ),
+                    _definition_group(
+                        project.id.value,
                         "video",
                         project.videos,
                     ),
@@ -251,6 +256,14 @@ def _set_definition_node(project_id: str, item) -> dict[str, object]:
             project_id,
             "document",
             item.documents,
+            structural_parent=set_ref,
+        )
+    )
+    children.append(
+        _definition_group(
+            project_id,
+            "composition",
+            item.compositions,
             structural_parent=set_ref,
         )
     )

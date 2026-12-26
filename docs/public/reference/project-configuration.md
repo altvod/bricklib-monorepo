@@ -102,6 +102,8 @@ examples/basic/
       h264-1080p.yaml
     manual-animation-styles/
       default-motion.yaml
+    compositions/
+      assembled-line.yaml
     manuals/
       three-block-line.bams
     documents/
@@ -214,6 +216,7 @@ Optional project-level configuration:
 | --- | --- |
 | `cli.yaml` | CLI defaults and named CLI render presets. |
 | `orchestration.yaml` | Server worker pools and worker capabilities for preview and export tasks. |
+| `compositions/` | [Saved brick arrangements and views](#compositions), also available in a set. |
 | `manual-styles/` | Reusable visual styles for compiled manual images. |
 | `manual-animation-styles/` | Reusable motion and overlay styles for manual-derived video clips. |
 | `page-formats/` | Reusable physical page sizes, margins, bleed, safe area, and document DPI. |
@@ -852,3 +855,30 @@ Set-local manual scripts live in `sets/<folder>/manuals/` and usually reference
 the set's aliases. BAMS files reference materialized bricks or aliases,
 connection names, and project formulas. See [BAMS manual scripts](bams.md) for
 the script syntax.
+
+## Compositions
+
+A composition stores materialized brick placements and ordered views in
+`compositions/*.yaml` under the project or a set. IDs are unique across
+both locations. See the [assembled line](../../../examples/basic/project/compositions/assembled-line.yaml).
+
+Every instance has a unique local `id` and a `materialized_brick_id`.
+Use a qualified ID such as `example.brick-01-default` to identify a library.
+The optional `rotation_degrees` triple rotates about fixed X, Y and Z axes
+in that order. Then `position_mm` translates the brick in world coordinates.
+Both triples default to zero. Model offsets remain part of the linked geometry.
+An empty composition can be saved while editing. Rendering needs a placed brick.
+
+Choose a `scene_preset_id` for lighting, environment and the default camera.
+Optional settings include `camera_preset_id`, `width_px`, `height_px` (1600 ×
+1200 by default), `background` (RGBA), `floor_color` (RGB) and `framing`.
+Each entry in the nonempty `views` list has a unique file-safe ID and may
+override these settings. A view's `yaw_degrees` rotates the camera about
+world Z, then `pitch_degrees` rotates around the camera's right axis.
+
+For directional cameras, use `framing: {type: fit, margin_ratio: 0.1}` to
+include all bricks. Supply `object_ids` to fit selected instances while
+keeping all bricks visible. A fixed crop, for example
+`framing: {type: fixed, center_mm: [20, 0, 10], width_mm: 40}`, can cut
+through objects at the image boundary. Height follows output aspect ratio.
+Positional cameras use their own perspective settings and support orbiting.

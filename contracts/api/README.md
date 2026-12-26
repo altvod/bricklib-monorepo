@@ -59,6 +59,8 @@ Honor advertised capabilities and refresh all affected assets after a save.
 | `POST /api/assets/check-copy` | Validate a copy and its new identity. |
 | `POST /api/assets/copy` | Copy the asset with the selected ID. |
 | `POST /api/manuals/edit` | Inspect an editing cursor, rank attachments or evaluate a proposed BAMS edit. |
+| `POST /api/manuals/composition` | Assemble a manual draft and return final group choices or composition detail. |
+| `POST /api/previews/composition` | Render one composition view or a ZIP of every view. |
 | `POST /api/previews/manual-editor` | Render a batch of editor views and optional picking masks. |
 | `POST /api/manuals/inspect` | Inspect a manual and return step and source metadata. |
 | `GET /api/previews/cache/{filename}` | Retrieve a generated preview. |
@@ -206,3 +208,17 @@ group, optional focus, isolate, xray, highlight IDs, ports and selected port, or
 For pair inspection, `pairPorts` maps highlighted instance IDs to port names.
 The frames array contains PNG data URLs. With pick true the mask encodes a one-based lookup
 index in RGB, least significant byte first. Zero indicates background.
+
+## Compositions
+
+Send a manual asset_ref, updated_content and composition_id with optional
+manual_style_id, scene_preset_id and group. Repeat with one returned group
+when the response contains groups. Otherwise the response includes detail,
+existing, group and buffered. Creating a composition accepts detail_data with
+the usual source_path_name and structural_parent. For an existing target,
+review the replacement instances and use the standard staged updates.
+
+The render endpoint takes schema-shaped detail and either view_id or
+`all: true`. It returns an image PNG data URL and an optional fixed crop,
+or an archive ZIP data URL with one PNG per view in source order.
+Both operations leave source files untouched.

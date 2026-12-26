@@ -1,3 +1,4 @@
+import { testComposition } from "./composition.mjs";
 import { testStructuredEdits } from "./structured-edits.mjs";
 import { testAssetFilters } from "./asset-filters.mjs";
 import { testMaterialSpecks } from "./material-specks.mjs";
@@ -14,7 +15,8 @@ try {
   page.on("console", m => { if (m.type() === "error") console.error(m.text()); });
   await page.goto(process.env.STUDIO_URL || "http://127.0.0.1:8764/", {waitUntil:"networkidle"});
   assert.deepEqual(errors, []);
-  assert.equal(await page.locator("svg.icon-defs symbol").count(),69);
+  assert.equal(await page.locator("svg.icon-defs symbol").count(),70);
+  await testComposition(page);
   await testStructuredEdits(page);
   await testAssetFilters(page);
   for(const tab of ["structure","assets","models","operations","settings","overview"]) {

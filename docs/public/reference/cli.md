@@ -576,3 +576,20 @@ The `--open` flag uses the operating system's default viewer:
 
 If no opener is available, the render still produces the image, then the CLI
 reports the open failure.
+
+## Compositions
+
+Render all saved views as named PNGs or select one with `--view right`.
+
+```sh
+just cli project --project-dir examples/basic/project render composition assembled-line --output-dir build/line
+```
+
+To create a composition beside a manual, use its ID and a new composition ID.
+If multiple groups remain, the command lists the choices for `--group`.
+Add `--manual-style` to select the initial style or `--update` to refresh
+placements in an existing composition while retaining its views.
+
+```sh
+just cli project --project-dir examples/basic/project manual export-composition three-block-line showcase --group subassembly-1
+```

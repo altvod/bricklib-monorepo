@@ -17,6 +17,7 @@ from bricklib_application.app import (
     RenderDocumentSpec,
     ValidateDocumentSpec,
 )
+from bricklib_application.compositions import export_saved_manual, render_files
 from bricklib_application.manuals import (
     CompileManualSpec,
     ManualValidationResult,
@@ -47,9 +48,11 @@ from bricklib_cli.commands import (
     LibraryListCommand,
     LibraryValidateCommand,
     ManualCompileCommand,
+    ManualExportCompositionCommand,
     ManualValidateCommand,
     RenderAllCommand,
     RenderBrickCommand,
+    RenderCompositionCommand,
     RenderConnectionCommand,
     RenderEnactmentCommand,
     SetValidateCommand,
@@ -256,6 +259,7 @@ class BricklibCli:
             f"{result.page_formats} page formats, "
             f"{result.document_export_profiles} document export profiles, "
             f"{result.video_export_profiles} video export profiles, "
+            f"{result.compositions} compositions, "
             f"{result.videos} videos, "
             f"{result.documents} documents.\n"
         )
@@ -488,6 +492,20 @@ class BricklibCli:
         )
         if result.frames_directory is not None:
             self._stdout.write(f"Kept video frames: {result.frames_directory}.\n")
+        return 0
+
+    def render_composition(self, name, output_dir, view):
+        for path in render_files(self._app, name, output_dir, view):
+            self._stdout.write(f"Rendered {path}.\n")
+        return 0
+
+    def export_composition(self, manual_id, name, group, style, update):
+        buffered = export_saved_manual(
+            self._app, manual_id, name, group=group, style=style, update=update
+        )
+        if buffered:
+            self._stdout.write(f"Excluded {buffered} buffered bricks.\n")
+        self._stdout.write(f"Saved composition {name}.\n")
         return 0
 
     def render_brick(
@@ -770,6 +788,18 @@ def _build_parser() -> _ArgumentParser:
         required=True,
     )
 
+    composition = render_subparsers.add_parser(
+        "composition", help="render saved views to PNG files"
+    )
+    composition.add_argument("composition_id")
+    composition.add_argument("--view", help="render only this view ID")
+    composition.add_argument("--output-dir", type=Path, required=True)
+    composition.set_defaults(
+        command_factory=lambda ns: RenderCompositionCommand(
+            ns.composition_id, ns.output_dir, ns.view
+        )
+    )
+
     brick_parser = render_subparsers.add_parser(
         "brick",
         help="render one materialized brick",
@@ -847,6 +877,24 @@ def _build_parser() -> _ArgumentParser:
     manual_subparsers = manual_parser.add_subparsers(
         dest="manual_command_name",
         required=True,
+    )
+
+    export = manual_subparsers.add_parser(
+        "export-composition", help="save a completed assembly as a composition"
+    )
+    export.add_argument("manual_id", type=ManualId)
+    export.add_argument("composition_id")
+    export.add_argument("--group", help="which final subassembly to export")
+    export.add_argument("--manual-style")
+    export.add_argument(
+        "--update",
+        action="store_true",
+        help="replace existing placements while preserving views",
+    )
+    export.set_defaults(
+        command_factory=lambda ns: ManualExportCompositionCommand(
+            ns.manual_id, ns.composition_id, ns.group, ns.manual_style, ns.update
+        )
     )
 
     manual_validate_parser = manual_subparsers.add_parser(

@@ -42,6 +42,7 @@ from bricklib_workspace.project.model.policies import (
 from bricklib_workspace.project.model.project import (
     AssetLibraryReference,
     BrickSet,
+    CompositionDefinition,
     DocumentDefinition,
     DocumentExportProfileDefinition,
     ManualAnimationStyleDefinition,
@@ -54,6 +55,7 @@ from bricklib_workspace.project.model.project import (
     VideoDefinition,
     VideoExportProfileDefinition,
 )
+from bricklib_workspace.serialization.schemas.composition import CompositionSchema
 from bricklib_workspace.serialization.schemas.manual import ManualStyleSchema
 
 
@@ -424,6 +426,26 @@ class VideoExportProfileDefinitionFile(NodeField):
         )
 
 
+class CompositionDefinitionFile(NodeField):
+    """
+    Field loading composition YAML catalog metadata.
+    """
+
+    def load(self, context: LoadContext) -> CompositionDefinition:
+        path = self._resolve_path(context)
+        context.fs.require_file(path)
+        if path.suffix not in (".yaml", ".yml"):
+            raise ValueError(f"Composition files must use YAML extensions: {path}")
+        data = CompositionSchema().load(YamlReader().read(context.fs.read_file(path)))
+        return CompositionDefinition(
+            config=data,
+            id=data["id"],
+            path=path,
+            description=data["description"],
+            tags=data["tags"],
+        )
+
+
 class VideoDefinitionFile(NodeField):
     """
     Field loading video YAML catalog metadata.
@@ -474,6 +496,9 @@ class BrickSetDirectoryFSchema(Schema):
     )
     manuals = OptionalListDirectory(ManualDefinitionFile(), fs_name="manuals")
     documents = OptionalListDirectory(DocumentDefinitionFile(), fs_name="documents")
+    compositions = OptionalListDirectory(
+        CompositionDefinitionFile(), fs_name="compositions"
+    )
     videos = OptionalListDirectory(VideoDefinitionFile(), fs_name="videos")
 
     def __fschema_post_load__(self, data: dict[str, Any]) -> BrickSet:
@@ -489,6 +514,10 @@ class BrickSetDirectoryFSchema(Schema):
                 for manual in data["manuals"]
             ),
             documents=tuple(data["documents"]),
+            compositions=tuple(
+                dataclasses.replace(composition, owner_set_id=brick_set_id)
+                for composition in data["compositions"]
+            ),
             videos=tuple(
                 dataclasses.replace(video, owner_set_id=brick_set_id)
                 for video in data["videos"]
@@ -525,6 +554,9 @@ class ProjectFSchema(Schema):
     )
     manuals = OptionalListDirectory(ManualDefinitionFile(), fs_name="manuals")
     documents = OptionalListDirectory(DocumentDefinitionFile(), fs_name="documents")
+    compositions = OptionalListDirectory(
+        CompositionDefinitionFile(), fs_name="compositions"
+    )
     videos = OptionalListDirectory(VideoDefinitionFile(), fs_name="videos")
     sets = OptionalListDirectory(
         SchematizedDirectory(BrickSetDirectoryFSchema()),
@@ -547,6 +579,7 @@ class ProjectFSchema(Schema):
             manual_animation_styles=tuple(data["manual_animation_styles"]),
             manuals=tuple(data["manuals"]),
             documents=tuple(data["documents"]),
+            compositions=tuple(data["compositions"]),
             videos=tuple(data["videos"]),
             sets=tuple(data["sets"]),
             root_path=data["root_path"],

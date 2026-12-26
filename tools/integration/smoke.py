@@ -65,6 +65,21 @@ def main():
         "preview_width": 320,
         "preview_height": 180,
     }
+    composition = request(
+        "/api/manuals/composition",
+        {
+            "updated_content": manual["updated_content"],
+            "composition_id": "sample",
+            "group": "subassembly-1",
+        },
+    )["detail"]
+    assert len(composition["instances"]) == 7
+    view = request(
+        "/api/previews/composition", {"detail": composition, "view_id": "right"}
+    )
+    assert view["image"].startswith("data:image/png;base64,")
+    assert view["crop"]["width_mm"] > 0
+    print("Composition export and render ready")
     cursor = request("/api/manuals/edit", {**manual, "index": 2})
     base = next(
         b

@@ -497,6 +497,20 @@ def _asset_create_response(
     if not isinstance(asset_ref_payload, dict):
         raise ValueError("Expected object field 'asset_ref'")
     asset_ref = _asset_ref_from_payload(asset_ref_payload)
+    if asset_ref.kind == "composition" and "detail_data" in payload:
+        detail = payload["detail_data"]
+        if not isinstance(detail, dict):
+            raise ValueError("Expected composition detail.")
+        result = ProjectWorkspaceEditor(
+            app.project_dir, app.registry
+        ).create_composition(
+            asset_ref,
+            _required_string(payload, "source_path_name"),
+            _optional_entity_ref_from_payload(payload),
+            source_text_from_detail(asset_ref, detail),
+            save=save,
+        )
+        return _workspace_asset_edit_result_response(result)
     if "initial_content" in payload:
         result = ProjectWorkspaceEditor(
             app.project_dir, app.registry

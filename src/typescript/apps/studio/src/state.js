@@ -21,6 +21,7 @@ const projectAssetTypes = [
   "document-export-profile",
   "video-export-profile",
   "manual-animation-style",
+  "composition",
   "video",
 ];
 
@@ -56,6 +57,7 @@ const structuredEditorAssetTypes = new Set([
   "video-export-profile",
   "manual-animation-style",
   "manual-style",
+  "composition",
   "video",
   "set",
 ]);
@@ -79,6 +81,7 @@ const assetTypeIconNames = {
   "document-export-profile": "document-export-profile",
   "video-export-profile": "video-export-profile",
   "manual-animation-style": "manual-animation-style",
+  composition: "composition",
   video: "video",
 };
 
@@ -98,6 +101,7 @@ const editorModeRegistry = {
   "video-export-profile": "video-export-profile",
   "manual-animation-style": "manual-animation-style",
   "manual-style": "manual-style",
+  composition: "composition",
   video: "video",
   set: "set",
 };

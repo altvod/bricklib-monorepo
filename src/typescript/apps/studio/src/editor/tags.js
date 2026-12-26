@@ -16,7 +16,7 @@ import { elements, state } from "../state.js";
 import { assetMetadataCapabilities, assetSupportsTags, assetTagDraft, dragAssetFromEvent, editorLeftScrollKey, renderTagChips, stagedActionButtonStyle, stagedActionIcon, stagedActionLabel, tagCloudFontSize, tagHashColor, validateAssetTagText } from "../tags.js";
 import { applyAssetTagState, dirtyCategories, knownAssets, previewElementAsset, syncTabDirty } from "../values.js";
 
-export function createTags({redrawPreviewContent, handleSourceEditorInput, initializeAssetPreview, loadBrowserItems, performCheckActiveTab, performReloadActiveTab, performRevertActiveTab, performSaveActiveTab, queueBamsStepPreviews, renderAssetCreateCopyModal, renderAssetReferenceMetadata, renderAssets, renderCopySettingsModal, renderDiagnostics, renderDocumentPagePreviewModal, renderEditor, renderEditorTabsOnly, renderManualStepPreviewModal, renderPageFormatPreviewModal, renderPreviewPane, renderSourcePanel, renderStructuredEditorPanel, renderTree}) {
+export function createTags({openAsset, reloadProjectData, applyStructuredAssetDraft, redrawPreviewContent, handleSourceEditorInput, initializeAssetPreview, loadBrowserItems, performCheckActiveTab, performReloadActiveTab, performRevertActiveTab, performSaveActiveTab, queueBamsStepPreviews, renderAssetCreateCopyModal, renderAssetReferenceMetadata, renderAssets, renderCopySettingsModal, renderDiagnostics, renderDocumentPagePreviewModal, renderEditor, renderEditorTabsOnly, renderManualStepPreviewModal, renderPageFormatPreviewModal, renderPreviewPane, renderSourcePanel, renderStructuredEditorPanel, renderTree}) {
   function renderTagCloudPanel(entries) {
     const panel = makeElement("section", { className: "tag-cloud-panel" });
     if (entries.length === 0) {
@@ -71,7 +71,7 @@ export function createTags({redrawPreviewContent, handleSourceEditorInput, initi
 
   function renderPrimaryEditorView(tab, viewName) {
     if (viewName === "editor") {
-      if (tab.asset?.asset_type === "manual") return manualEditor(tab, {renderEditor, handleSourceEditorInput});
+      if (tab.asset?.asset_type === "manual") return manualEditor(tab, {renderEditor, handleSourceEditorInput, openAsset, reloadProjectData, applyStructuredAssetDraft});
       return renderStructuredEditorPanel(tab);
     }
     if (viewName === "metadata") {

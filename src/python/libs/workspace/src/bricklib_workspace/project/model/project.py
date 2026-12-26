@@ -10,6 +10,7 @@ from bricklib_core.ids.project import (
     AssetLibraryReferenceId,
     BrickAlias,
     BrickSetId,
+    CompositionId,
     DocumentExportProfileId,
     DocumentId,
     ManualAnimationStyleId,
@@ -225,6 +226,23 @@ class VideoExportProfileDefinition:
 
 
 @dataclasses.dataclass(frozen=True)
+class CompositionDefinition:
+    """
+    Composition discovered in a project or set.
+    """
+
+    config: dict
+    id: CompositionId
+    path: Path
+    owner_set_id: BrickSetId | None = None
+    description: str | None = None
+    tags: tuple[str, ...] = ()
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "tags", normalize_tags(self.tags))
+
+
+@dataclasses.dataclass(frozen=True)
 class VideoDefinition:
     """
     Video composition discovered in a project or set.
@@ -251,6 +269,9 @@ class BrickSet:
     bricks: tuple[BrickSet.Brick, ...]
     manuals: tuple[ManualDefinition, ...] = dataclasses.field(default_factory=tuple)
     documents: tuple[DocumentDefinition, ...] = dataclasses.field(default_factory=tuple)
+    compositions: tuple[CompositionDefinition, ...] = dataclasses.field(
+        default_factory=tuple
+    )
     videos: tuple[VideoDefinition, ...] = dataclasses.field(default_factory=tuple)
     description: str | None = None
     tags: tuple[str, ...] = ()
@@ -260,6 +281,7 @@ class BrickSet:
         object.__setattr__(self, "bricks", tuple(self.bricks))
         object.__setattr__(self, "manuals", tuple(self.manuals))
         object.__setattr__(self, "documents", tuple(self.documents))
+        object.__setattr__(self, "compositions", tuple(self.compositions))
         object.__setattr__(self, "videos", tuple(self.videos))
         _ensure_unique_values(
             [brick.alias.value for brick in self.bricks],
@@ -272,6 +294,10 @@ class BrickSet:
         _ensure_unique_values(
             [manual.id.value for manual in self.manuals],
             "brick set manual ID",
+        )
+        _ensure_unique_values(
+            [composition.id.value for composition in self.compositions],
+            "brick set composition ID",
         )
         _ensure_unique_values(
             [video.id.value for video in self.videos],
@@ -322,6 +348,9 @@ class Project:
     )
     manuals: tuple[ManualDefinition, ...] = dataclasses.field(default_factory=tuple)
     documents: tuple[DocumentDefinition, ...] = dataclasses.field(default_factory=tuple)
+    compositions: tuple[CompositionDefinition, ...] = dataclasses.field(
+        default_factory=tuple
+    )
     videos: tuple[VideoDefinition, ...] = dataclasses.field(default_factory=tuple)
     sets: tuple[BrickSet, ...] = dataclasses.field(default_factory=tuple)
     root_path: Path = Path(".")
@@ -354,6 +383,7 @@ class Project:
         )
         object.__setattr__(self, "manuals", tuple(self.manuals))
         object.__setattr__(self, "documents", tuple(self.documents))
+        object.__setattr__(self, "compositions", tuple(self.compositions))
         object.__setattr__(self, "videos", tuple(self.videos))
         object.__setattr__(self, "sets", tuple(self.sets))
         _ensure_unique_values(
@@ -387,6 +417,9 @@ class Project:
         _ensure_unique_values(
             [style.id.value for style in self.manual_animation_styles],
             "manual animation style ID",
+        )
+        _ensure_unique_values(
+            [item.id.value for item in self.all_compositions], "project composition ID"
         )
         _ensure_unique_values(
             [
@@ -426,6 +459,14 @@ class Project:
             self,
             "dependency_index",
             build_project_dependency_index(self),
+        )
+
+    @property
+    def all_compositions(self) -> tuple[CompositionDefinition, ...]:
+        """Project and set compositions share one ID namespace."""
+        return (
+            *self.compositions,
+            *(item for group in self.sets for item in group.compositions),
         )
 
 
