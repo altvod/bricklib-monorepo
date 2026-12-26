@@ -14,8 +14,9 @@ class RapierWorld:
             import rapier3d
         except (ImportError, OSError) as exc:
             raise ValueError(
-                "Scattering support is unavailable. Use just scatter-server or "
-                "just scatter-cli with the optional scattering extra."
+                "Scattering support is unavailable. For Docker, rebuild with "
+                "BRICKLIB_SCATTERING=1 just local-up. For native use, enable the "
+                "scattering extra with just scatter-server or just scatter-cli."
             ) from exc
         self.api = rapier3d
         self.scale = mm_per_unit

@@ -80,7 +80,7 @@ def main():
     assert view["image"].startswith("data:image/png;base64,")
     assert view["crop"]["width_mm"] > 0
     print("Composition export and render ready")
-    if os.getenv("BRICKLIB_SCATTERING") == "1":
+    if (os.getenv("BRICKLIB_SCATTERING") or "1") == "1":
         pile = request(
             "/api/sets/scatter",
             {"set_id": "set-001", "composition_id": "pile", "seed": 34},

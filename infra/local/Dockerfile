@@ -6,7 +6,7 @@ COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-install-workspace --all-packages --no-dev
 COPY libs libs
 COPY apps apps
-ARG SCATTERING=0
+ARG SCATTERING=1
 RUN if [ "$SCATTERING" = 1 ]; then uv sync --locked --all-packages --no-dev --extra scattering; \
     else uv sync --locked --all-packages --no-dev; fi
 ENV PATH="/opt/bricklib/.venv/bin:$PATH" PYOPENGL_PLATFORM=osmesa LIBGL_ALWAYS_SOFTWARE=1 PYTHONUNBUFFERED=1

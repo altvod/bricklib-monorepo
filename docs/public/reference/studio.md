@@ -212,8 +212,8 @@ Local information such as a set inventory or page outline does not need a render
 
 ## Scatter bricks
 
-Run `just scatter-server` in place of `just server` to enable generation.
-For a local container deployment use `BRICKLIB_SCATTERING=1 just local-up`.
+Docker includes scattering by default with `just local-up`. For a native
+server, run `just scatter-server` in place of `just server`.
 Save the set, open its editor and select **Scatter bricks**. Choose a
 Composition ID, seed, inventory and initial scene preset. Select **Preview**
 to inspect the result. Change the seed and preview again for another pile.
