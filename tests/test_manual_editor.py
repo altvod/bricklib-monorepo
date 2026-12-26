@@ -8,11 +8,12 @@ from bricklib_application.app import BricklibApplication
 from bricklib_application.manual_editor.commands import edit, evaluate
 from bricklib_application.manual_editor.pairs import pair_choices
 from bricklib_application.manual_editor.render import marker
-from bricklib_application.manual_editor.runtime import Cursor, ports
-from bricklib_application.manual_editor.suggestions import substitution
+from bricklib_application.manual_editor.runtime import Cursor, StepRules, ports
+from bricklib_application.manual_editor.suggestions import rank, substitution
 from bricklib_core.ids.asset_library import BrickConnectionName
 from bricklib_manuals.dsl.source import ManualSource
 from bricklib_manuals.plan.errors import ManualPlanExecutionError
+from bricklib_workspace.manual.plan.actions import ContinueAllEnactmentsAction
 from bricklib_workspace.project.model.policies import (
     DistanceLiteralPolicy,
     ProjectPolicies,
@@ -91,6 +92,42 @@ class ManualEditorTest(unittest.TestCase):
         self.payload.update(index=1, insert=True)
         with self.assertRaisesRegex(ValueError, "inherited"):
             self.apply("tag", step="skip", name="skip_tag")
+
+    def test_rotate_and_repeat_after_last_individual_continuation(self):
+        block = self.start()
+        self.connect(block, "left", PIN, "bottom", enact=True, name="first")
+        self.connect(block, "right", PIN, "bottom", enact=True, name="second")
+        group = self.ctx["groups"][0]["id"]
+        first, second = self.ctx["pending"]
+        self.end()
+        self.apply("continue", step="finish", motion=first["id"])
+        self.assertFalse(self.ctx["can_rotate_or_repeat"])
+        for kind in ("rotate", "repeat"):
+            with self.assertRaisesRegex(ValueError, "Finish all enactments"):
+                self.apply(kind, group=group, count=1, angle=90)
+        self.apply("continue", motion=second["id"])
+        self.assertTrue(self.ctx["can_rotate_or_repeat"])
+        self.apply("rotate", group=group, angle=90)
+        self.apply("repeat", group=group, count=1)
+        self.assertEqual(self.ctx["steps"], ["frame", "finish"])
+        self.assertIsNone(self.ctx["sequencing_error"])
+        state = evaluate(self.app, self.payload, None).state
+        original, copy = state.subassemblies
+        self.assertEqual(
+            [b.transform for b in state.get_objects(original)],
+            [b.transform for b in state.get_objects(copy)],
+        )
+        with self.assertRaisesRegex(ValueError, "separate step"):
+            self.apply("allocate", asset=BLOCK)
+
+    def test_continued_motion_with_remaining_stages_stays_locked(self):
+        rules = StepRules(["pin"])
+        rules.observe(ContinueAllEnactmentsAction(), ["pin"])
+        self.assertFalse(rules.due)
+        self.assertFalse(rules.can_rotate_or_repeat)
+        following = StepRules(["pin"])
+        following.observe(ContinueAllEnactmentsAction(), [])
+        self.assertTrue(following.can_rotate_or_repeat)
 
     def test_named_motion_is_resolved_during_review(self):
         block = self.start()
@@ -220,6 +257,36 @@ pending = step {
         )
         self.assertAlmostEqual(arrow.outward[1], 1)
         self.assertAlmostEqual(arrow.origin[0], 0)
+
+    def test_suggested_port_uses_latest_moving_geometry_at_cursor(self):
+        base = self.start()
+
+        def pin():
+            request = dict(self.payload, choices=True, base=base, port="right")
+            items = edit(self.app, request, None)["items"]
+            return next(item for item in items if item["id"] == PIN)
+
+        self.assertNotIn("suggested_port", pin())
+        first = self.connect(base, "left", PIN, "bottom")
+        self.connect(first, "top", BLOCK, "right")
+        self.assertEqual(pin()["suggested_port"], "bottom")
+        self.end()
+        self.connect(base, "top", PIN, "top", step="another")
+        self.assertEqual(pin()["suggested_port"], "top")
+
+        cursor = evaluate(self.app, self.payload, None)
+        variant = dict(pin(), id="example.other-material", parts={"*": "blue"})
+        del variant["suggested_port"]
+        # The older bottom port must not replace an incompatible latest port.
+        filtered = dict(
+            variant, ports=[p for p in variant["ports"] if p["name"] == "bottom"]
+        )
+        rank(cursor, cursor.by_id[base], [variant, filtered])
+        self.assertEqual(variant["suggested_port"], "top")
+        self.assertNotIn("suggested_port", filtered)
+
+        self.payload.update(index=1, insert=True)
+        self.assertEqual(pin()["suggested_port"], "bottom")
 
     def test_prefix_and_inventory(self):
         self.set_id = "set-001"

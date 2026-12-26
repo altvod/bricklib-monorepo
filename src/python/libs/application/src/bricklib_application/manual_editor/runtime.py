@@ -88,35 +88,50 @@ def match(base, port, moving, other):
 class StepRules:
     """Studio sequencing for one step. Handwritten BAMS may interleave motions."""
 
-    def __init__(self, inherited, statements=()):
+    def __init__(self, inherited):
         self.due = set(inherited)
         self.continuation = bool(self.due)
+        self.continuation_complete = False
         self.mode = None
         self.error = None
-        for action in statements:
-            if isinstance(
-                action,
-                (actions.ContinueAllEnactmentsAction, actions.ContinueEnactmentAction),
-            ):
-                if not self.continuation:
-                    self.error = "End the step before continuing its enactments."
-                elif isinstance(action, actions.ContinueAllEnactmentsAction):
-                    self.due.clear()
-                else:
-                    self.due.discard(action.enactment.enactment_id)
-            elif isinstance(action, actions.AssertExhaustedAction):
-                continue
-            elif self.continuation:
-                self.error = "Use a separate step to continue pending enactments."
-            elif isinstance(
-                action,
-                (actions.EnactConnectionAction, actions.MultiEnactConnectionAction),
-            ):
-                self.connection("enact")
-            elif isinstance(
-                action, (actions.ConnectBricksAction, actions.MultiConnectBricksAction)
-            ):
-                self.connection("immediate")
+
+    @property
+    def can_rotate_or_repeat(self):
+        return not self.continuation or self.continuation_complete
+
+    def observe(self, action, active):
+        """Check ordering against the live state immediately after each action."""
+        if isinstance(
+            action,
+            (actions.ContinueAllEnactmentsAction, actions.ContinueEnactmentAction),
+        ):
+            if not self.continuation:
+                self.error = "End the step before continuing its enactments."
+                return
+            if isinstance(action, actions.ContinueAllEnactmentsAction):
+                self.due.clear()
+            else:
+                self.due.discard(action.enactment.enactment_id)
+            # A motion can be continued this step and still need another stage.
+            self.continuation_complete = not active
+        elif isinstance(action, actions.AssertExhaustedAction):
+            return
+        elif isinstance(
+            action, (actions.RotateSubassemblyAction, actions.RepeatSubassemblyAction)
+        ):
+            if not self.can_rotate_or_repeat:
+                self.error = "Finish all enactments before rotating or repeating."
+        elif self.continuation:
+            self.error = "Use a separate step to continue pending enactments."
+        elif isinstance(
+            action,
+            (actions.EnactConnectionAction, actions.MultiEnactConnectionAction),
+        ):
+            self.connection("enact")
+        elif isinstance(
+            action, (actions.ConnectBricksAction, actions.MultiConnectBricksAction)
+        ):
+            self.connection("immediate")
 
     def connection(self, mode):
         if self.mode and self.mode != mode:
@@ -165,9 +180,7 @@ class Cursor:
             assembler = ManualPlanAssembler(p)
             for index, step in enumerate(plan.steps):
                 self.changed = []
-                self.rules = StepRules(
-                    self.state.active_connection_enactments, step.actions
-                )
+                self.rules = StepRules(self.state.active_connection_enactments)
                 assembler.prepare_step(plan, step, after_action=self.observe)
                 if self.rules.error:
                     self.issues[index] = self.rules.error
@@ -199,6 +212,7 @@ class Cursor:
         self.by_id = {k.value: b for k, b in self.state.brick_instances.items()}
 
     def observe(self, index, action, emphasis):
+        self.rules.observe(action, self.state.active_connection_enactments)
         # Finalization clears the processor's step-local lists.
         self.changed = list(self.processor.new_brick_ids)
         if isinstance(action, actions.StartSubassemblyAction):
@@ -232,7 +246,13 @@ class Cursor:
                 pair.moving.connection_name.name,
             )
             self.history.append(
-                (bid, mid, info.primitive.id.value, info.moving_role.value)
+                (
+                    bid,
+                    mid,
+                    info.primitive.id.value,
+                    info.moving_role.value,
+                    pair.moving.connection_name.name,
+                )
             )
 
     def asset(self, brick_id):
@@ -314,6 +334,7 @@ class Cursor:
             groups=groups,
             pending=pending,
             continuation=self.rules.continuation,
+            can_rotate_or_repeat=self.rules.can_rotate_or_repeat,
             connection_mode=self.rules.mode,
             sequencing_error=self.issues.get(i),
             can_continue_all=bool(pending)

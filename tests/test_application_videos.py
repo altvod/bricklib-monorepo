@@ -380,6 +380,59 @@ class ApplicationVideoTest(unittest.TestCase):
 
             self.assertEqual(sentinel.read_text(encoding="utf-8"), "keep me\n")
 
+    def test_continuation_precedes_rotation_and_repetition(self):
+        root = Path("examples/basic/project")
+        runtime = ProjectManualRuntimeFactory(
+            root, ProjectLoader().load_project(root)
+        ).build_runtime()
+        dsl = runtime.dsl_runner
+        plan = dsl.interpreter.interpret(
+            dsl.parser.parse("""
+id = $$turn
+start = step {
+    block = allocate($$brick-01-default)
+    pin = allocate($$brick-02-default)
+    body = new_subassembly(block)
+    enact(block@left, pin@bottom)
+}
+finish = step {
+    continue_all_enactments()
+    rotate(
+        start.body,
+        axis=axis(point("0 mm", "0 mm", "0 mm"), direction("0", "0", "1")),
+        angle="90 deg",
+    )
+    copies = repeat(start.body, 1)
+}
+""")
+        )
+        style = ManualAnimationStyle(ManualAnimationStyleId("demo"))
+        timeline = ManualAnimationTimelineResolver().resolve(
+            ManualAnimationTimelineRequest(plan.steps, style)
+        )
+        continuation, rotation, repetition = [
+            event
+            for event in timeline.events
+            if isinstance(event, ManualActionTimelineEvent)
+            and event.step_name == "finish"
+            and event.action_index is not None
+        ]
+        self.assertEqual(
+            continuation.kind, ManualAnimationActionKind.ENACTMENT_CONTINUE
+        )
+        self.assertEqual(rotation.kind, ManualAnimationActionKind.SUBASSEMBLY_ROTATION)
+        self.assertEqual(
+            repetition.kind, ManualAnimationActionKind.SUBASSEMBLY_REPETITION
+        )
+        self.assertEqual(
+            rotation.offset_seconds,
+            continuation.offset_seconds + continuation.duration_seconds,
+        )
+        self.assertGreaterEqual(
+            repetition.offset_seconds,
+            rotation.offset_seconds + rotation.duration_seconds,
+        )
+
     def test_continue_all_samples_two_paths_in_one_event(self):
         root = Path("examples/basic/project")
         runtime = ProjectManualRuntimeFactory(

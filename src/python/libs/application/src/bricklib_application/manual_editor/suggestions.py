@@ -60,10 +60,17 @@ def rank(cursor, base, items):
     local = Counter(
         cursor.asset(k) for k in cursor.state.subassemblies[group].brick_instance_ids
     )
-    history = [
-        (bid, assets[cursor.asset(bid)], assets[cursor.asset(mid)], (primitive, role))
-        for bid, mid, primitive, role in reversed(cursor.history)
-    ]
+    history = []
+    last_ports = {}
+    for bid, mid, primitive, role, port in reversed(cursor.history):
+        attached = assets[cursor.asset(mid)]
+        last_ports.setdefault(attached["geometry"], port)
+        history.append((bid, assets[cursor.asset(bid)], attached, (primitive, role)))
+
+    for item in items:
+        port = last_ports.get(item["geometry"])
+        if any(p["name"] == port for p in item["ports"]):
+            item["suggested_port"] = port
 
     def score(item):
         matches = {(p["primitive"], p["role"]) for p in item["ports"]}

@@ -56,9 +56,23 @@ The manual editor has an additional cursor, candidate and undo history. Its wiza
 can preview a proposal before committing it to the draft. A manual step confirmation
 is still a local edit. See [manual drafts](../ui-source-editing.md#bams-drafts).
 
+When entering a Connect brick or port picker, select the first enabled tile.
+A direct scene pick takes priority. For a new inventory brick, prefer the server's
+`suggested_port` when present. Initialize only on forward navigation so Back and
+redraws preserve explicit selection or deselection. Inventory in New, Connect and Allocate
+previews the default brick. Confirm or Enter accepts the default. Activating any
+brick tile advances immediately. Select the first visible
+brick on entry and after search, order or quantity changes, with buffered instances
+first. Keep the selection and filtered list together on Back.
+Pin **Subassembly…** ahead of buffered and catalog bricks when both attachment
+paths are available. Go directly to the group picker when only groups qualify.
+
 For connection edits, use the cursor's mode and pending enactments to guide
 the wizard. A motion started in the current step becomes due in the next.
 Review **Continue all enactments** as one candidate and one undo operation.
+Use `can_rotate_or_repeat` alongside the selected group's reference and lock.
+Continuing each motion once can leave stages pending. Only enable Rotate and
+Repeat in a continuation step after the last motion finishes.
 The server replays later steps to check changes to the active set. Keep the
 stricter ordering checks in the visual editor so Source can interleave
 independent work and previews can show an unfinished motion.

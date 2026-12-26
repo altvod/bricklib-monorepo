@@ -30,7 +30,7 @@ port, set inventory and assignment type.
 
 | Kind | Editor content | Companion |
 | --- | --- | --- |
-| Manual | Scene, steps, inventory, Connect (Immediate or Enact), Continue and Continue all enactments | Steps |
+| Manual | Scene, steps, inventory, Connect (Immediate or Enact), Continue and Continue all enactments, Rotate and Repeat after completion | Steps |
 | Set | Brick thumbnails, aliases, references and quantities | Inventory grid with counts and IDs |
 | Document | Ordered sections, page layout and layers | Pages, Export |
 | Page format | Dimensions, orientation and margins | Page |
@@ -44,6 +44,10 @@ A manual's own scene uses camera rotation, isolation and X-ray inside **Editor**
 It remains independent of the Steps inspection policy. A video uses its Export
 companion for explicit output requests. A document has separate page inspection
 and export modes.
+
+**Connect** preselects eligible bricks and ports and offers compatible subassemblies
+in Inventory. **New**, **Connect** and **Allocate** share the Inventory preview
+and confirmation controls. See [selection and draft history](editing.md).
 
 The set manual toolbar offers **Ignore set quantities** and **Usage**.
 Inventory labels reflect the cursor. Usage requests totals for the full draft

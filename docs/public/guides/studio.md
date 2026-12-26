@@ -32,27 +32,34 @@ Open a manual and select **Editor**. The scene shows the active subassembly at t
 of the selected step. Use the step list or expand an entry under **Steps** and choose
 **Edit step**. Choose **At end** to append to an existing manual.
 
-1. Choose **New**, select a brick and name the first brick and subassembly. Confirm
+1. Choose **New**, confirm the highlighted brick or click any brick to continue.
+   Name the first brick and subassembly. Confirm
    to start construction. **New** and **Connect** put each inventory allocation
    directly before its use in the current step. Choose **End step** when you want
    the next action to start a separate step.
-2. Choose **Connect**. Select a brick in the scene or the grid, confirm, then choose
-   a free port. When only one port is eligible, the wizard selects it for you.
+2. Choose **Connect**. The first eligible brick is selected. Confirm it or pick
+   another in the scene or grid and confirm. Studio selects the first free port.
    Check the arrow and confirm. Port thumbnails keep the scene orientation. Use **X-ray** to see a
    hidden arrow or **Isolate** to hide surrounding bricks. If no brick can accept
    a connection, the wizard explains why and lets you cancel.
-3. Pick a compatible inventory brick, an allocated brick from the buffer or another
-   live subassembly. In a set, the quantity shows what remains at this point in the
+3. Check the highlighted inventory or buffer brick in the viewport. Choose
+   **Confirm** or press Enter to use it. Clicking any brick uses it immediately.
+   To join a subassembly instead, choose **Subassembly…** at the start of Inventory to see
+   compatible groups. In a set, the quantity shows what remains at this point in the
    manual. Suggestions favor recent matches on the same materialized base and
    connection primitive, then similar shapes and material combinations.
-4. Confirm the moving port. The wizard preselects a sole compatible port here
-   too. Try different orientations. Choose **Immediate** for final placement.
+4. Check and confirm the moving port. Studio selects the first compatible port
+   unless it can reuse the last moving port for a new brick of this geometry.
+   For example, attach a connector by its bottom port. The next connector
+   starts with bottom selected if it fits. Try different orientations. Choose **Immediate** for final placement.
    Choose **Enact** for a staged connection. After confirming, use **End step &
    continue all** to review the next stage. **Add port pair** lets you
    constrain a subassembly attachment at more than one point.
 5. Confirm to update the draft, or cancel to abandon the candidate. Keep adding
    actions or choose **End step**. **Clear step** restores the draft as it was
    when you opened the current step. **Undo** and **Redo** cover visual edits.
+6. After the last enactment finishes, try **Rotate** followed by **Repeat**
+   before ending the step. The copies inherit the completed assembly's pose.
 
 **Switch** changes the group you are working on. **Rotate** changes its physical pose.
 **Repeat** creates additional copies. **More** includes insertion before the current
@@ -61,8 +68,8 @@ on a statement exposes its port and rotation fields when available. Use **Source
 for indirect references or expressions that require editing several statements
 together. An earlier change must still allow later steps to run.
 
-To clear a brick or port selection, click the selected item again, click empty
-space in the scene or gallery, or choose **Deselect**. Escape clears a selection
+Choose **Deselect** to clear a brick or port selection. Outside Inventory you
+can also click the selected item again or click empty space in the scene or gallery. Escape clears a selection
 first and cancels the action when nothing is selected. Clearing a selection keeps
 earlier choices, the camera and your search. A preselected port stays cleared
 until you select it or re-enter the page.

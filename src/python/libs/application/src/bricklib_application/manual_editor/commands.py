@@ -88,7 +88,10 @@ def compose(c, a):
         return renamed, i
     if kind in {"remove", "edit", "rename-local", "adjust"}:
         return src.change(i, a), i
-    if c.rules.continuation and kind not in {
+    if kind in {"rotate", "repeat"}:
+        if not c.rules.can_rotate_or_repeat:
+            raise ValueError("Finish all enactments before rotating or repeating.")
+    elif c.rules.continuation and kind not in {
         "continue",
         "continue-all",
         "tag",

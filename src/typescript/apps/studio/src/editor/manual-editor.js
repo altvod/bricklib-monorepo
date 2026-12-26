@@ -1,3 +1,4 @@
+import { createIcon } from "../icons.ts";
 import { createViewControls } from "../view-controls.js";
 import { previewViewControlsEnabled } from "../preview.js";
 import { sendJson } from "../api.ts";
@@ -215,6 +216,7 @@ class Editor {
     this.action = {};
     this.preview = null;
     this.options = null;
+    this.inventoryList = null;
     this.usage = null;
     this.pairPicker = null;
     this.focusPair = null;
@@ -241,6 +243,7 @@ class Editor {
     this.page = page;
     this.selection = selection;
     this.query = "";
+    if (page === "Inventory") this.prepareInventory();
     this.scroll = 0;
     this.message = "";
     this.draw();
@@ -278,11 +281,21 @@ class Editor {
     this.confirm.disabled = true;
     this.timer = setTimeout(() => this.candidate(), 350);
   }
-  begin(type) {
+  brickChoices(base) {
+    const group = base ? this.group : this.movingGroup;
+    return this.context.bricks.filter((b) =>
+      b.group === group && (base || this.options.instances.some((i) => i.id === b.id)),
+    );
+  }
+  selectBrick(base, picked) {
+    const first = picked ?? this.brickChoices(base).find((b) => b.ref && b.ports.length)?.id;
+    this.go(base ? "Base brick" : "Moving brick", first);
+  }
+  begin(type, picked) {
     this.resetWizard();
     const names = this.context.names;
     this.action = { type, group: this.group };
-    if (type === "connect") return this.go("Base brick");
+    if (type === "connect") return this.selectBrick(true, picked);
     if (type === "switch") return this.go("Switch");
     if (type === "new" || type === "allocate") {
       this.action.name = nextName("assembly", names);
@@ -302,6 +315,7 @@ class Editor {
     if (this.page !== "Inventory") return apply();
     this.request({ ...this.choiceRequest(), ignore_set_quantities: enabled }, (options) => {
       this.options = options;
+      this.prepareInventory();
       apply();
     });
   }
@@ -311,10 +325,14 @@ class Editor {
   loadChoices() {
     this.request(this.choiceRequest(), (r) => {
       this.options = r;
-      if (r.instances.some((v) => v.group) && (r.items.length || r.instances.some((v) => !v.group)))
-        this.go("Attachment");
-      else this.go(r.instances.some((v) => v.group) ? "Subassembly" : "Inventory");
+      const onlyGroups = !r.items.length && r.instances.length && r.instances.every((v) => v.group);
+      this.go(onlyGroups ? "Subassembly" : "Inventory");
     });
+  }
+  useInventoryItem(item) {
+    if (!item || this.busy || this.tab.busy) return;
+    this.selection = item;
+    this.moving(item, this.options.items.includes(item));
   }
   moving(item, fromCatalog) {
     const a = this.action;
@@ -325,7 +343,7 @@ class Editor {
       a.brick_name = nextName("brick", this.context.names);
     } else a.moving = item.id;
     if (a.type === "new" || a.type === "allocate") return this.adjust();
-    this.go("Moving port", item.ports.length === 1 ? item.ports[0].name : null);
+    this.go("Moving port", item.suggested_port ?? item.ports[0]?.name);
   }
   position(info) {
     const a = this.action;
@@ -350,11 +368,13 @@ class Editor {
       case "Base brick": {
         const ports = this.context.bricks.find((b) => b.id === id).ports;
         this.action = { type: "connect", group: this.group, base: id };
-        return this.go("Base port", ports.length === 1 ? ports[0] : null);
+        return this.go("Base port", ports[0]);
       }
       case "Base port":
         this.action = { type: "connect", group: this.group, base: a.base, port: id };
         return this.loadChoices();
+      case "Inventory":
+        return this.useInventoryItem(this.selection);
       case "Moving brick":
         return this.moving(
           this.options.instances.find((b) => b.id === id),
@@ -530,11 +550,11 @@ class Editor {
       }
       this.wizard(body);
     }
-    if (this.busy) bar.append(el("span", "status-line", "Checking…"));
+    if (this.busy) bar.insertBefore(el("span", "status-line", "Checking…"), this.confirm);
     if (focused >= 0) {
       const input = root.querySelectorAll("input")[focused];
       input?.focus({ preventScroll: true });
-      if (input && caret != null && input.type === "text") input.setSelectionRange(caret, caret);
+      if (input && caret != null && ["text", "search"].includes(input.type)) input.setSelectionRange(caret, caret);
     }
     // Retain keyboard control after replacing a focused tile or wizard button.
     if (hadFocus && !root.contains(document.activeElement)) body.focus({ preventScroll: true });
@@ -560,10 +580,7 @@ class Editor {
       if (type === "background") return this.deselect();
       if (!this.page && !c.continuation && type === "brick") {
         const brick = c.bricks.find((b) => b.id === id);
-        if (brick?.ref && brick.ports.length) {
-          this.begin("connect");
-          this.choose(id);
-        }
+        if (brick?.ref && brick.ports.length) this.begin("connect", id);
       } else if (this.selecting && (type === "port") === this.page.endsWith("port") && this.allowed?.has(id))
         this.choose(id);
     };
@@ -575,6 +592,11 @@ class Editor {
     const a = this.action;
     const v = this.viewport;
     const page = this.page;
+    if (page === "Inventory" && this.selection) {
+      return this.options.items.includes(this.selection)
+        ? { asset: this.selection.id }
+        : { focus: this.selection.id, isolate: true };
+    }
     const result = this.preview || this.context;
     let group = this.group;
     let focus,
@@ -607,7 +629,7 @@ class Editor {
       ports,
       port,
       approach: a.enact && !!this.preview && !pair,
-      pick: !page || this.selecting || !!pair,
+      pick: !page || (this.selecting && page !== "Inventory") || !!pair,
       isolate: v.isolate && !!focus,
       xray: v.xray,
       highlight: pair ? [pair.base, pair.moving] : this.preview ? result.new : [],
@@ -622,7 +644,7 @@ class Editor {
   home(bar, body, blocked) {
     const c = this.context;
     const group = c.groups.find((g) => g.id === this.group);
-    const locked = !group?.ref || group.locked || c.continuation;
+    const locked = !group?.ref || group.locked || !c.can_rotate_or_repeat;
     const due = c.pending.filter((motion) => motion.due);
     const connect = group && c.bricks.some((b) => b.group === group.id);
     bar.append(
@@ -718,7 +740,7 @@ class Editor {
     });
   }
   get selecting() {
-    return ["Base brick", "Base port", "Moving brick", "Moving port"].includes(this.page);
+    return ["Base brick", "Base port", "Inventory", "Moving brick", "Moving port"].includes(this.page);
   }
   get canDeselect() {
     return this.selecting ? !!this.selection : this.page === "Review" && !!this.focusPair;
@@ -839,13 +861,6 @@ class Editor {
       return;
     }
     if (page === "Review") return this.review(body);
-    if (page === "Attachment") {
-      body.append(
-        button("New brick", () => this.go("Inventory")),
-        button("Subassembly", () => this.go("Subassembly")),
-      );
-      return;
-    }
     if (page === "Inventory") return this.inventory(body);
     body.append(grid);
     if (page === "Base brick" || page === "Moving brick") {
@@ -874,15 +889,14 @@ class Editor {
               this.cancel();
             } else {
               this.movingGroup = g.id;
-              this.go("Moving brick");
+              this.selectBrick(false);
             }
           },
         );
       }
     } else if (page.endsWith("brick")) {
       const base = page === "Base brick";
-      for (const b of c.bricks.filter((b) => b.group === (base ? this.group : this.movingGroup))) {
-        if (!base && !this.options.instances.some((i) => i.id === b.id)) continue;
+      for (const b of this.brickChoices(base)) {
         const enabled = b.ref && b.ports.length;
         if (enabled) this.allowed.add(b.id);
         this.tile(
@@ -953,14 +967,44 @@ class Editor {
     }
     body.append(table);
   }
+  prepareInventory() {
+    const query = this.query.toLowerCase();
+    const buffered = this.action.type === "allocate" ? [] : this.options.instances.filter(
+      (b) => !b.group && b.id.toLowerCase().includes(query),
+    );
+    const items = this.options.items.filter((item) =>
+      [item.id, item.syntax, ...item.tags, ...Object.values(item.parts)]
+        .join(" ")
+        .toLowerCase()
+        .includes(query),
+    );
+    const key = (b) =>
+      ({ Geometry: b.geometry, Material: Object.values(b.parts).join(), Name: b.asset })[this.sort];
+    if (this.sort === "Inventory") items.sort((x, y) => x.order - y.order);
+    else if (this.sort === "Recent") items.sort((x, y) => y.recent - x.recent);
+    else if (this.sort === "Most used") items.sort((x, y) => y.uses - x.uses);
+    else if (this.sort !== "Suggested") items.sort((x, y) => key(x).localeCompare(key(y)));
+    // Keep the option object so a buffered instance and an asset can share an ID.
+    this.inventoryList = { buffered, items };
+    this.selection = buffered[0] ?? items[0] ?? null;
+    this.scroll = 0;
+  }
   inventory(body) {
     const a = this.action;
-    const buffered = a.type === "allocate" ? [] : this.options.instances.filter((b) => !b.group);
+    const { buffered, items } = this.inventoryList;
+    const groups = a.type === "connect" && this.options.instances.some((b) => b.group);
+    const addSubassembly = (grid) => {
+      const tile = button("", () => this.go("Subassembly"), false, "me-tile me-subassembly",
+        "Choose a compatible subassembly");
+      tile.append(createIcon("set"), el("span", "", "Subassembly…"));
+      grid.append(tile);
+    };
     if (buffered.length) {
       const grid = el("div", "me-grid");
-      body.append(el("strong", "", "In buffer"), grid);
+      body.append(el("strong", "", groups ? "Subassemblies and buffer" : "In buffer"), grid);
+      if (groups) addSubassembly(grid);
       for (const b of buffered)
-        this.tile(grid, b.id, { focus: b.id, isolate: true }, () => this.moving(b, false));
+        this.tile(grid, b.id, { focus: b.id, isolate: true }, () => this.useInventoryItem(b), this.selection === b);
     }
     const controls = el("div", "me-row");
     const grid = el("div", "me-grid");
@@ -969,7 +1013,8 @@ class Editor {
       this.query,
       (value) => {
         this.query = value;
-        filter();
+        this.prepareInventory();
+        this.draw();
       },
       "search",
     );
@@ -980,50 +1025,34 @@ class Editor {
       this.sort,
       (value) => {
         this.sort = value;
-        filter();
+        this.prepareInventory();
+        this.draw();
+        this.body.querySelector("select").focus({ preventScroll: true });
       },
     );
     controls.append(search, sort);
     body.append(controls, grid);
-    const filter = () => {
-      for (const img of grid.querySelectorAll("img")) this.tiles.delete(img);
-      grid.replaceChildren();
-      const items = this.options.items.filter((item) =>
-        [item.id, item.syntax, ...item.tags, ...Object.values(item.parts)]
-          .join(" ")
-          .toLowerCase()
-          .includes(this.query.toLowerCase()),
+    if (groups && !buffered.length) addSubassembly(grid);
+    for (const b of items) {
+      const unlimited = b.remaining != null && unlimitedTabs.has(this.tab);
+      const label = b.remaining == null ? b.asset : b.syntax.slice(1);
+      const hint = [b.id, b.reason];
+      if (unlimited) hint.push(b.uses + " used / " + b.count + " in set");
+      if (b.remaining < 0) hint.push(-b.remaining + " additional needed");
+      const tile = this.tile(
+        grid,
+        unlimited || b.remaining == null ? label : label + " × " + b.remaining,
+        { asset: b.id },
+        () => this.useInventoryItem(b),
+        this.selection === b,
+        hint.filter(Boolean).join(" · "),
       );
-      const key = (b) =>
-        ({ Geometry: b.geometry, Material: Object.values(b.parts).join(), Name: b.asset })[this.sort];
-      if (this.sort === "Inventory") items.sort((x, y) => x.order - y.order);
-      else if (this.sort === "Recent") items.sort((x, y) => y.recent - x.recent);
-      else if (this.sort === "Most used") items.sort((x, y) => y.uses - x.uses);
-      else if (this.sort !== "Suggested") items.sort((x, y) => key(x).localeCompare(key(y)));
-      for (const b of items) {
-        const unlimited = b.remaining != null && unlimitedTabs.has(this.tab);
-        const label = b.remaining == null ? b.asset : b.syntax.slice(1);
-        const hint = [b.id, b.reason];
-        if (unlimited) hint.push(b.uses + " used / " + b.count + " in set");
-        if (b.remaining < 0) hint.push(-b.remaining + " additional needed");
-        const tile = this.tile(
-          grid,
-          unlimited || b.remaining == null ? label : label + " × " + b.remaining,
-          { asset: b.id },
-          () => this.moving(b, true),
-          false,
-          hint.filter(Boolean).join(" · "),
-        );
-        if (unlimited) {
-          tile.append(el("span", "", b.uses + " / " + b.count));
-          if (b.remaining < 0) tile.classList.add("me-over");
-        }
+      if (unlimited) {
+        tile.append(el("span", "", b.uses + " / " + b.count));
+        if (b.remaining < 0) tile.classList.add("me-over");
       }
-      if (!items.length) grid.append(el("p", "status-line", "No matching bricks available."));
-      if (this.viewport.observer && grid.isConnected)
-        for (const img of grid.querySelectorAll("img")) this.viewport.observer.observe(img);
-    };
-    filter();
+    }
+    if (!items.length) grid.append(el("p", "status-line", "No matching bricks available."));
   }
   findPairs(automatic, index = -1) {
     if (!this.preview || this.busy) return;

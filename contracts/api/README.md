@@ -157,7 +157,13 @@ precedes that step. An index equal to the step count appends. An ID-only draft s
 
 The edit response lists steps, statements, named references, groups, brick instances with
 free ports, and pending motions. Send choices true and optionally base (instance ID) and port
-(connection name) to obtain compatible items and instances. A proposed action uses a type
+(connection name) to obtain compatible items and instances. For a connection, each inventory item may also include `suggested_port`. This is
+the moving port from the latest connection of that moving geometry in the draft
+through the cursor, across material variants. It is omitted if there is no such
+connection or that name is absent from the item's compatible `ports`. Buffered
+and grouped instances do not receive a suggestion.
+
+A proposed action uses a type
 such as new, connect, rotate, repeat, continue, continue-all, allocate, tag, exhausted, rename, rename-local,
 edit or remove. A new step requires action.step. A connection takes base, port, asset
 (qualified materialized ID) or moving (instance ID), moving_port and optional rotation,
@@ -169,6 +175,9 @@ For `connect` with `enact: true`, `motion` selects a configured enactment and an
 optional `name` binds it for individual continuation. `continue-all` needs no
 handle and continues each active enactment once. `continue` takes a named
 enactment's ID in `motion` and an optional positive stage count.
+The cursor's `can_rotate_or_repeat` permits these actions in an ordinary step or
+after all motions finish in a continuation step. The selected group must also
+be named and unlocked. The `continuation` flag stays true for the whole step.
 The cursor reports `connection_mode` (null, immediate or enact), `continuation`,
 `can_continue_all` and any `sequencing_error`. Each pending entry includes its
 moving brick, optional reference, remaining stages and whether it is due in this

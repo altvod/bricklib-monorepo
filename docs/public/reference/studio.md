@@ -248,6 +248,23 @@ Use **Settings → Generated object size** to change the sample size in millimet
 
 ![Manual editor inside the manual workspace tab, beside its independent Steps companion](studio/manual.png)
 
+**Connect** selects the first available brick and port on each selection screen.
+Check the highlighted choice and choose **Confirm**, or select another tile first.
+For a new inventory brick, Studio prefers the last port used to attach that geometry,
+even in another material, if the port is compatible.
+
+In **New**, **Connect** and **Allocate**, Inventory previews the first matching
+brick. Buffered bricks come first when available. Use **Confirm** or Enter to
+accept the suggestion. Clicking any brick tile advances immediately, including
+the highlighted tile. Search, order and quantity
+changes reset the selection to the first match. **Back** restores the previous
+selection. Use **Deselect** to clear it.
+
+When both bricks and subassemblies fit, **Subassembly…** appears first in Inventory
+and stays there during searches and sorting. It opens the group picker immediately
+and is never preselected. If only subassemblies fit, Studio
+opens their list directly.
+
 In **Connect → Review**, choose **Immediate** for the finished pose or **Enact**
 to show an intermediate pose. Enact requires a configured motion on either
 port. Choose the default or a named motion. Leave the enactment name blank
@@ -259,7 +276,11 @@ several independent connections on one subassembly in the same step. Choose
 by **Continue all enactments**. Confirm to continue every motion by one stage.
 Use **Continue** on named entries for individual control. Continue all pending
 motions before ending a continuation step. Tags and buffer checks are allowed.
-Repeat for any remaining stages. Source editing supports more flexible ordering.
+If stages remain, continue them in the next step. Once every enactment finishes,
+you can **Rotate** and **Repeat** in that same step. Rotate first to give the
+copies the new orientation. Combining a continuation with repetition requires a
+manual style that allows complex step results. Start a new step for further
+connections or allocations. Source editing supports more flexible ordering.
 
 In the manual viewport drag to pan, scroll to zoom, and focus the scene to use
 arrow keys, Home, I for Isolate and X for X-ray. Reset also restores pan and zoom.

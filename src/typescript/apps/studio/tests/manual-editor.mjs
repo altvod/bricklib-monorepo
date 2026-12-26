@@ -9,6 +9,8 @@ export async function testManualEditor(page) {
   const tab = (name) => page.locator(".primary-editor-tab").filter({ hasText: name }).click();
   const click = (name) => button(name).click();
   const tile = (name) => editor.locator(".me-tile").filter({ hasText: name }).first().click();
+  const chosen = editor.locator(".me-tile.chosen");
+  const enabled = editor.locator(".me-tile:enabled");
   const end = async () => {
     await click("End step");
     await editor.getByText("Choose an action to build this step.").waitFor();
@@ -24,7 +26,21 @@ export async function testManualEditor(page) {
   await page.locator(".source-editor:read-write").fill(draft);
   await tab("Editor");
   await click("New");
-  await tile("brick-01-default");
+  await checkDefault();
+  await click("Deselect");
+  assert.ok(await button("Confirm").isDisabled());
+  await editor.getByLabel("Search").fill("no-match");
+  assert.equal(await chosen.count(), 0);
+  assert.ok(await button("Confirm").isDisabled());
+  await editor.getByLabel("Search").fill("brick-01");
+  await checkDefault();
+  await page.keyboard.press("Enter");
+  await editor.getByText("Review", {exact: true}).waitFor();
+  await click("← Back");
+  assert.equal(await editor.getByLabel("Search").inputValue(), "brick-01");
+  await checkDefault();
+  await chosen.click();
+  await editor.getByText("Review", {exact: true}).waitFor();
   await click("Cancel");
   await tab("Source");
   assert.equal(await page.locator(".source-editor").inputValue(), draft);
@@ -118,23 +134,43 @@ export async function testManualEditor(page) {
   await cleared();
   await page.keyboard.press("Escape");
   await button("Connect").waitFor();
+  await click("Connect");
+  let position;
+  for (const stage of ["Base brick", "Base port", "Inventory", "Moving port", "Review"]) {
+    await editor.locator(".me-bar strong").filter({hasText: stage}).waitFor();
+    await button("Confirm").and(editor.locator(":enabled")).waitFor();
+    const box = await button("Confirm").boundingBox();
+    position ??= box;
+    assert.deepEqual(box, position);
+    if (stage !== "Review") await page.keyboard.press("Enter");
+  }
+  await click("Cancel");
+  async function checkDefault() {
+    await chosen.waitFor();
+    assert.equal(await chosen.innerText(), await enabled.first().innerText());
+    assert.ok(await button("Confirm").isEnabled());
+  }
+  async function selectTile(target) {
+    if (!(await target.evaluate(node => node.classList.contains("chosen")))) await target.click();
+  }
   async function connect(which, port, part, other, orientation = 0, staged = false) {
     console.log("Connecting", part, port, other);
     await click("Connect");
-    await editor.locator(".me-tile:enabled").nth(which).click();
+    await checkDefault();
+    await selectTile(enabled.nth(which));
     await click("Confirm");
-    if (await editor.locator(".me-tile").count() === 1) {
-      assert.equal(await editor.locator(".me-tile.chosen").innerText(), port);
-      assert.ok(await button("Confirm").isEnabled());
-    } else await tile(new RegExp("^" + port + "$"));
+    await checkDefault();
+    await selectTile(enabled.filter({hasText: new RegExp("^" + port + "$")}));
     if (staged) {
       await editor.locator(".me-image img").waitFor();
       await editor.locator(".me-rendering").waitFor({ state: "detached" });
       assert.equal(await editor.locator(".me-note").innerText(), "");
     }
     await click("Confirm");
+    await editor.getByLabel("Search").waitFor();
+    await checkDefault();
     await tile(part);
-    await tile(new RegExp("^" + other + "$"));
+    await selectTile(enabled.filter({hasText: new RegExp("^" + other + "$")}));
     await click("Confirm");
     if (orientation)
       await editor.getByLabel("Orientation", { exact: true }).selectOption(String(orientation));
@@ -148,6 +184,8 @@ export async function testManualEditor(page) {
   async function finish() {
     await end();
     assert.equal(await button("Connect").isDisabled(), true);
+    assert.ok(await button("Rotate").isDisabled());
+    assert.ok(await button("Repeat").isDisabled());
     await click("Continue all enactments");
     await click("Confirm");
   }
@@ -160,7 +198,18 @@ export async function testManualEditor(page) {
   await finish();
   await end();
   await connect(0, "top", "brick-01", "left", 4);
-  await connect(0, "right", "brick-02", "bottom");
+  await click("Connect");
+  await click("Confirm");
+  await selectTile(enabled.filter({hasText: /^right$/}));
+  await click("Confirm");
+  await editor.getByLabel("Search").waitFor();
+  await checkDefault();
+  assert.match(await chosen.innerText(), /brick-02/);
+  await page.keyboard.press("Enter");
+  assert.equal(await enabled.first().innerText(), "top");
+  assert.equal(await chosen.innerText(), "bottom");
+  await click("Confirm");
+  await click("Confirm");
   await connect(0, "top", "brick-01", "left", 4);
   await end();
   // The intervening connector now has both ends occupied.
@@ -172,7 +221,10 @@ export async function testManualEditor(page) {
   await click("More");
   await click("Check buffer empty");
   await click("Confirm");
-  await end();
+  assert.ok(await button("Connect").isDisabled());
+  await click("Rotate");
+  await editor.getByLabel("Degrees", {exact: true}).fill("90");
+  await click("Confirm");
   await click("Repeat");
   await editor.getByLabel("Additional copies").fill("2");
   await click("Confirm");
@@ -180,12 +232,13 @@ export async function testManualEditor(page) {
   await click("Redo");
   await tab("Source");
   const text = await page.locator(".source-editor").inputValue();
-  assert.equal((text.match(/= step \{/g) || []).length, 7);
-  assert.doesNotMatch(text, /_parts|rotate\(/);
+  assert.equal((text.match(/= step \{/g) || []).length, 6);
+  assert.doesNotMatch(text, /_parts/);
+  assert.match(text, /continue_all_enactments\(\)[^}]*rotate\(.*90 deg/);
   assert.equal((text.match(/^ +enact\(/gm) || []).length, 2);
   assert.match(text, /repeat\(.*?, 2\)/);
   assert.equal((text.match(/continue_all_enactments\(/g) || []).length, 2);
-  console.log("Built the seven-step manual with the port wizard.");
+  console.log("Continued, rotated and repeated in the same step.");
 
   // The two pins on the copy line up with the two blocks on the original.
   await page.locator(".source-editor").fill(draft + `
@@ -211,13 +264,24 @@ pins = step {
   await tab("Editor");
   await editor.getByLabel("Current subassembly").selectOption({ label: "frame.body" });
   await click("Connect");
-  await tile("frame.body.a");
+  await selectTile(enabled.filter({hasText: "frame.body.a"}));
   await click("Confirm");
-  await tile(/^top$/);
+  await selectTile(enabled.filter({hasText: /^top$/}));
   await click("Confirm");
-  await click("Subassembly");
+  await editor.getByLabel("Search").fill("brick-02");
+  await editor.getByLabel("Order").selectOption("Name");
+  assert.equal(await firstTile.innerText(), "Subassembly…");
+  assert.match(await chosen.innerText(), /brick-02/);
+  await tile("brick-02");
+  // The latest pin used top. The earlier bridge used bottom.
+  assert.equal(await chosen.innerText(), "top");
+  await click("← Back");
+  await firstTile.click();
+  await click("← Back");
+  assert.equal(await editor.getByLabel("Search").inputValue(), "brick-02");
+  await firstTile.click();
   await tile("copy.other");
-  await tile("first");
+  await checkDefault();
   await click("Deselect");
   await cleared();
   await tile("first");
@@ -295,7 +359,9 @@ export async function testSetQuantities(page) {
   const block = editor.locator(".me-tile").filter({ hasText: /^block/ });
   assert.equal(await block.count(), 0);
   await toggle.check();
-  await block.getByText("4 / 4").click();
+  await block.getByText("4 / 4").waitFor();
+  assert.ok(await block.evaluate(node => node.classList.contains("chosen")));
+  await click("Confirm");
   await click("Confirm");
   await click("Usage");
   const row = editor.locator(".me-usage .me-over");
@@ -306,6 +372,15 @@ export async function testSetQuantities(page) {
   await click("New");
   await editor.getByText("connector × 4").waitFor();
   assert.equal(await block.count(), 0);
+  const selected = editor.locator(".me-tile.chosen");
+  const buffered = editor.locator(".me-grid").first().locator(".me-tile");
+  assert.equal(await buffered.count(), 5);
+  assert.equal(await selected.innerText(), await buffered.first().innerText());
+  const second = await buffered.nth(1).innerText();
+  await buffered.nth(1).click();
+  await editor.getByText("Review", { exact: true }).waitFor();
+  await click("← Back");
+  assert.equal(await selected.innerText(), second);
   await click("Cancel");
   await tab("Source");
   assert.equal((await page.locator(".source-editor").inputValue()).match(/allocate\(\$block\)/g).length, 5);
