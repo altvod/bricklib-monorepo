@@ -1748,6 +1748,45 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(payload["data"]["camera_definition"]["direction"]["dx"], "1")
         self.assertEqual(payload["data"]["camera_definition"]["up"]["dz"], "1")
 
+    def test_lighting_reflection_environment_structured_roundtrip(self):
+        ref = {
+            "owner": {"type": "library", "id": "example"},
+            "kind": "lighting-preset",
+            "id": "default-studio",
+        }
+        rig = {
+            "mode": "high-contrast",
+            "exposure_ev": -0.5,
+            "rotation_degrees": 30,
+            "contrast": 0.8,
+            "strip_intensity": 0,
+            "orientation": "camera",
+        }
+        result = _post_json(
+            _router(self.app),
+            "/api/assets/render-structured-source",
+            {
+                "asset_ref": ref,
+                "detail_data": {"lights": [], "reflection_environment": rig},
+            },
+        )
+        self.assertEqual(result["data"]["reflection_environment"], rig)
+        self.assertIn("mode: high-contrast", result["content"])
+        router = _router(self.app)
+        for value, valid in [("0.8", True), ("1.2", False)]:
+            content = result["content"].replace("contrast: 0.8", f"contrast: {value}")
+            check = _post_json(
+                router,
+                "/api/assets/check-updates",
+                {
+                    "asset_ref": ref,
+                    "updates": {"source": {"content": content}},
+                },
+            )
+            self.assertEqual(check["can_save"], valid)
+            if not valid:
+                self.assertIn("contrast", str(check["diagnostics"]))
+
     def test_asset_details_endpoint_returns_lighting_preset_editor_data(self) -> None:
         payload = (
             _router(self.app)

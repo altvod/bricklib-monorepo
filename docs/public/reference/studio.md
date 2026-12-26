@@ -76,6 +76,22 @@ Increase **Environment reflections** to brighten highlights on curved surfaces.
 Each control ranges from 0 to 1. Set all three to 0 for uniform ambient light. Use
 **Refresh** or **Auto-refresh** to compare the preview as you edit.
 
+## Adjust reflections
+
+In a lighting preset, choose **Reflection environment**. **Current** retains
+the original studio. **Soft Studio** gives broad reflections. **Product Studio**
+adds narrow strips and dark panels. **High Contrast** makes edges stand out
+against darker surroundings. Set **Environment reflections** above zero on
+an ambient light.
+
+For a flat pane, try moving **Rotation (°)** until a strip crosses the glass.
+Decrease **Reflection exposure (EV)** if the reflection obscures the interior.
+Reduce **Contrast** to soften differences between bright and dark panels, or
+adjust **Strip intensity** to fine-tune narrow highlights. Use **World** for
+a stationary studio or **Camera** to move the panels along with the camera.
+Check a composition as well as the preview. Panel placement depends on the
+size of the whole subject.
+
 ## Adjust directional shadows
 
 Open a lighting preset and select **Cast shadows** for each directional light

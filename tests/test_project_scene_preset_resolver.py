@@ -44,7 +44,12 @@ from bricklib_core.geometry.primitives.quantity import (
 )
 from bricklib_core.geometry.primitives.vector import DirectionVector
 from bricklib_rendering.camera import DirectionalCamera, PositionalCamera
-from bricklib_rendering.lighting import AmbientLight, DirectionalLight, PointLight
+from bricklib_rendering.lighting import (
+    AmbientLight,
+    DirectionalLight,
+    PointLight,
+    ReflectionEnvironment,
+)
 from bricklib_rendering.scene import EdgeStyle, FixedEdgeShading, ScenePreset
 from bricklib_workspace.project.scene_preset_resolver import (
     CircularVariableReferenceError,
@@ -130,6 +135,9 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
                             ),
                         ),
                     ],
+                    reflection_environment=ReflectionEnvironment(
+                        "product-studio", exposure_ev=-1
+                    ),
                 )
             ],
             scene_presets=[
@@ -296,6 +304,10 @@ class ProjectScenePresetResolverTest(unittest.TestCase):
 
         self.assertIsInstance(preset, ScenePreset)
         self.assertEqual(preset.name, "default")
+        self.assertEqual(
+            preset.reflection_environment,
+            ReflectionEnvironment("product-studio", exposure_ev=-1),
+        )
         self.assertEqual(
             preset.edge_style,
             EdgeStyle(FixedEdgeShading(RgbaColor(0.0, 0.0, 0.0))),

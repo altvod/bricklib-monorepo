@@ -256,6 +256,10 @@ the component formulas and include `resolved_print_direction` as a normalized
 XYZ array or `print_direction_error` for invalid expressions. Only the authored
 field belongs in structured updates.
 
+Lighting preset details and structured source accept the optional
+[`reflection_environment`](../../docs/public/reference/project-configuration.md#lighting-presets)
+object alongside `lights`. Omission preserves legacy lighting.
+
 Material details and material preview summaries include `specular_strength`
 (default 0.5) and report `transmission.haze` (default 0) on transmissive
 materials. Both accept values from 0 to 1. They include `print_layers` and `transmission` when

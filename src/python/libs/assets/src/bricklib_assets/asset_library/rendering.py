@@ -15,6 +15,7 @@ from bricklib_core.ids.asset_library import (
     ScenePresetId,
 )
 from bricklib_core.models.identified import IdentifiedItem
+from bricklib_rendering.lighting import ReflectionEnvironment
 from bricklib_rendering.scene import EdgeStyle, millimeters
 
 
@@ -126,6 +127,7 @@ class LightingPreset(IdentifiedItem[LightingPresetId]):
     lights: tuple[LightDefinition, ...]
     tags: tuple[str, ...] = ()
     source_filename: str | None = None
+    reflection_environment: ReflectionEnvironment | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "lights", tuple(self.lights))

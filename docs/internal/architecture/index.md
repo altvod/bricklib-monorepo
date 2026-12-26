@@ -271,6 +271,12 @@ World-space studio reflections use the viewing ray, shading normal, Fresnel
 term and roughness. Ambient lights supply separate RGB coefficients for
 reflected light and its occluded fraction.
 
+[Reflection panels](../../../src/python/libs/rendering-pyrender/src/bricklib_rendering_pyrender/reflections.py)
+derive one frame and panel list from the resolved lighting preset and scene.
+OpenGL uploads the rows once per shader program per frame. Cycles reads them
+from the scene payload and builds glossy-only emissive rectangles. Omitted
+settings bypass this step. Light overrides replace the environment as well.
+
 [Rough transmission](../../../src/python/libs/rendering-pyrender/src/bricklib_rendering_pyrender/transmission.py)
 uses the camera depth prepass even with occlusion disabled. It skips panes
 in that prepass, draws opaque geometry first and resolves one color pyramid

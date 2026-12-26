@@ -4,6 +4,7 @@ from pathlib import Path
 
 from bricklib_rendering.lighting import AmbientLight
 from bricklib_rendering_pyrender.material import linear_channel
+from bricklib_rendering_pyrender.reflections import reflection_rig
 from bricklib_rendering_pyrender.transmission import capture_background, dielectric_f0
 
 
@@ -21,6 +22,23 @@ def ambient_terms(lights, numpy):
     return terms / numpy.maximum(1, terms[0])
 
 
+def _bind_reflections(program, rig):
+    """Upload all rectangles once per program and frame, including resets."""
+    if rig is None:
+        program.set_uniform("panelCount", 0)
+        return
+    from OpenGL import GL  # noqa: PLC0415
+
+    frame, gain, panels = rig
+    program.set_uniform("panelFrame", frame)
+    program.set_uniform("panelGain", float(gain))
+    program.set_uniform("panelCount", len(panels))
+    # pyrender's uniform setter supports individual vectors only.
+    location = GL.glGetUniformLocation(program._program_id, "panelRows[0]")
+    if location >= 0:
+        GL.glUniform4fv(location, 4 * len(panels), panels)
+
+
 def install_ambient(renderer, pyrender):
     """Share one opaque depth prepass across all lights and material variants."""
     forward = renderer._forward_pass
@@ -31,9 +49,15 @@ def install_ambient(renderer, pyrender):
     flags_type = pyrender.RenderFlags
     depth = None
     background = None
+    rig = None
+    configured = set()
 
     def forward_pass(scene, flags, seg_node_map=None):
-        nonlocal depth, background
+        nonlocal depth, background, rig
+        import numpy as np  # noqa: PLC0415
+
+        configured.clear()
+        rig = reflection_rig(scene, np)
         if flags & (flags_type.SEG | flags_type.DEPTH_ONLY | flags_type.FLAT) or (
             not scene._bricklib_ambient[2].any()
             and not any(
@@ -66,6 +90,9 @@ def install_ambient(renderer, pyrender):
         if optical and background is None:
             background = capture_background(renderer, pyrender, flags)
         bind(scene, program, node, flags)
+        if id(program) not in configured:
+            _bind_reflections(program, rig)
+            configured.add(id(program))
         strength = getattr(node.mesh, "_bricklib_specular", 0.5)
         program.set_uniform(
             "dielectricF0", dielectric_f0(optical.ior if optical else 1.5, strength)
@@ -222,6 +249,35 @@ float panel(vec3 ray, vec3 axis, float width, float blur) {
     return width / spread * exp((dot(ray, normalize(axis)) - 1.0) / spread);
 }
 
+// Four rows per rectangle: normal and distance, two in-plane axes
+// with half widths, then scene-linear radiance.
+uniform vec4 panelRows[80];
+uniform int panelCount;
+uniform vec4 panelFrame;
+uniform float panelGain;
+vec3 reflectPanels(vec3 bg,vec3 ray,float rough) {
+    vec3 pos=(frag_position-panelFrame.xyz)/panelFrame.w;
+    // The studio multiplier below includes ambient intensity and reflectivity.
+    // Normalize card power to the reference studio before applying occlusion.
+    float scale = 1.0 / max(max(studioLight.r,studioLight.g),
+                            max(studioLight.b,0.00001));
+    bg *= panelGain;
+    for (int i=0; i<panelCount; ++i) {
+        vec4 n=panelRows[4*i];
+        float facing=dot(ray,n.xyz);
+        if (facing<0.03) continue;
+        float t=(n.w-dot(pos,n.xyz))/facing;
+        vec3 q=pos+t*ray;
+        vec4 u=panelRows[4*i+1], v=panelRows[4*i+2];
+        vec2 xy=abs(vec2(dot(q,u.xyz),dot(q,v.xyz)));
+        vec2 halfSize=vec2(u.w,v.w);
+        float b=max(.003,t*rough*rough*.98);
+        vec2 a=smoothstep(-b,b,halfSize-xy)-smoothstep(-b,b,-halfSize-xy);
+        bg=mix(bg,panelRows[4*i+3].rgb*scale,a.x*a.y);
+    }
+    return bg;
+}
+
 vec3 studioReflection(vec3 n, vec3 base, float metal, float rough) {
     vec3 eye = P[3][3] == 1.0 ? transpose(mat3(V))[2]
                               : normalize(cam_pos - frag_position);
@@ -235,6 +291,8 @@ vec3 studioReflection(vec3 n, vec3 base, float metal, float rough) {
     vec3 radiance = vec3(0.32 + 0.85 * sky)
                   + vec3(7.5, 7.3, 7.0) * key + vec3(4.0, 4.3, 4.6) * fill
                   + vec3(15.0, 15.3, 15.75) * strip;
+    if (panelCount > 0 && any(greaterThan(studioLight,vec3(0.0))))
+        radiance=reflectPanels(radiance,ray,rough);
     vec3 f0 = mix(vec3(dielectricF0), base, metal);
     float grazing = pow(1.0 - clamp(dot(n, eye), 0.0, 1.0), 5.0);
     vec3 fresnel = mix(f0, max(vec3(1.0 - rough), f0), grazing);

@@ -757,6 +757,13 @@ camera:
 
 ```yaml
 id: default-studio
+reflection_environment:
+  mode: product-studio
+  exposure_ev: 0
+  rotation_degrees: 0
+  contrast: 1
+  strip_intensity: 1
+  orientation: world
 lights:
   - type: ambient
     color: "#FFFFFF"
@@ -771,6 +778,19 @@ lights:
     angular_size_degrees: 6
     direction: {dx: "-1", dy: "0.5", dz: "-1"}
 ```
+
+The optional `reflection_environment` applies to the whole lighting preset.
+Omitting it or choosing `current` keeps the original studio. The other modes
+need at least one ambient light with positive intensity and reflection strength.
+
+| Field | Values and defaults |
+| --- | --- |
+| `mode` | Required in this section. Choose `current`, `soft-studio` for broad rectangular lights, `product-studio` for additional strips and dark panels, or `high-contrast` for a darker surrounding studio. |
+| `exposure_ev` | −6 to 6, default 0. Each additional stop doubles reflected radiance. |
+| `rotation_degrees` | −360 to 360, default 0. Rotate around the studio's vertical axis. |
+| `contrast` | 0 to 1, default 1. Lower values bring panel brightness closer together. |
+| `strip_intensity` | 0 to 4, default 1. Zero removes narrow lights in the product and high-contrast modes. |
+| `orientation` | `world` (default) keeps the axes fixed. `camera` turns the studio with the current view. |
 
 Supported light types:
 

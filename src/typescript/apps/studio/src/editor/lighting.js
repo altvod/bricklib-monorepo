@@ -1,5 +1,5 @@
 import { normalizedMaterializedBrickDraft } from "../foundation.js";
-import { cameraPresetSourceObject, lightingPresetSourceObject, materializedBrickSourceObject, normalizedCameraPresetDraft, normalizedLightingPresetDraft, orderedMaterializedBrickAssignments, scenePresetSourceObject } from "../lighting.js";
+import { lightingPresetDraft, cameraPresetSourceObject, lightingPresetSourceObject, materializedBrickSourceObject, normalizedCameraPresetDraft, normalizedLightingPresetDraft, orderedMaterializedBrickAssignments, scenePresetSourceObject } from "../lighting.js";
 import { refreshSceneEdgeSwatches, scenePresetDraft } from "../models.js";
 import { cloneScenePresetDraft, normalizedScenePresetDraft } from "../values.js";
 
@@ -33,7 +33,7 @@ export function createLighting({applyStructuredAssetDraft}) {
   }
 
   function applyLightingPresetDraft(tab, draft, status, options = {}) {
-    const normalized = normalizedLightingPresetDraft(draft);
+    const normalized = normalizedLightingPresetDraft({ ...lightingPresetDraft(tab), ...draft });
     applyStructuredAssetDraft(
       tab,
       lightingPresetSourceObject(normalized),

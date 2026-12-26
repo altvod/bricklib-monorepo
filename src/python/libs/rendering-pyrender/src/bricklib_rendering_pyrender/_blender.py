@@ -155,6 +155,10 @@ def build(s, data, a):
         o = link(s, meshes[k], pose)
         if name:
             o.name = name
+        # Permit low panels to appear in vertical windows. Retain the floor
+        # for camera, diffuse, transmission and shadow rays.
+        if data.get("panels") and data["parts"][int(k)]["typ"] == "floor":
+            o.visible_glossy = False
         if data["parts"][int(k)]["typ"] in ("edge", "chamfer"):
             o.visible_diffuse = o.visible_glossy = o.visible_shadow = (
                 o.visible_transmission
@@ -301,6 +305,7 @@ def studio(s, data):
     # The Stage 6 studio was calibrated at the default reflection strength.
     # Preserve diffuse illumination when changing the reflected environment.
     strength = max(data["reflection"]) / (0.65 * ambient)
+    strength *= data.get("reflection_gain", 1)
     if abs(strength - 1) > 1e-6:
         glossy = node(t, "LightPath").outputs["Is Glossy Ray"]
         factor = scalar(t, "ADD", 1, scalar(t, "MULTIPLY", glossy, strength - 1))
@@ -319,6 +324,31 @@ def calibrate(t, bs, p):
         put(t, bs.inputs["Base Color"], shade.outputs[0])
 
 
+def reflection_panels(s, data):
+    """Emit only for glossy rays, without contributing direct illumination."""
+    frame = data["reflection_frame"]
+    center = np.array(frame[:3])
+    for normal, right, up, color in data["panels"]:
+        mesh = bpy.data.meshes.new("Reflection panel")
+        n, u, v = (np.array(row[:3]) * row[3] for row in (normal, right, up))
+        points = [
+            center + frame[3] * (n + u * i + v * j)
+            for i, j in [(-1, -1), (-1, 1), (1, 1), (1, -1)]
+        ]
+        mesh.from_pydata(points, [], [(0, 1, 2, 3)])
+        mat = bpy.data.materials.new("Panel")
+        mat.use_nodes = True
+        t = mat.node_tree
+        light = node(t, "Emission")
+        light.inputs[0].default_value = [*color[:3], 1.0]
+        t.links.new(light.outputs[0], t.nodes["Material Output"].inputs[0])
+        mat.cycles.emission_sampling = "NONE"
+        mesh.materials.append(mat)
+        o = link(s, mesh, Matrix.Identity(4))
+        o.visible_camera = o.visible_diffuse = o.visible_shadow = False
+        o.visible_transmission = o.visible_volume_scatter = False
+
+
 def render(directory, samples, device):
     root = Path(directory)
     if bpy.app.version < (4, 0, 0):
@@ -329,6 +359,8 @@ def render(directory, samples, device):
     setup(s, data, int(samples), select_device(device))
     with np.load(root / "scene.npz", allow_pickle=False) as arrays:
         build(s, data, arrays)
+    if data.get("panels"):
+        reflection_panels(s, data)
     bpy.context.view_layer.update()
     s.render.filepath = str(root / "image.png")
     if "FINISHED" not in bpy.ops.render.render(write_still=True):

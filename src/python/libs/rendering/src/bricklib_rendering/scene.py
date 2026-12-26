@@ -17,7 +17,7 @@ from bricklib_rendering.framing import (
     FrameWholeScene,
     FramingTarget,
 )
-from bricklib_rendering.lighting import Light
+from bricklib_rendering.lighting import Light, ReflectionEnvironment
 from bricklib_rendering.materialization import RenderMaterialization
 from bricklib_rendering.output import RenderOutput
 
@@ -363,6 +363,7 @@ class ScenePreset:
     camera: Camera
     lights: tuple[Light, ...]
     edge_style: EdgeStyle | None = None
+    reflection_environment: ReflectionEnvironment | None = None
 
 
 @dataclasses.dataclass(frozen=True)

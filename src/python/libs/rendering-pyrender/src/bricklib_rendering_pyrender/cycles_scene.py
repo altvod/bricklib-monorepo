@@ -3,6 +3,8 @@
 import json
 import math
 
+from bricklib_rendering_pyrender.reflections import reflection_rig
+
 
 def _line_strips(primitive, camera, pose, size, np):
     """Expand GL_LINES into camera-facing strips about one output pixel wide."""
@@ -42,6 +44,8 @@ def write_scene(root, scene, size, shadows, np):
         parts=[],
         objects=[],
     )
+    if rig := reflection_rig(scene, np):
+        info["reflection_frame"], info["reflection_gain"], info["panels"] = rig
     for node in sorted(scene.light_nodes, key=lambda n: n.light.intensity):
         light = node.light
         info["lights"].append(

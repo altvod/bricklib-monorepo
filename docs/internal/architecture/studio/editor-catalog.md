@@ -23,7 +23,7 @@ port, set inventory and assignment type.
 | Material | Material properties, specular strength, light transmission with haze, independent print layers (height, strength and default vector), surface finish and repeatable speck colors, diameters and coverage | Material | — | Yes |
 | Variable | Formula | Value | — | — |
 | Camera preset | Camera type and parameters | Preview | Object | Yes |
-| Lighting preset | Typed lights, hemisphere strength, ambient occlusion, environment reflections, directional shadow casting and angular size | Preview | Camera/object | Yes |
+| Lighting preset | Reflection environment, exposure, orientation, rotation, contrast, strip intensity, typed lights, hemisphere strength, ambient occlusion, environment reflections, directional shadow casting and angular size | Preview | Camera/object | Yes |
 | Scene preset | Camera and lighting references, environment | Preview | Object | Yes |
 
 ## Project assets

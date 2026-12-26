@@ -213,9 +213,17 @@ it simulates a 0.12 mm rounded lip. These shading effects preserve the mesh,
 silhouette, shadow shape and separately configured illustration lines.
 
 Brick surfaces reflect a procedural studio with overhead and side lights.
+A [lighting preset](project-configuration.md#lighting-presets) can add finite
+rectangular panels. Their positions scale with the bounds of the visible bricks,
+excluding the floor. Changes to the assembly can move the panels between frames.
+Exposure adjusts reflections independently of the direct lights.
+Cycles uses panels visible to glossy rays only. With panels enabled the floor
+remains visible to the camera and receives shadows, but glossy rays pass through
+it so lower panels can be reflected in vertical windows.
+Interactive approximates panel coverage and blur with a per-surface shader.
 The reflection changes with viewing angle, surface orientation, metallic
 finish and roughness. Rough finishes spread highlights over a wider area.
-Nearby geometry can darken the reflection through ambient occlusion. Other
+In Interactive, ambient occlusion can darken the reflection. Other
 bricks do not appear in the reflection. The floor and illustration lines
 receive no studio reflections.
 

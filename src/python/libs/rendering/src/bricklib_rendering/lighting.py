@@ -8,6 +8,18 @@ from bricklib_core.geometry.primitives.point import Point
 from bricklib_core.geometry.primitives.vector import DirectionVector
 
 
+@dataclasses.dataclass(frozen=True)
+class ReflectionEnvironment:
+    """A photographic reflection rig, independent of direct light settings."""
+
+    mode: str = "current"
+    exposure_ev: float = 0.0
+    rotation_degrees: float = 0.0
+    contrast: float = 1.0
+    strip_intensity: float = 1.0
+    orientation: str = "world"
+
+
 class Light(abc.ABC):
     """
     Base class for render light definitions.

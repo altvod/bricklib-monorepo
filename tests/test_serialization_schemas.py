@@ -694,6 +694,30 @@ class SerializationSchemaTest(unittest.TestCase):
         self.assertEqual(schema.load(dumped_directional), directional)
         self.assertEqual(schema.load(dumped_positional), positional)
 
+    def test_reflection_environment_round_trip_and_ranges(self):
+        schema = LightingPresetSchema()
+        base = {"id": "studio", "lights": []}
+        self.assertNotIn("reflection_environment", schema.dump(schema.load(base)))
+        for mode in ("current", "soft-studio", "product-studio", "high-contrast"):
+            value = schema.load({**base, "reflection_environment": {"mode": mode}})
+            self.assertEqual(value.reflection_environment.orientation, "world")
+            self.assertEqual(schema.load(schema.dump(value)), value)
+        for key, bad in [
+            ("mode", "unknown"),
+            ("orientation", "object"),
+            ("exposure_ev", 7),
+            ("rotation_degrees", -361),
+            ("contrast", 1.01),
+            ("strip_intensity", -1),
+        ]:
+            with self.subTest(key=key), self.assertRaises(ValidationError):
+                schema.load(
+                    {
+                        **base,
+                        "reflection_environment": {"mode": "product-studio", key: bad},
+                    }
+                )
+
     def test_lighting_preset_schema_round_trip(self) -> None:
         lighting_preset = LightingPreset(
             id=LightingPresetId("studio"),

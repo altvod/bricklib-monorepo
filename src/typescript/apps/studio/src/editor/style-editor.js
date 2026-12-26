@@ -233,6 +233,57 @@ export function createStyleEditor({applyCameraPresetDraft, applyLightingPresetDr
     const section = makeCompanionSection("Lights");
     const draft = lightingPresetDraft(tab);
     section.appendChild(renderLightingPresetLightList(tab, draft));
+    const editor = document.createDocumentFragment();
+    editor.append(renderReflectionEnvironment(tab), section);
+    return editor;
+  }
+
+  function renderReflectionEnvironment(tab) {
+    const section = makeCompanionSection("Reflection environment");
+    const fields = makeElement("div", { className: "reflection-controls" });
+    const rig = lightingPresetDraft(tab).reflection_environment;
+    const mode = rig?.mode ?? "current";
+    const change = (patch) => {
+      const current = lightingPresetDraft(tab).reflection_environment;
+      applyLightingPresetDraft(tab, {
+        reflection_environment: patch.mode === "current" ? null : { ...current, ...patch },
+      }, "Reflection environment updated.", { rerender: false });
+    };
+    const choice = (title, value, options, onChange) => {
+      const field = makeElement("label", { className: "structured-field" });
+      const select = makeElement("select", { className: "structured-input" });
+      select.setAttribute("aria-label", title);
+      for (const [id, label] of options) select.add(new Option(label, id));
+      select.value = value;
+      select.onchange = () => onChange(select.value);
+      field.append(makeElement("span", { text: title }), select);
+      fields.append(field);
+    };
+    choice("Environment", mode, [
+      ["current", "Current"], ["soft-studio", "Soft Studio"],
+      ["product-studio", "Product Studio"], ["high-contrast", "High Contrast"],
+    ], (value) => {
+      change({ mode: value });
+      section.replaceWith(renderReflectionEnvironment(tab));
+    });
+    if (mode !== "current") {
+      choice("Orientation", rig.orientation, [["world", "World"], ["camera", "Camera"]],
+        (orientation) => change({ orientation }));
+      for (const [key, title, min, max] of [
+        ["exposure_ev", "Reflection exposure (EV)", -6, 6],
+        ["rotation_degrees", "Rotation (°)", -360, 360],
+        ["contrast", "Contrast", 0, 1],
+        ["strip_intensity", "Strip intensity", 0, 4],
+      ]) {
+        if (key === "strip_intensity" && mode === "soft-studio") continue;
+        fields.append(renderStructuredNumberInput(title, rig[key], { min, max, step: "any" },
+          (value) => change({ [key]: Number(value) })));
+      }
+    }
+    section.append(fields, makeElement("p", { className: "status-line",
+      text: mode === "current" ? "Use the original studio reflections." :
+        "Rotate the panels to move highlights. +1 EV doubles reflected brightness. An ambient light with Environment reflections above zero is required.",
+    }));
     return section;
   }
 

@@ -342,6 +342,7 @@ class TrimeshPyrenderRenderer(Renderer):
         scene = dependencies.pyrender.Scene(
             bg_color=_color_to_rgba(request.scene.background)
         )
+        scene._bricklib_reflections = request.scene_preset.reflection_environment
         scene._bricklib_ambient = ambient_terms(
             request.scene_preset.lights, dependencies.numpy
         )
@@ -670,6 +671,9 @@ class TrimeshPyrenderRenderSession(RendererSession):
 
             self._request = delta.request
             self._scene.bg_color = _color_to_rgba(delta.request.scene.background)
+            self._scene._bricklib_reflections = (
+                delta.request.scene_preset.reflection_environment
+            )
             self._scene._bricklib_ambient = ambient_terms(
                 delta.request.scene_preset.lights, self._dependencies.numpy
             )

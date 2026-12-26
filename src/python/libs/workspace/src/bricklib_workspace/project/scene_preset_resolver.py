@@ -31,6 +31,7 @@ from bricklib_rendering.lighting import (
     DirectionalLight,
     Light,
     PointLight,
+    ReflectionEnvironment,
 )
 from bricklib_rendering.scene import (
     FloorSettings,
@@ -90,6 +91,7 @@ class ResolvedScenePresets:
 
     camera: Camera
     lights: tuple[Light, ...]
+    reflection_environment: ReflectionEnvironment | None = None
 
 
 class ProjectScenePresetResolver:
@@ -123,6 +125,9 @@ class ProjectScenePresetResolver:
         return ResolvedScenePresets(
             camera=self.resolve_camera_preset(camera_preset_id),
             lights=self.resolve_lighting_preset(lighting_preset_id),
+            reflection_environment=self.resolve_reflection_environment(
+                lighting_preset_id
+            ),
         )
 
     def resolve_camera_preset(self, camera_preset_id: CameraPresetId) -> Camera:
@@ -130,6 +135,11 @@ class ProjectScenePresetResolver:
         Resolve and evaluate a camera preset.
         """
         return self._evaluate_camera(self._get_camera_preset(camera_preset_id).camera)
+
+    def resolve_reflection_environment(
+        self, lighting_preset_id: LightingPresetId
+    ) -> ReflectionEnvironment | None:
+        return self._get_lighting_preset(lighting_preset_id).reflection_environment
 
     def resolve_lighting_preset(
         self,
@@ -156,6 +166,7 @@ class ProjectScenePresetResolver:
             name=preset.id.value,
             camera=resolved.camera,
             lights=resolved.lights,
+            reflection_environment=resolved.reflection_environment,
             edge_style=preset.edge_style,
         )
 

@@ -83,6 +83,11 @@ class ProjectScenePresetFactory:
             name=spec.name if spec.name is not None else preset.name,
             camera=camera,
             lights=lights,
+            reflection_environment=(
+                self._resolver.resolve_reflection_environment(spec.lighting_preset_id)
+                if spec.lighting_preset_id is not None
+                else preset.reflection_environment
+            ),
             edge_style=(
                 spec.edge_style if spec.edge_style is not None else preset.edge_style
             ),

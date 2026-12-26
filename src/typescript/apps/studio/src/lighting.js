@@ -1,6 +1,6 @@
-import { assetDetailData, formatYamlBoolean, formatYamlFormulaScalar, formatYamlNumberScalar, formatYamlQuotedScalar, formatYamlScalar, normalizeRgbHexColor, normalizeSceneEdgeShadingType, normalizedMaterializedBrickDraft, normalizedSceneEnvironmentDraft, numberValue, parseYamlNullableScalar, parseYamlScalar, pendingStructuredDraft, replaceOrInsertRootBlock, replaceOrInsertRootScalar, rgbaHexFromRgbAndOpacity, rootYamlBlock, rootYamlScalarValue, sceneDistance, splitRgbaHexColor, stripYamlInlineComment } from "./foundation.js";
+import { assetDetailData, formatYamlBoolean, formatYamlFormulaScalar, formatYamlNumberScalar, formatYamlQuotedScalar, formatYamlScalar, normalizeRgbHexColor, normalizeSceneEdgeShadingType, normalizedMaterializedBrickDraft, normalizedSceneEnvironmentDraft, numberValue, parseYamlNullableScalar, parseYamlScalar, pendingStructuredDraft, removeRootYamlNode, replaceOrInsertRootBlock, replaceOrInsertRootScalar, rgbaHexFromRgbAndOpacity, rootYamlBlock, rootYamlScalarValue, sceneDistance, splitRgbaHexColor, stripYamlInlineComment } from "./foundation.js";
 import { formatSceneDistance, parseSceneDistance, parseYamlBoolean, sceneDistanceDetail } from "./page-format.js";
-import { assetReferenceDetail, normalizedSceneEdgeStyleDraft, normalizedScenePresetDraft } from "./values.js";
+import { parseSimpleYamlDocument, assetReferenceDetail, normalizedSceneEdgeStyleDraft, normalizedScenePresetDraft } from "./values.js";
 
 function orderedMaterializedBrickAssignments(tab, draft) {
   if (draft.materializationType !== "multi") {
@@ -320,13 +320,14 @@ function lightingPresetDraft(tab) {
 function lightingPresetFallbackDraft(tab) {
   const data = assetDetailData(tab) || {};
   return normalizedLightingPresetDraft({
+    reflection_environment: data.reflection_environment,
     lights: (data.lights || []).map((light) => light.definition || light),
   });
 }
 
 function parseLightingPresetSource(content) {
   const lines = content.replaceAll("\r\n", "\n").split("\n");
-  const result = { lights: null };
+  const result = { lights: null, reflection_environment: parseSimpleYamlDocument(content).reflection_environment };
   const block = rootYamlBlock(lines, "lights");
   if (!block) {
     return result;
@@ -387,7 +388,16 @@ function parseLightingPresetLights(lines) {
 }
 
 function normalizedLightingPresetDraft(draft) {
+  const rig = draft.reflection_environment;
   return {
+    reflection_environment: rig ? {
+      mode: rig.mode,
+      exposure_ev: Number(rig.exposure_ev ?? 0),
+      rotation_degrees: Number(rig.rotation_degrees ?? 0),
+      contrast: Number(rig.contrast ?? 1),
+      strip_intensity: Number(rig.strip_intensity ?? 1),
+      orientation: rig.orientation ?? "world",
+    } : null,
     lights: normalizedLightingPresetLights(draft.lights || []),
   };
 }
@@ -461,6 +471,15 @@ function lightingPresetSourceWithDraft(content, draft) {
   if (lines.at(-1) === "") {
     lines.pop();
   }
+  const rig = normalizedLightingPresetDraft(draft).reflection_environment;
+  if (rig) {
+    replaceOrInsertRootBlock(lines, "reflection_environment", [
+      "reflection_environment:",
+      ...Object.entries(rig).map(([key, value]) => `  ${key}: ${value}`),
+    ], "id");
+  } else {
+    removeRootYamlNode(lines, "reflection_environment");
+  }
   replaceOrInsertRootBlock(lines, "lights", serializeLightingPresetBlock(draft), "id");
   return `${lines.join("\n")}\n`;
 }
@@ -499,7 +518,9 @@ function serializeLightingPresetBlock(draft) {
 }
 
 function lightingPresetSourceObject(draft) {
+  const rig = normalizedLightingPresetDraft(draft).reflection_environment;
   return {
+    ...(rig ? { reflection_environment: rig } : {}),
     lights: normalizedLightingPresetLights(draft.lights || []).map(
       lightDefinitionDetailFromDraft,
     ),
@@ -509,6 +530,7 @@ function lightingPresetSourceObject(draft) {
 function lightingPresetDetailDataFromDraft(draft) {
   const lights = normalizedLightingPresetLights(draft.lights || []);
   return {
+    reflection_environment: normalizedLightingPresetDraft(draft).reflection_environment,
     lights: lights.map((light, index) => ({
       index,
       type: light.type,

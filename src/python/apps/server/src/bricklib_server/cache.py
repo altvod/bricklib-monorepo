@@ -27,6 +27,7 @@ from bricklib_rendering.profile import RenderProfile
 from bricklib_server.http import BricklibServerConfig, _asset_ref_response
 from bricklib_server.preview_options import (
     _port_preview_match_response,
+    _reflection_dependencies,
     _rgb_color_to_hex,
 )
 
@@ -171,6 +172,7 @@ def _draft_preview_cache_key(
 ) -> str:
     payload = {
         "version": 6,
+        "reflection_environments": _reflection_dependencies(app),
         "project_id": app.registry.id.value,
         "asset_ref": _asset_ref_response(asset_ref),
         "updated_asset_id": updated_asset_id,

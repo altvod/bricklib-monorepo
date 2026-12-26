@@ -16,6 +16,7 @@ from bricklib_cli.config import BricklibCliConfigLoader
 from bricklib_cli.tool import BricklibCli, _build_parser
 from bricklib_core.orchestration.cancellation import TaskCancelledError
 from bricklib_rendering.errors import MissingRenderDependencyError, RenderBackendError
+from bricklib_rendering.lighting import ReflectionEnvironment
 from bricklib_rendering.material import RenderTransmission
 from bricklib_rendering.output import ImageSize
 from bricklib_rendering.profile import RenderProfile
@@ -154,10 +155,18 @@ class CyclesTest(unittest.TestCase):
         )
         scene.get_pose.return_value = np.eye(4)
         scene.main_camera_node.camera = SimpleNamespace(xmag=12, ymag=18)
+        scene._bricklib_reflections = ReflectionEnvironment(
+            "product-studio", exposure_ev=1
+        )
+        scene._bricklib_ambient[0] = 1
+        scene._bricklib_ambient[4] = 0.65
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             write_scene(root, scene, ImageSize(120, 180), True, np)
-            (part,) = json.loads((root / "scene.json").read_text())["parts"]
+            data = json.loads((root / "scene.json").read_text())
+            self.assertEqual(data["reflection_gain"], 2)
+            self.assertTrue(data["panels"])
+            (part,) = data["parts"]
         self.assertEqual(part["transmission"], [0.92, 1.47])
         self.assertEqual(part["rough"], 0.08)
         self.assertEqual(part["specular"], 0.65)

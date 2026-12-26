@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import dataclasses
 import hashlib
 import json
 
@@ -347,6 +348,20 @@ def _rgba_color_to_hex(color: RgbaColor) -> str:
     )
 
 
+def _reflection_dependencies(app):
+    """Include the lighting rig when previewing a different asset."""
+    return [
+        (
+            entry.reference.id.value,
+            preset.id.value,
+            dataclasses.asdict(preset.reflection_environment),
+        )
+        for entry in app.registry.asset_libraries
+        for preset in entry.library.lighting_presets
+        if preset.reflection_environment is not None
+    ]
+
+
 def _preview_cache_key(
     app: BricklibApplication,
     *,
@@ -365,6 +380,7 @@ def _preview_cache_key(
 ) -> str:
     payload = {
         "version": 12,
+        "reflection_environments": _reflection_dependencies(app),
         "project_id": app.registry.id.value,
         "library_id": library_id.value,
         "asset_type": asset_type,

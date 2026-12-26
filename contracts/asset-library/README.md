@@ -12,6 +12,7 @@ snake_case. Tagged types and serialized enum values use kebab-case.
 | Brick geometry | Model filename, offset, named ports and their placement |
 | Materialized brick | Geometry and material assignments |
 | Transform template | Ordered transformations |
+| Lighting preset | Typed lights and optional [reflection environment](../../docs/public/reference/project-configuration.md#lighting-presets) |
 | Scene preset | Camera, lighting and reusable environment settings |
 
 [Library loader fields](../../src/python/libs/assets/src/bricklib_assets/asset_library/schema.py)

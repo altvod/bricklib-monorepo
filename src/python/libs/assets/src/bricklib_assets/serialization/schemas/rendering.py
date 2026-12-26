@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from marshmallow import Schema, ValidationError, fields, post_load, validate
+from marshmallow import Schema, ValidationError, fields, post_dump, post_load, validate
 
 from bricklib_assets.asset_library.rendering import (
     AmbientLightDefinition,
@@ -44,6 +44,7 @@ from bricklib_rendering.framing import (
     FrameWholeScene,
     FramingTarget,
 )
+from bricklib_rendering.lighting import ReflectionEnvironment
 from bricklib_rendering.output import (
     ImageSize,
     OutputResolution,
@@ -866,6 +867,27 @@ class CameraPresetSchema(DataclassSchema):
     tags = TagsField(load_default=tuple, dump_default=tuple)
 
 
+class ReflectionEnvironmentSchema(DataclassSchema):
+    dataclass_type = ReflectionEnvironment
+    mode = fields.String(
+        required=True,
+        validate=validate.OneOf(
+            ("current", "soft-studio", "product-studio", "high-contrast")
+        ),
+    )
+    exposure_ev = fields.Float(load_default=0.0, validate=validate.Range(min=-6, max=6))
+    rotation_degrees = fields.Float(
+        load_default=0.0, validate=validate.Range(min=-360, max=360)
+    )
+    contrast = fields.Float(load_default=1.0, validate=validate.Range(min=0, max=1))
+    strip_intensity = fields.Float(
+        load_default=1.0, validate=validate.Range(min=0, max=4)
+    )
+    orientation = fields.String(
+        load_default="world", validate=validate.OneOf(("world", "camera"))
+    )
+
+
 class LightingPresetSchema(DataclassSchema):
     """
     Marshmallow schema for user-defined lighting presets.
@@ -875,7 +897,14 @@ class LightingPresetSchema(DataclassSchema):
 
     id = LightingPresetIdSchema(required=True)
     lights = fields.List(LightSchema(), required=True)
+    reflection_environment = fields.Nested(ReflectionEnvironmentSchema)
     tags = TagsField(load_default=tuple, dump_default=tuple)
+
+    @post_dump
+    def omit_unconfigured_environment(self, data, **kwargs):
+        if data.get("reflection_environment") is None:
+            data.pop("reflection_environment", None)
+        return data
 
 
 class ScenePresetSchema(DataclassSchema):
