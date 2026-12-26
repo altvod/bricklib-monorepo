@@ -257,6 +257,11 @@ bricks:
     count: 2
 ```
 
+Each row requires a non-negative integer `count`. Zero keeps the alias
+available for drafting. Add an optional non-negative integer `extra_count`
+for replacement parts. It defaults to zero. A row with `count: 4` and
+`extra_count: 2` provides four copies for building and six for packing.
+
 Set-local manuals live in the set folder's `manuals/` directory. They reference
 aliases with `$alias`, for example `$block`. Project-level manuals normally use
 global materialized brick references with `$$materialized-brick-id`.

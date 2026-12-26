@@ -31,6 +31,7 @@ function normalizedSetBrickDraft(brick = {}) {
     materializedBrickId: String(
       brick.materializedBrickId || brick.materialized_brick_id || "",
     ),
+    extraCount: String(brick.extraCount ?? brick.extra_count ?? 0),
     count:
       brick.count === "" || brick.count === null || brick.count === undefined
         ? ""
@@ -68,6 +69,7 @@ function setSourceWithDraft(draft) {
         )}`,
       );
       lines.push(`    count: ${formatYamlNumberScalar(brick.count)}`);
+      if (Number(brick.extraCount)) lines.push(`    extra_count: ${formatYamlNumberScalar(brick.extraCount)}`);
     }
   }
   return `${lines.join("\n")}\n`;
@@ -83,6 +85,7 @@ function setSourceObject(draft) {
       alias: brick.alias,
       materialized_brick_id: brick.materializedBrickId,
       count: normalizedSetBrickCountNumber(brick.count),
+      extra_count: normalizedSetBrickCountNumber(brick.extraCount),
     })),
   };
 }
@@ -101,6 +104,7 @@ function setDetailDataFromDraft(tab, draft) {
         brick.materializedBrickId,
       ),
       count: normalizedSetBrickCountNumber(brick.count),
+      extra_count: normalizedSetBrickCountNumber(brick.extraCount),
     })),
   };
 }
@@ -124,15 +128,17 @@ function setBrickErrors(brick, aliases) {
   if (!String(brick.materializedBrickId || "").trim()) {
     errors.push("Materialized brick is required.");
   }
-  if (normalizedSetBrickCountNumber(brick.count) < 1) {
-    errors.push("Count must be positive.");
+  for (const [label, value] of [["Count", brick.count], ["Extra", brick.extraCount ?? 0]]) {
+    if (!Number.isSafeInteger(normalizedSetBrickCountNumber(value)) || Number(value) < 0) {
+      errors.push(label + " must be a non-negative integer.");
+    }
   }
   return errors;
 }
 
 function normalizedSetBrickCountNumber(value) {
-  const parsed = Number.parseInt(String(value ?? ""), 10);
-  return Number.isFinite(parsed) && parsed > 0 ? parsed : 0;
+  const parsed = Number(value);
+  return String(value ?? "").trim() && Number.isSafeInteger(parsed) ? parsed : null;
 }
 
 function setBrickAliasBase(materializedBrickId) {

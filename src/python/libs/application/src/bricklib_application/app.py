@@ -2661,13 +2661,17 @@ class _ApplicationInventoryContentResolver(InventoryContentResolver):
             )
         brick_set = self.app._get_set(BrickSetId(set_id))
         counts: dict[str, int] = {}
-        ordered_ids: list[str] = []
+        resolver = ProjectAssetResolver(self.app.registry)
+        references: dict[str, str] = {}
         for brick in brick_set.bricks:
-            materialized_brick_id = brick.materialized_brick_id
-            if materialized_brick_id not in counts:
-                ordered_ids.append(materialized_brick_id)
-                counts[materialized_brick_id] = 0
-            counts[materialized_brick_id] += brick.count
+            key = resolver.resolve_materialized_brick(
+                brick.materialized_brick_id
+            ).qualified_name
+            reference = references.setdefault(key, brick.materialized_brick_id)
+            quantity = brick.count + (
+                brick.extra_count if section.include_extras else 0
+            )
+            counts[reference] = counts.get(reference, 0) + quantity
 
         return ResolvedSectionContent(
             inventory_items=tuple(
@@ -2680,7 +2684,8 @@ class _ApplicationInventoryContentResolver(InventoryContentResolver):
                     ),
                     label=materialized_brick_id,
                 )
-                for materialized_brick_id in ordered_ids
+                for materialized_brick_id, quantity in counts.items()
+                if quantity
             )
         )
 

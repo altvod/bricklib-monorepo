@@ -313,12 +313,13 @@ class BrickSet:
         alias: BrickAlias
         materialized_brick_id: str
         count: int
+        extra_count: int = 0
 
         def __post_init__(self) -> None:
             if not self.materialized_brick_id:
                 raise ValueError("Set materialized brick reference cannot be empty")
-            if self.count <= 0:
-                raise ValueError("Set brick count must be positive")
+            if any(type(n) is not int or n < 0 for n in (self.count, self.extra_count)):
+                raise ValueError("Set brick counts must be non-negative integers")
 
 
 @dataclasses.dataclass

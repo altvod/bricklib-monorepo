@@ -219,6 +219,7 @@ class DocumentConfigLoaderTest(unittest.TestCase):
                         - name: inventory
                           type: set-inventory
                           set_id: set-001
+                          include_extras: true
                           layout:
                             type: auto-tile-grid
                             tile_size: {value: "20", unit: millimeters}
@@ -271,6 +272,7 @@ class DocumentConfigLoaderTest(unittest.TestCase):
         section = config.spec.sections[0]
         self.assertIsInstance(section, SetInventorySection)
         self.assertEqual(section.set_id, "set-001")
+        self.assertTrue(section.include_extras)
         self.assertIsInstance(section.layout, AutoTileGridLayout)
         self.assertEqual(str(section.layout.tile_size.value), "20")
         self.assertEqual(section.count_label.mode, CountLabelMode.ALWAYS)

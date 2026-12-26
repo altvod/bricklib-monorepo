@@ -87,7 +87,8 @@ Finish or cancel the action and choose **Usage** to count the entire draft,
 including later steps, repeated copies and allocations still in the buffer.
 Five copies against four in the set show **1** under **Additional needed**.
 Check the buffer for unused allocations before finalizing the quantities.
-Update the set separately if you want to supply more copies.
+Open the set’s **Calculator** and enter one build for the manual. Choose
+**Increase only** and **Apply counts** to supply missing copies.
 
 Uncheck the option to prevent further increases beyond stock. Existing extra
 copies stay in the manual. The option starts off in each newly opened tab.

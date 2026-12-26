@@ -1,4 +1,5 @@
 import { readGeometrySource } from "../model-browser.js";
+import { setCalculator } from "./set-calculator.js";
 import { manualEditor } from "./manual-editor.js";
 import { sendJson } from "../api.ts";
 import { saveEditorWorkspace } from "../browser.js";
@@ -74,6 +75,7 @@ export function createTags({openAsset, reloadProjectData, applyStructuredAssetDr
       if (tab.asset?.asset_type === "manual") return manualEditor(tab, {renderEditor, handleSourceEditorInput, openAsset, reloadProjectData, applyStructuredAssetDraft});
       return renderStructuredEditorPanel(tab);
     }
+    if (viewName === "calculator") return setCalculator(tab, { openAsset, applyStructuredAssetDraft, initializeAssetPreviewsIn });
     if (viewName === "metadata") {
       return renderMetadataPanel(tab);
     }
@@ -165,7 +167,7 @@ export function createTags({openAsset, reloadProjectData, applyStructuredAssetDr
             return; // The draft handler displays diagnostics.
           }
         }
-        if ((tab.geometryRaw || tab.sourceNeedsParsing) && ["editor", "metadata"].includes(viewName)) {
+        if ((tab.geometryRaw || tab.sourceNeedsParsing) && ["editor", "calculator", "metadata"].includes(viewName)) {
           try {
             if (tab.creation) await readGeometrySource(tab);
             else await readStructuredSource(tab);

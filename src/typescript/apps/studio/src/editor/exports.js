@@ -798,31 +798,24 @@ export function createExports({redrawPreviewContent, applyStructuredAssetDraft, 
       }),
     );
 
-    const countField = makeElement("label", {
-      className: "structured-field set-brick-count-field",
-    });
-    countField.appendChild(makeElement("span", { text: "Count" }));
-    const countInput = makeElement("input", {
-      className: "structured-input set-brick-count-input",
-    });
-    countInput.type = "number";
-    countInput.min = "1";
-    countInput.step = "1";
-    countInput.value = brick.count;
-    countInput.addEventListener("input", () => {
-      updateSetBrick(
-        tab,
-        draft,
-        index,
-        (nextBrick) => {
-          nextBrick.count = countInput.value;
-        },
-        "Set brick count updated.",
-        { rerender: false },
-      );
-    });
-    countField.appendChild(countInput);
-    row.appendChild(countField);
+    for (const [key, label, name] of [["count", "Count", "count"], ["extraCount", "Extra", "extra"]]) {
+      const field = makeElement("label", { className: "structured-field set-brick-count-field" });
+      const input = makeElement("input", { className: `structured-input set-brick-${name}-input` });
+      input.type = "number";
+      input.min = "0";
+      input.step = "1";
+      input.value = brick[key];
+      input.addEventListener("input", () => {
+        updateSetBrick(tab, draft, index, (next) => {
+          next[key] = input.value === "" && !input.validity.badInput ? "0" : input.value;
+        }, "Set brick count updated.", { rerender: false });
+      });
+      input.onblur = () => {
+        if (input.value === "" && !input.validity.badInput) input.value = "0";
+      };
+      field.append(makeElement("span", { text: label }), input);
+      row.appendChild(field);
+    }
 
     const removeButton = makeIconButton("trash", "Remove brick");
     removeButton.classList.add("danger");

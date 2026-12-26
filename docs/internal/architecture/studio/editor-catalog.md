@@ -32,7 +32,7 @@ port, set inventory and assignment type.
 | --- | --- | --- |
 | Manual | Scene, steps, inventory, Connect (Immediate or Enact), Continue and Continue all enactments, Rotate and Repeat after completion | Steps |
 | Composition | Instance placement, saved views, framing, PNG and ZIP export | Inline preview |
-| Set | Brick thumbnails, aliases, references and quantities | Inventory grid with counts and IDs |
+| Set | Brick rows with counts and extras, Calculator for temporary build groups | Inventory with optional extras, hidden in Calculator |
 | Document | Ordered sections, page layout and layers | Pages, Export |
 | Page format | Dimensions, orientation and margins | Page |
 | Manual style | Manual rendering and presentation options | — |

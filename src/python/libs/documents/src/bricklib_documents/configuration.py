@@ -1216,6 +1216,7 @@ class SetInventorySectionSchema(_DocumentSectionCommonSchema):
         allow_none=True,
         load_default=None,
     )
+    include_extras = fields.Boolean(load_default=False)
     layout = fields.Nested(AutoTileGridLayoutSchema, required=True)
     tile_style = fields.Nested(
         InventoryTileStyleSchema,

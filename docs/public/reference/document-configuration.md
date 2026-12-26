@@ -225,6 +225,11 @@ Set inventory sections render the materialized bricks used by a set as square
 tiles with count labels. Omit `set_id` for a document stored inside a set to use
 that containing set, or set it explicitly for project-level documents.
 
+Tiles show regular quantities by default. For a packing sheet add
+`include_extras: true` alongside `type: set-inventory` or check **Include extras**
+in Studio. Aliases for the same materialized brick share a tile. Omit a tile
+when the combined quantity is zero.
+
 Rows and columns are derived from the page content box, `layout.tile_size`,
 `layout.section_padding`, and the minimum gaps. After the grid size is known,
 the remaining page space is distributed evenly. With `outer_gutters: true`, the

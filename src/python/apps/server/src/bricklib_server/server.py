@@ -69,7 +69,7 @@ from bricklib_server.http import (
     _file_response,
     _json_response,
 )
-from bricklib_server.manual_editor import manual_editor_response
+from bricklib_server.manual_editor import manual_editor_response, set_usage_response
 from bricklib_server.operations import (
     OperationManager,
 )
@@ -530,6 +530,8 @@ class BricklibApiRouter:
                         parsed.path.endswith("/manual-editor"),
                     )
                 )
+            if parsed.path == "/api/sets/usage":
+                return _json_response(set_usage_response(self._app, body))
             if parsed.path == "/api/manuals/inspect":
                 return _json_response(_manual_inspection_response(self._app, body))
             return _error_response(HTTPStatus.NOT_FOUND, "Not found")

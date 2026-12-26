@@ -146,13 +146,14 @@ class BrickSetModelTest(unittest.TestCase):
                 ),
             )
 
-    def test_rejects_zero_brick_count(self) -> None:
+    def test_preserves_zero_stock_and_rejects_negative_counts(self) -> None:
+        alias = BrickAlias("block")
+        entry = BrickSet.Brick(alias, "first.shared", 0)
+        self.assertEqual((entry.count, entry.extra_count), (0, 0))
         with self.assertRaises(ValueError):
-            BrickSet.Brick(
-                alias=BrickAlias("block"),
-                materialized_brick_id="first.shared",
-                count=0,
-            )
+            BrickSet.Brick(alias, "first.shared", -1)
+        with self.assertRaises(ValueError):
+            BrickSet.Brick(alias, "first.shared", 0, extra_count=-1)
 
     def test_rejects_duplicate_project_set_ids_and_library_ids(self) -> None:
         first = _project_library(

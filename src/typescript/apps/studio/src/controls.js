@@ -704,7 +704,20 @@ function renderSetInventoryPreviewPane(tab) {
     makeElement("span", { text: `Entries ${draft.bricks.length}` }),
     makeElement("span", { className: "set-inventory-total", text: `Total bricks ${inventoryTotal(draft)}` }),
   );
+  const toggle = makeElement("input");
+  toggle.type = "checkbox";
+  toggle.checked = Boolean(tab.includeSetExtras);
+  const label = makeElement("label");
+  label.append(toggle, " Include extras");
+  summary.append(makeElement("span", { className: "set-packed-total" }), label);
+  toggle.onchange = () => {
+    tab.includeSetExtras = toggle.checked;
+    const current = setDraft(tab);
+    pane.querySelectorAll(".set-inventory-item").forEach((item, index) =>
+      updateInventoryLabels(item, current.bricks[index], toggle.checked));
+  };
   pane.appendChild(summary);
+  updateInventoryTotals(pane, draft);
   if (!draft.bricks.length) {
     pane.appendChild(makeElement("p", { className: "status-line", text: "Set has no bricks." }));
     return pane;
@@ -720,25 +733,31 @@ function renderSetInventoryPreviewPane(tab) {
     });
     id.title = id.textContent;
     item.append(frame, makeElement("strong", { className: "set-inventory-alias" }), id);
-    updateInventoryLabels(item, brick);
+    updateInventoryLabels(item, brick, toggle.checked);
     list.appendChild(item);
   }
   pane.appendChild(list);
   return pane;
 }
 
-function updateInventoryLabels(item, brick) {
+function updateInventoryLabels(item, brick, includeExtras) {
   const alias = item.querySelector(".set-inventory-alias");
   alias.textContent = brick.alias || "-";
   alias.title = alias.textContent;
-  item.querySelector(".set-inventory-count").textContent = `×${brick.count || "0"}`;
+  item.querySelector(".set-inventory-count").textContent = `×${Number(brick.count) + (includeExtras ? Number(brick.extraCount) : 0)}`;
 }
 
 export function updateSetInventoryEntry(draft, index) {
   const pane = document.querySelector(".set-inventory-preview-pane");
   const item = pane?.querySelector(".set-inventory-list")?.children[index];
   if (!item) return;
-  updateInventoryLabels(item, draft.bricks[index]);
+  updateInventoryLabels(item, draft.bricks[index], pane.querySelector("input").checked);
+  updateInventoryTotals(pane, draft);
+}
+
+function updateInventoryTotals(pane, draft) {
+  const extras = draft.bricks.reduce((sum, brick) => sum + Number(brick.extraCount), 0);
+  pane.querySelector(".set-packed-total").textContent = `Extra ${extras} · Packed ${inventoryTotal(draft) + extras}`;
   pane.querySelector(".set-inventory-total").textContent = `Total bricks ${inventoryTotal(draft)}`;
 }
 

@@ -161,7 +161,10 @@ class BrickSetBrickSchema(MarshmallowSchema):
 
     alias = BrickAliasSchema(required=True)
     materialized_brick_id = fields.String(required=True)
-    count = fields.Integer(required=True, validate=validate.Range(min=1))
+    count = fields.Integer(required=True, strict=True, validate=validate.Range(min=0))
+    extra_count = fields.Integer(
+        load_default=0, strict=True, validate=validate.Range(min=0)
+    )
 
     @post_load
     def make_brick(self, data: dict[str, Any], **_: Any) -> BrickSet.Brick:
@@ -169,6 +172,7 @@ class BrickSetBrickSchema(MarshmallowSchema):
             alias=data["alias"],
             materialized_brick_id=data["materialized_brick_id"],
             count=data["count"],
+            extra_count=data["extra_count"],
         )
 
 

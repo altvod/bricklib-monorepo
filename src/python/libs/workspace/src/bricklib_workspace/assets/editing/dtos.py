@@ -33,6 +33,10 @@ def source_data_from_detail(
     dumped = schema.dump(value)
     if not isinstance(dumped, dict):
         raise ValueError(f"Schema for {asset_ref.kind!r} did not dump an object")
+    if asset_ref.kind == "set":
+        for brick in dumped["bricks"]:
+            if brick.get("extra_count") == 0:
+                brick.pop("extra_count")
     return dumped
 
 

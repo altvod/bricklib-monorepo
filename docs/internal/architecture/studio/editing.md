@@ -25,6 +25,12 @@ Editor reconstruction and undo/redo. Exclude it from saved workspace state,
 source history and the set inventory. Refresh open inventory choices when
 the setting changes and keep it fixed while reviewing a candidate.
 
+**Calculator** keeps combinations and update mode in memory on the open
+set tab. Its full-width primary view resolves the latest structured draft
+and requests usage for selected manuals. Keep evaluated usage local to
+that view. Only Apply counts stages a structured set edit. Preserve all
+aliases and replacement quantities.
+
 ## Edit lifecycle
 
 1. **Open.** Resolve by reference, activate an existing tab or create one. Load

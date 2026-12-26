@@ -2,6 +2,8 @@
 
 from bricklib_application.manual_editor.commands import edit
 from bricklib_application.manual_editor.render import render_views
+from bricklib_application.set_usage import set_usage
+from bricklib_assets.references import ProjectRef
 from bricklib_core.orchestration.cancellation import (
     TaskCancelledError,
     current_cancellation_token,
@@ -9,8 +11,10 @@ from bricklib_core.orchestration.cancellation import (
 from bricklib_execution.model import TaskSpec
 from bricklib_server.cache import _worker_project_payload, manual_preview_keys
 from bricklib_server.http import (
+    _asset_operation_context,
     _json_request,
     _manual_context_set_id_from_payload,
+    _optional_asset_ref_from_payload,
     _validate_manual_asset_id,
 )
 from bricklib_tasks.worker_task_types import (
@@ -50,3 +54,20 @@ def manual_editor_response(app, config, workers, body, render):
         raise
     except Exception as exc:
         raise ValueError(str(exc) or "Invalid editor selection") from exc
+
+
+def set_usage_response(app, body):
+    """Report set-local manual requirements without changing the loaded project."""
+    data = _json_request(body)
+    ref = _optional_asset_ref_from_payload(data)
+    if ref is None or ref.kind != "set" or not isinstance(ref.owner, ProjectRef):
+        raise ValueError("Expected a project set asset_ref")
+    _asset_operation_context(app, ref)
+    bricks = data.get("bricks")
+    manuals = data.get("manuals", {})
+    if not isinstance(bricks, list) or not isinstance(manuals, dict):
+        raise ValueError("Expected set bricks and a manual draft map")
+    try:
+        return set_usage(app, ref.id, bricks, manuals)
+    except Exception as exc:
+        raise ValueError(str(exc)) from exc

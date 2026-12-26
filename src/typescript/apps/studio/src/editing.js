@@ -194,6 +194,7 @@ function primaryEditorViewsForTab(tab) {
   if (structuredEditorAvailableForTab(tab) || tab.asset?.asset_type === "manual") {
     views.push(["editor", "Editor"]);
   }
+  if (tab.asset?.asset_type === "set") views.push(["calculator", "Calculator"]);
   views.push(["source", "Source"]);
   views.push(["metadata", "Metadata"]);
   views.push(["diagnostics", "Diagnostics"]);
@@ -208,6 +209,7 @@ function normalizedPrimaryView(tab) {
 }
 
 function previewPaneAvailableForTab(tab) {
+  if (tab.primaryView === "calculator") return false;
   if (editorMode(tab) === "bams-script") {
     return true;
   }

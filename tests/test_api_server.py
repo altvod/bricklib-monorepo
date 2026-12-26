@@ -1493,6 +1493,31 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertEqual(enactment["subject_role"], "provider")
         self.assertEqual(enactment["steps"][0]["type"], "translation")
 
+    def test_set_usage_resolves_drafts_and_limits_manuals(self) -> None:
+        router = _router(self.app)
+        ref = _project_asset_ref("example-project", "set", "set-001")
+        brick = dict(
+            alias="base",
+            materialized_brick_id="brick-01-default",
+            count=0,
+            extra_count=8,
+        )
+        endpoint = "/api/sets/usage"
+        data = {"asset_ref": ref, "bricks": [brick]}
+        manual = "set-001-three-block-line"
+        result = _post_json(router, endpoint, data)
+        self.assertEqual(result["manual_ids"], [manual])
+        self.assertEqual(result["keys"], ["example.brick-01-default"])
+        source = f"id = $${manual}\nstep {{ piece = allocate($base) }}\n"
+        data["manuals"] = {manual: source}
+        result = _post_json(router, endpoint, data)
+        self.assertEqual(result["usage"], {manual: {result["keys"][0]: 1}})
+        data["manuals"] = {manual: None}
+        self.assertIn(manual, _post_json(router, endpoint, data)["errors"])
+        data["manuals"] = {"three-block-line": None}
+        response = router.handle_post(endpoint, json.dumps(data).encode())
+        self.assertEqual(response.status, HTTPStatus.BAD_REQUEST)
+
     def test_set_draft_details_follow_addition_and_raw_edits(self) -> None:
         router = _router(self.app)
         endpoint = "/api/assets/render-structured-source"
@@ -1505,14 +1530,16 @@ class BricklibApiServerTest(unittest.TestCase):
         draft = _post_json(
             router, endpoint, {"asset_ref": ref, "detail_data": {"bricks": [brick]}}
         )
-        self.assertEqual(draft["data"]["bricks"], [brick])
+        self.assertEqual(draft["data"]["bricks"], [{**brick, "extra_count": 0}])
         self.assertEqual(yaml.safe_load(draft["content"])["bricks"], [brick])
         content = "# keep this comment\n" + draft["content"].replace(
             "count: 1", "count: 2"
         )
         parsed = _post_json(router, endpoint, {"asset_ref": ref, "content": content})
         self.assertEqual(parsed["content"], content)
-        self.assertEqual(parsed["data"]["bricks"], [{**brick, "count": 2}])
+        self.assertEqual(
+            parsed["data"]["bricks"], [{**brick, "count": 2, "extra_count": 0}]
+        )
         for invalid in ("id: other\nbricks: []", "id: set-001\nbricks: ["):
             response = router.handle_post(
                 endpoint, json.dumps({"asset_ref": ref, "content": invalid}).encode()

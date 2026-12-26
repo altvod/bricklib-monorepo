@@ -1300,6 +1300,12 @@ export function createVideoEditor({makeCollapsibleCompanionSection, renderDocume
       }),
     );
     group.appendChild(
+      renderStructuredCheckbox("Include extras", section.include_extras, (checked) =>
+        updateDocumentSection(tab, sectionIndex, (next) => {
+          next.include_extras = checked;
+        }, "Inventory quantities updated.")),
+    );
+    group.appendChild(
       renderDocumentInventoryLayoutEditor(tab, section.layout || {}, sectionIndex),
     );
     group.appendChild(

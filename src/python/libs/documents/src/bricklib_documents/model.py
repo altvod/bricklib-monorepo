@@ -713,6 +713,7 @@ class SetInventorySection(DocumentSection):
     rendering: SetInventoryRendering = dataclasses.field(
         default_factory=SetInventoryRendering
     )
+    include_extras: bool = False
 
     def __post_init__(self) -> None:
         super().__post_init__()

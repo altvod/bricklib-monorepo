@@ -225,6 +225,35 @@ In a set manual, **Ignore set quantities** lets you exceed stock for this tab.
 **Usage** compares allocations across the whole draft with the saved set.
 See [Build before deciding quantities](../guides/studio.md#build-before-deciding-quantities).
 
+Use **Extra** to reserve replacements. **Packed** totals regular and extra
+copies. **Include extras** in Inventory changes only the preview badges.
+The editor keeps zero-count entries visible so you can edit their aliases.
+
+### Calculate brick counts
+
+Open **Calculator** on a set. Enter how many copies of each model to build
+in each group. Leave a cell empty or enter zero to skip it. Build the models
+within one column together. Reuse the same bricks for the next column.
+For example, enter one truck in Group 1 and two trucks with one trailer
+in Group 2. Studio totals the bricks in each column, then takes the largest
+quantity for each brick. The same manual can appear in several groups.
+
+**Each separately** creates one group per manual. **All together** puts
+one copy of every manual in a single group. Both replace the current groups.
+The calculator uses open manual drafts and saved copies of closed manuals.
+Usage includes allocated pieces still in the buffer. Fix any errors in
+selected manuals before applying.
+
+**Increase only** fills shortages and preserves surplus. **Set exactly**
+also reduces surplus and sets unused entries to zero. Aliases sharing a
+brick pool their quantities. Increases go to the first alias and reductions
+start at the last. Review the split in the Brick column. Extras remain
+unchanged and never contribute to a build.
+
+**Apply counts** updates the set draft. Review it in **Editor** or **Source**
+and use **Save** to write the set. Combinations survive switching views
+and workspace tabs. Closing the set or reloading the browser clears them.
+
 ## Inspect a preview
 
 ![Scene preset with upper-right direction controls and a lower-right sphere selector](studio/scene.png)

@@ -58,6 +58,7 @@ Honor advertised capabilities and refresh all affected assets after a save.
 | `POST /api/assets/create` | Create an asset in the requested location. |
 | `POST /api/assets/check-copy` | Validate a copy and its new identity. |
 | `POST /api/assets/copy` | Copy the asset with the selected ID. |
+| `POST /api/sets/usage` | Resolve set draft rows and evaluate selected set manuals for Calculator. |
 | `POST /api/manuals/edit` | Inspect an editing cursor, rank attachments or evaluate a proposed BAMS edit. |
 | `POST /api/manuals/composition` | Assemble a manual draft and return final group choices or composition detail. |
 | `POST /api/previews/composition` | Render one composition view or a ZIP of every view. |
@@ -150,6 +151,15 @@ The response preserves request order. Each ready entry has a PNG `preview_url`
 and a `cache_hit` flag. A `partial` response includes error entries with a null
 URL and a message. Retry only the failed indices. Invalid drafts can fail the
 request before rendering. Disconnecting cancels outstanding work cooperatively.
+
+## Set usage
+
+Send the set's `asset_ref`, its draft `bricks` array and a `manuals` map from
+set-local manual IDs to BAMS drafts or null for saved sources. An empty map
+lists the available `manual_ids` and qualified materialized brick `keys` in
+brick row order. The response also includes `usage` (allocated quantities by
+manual and qualified brick ID) and `errors` by manual. Reject manuals outside
+the set. Calculation groups and build counts stay in Studio.
 
 ## Manual editor drafts
 
