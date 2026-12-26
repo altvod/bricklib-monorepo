@@ -216,26 +216,7 @@ class TrimeshPyrenderRenderer(Renderer):
         _patch_numpy_removed_aliases(dependencies)
         _patch_pyrender_gl_generators(dependencies)
         _patch_pyrender_draw_elements_instanced(dependencies)
-        resolved_output = request.output.resolve()
-        _validate_content_area(resolved_output)
-        loaded_objects = self._load_objects(request.scene.objects)
-        loaded_framing_objects = (
-            self._load_objects(request.framing_objects)
-            if request.framing_objects
-            else loaded_objects
-        )
-        pyrender_scene = self._create_pyrender_scene(request, dependencies)
-        self._add_mesh_nodes(request, pyrender_scene, loaded_objects, dependencies)
-        self._add_floor_node(request, pyrender_scene, loaded_objects, dependencies)
-        self._add_camera(
-            pyrender_scene,
-            request,
-            loaded_framing_objects,
-            resolved_output,
-            dependencies,
-        )
-        self._add_lights(pyrender_scene, request, dependencies)
-
+        pyrender_scene, resolved_output = self.prepare_scene(request)
         renderer = None
         try:
             renderer = _make_offscreen_renderer(
@@ -265,6 +246,31 @@ class TrimeshPyrenderRenderer(Renderer):
             physical_size=resolved_output.physical_size,
             resolution=resolved_output.resolution,
         )
+
+    def prepare_scene(self, request: RenderRequest) -> tuple[Any, ResolvedRenderOutput]:
+        """Resolve a shared still scene without creating a GL context."""
+        dependencies = self.dependencies
+        resolved_output = request.output.resolve()
+        _validate_content_area(resolved_output)
+        loaded_objects = self._load_objects(request.scene.objects)
+        loaded_framing_objects = (
+            self._load_objects(request.framing_objects)
+            if request.framing_objects
+            else loaded_objects
+        )
+        pyrender_scene = self._create_pyrender_scene(request, dependencies)
+        self._add_mesh_nodes(request, pyrender_scene, loaded_objects, dependencies)
+        self._add_floor_node(request, pyrender_scene, loaded_objects, dependencies)
+        self._add_camera(
+            pyrender_scene,
+            request,
+            loaded_framing_objects,
+            resolved_output,
+            dependencies,
+        )
+        self._add_lights(pyrender_scene, request, dependencies)
+
+        return pyrender_scene, resolved_output
 
     def resolve_camera_frame(
         self,

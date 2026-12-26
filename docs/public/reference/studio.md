@@ -292,6 +292,23 @@ unchanged and never contribute to a build.
 and use **Save** to write the set. Combinations survive switching views
 and workspace tabs. Closing the set or reloading the browser clears them.
 
+## Render a realistic still
+
+In a composition or a supported asset preview, select **Render realistic**
+to inspect the current draft in a separate window. Download that image
+directly or close the window to resume editing. Refresh, Auto-refresh,
+camera movement and thumbnails stay interactive.
+
+**Export profile** applies to PNG and composition ZIP downloads in the current
+tab. It starts at **Interactive**. Choose **Realistic Draft** for a quick
+check, **Realistic** for general use or **Realistic High** for a higher
+sample limit. **Render realistic** uses that quality, defaulting to
+**Realistic** when exports are interactive. Changing the selection alone
+does not start a render or edit the project.
+
+Realistic profiles require [Blender with Cycles](rendering.md#optional-blender-installation)
+on the rendering host. If unavailable, choose **Interactive** for exports.
+
 ## Inspect a preview
 
 ![Scene preset with upper-right direction controls and a lower-right sphere selector](studio/scene.png)
@@ -387,7 +404,8 @@ choosing **Refresh**.
 
 **Capture current view** transfers temporary navigation to the draft,
 including the fixed crop for a directional camera. **Reset view** discards
-temporary navigation. **Download PNG** takes the current preview.
+temporary navigation. **Download PNG** renders the current view, including
+temporary navigation.
 **Export all views (ZIP)** uses the draft's named views. Neither includes
 the focused brick outline. **Save** persists draft changes.
 

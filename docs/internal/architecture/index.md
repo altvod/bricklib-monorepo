@@ -271,6 +271,28 @@ World-space studio reflections use the viewing ray, shading normal, Fresnel
 term and roughness. Ambient lights supply separate RGB coefficients for
 reflected light and its occluded fraction.
 
+Still requests use `RenderProfile` for per-request selection. The application
+keeps one interactive renderer. `CyclesRenderer` shares its model cache and
+scene preparation without creating an offscreen GL context. A private
+temporary directory carries JSON metadata and numeric NPZ mesh arrays to
+a factory-startup Blender process. Only Blender imports `bpy`. The adapter
+composites the requested background over the transparent PNG and preserves
+the resolved output metadata.
+
+The [Cycles worker](../../../src/python/libs/rendering-pyrender/src/bricklib_rendering_pyrender/cycles_worker.py)
+is local to each rendering process. It lazily starts a single child and
+serializes access across renderer instances. A private stdin pipe carries
+one JSON line per job with its temporary directory, sample limit and device.
+The driver resets factory settings before loading each scene, then publishes
+a completion marker after the PNG write. A changed binary or device starts
+a new child. Sample limits can change between jobs on the same child.
+
+Cancellation while queued leaves the active request alone. Active cancellation,
+failure or a 30-minute render timeout discards the child without replaying
+the job. Idle expiry and host shutdown close stdin. The one-shot fallback
+uses the same scene builder, driver and pixel cache identity. No new scheduler
+task, service, network port or project setting is needed.
+
 Renderer extension should happen through renderer base classes and inheritance.
 
 ## Model Inspection

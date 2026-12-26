@@ -67,6 +67,14 @@ Honor advertised capabilities and refresh all affected assets after a save.
 | `POST /api/manuals/inspect` | Inspect a manual and return step and source metadata. |
 | `GET /api/previews/cache/{filename}` | Retrieve a generated preview. |
 
+`POST /api/previews/composition` accepts an optional top-level `render_profile`
+for either a single view or an ordered archive. The asset draft endpoint
+also accepts this field and returns the resolved profile with its preview URL.
+Supported values are
+`interactive` (default), `realistic-draft`, `realistic` and `realistic-high`.
+A single-view selection highlight always uses the interactive renderer.
+Unknown profiles and unavailable requested backends produce errors.
+
 File export operations support saved and draft videos and document draft exports for single-file
 formats, such as `pdf` and `docx`. Multi-file document image export stays a CLI
 rendering workflow.

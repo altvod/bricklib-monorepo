@@ -15,3 +15,9 @@ Run `just architecture` and `just test-python`. For a focused run after building
 ```sh
 src/python/.venv/bin/python -m unittest discover -s tests -p test_trimesh_pyrender_backend.py
 ```
+
+The optional Cycles still adapter shares the resolved mesh scene, runs a
+private Blender subprocess per rendering process and returns a PNG per view.
+The subprocess starts on demand and exits after two idle minutes. Blender is not
+a Python workspace dependency. See [still render profiles](../../../../docs/public/reference/rendering.md#still-render-profiles)
+for installation and device settings.

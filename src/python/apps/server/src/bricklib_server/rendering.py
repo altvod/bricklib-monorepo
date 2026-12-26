@@ -36,6 +36,7 @@ from bricklib_core.orchestration.cancellation import current_cancellation_token
 from bricklib_execution.model import TaskExecutionError, TaskSpec
 from bricklib_execution.orchestrator import WorkerOrchestrator
 from bricklib_rendering.output import ImageSize
+from bricklib_rendering.profile import RenderProfile
 from bricklib_server.cache import _preview_view_task_payload, _worker_project_payload
 from bricklib_server.catalog import (
     _project_documents,
@@ -72,6 +73,7 @@ def _render_asset_draft_preview(
     asset_ref: AssetRef,
     updated_content: str,
     output_file: Path,
+    render_profile: RenderProfile = RenderProfile.INTERACTIVE,
     preview_width: int,
     preview_height: int,
     preview_scale: int,
@@ -86,6 +88,7 @@ def _render_asset_draft_preview(
             asset_ref=asset_ref,
             updated_content=updated_content,
             output_file=output_file,
+            render_profile=render_profile,
             preview_width=preview_width,
             preview_height=preview_height,
             preview_scale=preview_scale,
@@ -104,6 +107,7 @@ def _render_asset_draft_preview(
                 "asset_ref": _asset_ref_response(asset_ref),
                 "updated_content": updated_content,
                 "output_file": str(output_file),
+                "render_profile": render_profile.value,
                 "preview_width": preview_width,
                 "preview_height": preview_height,
                 "preview_scale": preview_scale,
@@ -117,7 +121,8 @@ def _render_asset_draft_preview(
                 "generated_object_size": generated_object_size,
             },
             required_capabilities=RENDER_CAPABILITIES,
-        )
+        ),
+        cancellation_token=current_cancellation_token(),
     )
 
 

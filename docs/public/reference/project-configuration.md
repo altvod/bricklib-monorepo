@@ -767,6 +767,8 @@ defaults:
   document-output-dir: reports/documents
   manual-compilation: compile-if-stale
 render-presets:
+  photo:
+    render-profile: realistic
   manual-step:
     scene-preset: default-trimetric
     output:
@@ -790,6 +792,8 @@ CLI render presets may contain:
 - `lighting`
 - `output`
 - `framing`
+- `render-profile` selects `interactive` (default), `realistic-draft`,
+  `realistic` or `realistic-high` for brick and composition stills.
 - `opengl-platform`: `native`, `egl`, or `osmesa`.
 - `background`
 

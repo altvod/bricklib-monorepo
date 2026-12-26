@@ -1,3 +1,4 @@
+import { stillActions } from "./still-render.js";
 import { sendJson } from "../api.ts";
 import { makeElement, pendingStructuredDraft } from "../foundation.js";
 import { createIcon } from "../icons.ts";
@@ -15,13 +16,6 @@ function action(label, run, icon) {
   if (icon) button.prepend(createIcon(icon));
   button.onclick = run;
   return button;
-}
-
-function download(url, filename) {
-  const link = document.createElement("a");
-  link.download = filename;
-  link.href = url;
-  link.click();
 }
 
 export function compositionPreview(tab, apply, renderEditor) {
@@ -281,29 +275,33 @@ export function compositionPreview(tab, apply, renderEditor) {
     zoom(event.deltaY > 0 ? 1.2 : 1 / 1.2);
   };
 
-  async function exportImages(all) {
+  const still = stillActions(tab, async (render_profile, all, signal) => {
+    if (tab.sourceNeedsParsing) await readStructuredSource(tab);
+    signal.throwIfAborted();
     const detail = current();
-    const name = detail.id + "-" + view.id + ".png";
-    const button = all ? zip : png;
-    button.disabled = true;
-    try {
-      if (all) download((await render({ detail, all: true })).archive, detail.id + ".zip");
-      else download((await render({ detail: { ...detail, views: [pose] }, view_id: view.id })).image, name);
-    } catch (error) {
-      status.textContent = error.message;
-    } finally {
-      button.disabled = !result;
+    if (!detail?.views?.length) throw new Error("No composition views available.");
+    if (!detail.instances.length) throw new Error("Add a brick to render this composition.");
+    if (all) {
+      const response = await render({ detail, all: true, render_profile }, signal);
+      return { url: response.archive, filename: detail.id + ".zip" };
     }
-  }
-  const png = action("Download PNG", () => exportImages(false), "download");
-  const zip = action("Export all views (ZIP)", () => exportImages(true), "download");
+    const selected = detail.views[Math.min(ui.view, detail.views.length - 1)];
+    const camera = ui.pose?.key === JSON.stringify(selected) ? ui.pose.value : selected;
+    const filename = detail.id + "-" + selected.id + ".png";
+    const response = await render({
+      detail: { ...detail, views: [camera] }, view_id: selected.id, render_profile,
+    }, signal);
+    return { url: response.image, filename };
+  }, true);
+  toolbar.append(still.preview);
   exports.classList.add("composition-downloads");
-  exports.append(png, zip);
+  exports.append(...still.downloads);
 
   function invalidate() {
     abort();
     result = ui.crop = null;
-    png.disabled = zip.disabled = capture.disabled = true;
+    still.setAvailable(tab.sourceNeedsParsing || Boolean(current()?.views?.length && current()?.instances?.length));
+    capture.disabled = true;
   }
   function refresh(overlayOnly = false) {
     if (overlayOnly) abort();
@@ -342,7 +340,8 @@ export function compositionPreview(tab, apply, renderEditor) {
         ui.crop = result.crop;
         image.src = result.image;
         image.hidden = false;
-        capture.disabled = png.disabled = zip.disabled = false;
+        still.setAvailable(true);
+        capture.disabled = false;
         for (const button of controls.querySelectorAll(".preview-view-mode-button"))
           button.disabled = !result.crop;
         status.textContent =

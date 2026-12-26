@@ -181,6 +181,7 @@ from bricklib_rendering.composition.pillow import (
 from bricklib_rendering.framing import FitCameraFraming, FrameVisibleObjects
 from bricklib_rendering.materialization import SingleRenderMaterial
 from bricklib_rendering.output import ImageSize, PixelRenderOutput
+from bricklib_rendering.profile import RenderProfile
 from bricklib_rendering.renderer import Renderer
 from bricklib_rendering.scene import (
     RenderObject,
@@ -1361,7 +1362,9 @@ class BricklibApplication:
             _BRICK_INSTANCE_ID,
         )
         scene = self._build_scene(state, instantiator, spec.options)
-        return self._render_scene_to_file(scene, spec.options, spec.output_file)
+        return self._render_scene_to_file(
+            scene, spec.options, spec.output_file, spec.render_profile
+        )
 
     def render_brick_geometry(self, spec: RenderBrickGeometrySpec) -> RenderFileResult:
         """
@@ -1404,6 +1407,7 @@ class BricklibApplication:
                 ),
                 output_file=spec.output_file,
                 options=spec.options,
+                render_profile=spec.render_profile,
             )
         )
 
@@ -1628,7 +1632,9 @@ class BricklibApplication:
                 f"Generated-object preview is not supported for {spec.asset_type!r}"
             )
 
-        return render_app._render_scene_to_file(scene, options, spec.output_file)
+        return render_app._render_scene_to_file(
+            scene, options, spec.output_file, spec.render_profile
+        )
 
     def inspect_brick_geometry_parts(
         self,
@@ -1845,9 +1851,10 @@ class BricklibApplication:
         scene: RenderScene,
         options: ApplicationRenderOptions,
         output_file: Path,
+        profile: RenderProfile = RenderProfile.INTERACTIVE,
     ) -> RenderFileResult:
         request = self._build_request(scene, options)
-        result = self._renderer_instance().render(request)
+        result = self.renderer_for_profile(profile).render(request)
         output_file.parent.mkdir(parents=True, exist_ok=True)
         output_file.write_bytes(result.image)
         return RenderFileResult(
@@ -1880,6 +1887,19 @@ class BricklibApplication:
                 framing=options.framing,
             )
         )
+
+    def renderer_for_profile(self, profile: RenderProfile) -> Renderer:
+        """Choose a still renderer per request without changing interactive sessions."""
+        profile = RenderProfile(profile)
+        source = self._renderer_instance()
+        if profile is RenderProfile.INTERACTIVE:
+            return source
+        from bricklib_rendering_pyrender.cycles import CyclesRenderer
+        from bricklib_rendering_pyrender.renderer import TrimeshPyrenderRenderer
+
+        if not isinstance(source, TrimeshPyrenderRenderer):
+            raise ValueError("Realistic profiles require the default scene builder.")
+        return CyclesRenderer(source, profile)
 
     def _renderer_instance(self) -> Renderer:
         if self._renderer is None:

@@ -675,3 +675,58 @@
 .calculator-footer span { flex: 1; overflow-wrap: anywhere; }
 .calculator-bar input[type=search] { width: 10em; padding: 5px 8px; }
 .calculator-scroll tbody tr[hidden] { display: none; }
+
+.still-downloads,
+.still-profile,
+.still-render-bar {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.still-downloads {
+  flex: 1 0 100%;
+}
+.still-profile {
+  color: var(--muted);
+  font-size: 12px;
+  margin-right: auto;
+}
+.still-profile select {
+  max-width: 100%;
+  min-height: 30px;
+  font-size: 13px;
+}
+.still-render-dialog {
+  max-width: min(94vw, 1500px);
+  max-height: 94dvh;
+  width: fit-content;
+  min-width: min(360px, 94vw);
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+  padding: 14px;
+}
+.still-render-dialog::backdrop {
+  background: rgb(0 0 0 / 48%);
+}
+.still-render-bar strong { margin-right: auto; }
+.still-render-status {
+  overflow-wrap: anywhere;
+  max-width: 68ch;
+  font-size: 13px;
+  margin-top: 10px;
+}
+.still-render-dialog progress {
+  margin-top: 12px;
+  width: 100%;
+  accent-color: var(--accent);
+}
+.still-render-dialog img {
+  display: block;
+  max-width: 100%;
+  max-height: 73dvh;
+  margin: 10px auto 0;
+  object-fit: contain;
+}

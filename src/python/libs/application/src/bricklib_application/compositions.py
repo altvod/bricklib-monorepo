@@ -38,6 +38,7 @@ from bricklib_rendering.framing import (
     FrameWholeScene,
 )
 from bricklib_rendering.output import ImageSize, PixelRenderOutput
+from bricklib_rendering.profile import RenderProfile
 from bricklib_rendering.scene import (
     EdgeStyle,
     FixedEdgeShading,
@@ -278,17 +279,30 @@ def render_view(app, data, *, cache_dir=None, dependencies=()):
     """Render a PNG with its crop or an ordered ZIP of all saved views."""
 
     config = CompositionSchema().load(data["detail"])
+    profile = RenderProfile(data.get("render_profile", RenderProfile.INTERACTIVE))
+    if data.get("highlight_id") and not data.get("all"):
+        profile = RenderProfile.INTERACTIVE
+    renderer = app.renderer_for_profile(profile)
+    identity = (
+        ("pyrender-v1",)
+        if profile is RenderProfile.INTERACTIVE
+        else renderer.cache_identity()
+    )
 
     def render(item):
         # Editor-only overlays never enter the export cache or a ZIP.
         if data.get("highlight_id") and data.get("all") is not True:
-            return _render(app, config, item, highlight_id=data["highlight_id"])
+            return _render(
+                app, config, item, renderer, highlight_id=data["highlight_id"]
+            )
         if not cache_dir:
-            return _render(app, config, item)
+            return _render(app, config, item, renderer)
         # One cache entry per effective view, shared by preview and ZIP export.
         source = CompositionSchema().dump({**config, "views": [item]})
         key = hashlib.sha256(
-            json.dumps([dependencies, source], sort_keys=True).encode()
+            json.dumps(
+                [dependencies, source, profile, identity], sort_keys=True
+            ).encode()
         ).hexdigest()
         directory = Path(cache_dir) / "compositions-v2"
         path = directory / (key + ".png")
@@ -298,7 +312,7 @@ def render_view(app, data, *, cache_dir=None, dependencies=()):
                 return path.read_bytes(), json.loads(meta.read_text())
             except FileNotFoundError, json.JSONDecodeError:
                 pass
-        image, crop = _render(app, config, item)
+        image, crop = _render(app, config, item, renderer)
         directory.mkdir(parents=True, exist_ok=True)
         for target, content in ((path, image), (meta, json.dumps(crop).encode())):
             with NamedTemporaryFile(dir=directory, delete=False) as out:
@@ -332,7 +346,7 @@ def render_view(app, data, *, cache_dir=None, dependencies=()):
     )
 
 
-def _render(app, config, view, *, highlight_id=None):
+def _render(app, config, view, renderer, *, highlight_id=None):
     request = composition_request(app, config, view)
     if highlight_id:
         edge = EdgeStyle(FixedEdgeShading(RgbaColor(0, 0.8, 1)), width_mm=0.6)
@@ -343,7 +357,6 @@ def _render(app, config, view, *, highlight_id=None):
             for obj in request.scene.objects
         )
         request = replace(request, scene=replace(request.scene, objects=objects))
-    renderer = app._renderer_instance()
     framing = view.get("framing", config["framing"])
     crop = None
     if isinstance(request.scene_preset.camera, DirectionalCamera):
@@ -373,7 +386,9 @@ def _render(app, config, view, *, highlight_id=None):
     return renderer.render(request).image, crop
 
 
-def render_files(app, name, output_dir, view_id=None):
+def render_files(
+    app, name, output_dir, view_id=None, *, render_profile=RenderProfile.INTERACTIVE
+):
     """Render saved views in source order without replaying the manual."""
     definition = next(
         (item for item in app.registry.all_compositions if item.id.value == name), None
@@ -384,10 +399,11 @@ def render_files(app, name, output_dir, view_id=None):
     views = [v for v in config["views"] if view_id is None or v["id"] == view_id]
     if not views:
         raise ValueError(f"Unknown view {view_id!r}")
+    renderer = app.renderer_for_profile(render_profile)
     output_dir.mkdir(parents=True, exist_ok=True)
     for view in views:
         path = output_dir / (view["id"] + ".png")
-        image, _ = _render(app, config, view)
+        image, _ = _render(app, config, view, renderer)
         path.write_bytes(image)
         yield path
 

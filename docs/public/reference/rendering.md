@@ -42,6 +42,65 @@ Scene presets intentionally do not include:
 
 Those values are request-specific.
 
+## Still render profiles
+
+Use a render profile for individual bricks and saved composition views. The
+scene preset still determines the camera, lights, floor and edge style.
+
+| Profile | Engine | Adaptive sample limit | Suggested use |
+| --- | --- | ---: | --- |
+| `interactive` | Pyrender | — | Default previews and illustrated instructions |
+| `realistic-draft` | Cycles | 16 | Quick material and lighting checks |
+| `realistic` | Cycles | 64 | Still exports |
+| `realistic-high` | Cycles | 256 | Detailed close-ups and cover images |
+
+Set `render-profile` in a CLI render preset or pass `--render-profile` to
+`render brick` or `render composition`. An explicit flag takes precedence.
+Composition commands use only the profile from the CLI preset and keep
+their own views, sizes and scene settings. Studio provides a separate
+[per-tab still profile](studio.md#render-a-realistic-still) for explicit
+renders and PNG or ZIP downloads. Studio's automatic previews,
+manuals, videos and other commands keep their existing renderer.
+
+### Optional Blender installation
+
+Install Blender with Cycles on the machine executing the render. The adapter
+requires Blender 4.0 or later and was tested with 4.0.2. Set
+`BRICKLIB_BLENDER` to the executable path if `blender` is absent from
+`PATH`. macOS also checks `/Applications/Blender.app/Contents/MacOS/Blender`.
+An explicit path takes precedence. The standard Docker render image does
+not include Blender.
+
+`BRICKLIB_CYCLES_DEVICE` defaults to `AUTO`, which uses Metal when available
+and CPU otherwise. Set `CPU` to force CPU tracing or `METAL` to require Metal.
+If Blender or the requested device is unavailable the render reports an
+error. Use `interactive` to render without Blender.
+
+### Persistent Cycles workers
+
+Each rendering process starts Blender on its first uncached realistic view.
+Further views on that worker share Blender across realistic profiles. The
+first view may take longer while Metal compiles kernels. Each job loads
+a fresh scene. Studio previews and interactive exports never start Blender.
+
+The child exits after two idle minutes or when the host process closes.
+A CLI batch can reuse Blender across views, but separate CLI invocations
+start independently. Concurrent render workers each have their own Blender
+process and consume additional memory. A cancelled or failed render discards
+its child. The next request starts a new one.
+
+Set `BRICKLIB_CYCLES_PERSISTENT=0` on the rendering host before starting
+Studio or a worker to use one Blender process per view. For example, to
+compare batch performance, run a composition export normally and then
+repeat with this variable set. Use uncached views for both runs.
+
+Cycles uses adaptive sampling,
+Open Image Denoise, AgX, a procedural studio environment and up to three
+diffuse bounces. Ambient occlusion and hemisphere controls are specific to
+the interactive shader. Cycles computes indirect light from scene geometry.
+Its material grain, illustration lines and tone mapping can look different.
+Opacity controls coverage and does not model glass refraction.
+
 ## CLI Render Presets
 
 CLI render presets live in `cli.yaml`.

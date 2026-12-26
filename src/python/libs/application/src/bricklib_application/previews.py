@@ -42,6 +42,7 @@ from bricklib_core.models.reference import GeneratedRegularObjectType
 from bricklib_rendering.camera import Camera, DirectionalCamera, PositionalCamera
 from bricklib_rendering.framing import FitCameraFraming, FrameVisibleObjects
 from bricklib_rendering.output import ImageSize, PixelPadding, PixelRenderOutput
+from bricklib_rendering.profile import RenderProfile
 from bricklib_workspace.project.editor import (
     ProjectWorkspaceEditor,
     WorkspaceAssetEditResult,
@@ -489,6 +490,7 @@ def _render_asset_draft_preview_inline(
     asset_ref: AssetRef,
     updated_content: str,
     output_file: Path,
+    render_profile: RenderProfile = RenderProfile.INTERACTIVE,
     preview_width: int,
     preview_height: int,
     preview_scale: int,
@@ -510,6 +512,7 @@ def _render_asset_draft_preview_inline(
                     brick_geometry_id=updated_id,
                     preview_color=preview_color,
                     output_file=output_file,
+                    render_profile=render_profile,
                     options=_preview_render_options(
                         app,
                         preview_width=preview_width,
@@ -527,6 +530,7 @@ def _render_asset_draft_preview_inline(
                         f"{asset_ref.owner.library_id}.{updated_id}"
                     ),
                     output_file=output_file,
+                    render_profile=render_profile,
                     options=_preview_render_options(
                         app,
                         preview_width=preview_width,
@@ -553,6 +557,7 @@ def _render_asset_draft_preview_inline(
                     ),
                     preview_color=preview_color,
                     output_file=output_file,
+                    render_profile=render_profile,
                     options=_preview_render_options(
                         app,
                         preview_width=preview_width,

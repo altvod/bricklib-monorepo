@@ -12,6 +12,37 @@ export async function testComposition(page) {
   await image.waitFor();
   const strip = preview.locator(".composition-filmstrip");
   await strip.locator("img[src]").nth(3).waitFor();
+  const profile = preview.getByLabel("Export profile");
+  assert.equal(await profile.inputValue(), "interactive");
+  const path = "**/api/previews/composition";
+  const requests = [];
+  const sample = await image.getAttribute("src");
+  // Exercise explicit requests even on hosts without Blender.
+  await page.route(path, async (route) => {
+    const payload = route.request().postDataJSON();
+    requests.push(payload);
+    if (!payload.render_profile) return route.continue();
+    await route.fulfill({ json: { image: sample, archive: "data:application/zip;base64,UEs=" } });
+  });
+  await profile.selectOption("realistic-high");
+  assert.equal(requests.length, 0);
+  await preview.getByText("Render realistic", { exact: true }).click();
+  const dialog = page.locator(".still-render-dialog");
+  await dialog.locator("img").waitFor();
+  await dialog.getByText("Close").click();
+  for (const label of ["Download PNG", "Export all views (ZIP)"]) {
+    await Promise.all([page.waitForEvent("download"), preview.getByText(label, { exact: true }).click()]);
+  }
+  assert.deepEqual(requests.map((r) => [r.render_profile, !!r.all]), [
+    ["realistic-high", false], ["realistic-high", false], ["realistic-high", true],
+  ]);
+  assert.equal(await image.getAttribute("src"), sample);
+  const refresh = page.waitForRequest(path);
+  await preview.getByText("Refresh", { exact: true }).click();
+  assert.equal((await refresh).postDataJSON().render_profile, undefined);
+  await page.unroute(path);
+  await profile.selectOption("interactive");
+  await preview.getByText("640 × 480 px").waitFor();
   await preview.getByLabel("Full window").click();
   await preview.locator("dialog[open]").waitFor();
   await page.keyboard.press("ArrowRight");

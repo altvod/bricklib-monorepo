@@ -24,6 +24,7 @@ from bricklib_rendering.output import (
     PhysicalSize,
     RenderOutput,
 )
+from bricklib_rendering.profile import RenderProfile
 
 
 @dataclasses.dataclass(frozen=True)
@@ -61,6 +62,7 @@ class RenderBrickSpec:
     materialized_brick_id: str | MaterializedBrickId
     output_file: Path
     options: ApplicationRenderOptions
+    render_profile: RenderProfile = RenderProfile.INTERACTIVE
 
 
 @dataclasses.dataclass(frozen=True)
@@ -74,6 +76,7 @@ class RenderBrickGeometrySpec:
     preview_color: RgbColor
     output_file: Path
     options: ApplicationRenderOptions
+    render_profile: RenderProfile = RenderProfile.INTERACTIVE
 
 
 @dataclasses.dataclass(frozen=True)
@@ -126,6 +129,7 @@ class RenderGeneratedObjectAssetPreviewSpec:
     preview_color: RgbColor
     output_file: Path
     options: ApplicationRenderOptions
+    render_profile: RenderProfile = RenderProfile.INTERACTIVE
 
     def __post_init__(self) -> None:
         if self.generated_object_size <= 0:

@@ -301,7 +301,7 @@
   padding: 10px;
   background: var(--panel);
 }
-@container (width >= 320px) {
+@container (width >= 490px) {
   .composition-toolbar {
     position: absolute;
     top: 0;

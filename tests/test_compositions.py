@@ -225,6 +225,43 @@ class CompositionTest(unittest.TestCase):
         self.assertEqual(len(result["detail"]["instances"]), 2)
         self.assertEqual(result["buffered"], 3)
 
+    def test_render_profiles_separate_cached_views_and_keep_overlays_interactive(self):
+        from unittest.mock import Mock, patch
+
+        from bricklib_application.compositions import render_view
+        from bricklib_rendering.profile import RenderProfile
+
+        data = dict(detail=self.export(), view_id="default")
+        cache = self.project.parent / "profiles"
+        backend = Mock()
+        backend.cache_identity.return_value = ("cycles", 1)
+        with (
+            patch.object(
+                self.app, "renderer_for_profile", return_value=backend
+            ) as select,
+            patch(
+                "bricklib_application.compositions._render", return_value=(b"png", None)
+            ) as render,
+        ):
+            for profile in RenderProfile:
+                request = {**data, "render_profile": profile.value}
+                for _ in range(2):
+                    render_view(self.app, request, cache_dir=cache)
+                    select.assert_called_with(profile)
+            self.assertEqual(render.call_count, 4)
+            backend.cache_identity.return_value = ("cycles", 2)
+            render_view(self.app, request, cache_dir=cache)
+            self.assertEqual(render.call_count, 5)
+            render_view(
+                self.app, {**request, "highlight_id": "selected"}, cache_dir=cache
+            )
+            select.assert_called_with(RenderProfile.INTERACTIVE)
+            self.assertEqual(render.call_count, 6)
+            with self.assertRaises(ValueError):
+                render_view(
+                    self.app, {**request, "render_profile": "invalid"}, cache_dir=cache
+                )
+
     def test_render_and_cache(self):
         import base64
         import io

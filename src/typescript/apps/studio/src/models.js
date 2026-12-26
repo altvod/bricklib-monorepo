@@ -15,6 +15,7 @@ async function loadAssetPreview(asset, dimensions, options = {}) {
       asset_ref: asset.asset_ref,
       updated_content: options.draftContent,
       original_model: options.originalModel,
+      render_profile: options.renderProfile,
       preview_width: dimensions.width,
       preview_height: dimensions.height,
       preview_scale: dimensions.scale,
@@ -34,7 +35,7 @@ async function loadAssetPreview(asset, dimensions, options = {}) {
       payload.preview_yaw = viewState.yaw;
       payload.preview_pitch = viewState.pitch;
     }
-    return sendJson("/api/previews/asset/draft", payload);
+    return sendJson("/api/previews/asset/draft", payload, options.signal);
   }
   const params = new URLSearchParams({
     library_id: asset.library_id,

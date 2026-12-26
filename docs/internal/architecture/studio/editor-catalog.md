@@ -31,7 +31,7 @@ port, set inventory and assignment type.
 | Kind | Editor content | Companion |
 | --- | --- | --- |
 | Manual | Scene, steps, inventory, Connect (Immediate or Enact), Continue and Continue all enactments, Rotate and Repeat after completion | Steps |
-| Composition | View, numeric instance list and rendering defaults | Selected view, camera controls, thumbnail strip, PNG and ZIP export |
+| Composition | View, numeric instance list and rendering defaults | Selected view, camera controls, thumbnail strip, on-demand realistic still, PNG and ZIP export profiles |
 | Set | Brick rows with counts and extras, Scatter bricks, Calculator for temporary build groups | Inventory with optional extras, hidden in Calculator |
 | Document | Ordered sections, page layout and layers | Pages, Export |
 | Page format | Dimensions, orientation and margins | Page |

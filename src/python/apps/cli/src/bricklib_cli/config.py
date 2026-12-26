@@ -30,6 +30,7 @@ from bricklib_core.serialization.schemas.ids import (
 from bricklib_documents.sources import ManualCompilationMode
 from bricklib_rendering.framing import CameraFraming
 from bricklib_rendering.output import RenderOutput
+from bricklib_rendering.profile import RenderProfile
 from bricklib_rendering_pyrender.dependencies import OpenGlPlatform
 
 _CONFIG_FILENAME = "cli.yaml"
@@ -54,6 +55,7 @@ class CliRenderPreset:
     framing: CameraFraming | None = None
     background: RgbaColor | None = None
     opengl_platform: OpenGlPlatform | None = None
+    render_profile: RenderProfile = RenderProfile.INTERACTIVE
 
 
 @dataclasses.dataclass(frozen=True)
@@ -145,6 +147,12 @@ class CliRenderPresetSchema(Schema):
         required=False,
         allow_none=True,
         load_default=None,
+    )
+    render_profile = fields.Enum(
+        RenderProfile,
+        by_value=True,
+        data_key="render-profile",
+        load_default=RenderProfile.INTERACTIVE,
     )
     opengl_platform = fields.Enum(
         OpenGlPlatform,

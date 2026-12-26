@@ -62,3 +62,12 @@ The render pool handles `api.render-composition` with project and cache paths,
 source and model fingerprints and a draft render request. The worker reuses
 cached PNGs and camera framing per view. Batch export checks cancellation
 between views and preserves the declared order in the ZIP archive.
+
+The composition and asset draft tasks forward the optional `render_profile`.
+Asset draft caches separate profiles and include source and model fingerprints
+for realistic stills. Composition cache entries distinguish profile, engine revision and, for Cycles, sample
+limit, device setting and Blender executable identity. Workers processing
+realistic requests need a local Blender installation. Cancellation can
+interrupt an active Blender child process. Each render worker can reuse its
+own Blender child between tasks. There is no affinity requirement and no
+scene state shared between jobs. See [persistent Cycles workers](../../docs/public/reference/rendering.md#persistent-cycles-workers).

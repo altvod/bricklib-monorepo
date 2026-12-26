@@ -22,6 +22,7 @@ from bricklib_execution.local import LocalProcessWorkerOrchestrator
 from bricklib_execution.model import TaskExecutionError
 from bricklib_execution.orchestrator import WorkerOrchestrator
 from bricklib_execution.remote import RemoteScheduler
+from bricklib_rendering.errors import RenderingError
 from bricklib_server.assets import (
     _asset_content_response,
     _asset_copy_response,
@@ -541,7 +542,7 @@ class BricklibApiRouter:
             return _error_response(HTTPStatus.NOT_FOUND, str(exc))
         except ProjectLibraryError as exc:
             return _error_response(HTTPStatus.BAD_REQUEST, str(exc))
-        except (TaskExecutionError, ValueError) as exc:
+        except (TaskExecutionError, RenderingError, ValueError) as exc:
             return _error_response(HTTPStatus.BAD_REQUEST, str(exc))
 
     def _root_response(self) -> BricklibApiResponse:

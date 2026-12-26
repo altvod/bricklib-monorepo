@@ -78,3 +78,13 @@ while stale. Repeat after changing primary views. Confirm focus, draft and dirty
 state survive view changes. Check failed rendering, unavailable workers, cold caches,
 changing render scale, switching tabs while waiting and returning to an edited page.
 Use a dark model and a light floor when reviewing overlay legibility.
+
+## Explicit stills
+
+The shared [still controls](../../../../src/typescript/apps/studio/src/editor/still-render.js)
+keep the export profile in tab companion state. Only explicit still requests
+send a profile. Their modal owns the request and its abort signal. A result
+never replaces the live image or changes the auto-refresh schedule. Asset
+stills use the draft snapshot and current preview settings. A composition PNG
+uses the temporary camera when it still matches the selected draft view.
+ZIP exports use all named draft views. Both omit the editor highlight.

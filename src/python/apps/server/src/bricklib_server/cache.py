@@ -23,6 +23,7 @@ from bricklib_core.ids.project import (
 )
 from bricklib_core.models.reference import GeneratedRegularObjectType
 from bricklib_documents.model import ManualSection
+from bricklib_rendering.profile import RenderProfile
 from bricklib_server.http import BricklibServerConfig, _asset_ref_response
 from bricklib_server.preview_options import (
     _port_preview_match_response,
@@ -159,6 +160,7 @@ def _draft_preview_cache_key(
     asset_ref: AssetRef,
     updated_asset_id: str,
     updated_content: str,
+    render_profile: RenderProfile = RenderProfile.INTERACTIVE,
     preview_width: int,
     preview_height: int,
     preview_scale: int,
@@ -180,6 +182,9 @@ def _draft_preview_cache_key(
         "scale": preview_scale,
         "preview_color": _rgb_color_to_hex(preview_color) if preview_color else None,
     }
+    if render_profile != RenderProfile.INTERACTIVE:
+        payload["cycles"] = ("cycles-v1", render_profile.value, render_profile.samples)
+        payload["dependencies"] = manual_preview_keys(app, "", None, None)
     if generated_object_shape is not None:
         payload["generated_object_shape"] = generated_object_shape.value
     if generated_object_size is not None:

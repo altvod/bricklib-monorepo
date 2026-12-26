@@ -8,7 +8,7 @@ import { assetFromRef, clearPendingStructuredDraft, clearStructuredDraftCaches, 
 import { createIcon } from "../icons.ts";
 import { assetCreateCopyPayload, assetCreateCopySubtitle, assetSettingsCopyCandidate, copySettingsModalStillActive, copySettingsSelectedKeys, defaultAssetOperationId, derivedAssetSourcePathName, documentPreviewModalPageIndex, groupReferenceItemsByType, loadCopySettingsPlan, makeDocumentPreviewPageButton, renderAssetCreateCopyValidation, renderEditorPreview, renderMaterialEditorPreview, renderVariablePreviewPane, scrollSelectedBrowserItemIntoView, scrollSelectedTreeNodeIntoView } from "../inspector.js";
 import { attachPanelScroller } from "../operations.js";
-import { editorDraftPreviewSupportedForTab, editorPreviewAutoRefreshEnabled, editorPreviewIsStale, editorPreviewRenderSnapshot } from "../preview.js";
+import { currentEditorExportSnapshot, previewOptionsForElement, editorDraftPreviewSupportedForTab, editorPreviewAutoRefreshEnabled, editorPreviewIsStale, editorPreviewRenderSnapshot } from "../preview.js";
 import { assetIconName, configFileIconName, makeActionButton, makeIconButton } from "../preview-controls.js";
 import { assetOwnerLabel } from "../references.js";
 import { showError } from "../shell.js";
@@ -16,6 +16,8 @@ import { elements, state } from "../state.js";
 import { ownerEntityRef, ownerFilterValueForAsset, ownerFilterValueForConfigFile, setupAssetDragSource, setupAssetDropTarget } from "../structure.js";
 import { applyAssetTagState, findKnownAsset, knownAssetsOfType, resetBamsStepInspection, syncSelectionToActiveTab, syncTabDirty } from "../values.js";
 
+import { stillActions } from "./still-render.js";
+import { loadAssetPreview, previewDimensionsForElement } from "../models.js";
 import { compositionPreview } from "./composition-preview.js";
 
 export function createInspector({applyStructuredAssetDraft, saveActiveTab, initializeAssetPreviewsIn, scheduleEditorPreviewAutoRefresh, handleSourceEditorInput, loadBrowserItems, openAsset, refreshEditorDraftPreview, reloadProjectData, renderActiveModal, renderAssets, renderBamsCompanion, renderBrickGeometryCompanion, renderDocumentExportPane, renderDocumentPreviewPane, renderEditor, renderEditorTabsOnly, renderPageFormatPreviewControls, renderTree, renderVideoExportPane, setEditorPreviewAutoRefresh, setupModalOverlayDismiss, syncAndRenderSelection}) {
@@ -1145,6 +1147,26 @@ export function createInspector({applyStructuredAssetDraft, saveActiveTab, initi
         renderEditor();
       };
       toolbar.append(toggle);
+    }
+    if (!["ports", "pages"].includes(selectedPreviewMode(tab))) {
+      const still = stillActions(tab, async (renderProfile, _all, signal) => {
+        const snapshot = await currentEditorExportSnapshot(tab);
+        signal.throwIfAborted();
+        const element = toolbar.closest(".editor-preview-pane")?.querySelector(".editor-preview");
+        if (!element) throw new Error("Reopen the asset preview to render this draft.");
+        const result = await loadAssetPreview(tab.asset, previewDimensionsForElement(element), {
+          ...previewOptionsForElement(element),
+          draftContent: snapshot.content,
+          renderProfile,
+          signal,
+        });
+        if (!result.preview_url) throw new Error(result.message || "Preview unavailable.");
+        return { url: previewImageUrl(result.preview_url), filename: tab.asset.asset_id + ".png" };
+      });
+      still.setAvailable(tabSourceReady(tab));
+      const downloads = makeElement("div", { className: "still-downloads" });
+      downloads.append(...still.downloads);
+      toolbar.append(still.preview, downloads);
     }
     const status = makeElement("span", {
       className: "preview-toolbar-status",

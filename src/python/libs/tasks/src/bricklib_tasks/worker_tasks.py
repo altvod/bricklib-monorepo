@@ -47,6 +47,7 @@ from bricklib_execution.model import (
 from bricklib_execution.progress import report_task_progress
 from bricklib_execution.registry import register_task_handler
 from bricklib_rendering.output import ImageSize
+from bricklib_rendering.profile import RenderProfile
 from bricklib_tasks.worker_task_types import (
     TASK_DOCUMENT_DRAFT_EXPORT,
     TASK_DOCUMENT_DRAFT_PREVIEW,
@@ -331,6 +332,9 @@ def render_asset_draft_preview(task: TaskSpec) -> TaskSucceeded:
         _load_app(payload),
         asset_ref=previews._asset_ref_from_payload(
             _required_mapping(payload, "asset_ref")
+        ),
+        render_profile=RenderProfile(
+            payload.get("render_profile", RenderProfile.INTERACTIVE)
         ),
         updated_content=_required_string(payload, "updated_content"),
         output_file=Path(_required_string(payload, "output_file")),

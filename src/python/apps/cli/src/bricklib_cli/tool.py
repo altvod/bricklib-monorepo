@@ -107,6 +107,7 @@ from bricklib_rendering.output import (
     PixelRenderOutput,
     RenderOutput,
 )
+from bricklib_rendering.profile import RenderProfile
 from bricklib_rendering_pyrender.dependencies import (
     OpenGlPlatform,
     pyopengl_platform_environment,
@@ -516,8 +517,17 @@ class BricklibCli:
         )
         return 0
 
-    def render_composition(self, name, output_dir, view):
-        for path in render_files(self._app, name, output_dir, view):
+    def render_composition(
+        self, name, output_dir, view, render_profile=None, render_preset_name=None
+    ):
+        preset = self._config.get_render_preset(render_preset_name)
+        for path in render_files(
+            self._app,
+            name,
+            output_dir,
+            view,
+            render_profile=render_profile or preset.render_profile,
+        ):
             self._stdout.write(f"Rendered {path}.\n")
         return 0
 
@@ -536,6 +546,7 @@ class BricklibCli:
         output_file: Path,
         render_overrides: CliRenderOverrides,
         open_after_render: bool = False,
+        render_profile: RenderProfile | None = None,
     ) -> int:
         """
         Render one materialized brick.
@@ -543,6 +554,10 @@ class BricklibCli:
         with self._render_opengl_platform(render_overrides):
             result = self._app.render_brick(
                 RenderBrickSpec(
+                    render_profile=render_profile
+                    or self._config.get_render_preset(
+                        render_overrides.render_preset_name
+                    ).render_profile,
                     materialized_brick_id=materialized_brick_id,
                     output_file=output_file,
                     options=self._resolve_render_options(render_overrides),
@@ -839,11 +854,19 @@ def _build_parser() -> _ArgumentParser:
         "composition", help="render saved views to PNG files"
     )
     composition.add_argument("composition_id")
+    composition.add_argument(
+        "--render-preset", help="use the profile from a CLI render preset"
+    )
+    _add_profile_argument(composition)
     composition.add_argument("--view", help="render only this view ID")
     composition.add_argument("--output-dir", type=Path, required=True)
     composition.set_defaults(
         command_factory=lambda ns: RenderCompositionCommand(
-            ns.composition_id, ns.output_dir, ns.view
+            ns.composition_id,
+            ns.output_dir,
+            ns.view,
+            ns.render_profile,
+            ns.render_preset,
         )
     )
 
@@ -859,6 +882,7 @@ def _build_parser() -> _ArgumentParser:
         action="store_true",
         help="open the rendered image in the system default viewer",
     )
+    _add_profile_argument(brick_parser)
     _add_render_arguments(brick_parser)
     brick_parser.set_defaults(command_factory=_make_render_brick_command)
 
@@ -1109,8 +1133,18 @@ def _add_document_build_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_profile_argument(parser):
+    parser.add_argument(
+        "--render-profile",
+        type=_enum_value_parser(RenderProfile),
+        metavar=_enum_value_metavar(RenderProfile),
+        help="override the CLI preset profile (default: interactive)",
+    )
+
+
 def _make_render_brick_command(namespace) -> RenderBrickCommand:
     return RenderBrickCommand(
+        render_profile=namespace.render_profile,
         materialized_brick_id=namespace.materialized_brick_id,
         output_file=namespace.output_file,
         render_overrides=_make_render_overrides(namespace),

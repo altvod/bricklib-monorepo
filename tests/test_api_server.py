@@ -572,6 +572,18 @@ class BricklibApiServerTest(unittest.TestCase):
             self.assertEqual(first["render_width"], 896)
             self.assertEqual(first["render_height"], 224)
 
+            path = "/api/previews/asset/draft"
+            profiles = ["interactive", "realistic-draft", "realistic", "realistic-high"]
+            for profile in profiles:
+                request = {**payload, "render_profile": profile}
+                result = _post_json(router, path, request)
+                self.assertEqual(result["render_profile"], profile)
+                self.assertEqual(result["cache_hit"], profile == "interactive")
+                self.assertTrue(_post_json(router, path, request)["cache_hit"])
+            invalid = json.dumps({**payload, "render_profile": "unknown"}).encode()
+            self.assertEqual(router.handle_post(path, invalid).status, 400)
+            self.assertEqual(app.rendered_profiles, profiles)
+
     def test_generated_object_draft_preview_renders_unsaved_content(
         self,
     ) -> None:
@@ -4268,6 +4280,7 @@ class FakePreviewApplication:
         self.rendered_generated_previews: list[tuple[str, str, str, float]] = []
         self.rendered_generated_options = []
         self.rendered_brick_options = []
+        self.rendered_profiles = []
         self.rendered_geometry_options = []
         self.rendered_port_previews = []
         self.rendered_port_preview_options = []
@@ -4310,6 +4323,7 @@ class FakePreviewApplication:
         """
         self.rendered_specs.append(str(spec.materialized_brick_id))
         self.rendered_brick_options.append(spec.options)
+        self.rendered_profiles.append(spec.render_profile.value)
         spec.output_file.parent.mkdir(parents=True, exist_ok=True)
         spec.output_file.write_bytes(b"preview-png")
         return RenderFileResult(
