@@ -15,16 +15,16 @@ port, set inventory and assignment type.
 
 | Kind | Editor content | Companion | Rotation | Sample selector |
 | --- | --- | --- | --- | --- |
-| Brick geometry | Model selector, print direction override with formulas, offset, transformation templates, named connections | Brick (original or offset), Ports, Materializations | Camera/object in Brick and Ports | — |
+| Brick geometry | Model selector, edge rounding override, print direction override with formulas, offset, transformation templates, named connections | Brick (original or offset), Ports, Materializations | Camera/object in Brick and Ports | — |
 | Materialized brick | Geometry reference and material assignments | Brick | Camera/object | — |
 | Connection primitive | Rotation symmetry | — | — | — |
 | Connection port | Provided and accepted placements, enactments | — | — | — |
 | Transform template | Ordered transformations | Transformation | — | Yes |
-| Material | Material properties, specular strength, light transmission with haze, independent print layers (height, strength and default vector), surface finish and repeatable speck colors, diameters and coverage | Material | — | Yes |
+| Material | Material properties, edge rounding, specular strength, light transmission with haze, independent print layers (height, strength and default vector), surface finish and repeatable speck colors, diameters and coverage | Material | — | Yes |
 | Variable | Formula | Value | — | — |
 | Camera preset | Camera type and parameters | Preview | Object | Yes |
 | Lighting preset | Reflection environment, exposure, orientation, rotation, contrast, strip intensity, typed lights, hemisphere strength, ambient occlusion, environment reflections, directional and point shadow casting, directional angular size | Preview | Camera/object | Yes |
-| Renderer preset | Engine and settings from the server catalog | — | — | No |
+| Renderer preset | Engine, grouped settings, dependencies and reset controls from the server catalog | — | — | No |
 | Scene preset | Camera, lighting and renderer references, environment | Preview | Object | Yes |
 
 ## Project assets

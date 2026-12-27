@@ -98,7 +98,8 @@ error. Use `interactive` to render without Blender.
 Each rendering process starts Blender on its first uncached Cycles view.
 Further views on that worker share Blender across Cycles presets. The
 first view may take longer while Metal compiles kernels. Each job loads
-a fresh scene. Studio previews and interactive exports never start Blender.
+a fresh scene and applies the selected settings. Automatic previews and
+Pyrender exports never start Blender.
 
 The child exits after two idle minutes or when the host process closes.
 A CLI batch can reuse Blender across views, but separate CLI invocations
@@ -111,10 +112,10 @@ Studio or a worker to use one Blender process per view. For example, to
 compare batch performance, run a composition export normally and then
 repeat with this variable set. Use uncached views for both runs.
 
-Cycles uses adaptive sampling,
+By default, Cycles uses adaptive sampling,
 Open Image Denoise, AgX, a procedural studio environment and up to three
 diffuse bounces. Ambient occlusion and hemisphere controls are specific to
-the interactive shader. Cycles computes indirect light from scene geometry.
+the Pyrender shader. Cycles computes indirect light from scene geometry.
 Its material grain, illustration lines and tone mapping can look different.
 Opacity controls coverage and does not model glass refraction.
 
@@ -203,9 +204,17 @@ camera moves. Set `occlusion_strength` to 0 on all ambient lights to skip this p
 ### Surface highlights
 
 The renderer smooths shading across adjacent faces that turn by less than 20°.
-This softens curved walls while preserving sharp ridges. On sharp convex edges
-it simulates a 0.12 mm rounded lip. These shading effects preserve the mesh,
-silhouette, shadow shape and separately configured illustration lines.
+This softens curved walls while preserving sharp ridges. For each part,
+edge rounding uses the brick geometry's `bevel_radius_mm`, then the material's
+`representation.bevel_radius_mm`, then 0.12 mm. Zero skips rounding while
+preserving grain, print layers and curved surface smoothing.
+
+Pyrender blends normals near convex creases. Cycles samples nearby surfaces
+with its Bevel shader. Its renderer preset controls sampling quality through
+`bevel_samples`. Both engines use the same radius, but highlights can differ
+on narrow ribs and inside corners. Keep the radius small compared with the
+thinnest feature. Rounding changes shading only. The mesh, silhouette,
+shadow outline and illustration lines retain their original geometry.
 
 Brick surfaces reflect a procedural studio with overhead and side lights.
 A [lighting preset](project-configuration.md#lighting-presets) can add finite

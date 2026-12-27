@@ -5,7 +5,7 @@ import { saveEditorWorkspace } from "../browser.js";
 import { applyEditResult, applyRequestError, editorModeClass, normalizedPrimaryView, previewPaneAvailableForTab, refreshAffectedOpenTabs, showDiagnosticsIfMeaningful, stagedUpdatePayload } from "../editing.js";
 import { activeTab, clearStructuredDraftCaches, clearTagCloudLayoutObserver, editorMode, isTagCloudTab, makeElement, nextSourceDraftSequence, resetMetadataDrafts } from "../foundation.js";
 import { reloadTabSource, updateTabAfterAssetMutation } from "../models.js";
-import { resetPreviewStatesForAsset } from "../preview.js";
+import { resetPreviewQueue, resetPreviewStatesForAsset } from "../preview.js";
 import { makeActionButton } from "../preview-controls.js";
 import { assetOwnerLabel } from "../references.js";
 import { showError } from "../shell.js";
@@ -150,7 +150,12 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
         if (tab.scope === "asset") {
           await refreshAffectedOpenTabs(result, tab);
           await loadAssetAnnotations(tab);
-          resetPreviewStatesForAsset(tab.asset);
+          // Referencing bricks can inherit a new finish without changing source.
+          if (["material", "brick-geometry"].includes(tab.asset.asset_type)) {
+            resetPreviewQueue();
+          } else {
+            resetPreviewStatesForAsset(tab.asset);
+          }
         }
         await reloadProjectData();
         if (tab.scope === "asset" && savedTagDraft) {

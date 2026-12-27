@@ -626,6 +626,7 @@ function brickGeometryDetailDataFromDraft(tab, draft) {
   return {
     filename: normalized.filename,
     model_file: normalized.filename,
+    bevel_radius_mm: normalized.bevel_radius_mm,
     print_direction: normalized.print_direction,
     offset_steps: cloneTransformationSteps(normalized.offsetSteps),
     connections: normalized.connections.map((connection) => ({

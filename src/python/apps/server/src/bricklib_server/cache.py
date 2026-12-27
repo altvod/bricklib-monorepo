@@ -26,6 +26,7 @@ from bricklib_documents.model import ManualSection
 from bricklib_rendering.engines import DEFAULT_RENDERER, Configuration
 from bricklib_server.http import BricklibServerConfig, _asset_ref_response
 from bricklib_server.preview_options import (
+    _bevel_dependencies,
     _port_preview_match_response,
     _reflection_dependencies,
     _rgb_color_to_hex,
@@ -185,6 +186,8 @@ def _draft_preview_cache_key(
         "preview_color": _rgb_color_to_hex(preview_color) if preview_color else None,
     }
     payload["renderer"] = renderer_config.identity()
+    if asset_ref.kind == "materialized-brick":
+        payload["bevels"] = _bevel_dependencies(app)
     if renderer_config.engine != "pyrender":
         payload["dependencies"] = manual_preview_keys(app, "", None, None)
     if generated_object_shape is not None:
@@ -217,6 +220,7 @@ def _brick_geometry_port_preview_cache_key(
 ) -> str:
     payload = {
         "version": 2,
+        "bevels": _bevel_dependencies(app),
         "project_id": app.registry.id.value,
         "asset_ref": _asset_ref_response(asset_ref),
         "updated_asset_id": updated_asset_id,

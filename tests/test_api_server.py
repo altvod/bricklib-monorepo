@@ -1459,6 +1459,7 @@ class BricklibApiServerTest(unittest.TestCase):
                 "color": "#3094FF",
                 "specks": specks,
                 "specular_strength": 0.66,
+                "bevel_radius_mm": 0.23,
                 "transmission": {
                     "haze": 0.25,
                     "weight": 0.87,
@@ -1483,6 +1484,7 @@ class BricklibApiServerTest(unittest.TestCase):
             result["data"]["transmission"], detail["representation"]["transmission"]
         )
         self.assertEqual(result["data"]["specular_strength"], 0.66)
+        self.assertEqual(result["data"]["bevel_radius_mm"], 0.23)
         self.assertIn("specular_strength: 0.66", result["content"])
         self.assertIn("haze: 0.25", result["content"])
         self.assertIn("layer_height_mm: 0.2", result["content"])
@@ -1498,6 +1500,10 @@ class BricklibApiServerTest(unittest.TestCase):
             (content.replace("coverage: 0.08", "coverage: 1.0"), "coverage"),
             (content.replace("strength: 3.25", "strength: 5.01"), "strength"),
             (content.replace("direction: x", "direction: w"), "direction"),
+            (
+                content.replace("bevel_radius_mm: 0.23", "bevel_radius_mm: -0.5"),
+                "bevel_radius_mm",
+            ),
         ]:
             check = _post_json(
                 router,

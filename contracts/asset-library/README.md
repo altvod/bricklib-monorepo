@@ -13,7 +13,7 @@ snake_case. Tagged types and serialized enum values use kebab-case.
 | Materialized brick | Geometry and material assignments |
 | Transform template | Ordered transformations |
 | Lighting preset | Typed lights and optional [reflection environment](../../docs/public/reference/project-configuration.md#lighting-presets) |
-| Renderer preset | Engine and validated engine settings |
+| Renderer preset | Engine and optional typed settings from its registered descriptor |
 | Scene preset | Camera, lighting, preview and export renderer references and reusable environment settings |
 
 [Library loader fields](../../src/python/libs/assets/src/bricklib_assets/asset_library/schema.py)
@@ -32,6 +32,12 @@ The optional [material surface texture](../../docs/public/reference/project-conf
 uses a scale in millimeters and unitless variation strengths. Omitting it selects
 automatic grain for opaque PLA. An explicit disabled texture keeps that material
 smooth. The setting is independent of colored specks.
+
+Material `representation.bevel_radius_mm` and brick geometry `bevel_radius_mm`
+are optional finite nonnegative numbers in millimeters. The geometry value
+takes precedence over the material value. If both are absent the renderer
+uses 0.12 mm. Explicit zero disables simulated rounding. Round trips preserve
+the difference between zero and omission.
 
 Optional `representation.specular_strength` ranges from 0 to 1 and defaults
 to 0.5 for natural dielectric reflectance. It applies independently of transmission.

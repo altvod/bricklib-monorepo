@@ -34,6 +34,7 @@ class BrickGeometry(IdentifiedItem[BrickGeometryId]):
     tags: tuple[str, ...] = ()
     source_filename: str | None = None
     print_direction: RawDirectionVector | None = None
+    bevel_radius_mm: float | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "connections", tuple(self.connections))

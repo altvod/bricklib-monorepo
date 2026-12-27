@@ -29,6 +29,7 @@ class ProjectWorkspaceEditorTest(unittest.TestCase):
             self.assertEqual(path.read_text(), source)
             valid = (
                 source
+                + "\nbevel_radius_mm: 0"
                 + '\nprint_direction: {dx: 0, dy: "sin(30 deg)", dz: "cos(30 deg)"}\n'
             )
             result = editor.save_update(ref, valid)
@@ -39,6 +40,7 @@ class ProjectWorkspaceEditorTest(unittest.TestCase):
                 for g in reloaded.asset_library.brick_geometries
                 if g.id.value == "brick-01"
             )
+            self.assertEqual(geometry.bevel_radius_mm, 0)
             self.assertEqual(geometry.print_direction.dy.body, "sin(30 deg)")
             self.assertEqual(path.read_text(), valid)
 

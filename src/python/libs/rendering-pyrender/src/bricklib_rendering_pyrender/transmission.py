@@ -83,7 +83,7 @@ def shadow_fraction(primitive):
     return float((1 - alpha + alpha * gain * luminance**0.5) ** 2)
 
 
-def specialize_transmission(program):
+def specialize_transmission(program, taps):
     load = program._load
 
     def source(filename):
@@ -93,7 +93,9 @@ def specialize_transmission(program):
         anchor = "frag_color = clamp(vec4(pow(color.xyz,"
         if text.count(anchor) != 1:
             raise RuntimeError("Unsupported pyrender transmission shader")
-        return text.replace("void main()", _GLSL + "void main()").replace(
+        return text.replace(
+            "void main()", _GLSL.replace("BLUR_COUNT", str(taps)) + "void main()"
+        ).replace(
             anchor,
             "color.xyz = transmit(color.xyz, base_color.rgb, n, "
             "roughness, metallic);\n    " + anchor,
@@ -134,9 +136,9 @@ vec3 transmit(vec3 lit, vec3 tint, vec3 n, float rough, float metal) {
     float lod = log2(max(1.0, radius * 0.65));
     vec3 sum = vec3(0);
     float total = 0.0;
-    for (int i=0; i<13; ++i) {
+    for (int i=0; i<BLUR_COUNT; ++i) {
         float a = float(i) * 2.399963;
-        float r = sqrt(float(i)/12.0);
+        float r = sqrt(float(i)/float(BLUR_COUNT-1));
         vec2 offset = shift + radius*r*vec2(cos(a),sin(a));
         vec2 pos = clamp(uv + offset/size, vec2(0), vec2(1));
         // Reject foreground frames and neighboring bricks.

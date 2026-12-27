@@ -28,6 +28,7 @@ class FileModelReference(ModelReference):
 
     filename: str
     print_direction: tuple[float, float, float] | None = None
+    bevel_radius_mm: float | None = None
 
 
 class GeneratedRegularObjectType(enum.StrEnum):

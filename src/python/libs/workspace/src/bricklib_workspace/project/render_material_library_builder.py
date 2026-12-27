@@ -124,6 +124,7 @@ class ProjectRenderMaterialLibraryBuilder:
         ):
             surface = SurfaceTexture()
         return RenderMaterial(
+            bevel_radius_mm=material.representation.bevel_radius_mm,
             specular_strength=_validate_coefficient(
                 material.id,
                 "specular_strength",

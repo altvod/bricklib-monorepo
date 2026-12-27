@@ -65,7 +65,7 @@ def install_shadow_controls(renderer):
     renderer._bind_lighting = bind_lighting
 
 
-def specialize_shadows(program):
+def specialize_shadows(program, samples):
     """Replace pyrender's directional lookup only in shadowed material programs."""
     load = program._load
 
@@ -85,7 +85,13 @@ def specialize_shadows(program):
         if text.count(light) != 1:
             raise RuntimeError("Unsupported pyrender directional light structure")
         text = text.replace(light, light + "\n    float shadow_radius;")
-        return text.replace(anchor, _GLSL + anchor).replace(
+        return text.replace(
+            anchor,
+            _GLSL.replace("SEARCH_COUNT", str(samples)).replace(
+                "FILTER_COUNT", str(2 * samples)
+            )
+            + anchor,
+        ).replace(
             call,
             "bricklibShadow(directional_lights[i].light_matrix, "
             "directional_lights[i].shadow_map, faceNormal(), "
@@ -137,8 +143,8 @@ float bricklibShadow(mat4 lightMatrix, sampler2D depths, vec3 normal, float radi
     uvz.z -= min(0.35, 3.0 * bend) * length(vec3(slope, texelDepth));
     float shadow = 0.0;
     if (radius > 0.0) {
-        const int searchSamples = 64;
-        const int filterSamples = 128;
+        const int searchSamples = SEARCH_COUNT;
+        const int filterSamples = FILTER_COUNT;
         float seed = dot(floor(pixel), vec2(0.06711, 0.00584));
         float phase = 6.2831853 * fract(52.982 * fract(seed));
         float gap = blockerGap(depths, pixel, uvz.z, slope, vec2(0));

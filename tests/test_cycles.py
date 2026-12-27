@@ -21,7 +21,8 @@ from bricklib_rendering.lighting import ReflectionEnvironment
 from bricklib_rendering.material import RenderTransmission
 from bricklib_rendering.output import ImageSize
 from bricklib_rendering_pyrender import cycles
-from bricklib_rendering_pyrender.cycles_scene import _line_strips, write_scene
+from bricklib_rendering_pyrender.cycles_scene import write_scene
+from bricklib_rendering_pyrender.finish import line_strips
 
 
 class CyclesTest(unittest.TestCase):
@@ -174,7 +175,10 @@ class CyclesTest(unittest.TestCase):
             _bricklib_transmission=RenderTransmission(0.92, 1.47, haze=0.25),
         )
         mesh = SimpleNamespace(
-            primitives=[primitive], _bricklib_surface=True, _bricklib_specular=0.65
+            primitives=[primitive],
+            _bricklib_surface=True,
+            _bricklib_specular=0.65,
+            _bricklib_bevel_radius=0.0,
         )
         scene = Mock(
             mesh_nodes=[SimpleNamespace(name="pane", mesh=mesh)],
@@ -199,11 +203,12 @@ class CyclesTest(unittest.TestCase):
         self.assertEqual(part["transmission"], [0.92, 1.47])
         self.assertEqual(part["rough"], 0.08)
         self.assertEqual(part["specular"], 0.65)
+        self.assertEqual(part["bevel_radius_mm"], 0.0)
         self.assertEqual(part["haze"], 0.25)
 
     def test_line_expansion_scales_with_projection(self):
         line = Mock(positions=np.array([[0, 0, 0], [1, 0, 0]]), indices=[[0, 1]])
-        vertices, faces = _line_strips(
+        vertices, faces = line_strips(
             line, Mock(ymag=10), np.eye(4), ImageSize(100, 100), np
         )
         self.assertAlmostEqual(np.linalg.norm(vertices[0] - vertices[1]), 0.2)

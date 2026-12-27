@@ -256,10 +256,13 @@ class BrickGeometrySchema(DataclassSchema):
 
     dataclass_type = BrickGeometry
 
+    bevel_radius_mm = fields.Float(validate=validate.Range(min=0))
     print_direction = fields.Nested(PrintVectorSchema)
 
     @post_dump
     def omit_inherited_direction(self, data, **kwargs):
+        if data.get("bevel_radius_mm") is None:
+            data.pop("bevel_radius_mm", None)
         if data.get("print_direction") is None:
             data.pop("print_direction", None)
         return data

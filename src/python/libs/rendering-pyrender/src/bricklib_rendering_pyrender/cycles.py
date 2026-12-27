@@ -74,15 +74,15 @@ class CyclesRenderer(Renderer):
         if config.engine != "cycles":
             raise ValueError("Expected a Cycles configuration.")
         settings = dict(config.settings)
+        self.config = config
         self.samples = settings["max_samples"]
-        self.denoising = settings["denoising"]
         self.binary = _executable()
         self.device = os.environ.get("BRICKLIB_CYCLES_DEVICE", "AUTO").upper()
         if self.device not in ("AUTO", "METAL", "CPU"):
             raise ValueError("BRICKLIB_CYCLES_DEVICE must be AUTO, METAL or CPU.")
 
     def cache_identity(self):
-        return ("cycles-v3", self.samples, self.denoising, *self._worker_identity())
+        return ("cycles-v4", self.config.identity(), *self._worker_identity())
 
     def _worker_identity(self):
         stat = self.binary.stat()
@@ -109,7 +109,7 @@ class CyclesRenderer(Renderer):
                 size,
                 request.environment.shadows.enabled,
                 deps.numpy,
-                denoising=self.denoising,
+                settings=dict(self.config.settings),
             )
             command = [
                 str(self.binary),

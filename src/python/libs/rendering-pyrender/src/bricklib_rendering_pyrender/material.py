@@ -6,6 +6,7 @@ from typing import Any
 from bricklib_core.ids.asset_library import MaterialId
 from bricklib_rendering.errors import UnsupportedRenderMaterialError
 from bricklib_rendering.material import (
+    DEFAULT_BEVEL_RADIUS_MM,
     RenderMaterial,
     RenderMaterialLibrary,
     RenderPrintLayers,
@@ -35,6 +36,7 @@ class ResolvedPbrMaterial:
     transmission: RenderTransmission | None = None
     print_layers: RenderPrintLayers | None = None
     specular_strength: float = 0.5
+    bevel_radius_mm: float = DEFAULT_BEVEL_RADIUS_MM
 
 
 class RenderMaterialResolver:
@@ -50,6 +52,7 @@ class RenderMaterialResolver:
         materialization: RenderMaterialization,
         style: RenderStyle,
         part_id: str | None = None,
+        bevel_override: float | None = None,
     ) -> ResolvedPbrMaterial:
         """
         Resolve materialization and style for one model part.
@@ -74,6 +77,7 @@ class RenderMaterialResolver:
             transmission=material.transmission,
             print_layers=material.print_layers,
             specular_strength=material.specular_strength,
+            bevel_radius_mm=material.effective_bevel_radius(bevel_override),
             specks=tuple(
                 dataclasses.replace(
                     item, color=style.emphasis.apply_to_color(item.color)

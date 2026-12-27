@@ -694,6 +694,7 @@ function materialFallbackDraft(tab) {
     opacity: data.opacity,
     metallic: data.metallic,
     roughness: data.roughness,
+    bevel_radius_mm: data.bevel_radius_mm ?? data.representation?.bevel_radius_mm,
     specular_strength: data.specular_strength ?? data.representation?.specular_strength,
     transmission: data.transmission ?? data.representation?.transmission,
     surface_texture: data.surface_texture ?? data.representation?.surface_texture,
@@ -742,6 +743,7 @@ function parseMaterialSource(content) {
     result.specks = representation?.specks || [];
     result.transmission = representation?.transmission;
     result.surface_texture = representation?.surface_texture;
+    result.bevel_radius_mm = representation?.bevel_radius_mm;
     result.print_layers = representation?.print_layers;
   }
   return result;
@@ -1427,6 +1429,7 @@ function parseBrickGeometrySource(content) {
   const lines = content.replaceAll("\r\n", "\n").split("\n");
   const result = {
     filename: null,
+    bevel_radius_mm: parseSimpleYamlDocument(content).bevel_radius_mm,
     print_direction: parseSimpleYamlDocument(content).print_direction,
     offsetSteps: null,
     connections: null,
@@ -1504,6 +1507,7 @@ function parseBrickGeometryConnections(lines) {
 function normalizedBrickGeometryDraft(draft) {
   return {
     filename: draft.filename || "",
+    bevel_radius_mm: draft.bevel_radius_mm == null ? null : Number(draft.bevel_radius_mm),
     print_direction: draft.print_direction ? Object.fromEntries(
       ["dx", "dy", "dz"].map(key => [key, String(draft.print_direction[key] ?? "0")]),
     ) : null,
@@ -1529,6 +1533,13 @@ function brickGeometrySourceWithDraft(content, draft) {
   }
   const normalized = normalizedBrickGeometryDraft(draft);
   replaceOrInsertRootScalar(lines, "filename", normalized.filename, "id");
+  if (normalized.bevel_radius_mm == null) {
+    removeRootYamlNode(lines, "bevel_radius_mm");
+  } else {
+    replaceOrInsertRootBlock(lines, "bevel_radius_mm", [
+      `bevel_radius_mm: ${normalized.bevel_radius_mm}`,
+    ], "filename");
+  }
   if (normalized.print_direction) {
     replaceOrInsertRootBlock(lines, "print_direction", [
       "print_direction:",

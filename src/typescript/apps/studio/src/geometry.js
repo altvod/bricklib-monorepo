@@ -129,6 +129,7 @@ function brickGeometryDraft(tab) {
 function brickGeometryFallbackDraft(tab) {
   const data = assetDetailData(tab) || {};
   return normalizedBrickGeometryDraft({
+    bevel_radius_mm: data.bevel_radius_mm,
     print_direction: data.print_direction,
     filename: data.authored_filename || data.filename || data.model_file || "",
     offsetSteps: data.offset_steps || [],
@@ -157,6 +158,7 @@ function brickGeometrySourceObject(draft) {
   const normalized = normalizedBrickGeometryDraft(draft);
   return {
     filename: normalized.filename,
+    ...(normalized.bevel_radius_mm != null ? {bevel_radius_mm: normalized.bevel_radius_mm} : {}),
     ...(normalized.print_direction ? { print_direction: normalized.print_direction } : {}),
     offset: transformationSourceObject({ steps: normalized.offsetSteps }),
     connections: normalized.connections.map((connection) => ({

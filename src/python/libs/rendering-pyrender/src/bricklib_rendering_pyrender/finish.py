@@ -63,6 +63,7 @@ def _edge_distances(mesh, corners, smooth, np):
 
 def specialize_edges(program):
     """Brick surfaces have no normal map, leaving the tangent channel free."""
+    program._bricklib_bevel = True
     load = program._load
 
     def source(filename):
@@ -73,7 +74,8 @@ def specialize_edges(program):
         if Path(filename).name == "mesh.frag":
             return _insert(text, "vec3 n = normalize(get_normal());", _BEVEL).replace(
                 "in vec3 frag_position;",
-                "in vec3 frag_position;\nin vec3 edgeDistances;",
+                "in vec3 frag_position;\nin vec3 edgeDistances;\n"
+                "uniform float bevelRadius;",
             )
         return text
 
@@ -81,21 +83,44 @@ def specialize_edges(program):
 
 
 _BEVEL = """
-    // Invert the screen-space Jacobian to recover inward gradients on the
-    // triangle. Their inverse lengths give the bend toward the edge bisector.
-    vec3 ex = dFdx(frag_position), ey = dFdy(frag_position);
-    vec3 plane = faceNormal();
-    vec3 u = cross(ey, plane), v = cross(plane, ex);
-    float area = max(dot(u, ex), 1e-12);
-    vec3 sx = dFdx(edgeDistances), sy = dFdy(edgeDistances);
-    const float radius = 0.12; // mm
-    for (int i = 0; i < 3; ++i) {
-        vec3 g = (u * sx[i] + v * sy[i]) / area;
-        // Conserve coverage when the rounded lip is smaller than one pixel.
-        float width = max(radius, 0.8 * (abs(sx[i]) + abs(sy[i])));
-        float coverage = 1.0 - smoothstep(0.0, width, edgeDistances[i]);
-        float weight = radius / width * coverage;
-        n -= weight * g / max(dot(g,g), 0.5);
+    if (bevelRadius > 0.0) {
+        // Invert the screen-space Jacobian to recover inward gradients on the
+        // triangle. Their inverse lengths give the bend toward the edge bisector.
+        vec3 ex = dFdx(frag_position), ey = dFdy(frag_position);
+        vec3 plane = faceNormal();
+        vec3 u = cross(ey, plane), v = cross(plane, ex);
+        float area = max(dot(u, ex), 1e-12);
+        vec3 sx = dFdx(edgeDistances), sy = dFdy(edgeDistances);
+        float radius = bevelRadius; // mm
+        for (int i = 0; i < 3; ++i) {
+            vec3 g = (u * sx[i] + v * sy[i]) / area;
+            // Conserve coverage when the rounded lip is smaller than one pixel.
+            float width = max(radius, 0.8 * (abs(sx[i]) + abs(sy[i])));
+            float coverage = 1.0 - smoothstep(0.0, width, edgeDistances[i]);
+            float weight = radius / width * coverage;
+            n -= weight * g / max(dot(g,g), 0.5);
+        }
+        n = normalize(n);
     }
-    n = normalize(n);
 """
+
+
+def line_strips(primitive, camera, pose, size, np):
+    """Expand GL_LINES into camera-facing strips about one output pixel wide."""
+    points = primitive.positions[
+        np.asarray(primitive.indices, dtype=int).reshape(-1, 2)
+    ]
+    start, end = points[:, 0], points[:, 1]
+    across = np.cross(end - start, pose[:3, 2])
+    lengths = np.linalg.norm(across, axis=1, keepdims=True)
+    if hasattr(camera, "ymag"):
+        half_width = camera.ymag / size.height_px
+    else:
+        depth = ((pose[:3, 3] - (start + end) * 0.5) @ pose[:3, 2])[:, None]
+        half_width = depth * math.tan(camera.yfov / 2) / size.height_px
+    offset = across * half_width / np.maximum(lengths, 1e-10)
+    vertices = np.stack(
+        [start - offset, start + offset, end - offset, end + offset], axis=1
+    )
+    faces = 4 * np.arange(len(points))[:, None] + [0, 1, 2, 2, 1, 3]
+    return vertices.reshape(-1, 3), faces.reshape(-1, 3)

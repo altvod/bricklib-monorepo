@@ -575,6 +575,10 @@ the connection port's local coordinates.
 
 ### Print direction
 
+Optional `bevel_radius_mm` overrides the material's simulated edge rounding
+for every part of this geometry. Omit it to inherit each material's radius.
+Use `bevel_radius_mm: 0` for sharp edges, even on a rounded material.
+
 Optional `print_direction` sets the build direction for every material with
 print layers enabled on this geometry. Omit it to use each material's default.
 Use the original model coordinates, before the geometry offset. The direction
@@ -628,6 +632,10 @@ representation:
 `opacity`, `metallic`, and `roughness` are optional. `opacity` defaults to
 `1.0`, `metallic` defaults to `0.0`, and `roughness` defaults to `0.65`.
 
+Optional `representation.bevel_radius_mm` sets the simulated edge radius in
+millimeters. Use a finite nonnegative number. Zero disables rounding and
+omitting the field uses 0.12 mm. A brick geometry can override this value.
+
 Optional `specular_strength` controls nonmetallic reflections on opaque and
 transmissive materials. The range is 0 to 1. The default of 0.5 gives the
 natural reflectance for the index of refraction. At normal incidence, 1
@@ -643,6 +651,7 @@ representation:
   metallic: 0
   roughness: 0.08
   specular_strength: 0.5
+  bevel_radius_mm: 0.20
   transmission:
     weight: 0.92
     ior: 1.47
@@ -834,10 +843,66 @@ settings:
   denoising: true
 ```
 
-Pyrender (`pyrender`) has no preset settings. Cycles (`cycles`) accepts
-16, 32, 64, 128, 256, 512 or 1024 maximum samples and a boolean denoising
-switch. The example shows both defaults. Engine availability depends on
-the render host. See [renderer selection](rendering.md#renderer-presets).
+Omitted settings use the defaults below. Unknown keys and unsupported choices
+are rejected. Engine availability depends on the [render host](rendering.md#renderer-presets).
+
+### Cycles settings
+
+| Setting | Default | Choices |
+| --- | --- | --- |
+| `max_samples` | 64 | 16, 32, 64, 128, 256, 512, 1024 |
+| `adaptive_sampling` | true | true, false |
+| `noise_threshold` | 0.035 | 0.1, 0.05, 0.035, 0.02, 0.01, 0.005, 0.001 |
+| `min_samples` | 8 | auto, 4, 8, 16, 32, 64 |
+| `denoising` | true | true, false |
+| `max_bounces` | auto | auto, 4, 6, 8, 10, 12, 16, 24 |
+| `diffuse_bounces` | 3 | 0, 1, 2, 3, 4, 6, 8 |
+| `glossy_bounces` | 2 | 0, 1, 2, 3, 4, 6, 8 |
+| `transmission_bounces` | auto | auto, 2, 4, 6, 8, 12, 16, 24 |
+| `bevel_samples` | 4 | 1, 2, 4, 8, 16 |
+
+Adaptive sampling stops early when estimated noise falls below the threshold.
+Lower thresholds generally take longer. Minimum samples cannot exceed the
+maximum when adaptive sampling is enabled. Auto lets Cycles choose the minimum.
+With adaptive sampling off, the threshold and minimum have no effect.
+
+The automatic total bounce limit is 5, rising to 10 for transmissive scenes.
+Auto allows 8 transmission events, subject to the total limit. A closed
+pane typically consumes two events. Explicit per-type limits must fit an
+explicit total limit. Bevel samples control the smoothness of edge highlights
+without changing the simulated edge radius.
+
+### Pyrender settings
+
+```yaml
+id: print-quality
+engine: pyrender
+settings:
+  supersampling: 2
+  shadow_quality: very-high
+  occlusion_quality: high
+  transmission_quality: very-high
+```
+
+All three effect settings default to `high`. Each controls the number of shader
+samples. Lighting and material settings still determine the appearance.
+
+| Quality | Soft shadow search / filter | Occlusion directions | Transmission samples |
+| --- | ---: | ---: | ---: |
+| `low` | 16 / 32 | 8 | 5 |
+| `medium` | 32 / 64 | 16 | 9 |
+| `high` | 64 / 128 | 24 | 13 |
+| `very-high` | 128 / 256 | 48 | 25 |
+| `ultra` | — | — | 49 |
+
+`supersampling` accepts 1 (default), 1.5, 2, 3 or 4. The factor applies to
+both dimensions before downsampling. At 2×, expect four times as many internal
+pixels. Enlarged buffers are limited to 24 million pixels and 8192 pixels per
+side. Graphics hardware may impose lower limits.
+
+Automatic previews use the default Pyrender configuration for Cycles, any
+supersampling above 1× or any effect above high. Choose **Refresh** or
+**Render once** with the corresponding selection to request those settings.
 
 ## Scene Presets
 

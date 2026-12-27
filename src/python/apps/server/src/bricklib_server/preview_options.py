@@ -362,6 +362,26 @@ def _reflection_dependencies(app):
     ]
 
 
+def _bevel_dependencies(app):
+    """Materialized bricks inherit edge rounding from referenced assets."""
+    return [
+        (
+            entry.reference.id.value,
+            {
+                m.id.value: m.representation.bevel_radius_mm
+                for m in entry.library.materials
+                if m.representation.bevel_radius_mm is not None
+            },
+            {
+                g.id.value: g.bevel_radius_mm
+                for g in entry.library.brick_geometries
+                if g.bevel_radius_mm is not None
+            },
+        )
+        for entry in app.registry.asset_libraries
+    ]
+
+
 def _preview_cache_key(
     app: BricklibApplication,
     *,
@@ -392,6 +412,8 @@ def _preview_cache_key(
         "scale": preview_scale,
         "preview_color": _rgb_color_to_hex(preview_color) if preview_color else None,
     }
+    if asset_type == "materialized-brick":
+        payload["bevels"] = _bevel_dependencies(app)
     if generated_object_shape is not None:
         payload["generated_object_shape"] = generated_object_shape.value
     if generated_object_size is not None:

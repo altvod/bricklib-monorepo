@@ -1,33 +1,14 @@
 """Transfer the shared scene to Blender as data only, once per mesh prototype."""
 
 import json
-import math
 
+from bricklib_rendering.engines import configure
+from bricklib_rendering.material import DEFAULT_BEVEL_RADIUS_MM
+from bricklib_rendering_pyrender.finish import line_strips
 from bricklib_rendering_pyrender.reflections import reflection_rig
 
 
-def _line_strips(primitive, camera, pose, size, np):
-    """Expand GL_LINES into camera-facing strips about one output pixel wide."""
-    points = primitive.positions[
-        np.asarray(primitive.indices, dtype=int).reshape(-1, 2)
-    ]
-    start, end = points[:, 0], points[:, 1]
-    across = np.cross(end - start, pose[:3, 2])
-    lengths = np.linalg.norm(across, axis=1, keepdims=True)
-    if hasattr(camera, "ymag"):
-        half_width = camera.ymag / size.height_px
-    else:
-        depth = ((pose[:3, 3] - (start + end) * 0.5) @ pose[:3, 2])[:, None]
-        half_width = depth * math.tan(camera.yfov / 2) / size.height_px
-    offset = across * half_width / np.maximum(lengths, 1e-10)
-    vertices = np.stack(
-        [start - offset, start + offset, end - offset, end + offset], axis=1
-    )
-    faces = 4 * np.arange(len(points))[:, None] + [0, 1, 2, 2, 1, 3]
-    return vertices.reshape(-1, 3), faces.reshape(-1, 3)
-
-
-def write_scene(root, scene, size, shadows, np, *, denoising=True):
+def write_scene(root, scene, size, shadows, np, *, settings=None):
     camera_node = scene.main_camera_node
     camera = camera_node.camera
     camera_pose = scene.get_pose(camera_node)
@@ -38,7 +19,9 @@ def write_scene(root, scene, size, shadows, np, *, denoising=True):
         scale=2 * max(camera.xmag, camera.ymag) if hasattr(camera, "xmag") else None,
         yfov=getattr(camera, "yfov", None),
         shadows=shadows,
-        denoising=denoising,
+        settings=settings
+        if settings is not None
+        else dict(configure("cycles").settings),
         reflection=scene._bricklib_ambient[4],
         ambient=scene.ambient_light,
         lights=[],
@@ -84,6 +67,9 @@ def write_scene(root, scene, size, shadows, np, *, denoising=True):
                         base=material.baseColorFactor,
                         rough=material.roughnessFactor,
                         specular=getattr(node.mesh, "_bricklib_specular", 0.5),
+                        bevel_radius_mm=getattr(
+                            node.mesh, "_bricklib_bevel_radius", DEFAULT_BEVEL_RADIUS_MM
+                        ),
                         metal=material.metallicFactor,
                         emit=material.emissiveFactor,
                         grain=getattr(primitive, "_bricklib_grain", None),
@@ -106,7 +92,7 @@ def write_scene(root, scene, size, shadows, np, *, denoising=True):
                 vertices = primitive.positions
                 faces = primitive.indices
                 if lines:
-                    vertices, faces = _line_strips(
+                    vertices, faces = line_strips(
                         primitive, camera, np.linalg.inv(pose) @ camera_pose, size, np
                     )
                 elif faces is None:

@@ -25,8 +25,14 @@ def _check_cycles():
     _executable()
 
 
+def _pyrender(source, config):
+    if config == DEFAULT_RENDERER:
+        return source
+    return source.with_configuration(config)
+
+
 FACTORIES = {
-    "pyrender": (lambda source, config: source, lambda: None),
+    "pyrender": (_pyrender, lambda: None),
     "cycles": (_cycles, _check_cycles),
 }
 
@@ -68,9 +74,10 @@ def resolve(app, scene, *, role="preview", preset=None):
     if len(matches) != 1:
         raise ValueError(f"Unknown or ambiguous renderer preset {preset!r}")
     item = matches[0]
-    if role == "automatic" and not ENGINES[item.engine].automatic:
+    config = configure(item.engine, item.settings)
+    if role == "automatic" and not config.automatic:
         return DEFAULT_RENDERER
-    return configure(item.engine, item.settings)
+    return config
 
 
 def requested(app, scene, data):
@@ -110,9 +117,7 @@ class SceneRenderer(Renderer):
         config = (
             scene.export_renderer if self.role == "export" else scene.preview_renderer
         )
-        if not config or (
-            self.role == "automatic" and not ENGINES[config.engine].automatic
-        ):
+        if not config or (self.role == "automatic" and not config.automatic):
             return self.source
         if config not in self.instances:
             self.instances[config] = create_renderer(self.source, config)

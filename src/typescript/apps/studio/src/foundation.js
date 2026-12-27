@@ -670,6 +670,7 @@ function normalizedMaterialDraft(draft) {
     opacity: normalizeMaterialOpacity(draft.opacity),
     metallic: normalizeMaterialCoefficient(draft.metallic, 0),
     roughness: normalizeMaterialCoefficient(draft.roughness, 0.65),
+    bevel_radius_mm: draft.bevel_radius_mm == null ? null : Number(draft.bevel_radius_mm),
     specular_strength: normalizeMaterialCoefficient(draft.specular_strength, 0.5),
     transmission: draft.transmission ? {
       weight: Number(draft.transmission.weight), ior: Number(draft.transmission.ior ?? 1.47),

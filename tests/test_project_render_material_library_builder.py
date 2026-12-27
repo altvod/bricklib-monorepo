@@ -78,6 +78,7 @@ class ProjectRenderMaterialLibraryBuilderTest(unittest.TestCase):
                     opacity=opacity,
                     print_layers=layers,
                     specular_strength=0.63,
+                    bevel_radius_mm=0,
                     transmission=Transmission(weight, 1.49, 0.2, haze=0.25),
                 ),
             )
@@ -91,6 +92,7 @@ class ProjectRenderMaterialLibraryBuilderTest(unittest.TestCase):
             resolve(0.92).transmission, RenderTransmission(0.92, 1.49, haze=0.25)
         )
         self.assertEqual(resolve(0).specular_strength, 0.63)
+        self.assertEqual(resolve(0).bevel_radius_mm, 0)
         self.assertEqual(resolve(0.92, 0.45).opacity, 0.45)
         self.assertEqual(resolve(0.92).print_layers, RenderPrintLayers(0.2))
         self.assertIsNone(resolve(0.92, layers=PrintLayers(enabled=False)).print_layers)

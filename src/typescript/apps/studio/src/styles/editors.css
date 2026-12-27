@@ -1315,3 +1315,26 @@
 }
 .arrangement-report { overflow: auto; max-height: 220px; }
 .arrangement-report table { font-size: 12px; border-spacing: 8px 4px; text-align: right; }
+
+.renderer-group {
+  padding: 6px 0;
+}
+.renderer-group summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.renderer-setting {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: end;
+  margin-top: 8px;
+}
+.renderer-setting .structured-field {
+  min-width: 0;
+}
+.renderer-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
+  column-gap: 16px;
+}

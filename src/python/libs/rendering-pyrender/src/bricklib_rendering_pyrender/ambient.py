@@ -93,6 +93,8 @@ def install_ambient(renderer, pyrender):
         if id(program) not in configured:
             _bind_reflections(program, rig)
             configured.add(id(program))
+        if getattr(program, "_bricklib_bevel", False):
+            program.set_uniform("bevelRadius", node.mesh._bricklib_bevel_radius)
         strength = getattr(node.mesh, "_bricklib_specular", 0.5)
         program.set_uniform(
             "dielectricF0", dielectric_f0(optical.ior if optical else 1.5, strength)
@@ -154,7 +156,7 @@ def _camera_depth(renderer, scene, depth, draw, flags, gl):
         gl.glBindFramebuffer(gl.GL_FRAMEBUFFER, 0)
 
 
-def specialize_ambient(program):
+def specialize_ambient(program, directions):
     """Share dielectric reflectance and diffuse coverage across lighting passes."""
     load = program._load
 
@@ -176,7 +178,9 @@ def specialize_ambient(program):
             diffuse,
             "base_color.rgb * (1.0 - dielectricF0) * (1.0 - transmissionWeight)",
         )
-        return text.replace("void main()", _GLSL + "void main()").replace(
+        return text.replace(
+            "void main()", _GLSL.replace("AO_COUNT", str(directions)) + "void main()"
+        ).replace(
             anchor,
             "color.xyz += indirectLight(n, base_color.rgb, metallic, roughness);",
         )
@@ -213,7 +217,7 @@ float ambientOcclusion(vec3 normal) {
     mat4 unproject = inverse(P);
     // A fixed screen-space pattern breaks up spokes on smooth surfaces.
     float phase = fract(52.982 * fract(dot(floor(pixel), vec2(0.06711, 0.00584))));
-    const int directions = 24;
+    const int directions = AO_COUNT;
     float sum = 0.0;
     for (int i = 0; i < directions; i++) {
         float angle = 6.2831853 * (float(i) + phase) / float(directions);

@@ -611,6 +611,10 @@ export function createConnectionEditor({openAsset, applyBrickGeometryDraft, appl
         next.print_direction = direction;
       }, "Print direction updated.", { rerender: false, onApplied: () => refreshDirection(tab) });
     }));
+    modelSection.append(renderRounding(draft.bevel_radius_mm, true, (value, rerender) =>
+      updateBrickGeometryDraft(tab, draft, next => {
+        next.bevel_radius_mm = value;
+      }, "Edge rounding updated.", {rerender})));
     fragment.appendChild(modelSection);
 
     const offsetSection = makeCompanionSection("Offset");
@@ -952,6 +956,12 @@ export function createConnectionEditor({openAsset, applyBrickGeometryDraft, appl
     const fragment = document.createDocumentFragment();
     fragment.appendChild(section);
     fragment.appendChild(renderTransmission(tab, draft));
+    const finish = makeCompanionSection("Surface finish");
+    finish.append(renderRounding(draft.bevel_radius_mm, false, (value, rerender) =>
+      updateMaterialDraft(tab, next => {
+        next.bevel_radius_mm = value;
+      }, "Edge rounding updated.", {rerender})));
+    fragment.appendChild(finish);
     fragment.appendChild(renderSurfaceTexture(tab, draft));
     fragment.appendChild(renderPrintLayers(tab, draft));
     fragment.appendChild(renderSpecks(tab, draft));
@@ -994,6 +1004,55 @@ export function createConnectionEditor({openAsset, applyBrickGeometryDraft, appl
       }));
     }
     return section;
+  }
+
+  function renderRounding(radius, geometry, update) {
+    const controls = makeElement("div", {className: "structured-editor-controls material-editor"});
+    const field = makeElement("label", {className: "structured-field"});
+    const mode = makeElement("select", {className: "structured-input"});
+    mode.add(new Option(geometry ? "From material" : "Default (0.12 mm)", "inherit"));
+    mode.add(new Option("Disabled", "off"));
+    mode.add(new Option("Custom", "custom"));
+    mode.value = radius == null ? "inherit" : radius === 0 ? "off" : "custom";
+    mode.onchange = () => update(mode.value === "inherit" ? null : mode.value === "off" ? 0 : 0.12, true);
+    field.append(makeElement("span", {text:"Edge rounding"}), mode);
+    controls.append(field);
+    if (mode.value === "custom") {
+      const row = makeElement("div", {className: "structured-field material-coefficient-field"});
+      row.append(makeElement("span", {text:"Bevel radius (mm)"}));
+      const pair = makeElement("div", {className:"material-opacity-controls"});
+      const slider = makeElement("input", {className:"material-opacity-slider"});
+      const number = makeElement("input", {className:"structured-input material-opacity-number"});
+      slider.type = "range";
+      number.type = "number";
+      slider.min = number.min = "0";
+      slider.max = String(Math.max(1, radius));
+      slider.step = number.step = "0.01";
+      slider.value = number.value = String(radius);
+      slider.setAttribute("aria-label", "Bevel radius slider");
+      number.setAttribute("aria-label", "Bevel radius (mm)");
+      slider.oninput = () => {
+        number.value = slider.value;
+        update(slider.valueAsNumber, false);
+      };
+      number.oninput = () => {
+        if (!(number.valueAsNumber >= 0)) return;
+        slider.max = String(Math.max(1, number.valueAsNumber));
+        slider.value = number.value;
+        update(number.valueAsNumber, false);
+      };
+      slider.onchange = number.onchange = () => {
+        if (number.valueAsNumber === 0) update(0, true);
+        else if (!(number.valueAsNumber > 0)) number.value = slider.value;
+      };
+      pair.append(slider, number);
+      row.append(pair);
+      controls.append(row);
+    }
+    controls.title = geometry
+      ? "Override the simulated radius for every part of this geometry. The model stays unchanged."
+      : "Simulate rounded edges unless the brick geometry supplies its own radius.";
+    return controls;
   }
 
   function renderPrintLayers(tab, draft) {

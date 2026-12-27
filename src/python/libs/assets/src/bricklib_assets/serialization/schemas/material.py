@@ -149,6 +149,7 @@ class MaterialRepresentationSchema(DataclassSchema):
         validate=validate.Range(min=0.0, max=1.0),
     )
 
+    bevel_radius_mm = fields.Float(validate=validate.Range(min=0))
     specular_strength = fields.Float(
         load_default=MaterialRepresentation.specular_strength,
         validate=validate.Range(min=0, max=1),
@@ -160,6 +161,8 @@ class MaterialRepresentationSchema(DataclassSchema):
 
     @post_dump
     def omit_empty_effects(self, data, **kwargs):
+        if data.get("bevel_radius_mm") is None:
+            data.pop("bevel_radius_mm", None)
         # Keep plain material source and cache fingerprints unchanged.
         if data.get("specular_strength") == MaterialRepresentation.specular_strength:
             data.pop("specular_strength", None)

@@ -130,8 +130,12 @@ export function stillActions(tab, request, currentScene) {
     if (currentScene) action("Export all views (ZIP)", "download", false, true);
     function describe() {
       const {engine, preset} = options[select.selectedIndex];
-      const details = engine?.settings.map(field =>
-        field.label + " " + (preset?.settings?.[field.key] ?? field.default));
+      const details = engine?.settings.filter(field =>
+        field.key in (preset?.settings ?? {}) && (!field.enabled_by || preset.settings[field.enabled_by] !== false)
+      ).slice(0, 2).map(field => {
+        const value = preset.settings[field.key];
+        return field.label + " " + (field.labels[field.choices.indexOf(value)] ?? value);
+      });
       description.textContent = engine
         ? [engine.name, ...details, engine.reason].filter(Boolean).join(" · ")
         : "Preset unavailable";

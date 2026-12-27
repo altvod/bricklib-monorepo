@@ -31,18 +31,20 @@ def setup(s, data, samples, device):
     c = s.cycles
     c.device = "GPU" if device == "METAL" else "CPU"
     c.samples = samples
-    c.use_adaptive_sampling = True
-    c.adaptive_threshold = 0.035
-    c.adaptive_min_samples = 8
+    settings = data["settings"]
+    c.use_adaptive_sampling = settings["adaptive_sampling"]
+    c.adaptive_threshold = settings["noise_threshold"]
+    minimum = settings["min_samples"]
+    c.adaptive_min_samples = 0 if minimum == "auto" else minimum
     c.seed = 31
-    c.max_bounces = 5
-    if any(part.get("transmission") for part in data["parts"]):
-        # A closed insert uses two transmission events. Allow several panes.
-        c.max_bounces = 10
-        c.transmission_bounces = 8
-    c.diffuse_bounces = 3
-    c.glossy_bounces = 2
-    c.use_denoising = data.get("denoising", True)
+    glass = any(part.get("transmission") for part in data["parts"])
+    maximum = settings["max_bounces"]
+    c.max_bounces = (10 if glass else 5) if maximum == "auto" else maximum
+    transmission = settings["transmission_bounces"]
+    c.transmission_bounces = 8 if transmission == "auto" else transmission
+    c.diffuse_bounces = settings["diffuse_bounces"]
+    c.glossy_bounces = settings["glossy_bounces"]
+    c.use_denoising = settings["denoising"]
     c.denoiser = "OPENIMAGEDENOISE"
     s.render.resolution_percentage = 100
     s.render.resolution_x = data["width"]
@@ -315,9 +317,12 @@ def texture(t, bs, p, data):
         put(t, mix.inputs[1], color)
         put(t, mix.inputs[2], [*rgb[:3], 1])
         color = mix.outputs[0]
-    bevel = node(t, "Bevel", samples=4)
-    put(t, bevel.inputs["Radius"], 0.12)
-    normal = bevel.outputs[0]
+    if radius := p["bevel_radius_mm"]:
+        bevel = node(t, "Bevel", samples=data["settings"]["bevel_samples"])
+        put(t, bevel.inputs["Radius"], radius)
+        normal = bevel.outputs[0]
+    else:
+        normal = node(t, "NewGeometry").outputs["Normal"]
     roughness = p["rough"]
     if p["grain"]:
         size, pigment, rough, strength = p["grain"]

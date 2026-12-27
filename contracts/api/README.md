@@ -73,6 +73,8 @@ Honor advertised capabilities and refresh all affected assets after a save.
 preview requests accept either `render_role` (preview by default, export,
 automatic or navigation) or `renderer_preset_id`. Asset draft responses
 include the resolved `renderer` with its `engine` and `settings`.
+Engine settings describe typed choices, optional display labels, defaults,
+groups, descriptions, enabling switches, upper bounds and manual-only values.
 Roles resolve per scene. Navigation and selection overlays use Pyrender.
 Unknown selections and unavailable explicit engines produce errors.
 

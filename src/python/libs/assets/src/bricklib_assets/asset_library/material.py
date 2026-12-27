@@ -70,6 +70,7 @@ class MaterialRepresentation:
     transmission: Transmission | None = None
     print_layers: PrintLayers | None = None
     specular_strength: float = 0.5
+    bevel_radius_mm: float | None = None
 
 
 @dataclasses.dataclass(frozen=True)

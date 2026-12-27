@@ -110,6 +110,12 @@ the finish. Color swatches show pigment and specks without the lighting effects.
 
 ## Edit translucent plastic
 
+Use **Edge rounding** on a material to choose **Default (0.12 mm)**,
+**Disabled** or **Custom**. On a brick geometry, **From material** restores
+inheritance. A custom geometry radius applies to every material on the brick.
+Use the slider for small changes or type a value in millimeters. Inspect
+a close view under reflected light to judge the edge width.
+
 Under **Print layers**, turn **Layers** on for opaque or transparent
 materials. **Layer height (mm)** controls spacing, **Layer strength** controls
 the relief from 0 to 5 and **Default print direction** sets the local build vector.
@@ -336,6 +342,17 @@ unchanged and never contribute to a build.
 **Apply counts** updates the set draft. Review it in **Editor** or **Source**
 and use **Save** to write the set. Combinations survive switching views
 and workspace tabs. Closing the set or reloading the browser clears them.
+
+## Edit renderer quality
+
+Open **Renderer presets** in Assets. Selecting an engine shows its settings
+in collapsible groups. Hover over a field for help. Use the arrow beside a
+field to remove its override, or **Reset to defaults** to remove all overrides
+for that engine. Changing engines clears settings specific to the old engine.
+Save the preset to apply it to scenes that reference it.
+
+See [renderer settings](project-configuration.md#renderer-presets) for sampling
+limits, light paths and automatic preview behavior.
 
 ## Render a still
 

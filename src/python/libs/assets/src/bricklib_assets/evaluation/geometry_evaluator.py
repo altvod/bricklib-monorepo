@@ -105,12 +105,16 @@ class GeometryEvaluator:
     def model_reference(self, geometry: BrickGeometry) -> FileModelReference:
         """Keep the build direction in file space, before the geometry offset."""
         if geometry.print_direction is None:
-            return FileModelReference(geometry.filename)
+            return FileModelReference(
+                geometry.filename, bevel_radius_mm=geometry.bevel_radius_mm
+            )
         vector = self.evaluate_direction_vector(geometry.print_direction)
         direction = unit_direction(
             float(vector.dx.value), float(vector.dy.value), float(vector.dz.value)
         )
-        return FileModelReference(geometry.filename, direction)
+        return FileModelReference(
+            geometry.filename, direction, geometry.bevel_radius_mm
+        )
 
     def evaluate_axis(self, axis: RawAxis) -> Axis:
         """

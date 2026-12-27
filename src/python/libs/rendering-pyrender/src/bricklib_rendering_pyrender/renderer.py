@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import colorsys
 import contextlib
+import copy
 import ctypes
 import dataclasses
 import fcntl
@@ -18,6 +19,7 @@ from bricklib_rendering.camera import (
     DirectionalCamera,
     PositionalCamera,
 )
+from bricklib_rendering.engines import DEFAULT_RENDERER, Configuration
 from bricklib_rendering.errors import (
     InvalidRenderOutputError,
     RenderBackendError,
@@ -38,7 +40,7 @@ from bricklib_rendering.incremental import (
 )
 from bricklib_rendering.lighting import AmbientLight, DirectionalLight, PointLight
 from bricklib_rendering.material import RenderMaterialLibrary
-from bricklib_rendering.output import ResolvedRenderOutput
+from bricklib_rendering.output import ImageSize, ResolvedRenderOutput
 from bricklib_rendering.renderer import Renderer, RendererSession
 from bricklib_rendering.result import RenderResult
 from bricklib_rendering.scene import (
@@ -65,7 +67,11 @@ from bricklib_rendering_pyrender.dependencies import (
     import_trimesh_pyrender_dependencies,
     pyopengl_platform_environment,
 )
-from bricklib_rendering_pyrender.finish import finish_geometry, specialize_edges
+from bricklib_rendering_pyrender.finish import (
+    finish_geometry,
+    line_strips,
+    specialize_edges,
+)
 from bricklib_rendering_pyrender.material import (
     RenderMaterialResolver,
     ResolvedPbrMaterial,
@@ -179,6 +185,15 @@ class TrimeshPyrenderRenderer(Renderer):
         self._material_resolver = RenderMaterialResolver(material_library)
         self._smooth = smooth
         self._geometry = {}
+        self._configuration = DEFAULT_RENDERER
+
+    def with_configuration(self, config: Configuration):
+        """Share material, geometry and model caches without mutating other jobs."""
+        if config.engine != "pyrender":
+            raise ValueError("Expected a Pyrender configuration.")
+        variant = copy.copy(self)
+        variant._configuration = config
+        return variant
 
     @property
     def dependencies(self) -> TrimeshPyrenderDependencies:
@@ -228,14 +243,18 @@ class TrimeshPyrenderRenderer(Renderer):
                 resolved_output,
                 dependencies,
                 self._opengl_platform,
+                self._configuration,
             )
             color, _depth = _render_frame(
                 renderer,
                 pyrender_scene,
                 dependencies,
                 flags=_render_flags(request, dependencies),
+                edge_size=resolved_output.pixel_size
+                if dict(self._configuration.settings)["supersampling"] > 1
+                else None,
             )
-            image = _encode_png(color, dependencies)
+            image = _encode_png(color, dependencies, resolved_output.pixel_size)
         except Exception as exc:
             raise RenderBackendError(
                 _format_pyrender_render_error(exc, self._opengl_platform)
@@ -382,7 +401,10 @@ class TrimeshPyrenderRenderer(Renderer):
         # Mesh primitives own GL handles. Share only within this scene/context.
         materials = tuple(
             self._material_resolver.resolve(
-                render_object.materialization, render_object.style, part_id=mesh.part_id
+                render_object.materialization,
+                render_object.style,
+                part_id=mesh.part_id,
+                bevel_override=getattr(render_object.model, "bevel_radius_mm", None),
             )
             for mesh in loaded_object.meshes
         )
@@ -445,6 +467,7 @@ class TrimeshPyrenderRenderer(Renderer):
             )
             pyrender_mesh._bricklib_surface = True
             pyrender_mesh._bricklib_specular = material.specular_strength
+            pyrender_mesh._bricklib_bevel_radius = material.bevel_radius_mm
             if self._smooth is None:
                 primitive = pyrender_mesh.primitives[0]
                 primitive.normals, primitive.tangents = finish_geometry(
@@ -659,6 +682,7 @@ class TrimeshPyrenderRenderSession(RendererSession):
             self._resolved_output,
             self._dependencies,
             owner._opengl_platform,
+            owner._configuration,
         )
 
     def apply(self, delta: RenderSceneDelta) -> None:
@@ -701,8 +725,13 @@ class TrimeshPyrenderRenderSession(RendererSession):
                     self._scene,
                     self._dependencies,
                     flags=_render_flags(self._request, self._dependencies),
+                    edge_size=self._resolved_output.pixel_size
+                    if dict(self._owner._configuration.settings)["supersampling"] > 1
+                    else None,
                 )
-                image = _encode_png(color, self._dependencies)
+                image = _encode_png(
+                    color, self._dependencies, self._resolved_output.pixel_size
+                )
             except Exception as exc:
                 raise RenderBackendError(
                     _format_pyrender_render_error(
@@ -752,7 +781,12 @@ class TrimeshPyrenderRenderSession(RendererSession):
                         flags=self._dependencies.pyrender.RenderFlags.SEG,
                         seg_node_map=mapping,
                     )
-                    mask = _encode_png(color, self._dependencies)
+                    mask = _encode_png(
+                        color,
+                        self._dependencies,
+                        self._resolved_output.pixel_size,
+                        picking=True,
+                    )
             return image, mask, lookup
         finally:
             for node in nodes:
@@ -1064,11 +1098,59 @@ def _effective_edge_style(
     return scene_preset.edge_style
 
 
+@contextlib.contextmanager
+def _pixel_edges(scene, dependencies, size):
+    """Expand hairlines for the current camera without changing shared prototypes."""
+    if size is None:
+        yield
+        return
+    np = dependencies.numpy
+    temporary = []
+    try:
+        for node in list(scene.mesh_nodes):
+            if not (node.name or "").endswith("/edge"):
+                continue
+            primitive = node.mesh.primitives[0]
+            if primitive.mode != _EDGE_LINE_MODE:
+                continue
+            pose = scene.get_pose(node)
+            camera = scene.main_camera_node
+            points, faces = line_strips(
+                primitive,
+                camera.camera,
+                np.linalg.inv(pose) @ scene.get_pose(camera),
+                size,
+                np,
+            )
+            normals = None
+            if primitive.normals is not None:
+                indices = np.asarray(primitive.indices, dtype=int).reshape(-1)
+                normals = np.repeat(primitive.normals[indices], 2, axis=0)
+            strip = dependencies.pyrender.Primitive(
+                positions=points,
+                normals=normals,
+                indices=faces,
+                material=primitive.material,
+                mode=_EDGE_STRIP_MODE,
+            )
+            setattr(strip, _EDGE_DEPTH_BIAS_ATTRIBUTE, _EDGE_DEPTH_BIAS)
+            mesh = dependencies.pyrender.Mesh(primitives=[strip])
+            replacement = scene.add(mesh, pose=pose, name=node.name)
+            scene.remove_node(node)
+            temporary.append((node, replacement))
+        yield
+    finally:
+        for original, replacement in temporary:
+            scene.remove_node(replacement)
+            scene.add_node(original)
+
+
 def _render_frame(
     offscreen_renderer: Any,
     pyrender_scene: Any,
     dependencies: TrimeshPyrenderDependencies,
     flags: int,
+    edge_size: ImageSize | None = None,
 ) -> Any:
     internal_renderer = getattr(offscreen_renderer, "_renderer", None)
     if internal_renderer is None:
@@ -1130,7 +1212,8 @@ def _render_frame(
 
     internal_renderer._bind_and_draw_primitive = draw_primitive_with_edge_bias
     try:
-        return offscreen_renderer.render(pyrender_scene, flags=flags)
+        with _pixel_edges(pyrender_scene, dependencies, edge_size):
+            return offscreen_renderer.render(pyrender_scene, flags=flags)
     finally:
         internal_renderer._bind_and_draw_primitive = original_draw_primitive
         if directional:
@@ -1179,7 +1262,18 @@ class _ContextPrograms:
     The internal renderer already has exactly one context and owns deletion.
     """
 
-    def __init__(self, cache):
+    def __init__(self, cache, config=DEFAULT_RENDERER):
+        # A GL context and its program cache serve one immutable configuration.
+        settings = dict(config.settings)
+        self._shadow = {"low": 16, "medium": 32, "high": 64, "very-high": 128}[
+            settings["shadow_quality"]
+        ]
+        self._directions = {"low": 8, "medium": 16, "high": 24, "very-high": 48}[
+            settings["occlusion_quality"]
+        ]
+        self._taps = {"low": 5, "medium": 9, "high": 13, "very-high": 25, "ultra": 49}[
+            settings["transmission_quality"]
+        ]
         self._cache = cache
         self._variants = {}
         self.specks = ()
@@ -1214,15 +1308,15 @@ class _ContextPrograms:
                 vertex_shader, fragment_shader, geometry_shader, defines
             )
             if fragment_shader == "mesh.frag":
-                specialize_ambient(self._variants[key])
+                specialize_ambient(self._variants[key], self._directions)
             if fragment_shader == "mesh.frag" and "DIRECTIONAL_LIGHT_SHADOWS" in (
                 defines or {}
             ):
-                specialize_shadows(self._variants[key])
+                specialize_shadows(self._variants[key], self._shadow)
             if shadow:
                 specialize_shadow_transmission(self._variants[key])
             if optical:
-                specialize_transmission(self._variants[key])
+                specialize_transmission(self._variants[key], self._taps)
             if count or grain or layers:
                 specialize_program(self._variants[key], count, grain, layers)
             if fragment_shader == "mesh.frag" and "TANGENT_LOC" in (defines or {}):
@@ -1239,17 +1333,35 @@ class _ContextPrograms:
         self._cache.clear()
 
 
+def _viewport_size(size: ImageSize, config: Configuration) -> ImageSize:
+    """Only enlarge the framebuffer. Camera fit and padding use output pixels."""
+    scale = dict(config.settings)["supersampling"]
+    if scale == 1:
+        return size
+    width = math.ceil(size.width_px * scale)
+    height = math.ceil(size.height_px * scale)
+    # Color, depth, multisample and transmission buffers coexist during a draw.
+    if max(width, height) > 8192 or width * height > 24_000_000:
+        raise InvalidRenderOutputError(
+            f"Supersampling requires {width} × {height} pixels. "
+            "Reduce the scale or output size to fit 24 MP and 8192 px per side."
+        )
+    return ImageSize(width, height)
+
+
 def _make_offscreen_renderer(
     resolved_output: ResolvedRenderOutput,
     dependencies: TrimeshPyrenderDependencies,
     opengl_platform: OpenGlPlatform | None,
+    config: Configuration = DEFAULT_RENDERER,
 ) -> Any:
+    size = _viewport_size(resolved_output.pixel_size, config)
     with _native_opengl_context_initialization(opengl_platform):
         for attempt in range(_NATIVE_OPENGL_DISPLAY_RETRY_ATTEMPTS):
             try:
                 renderer = dependencies.pyrender.OffscreenRenderer(
-                    viewport_width=resolved_output.pixel_size.width_px,
-                    viewport_height=resolved_output.pixel_size.height_px,
+                    viewport_width=size.width_px,
+                    viewport_height=size.height_px,
                 )
                 internal = getattr(renderer, "_renderer", None)
                 if hasattr(internal, "_sorted_mesh_nodes"):
@@ -1258,7 +1370,9 @@ def _make_offscreen_renderer(
                     install_shadow_controls(internal)
                     install_ambient(internal, dependencies.pyrender)
                 if hasattr(internal, "_program_cache"):
-                    internal._program_cache = _ContextPrograms(internal._program_cache)
+                    internal._program_cache = _ContextPrograms(
+                        internal._program_cache, config
+                    )
                 return renderer
             except IndexError as exc:
                 if not _is_native_opengl_display_unavailable(exc, opengl_platform):
@@ -1840,9 +1954,21 @@ def _matrix_to_numpy(
     return dependencies.numpy.array(matrix, dtype=float)
 
 
-def _encode_png(color: Any, dependencies: TrimeshPyrenderDependencies) -> bytes:
+def _encode_png(
+    color: Any,
+    dependencies: TrimeshPyrenderDependencies,
+    size: ImageSize,
+    *,
+    picking=False,
+) -> bytes:
     image_buffer = io.BytesIO()
-    dependencies.pillow_image.fromarray(color).save(image_buffer, format="PNG")
+    image = dependencies.pillow_image.fromarray(color)
+    target = (size.width_px, size.height_px)
+    if image.size != target:
+        filters = dependencies.pillow_image.Resampling
+        # ID masks cannot interpolate. Pillow filters RGBA with premultiplied alpha.
+        image = image.resize(target, filters.NEAREST if picking else filters.LANCZOS)
+    image.save(image_buffer, format="PNG")
     return image_buffer.getvalue()
 
 

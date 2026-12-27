@@ -54,6 +54,9 @@ class RenderTransmission:
     haze: float = 0.0
 
 
+DEFAULT_BEVEL_RADIUS_MM = 0.12
+
+
 @dataclasses.dataclass(frozen=True)
 class RenderMaterial:
     """
@@ -70,6 +73,15 @@ class RenderMaterial:
     transmission: RenderTransmission | None = None
     print_layers: RenderPrintLayers | None = None
     specular_strength: float = 0.5
+    bevel_radius_mm: float | None = None
+
+    def effective_bevel_radius(self, override: float | None) -> float:
+        """A specified zero deliberately disables rounding."""
+        if override is not None:
+            return float(override)
+        if self.bevel_radius_mm is not None:
+            return float(self.bevel_radius_mm)
+        return DEFAULT_BEVEL_RADIUS_MM
 
 
 @dataclasses.dataclass(frozen=True)

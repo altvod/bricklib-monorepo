@@ -440,6 +440,11 @@ def _material_detail_data(
         "roughness": asset.representation.roughness,
         "specular_strength": asset.representation.specular_strength,
         **(
+            {"bevel_radius_mm": asset.representation.bevel_radius_mm}
+            if asset.representation.bevel_radius_mm is not None
+            else {}
+        ),
+        **(
             {"transmission": dataclasses.asdict(asset.representation.transmission)}
             if asset.representation.transmission
             else {}
@@ -934,6 +939,11 @@ def _material_preview_response(material) -> dict[str, object]:
         "metallic": material.representation.metallic,
         "roughness": material.representation.roughness,
         "specular_strength": material.representation.specular_strength,
+        **(
+            {"bevel_radius_mm": material.representation.bevel_radius_mm}
+            if material.representation.bevel_radius_mm is not None
+            else {}
+        ),
         **(
             {"transmission": dataclasses.asdict(material.representation.transmission)}
             if material.representation.transmission
