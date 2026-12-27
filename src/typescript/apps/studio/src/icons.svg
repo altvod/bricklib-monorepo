@@ -70,6 +70,9 @@
         <path d="M8 15h4"></path>
         <path d="M8 18h3"></path>
       </symbol>
+      <symbol id="icon-stash" viewBox="0 0 24 24">
+        <path d="M3 9h18l-2 12H5zM7 9V5h6v4m0-4V2h5v7M9 13h6" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"/>
+      </symbol>
       <symbol id="icon-set" viewBox="0 0 24 24">
         <path d="M3.5 8l4-2 4 2-4 2z"></path>
         <path d="M3.5 8v4.5l4 2 4-2V8"></path>

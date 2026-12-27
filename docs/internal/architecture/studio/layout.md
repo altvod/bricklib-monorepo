@@ -44,7 +44,7 @@ survive a switch to Source? Would monitoring obstruct editing?
 
 ## Composition
 
-- The rail switches Overview, Structure, Assets, Models, Operations and Settings in place.
+- The rail switches Overview, Structure, Assets, Stashes, Models, Operations and Settings in place.
   Overview links to tools. Structure follows placement. Assets filters across owners.
   [Models](../../../../src/typescript/apps/studio/src/model-browser.js) lists files
   by library and resolves them to zero or more geometry assets. A new definition

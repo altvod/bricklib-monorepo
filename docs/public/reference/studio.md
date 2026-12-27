@@ -286,6 +286,31 @@ images, **Assets → Refresh**, and the editor's **Reload** have different scope
 Export uses the current draft even if a preview is stale. It requires an explicit action.
 Local information such as a set inventory or page outline does not need a render switch.
 
+## Local stashes
+
+Open **Stashes → New stash** and choose **Materialized**. In the example project,
+switch to **Assets** and drag `brick-01-default`, then `brick-02-default`, then
+`brick-01-default` again into the open stash. **Inventory** shows two different
+bricks with counts of two and one. **3D preview** shows all three in drop order.
+You can also use **Add brick**. Increase a count to append copies or decrease it
+to remove the most recent copies. Select a brick ID to highlight its copies.
+
+**Linear** places each brick to the right of the last. **Square** adds a column
+on the right, then a row at the top. Each cell fits the largest footprint.
+Set the gap in millimetres. Drag to orbit, Shift-drag to pan and scroll to zoom.
+Turn off **Auto-refresh** to defer rendering until **Refresh**.
+
+**Create composition** saves a project composition with the current placements.
+**Create set** creates an empty set and opens the counted inventory as a draft.
+Review the aliases and **Save**. Both assets are independent of the stash.
+A **Geometry** stash accepts only brick geometries and uses the geometry preview
+color. Both asset types require materialized bricks. Empty a stash to change type.
+
+Stashes save automatically for this project in this browser. Clearing site data
+removes them. Deleting a stash leaves created assets untouched. Missing references
+remain in the inventory until removed. Use **Delete stash** in the editor to
+remove the local copy.
+
 ## Scatter bricks
 
 Docker includes scattering by default with `just local-up`. For a native
@@ -350,6 +375,26 @@ in collapsible groups. Hover over a field for help. Use the arrow beside a
 field to remove its override, or **Reset to defaults** to remove all overrides
 for that engine. Changing engines clears settings specific to the old engine.
 Save the preset to apply it to scenes that reference it.
+
+In the right pane, choose **Sample** or search **Subject** for a saved
+materialized brick. You can also drag a brick from Assets onto the preview.
+The sample uses the standard shape button and generated object size. **Scene**
+starts with the project default. It supplies the camera, lighting and environment.
+The renderer always comes from the current draft when you refresh.
+Subject, scene and orientation stay with the tab and are omitted from the preset.
+
+Opening a preset or choosing another subject, shape or scene renders once.
+**Auto-refresh** starts enabled for lightweight configurations. With Cycles
+or expensive settings, use **Refresh** after an edit or enable **Auto-refresh**.
+While rotating, **Navigation preview** identifies a temporary Pyrender image.
+Refresh to see the edited renderer at that angle when Auto-refresh is off.
+
+Scroll over the image to magnify pixels, drag to pan and double-click to reset.
+**Download PNG** renders the full view at preview resolution using current
+settings, including unsaved edits. Magnification only affects the display.
+The footer shows the engine, resolution and render time. A cached result
+shows the original duration when available, including worker scheduling time.
+Cancelling stops waiting for the preview. Submitted work may finish on the host.
 
 See [renderer settings](project-configuration.md#renderer-presets) for sampling
 limits, light paths and automatic preview behavior.

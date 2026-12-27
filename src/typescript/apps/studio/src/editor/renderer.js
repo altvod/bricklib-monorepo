@@ -33,7 +33,7 @@ export function rendererEditor(tab, apply) {
   if (engine.automatic && engine.settings.some(f =>
     f.manual_only.includes(settings[f.key] ?? f.default))) {
     section.append(makeElement("p", {className:"status-line",
-      text:"Automatic previews use the default renderer. Refresh or render once for these settings."}));
+      text:"These settings can take longer. Use Refresh or enable Auto-refresh."}));
   }
   const groups = new Map();
   const values = {...Object.fromEntries(engine.settings.map(f => [f.key, f.default])), ...settings};

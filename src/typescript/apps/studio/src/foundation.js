@@ -120,6 +120,7 @@ function setMainPanelMode(mode) {
     overview: [elements.overviewTab, elements.overviewPanel],
     structure: [elements.structureTab, elements.structurePanel],
     assets: [elements.assetsTab, elements.assetsPanel],
+    stashes: [document.querySelector("#stashes-tab"), document.querySelector("#stashes-panel")],
     models: [document.querySelector("#models-tab"), document.querySelector("#models-panel")],
     operations: [elements.operationsTab, elements.operationsPanel],
     settings: [elements.settingsTab, elements.settingsPanel],
@@ -247,7 +248,7 @@ function previewViewModesForTab(tab) {
   ) {
     return ["camera", "object"];
   }
-  if (tab.asset.asset_type === "lighting-preset" && selectedPreviewMode(tab) === "preview") {
+  if (["lighting-preset", "renderer-preset"].includes(tab.asset.asset_type) && selectedPreviewMode(tab) === "preview") {
     return ["camera", "object"];
   }
   if (tab.asset.asset_type === "camera-preset" && selectedPreviewMode(tab) === "preview") {
@@ -418,6 +419,7 @@ function normalizedSourcePathName(sourceName) {
 }
 
 function editorMode(tab) {
+  if (tab.scope === "stash") return "stash";
   if (isTagCloudTab(tab)) {
     return "tag-cloud";
   }
@@ -468,6 +470,7 @@ function previewModesForTab(tab) {
     case "camera-preset":
     case "lighting-preset":
     case "scene-preset":
+    case "renderer-preset":
       return [["preview", "Preview"]];
     case "page-format":
       return [["page", "Page"]];

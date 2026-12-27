@@ -4,7 +4,7 @@ import { tabSourceReady } from "../editing.js";
 import { portPreviewState, selectedPreviewMode, applyAssetSourceMetadata, assetFromRef, assetKey, clearEditorPreviewAutoRefresh, defaultPrimaryViewForAsset, loadAssetContent, loadProjectFileContent, makeElement, previewViewModesForTab, titleCase } from "../foundation.js";
 import { createIcon } from "../icons.ts";
 import { previewDimensionsForElement } from "../models.js";
-import { updatePreviewToolbarStatus, currentEditorPreviewSnapshot, editorDraftPreviewSupportedForTab, editorPreviewAutoRefreshEnabled, generatedPreviewShapeForTab, generatedPreviewSupportedForTab, makeTagCloudTab, previewOptionsForElement, previewViewControlsEnabled, previewViewSupportedForTab, resetPreviewStatesForAsset } from "../preview.js";
+import { rendererPolicy, editorPreviewIsStale, updatePreviewToolbarStatus, currentEditorPreviewSnapshot, editorDraftPreviewSupportedForTab, editorPreviewAutoRefreshEnabled, generatedPreviewShapeForTab, generatedPreviewSupportedForTab, makeTagCloudTab, previewOptionsForElement, previewViewControlsEnabled, previewViewSupportedForTab, resetPreviewStatesForAsset } from "../preview.js";
 import { editorPreviewRefreshDelayMs, generatedPreviewAssetTypes, generatedPreviewShapes, state, tagCloudTabId } from "../state.js";
 import { loadAssetAnnotations, previewElementAsset, previewViewStateForTab, resetBamsStepInspection, syncSelectionToActiveTab } from "../values.js";
 
@@ -77,6 +77,10 @@ export function createPreview({redrawPreviewContent, enqueueAssetPreview, render
     const next =
       generatedPreviewShapes[(currentIndex + 1) % generatedPreviewShapes.length];
     tab.companionState.generatedObjectShape = next;
+    if (tab.asset.asset_type === "renderer-preset") {
+      refreshEditorDraftPreview(tab);
+      return;
+    }
     resetPreviewStatesForAsset(tab.asset);
     renderEditor();
     saveEditorWorkspace();
@@ -84,7 +88,13 @@ export function createPreview({redrawPreviewContent, enqueueAssetPreview, render
 
   function setEditorPreviewAutoRefresh(tab, enabled) {
     tab.companionState ||= {};
-    tab.companionState.editorPreviewAutoRefresh = Boolean(enabled);
+    if (tab.asset?.asset_type === "renderer-preset") {
+      const { engine, automatic } = rendererPolicy(tab);
+      tab.companionState.refreshChoices ||= {};
+      tab.companionState.refreshChoices[engine?.id + "/" + automatic] = enabled;
+    } else {
+      tab.companionState.editorPreviewAutoRefresh = Boolean(enabled);
+    }
     if (enabled) {
       refreshEditorDraftPreview(tab);
     } else {
@@ -122,6 +132,7 @@ export function createPreview({redrawPreviewContent, enqueueAssetPreview, render
       if (pages && state.documentPreviewStates[pages]?.status === "error") delete state.documentPreviewStates[pages];
     }
     tab.companionState.editorPreviewDraft = currentEditorPreviewSnapshot(tab);
+    tab.companionState.navigating = false;
     tab.companionState.explicitPreview = !automatic;
     updatePreviewToolbarStatus(tab);
     redrawPreviewContent(tab);
@@ -155,6 +166,11 @@ export function createPreview({redrawPreviewContent, enqueueAssetPreview, render
       onChange(view) {
         tab.companionState.explicitPreview = false;
         tab.companionState.previewView = view;
+        if (asset.asset_type === "renderer-preset") {
+          const ui = tab.companionState;
+          ui.navigating = !rendererPolicy(tab, ui.editorPreviewDraft?.content).automatic;
+          if (ui.navigating || editorPreviewIsStale(tab)) scheduleEditorPreviewAutoRefresh(tab);
+        }
         renderEditor();
         saveEditorWorkspace();
       },

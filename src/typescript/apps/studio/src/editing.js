@@ -146,6 +146,7 @@ function applyRequestError(tab, error, status) {
 }
 
 function tabTitle(tab) {
+  if (tab.scope === "stash") return tab.stash.name;
   if (isTagCloudTab(tab)) {
     return "Tag cloud";
   }

@@ -1,3 +1,4 @@
+import { setupStashes, restoreStash } from "./stashes.js";
 import * as editorActions from "./editor.js";
 import { setupModels, restoreGeometryDraft } from "./model-browser.js";
 import { loadJson, sendJson } from "./api.ts";
@@ -232,6 +233,8 @@ async function restoreEditorWorkspace() {
             preview_mode: tab.preview_mode,
             preview_view: tab.preview_view,
             generated_object_shape: tab.generated_object_shape,
+            renderer_brick: tab.renderer_brick,
+            renderer_scene: tab.renderer_scene,
             source_filename: tab.source_filename,
             source_location: tab.source_location,
             structural_parent: tab.structural_parent,
@@ -252,6 +255,8 @@ async function restoreEditorWorkspace() {
           tab.primary_view,
           { content: tab.content },
         );
+      } else if (tab.scope === "stash") {
+        restoreStash(tab.id);
       } else if (tab.scope === "tag-cloud") {
         restoreTagCloudTab();
       }
@@ -444,6 +449,7 @@ function handleKeyboardShortcut(event) {
     return;
   }
   const key = event.key.toLowerCase();
+  if (activeTab()?.scope === "stash" && ["s", "enter"].includes(key)) return event.preventDefault();
   if (key === "s") {
     event.preventDefault();
     saveActiveTab().catch(showError);
@@ -488,6 +494,7 @@ async function start() {
     loadPreviewCapabilities(),
   ]);
   state.project = project;
+  setupStashes(editorActions);
   state.tree = tree;
   renderOverview();
   renderOperationsPanel();

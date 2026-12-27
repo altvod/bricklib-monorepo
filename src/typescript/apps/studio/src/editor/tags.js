@@ -104,21 +104,22 @@ export function createTags({openAsset, reloadProjectData, applyStructuredAssetDr
     left.appendChild(leftContent);
     workspace.appendChild(left);
     if (hasPreviewPane) {
-      if (tab.asset?.asset_type === "composition") {
+      if (["composition", "renderer-preset"].includes(tab.asset?.asset_type)) {
+        const defaultWidth = tab.asset.asset_type === "composition" ? 55 : 48;
         workspace.classList.add("composition-workspace");
         const divider = makeElement("div", { className: "composition-divider" });
         const resize = (width) => {
           tab.companionState.compositionWidth = Math.max(38, Math.min(68, width));
           workspace.style.setProperty("--editor-width", tab.companionState.compositionWidth + "%");
         };
-        resize(tab.companionState.compositionWidth ?? 55);
+        resize(tab.companionState.compositionWidth ?? defaultWidth);
         divider.onpointerdown = (event) => divider.setPointerCapture(event.pointerId);
         divider.onpointermove = (event) => {
           if (divider.hasPointerCapture(event.pointerId)) {
             resize(100 * (event.clientX - workspace.getBoundingClientRect().left) / workspace.clientWidth);
           }
         };
-        divider.ondblclick = () => resize(55);
+        divider.ondblclick = () => resize(defaultWidth);
         workspace.append(divider);
       }
       workspace.appendChild(renderPreviewPane(tab));

@@ -265,6 +265,10 @@ function makeSourceTab(options) {
   if (options.previewView) {
     tab.companionState.previewView = normalizePreviewViewState(options.previewView);
   }
+  if (tab.asset?.asset_type === "renderer-preset") {
+    tab.companionState.rendererBrick = options.rendererBrick;
+    tab.companionState.rendererScene = options.rendererScene;
+  }
   if (generatedPreviewShapes.includes(options.generatedObjectShape)) {
     tab.companionState.generatedObjectShape = options.generatedObjectShape;
   }
@@ -1851,6 +1855,7 @@ function portPreviewSelectedMatches(tab) {
 }
 
 function cleanupClosedTab(tab) {
+  tab.companionState?.rendererRequest?.abort();
   for (const job of state.bamsStepPreviewJobs) {
     if (job.tabId === tab.tabId) job.controller.abort();
   }

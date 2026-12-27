@@ -2,6 +2,8 @@ import { assetCardPreviewSupported, browserItemIconName, browserItemTitle, defau
 import { previewAvailableForAsset } from "../editing.js";
 import { addDetail, assetKey, isBrowserAsset, makeElement, text } from "../foundation.js";
 import { createIcon } from "../icons.ts";
+import { rendererStatus } from "./renderer-preview.js";
+import { rendererPolicy } from "../preview.js";
 import { loadAssetPreview } from "../models.js";
 import { hideAssetDetails, previewAssetGeneration, previewOptionsForElement, scheduleHideAssetDetails, showAssetDetails } from "../preview.js";
 import { assetIconName } from "../preview-controls.js";
@@ -124,6 +126,9 @@ export function createBrowser({appendPreviewOverlayControls, observePreviewEleme
     const key = previewStateKey(asset, dimensions, options);
     container.dataset.previewStateKey = key;
     const previewState = state.previewStates[key];
+    if (asset.asset_type === "renderer-preset" && options.tab) {
+      rendererStatus(container, previewState, options);
+    }
     container.replaceChildren();
     container.dataset.previewStatus = previewState?.status || "placeholder";
     if (container.classList.contains("set-brick-thumbnail")) {
@@ -238,6 +243,7 @@ export function createBrowser({appendPreviewOverlayControls, observePreviewEleme
     if (asset.asset_type === "variable") {
       return;
     }
+    if (asset.asset_type === "renderer-preset" && !options.draftContent) return;
     if (isAssetCard && generatedPreviewAssetTypes.has(asset.asset_type)) {
       return;
     }
@@ -249,6 +255,13 @@ export function createBrowser({appendPreviewOverlayControls, observePreviewEleme
       : defaultAssetPreviewDimensions(asset);
     const key = previewStateKey(asset, dimensions, options);
     const previewState = state.previewStates[key];
+    if (asset.asset_type === "renderer-preset") {
+      const ui = options.tab.companionState;
+      if (ui.rendererKey !== key) {
+        ui.rendererRequest?.abort();
+        ui.rendererKey = key;
+      }
+    }
     if (
       previewState?.status === "ready" ||
       previewState?.status === "rendering" ||
@@ -256,7 +269,24 @@ export function createBrowser({appendPreviewOverlayControls, observePreviewEleme
     ) {
       return;
     }
-    state.previewStates[key] = { status: "queued" };
+    if (asset.asset_type === "renderer-preset") {
+      const { engine } = rendererPolicy(options.tab, options.draftContent);
+      if (engine && !engine.available && options.rendererSelection.render_role !== "navigation") {
+        state.previewStates[key] = {status:"error", message:engine.reason || "Renderer unavailable"};
+        refreshAssetPreviewDisplays(key);
+        return;
+      }
+      const controller = new AbortController();
+      options.tab.companionState.rendererRequest = controller;
+      options.signal = controller.signal;
+      controller.signal.onabort = () => {
+        if (state.previewStates[key]?.signal !== controller.signal) return;
+        state.previewQueuedKeys.delete(key);
+        state.previewStates[key] = {status: "error", message: "Preview cancelled. Refresh to retry."};
+        refreshAssetPreviewDisplays(key);
+      };
+    }
+    state.previewStates[key] = { status: "queued", signal: options.signal };
     state.previewQueuedKeys.add(key);
     state.previewQueue.push({
       asset,
@@ -276,28 +306,33 @@ export function createBrowser({appendPreviewOverlayControls, observePreviewEleme
     ) {
       const job = state.previewQueue.shift();
       const { asset, dimensions, key } = job;
+      if (job.options.signal?.aborted) continue;
       state.previewQueuedKeys.delete(key);
       state.previewActiveCount += 1;
       const generation = state.previewGeneration;
       const assetGeneration = job.assetGeneration ?? previewAssetGeneration(asset);
-      state.previewStates[key] = { status: "rendering" };
+      state.previewStates[key] = { status: "rendering", signal: job.options.signal };
       refreshAssetPreviewDisplays(key);
       loadAssetPreview(asset, dimensions, job.options)
         .then((payload) => {
           if (
-            generation !== state.previewGeneration ||
+            job.options.signal?.aborted || generation !== state.previewGeneration ||
             assetGeneration !== previewAssetGeneration(asset)
           ) {
             return;
           }
           state.previewStates[key] =
             payload.status === "ready" && payload.preview_url
-              ? { status: "ready", previewUrl: payload.preview_url }
+              ? {
+                  status: "ready", previewUrl: payload.preview_url,
+                  engine: payload.renderer?.engine, seconds: payload.render_seconds,
+                  size: payload.render_width + " × " + payload.render_height, cached: payload.cache_hit,
+                }
               : { status: "error", message: payload.message || "Preview unavailable" };
         })
         .catch((error) => {
           if (
-            generation !== state.previewGeneration ||
+            job.options.signal?.aborted || generation !== state.previewGeneration ||
             assetGeneration !== previewAssetGeneration(asset)
           ) {
             return;

@@ -11,6 +11,7 @@
 | Asset browser thumbnails | Queue saved representations as needed. Settings controls image refresh and caches. |
 | [Materializations](../../../../src/typescript/apps/studio/src/editor/materializations.js) | Read the saved catalogue by geometry owner and ID. Refresh on creation and on request. Queue visible thumbnails independently of draft preview controls. |
 | Set editor and Inventory | Show entries in draft order. Update aliases and quantities locally. Queue visible thumbnails of saved materialized bricks using the browser cache and dimensions. |
+| Renderer preset | Render the draft once on opening or changing subjects or scenes. Default Auto-refresh to the engine’s automatic policy for its current settings. Use a labeled navigation preview for expensive drafts. |
 | Rendered asset companion | Initial render, **Refresh** and **Auto-refresh** per open tab when available. |
 | Document Pages | Same draft controls, plus a separate document cache action. |
 | Manual Steps | Initial inspection, **Refresh** and a browser-wide **Auto-refresh** preference for manuals. |

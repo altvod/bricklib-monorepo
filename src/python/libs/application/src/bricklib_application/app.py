@@ -1592,7 +1592,7 @@ class BricklibApplication:
                 ),
                 options,
             )
-        elif spec.asset_type == "material":
+        elif spec.asset_type in ("material", "renderer-preset"):
             scene = _generated_single_object_scene(
                 model_reference,
                 material_id,

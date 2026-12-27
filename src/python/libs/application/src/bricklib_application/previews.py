@@ -34,7 +34,7 @@ from bricklib_core.geometry.primitives.transformation import (
     Transformation,
 )
 from bricklib_core.geometry.primitives.vector import DirectionVector
-from bricklib_core.ids.asset_library import BrickConnectionName
+from bricklib_core.ids.asset_library import BrickConnectionName, ScenePresetId
 from bricklib_core.ids.project import (
     AssetLibraryReferenceId,
 )
@@ -202,13 +202,15 @@ def _preview_render_options(
     preview_height: int,
     preview_scale: int,
     preview_view: _PreviewViewState | None = None,
+    scene_id: ScenePresetId | None = None,
 ) -> ApplicationRenderOptions:
+    scene_id = scene_id or app.get_default_scene_preset_id()
     view = preview_view or _PreviewViewState()
     render_width = preview_width * preview_scale
     render_height = preview_height * preview_scale
     padding = 4 * preview_scale
     return ApplicationRenderOptions(
-        scene_preset_id=app.get_default_scene_preset_id(),
+        scene_preset_id=scene_id,
         output=PixelRenderOutput(
             ImageSize(width_px=render_width, height_px=render_height),
             padding=PixelPadding(
@@ -220,7 +222,7 @@ def _preview_render_options(
         ),
         background=RgbaColor(1.0, 1.0, 1.0, 1.0),
         framing=FitCameraFraming(target=FrameVisibleObjects(), margin_ratio=0.08),
-        camera_override=_preview_camera_override(app, view),
+        camera_override=_preview_camera_override(app, view, scene_id),
         object_transform=_preview_object_transform(view),
     )
 
@@ -228,12 +230,13 @@ def _preview_render_options(
 def _preview_camera_override(
     app: BricklibApplication,
     view: _PreviewViewState,
+    scene_id: ScenePresetId,
 ) -> Camera | None:
     if view.is_default or view.mode != "camera":
         return None
     preset = ProjectScenePresetResolver(
         app.registry.asset_library
-    ).resolve_scene_preset(app.get_default_scene_preset_id())
+    ).resolve_scene_preset(scene_id)
     return _rotate_camera(preset.camera, view)
 
 
@@ -499,7 +502,48 @@ def _render_asset_draft_preview_inline(
     preview_view: _PreviewViewState,
     generated_object_shape: GeneratedRegularObjectType | None = None,
     generated_object_size: float | None = None,
+    scene_preset_id: str | None = None,
+    materialized_brick_id: str | None = None,
 ) -> None:
+    if asset_ref.kind == "renderer-preset":
+        # The server already resolved the validated draft into renderer_config.
+        # The subject and scene come from the saved project.
+        options = _preview_render_options(
+            app,
+            preview_width=preview_width,
+            preview_height=preview_height,
+            preview_scale=preview_scale,
+            preview_view=preview_view,
+            scene_id=ScenePresetId(scene_preset_id) if scene_preset_id else None,
+        )
+        if materialized_brick_id:
+            app.render_brick(
+                RenderBrickSpec(
+                    materialized_brick_id=materialized_brick_id,
+                    options=options,
+                    output_file=output_file,
+                    renderer_config=renderer_config,
+                )
+            )
+        else:
+            if preview_color is None or not isinstance(asset_ref.owner, LibraryRef):
+                raise ValueError("Expected a renderer sample color and library")
+            app.render_generated_object_asset_preview(
+                RenderGeneratedObjectAssetPreviewSpec(
+                    library_id=asset_ref.owner.library_id,
+                    asset_type=asset_ref.kind,
+                    asset_id=asset_ref.id,
+                    generated_object_shape=generated_object_shape
+                    or _DEFAULT_GENERATED_OBJECT_SHAPE,
+                    generated_object_size=generated_object_size
+                    or _DEFAULT_GENERATED_OBJECT_SIZE_MM,
+                    preview_color=preview_color,
+                    output_file=output_file,
+                    renderer_config=renderer_config,
+                    options=options,
+                )
+            )
+        return
     registry, updated_id = _draft_preview_registry(app, asset_ref, updated_content)
     original_registry = app.registry
     app.registry = registry

@@ -1,3 +1,4 @@
+import { renderStash, cancelStashPreview } from "../stashes.js";
 import { submitGeometry, revertGeometry, renderModels } from "../model-browser.js";
 import { waitForPendingStructuredSource } from "../drafts.js";
 import { sendJson } from "../api.ts";
@@ -175,6 +176,7 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
   }
 
   function renderEditor() {
+    cancelStashPreview();
     if (document.querySelector("#models-panel.active")) renderModels();
     const scrollSnapshot = captureActiveEditorScroll();
     elements.editorTabs.replaceChildren();
@@ -197,6 +199,7 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
     }
     clearTagCloudLayoutObserver();
 
+    if (active.scope === "stash") return renderStash(active);
     const activePrimaryView = normalizedPrimaryView(active);
     active.primaryView = activePrimaryView;
     const hasPreviewPane = previewPaneAvailableForTab(active);

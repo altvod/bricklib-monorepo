@@ -3,9 +3,11 @@ from __future__ import annotations
 import hashlib
 import json
 import shutil
+import time
 from pathlib import Path
 
 import yaml
+from marshmallow import ValidationError
 
 from bricklib_application.app import (
     BricklibApplication,
@@ -31,6 +33,7 @@ from bricklib_application.rendering import (
     BrickGeometryPortPreviewMatch,
 )
 from bricklib_assets.references import AssetRef, LibraryRef, ProjectRef
+from bricklib_assets.serialization.schemas.rendering import RendererPresetSchema
 from bricklib_core.colors.model import RgbColor
 from bricklib_core.ids.project import (
     AssetLibraryReferenceId,
@@ -44,6 +47,7 @@ from bricklib_documents.configuration import (
 from bricklib_documents.model import SetInventorySection
 from bricklib_execution.model import TaskSpec
 from bricklib_execution.orchestrator import WorkerOrchestrator
+from bricklib_rendering.engines import DEFAULT_RENDERER, configure
 from bricklib_server.cache import (
     _brick_geometry_port_preview_cache_key,
     _document_section_manual_id,
@@ -176,6 +180,13 @@ def _preview_capabilities_response(config: BricklibServerConfig) -> dict[str, ob
                 preview_available=has_cache,
                 status="available" if has_cache else "cache-unconfigured",
                 view_control_modes=_PREVIEW_VIEW_ALLOWED_MODES["scene-preset"],
+            ),
+            _preview_capability(
+                "renderer",
+                cache_required=True,
+                preview_available=has_cache,
+                status="available" if has_cache else "cache-unconfigured",
+                view_control_modes=_PREVIEW_VIEW_ALLOWED_MODES["renderer-preset"],
             ),
             _preview_capability("layout", cache_required=True),
         ],
@@ -412,6 +423,7 @@ def _asset_draft_preview_response(
     if not isinstance(asset_ref.owner, LibraryRef):
         raise ValueError("Draft previews are only supported for library assets")
     if asset_ref.kind not in (
+        "renderer-preset",
         "brick-geometry",
         "materialized-brick",
         *_GENERATED_OBJECT_PREVIEW_ASSET_TYPES,
@@ -439,42 +451,79 @@ def _asset_draft_preview_response(
         source["offset"] = {"steps": [{"type": "identity"}]}
         updated_content = yaml.safe_dump(source, sort_keys=False)
 
-    edit_result = _prepare_draft_preview_update(app, asset_ref, updated_content)
-    if not edit_result.can_save or edit_result.asset_result.updated_asset is None:
-        return {
-            "asset_ref": _asset_ref_response(asset_ref),
-            "status": "blocked",
-            "preview_url": None,
-            "cache_hit": False,
-            "diagnostics": _diagnostic_responses(edit_result.diagnostics),
-            "message": "Draft content is not renderable",
-        }
+    renderer_draft = asset_ref.kind == "renderer-preset"
+    if renderer_draft:
+        # Presets contain no references. Validate locally without rebuilding the
+        # whole project for every change in view, subject or sampling settings.
+        library = _project_library(
+            app.registry, AssetLibraryReferenceId(asset_ref.owner.library_id)
+        )
+        if not any(
+            item.id.value == asset_ref.id for item in library.library.renderer_presets
+        ):
+            raise ValueError("Unknown renderer preset")
+        try:
+            updated_asset = RendererPresetSchema().load(yaml.safe_load(updated_content))
+        except (ValidationError, yaml.YAMLError) as exc:
+            return {
+                "asset_ref": _asset_ref_response(asset_ref),
+                "status": "blocked",
+                "preview_url": None,
+                "cache_hit": False,
+                "diagnostics": [],
+                "message": f"Invalid renderer settings: {exc}",
+            }
+        diagnostics = []
+    else:
+        edit_result = _prepare_draft_preview_update(app, asset_ref, updated_content)
+        if not edit_result.can_save or edit_result.asset_result.updated_asset is None:
+            return {
+                "asset_ref": _asset_ref_response(asset_ref),
+                "status": "blocked",
+                "preview_url": None,
+                "cache_hit": False,
+                "diagnostics": _diagnostic_responses(edit_result.diagnostics),
+                "message": "Draft content is not renderable",
+            }
+
+        updated_asset = _resolve_draft_asset_paths(
+            app,
+            asset_ref,
+            edit_result.asset_result.updated_asset,
+        )
+        diagnostics = _diagnostic_responses(edit_result.diagnostics)
 
     preview_width, preview_height, preview_scale = (
         _asset_preview_dimensions_from_payload(payload)
     )
+    scene_id = brick_id = None
+    if renderer_draft:
+        scene_id = (
+            payload.get("scene_preset_id") or app.get_default_scene_preset_id().value
+        )
+        if not any(
+            item.id.value == scene_id
+            for item in app.registry.asset_library.scene_presets
+        ):
+            raise ValueError("Unknown preview scene")
+        brick_id = payload.get("materialized_brick_id")
+        if brick_id is not None and (
+            not isinstance(brick_id, str) or not brick_id.strip()
+        ):
+            raise ValueError("Expected a materialized brick ID")
+    generated = asset_ref.kind in _GENERATED_OBJECT_PREVIEW_ASSET_TYPES or (
+        renderer_draft and brick_id is None
+    )
     preview_view = _preview_view_from_payload(payload, asset_ref.kind)
     preview_color = (
         _preview_color_from_payload(payload)
-        if asset_ref.kind == "brick-geometry"
-        or asset_ref.kind in _GENERATED_OBJECT_PREVIEW_ASSET_TYPES
+        if asset_ref.kind == "brick-geometry" or generated
         else None
     )
     generated_shape = (
-        _generated_object_shape_from_payload(payload)
-        if asset_ref.kind in _GENERATED_OBJECT_PREVIEW_ASSET_TYPES
-        else None
+        _generated_object_shape_from_payload(payload) if generated else None
     )
-    generated_size = (
-        _generated_object_size_from_payload(payload)
-        if asset_ref.kind in _GENERATED_OBJECT_PREVIEW_ASSET_TYPES
-        else None
-    )
-    updated_asset = _resolve_draft_asset_paths(
-        app,
-        asset_ref,
-        edit_result.asset_result.updated_asset,
-    )
+    generated_size = _generated_object_size_from_payload(payload) if generated else None
     updated_id = updated_asset.id.value
     cache_content = updated_content
     if asset_ref.kind == "brick-geometry":
@@ -482,13 +531,27 @@ def _asset_draft_preview_response(
         if model_path.is_file():
             stat = model_path.stat()
             cache_content += f"\n# model {stat.st_size}-{stat.st_mtime_ns}"
-    scene = (
-        updated_asset
-        if asset_ref.kind == "scene-preset"
-        else app.get_default_scene_preset_id().value
-    )
-    renderer_config = requested(app, scene, payload)
+    if renderer_draft:
+        if payload.get("render_role") not in (
+            None,
+            "navigation",
+            "automatic",
+            "preview",
+        ) or any(key in payload for key in ("renderer_preset_id", "render_profile")):
+            raise ValueError("Renderer previews use the edited preset")
+        renderer_config = configure(updated_asset.engine, updated_asset.settings)
+        if payload.get("render_role") == "navigation":
+            renderer_config = DEFAULT_RENDERER
+    else:
+        scene = (
+            updated_asset
+            if asset_ref.kind == "scene-preset"
+            else app.get_default_scene_preset_id().value
+        )
+        renderer_config = requested(app, scene, payload)
     cache_key = _draft_preview_cache_key(
+        scene_preset_id=scene_id,
+        materialized_brick_id=brick_id,
         app=app,
         renderer_config=renderer_config,
         asset_ref=asset_ref,
@@ -504,11 +567,16 @@ def _asset_draft_preview_response(
     )
     output_file = _preview_cache_dir(config) / f"{cache_key}.png"
     cache_hit = output_file.exists()
+    duration = None
+    timing_file = output_file.with_suffix(".seconds")
     if not cache_hit:
+        started = time.monotonic()
         _render_asset_draft_preview(
             app,
             config,
             worker_orchestrator,
+            scene_preset_id=scene_id,
+            materialized_brick_id=brick_id,
             asset_ref=asset_ref,
             updated_content=updated_content,
             renderer_config=renderer_config,
@@ -521,10 +589,19 @@ def _asset_draft_preview_response(
             generated_object_shape=generated_shape,
             generated_object_size=generated_size,
         )
+        if renderer_draft:
+            duration = round(time.monotonic() - started, 4)
+            timing_file.write_text(str(duration))
+    elif renderer_draft:
+        try:
+            duration = float(timing_file.read_text())
+        except OSError, ValueError:
+            pass  # Existing cached PNGs may predate render timing.
     return {
         "asset_ref": _asset_ref_response(asset_ref),
         "status": "ready",
         "renderer": renderer_config.payload(),
+        **({"render_seconds": duration} if renderer_draft else {}),
         "preview_url": f"/api/previews/cache/{output_file.name}",
         "cache_hit": cache_hit,
         "mime_type": "image/png",
@@ -543,7 +620,7 @@ def _asset_draft_preview_response(
             "yaw_degrees": preview_view.yaw_degrees,
             "pitch_degrees": preview_view.pitch_degrees,
         },
-        "diagnostics": _diagnostic_responses(edit_result.diagnostics),
+        "diagnostics": diagnostics,
     }
 
 

@@ -107,7 +107,7 @@ function optionContent(option) {
     : [text];
 }
 
-function searchableFilter(field, selected, change) {
+export function searchableFilter(field, selected, change) {
   const trigger = makeElement("button", { className: "filter-picker" });
   trigger.type = "button";
   trigger.append(...optionContent(selected), createIcon("chevron-down"));

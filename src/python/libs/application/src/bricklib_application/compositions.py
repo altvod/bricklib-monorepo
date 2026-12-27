@@ -224,18 +224,21 @@ def _camera(camera, view):
     return _rotate_camera(camera, orbit)
 
 
-def composition_request(app, config, view):
+def composition_request(app, config, view, layout_assets=None):
     """Resolve references and apply geometry offsets exactly once."""
     if not config["instances"]:
         raise ValueError("Add at least one brick to render this composition.")
     resolver = ProjectStepRenderAssetResolver(app.registry)
     assets = {}
     objects = []
-    for item in config["instances"]:
-        key = item["materialized_brick_id"]
-        if key not in assets:
-            assets[key] = resolver.resolve_asset(key)
-        asset = assets[key]
+    for index, item in enumerate(config["instances"]):
+        if layout_assets is not None:
+            asset = layout_assets[index]
+        else:
+            key = item["materialized_brick_id"]
+            if key not in assets:
+                assets[key] = resolver.resolve_asset(key)
+            asset = assets[key]
         pose = instance_transform(item)
         objects.append(
             RenderObject(
@@ -364,13 +367,22 @@ def render_view(app, data, *, cache_dir=None, dependencies=(), renderers=None):
     )
 
 
-def _render(app, config, view, renderer, *, highlight_id=None):
-    request = composition_request(app, config, view)
-    if highlight_id:
+def _render(
+    app,
+    config,
+    view,
+    renderer,
+    *,
+    highlight_id=None,
+    layout_assets=None,
+    highlight_ids=(),
+):
+    request = composition_request(app, config, view, layout_assets)
+    if highlight_id or highlight_ids:
         edge = EdgeStyle(FixedEdgeShading(RgbaColor(0, 0.8, 1)), width_mm=0.6)
         objects = tuple(
             replace(obj, style=replace(obj.style, edge_style=edge))
-            if obj.id == highlight_id
+            if obj.id == highlight_id or obj.id in highlight_ids
             else obj
             for obj in request.scene.objects
         )

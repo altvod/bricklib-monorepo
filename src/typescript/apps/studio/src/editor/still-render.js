@@ -13,7 +13,7 @@ function download(url, filename) {
 
 // A one-shot render has its own lifetime. It never writes to the editor's
 // automatic preview, the selected pose, or the thumbnail queue.
-async function runStill(request, selection, title, preview, all) {
+export async function runStill(request, selection, title, preview, all) {
   const controller = new AbortController();
   const dialog = makeElement("dialog", { className: "still-render-dialog" });
   const heading = preview ? title + " preview" : "Export " + (all ? "ZIP" : "PNG") + " · " + title;

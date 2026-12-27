@@ -234,6 +234,7 @@ const minGeneratedObjectSize = 1;
 const maxGeneratedObjectSize = 200;
 
 const generatedPreviewAssetTypes = new Set([
+  "renderer-preset",
   "material",
   "transform-template",
   "camera-preset",
@@ -252,6 +253,7 @@ const previewViewStepDegrees = 15;
 const previewViewPitchLimit = 90;
 
 const previewViewSupportedAssetTypes = new Set([
+  "renderer-preset",
   "brick-geometry",
   "materialized-brick",
   "camera-preset",

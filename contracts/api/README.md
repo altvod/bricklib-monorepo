@@ -18,7 +18,7 @@ Honor advertised capabilities and refresh all affected assets after a save.
 | `GET /api/libraries/assets` | Asset list filtered by `asset_type`, `library_id`, and repeated `tag` query parameters. |
 | `GET /api/previews/capabilities` | Preview availability by editor mode and resolved render cache directory. |
 | `GET /api/previews/asset` | Render or reuse cached asset previews. Supports materialized bricks and brick geometries; brick geometries accept `preview_color=#RRGGBB`. |
-| `POST /api/previews/asset/draft` | Render or reuse a cached preview from unsaved asset content. Supports materialized bricks and brick geometries. |
+| `POST /api/previews/asset/draft` | Render or reuse a cached preview from unsaved asset content. Supports materialized bricks, brick geometries, generated objects and renderer presets. |
 | `POST /api/previews/brick-geometry/ports/options` | List compatible brick-geometry matches for a draft brick geometry's ports. |
 | `POST /api/previews/brick-geometry/ports/draft` | Render or reuse a cached draft brick-geometry port preview. Supports selected matches, opacities, colors, preview view, and `enact=true` to show matching bricks at their last enactment step. |
 | `POST /api/previews/cache/clear` | Clear server-generated UI preview images. |
@@ -63,6 +63,7 @@ Honor advertised capabilities and refresh all affected assets after a save.
 | `POST /api/sets/scatter` | Generate a Composition draft from a saved set. |
 | `POST /api/manuals/composition` | Assemble a manual draft and return final group choices or composition detail. |
 | `POST /api/previews/arrangement` | Preview an arrangement draft and report inventory and endpoint frames. |
+| `POST /api/previews/brick-layout` | Render ordered bricks and return their placements without creating assets. |
 | `POST /api/previews/composition` | Render one composition view or a ZIP of every view. |
 | `POST /api/previews/manual-editor` | Render a batch of editor views and optional picking masks. |
 | `POST /api/manuals/inspect` | Inspect a manual and return step and source metadata. |
@@ -77,6 +78,15 @@ Engine settings describe typed choices, optional display labels, defaults,
 groups, descriptions, enabling switches, upper bounds and manual-only values.
 Roles resolve per scene. Navigation and selection overlays use Pyrender.
 Unknown selections and unavailable explicit engines produce errors.
+
+For a `renderer-preset` draft, `updated_content` provides the engine and settings.
+Omit `materialized_brick_id` for a sample using `generated_object_shape`,
+`generated_object_size` and `preview_color`, or supply a qualified saved brick ID.
+Optional `scene_preset_id` defaults to the project's `default_scene_preset_id`.
+The scene's renderer assignments do not apply. Both preview and automatic roles
+use the draft. Navigation uses Pyrender defaults. Preset overrides and the export
+role are invalid here. The response adds `render_seconds` for the render request,
+including worker dispatch. This value may be null for older cache entries.
 
 File export operations support saved and draft videos and document draft exports for single-file
 formats, such as `pdf` and `docx`. Multi-file document image export stays a CLI
@@ -230,6 +240,18 @@ group, optional focus, isolate, xray, highlight IDs, ports and selected port, or
 For pair inspection, `pairPorts` maps highlighted instance IDs to port names.
 The frames array contains PNG data URLs. With pick true the mask encodes a one-based lookup
 index in RGB, least significant byte first. Zero indicates background.
+
+## Brick layout previews
+
+Send a nonempty ordered `bricks` list of `{asset_ref, count}` runs, all library
+brick geometries or all materialized bricks. Counts are positive integers with
+a maximum total of 10,000 per render. Supply `scene_preset_id` and `placement`
+(`linear` or `square`). Optional fields include non-negative `spacing_mm`
+(default 2), `preview_color` for geometries, `yaw_degrees`, `pitch_degrees`
+and `highlight` as a pair of library and brick IDs. The response includes a
+PNG data URL in `image` and ordered `instances` with local IDs, `position_mm`
+and `rotation_degrees`. Materialized results also include `materialized_brick_id`
+and can be passed directly to composition creation.
 
 ## Compositions
 

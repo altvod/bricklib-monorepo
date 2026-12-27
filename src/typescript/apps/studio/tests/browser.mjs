@@ -1,3 +1,4 @@
+import { testStashes } from "./stashes.mjs";
 import { testArrangements } from "./arrangements.mjs";
 import { checkViewControls } from "./view-controls.mjs";
 import { testLightShadows } from "./light-shadows.mjs";
@@ -18,11 +19,12 @@ try {
   page.on("console", m => { if (m.type() === "error") console.error(m.text()); });
   await page.goto(process.env.STUDIO_URL || "http://127.0.0.1:8764/", {waitUntil:"networkidle"});
   assert.deepEqual(errors, []);
-  assert.equal(await page.locator("svg.icon-defs symbol").count(),72);
+  assert.equal(await page.locator("svg.icon-defs symbol").count(),73);
+  await testStashes(page);
   await testComposition(page);
   await testStructuredEdits(page);
   await testAssetFilters(page);
-  for(const tab of ["structure","assets","models","operations","settings","overview"]) {
+  for(const tab of ["structure","assets","stashes","models","operations","settings","overview"]) {
     await page.locator("#"+tab+"-tab").click();
     assert.match(await page.locator("#"+tab+"-tab").getAttribute("class"),/active/);
     if (tab === "assets") {
@@ -39,7 +41,7 @@ try {
   }
   assert.deepEqual(errors, []);
   assert.equal(await page.locator(".error-line:visible").count(),0);
-  console.log("Studio loaded and switched all six panels.");
+  console.log("Studio loaded and switched all seven panels.");
   await page.locator("#structure-tab").click();
   await page.locator(".structure-actions").getByText("Expand all").click();
   const manual = page.locator(".tree-row").filter({hasText: "three-block-line"}).first();

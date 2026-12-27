@@ -23,7 +23,7 @@ async function loadAssetPreview(asset, dimensions, options = {}) {
     if (asset.asset_type === "brick-geometry") {
       payload.preview_color = brickGeometryPreviewColor();
     }
-    if (generatedPreviewAssetTypes.has(asset.asset_type)) {
+    if (generatedPreviewAssetTypes.has(asset.asset_type) && !payload.materialized_brick_id) {
       payload.preview_color = brickGeometryPreviewColor();
       payload.generated_object_shape = options.generatedObjectShape || "cube";
       payload.generated_object_size =
@@ -128,6 +128,8 @@ async function restoreAssetTab(assetRef, primaryView = null, fallback = {}) {
     previewMode: fallback.preview_mode,
     previewView: fallback.preview_view,
     generatedObjectShape: fallback.generated_object_shape,
+    rendererBrick: fallback.renderer_brick,
+    rendererScene: fallback.renderer_scene,
   });
   state.openTabs.push(tab);
   await reloadTabSource(tab);

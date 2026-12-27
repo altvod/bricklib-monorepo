@@ -14,6 +14,7 @@ const byId: Record<string, string> = {
   "overview-tab": "Show project details and tools.",
   "structure-tab": "Browse the project tree. Right-click a category or asset for actions.",
   "assets-tab": "Filter assets and drag them into compatible editors.",
+  "stashes-tab": "Collect bricks locally. Drag over this tab to choose a stash.",
   "operations-tab": "Track background work and download completed exports.",
   "settings-tab": "Change Studio preferences and manage caches.",
   "refresh-assets": "Refresh assets and filter options.",

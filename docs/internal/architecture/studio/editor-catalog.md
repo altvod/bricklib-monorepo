@@ -24,7 +24,7 @@ port, set inventory and assignment type.
 | Variable | Formula | Value | — | — |
 | Camera preset | Camera type and parameters | Preview | Object | Yes |
 | Lighting preset | Reflection environment, exposure, orientation, rotation, contrast, strip intensity, typed lights, hemisphere strength, ambient occlusion, environment reflections, directional and point shadow casting, directional angular size | Preview | Camera/object | Yes |
-| Renderer preset | Engine, grouped settings, dependencies and reset controls from the server catalog | — | — | No |
+| Renderer preset | Engine, grouped settings, dependencies and reset controls from the server catalog | Sample or saved materialized brick, scene selector | Camera/object | Sample only |
 | Scene preset | Camera, lighting and renderer references, environment | Preview | Object | Yes |
 
 ## Project assets
@@ -33,6 +33,7 @@ port, set inventory and assignment type.
 | --- | --- | --- |
 | Manual | Scene, steps, inventory, Connect (Immediate or Enact), Continue and Continue all enactments, Rotate and Repeat after completion | Steps |
 | Composition | View, numeric instance list and rendering defaults | Selected view, [shared gizmo](previews.md#view-gizmo) with zoom, full-window control, thumbnail strip, Render menu with one-shot still, PNG and ZIP actions |
+| Local stash | Ordered runs aggregated by library reference, type, placement and spacing | 3D preview or Inventory, creation from materialized bricks |
 | Set | Brick rows with counts and extras, Scatter bricks, Calculator for temporary build groups | Inventory with optional extras, hidden in Calculator |
 | Document | Ordered sections, page layout and layers | Pages, Export |
 | Page format | Dimensions, orientation and margins | Page |

@@ -348,6 +348,8 @@ def render_asset_draft_preview(task: TaskSpec) -> TaskSucceeded:
             payload.get("generated_object_shape")
         ),
         generated_object_size=_optional_float(payload.get("generated_object_size")),
+        scene_preset_id=_optional_string(payload.get("scene_preset_id")),
+        materialized_brick_id=_optional_string(payload.get("materialized_brick_id")),
     )
     return TaskSucceeded()
 
@@ -694,6 +696,11 @@ def render_composition(task: TaskSpec) -> TaskSucceeded:
     app = _editor_app(
         data["project_dir"], data["cache_root_dir"], tuple(data["dependencies"])
     )
+    if data.get("brick_layout"):
+        from bricklib_application.brick_layout import render_layout
+
+        engine = configure(**data["renderers"]["default"])
+        return TaskSucceeded(render_layout(app, data["request"], engine))
     return TaskSucceeded(
         render_view(
             app,

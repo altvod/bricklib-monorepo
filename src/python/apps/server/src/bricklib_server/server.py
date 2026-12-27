@@ -531,7 +531,11 @@ class BricklibApiRouter:
                 )
             if parsed.path == "/api/sets/scatter":
                 return _json_response(scatter_response(self._app, body))
-            if parsed.path in ("/api/manuals/composition", "/api/previews/composition"):
+            if parsed.path in (
+                "/api/manuals/composition",
+                "/api/previews/composition",
+                "/api/previews/brick-layout",
+            ):
                 return _json_response(
                     composition_response(
                         self._app,
@@ -539,6 +543,7 @@ class BricklibApiRouter:
                         self._worker_orchestrator,
                         body,
                         parsed.path == "/api/manuals/composition",
+                        layout=parsed.path == "/api/previews/brick-layout",
                     )
                 )
             if parsed.path in ("/api/manuals/edit", "/api/previews/manual-editor"):
@@ -668,6 +673,7 @@ class _BricklibRequestHandler(BaseHTTPRequestHandler):
             "/api/previews/manual-steps",
             "/api/previews/arrangement",
             "/api/previews/composition",
+            "/api/previews/brick-layout",
             "/api/previews/manual-editor",
         ):
             try:

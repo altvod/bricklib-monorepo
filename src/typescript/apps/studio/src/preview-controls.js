@@ -373,6 +373,7 @@ function humanizeIdentifier(value) {
 }
 
 function editorTabIconName(tab) {
+  if (tab.scope === "stash") return "stash";
   if (isTagCloudTab(tab)) {
     return "tag-cloud";
   }

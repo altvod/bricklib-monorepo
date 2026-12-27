@@ -70,6 +70,7 @@ _PREVIEW_VIEW_ALLOWED_MODES = {
     "materialized-brick": ("camera", "object"),
     "lighting-preset": ("camera", "object"),
     "camera-preset": ("object",),
+    "renderer-preset": ("camera", "object"),
     "scene-preset": ("object",),
 }
 

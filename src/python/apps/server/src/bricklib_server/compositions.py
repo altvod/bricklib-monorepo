@@ -21,7 +21,7 @@ from bricklib_tasks.worker_task_types import (
 from bricklib_workspace.serialization.schemas.composition import CompositionSchema
 
 
-def composition_response(app, config, workers, body, generate):
+def composition_response(app, config, workers, body, generate, *, layout=False):
     data = _json_request(body)
     try:
         if generate:
@@ -31,17 +31,31 @@ def composition_response(app, config, workers, body, generate):
             )
             _required_string(data, "composition_id")
             return export_manual(app, data, set_id)
-        if data.get("all") is not True:
-            _required_string(data, "view_id")
-        if not isinstance(data.get("detail"), dict):
-            raise ValueError("Expected composition detail.")
+        if layout:
+            from bricklib_application.brick_layout import layout_renderer, render_layout
+
+            engine = layout_renderer(app, data)
+            if workers is None:
+                return render_layout(app, data, engine)
+            renderers = {"default": engine}
+        else:
+            if data.get("all") is not True:
+                _required_string(data, "view_id")
+            if not isinstance(data.get("detail"), dict):
+                raise ValueError("Expected composition detail.")
+            renderers = view_renderers(
+                app, data, CompositionSchema().load(data["detail"])
+            )
         dependencies = manual_preview_keys(app, "", None, None)
         cache_dir = str(config.render_cache_dir) if config.render_cache_dir else None
         if workers is None:
             return render_view(
-                app, data, cache_dir=cache_dir, dependencies=dependencies
+                app,
+                data,
+                cache_dir=cache_dir,
+                dependencies=dependencies,
+                renderers=renderers,
             )
-        renderers = view_renderers(app, data, CompositionSchema().load(data["detail"]))
         runtimes = {choice.engine for choice in renderers.values()}
         return workers.run(
             TaskSpec(
@@ -50,6 +64,7 @@ def composition_response(app, config, workers, body, generate):
                 required_capabilities=RENDER_CAPABILITIES,
                 payload={
                     **_worker_project_payload(app, config),
+                    "brick_layout": layout,
                     "request": {
                         k: v
                         for k, v in data.items()

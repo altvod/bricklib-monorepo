@@ -9,7 +9,7 @@ import { assetFromRef, clearPendingStructuredDraft, clearStructuredDraftCaches, 
 import { createIcon } from "../icons.ts";
 import { assetCreateCopyPayload, assetCreateCopySubtitle, assetSettingsCopyCandidate, copySettingsModalStillActive, copySettingsSelectedKeys, defaultAssetOperationId, derivedAssetSourcePathName, documentPreviewModalPageIndex, groupReferenceItemsByType, loadCopySettingsPlan, makeDocumentPreviewPageButton, renderAssetCreateCopyValidation, renderEditorPreview, renderMaterialEditorPreview, renderVariablePreviewPane, scrollSelectedBrowserItemIntoView, scrollSelectedTreeNodeIntoView } from "../inspector.js";
 import { attachPanelScroller } from "../operations.js";
-import { currentEditorExportSnapshot, previewOptionsForElement, editorDraftPreviewSupportedForTab, editorPreviewAutoRefreshEnabled, editorPreviewIsStale, editorPreviewRenderSnapshot } from "../preview.js";
+import { rendererSubject, currentEditorExportSnapshot, previewOptionsForElement, editorDraftPreviewSupportedForTab, editorPreviewAutoRefreshEnabled, editorPreviewIsStale, editorPreviewRenderSnapshot } from "../preview.js";
 import { assetIconName, configFileIconName, makeActionButton, makeIconButton } from "../preview-controls.js";
 import { assetOwnerLabel } from "../references.js";
 import { showError } from "../shell.js";
@@ -17,7 +17,8 @@ import { elements, state } from "../state.js";
 import { ownerEntityRef, ownerFilterValueForAsset, ownerFilterValueForConfigFile, setupAssetDragSource, setupAssetDropTarget } from "../structure.js";
 import { applyAssetTagState, findKnownAsset, knownAssetsOfType, resetBamsStepInspection, syncSelectionToActiveTab, syncTabDirty } from "../values.js";
 
-import { stillActions } from "./still-render.js";
+import { rendererPreview } from "./renderer-preview.js";
+import { runStill, stillActions } from "./still-render.js";
 import { loadAssetPreview, previewDimensionsForElement } from "../models.js";
 import { compositionPreview } from "./composition-preview.js";
 
@@ -1112,7 +1113,7 @@ export function createInspector({applyStructuredAssetDraft, saveActiveTab, initi
     }
     const toolbar = makeElement("div", { className: "preview-toolbar" });
     toolbar.dataset.previewToolbarTabId = tab.tabId;
-    if (tabSourceReady(tab) && ["ports", "pages"].includes(selectedPreviewMode(tab))) {
+    if (tabSourceReady(tab) && (tab.asset.asset_type === "renderer-preset" || ["ports", "pages"].includes(selectedPreviewMode(tab)))) {
       editorPreviewRenderSnapshot(tab);
     }
     const refresh = makeActionButton("reload compact", "Refresh", "refresh");
@@ -1150,7 +1151,7 @@ export function createInspector({applyStructuredAssetDraft, saveActiveTab, initi
       toolbar.append(toggle);
     }
     if (!["ports", "pages"].includes(selectedPreviewMode(tab))) {
-      const still = stillActions(tab, async (rendererSelection, _all, signal) => {
+      const request = async (rendererSelection, _all, signal) => {
         const snapshot = await currentEditorExportSnapshot(tab);
         signal.throwIfAborted();
         const element = toolbar.closest(".editor-preview-pane")?.querySelector(".editor-preview");
@@ -1163,9 +1164,19 @@ export function createInspector({applyStructuredAssetDraft, saveActiveTab, initi
         });
         if (!result.preview_url) throw new Error(result.message || "Preview unavailable.");
         return { url: previewImageUrl(result.preview_url), filename: tab.asset.asset_id + ".png" };
-      });
-      still.setAvailable(tabSourceReady(tab));
-      toolbar.append(still.button, still.menu);
+      };
+      if (tab.asset.asset_type === "renderer-preset") {
+        const download = makeActionButton("compact", "Download PNG", "download");
+        download.type = "button";
+        download.disabled = !tabSourceReady(tab);
+        download.onclick = () => runStill(request, { ...rendererSubject(tab), render_role: "preview" },
+          tab.asset.asset_id, false, false);
+        toolbar.append(download);
+      } else {
+        const still = stillActions(tab, request);
+        still.setAvailable(tabSourceReady(tab));
+        toolbar.append(still.button, still.menu);
+      }
     }
     const status = makeElement("span", {
       className: "preview-toolbar-status",
@@ -1220,6 +1231,9 @@ export function createInspector({applyStructuredAssetDraft, saveActiveTab, initi
       return renderVariablePreviewPane(tab);
     }
     if (mode === "preview") {
+      if (tab.asset.asset_type === "renderer-preset") {
+        return rendererPreview(tab, renderEditorPreview(tab), () => refreshEditorDraftPreview(tab));
+      }
       return renderEditorPreview(tab);
     }
     if (mode === "page") {

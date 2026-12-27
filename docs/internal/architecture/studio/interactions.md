@@ -35,6 +35,7 @@ irreversible losses clear before switching.
 | Transformation | Identity, translation, rotation | Transform template | Same sequence in same tab |
 | Geometry connections | Connection port | Connection port | Same geometry |
 | Provided and accepted placements | Primitive | Connection primitive | Both placement lists in one port |
+| Stash | Brick | Geometry or materialized brick matching the stash type | Append copies |
 | Set inventory | Brick | Materialized brick | Same set |
 | Lighting preset | Ambient, directional, point | None | Same preset |
 | Document sections | Manual, gallery, layered page, set inventory | None | Same document |

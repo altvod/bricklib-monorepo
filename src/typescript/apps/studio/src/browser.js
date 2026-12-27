@@ -52,6 +52,7 @@ function saveEditorWorkspace() {
 }
 
 function editorWorkspaceTab(tab) {
+  if (tab.scope === "stash") return { scope: "stash", id: tab.stash.id };
   if (tab.creation) {
     return { creation: tab.creation, tabId: tab.tabId, asset_ref: tab.asset.asset_ref,
       content: tab.content, data: tab.details.data, primary: tab.primaryView, raw: tab.geometryRaw };
@@ -74,6 +75,8 @@ function editorWorkspaceTab(tab) {
     preview_mode: tab.companionState?.previewMode || null,
     preview_view: tab.companionState?.previewView || null,
     generated_object_shape: tab.companionState?.generatedObjectShape || null,
+    renderer_brick: tab.companionState?.rendererBrick,
+    renderer_scene: tab.companionState?.rendererScene,
     asset_ref: tab.asset.asset_ref,
     source_filename: tab.asset.source_filename || tab.sourceFilename,
     source_location: tab.asset.source_location || tab.sourceLocation || null,
@@ -292,7 +295,7 @@ function previewVariantForAsset(asset, options = {}) {
     if (options.originalModel) parts.push("original");
     parts.push(`draft=${stableStringHash(options.draftContent)}`);
     if (options.rendererSelection) {
-      parts.push(options.rendererSelection.render_role, stableStringHash(JSON.stringify(
+      parts.push(JSON.stringify(options.rendererSelection), stableStringHash(JSON.stringify(
         [state.project?.scene_renderers, state.project?.renderer_presets],
       )));
     }

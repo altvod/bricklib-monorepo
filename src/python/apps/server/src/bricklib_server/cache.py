@@ -170,6 +170,8 @@ def _draft_preview_cache_key(
     preview_view: _PreviewViewState,
     generated_object_shape: GeneratedRegularObjectType | None = None,
     generated_object_size: float | None = None,
+    scene_preset_id: str | None = None,
+    materialized_brick_id: str | None = None,
 ) -> str:
     payload = {
         "version": 7,
@@ -188,7 +190,10 @@ def _draft_preview_cache_key(
     payload["renderer"] = renderer_config.identity()
     if asset_ref.kind == "materialized-brick":
         payload["bevels"] = _bevel_dependencies(app)
-    if renderer_config.engine != "pyrender":
+    if asset_ref.kind == "renderer-preset":
+        payload["scene"] = scene_preset_id
+        payload["brick"] = materialized_brick_id
+    if renderer_config.engine != "pyrender" or asset_ref.kind == "renderer-preset":
         payload["dependencies"] = manual_preview_keys(app, "", None, None)
     if generated_object_shape is not None:
         payload["generated_object_shape"] = generated_object_shape.value

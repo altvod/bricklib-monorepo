@@ -2,7 +2,7 @@ import { assetKey, makeElement, previewViewModesForTab, resetBamsStepPreviewQueu
 import { portPreviewVariant, reloadTabSource } from "./models.js";
 import { elements, generatedPreviewAssetTypes, generatedPreviewShapes, state, tagCloudTabId } from "./state.js";
 import { generatedObjectSize } from "./structure.js";
-import { makeSourceTab, previewViewStateForTab, renderedEditorPreviewSupportedForTab, syncTabDirty } from "./values.js";
+import { parseSimpleYamlDocument, makeSourceTab, previewViewStateForTab, renderedEditorPreviewSupportedForTab, syncTabDirty } from "./values.js";
 
 function resetPreviewQueue() {
   state.previewGeneration += 1;
@@ -93,6 +93,13 @@ function previewOptionsForElement(element) {
     options.generatedObjectShape = generatedPreviewShapeForTab(tab);
     options.generatedObjectSize = generatedObjectSize();
   }
+  if (tab.asset?.asset_type === "renderer-preset") {
+    options.rendererSelection = {
+      render_role: tab.companionState.navigating ? "navigation" : "preview",
+      ...rendererSubject(tab),
+    };
+    options.tab = tab;
+  }
   if (previewViewControlsEnabled() && previewViewSupportedForTab(tab)) {
     options.tab = tab;
     options.viewState = previewViewStateForTab(tab);
@@ -112,10 +119,18 @@ function previewViewSupportedForTab(tab) {
   return previewViewModesForTab(tab).length > 0;
 }
 
+export function rendererSubject(tab) {
+  return {
+    scene_preset_id: tab.companionState.rendererScene || state.project.default_scene_preset_id,
+    materialized_brick_id: tab.companionState.rendererBrick || undefined,
+  };
+}
+
 function generatedPreviewSupportedForTab(tab) {
   return (
     tab.scope === "asset" &&
     generatedPreviewAssetTypes.has(tab.asset.asset_type) &&
+    !tab.companionState?.rendererBrick &&
     selectedPreviewMode(tab) !== null
   );
 }
@@ -179,11 +194,30 @@ function currentEditorPreviewSnapshot(tab) {
   return snapshot;
 }
 
+export function rendererPolicy(tab, source = tab.content) {
+  let draft;
+  try {
+    draft = parseSimpleYamlDocument(source || "");
+  } catch {
+    return {};
+  }
+  const engine = state.project.render_engines.find(item => item.id === draft.engine);
+  const automatic = engine?.automatic && !engine.settings.some(field =>
+    field.manual_only.includes(draft.settings?.[field.key] ?? field.default));
+  return { engine, automatic: !!automatic };
+}
+
 function editorPreviewAutoRefreshEnabled(tab) {
+  if (tab.asset?.asset_type === "renderer-preset") {
+    const { engine, automatic } = rendererPolicy(tab);
+    const key = engine?.id + "/" + automatic;
+    return tab.companionState.refreshChoices?.[key] ?? automatic;
+  }
   return Boolean(tab.companionState?.editorPreviewAutoRefresh);
 }
 
 function editorPreviewIsStale(tab) {
+  if (tab.companionState?.navigating) return true;
   const draft = tab.companionState?.editorPreviewDraft || null;
   if (!draft) {
     // Until the first refresh, the ordinary asset renderer shows the saved file.
@@ -207,6 +241,9 @@ function updatePreviewToolbarStatus(tab) {
   );
   if (!toolbar) {
     return;
+  }
+  if (tab.asset?.asset_type === "renderer-preset") {
+    toolbar.querySelector(".preview-auto-refresh input").checked = editorPreviewAutoRefreshEnabled(tab);
   }
   const status = toolbar.querySelector(".preview-toolbar-status");
   status.textContent = editorPreviewIsStale(tab) ? "Stale" : "";

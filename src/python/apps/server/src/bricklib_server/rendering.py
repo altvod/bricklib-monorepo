@@ -82,6 +82,8 @@ def _render_asset_draft_preview(
     preview_view: _PreviewViewState,
     generated_object_shape: GeneratedRegularObjectType | None = None,
     generated_object_size: float | None = None,
+    scene_preset_id: str | None = None,
+    materialized_brick_id: str | None = None,
 ) -> None:
     if worker_orchestrator is None:
         _render_asset_draft_preview_inline(
@@ -97,6 +99,8 @@ def _render_asset_draft_preview(
             preview_view=preview_view,
             generated_object_shape=generated_object_shape,
             generated_object_size=generated_object_size,
+            scene_preset_id=scene_preset_id,
+            materialized_brick_id=materialized_brick_id,
         )
         return
 
@@ -110,6 +114,8 @@ def _render_asset_draft_preview(
                 "updated_content": updated_content,
                 "output_file": str(output_file),
                 "renderer": renderer_config.payload(),
+                "scene_preset_id": scene_preset_id,
+                "materialized_brick_id": materialized_brick_id,
                 "preview_width": preview_width,
                 "preview_height": preview_height,
                 "preview_scale": preview_scale,
@@ -485,6 +491,11 @@ def _project_response(app: BricklibApplication, runtimes=None) -> dict[str, obje
             {"id": p.id.value, "engine": p.engine, "settings": p.settings}
             for p in project.asset_library.renderer_presets
         ],
+        "default_scene_preset_id": (
+            project.asset_library.scene_presets[0].id.value
+            if project.asset_library.scene_presets
+            else None
+        ),
         "scene_renderers": {
             s.id.value: {
                 role: ref.value
