@@ -12,7 +12,7 @@ import { attachPanelScroller, clearCompletedOperations, hydrateOperationRegistry
 import { resetAllPreviewStates, resetPreviewQueue, restoreProjectFileTab, restoreTagCloudTab } from "./preview.js";
 import { bamsStepForPreviewElement, closeEditorTabContextMenu, flattenDetailFields, hasDirtyTabs, makeCompanionSection, renderCompanionFields } from "./preview-controls.js";
 import { applyTheme, restoreTheme, showError } from "./shell.js";
-import { assetFiltersStorageKey, assetPreviewHeightStorageKey, brickGeometryPreviewColorStorageKey, defaultAssetPreviewHeight, defaultBrickGeometryPreviewColor, defaultGeneratedObjectSize, editorWorkspaceStorageKey, elements, generatedObjectSizeStorageKey, imageUrlSeedStorageKey, maxAssetPreviewHeight, maxGeneratedObjectSize, minAssetPreviewHeight, minGeneratedObjectSize, previewRenderScaleStorageKey, previewViewControlsStorageKey, state } from "./state.js";
+import { configFileTypes, assetFiltersStorageKey, assetPreviewHeightStorageKey, brickGeometryPreviewColorStorageKey, defaultAssetPreviewHeight, defaultBrickGeometryPreviewColor, defaultGeneratedObjectSize, editorWorkspaceStorageKey, elements, generatedObjectSizeStorageKey, imageUrlSeedStorageKey, maxAssetPreviewHeight, maxGeneratedObjectSize, minAssetPreviewHeight, minGeneratedObjectSize, previewRenderScaleStorageKey, previewViewControlsStorageKey, state } from "./state.js";
 import { fillFilters, saveAssetFilters, normalizeOwnerFilterValue } from "./structure.js";
 
 function restoreAssetFilters() {
@@ -249,8 +249,10 @@ async function restoreEditorWorkspace() {
         (tab.scope === "config-file" && tab.config_ref) ||
         (tab.scope === "project-file" && tab.file_ref)
       ) {
+        const fileRef = tab.config_ref || tab.file_ref;
+        if (!configFileTypes.includes(fileRef.kind)) continue;
         await restoreProjectFileTab(
-          tab.config_ref || tab.file_ref,
+          fileRef,
           tab.title,
           tab.primary_view,
           { content: tab.content },

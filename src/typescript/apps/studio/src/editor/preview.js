@@ -3,7 +3,7 @@ import { previewStateKey, saveEditorWorkspace, updateAssetSelection } from "../b
 import { tabSourceReady } from "../editing.js";
 import { portPreviewState, selectedPreviewMode, applyAssetSourceMetadata, assetFromRef, assetKey, clearEditorPreviewAutoRefresh, defaultPrimaryViewForAsset, loadAssetContent, loadProjectFileContent, makeElement, previewViewModesForTab, titleCase } from "../foundation.js";
 import { createIcon } from "../icons.ts";
-import { previewDimensionsForElement } from "../models.js";
+import { previewDimensionsForElement, restoreStudioDraft } from "../models.js";
 import { rendererPolicy, editorPreviewIsStale, updatePreviewToolbarStatus, currentEditorPreviewSnapshot, editorDraftPreviewSupportedForTab, editorPreviewAutoRefreshEnabled, generatedPreviewShapeForTab, generatedPreviewSupportedForTab, makeTagCloudTab, previewOptionsForElement, previewViewControlsEnabled, previewViewSupportedForTab, resetPreviewStatesForAsset } from "../preview.js";
 import { editorPreviewRefreshDelayMs, generatedPreviewAssetTypes, generatedPreviewShapes, state, tagCloudTabId } from "../state.js";
 import { loadAssetAnnotations, previewElementAsset, previewViewStateForTab, resetBamsStepInspection, syncSelectionToActiveTab } from "../values.js";
@@ -300,7 +300,7 @@ export function createPreview({redrawPreviewContent, enqueueAssetPreview, render
         status: "Loading source...",
         busy: false,
         lastResult: null,
-        primaryView: "source",
+        primaryView: fileRef.kind === "studio-config" ? "editor" : "source",
         dirty: false,
         sourceFile: null,
         sourceFilename: title,
@@ -320,6 +320,7 @@ export function createPreview({redrawPreviewContent, enqueueAssetPreview, render
       tab.sourceFilename = source.source_filename;
       tab.status = "Source loaded.";
       tab.diagnostics = [];
+      await restoreStudioDraft(tab);
     }
     state.activeTabId = tabId;
     syncAndRenderSelection();

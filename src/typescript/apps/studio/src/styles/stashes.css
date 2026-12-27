@@ -76,12 +76,8 @@
   outline: 2px solid var(--danger-border);
   outline-offset: -2px;
 }
-.stash-preview .composition-stage {
-  display: grid;
-  place-items: center;
-}
-.stash-preview .composition-stage img {
-  position: absolute;
+.stash-preview .preview-frame {
+  --preview-ratio: calc(4 / 3);
 }
 .stash-preview .composition-stage:fullscreen {
   background: var(--panel);

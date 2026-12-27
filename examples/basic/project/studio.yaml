@@ -1,0 +1,9 @@
+version: 1
+defaults:
+  scene_preset_id: default-trimetric
+  camera_preset_id: default-trimetric
+  lighting_preset_id: default-studio
+brick_profile:
+  scene_preset_id: default-trimetric-flat
+composition:
+  scene_preset_id: default-trimetric

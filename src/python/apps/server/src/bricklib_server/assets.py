@@ -141,7 +141,7 @@ def _browser_items_response(
     ):
         items.extend(
             _browser_config_file_item_response(project, item)
-            for item in _project_config_file_nodes(project)
+            for item in _project_config_file_nodes()
             if not selected_types or item["kind"] in selected_types
         )
 
@@ -503,6 +503,7 @@ def _asset_create_response(
     save: bool,
 ) -> dict[str, object]:
     payload = _json_request(body)
+    editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
     if "materialization" in payload:
         inputs = payload["materialization"]
         if not isinstance(inputs, dict) or not all(
@@ -511,7 +512,6 @@ def _asset_create_response(
             raise ValueError("Expected geometry and material references")
         geometry = _asset_ref_from_payload(inputs["geometry"])
         material = _asset_ref_from_payload(inputs["material"])
-        editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
         if not save and "asset_ref" not in payload:
             return {"suggestion": editor.suggest_materialization(geometry, material)}
         if not isinstance(payload.get("asset_ref"), dict):
@@ -519,44 +519,40 @@ def _asset_create_response(
         result = editor.create_materialization(
             _asset_ref_from_payload(payload["asset_ref"]), geometry, material, save=save
         )
-        return _workspace_asset_edit_result_response(result)
-    asset_ref_payload = payload.get("asset_ref")
-    if not isinstance(asset_ref_payload, dict):
-        raise ValueError("Expected object field 'asset_ref'")
-    asset_ref = _asset_ref_from_payload(asset_ref_payload)
-    if asset_ref.kind == "composition" and "detail_data" in payload:
-        detail = payload["detail_data"]
-        if not isinstance(detail, dict):
-            raise ValueError("Expected composition detail.")
-        result = ProjectWorkspaceEditor(
-            app.project_dir, app.registry
-        ).create_composition(
-            asset_ref,
-            _required_string(payload, "source_path_name"),
-            _optional_entity_ref_from_payload(payload),
-            source_text_from_detail(asset_ref, detail),
-            save=save,
-        )
-        return _workspace_asset_edit_result_response(result)
-    if "initial_content" in payload:
-        result = ProjectWorkspaceEditor(
-            app.project_dir, app.registry
-        ).create_geometry_draft(
-            asset_ref, _required_string(payload, "initial_content"), save=save
-        )
-        return _workspace_asset_edit_result_response(result)
-    source_path_name = _required_string(payload, "source_path_name")
-    structural_parent = _optional_entity_ref_from_payload(payload)
-    workspace_editor = ProjectWorkspaceEditor(app.project_dir, app.registry)
-    result = (
-        workspace_editor.create_asset(asset_ref, source_path_name, structural_parent)
-        if save
-        else workspace_editor.check_asset_create(
-            asset_ref,
-            source_path_name,
-            structural_parent,
-        )
-    )
+    else:
+        asset_ref_payload = payload.get("asset_ref")
+        if not isinstance(asset_ref_payload, dict):
+            raise ValueError("Expected object field 'asset_ref'")
+        asset_ref = _asset_ref_from_payload(asset_ref_payload)
+        if asset_ref.kind == "composition" and "detail_data" in payload:
+            detail = payload["detail_data"]
+            if not isinstance(detail, dict):
+                raise ValueError("Expected composition detail.")
+            result = editor.create_composition(
+                asset_ref,
+                _required_string(payload, "source_path_name"),
+                _optional_entity_ref_from_payload(payload),
+                source_text_from_detail(asset_ref, detail),
+                save=save,
+            )
+        elif "initial_content" in payload:
+            result = editor.create_geometry_draft(
+                asset_ref, _required_string(payload, "initial_content"), save=save
+            )
+        else:
+            source_path_name = _required_string(payload, "source_path_name")
+            structural_parent = _optional_entity_ref_from_payload(payload)
+            result = (
+                editor.create_asset(asset_ref, source_path_name, structural_parent)
+                if save
+                else editor.check_asset_create(
+                    asset_ref,
+                    source_path_name,
+                    structural_parent,
+                )
+            )
+    if save and result.can_save:
+        app.registry = editor.registry
     return _workspace_asset_edit_result_response(result)
 
 
@@ -598,6 +594,8 @@ def _asset_copy_response(
             copy_contents=copy_contents,
         )
     )
+    if save and result.can_save:
+        app.registry = workspace_editor.registry
     return _workspace_asset_edit_result_response(result)
 
 
@@ -737,9 +735,19 @@ def _geometry_draft_response(
     payload = _json_request(body)
     library_id = _required_string(payload, "library_id")
     _project_library(app.registry, AssetLibraryReferenceId(library_id))
-    ref = AssetRef(LibraryRef(library_id), "brick-geometry", "draft")
-    adapter = editable_asset_adapter_for(ref)
     content = _required_string(payload, "content")
+    try:
+        data = yaml.safe_load(content)
+    except yaml.YAMLError as exc:
+        raise ValueError(f"Invalid YAML content: {exc}") from exc
+    if not isinstance(data, dict):
+        raise ValueError("Expected a geometry mapping")
+    identity = _required_string(
+        payload if "new_id" in payload else data,
+        "new_id" if "new_id" in payload else "id",
+    )
+    ref = AssetRef(LibraryRef(library_id), "brick-geometry", identity)
+    adapter = editable_asset_adapter_for(ref)
     if "new_id" in payload:
         content = adapter.replace_own_id(content, _required_string(payload, "new_id"))
     if "tags" in payload:

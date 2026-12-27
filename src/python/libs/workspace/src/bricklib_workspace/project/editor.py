@@ -9,9 +9,7 @@ from pathlib import Path
 from typing import Any
 
 import yaml
-from marshmallow import ValidationError
 
-from bricklib_assets.asset_library.loader import AssetLibraryLoader
 from bricklib_assets.catalog import ProjectAssetCatalog
 from bricklib_assets.editing.model import (
     AffectedAsset,
@@ -32,14 +30,17 @@ from bricklib_workspace.project.asset_dependencies import (
     DependencyNodeRef,
 )
 from bricklib_workspace.project.formula_policy import (
-    library_policy_diagnostics,
-    manual_source_diagnostics,
     project_policy_diagnostics,
 )
 from bricklib_workspace.project.model.project import MaterializedBrickNaming, Project
 from bricklib_workspace.project.model_files import check_model, model_roots
 from bricklib_workspace.project.project_loader import ProjectLoader
-from bricklib_workspace.project.project_schema import ProjectConfigSchema
+from bricklib_workspace.project.studio import (
+    parse_studio,
+    studio_scene,
+    studio_source,
+    validate_studio,
+)
 
 
 @dataclasses.dataclass(frozen=True)
@@ -159,6 +160,12 @@ class ProjectFileEditReference:
     id: str
 
 
+EDITABLE_CONFIG_FILES = {
+    ProjectFileEditReference("studio-config", "studio"): Path("studio.yaml"),
+    ProjectFileEditReference("cli-config", "cli"): Path("cli.yaml"),
+}
+
+
 @dataclasses.dataclass(frozen=True)
 class ProjectFileEditResult:
     """
@@ -170,6 +177,7 @@ class ProjectFileEditResult:
     source_filename: str
     updated_content: str
     diagnostics: tuple[AssetEditDiagnostic, ...]
+    detail: dict | None = None
 
     @property
     def can_save(self) -> bool:
@@ -912,7 +920,7 @@ class ProjectWorkspaceEditor:
         asset_ref: AssetRef,
         structural_parent: ProjectRef | AssetRef | None,
     ) -> str:
-        if asset_ref.kind in {"manual", "set", "composition"}:
+        if asset_ref.kind in {"manual", "set", "composition", "scene-preset"}:
             return _fallback_new_asset_source(self.registry, asset_ref)
         for candidate in _template_source_candidates(
             self.registry,
@@ -1065,8 +1073,16 @@ class ProjectWorkspaceEditor:
                         "error", "Geometry ID already exists", field_path="id"
                     )
                 )
+        elif self.registry.dependency_index.has_node(asset_ref):
+            diagnostics.append(
+                AssetEditDiagnostic(
+                    "error",
+                    f"Duplicate {asset_ref.kind} ID {asset_ref.id!r}",
+                    field_path="id",
+                )
+            )
 
-        if parsed is not None and file_updates:
+        if save and parsed is not None and file_updates:
             diagnostics.extend(
                 self._validate_planned_workspace_updates(
                     list(file_updates),
@@ -1408,6 +1424,8 @@ class ProjectFileEditor:
         Return the current source text for one project file.
         """
         path = _project_file_path(self.project_dir, self.registry, reference)
+        if reference.kind == "studio-config":
+            return studio_source(self.project_dir)
         return path.read_text(encoding="utf-8") if path.exists() else ""
 
     def source_file(self, reference: ProjectFileEditReference) -> Path:
@@ -1424,42 +1442,18 @@ class ProjectFileEditor:
         save: bool,
     ) -> ProjectFileEditResult:
         path = _project_file_path(self.project_dir, self.registry, reference)
-        diagnostics = list(
-            _check_project_file_content(reference, path, updated_content)
-        )
-        if not diagnostics and reference.kind == "project-config":
+        detail = None
+        diagnostics = []
+        if reference.kind == "studio-config":
             try:
-                config = ProjectConfigSchema().load(yaml.safe_load(updated_content))
-                policies = config["policies"]
-                for library in config["libraries"]:
-                    loaded = AssetLibraryLoader().load_library(
-                        self.project_dir / library.path
-                    )
-                    root = self.project_dir / library.path
-                    roots = model_roots(root, library)
-                    if roots:
-                        for geometry in loaded.brick_geometries:
-                            try:
-                                check_model(root / geometry.filename, roots)
-                            except (OSError, ValueError) as exc:
-                                diagnostics.append(
-                                    AssetEditDiagnostic(
-                                        "error",
-                                        f"{geometry.id.value}: {exc}: "
-                                        f"{geometry.filename}",
-                                    )
-                                )
-                    diagnostics.extend(
-                        library_policy_diagnostics(loaded, policies, library.id.value)
-                    )
-                diagnostics.extend(
-                    manual_source_diagnostics(self.registry, self.project_dir, policies)
-                )
-            except Exception as exc:
-                diagnostics.append(
-                    AssetEditDiagnostic("error", f"Invalid project config: {exc}")
-                )
+                detail = parse_studio(updated_content)
+                validate_studio(self.registry, detail)
+            except ValueError as exc:
+                diagnostics.append(AssetEditDiagnostic("error", str(exc)))
+        else:
+            diagnostics.extend(_check_project_file_content(reference, updated_content))
         result = ProjectFileEditResult(
+            detail=detail,
             reference=reference,
             source_file=path,
             source_filename=path.name,
@@ -1674,10 +1668,10 @@ def _fallback_new_asset_source(project: Project, asset_ref: AssetRef) -> str:
     if asset_ref.kind == "materialized-brick":
         return (
             f"id: {asset_id}\n"
-            f"geometry_id: {_first_library_asset_id(project, 'brick-geometry')}\n"
+            f"geometry_id: {_initial_library_asset_id(project, 'brick-geometry')}\n"
             "materialization:\n"
             "  type: single\n"
-            f"  material_id: {_first_library_asset_id(project, 'material')}\n"
+            f"  material_id: {_initial_library_asset_id(project, 'material')}\n"
         )
     if asset_ref.kind == "camera-preset":
         return (
@@ -1698,11 +1692,15 @@ def _fallback_new_asset_source(project: Project, asset_ref: AssetRef) -> str:
             "    intensity: 1\n"
         )
     if asset_ref.kind == "scene-preset":
-        lighting_id = _first_library_asset_id(project, "lighting-preset")
-        return (
-            f"id: {asset_id}\n"
-            f"camera_preset_id: {_first_library_asset_id(project, 'camera-preset')}\n"
-            f"lighting_preset_id: {lighting_id}\n"
+        return yaml.safe_dump(
+            dict(
+                id=asset_id,
+                camera_preset_id=_initial_library_asset_id(project, "camera-preset"),
+                lighting_preset_id=_initial_library_asset_id(
+                    project, "lighting-preset"
+                ),
+            ),
+            sort_keys=False,
         )
     if asset_ref.kind == "transform-template":
         return f"id: {asset_id}\ntransformation:\n  steps:\n    - type: identity\n"
@@ -1720,10 +1718,13 @@ def _fallback_new_asset_source(project: Project, asset_ref: AssetRef) -> str:
             "  sections: []\n"
         )
     if asset_ref.kind == "composition":
+        scene = studio_scene(project, "composition")
+        if scene is None:
+            raise ValueError("Create a scene preset before creating a composition")
         return yaml.safe_dump(
             dict(
                 id=asset_id,
-                scene_preset_id=_first_library_asset_id(project, "scene-preset"),
+                scene_preset_id=scene.value,
                 views=[dict(id="default")],
                 instances=[],
             ),
@@ -1739,19 +1740,27 @@ def _fallback_new_asset_source(project: Project, asset_ref: AssetRef) -> str:
     raise ValueError(f"No new-asset template is available for {asset_ref.kind!r}")
 
 
-def _first_library_asset_id(project: Project, asset_type: str) -> str:
+def _initial_library_asset_id(project: Project, asset_type: str) -> str:
+    if asset_type in {"camera-preset", "lighting-preset"}:
+        if project.studio_error:
+            raise ValueError(project.studio_error)
+        configured = project.studio.get("defaults", {}).get(
+            asset_type.replace("-", "_") + "_id"
+        )
+        if configured:
+            return configured
     for project_library in project.asset_libraries:
         items = getattr(project_library.library, _asset_attribute(asset_type))
         if items:
             return items[0].id.value
-    return f"missing-{asset_type}"
+    raise ValueError(f"Create a {asset_type} before referencing it")
 
 
 def _first_project_asset_id(project: Project, asset_type: str) -> str:
     for asset in ProjectAssetCatalog(project).assets():
         if isinstance(asset.ref.owner, ProjectRef) and asset.ref.kind == asset_type:
             return asset.ref.id
-    return f"missing-{asset_type}"
+    raise ValueError(f"Create a {asset_type} before referencing it")
 
 
 def _copy_workspace_libraries(
@@ -1991,12 +2000,8 @@ def _project_file_path(
     reference: ProjectFileEditReference,
 ) -> Path:
     relative_path: Path | None = None
-    if reference.kind == "project-config" and reference.id == "project":
-        relative_path = Path("project.yaml")
-    elif reference.kind == "cli-config" and reference.id == "cli":
-        relative_path = Path("cli.yaml")
-    elif reference.kind == "orchestration-config" and reference.id == "orchestration":
-        relative_path = Path("orchestration.yaml")
+    if reference in EDITABLE_CONFIG_FILES:
+        relative_path = EDITABLE_CONFIG_FILES[reference]
     elif reference.kind == "manual":
         relative_path = _definition_path(_project_manuals(project), reference.id)
     elif reference.kind == "document":
@@ -2040,7 +2045,13 @@ def _project_file_path(
     if relative_path is None:
         raise ValueError(f"Unknown {reference.kind} {reference.id!r}")
     path = _resolve_project_file_path(project_dir, relative_path)
-    if not path.exists():
+    # An editable file can be a symlink to a startup file.
+    if any(
+        path == (project_dir / name).resolve()
+        for name in ("project.yaml", "orchestration.yaml")
+    ):
+        raise ValueError("Startup configuration is managed outside the editor")
+    if not path.exists() and reference.kind != "studio-config":
         raise ValueError(f"Project file does not exist: {relative_path}")
     return path
 
@@ -2106,10 +2117,9 @@ def _unique_paths(paths: list[Path]) -> tuple[Path, ...]:
 
 def _check_project_file_content(
     reference: ProjectFileEditReference,
-    path: Path,
     content: str,
 ) -> tuple[AssetEditDiagnostic, ...]:
-    if reference.kind not in {"project-config", "cli-config", "orchestration-config"}:
+    if reference not in EDITABLE_CONFIG_FILES:
         return (
             AssetEditDiagnostic(
                 "error", "Use the asset editor for asset updates, including manuals."
@@ -2122,30 +2132,10 @@ def _check_project_file_content(
                 message="Updated content is empty",
             ),
         )
-    if path.suffix in {".yaml", ".yml"}:
-        try:
-            data = yaml.safe_load(content)
-        except yaml.YAMLError as exc:
-            return (
-                AssetEditDiagnostic(
-                    severity="error",
-                    message=f"Invalid YAML content: {exc}",
-                ),
-            )
-        if reference.kind == "orchestration-config" and reference.id == "orchestration":
-            try:
-                from bricklib_execution.serialization.schemas.orchestration import (
-                    OrchestrationConfigSchema,
-                )
-
-                OrchestrationConfigSchema().load(data or {})
-            except (TypeError, ValueError, ValidationError) as exc:
-                return (
-                    AssetEditDiagnostic(
-                        severity="error",
-                        message=f"Invalid orchestration config: {exc}",
-                    ),
-                )
+    try:
+        yaml.safe_load(content)
+    except yaml.YAMLError as exc:
+        return (AssetEditDiagnostic("error", f"Invalid YAML content: {exc}"),)
     return ()
 
 

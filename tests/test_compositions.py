@@ -53,6 +53,17 @@ class CompositionTest(unittest.TestCase):
             "detail"
         ]
 
+    def test_manual_style_takes_precedence_over_composition_default(self):
+        self.app.registry.studio["composition"]["scene_preset_id"] = (
+            "default-trimetric-flat"
+        )
+        self.assertEqual(self.export()["scene_preset_id"], "default-trimetric")
+        self.request["scene_preset_id"] = "default-trimetric-flat"
+        self.assertEqual(self.export()["scene_preset_id"], "default-trimetric-flat")
+        self.request.pop("scene_preset_id")
+        self.app.registry.manual_styles = ()
+        self.assertEqual(self.export()["scene_preset_id"], "default-trimetric-flat")
+
     def test_floor_position(self):
         from marshmallow import ValidationError
 

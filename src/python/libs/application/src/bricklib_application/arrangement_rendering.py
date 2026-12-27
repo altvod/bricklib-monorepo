@@ -66,12 +66,12 @@ def geometry(directory, project, clip, kinds):
         boxes[kind] = np.array([points.min(axis=0), points.max(axis=0)])
 
     def settle(identities, seed):
+        from bricklib_application.collision_shapes import collision_shape
         from bricklib_application.scattering import default_scatterer
-        from bricklib_application.scattering.generate import _shape
         from bricklib_video.arrangements import Brick, pose
 
         proxies = {
-            k: _shape(cache, assets.resolve_asset(k))
+            k: collision_shape(cache, assets.resolve_asset(k))
             for k in sorted({k for k, _ in identities})
         }
         poses = default_scatterer().scatter([proxies[k] for k, _ in identities], seed)

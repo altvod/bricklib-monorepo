@@ -6,12 +6,15 @@ from pathlib import Path
 import numpy as np
 from PIL import Image
 
+from bricklib_application.app import _BRICK_INSTANCE_ID, BricklibApplication
+from bricklib_application.brick_profile import _views
 from bricklib_application.profile_card import (
     _connection_images,
     _entry,
     connection_grid,
     profile_options,
 )
+from bricklib_core.colors.model import RgbaColor
 from bricklib_rendering_pyrender.annotations import PortArrow
 from bricklib_rendering_pyrender.port_layers import _crossings, _glyph, port_layers
 from bricklib_workspace.project.project_loader import ProjectLoader
@@ -22,6 +25,7 @@ class BrickProfileTest(unittest.TestCase):
     def setUpClass(cls):
         project = Path(__file__).resolve().parents[1] / "examples/basic/project"
         registry = ProjectLoader().load_project(str(project))
+        cls.app = BricklibApplication(project, registry)
         cls.connections = next(
             g.connections
             for g in registry.asset_libraries[0].library.brick_geometries
@@ -31,19 +35,36 @@ class BrickProfileTest(unittest.TestCase):
     def test_fixed_sizes_and_defaults(self):
         self.assertEqual(
             profile_options({}),
-            dict(width=3600, height=2400, connections="standard", transparent=False),
+            dict(width=3600, height=2400, connections="standard"),
         )
+        # Older clients may still submit the removed preference.
+        self.assertEqual(profile_options({"transparent": True}), profile_options({}))
         for layout, size in (("portrait", (2400, 3600)), ("square", (3000, 3000))):
             options = profile_options({"layout": layout})
             self.assertEqual((options["width"], options["height"]), size)
         for settings in (
             {"connections": "hidden"},
             {"layout": "wide"},
-            {"transparent": "false"},
             True,
         ):
             with self.assertRaises(ValueError):
                 profile_options(settings)
+
+    def test_transmission_samples_white_before_card_compositing(self):
+        state, instantiator = self.app._make_processor_with_brick(
+            self.app._resolve_materialized_brick("example.brick-01-default"),
+            _BRICK_INSTANCE_ID,
+        )
+        views = _views(
+            self.app,
+            state,
+            instantiator,
+            np.array([[-10, -10, -10], [10, 10, 10]]),
+            self.app.get_default_scene_preset_id(),
+        )
+        self.assertEqual(
+            [view.scene.background for view in views], [RgbaColor(1, 1, 1, 0)] * 10
+        )
 
     def test_formulas_retain_source_order_and_units(self):
         bottom = next(c for c in self.connections if c.name.name == "bottom")

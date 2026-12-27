@@ -12,14 +12,16 @@ requirements are in [build tooling](docs/internal/build-tooling.md).
 ```sh
 just setup
 just example-check
-just local-up
+just docker-up
 ```
 
 Open [Studio](http://127.0.0.1:8764/) and choose **Assets**. Select
 `brick-01-default` to inspect its material, geometry and preview. Saving edits
-writes to the selected project. Stop the local stack with `just local-down`.
+writes to the selected project. Stop the Docker stack with `just docker-down`.
 
-For native development run `just server` and `just studio` in separate terminals.
+For native development use `just native-up` and `just native-down`. See the
+[launcher commands and settings](infra/README.md) for status, logs and separate
+environment files. To run in separate terminals use `just server` and `just studio`.
 The CLI also runs independently.
 
 ```sh
@@ -37,7 +39,7 @@ just verify
 | [Examples](examples/README.md) | Self-contained library and project |
 | [Projects](projects/README.md) | Optional at-sets checkout and local model files |
 | [Resources](resources/README.md) | Ownership of artwork and product resources |
-| [Infrastructure](infra/README.md) | Local Docker Compose environment |
+| [Infrastructure](infra/README.md) | Docker and native launchers |
 | [Tools](tools/README.md) | Dependency checks and end-to-end verification |
 
 Run `just` for the command list. Read [development guidance](docs/internal/development.md)

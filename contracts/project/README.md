@@ -11,10 +11,25 @@ and let the backend locate storage. Source filenames and directory names may dif
 from IDs. Preserve identity on path changes. For ID changes update references
 in assets and configuration, including parser spans in formulas and BAMS.
 
-Keep `project.yaml`, `cli.yaml` and `orchestration.yaml` separate from editable
-assets. Manuals, documents, styles, formats, sets, videos and profiles are assets.
+Manage `project.yaml` and optional `orchestration.yaml` outside Studio. The server
+loads and validates them at startup. Only `cli.yaml` and `studio.yaml` use the
+[configuration editing API](../api/README.md). Manuals, documents, styles, formats, sets, videos and profiles are assets.
 See [directory formats](../../docs/public/reference/project-configuration.md)
 and the [workspace schema](../../src/python/libs/workspace/src/bricklib_workspace/project/project_schema.py).
+
+## Studio defaults
+
+User IDs are opaque. Resolve roles from explicit references and documented
+inheritance. A missing [Studio file](../../examples/basic/project/studio.yaml)
+is equivalent to `version: 1`. Parse with the
+[Studio schema](../../src/python/libs/workspace/src/bricklib_workspace/project/studio.py).
+Index every preset reference, including repeated uses, and rewrite them on rename.
+Validate kinds and targets before saving. Keep erroneous source accessible for repair.
+New compositions inherit `composition.scene_preset_id`, then
+`defaults.scene_preset_id`, then the first available scene. Explicit selections
+and the source manual style take precedence in that order. Brick profiles use
+`brick_profile.scene_preset_id` with the same general fallback.
+Studio choices do not change CLI defaults or saved asset settings.
 
 ## Library models
 

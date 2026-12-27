@@ -9,6 +9,7 @@ import time
 import unittest
 from http import HTTPStatus
 from pathlib import Path
+from unittest.mock import patch
 
 import yaml
 
@@ -827,9 +828,9 @@ class BricklibApiServerTest(unittest.TestCase):
             ["brick-01-default", "brick-02-default", "brick-03-two-color"],
         )
         project_config = payload["children"][1]["children"][0]
-        self.assertNotIn(
-            "server",
-            [item["id"] for item in project_config["children"]],
+        self.assertEqual(
+            ["studio.yaml", "cli.yaml"],
+            [item["path"] for item in project_config["children"]],
         )
         manual_styles = payload["children"][1]["children"][1]
         self.assertEqual(manual_styles["kind"], "asset-type")
@@ -934,10 +935,9 @@ class BricklibApiServerTest(unittest.TestCase):
         )
         self.assertIn(("project", "manual", "three-block-line"), library_assets)
         self.assertIn(("project", "set", "set-001"), library_assets)
-        self.assertIn(("project-config", "project"), config_files)
-        self.assertIn(("cli-config", "cli"), config_files)
-        self.assertIn(("orchestration-config", "orchestration"), config_files)
-        self.assertNotIn(("server-config", "server"), config_files)
+        self.assertEqual(
+            config_files, {("studio-config", "studio"), ("cli-config", "cli")}
+        )
 
     def test_browser_filters_use_resolved_inventory_and_distinct_ports(self) -> None:
         items = _router(self.app).handle_get("/api/browser/items").json()["items"]
@@ -991,7 +991,7 @@ class BricklibApiServerTest(unittest.TestCase):
             _router(self.app)
             .handle_get(
                 "/api/browser/items?"
-                "owner_type=project&owner_id=example-project&asset_type=project-config"
+                "owner_type=project&owner_id=example-project&asset_type=cli-config"
             )
             .json()
         )
@@ -1001,7 +1001,7 @@ class BricklibApiServerTest(unittest.TestCase):
                 (item["item_type"], item["kind"], item["id"], item["source_filename"])
                 for item in payload["items"]
             ],
-            [("config-file", "project-config", "project", "project.yaml")],
+            [("config-file", "cli-config", "cli", "cli.yaml")],
         )
 
     def test_geometry_materialization_creation(self) -> None:
@@ -1155,6 +1155,57 @@ class BricklibApiServerTest(unittest.TestCase):
             model.unlink()
             with self.assertRaisesRegex(ValueError, "extra.*missing"):
                 app.validate_project()
+
+    def test_create_and_copy_check_locally_then_validate_and_reload_once(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory).resolve()
+            project = root / "project"
+            library = root / "asset-library"
+            shutil.copytree(self.project_path, project)
+            shutil.copytree(self.project_path.parent / "asset-library", library)
+            app = BricklibApplication(project, ProjectLoader().load_project(project))
+            router = _router(app)
+            owner = app.registry.asset_libraries[0].reference.id.value
+            source = _asset_ref(owner, "scene-preset", "new-scene")
+            target = _asset_ref(owner, "scene-preset", "another-scene")
+            for action, refs in (
+                ("create", {"asset_ref": source}),
+                ("copy", {"source_asset_ref": source, "target_asset_ref": target}),
+            ):
+                with self.subTest(action=action):
+                    filename = f"{action}-destination.yaml"
+                    path = library / "scene-presets" / filename
+                    payload = dict(refs, source_path_name=filename)
+                    check = f"/api/assets/check-{action}"
+                    save = f"/api/assets/{action}"
+                    with patch.object(
+                        ProjectLoader,
+                        "load_project",
+                        wraps=ProjectLoader().load_project,
+                    ) as load:
+                        result = _post_json(router, check, payload)
+                        self.assertTrue(result["can_save"], result)
+                        load.assert_not_called()
+                        self.assertFalse(path.exists())
+                        load.side_effect = ValueError("Invalid staged project")
+                        rejected = _post_json(router, save, payload)
+                        self.assertFalse(rejected["can_save"])
+                        self.assertFalse(path.exists())
+                        load.reset_mock(side_effect=True)
+                        saved = _post_json(router, save, payload)
+                        self.assertTrue(saved["can_save"], saved)
+                        self.assertTrue(path.exists())
+                        self.assertEqual(load.call_count, 2)
+                        staged, live = load.call_args_list
+                        self.assertNotEqual(Path(staged.args[0]), project)
+                        self.assertEqual(Path(live.args[0]), project)
+                        payload["source_path_name"] = "unused.yaml"
+                        duplicate = _post_json(router, check, payload)
+                        self.assertFalse(duplicate["can_save"])
+                        self.assertIn(
+                            "Duplicate", duplicate["diagnostics"][0]["message"]
+                        )
+                        self.assertEqual(load.call_count, 2)
 
     def test_asset_create_endpoint_writes_new_library_asset(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
@@ -2609,28 +2660,68 @@ class BricklibApiServerTest(unittest.TestCase):
         self.assertFalse(payload["can_save"])
         self.assertIn("lowercase", payload["diagnostics"][0]["message"])
 
-    def test_config_file_content_endpoint_returns_project_yaml(self) -> None:
-        payload = (
-            _router(self.app)
-            .handle_get("/api/config-files/content?kind=project-config&id=project")
-            .json()
-        )
-
-        self.assertEqual(payload["source_filename"], "project.yaml")
-        self.assertIn("id: example-project", payload["content"])
-
-    def test_config_file_content_endpoint_returns_orchestration_yaml(self) -> None:
-        payload = (
-            _router(self.app)
-            .handle_get(
-                "/api/config-files/content?kind=orchestration-config&id=orchestration"
+    def test_config_file_endpoints_reject_startup_files(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            project = root / "project"
+            shutil.copytree(self.project_path, project)
+            shutil.copytree(
+                self.project_path.parent / "asset-library", root / "asset-library"
             )
-            .json()
-        )
+            registry = ProjectLoader().load_project(project)
+            app = BricklibApplication(project, registry)
+            router = _router(app)
+            for kind, item_id, filename in (
+                ("project-config", "project", "project.yaml"),
+                ("orchestration-config", "orchestration", "orchestration.yaml"),
+            ):
+                with self.subTest(kind=kind):
+                    path = project / filename
+                    original = path.read_text()
+                    response = router.handle_get(
+                        f"/api/config-files/content?kind={kind}&id={item_id}"
+                    )
+                    self.assertEqual(response.status, HTTPStatus.BAD_REQUEST)
+                    self.assertNotIn("content", response.json())
+                    body = json.dumps(
+                        {
+                            "config_ref": {"kind": kind, "id": item_id},
+                            "updated_content": original + "\n# change\n",
+                        }
+                    ).encode()
+                    for operation in ("check-update", "save-update"):
+                        response = router.handle_post(
+                            f"/api/config-files/{operation}", body
+                        )
+                        self.assertEqual(response.status, HTTPStatus.BAD_REQUEST)
+                        self.assertIn("error", response.json())
+                    self.assertEqual(path.read_text(), original)
+                    self.assertIs(app.registry, registry)
 
-        self.assertEqual(payload["source_filename"], "orchestration.yaml")
-        self.assertIn("version: 1", payload["content"])
-        self.assertIn("video-encode", payload["content"])
+    def test_config_file_editor_rejects_symlink_to_startup_file(self):
+        with tempfile.TemporaryDirectory() as directory:
+            project = Path(directory)
+            path = project / "project.yaml"
+            path.write_text("id: sample\nlibraries: []\n")
+            app = BricklibApplication(project, ProjectLoader().load_project(project))
+            (project / "cli.yaml").symlink_to(path)
+            router = _router(app)
+            response = router.handle_get(
+                "/api/config-files/content?kind=cli-config&id=cli"
+            )
+            self.assertEqual(response.status, HTTPStatus.BAD_REQUEST)
+            original = path.read_bytes()
+            response = router.handle_post(
+                "/api/config-files/save-update",
+                json.dumps(
+                    {
+                        "config_ref": {"kind": "cli-config", "id": "cli"},
+                        "updated_content": "version: 1\n",
+                    }
+                ).encode(),
+            )
+            self.assertEqual(response.status, HTTPStatus.BAD_REQUEST)
+            self.assertEqual(path.read_bytes(), original)
 
     def test_project_asset_metadata_endpoint_returns_precomputed_references(
         self,
@@ -2835,8 +2926,8 @@ class BricklibApiServerTest(unittest.TestCase):
             "/api/config-files/check-update",
             {
                 "config_ref": {
-                    "kind": "project-config",
-                    "id": "project",
+                    "kind": "cli-config",
+                    "id": "cli",
                 },
                 "updated_content": "id: [broken\n",
             },
@@ -2844,28 +2935,6 @@ class BricklibApiServerTest(unittest.TestCase):
 
         self.assertFalse(payload["can_save"])
         self.assertEqual(payload["diagnostics"][0]["severity"], "error")
-
-    def test_orchestration_config_file_check_update_reports_schema_errors(
-        self,
-    ) -> None:
-        payload = _post_json(
-            _router(self.app),
-            "/api/config-files/check-update",
-            {
-                "config_ref": {
-                    "kind": "orchestration-config",
-                    "id": "orchestration",
-                },
-                "updated_content": "version: 1\npools:\n  render:\n    workers: 0\n",
-            },
-        )
-
-        self.assertFalse(payload["can_save"])
-        self.assertEqual(payload["diagnostics"][0]["severity"], "error")
-        self.assertIn(
-            "Invalid orchestration config",
-            payload["diagnostics"][0]["message"],
-        )
 
     def test_config_file_save_update_writes_and_reloads_project(self) -> None:
         with tempfile.TemporaryDirectory() as temporary_dir:
@@ -2879,7 +2948,7 @@ class BricklibApiServerTest(unittest.TestCase):
             app = BricklibApplication(root / "project", registry)
             router = _router(app)
             content = router.handle_get(
-                "/api/config-files/content?kind=project-config&id=project"
+                "/api/config-files/content?kind=cli-config&id=cli"
             ).json()["content"]
 
             payload = _post_json(
@@ -2887,22 +2956,22 @@ class BricklibApiServerTest(unittest.TestCase):
                 "/api/config-files/save-update",
                 {
                     "config_ref": {
-                        "kind": "project-config",
-                        "id": "project",
+                        "kind": "cli-config",
+                        "id": "cli",
                     },
                     "updated_content": content.replace(
-                        "description: Example project",
-                        "description: Edited example project",
+                        "reports/documents",
+                        "reports/updated",
                     ),
                 },
             )
 
             self.assertTrue(payload["can_save"])
             self.assertIn(
-                "Edited example project",
-                (root / "project" / "project.yaml").read_text(encoding="utf-8"),
+                "reports/updated",
+                (root / "project" / "cli.yaml").read_text(encoding="utf-8"),
             )
-            self.assertIn("Edited example project", app.registry.description)
+            self.assertIsNot(app.registry, registry)
 
     def test_manual_inspection_endpoint_returns_backend_step_metadata(self) -> None:
         content = (self.project_path / "manuals" / "three-block-line.bams").read_text(

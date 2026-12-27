@@ -3,6 +3,18 @@
 [Studio guide](index.md) · [User controls](../../../public/reference/studio.md#choose-when-to-refresh)
 · [Shared gizmo API](../../../../src/typescript/apps/studio/README.md#shared-3d-view-controls)
 
+## Size the image frame
+
+For a fixed output, give the available space to `.preview-fit` and place a
+`.preview-frame` inside it. Set `--preview-ratio` to width divided by height
+(square by default). The frame fits both axes as the pane resizes. Keep controls
+on the outer stage and apply pan and zoom only to the image. For views with
+different output sizes, use the displayed bitmap's dimensions while a draft is stale.
+
+For an asset rendered to the available space, request the viewport's inner
+dimensions through `previewDimensionsForElement`. Keep saved brick thumbnails
+square so multiple panes can reuse one cached render.
+
 ## Decide who refreshes
 
 | Surface | Refresh policy |
@@ -14,7 +26,7 @@
 | Set editor and Inventory | Show entries in draft order. Update aliases and quantities locally. Queue visible thumbnails of saved materialized bricks using the browser cache and dimensions. |
 | Renderer preset | Render the draft once on opening or changing subjects or scenes. Default Auto-refresh to the engine’s automatic policy for its current settings. Use a labeled navigation preview for expensive drafts. |
 | [Ports](../../../../src/typescript/apps/studio/src/editor/port-arrows.js) | `port-arrows` uses draft geometry and the shared preview pose. Visibility, highlighting, labels and opacity composite locally. The `ports` workspace key still selects Matching bricks and retains independent match settings. |
-| [Brick Profile](../../../../src/typescript/apps/studio/src/editor/brick-profile.js) | Use the asset draft snapshot with canonical pose. Layout, connection detail and background are local preferences. Expand and PNG export await pending edits and use current source. |
+| [Brick Profile](../../../../src/typescript/apps/studio/src/editor/brick-profile.js) | Use the asset draft snapshot with canonical pose. Layout and connection detail are local preferences. Profiles always have an opaque white background. Expand and PNG export await pending edits and use current source. |
 | Rendered asset companion | Initial render, **Refresh** and **Auto-refresh** per open tab when available. |
 | Document Pages | Same draft controls, plus a separate document cache action. |
 | Manual Steps | Initial inspection, **Refresh** and a browser-wide **Auto-refresh** preference for manuals. |

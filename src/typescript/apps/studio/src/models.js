@@ -71,13 +71,9 @@ function previewDimensionsForElement(element) {
   if (element.classList.contains("asset-card-preview")) {
     return assetCardPreviewDimensions(previewElementAsset(element));
   }
-  const rect = element.getBoundingClientRect();
-  const width = Math.round(
-    rect.width || element.clientWidth || elements.assetList.clientWidth || 360,
-  );
-  const height = Math.round(
-    rect.height || element.clientHeight || configuredAssetPreviewHeight(),
-  );
+  // Match the image area inside the viewport border.
+  const width = element.clientWidth || elements.assetList.clientWidth || 360;
+  const height = element.clientHeight || configuredAssetPreviewHeight();
   return {
     width: Math.max(96, width),
     height: Math.max(minAssetPreviewHeight, height),
@@ -87,6 +83,17 @@ function previewDimensionsForElement(element) {
 
 export async function readStructuredSource(tab) {
   const sequence = tab.sourceDraftSequence;
+  if (tab.fileRef?.kind === "studio-config") {
+    const result = await sendJson("/api/config-files/check-update", {
+      config_ref: tab.fileRef, updated_content: tab.content,
+    });
+    if (sequence !== tab.sourceDraftSequence) throw new Error("Source changed during validation.");
+    tab.diagnostics = result.diagnostics;
+    if (!result.detail) throw new Error(result.diagnostics[0]?.message || "Invalid configuration.");
+    tab.studioDraft = result.detail;
+    tab.sourceNeedsParsing = false;
+    return;
+  }
   const result = await sendJson("/api/assets/render-structured-source", {
     asset_ref: tab.asset.asset_ref,
     content: tab.content,
@@ -159,6 +166,18 @@ async function restoreAssetTab(assetRef, primaryView = null, fallback = {}) {
   syncTabDirty(tab);
 }
 
+export async function restoreStudioDraft(tab) {
+  if (tab.fileRef?.kind !== "studio-config") return;
+  try {
+    await readStructuredSource(tab);
+    delete tab.sourceParseError;
+  } catch (error) {
+    tab.sourceParseError = error.message;
+    tab.sourceNeedsParsing = true;
+    tab.primaryView = "source";
+  }
+}
+
 async function reloadTabSource(tab) {
   try {
     const source =
@@ -178,6 +197,7 @@ async function reloadTabSource(tab) {
     }
     tab.status = "Source loaded.";
     tab.diagnostics = [];
+    await restoreStudioDraft(tab);
   } catch (error) {
     tab.content = "";
     tab.originalContent = "";
@@ -318,7 +338,7 @@ function manualAnimationStyleDraft(tab) {
   }
   const data = assetDetailData(tab) || {};
   const draft = normalizeManualAnimationStyleDraft({
-    id: tab.asset?.asset_id || data.id || "animation-style",
+    id: tab.asset?.asset_id || data.id || "",
     description: data.description ?? "",
     tags: data.tags || tab.asset?.tags || [],
     manualStyleId:
@@ -431,7 +451,7 @@ function manualStyleFallbackDraft(tab) {
       view: {
         kind: "counted",
       },
-      scenePresetId: scenePresetId ? `${scenePresetId}-flat` : "",
+      scenePresetId: "",
       environment: { floorColor: null },
       tileOutput: null,
       tileBackground: null,

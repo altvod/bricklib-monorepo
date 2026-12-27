@@ -1,3 +1,4 @@
+import { checkPreviewFrame } from "./preview-frames.mjs";
 import { checkViewControls } from "./view-controls.mjs";
 import assert from "node:assert/strict";
 
@@ -18,6 +19,10 @@ export async function testManualEditor(page) {
   };
   const draft = "id = $$three-block-line\n";
   await tab("Source");
+  const summary = page.locator(".bams-step > summary").first();
+  await summary.click();
+  await checkPreviewFrame(page.locator(".bams-step[open] .bams-step-preview-image").first(), true);
+  await summary.click();
   const mode = page.locator(".bams-companion-section").getByLabel("Auto-refresh");
   await mode.check();
   await page.locator(".source-editor:read-write").fill(draft + "# pending");
@@ -28,6 +33,7 @@ export async function testManualEditor(page) {
   await tab("Editor");
   await click("New");
   await checkDefault();
+  await checkPreviewFrame(editor.locator(".me-tile img[src]").first());
   await click("Deselect");
   assert.ok(await button("Confirm").isDisabled());
   await editor.getByLabel("Search").fill("no-match");
@@ -49,7 +55,7 @@ export async function testManualEditor(page) {
   await click("New");
   await tile("brick-01-default");
   await click("Confirm");
-  await editor.locator(".me-image img").waitFor();
+  await checkPreviewFrame(editor.locator(".me-image img[src]"), true);
   await editor.locator(".me-rendering").waitFor({ state: "detached" });
   assert.ok(await button("Connect").isEnabled());
   const steps = page.locator(".bams-companion-section");

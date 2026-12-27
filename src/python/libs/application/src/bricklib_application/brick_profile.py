@@ -23,6 +23,7 @@ from bricklib_application.profile_card import compose, framed_image, xray_image
 from bricklib_assets.asset_library.materialization import SingleMaterial
 from bricklib_core.colors.model import RgbaColor
 from bricklib_core.geometry.primitives.transformation import Transformation
+from bricklib_core.ids.asset_library import ScenePresetId
 from bricklib_core.ids.project import AssetLibraryReferenceId
 from bricklib_core.orchestration.cancellation import raise_if_cancelled
 from bricklib_rendering.camera import DirectionalCamera
@@ -61,17 +62,19 @@ def _frame(center, eye, up, half):
     )
 
 
-def _views(app, state, instantiator, bounds):
+def _views(app, state, instantiator, bounds, scene_id):
     for index in range(10):
         size = 1600 if index == 0 else 640
         options = _preview_render_options(
             app,
+            scene_id=scene_id,
             preview_width=size,
             preview_height=size,
             preview_scale=1,
             preview_view=_PreviewViewState("object", index * 90 if index < 4 else 0),
         )
-        options = replace(options, background=RgbaColor(0, 0, 0, 0))
+        # Transmission samples RGB before compositing. Keep alpha clear for cropping.
+        options = replace(options, background=RgbaColor(1, 1, 1, 0))
         if index >= 4:
             framing = _frame(
                 np.mean(bounds, axis=0),
@@ -130,7 +133,7 @@ def _frames(renderer, views, directory):
     return paths
 
 
-def _subject(app, ref, content, color):
+def _subject(app, ref, content, color, scene_id=None):
     registry, asset_id = _draft_preview_registry(app, ref, content)
     app = BricklibApplication(
         app.project_dir,
@@ -172,7 +175,11 @@ def _subject(app, ref, content, color):
         state,
         instantiator,
         _preview_render_options(
-            app, preview_width=640, preview_height=640, preview_scale=1
+            app,
+            scene_id=scene_id,
+            preview_width=640,
+            preview_height=640,
+            preview_scale=1,
         ),
     )
     bounds = np.array(renderer.model_bounds(scene.objects[0]))
@@ -181,7 +188,9 @@ def _subject(app, ref, content, color):
 
 def _ghost(main):
     ghost = replace(main.scene.objects[0], style=RenderStyle(Transparent(0.23)))
-    return replace(main, scene=replace(main.scene, objects=(ghost,)))
+    # The X-ray pass uses opacity blending against transparent black.
+    scene = replace(main.scene, objects=(ghost,), background=RgbaColor(0, 0, 0, 0))
+    return replace(main, scene=scene)
 
 
 def _layers(renderer, main, state, connections, pose, bounds, scale, size):
@@ -198,13 +207,14 @@ def _layers(renderer, main, state, connections, pose, bounds, scale, size):
 
 
 def render_profile(app, ref, content, color, options, output):
+    scene_id = ScenePresetId(options["scene_preset_id"])
     app, asset_id, geometry, materials, state, instantiator, renderer, bounds = (
-        _subject(app, ref, content, color)
+        _subject(app, ref, content, color, scene_id)
     )
     geometry_id = geometry.id.value
     connections = geometry.connections if options["connections"] != "none" else ()
     directory = output.parent / "profile-frames" / options["frames"]
-    views = list(_views(app, state, instantiator, bounds))
+    views = list(_views(app, state, instantiator, bounds, scene_id))
     if connections:
         # Share a single X-ray pass with identical framing across all callouts.
         views.append(_ghost(views[0]))

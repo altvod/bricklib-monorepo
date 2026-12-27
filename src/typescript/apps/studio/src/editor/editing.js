@@ -6,7 +6,7 @@ import { sendJson } from "../api.ts";
 import { saveEditorWorkspace } from "../browser.js";
 import { applyEditResult, applyRequestError, editorModeClass, normalizedPrimaryView, previewPaneAvailableForTab, refreshAffectedOpenTabs, showDiagnosticsIfMeaningful, stagedUpdatePayload } from "../editing.js";
 import { activeTab, clearStructuredDraftCaches, clearTagCloudLayoutObserver, editorMode, isTagCloudTab, makeElement, nextSourceDraftSequence, resetMetadataDrafts } from "../foundation.js";
-import { reloadTabSource, updateTabAfterAssetMutation } from "../models.js";
+import { restoreStudioDraft, reloadTabSource, updateTabAfterAssetMutation } from "../models.js";
 import { resetPreviewQueue, resetPreviewStatesForAsset } from "../preview.js";
 import { makeActionButton } from "../preview-controls.js";
 import { assetOwnerLabel } from "../references.js";
@@ -54,7 +54,7 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
     openStagedActionModal(tab, "revert");
   }
 
-  function performRevertActiveTab(tab) {
+  async function performRevertActiveTab(tab) {
     nextSourceDraftSequence(tab);
     tab.content = tab.originalContent;
     tab.sourceNeedsParsing = false;
@@ -65,6 +65,7 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
     resetMetadataDrafts(tab);
     resetBamsStepInspection(tab);
     syncTabDirty(tab);
+    if (tab.fileRef?.kind === "studio-config") await restoreStudioDraft(tab);
     tab.status = "Reverted.";
     handleSourceEditorInput(tab);
     renderEditor();
@@ -142,6 +143,11 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
       showDiagnosticsIfMeaningful(tab);
       if (result.can_save) {
         if (tab.scope === "config-file") {
+          if (tab.fileRef.kind === "studio-config") {
+            resetPreviewQueue();
+            tab.studioDraft = result.detail;
+            tab.sourceNeedsParsing = false;
+          }
           tab.content = result.updated_content;
           tab.originalContent = result.updated_content;
           nextSourceDraftSequence(tab);
@@ -229,11 +235,12 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
     const actions = makeElement("div", { className: "editor-actions" });
     const reloadButton = makeActionButton("reload", "Reload", "refresh");
     reloadButton.type = "button";
-    reloadButton.disabled = active.busy;
+    const pendingConfig = active.fileRef?.kind === "studio-config" && Boolean(active.pendingStructuredSourcePromise);
+    reloadButton.disabled = active.busy || pendingConfig;
     reloadButton.addEventListener("click", () => reloadActiveTab().catch(showError));
     const revertButton = makeActionButton("danger", "Revert", "revert");
     revertButton.type = "button";
-    revertButton.disabled = active.busy || !active.dirty;
+    revertButton.disabled = active.busy || !active.dirty || pendingConfig;
     revertButton.addEventListener("click", revertActiveTab);
     const checkButton = makeActionButton(
       "check",

@@ -55,6 +55,11 @@ async function refreshAffectedOpenTabs(result, savedTab) {
   );
   affectedKeys.delete(assetKey(savedTab.asset));
   for (const tab of state.openTabs) {
+    if (tab.fileRef?.kind === "studio-config" && !tab.dirty &&
+        result.updated_references?.some(ref => ref.kind === tab.fileRef.kind)) {
+      await reloadTabSource(tab);
+      continue;
+    }
     if (tab === savedTab || tab.scope !== "asset" || tab.dirty) {
       continue;
     }
@@ -184,7 +189,7 @@ function genericPreviewAvailableForAsset(asset) {
 }
 
 function structuredEditorAvailableForTab(tab) {
-  return tab.scope === "asset" && structuredEditorAvailableForAsset(tab.asset);
+  return tab.fileRef?.kind === "studio-config" || (tab.scope === "asset" && structuredEditorAvailableForAsset(tab.asset));
 }
 
 function primaryEditorViewsForTab(tab) {

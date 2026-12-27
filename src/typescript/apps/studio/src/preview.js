@@ -1,5 +1,5 @@
 import { assetKey, makeElement, previewViewModesForTab, resetBamsStepPreviewQueue, selectedPreviewMode, stableStringHash } from "./foundation.js";
-import { portPreviewVariant, reloadTabSource } from "./models.js";
+import { portPreviewVariant, reloadTabSource, restoreStudioDraft } from "./models.js";
 import { elements, generatedPreviewAssetTypes, generatedPreviewShapes, state, tagCloudTabId } from "./state.js";
 import { generatedObjectSize } from "./structure.js";
 import { parseSimpleYamlDocument, makeSourceTab, previewViewStateForTab, renderedEditorPreviewSupportedForTab, syncTabDirty } from "./values.js";
@@ -329,6 +329,7 @@ async function restoreProjectFileTab(
   await reloadTabSource(tab);
   if (typeof fallback.content === "string") {
     tab.content = fallback.content;
+    await restoreStudioDraft(tab);
   }
   syncTabDirty(tab);
 }

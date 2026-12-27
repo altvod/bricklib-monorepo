@@ -486,7 +486,7 @@ function videoExportProfileDraft(tab) {
   }
   const data = assetDetailData(tab) || {};
   const draft = normalizeVideoExportProfileDraft({
-    id: tab.asset?.asset_id || data.id || "video-profile",
+    id: tab.asset?.asset_id || data.id || "",
     description: data.description ?? "",
     tags: data.tags || tab.asset?.tags || [],
     frameSize: videoFrameSizeDraftFromYaml(data.frame_size),

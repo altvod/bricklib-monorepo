@@ -118,9 +118,9 @@ export function portArrows(tab, { openAsset, renderEditor }) {
   const settings = tab.companionState.arrows ||= {
     opacity: 20, size: 100, names: false, hidden: new Set(), isolated: null,
   };
-  const host = el("div", "editor-preview port-viewport");
+  const host = el("div", "editor-preview port-viewport preview-fit");
   host.tabIndex = 0;
-  const canvas = el("canvas", "port-canvas");
+  const canvas = el("canvas", "port-canvas preview-frame");
   canvas.setAttribute("aria-label", "Connection positions on " + tab.asset.asset_id);
   const status = el("span", "port-status");
   status.setAttribute("role", "status");

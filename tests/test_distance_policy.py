@@ -14,7 +14,10 @@ from bricklib_workspace.project.editor import (
     ProjectFileEditReference,
     ProjectWorkspaceEditor,
 )
-from bricklib_workspace.project.formula_policy import manual_policy_diagnostics
+from bricklib_workspace.project.formula_policy import (
+    manual_policy_diagnostics,
+    project_policy_diagnostics,
+)
 from bricklib_workspace.project.library import ProjectLibraryCatalog
 from bricklib_workspace.project.model.policies import (
     DistanceLiteralPolicy,
@@ -76,14 +79,11 @@ step {
             config = project / "project.yaml"
             original = config.read_text()
             strict = original + "\npolicies:\n  distance_literals: variables-only\n"
-            ref = ProjectFileEditReference("project-config", "project")
-            editor = ProjectWorkspaceEditor(
-                project, ProjectLoader().load_project(project)
-            ).project_file_editor()
-            result = editor.save_update(ref, strict)
-            self.assertFalse(result.can_save)
-            self.assertEqual(original, config.read_text())
-            self.assertEqual(len(result.diagnostics), 4)
+            config.write_text(strict)
+            registry = ProjectLoader().load_project(project)
+            self.assertEqual(
+                len(list(project_policy_diagnostics(registry, project))), 4
+            )
             for path in (
                 library / "transform-templates/block-half-up.yaml",
                 library / "connection-ports/connector-half.yaml",
@@ -91,10 +91,11 @@ step {
                 path.write_text(
                     path.read_text().replace(": 0 mm", ': "0"').replace("0 mm", "0")
                 )
-            self.assertTrue(editor.save_update(ref, strict).can_save)
+            registry = ProjectLoader().load_project(project)
+            self.assertFalse(list(project_policy_diagnostics(registry, project)))
+            editor = ProjectWorkspaceEditor(project, registry).project_file_editor()
             draft = ProjectFileEditReference("manual", "three-block-line")
             self.assertFalse(editor.check_update(draft, editor.content(draft)).can_save)
-            registry = ProjectLoader().load_project(project)
             self.assertTrue(ProjectLibraryCatalog(registry).validate().is_valid)
             workspace = ProjectWorkspaceEditor(project, registry)
             for asset, old, new in (

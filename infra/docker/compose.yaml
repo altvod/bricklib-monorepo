@@ -1,9 +1,9 @@
 name: bricklib
 x-runtime: &runtime
-  image: bricklib-local
+  image: bricklib-docker
   build:
     context: ../../src/python
-    dockerfile: ../../infra/local/Dockerfile
+    dockerfile: ../../infra/docker/Dockerfile
     args:
       SCATTERING: ${BRICKLIB_SCATTERING:-1}
   init: true

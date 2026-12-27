@@ -716,6 +716,15 @@
   background: color-mix(in srgb, var(--header) 35%, var(--panel));
 }
 
+.bams-step-preview[data-preview-status="ready"] {
+  justify-self: center;
+  width: fit-content;
+  max-width: 100%;
+  min-height: 0;
+  padding: 0;
+  overflow: hidden;
+}
+
 .port-match-icons {
   position: relative;
   width: 92px;

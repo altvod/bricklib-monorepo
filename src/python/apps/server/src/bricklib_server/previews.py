@@ -111,6 +111,7 @@ from bricklib_tasks.worker_task_types import (
     TASK_DOCUMENT_DRAFT_PREVIEW,
 )
 from bricklib_workspace.project.model.project import Project
+from bricklib_workspace.project.studio import studio_scene
 
 
 def _preview_capabilities_response(config: BricklibServerConfig) -> dict[str, object]:
@@ -523,7 +524,8 @@ def _asset_draft_preview_response(
     scene_id = brick_id = None
     if renderer_draft:
         scene_id = (
-            payload.get("scene_preset_id") or app.get_default_scene_preset_id().value
+            payload.get("scene_preset_id")
+            or (studio_scene(app.registry) or app.get_default_scene_preset_id()).value
         )
         if not any(
             item.id.value == scene_id
@@ -567,11 +569,11 @@ def _asset_draft_preview_response(
         if payload.get("render_role") == "navigation":
             renderer_config = DEFAULT_RENDERER
     else:
-        scene = (
-            updated_asset
-            if asset_ref.kind == "scene-preset"
-            else app.get_default_scene_preset_id().value
-        )
+        scene_id = (
+            studio_scene(app.registry, "brick_profile" if profile else None)
+            or app.get_default_scene_preset_id()
+        ).value
+        scene = updated_asset if asset_ref.kind == "scene-preset" else scene_id
         renderer_config = (
             DEFAULT_RENDERER if profile or ports else requested(app, scene, payload)
         )
@@ -593,11 +595,13 @@ def _asset_draft_preview_response(
     )
     if profile or ports:
         # Keep frame keys independent of grid, background and arrow size.
+        if profile:
+            profile["scene_preset_id"] = scene_id
         settings = profile or ports
         dependencies = manual_preview_keys(app, updated_content, None, None)
         settings["frames"] = hashlib.sha256(
             json.dumps(
-                ["profile-2" if profile else "ports-1", cache_key, dependencies]
+                ["profile-4" if profile else "ports-2", cache_key, dependencies]
             ).encode()
         ).hexdigest()
         cache_key = hashlib.sha256(

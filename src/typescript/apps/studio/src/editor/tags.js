@@ -621,7 +621,7 @@ export function createTags({openAsset, reloadProjectData, applyStructuredAssetDr
     if (action === "reload") {
       await performReloadActiveTab(tab);
     } else if (action === "revert") {
-      performRevertActiveTab(tab);
+      await performRevertActiveTab(tab);
     } else if (action === "check") {
       await performCheckActiveTab(tab);
     } else if (action === "save") {

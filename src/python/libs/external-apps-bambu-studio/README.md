@@ -18,5 +18,5 @@ automatic slicing or printing. Intermediate inputs expire after conversion.
 The plugin removes project copies older than a day on the next launch.
 Use Save As to keep a permanent copy.
 
-See [local startup](../../../../infra/local/README.md) and
+See [native startup](../../../../infra/native/README.md), [Docker startup](../../../../infra/docker/README.md) and
 [the interface](../external-apps/README.md). Run `just test-python` from the root.

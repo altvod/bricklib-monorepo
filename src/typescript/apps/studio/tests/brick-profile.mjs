@@ -53,13 +53,13 @@ export async function testBrickProfile(page) {
   await check(2400, 3600);
   await layout.selectOption("square");
   await check(3000, 3000);
-  await panel.getByLabel("Transparent background").check();
-  await check(3000, 3000);
+  assert.equal(await panel.getByLabel("Transparent background").count(), 0);
   const event = page.waitForEvent("download");
   await panel.getByText("Export PNG").click();
   const download = await event;
   assert.equal(download.suggestedFilename(), "brick-01-default-profile.png");
   const data = await readFile(await download.path());
+  assert.equal(data[25], 2, "Expected RGB PNG without alpha");
   assert.equal(data.toString("ascii", 1, 4), "PNG");
   assert.deepEqual([data.readUInt32BE(16), data.readUInt32BE(20)], [3000, 3000]);
 }

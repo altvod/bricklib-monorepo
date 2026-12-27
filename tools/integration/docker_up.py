@@ -11,7 +11,7 @@ from pathlib import Path
 from bricklib_external_apps.api import discover
 from bricklib_external_apps.bridge import serve
 
-COMPOSE = ["docker", "compose", "-f", "infra/local/compose.yaml"]
+COMPOSE = ["docker", "compose", "-f", "infra/docker/compose.yaml"]
 
 
 def start():

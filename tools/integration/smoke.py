@@ -1,5 +1,6 @@
 """Exercise the actual Studio API using the basic example."""
 
+import io
 import json
 import os
 import time
@@ -8,6 +9,7 @@ from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 import yaml
+from PIL import Image
 
 
 def request(path, body=None, raw=False):
@@ -75,7 +77,13 @@ def main():
     )
     assert profile["status"] == "ready", str(profile)[:1200]
     png = request(profile["preview_url"], raw=True)
-    assert png.startswith(b"\x89PNG") and png[16:24] == (3000).to_bytes(4, "big") * 2
+    with Image.open(io.BytesIO(png)) as card:
+        assert card.format == "PNG" and card.size == (3000, 3000)
+        assert card.mode == "RGB"
+        # Inside the upper left corner of each rotation, clear pixels must
+        # show the white card even when rendered with OSMesa.
+        for x in (1600, 2057, 2514):
+            assert card.getpixel((x, 430))[:3] == (255, 255, 255)
     print("Multi-material brick profile ready")
     ports = request(
         "/api/previews/asset/draft",

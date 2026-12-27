@@ -14,7 +14,7 @@ import {
 import { elements, state, editorPreviewRefreshDelayMs } from "./state.js";
 import { makeIconButton, makePreviewToolbar } from "./preview-controls.js";
 import { assetDropAccepted, setupAssetDropTarget } from "./structure.js";
-import { knownAssetsOfType, findKnownAsset } from "./values.js";
+import { defaultCompositionSceneId, knownAssetsOfType, findKnownAsset } from "./values.js";
 import { createViewControls } from "./view-controls.js";
 import { previewViewControlsEnabled } from "./preview.js";
 import { changeCount, inventory, key, moveRow, validStash } from "./stash-model.js";
@@ -251,6 +251,7 @@ export function renderStash(tab) {
     node("p", "Local stash / " + kinds.find(([kind]) => kind === s.kind)[1]),
   );
   const commands = node("div", "", "editor-actions");
+  appendExternalApps(commands, tab, !rows.length || missing);
   stashActions(s, (title, run, disabled) => {
     const action = button(title, run);
     action.disabled = !!disabled;
@@ -361,10 +362,10 @@ export function renderStash(tab) {
   );
   drop(editor, s);
   const scenes = knownAssetsOfType("scene-preset").map((a) => a.asset_id);
-  if (!scenes.includes(ui.scene)) ui.scene = scenes[0];
+  const selectedScene = stashScene(tab);
   const scene = select(
     scenes.map((id) => [id, id]),
-    ui.scene,
+    selectedScene,
   );
   scene.onchange = () => {
     ui.scene = scene.value;
@@ -375,7 +376,7 @@ export function renderStash(tab) {
     panel.append(node("strong", "Total bricks " + total(s)), list);
   } else {
     panel.append(field("Scene preset", scene));
-    if (rows.length && !missing && ui.scene) companion.toolbar = viewport(panel, tab);
+    if (rows.length && !missing && selectedScene) companion.toolbar = viewport(panel, tab);
     else
       panel.append(
         node(
@@ -395,15 +396,19 @@ export function renderStash(tab) {
       !rows.length ||
       missing ||
       s.kind !== "materialized-brick" ||
-      (kind === "composition" && !ui.scene);
+      (kind === "composition" && !selectedScene);
     if (s.kind !== "materialized-brick") b.title = "Requires materialized bricks.";
     bar.append(b);
   }
-  appendExternalApps(bar, tab, !rows.length || missing);
   editor.append(bar);
   root.append(header, actions.renderEditorWorkspace(tab, editor, true, companion));
   elements.editorContent.replaceChildren(root);
   actions.initializeAssetPreviewsIn(root);
+}
+
+function stashScene({ stash, ui }) {
+  if (ui.scene) return ui.scene;
+  return stash.kind === "materialized-brick" ? defaultCompositionSceneId() : state.project.default_scene_preset_id;
 }
 
 function request(tab) {
@@ -413,7 +418,7 @@ function request(tab) {
     bricks: s.bricks,
     placement: s.placement,
     spacing_mm: s.spacing,
-    scene_preset_id: ui.scene,
+    scene_preset_id: stashScene(tab),
     preview_color: brickGeometryPreviewColor(),
     yaw_degrees: ui.pose.yaw,
     pitch_degrees: ui.pose.pitch,
@@ -423,7 +428,7 @@ function request(tab) {
 
 function viewport(panel, tab) {
   const { ui } = tab;
-  const stage = node("div", "", "composition-stage");
+  const stage = node("div", "", "composition-stage preview-fit");
   stage.tabIndex = 0;
   const image = node("img");
   image.draggable = false;
@@ -443,7 +448,9 @@ function viewport(panel, tab) {
   panel.append(stage);
   status.className = "preview-toolbar-status";
   toolbar.append(status);
-  stage.append(image);
+  const frame = node("div", "", "preview-frame");
+  frame.append(image);
+  stage.append(frame);
   let timer, controller;
   cancel = () => {
     clearTimeout(timer);

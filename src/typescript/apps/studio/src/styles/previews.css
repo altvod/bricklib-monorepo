@@ -171,6 +171,31 @@
   overflow: auto;
 }
 
+/* Let the workspace allocate space independently of the rendered frame.
+   The frame uses the largest width that fits both axes, even in full screen. */
+.preview-fit {
+  container-type: size;
+  display: grid;
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  place-items: center;
+}
+.preview-fit > .preview-frame {
+  width: min(100%, calc(100cqh * var(--preview-ratio, 1)));
+  height: auto;
+  aspect-ratio: var(--preview-ratio, 1);
+  position: relative;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--panel-soft);
+  outline: 1px solid var(--border);
+}
+.preview-frame > img:not([hidden]) {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+}
+
 .editor-preview {
   display: grid;
   place-items: center;
@@ -911,13 +936,11 @@
 .port-rows { overflow: auto; }
 .port-arrows .preview-auto-refresh { margin-right: auto; }
 .port-viewport {
-  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
   min-height: 0;
-  background: white;
-  width: 100%;
-  height: 100%;
+  border: none;
+  background: transparent;
 }
-.port-canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+.port-viewport > .port-canvas { background: white; }
 .port-status {
   position: absolute;
   bottom: 8px;

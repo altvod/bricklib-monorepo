@@ -168,7 +168,7 @@ just cli project --project-dir examples/basic/project render composition pile --
 
 The default seed is 0. Use `--include-extras` to add spare pieces and
 `--scene-preset ID` to select the initial look. New compositions use
-`studio-realistic` when available, otherwise the project default. An explicit
+the first available scene when the option is omitted. An explicit
 `--update` replaces placements and sets the floor to Z = 0 while preserving
 views and rendering settings. The target must belong to this set.
 

@@ -10,9 +10,16 @@ Coordinate validation, compilation, rendering, draft previews and exports throug
 
 ## Scattering
 
-`scattering.generate` resolves the saved inventory and model offsets, then
-maps ordered poses to a Composition. Inject a `Scatterer` for alternative
-layouts. The gravity implementation accepts a world factory so the seeded
+[Set composition creation](src/bricklib_application/set_composition.py)
+expands the inventory and maps ordered poses to instances. It owns scene
+selection, view generation and floor settings. The shared
+[collision adapter](src/bricklib_application/collision_shapes.py) applies
+model offsets and supplies shapes for both set compositions and arrangements.
+
+[Scattering](src/bricklib_application/scattering) takes only shapes and a seed,
+and returns poses in input order. Keep project, composition, preset and rendering
+dependencies outside that package. Inject a `Scatterer` for alternative layouts.
+The gravity implementation accepts a world factory so the seeded
 drop policy is independent of the rigid body engine. Only the optional
 adapter imports native physics. Collision proxies are boxes or convex hulls,
 so openings cannot interlock accurately. The seed reproduces a drop for a

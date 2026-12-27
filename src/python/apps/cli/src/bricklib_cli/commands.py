@@ -441,7 +441,7 @@ class ManualExportCompositionCommand(CliCommand):
 
 @dataclasses.dataclass(frozen=True)
 class SetScatterCommand(CliCommand):
-    """Generate an editable scattering from a saved set."""
+    """Create an editable composition by scattering a saved set."""
 
     set_id: str
     composition_id: str

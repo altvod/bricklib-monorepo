@@ -621,7 +621,7 @@ function renderEditableAssetReferencePicker(tab, options) {
       picker.hidden = true;
     }
   });
-  const assets = options.assets || knownAssetsOfType(options.assetType, tab.asset.owner_id);
+  const assets = options.assets || knownAssetsOfType(options.assetType, tab.asset?.owner_id);
   if (assets.length === 0) {
     picker.appendChild(
       makeElement("p", {
@@ -630,6 +630,17 @@ function renderEditableAssetReferencePicker(tab, options) {
       }),
     );
     return picker;
+  }
+  if (options.searchable) {
+    const search = makeElement("input", { className: "structured-input" });
+    search.type = "search";
+    search.placeholder = "Filter presets";
+    search.oninput = () => {
+      for (const option of picker.querySelectorAll("button")) {
+        option.hidden = !option.textContent.toLowerCase().includes(search.value.toLowerCase());
+      }
+    };
+    picker.append(search);
   }
   for (const asset of assets) {
     const button = makeElement("button", {

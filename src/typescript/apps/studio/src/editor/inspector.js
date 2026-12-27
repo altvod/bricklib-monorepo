@@ -235,7 +235,8 @@ export function createInspector({applyStructuredAssetDraft, saveActiveTab, initi
       pathName: derivedAssetSourcePathName(action.assetType, id),
       copyContents: false,
       validationStatus: "idle",
-      validationSequence: 0,
+      validationController: null,
+      validationTimer: null,
       validationResult: null,
       validationError: null,
       saving: false,
@@ -280,7 +281,7 @@ export function createInspector({applyStructuredAssetDraft, saveActiveTab, initi
           modalState.id.trim(),
         );
       }
-      validateAssetCreateCopyModal();
+      validateAssetCreateCopyModal({ debounce: true });
     });
     idField.appendChild(idInput);
     body.appendChild(idField);
@@ -315,7 +316,7 @@ export function createInspector({applyStructuredAssetDraft, saveActiveTab, initi
       pathInput.value = modalState.pathName;
       pathInput.addEventListener("input", () => {
         modalState.pathName = pathInput.value;
-        validateAssetCreateCopyModal();
+        validateAssetCreateCopyModal({ debounce: true });
       });
       pathField.appendChild(pathInput);
       body.appendChild(pathField);
@@ -381,14 +382,14 @@ export function createInspector({applyStructuredAssetDraft, saveActiveTab, initi
     return group;
   }
 
-  function validateAssetCreateCopyModal() {
+  function validateAssetCreateCopyModal({ debounce = false } = {}) {
     const modalState = state.activeModal;
     if (modalState?.type !== "asset-create-copy") {
       return;
     }
     const id = modalState.id.trim();
-    modalState.validationSequence += 1;
-    const sequence = modalState.validationSequence;
+    clearTimeout(modalState.validationTimer);
+    modalState.validationController?.abort();
     modalState.validationError = null;
     if (!id) {
       modalState.validationStatus = "ready";
@@ -403,31 +404,29 @@ export function createInspector({applyStructuredAssetDraft, saveActiveTab, initi
     modalState.refreshValidation();
     const endpoint =
       modalState.mode === "copy" ? "/api/assets/check-copy" : "/api/assets/check-create";
-    sendJson(endpoint, assetCreateCopyPayload(modalState))
-      .then((result) => {
-        if (
-          state.activeModal !== modalState ||
-          modalState.validationSequence !== sequence
-        ) {
-          return;
-        }
+    const controller = new AbortController();
+    modalState.validationController = controller;
+    const { signal } = controller;
+    const check = async () => {
+      if (state.activeModal !== modalState || signal.aborted) return;
+      try {
+        const result = await sendJson(endpoint, assetCreateCopyPayload(modalState), signal);
+        if (state.activeModal !== modalState || signal.aborted) return;
         modalState.validationStatus = "ready";
         modalState.validationResult = result;
-        modalState.validationError = null;
-        modalState.refreshValidation();
-      })
-      .catch((error) => {
-        if (
-          state.activeModal !== modalState ||
-          modalState.validationSequence !== sequence
-        ) {
-          return;
-        }
+      } catch (error) {
+        if (state.activeModal !== modalState || signal.aborted) return;
         modalState.validationStatus = "error";
         modalState.validationResult = null;
         modalState.validationError = error.message;
-        modalState.refreshValidation();
-      });
+      }
+      modalState.refreshValidation();
+    };
+    if (debounce) {
+      modalState.validationTimer = setTimeout(check, 50);
+    } else {
+      void check();
+    }
   }
 
   async function runAssetCreateCopyModalAction() {

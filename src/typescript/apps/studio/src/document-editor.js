@@ -167,7 +167,7 @@ function documentDraft(tab) {
   }
   const data = assetDetailData(tab) || {};
   const draft = normalizeDocumentDraft({
-    id: data.id || tab.asset?.asset_id || "document",
+    id: data.id || tab.asset?.asset_id || "",
     description: data.description || "",
     tags: Array.isArray(data.tags) ? data.tags : tab.asset?.tags || [],
     spec: data.spec || {

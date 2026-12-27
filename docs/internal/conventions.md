@@ -8,6 +8,42 @@
 - Keep documentation current when changing public behavior, config formats, DSL syntax, CLI commands, generated artifacts, or architecture.
 - When adding or changing user-facing asset settings, update the full Studio path in the same change: schemas/API detail data, source parsing, draft normalization, visual editor controls, serialization back to source, and tests. Public config settings and the UI editor must stay in sync.
 
+## Opaque identifiers
+
+This is a repository-wide invariant. It covers every user-owned identity,
+including projects, libraries, assets, profiles, presets, sets, styles, models,
+ports, variables, manuals, compositions, videos and their named elements.
+It applies to production code in every language, including tools, defaults,
+migrations, preview paths, caches and UI labels.
+
+1. Never embed a user-defined ID in code. Constants, default arguments,
+   lookup tables, templates, placeholder references and fallbacks count.
+2. Never branch on an ID's spelling or prefer a named asset, even conditionally.
+   No prefix, suffix, case, substring, regular expression, filename or example
+   project convention conveys a role. Never build one existing asset's ID from
+   another. A reference such as a buffer scene must be declared or inherited.
+3. Resolve roles through explicit user configuration, a declared relationship
+   or a user selection. Preserve explicit choices. Report missing references
+   with their field paths. Never replace a broken selection silently. Document
+   inheritance and any order-based fallback for an unconfigured operation.
+4. Represent absence explicitly, including in cache keys. Never use a possible
+   user ID as a sentinel. Keep runtime objects anonymous, isolate their namespace
+   or allocate IDs verified free in the entire relevant scope.
+5. Index configuration references and rewrite them on explicit ID changes.
+   Keep UI, worker and CLI resolution consistent within their declared scopes.
+
+Equality against a supplied identity, qualified reference syntax, search and
+sorting are valid. A naming suggestion for a *new* object cannot identify an
+existing dependency. Fixed schema keys, asset kinds, documented language tokens,
+protocol identifiers and private runtime handles in isolated namespaces belong
+to the implementation. Concrete asset IDs belong in user data, example files,
+documentation examples and test fixtures.
+
+**Review requirement.** Run `just architecture` for Python and Studio syntax
+checks. Review indirect lookups and dynamic values manually. Test with unrelated
+IDs, misleading names and renamed references. Verify that only the names change.
+For new defaults test absent configuration and explicitly missing references.
+
 ## Terminology and naming consistency
 
 - During design, implementation and review, check related operations, public
@@ -86,8 +122,8 @@
   and BAMS references should not be updated with broad string replacement.
 - Project assets such as manuals, sets, documents, manual styles, page formats,
   and export profiles must use the asset editing API, not config-file editing.
-  Config-file editing is only for true config files such as `project.yaml`,
-  `cli.yaml`, and `orchestration.yaml`.
+  Reserve config-file editing for `cli.yaml` and `studio.yaml`. Keep startup
+  files `project.yaml` and `orchestration.yaml` outside the editing API.
 - Config files are not assets, but references inside config files should still
   be extracted at load time and participate in asset ID rewrites.
 - Reusable asset definitions belong in asset libraries where appropriate:

@@ -1308,10 +1308,13 @@
   grid-template-columns: repeat(auto-fit, minmax(min(150px, 100%), 1fr));
   gap: 8px;
 }
-.arrangement-section > img, .arrangement-section > input[type="range"] {
-  width: 100%;
+.arrangement-section > input[type="range"] { width: 100%; }
+.arrangement-section > img:not([hidden]) {
+  display: block;
+  margin-inline: auto;
+  max-width: 100%;
+  height: auto;
   max-height: 440px;
-  object-fit: contain;
 }
 .arrangement-report { overflow: auto; max-height: 220px; }
 .arrangement-report table { font-size: 12px; border-spacing: 8px 4px; text-align: right; }

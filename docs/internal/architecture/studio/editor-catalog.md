@@ -44,6 +44,10 @@ port, set inventory and assignment type.
 | Video export profile | Video output settings | — |
 | Manual animation style | Motion, overlays and timing | — |
 
+Composition and its filmstrip follow each view's output dimensions. Stashes use
+a 4∶3 frame, Ports a square and the manual scene a 3∶2 frame. See
+[preview sizing](previews.md#size-the-image-frame).
+
 A manual's own scene uses camera rotation, isolation and X-ray inside **Editor**.
 It remains independent of the Steps inspection policy. A video uses its Export
 companion for explicit output requests. A document has separate page inspection
@@ -59,7 +63,17 @@ on demand and leaves the cursor in place.
 
 ## Other workspace items
 
-Project and CLI configuration use Source, Metadata and Diagnostics. Tag cloud
+Studio configuration groups presets under Default presets, Brick Profile and
+Composition. The reference editor shares a draft with Source, Metadata
+and Diagnostics. It uses the configuration Check endpoint for both directions
+of the visual/source conversion. Restore drafts from source and wait for pending
+edits before switching views or saving. See [Studio defaults](../../../public/reference/project-configuration.md#studio-defaults).
+
+CLI configuration uses Source, Metadata and Diagnostics. Only CLI and Studio
+configuration appear in Structure and Assets. Skip saved tabs for startup files
+when restoring a workspace.
+
+Tag cloud
 opens from Overview with a dedicated tool layout. When adding a kind, check the
 registry, type icon, default primary view, companion modes, capability guards,
 draft normalization, serialization, workspace restoration and browser fixtures.
@@ -67,8 +81,8 @@ Update this table along with any changed interaction or [preview policy](preview
 
 ### External applications
 
-Saved geometry, materialized brick and composition editors share
-`appendExternalApps` with the stash action bar. The project response supplies
+Geometry, materialized brick, composition and stash editors place
+`appendExternalApps` first in the header action bar. The project response supplies
 names and capabilities. Hide unavailable actions, require saved assets and
 disable empty or unresolved stashes. Preserve selection during editor redraws.
 Track launches with the shared operation registry. Desktop plugin imports,

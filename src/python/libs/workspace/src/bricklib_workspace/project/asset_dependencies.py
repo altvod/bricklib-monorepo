@@ -35,6 +35,7 @@ from bricklib_workspace.project.asset_resolver import (
     ProjectAssetResolutionError,
     ProjectAssetResolver,
 )
+from bricklib_workspace.project.studio import studio_references
 
 if TYPE_CHECKING:
     from bricklib_workspace.project.model.project import (
@@ -217,6 +218,11 @@ def build_project_dependency_index(project: Project) -> ProjectDependencyIndex:
 
     nodes.extend(asset.ref for asset in ProjectAssetCatalog(project).assets())
     occurrences.extend(_project_asset_occurrences(project))
+    studio = config_file_node("studio-config", "studio")
+    occurrences.extend(
+        _library_asset_occurrence(project, studio, kind, value, field_path=path)
+        for path, kind, value in studio_references(project.studio)
+    )
     occurrences.extend(_project_config_occurrences(project))
     return ProjectDependencyIndex(nodes, occurrences)
 
@@ -702,36 +708,12 @@ def _manual_style_occurrences(
     manual_style: ManualStyleDefinition,
 ) -> tuple[ProjectReferenceOccurrence, ...]:
     source = _project_node(project, "manual-style", manual_style.id.value)
-    occurrences = [
+    return tuple(
         _library_asset_occurrence(
-            project,
-            source,
-            "scene-preset",
-            manual_style.subassembly.scene_preset_id.value,
-            field_path="subassembly.scene_preset_id",
+            project, source, "scene-preset", preset.value, field_path=path
         )
-    ]
-    if manual_style.buffer.scene_preset_id is not None:
-        occurrences.append(
-            _library_asset_occurrence(
-                project,
-                source,
-                "scene-preset",
-                manual_style.buffer.scene_preset_id.value,
-                field_path="buffer.scene_preset_id",
-            )
-        )
-    if manual_style.repetition.scene_preset_id is not None:
-        occurrences.append(
-            _library_asset_occurrence(
-                project,
-                source,
-                "scene-preset",
-                manual_style.repetition.scene_preset_id.value,
-                field_path="repetition.scene_preset_id",
-            )
-        )
-    return tuple(occurrences)
+        for path, preset in manual_style.style.scene_references()
+    )
 
 
 def _manual_animation_style_occurrences(
@@ -869,7 +851,7 @@ def _project_asset_id_occurrence(
 
 def _library_asset_occurrence(
     project: Project,
-    source: AssetRef,
+    source: DependencyNodeRef,
     asset_type: str,
     asset_id: str,
     *,

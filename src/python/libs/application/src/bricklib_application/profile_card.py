@@ -26,16 +26,14 @@ def profile_options(value):
         raise ValueError("Expected brick profile settings")
     layout = value.get("layout", "landscape")
     mode = value.get("connections", "standard")
-    transparent = value.get("transparent", False)
     if (
         not isinstance(layout, str)
         or layout not in SIZES
         or mode not in ("none", "standard", "detailed", "auto")
-        or not isinstance(transparent, bool)
     ):
         raise ValueError("Invalid brick profile settings")
     width, height = SIZES[layout]
-    return dict(width=width, height=height, connections=mode, transparent=transparent)
+    return dict(width=width, height=height, connections=mode)
 
 
 @lru_cache(maxsize=256)
@@ -134,9 +132,7 @@ def _connection_images(base, arrows):
     for arrow in arrows:
         result = np.array(base)
         x, y = arrow.x, arrow.y
-        # Fade ink and outline together into the actual X-ray image. Keep the
-        # background alpha for transparent exports. Two crossings at 20% leave
-        # about 33% of the original contrast.
+        # Fade ink and outline together into the X-ray layer before compositing.
         coverage = (0.8 ** (2.5 * arrow.layers))[:, None]
         color = np.where(arrow.ink[:, None], (23, 94, 201), (255, 255, 255))
         background_alpha = result[y, x, 3:] / 255 * (1 - coverage)
@@ -152,9 +148,7 @@ def compose(
     options, asset_id, geometry_id, materials, dimensions, connections, frames, arrows
 ):
     width, height = options["width"], options["height"]
-    card = Image.new(
-        "RGBA", (width, height), (0, 0, 0, 0) if options["transparent"] else "white"
-    )
+    card = Image.new("RGB", (width, height), "white")
     draw = ImageDraw.Draw(card)
     margin = 100
     inner = width - 2 * margin
@@ -177,9 +171,8 @@ def compose(
             (max(1, round(image.width * factor)), max(1, round(image.height * factor))),
             Image.Resampling.LANCZOS,
         )
-        card.alpha_composite(
-            image, (round(x + (w - image.width) / 2), round(y + (h - image.height) / 2))
-        )
+        position = (round(x + (w - image.width) / 2), round(y + (h - image.height) / 2))
+        card.paste(image, position, image)
 
     def rule(y):
         draw.line((margin, y, width - margin, y), fill=LINE, width=3)
@@ -264,10 +257,10 @@ def compose(
             draw.line((x + 18, y, x + w - 18, y), fill=LINE, width=2)
         line = size * 1.38
         if detailed:
-            card.alpha_composite(image, (round(x + 14), round(y + (h - length) / 2)))
+            card.paste(image, (round(x + 14), round(y + (h - length) / 2)), image)
             tx, ty, anchor = x + side + 12, y + (h - line * (len(lines) - 1)) / 2, "lm"
         else:
-            card.alpha_composite(image, (round(x + (w - length) / 2), round(y + 5)))
+            card.paste(image, (round(x + (w - length) / 2), round(y + 5)), image)
             tx, ty, anchor = x + w / 2, y + side + line / 2, "mm"
         for j, (value, bold) in enumerate(lines):
             text(

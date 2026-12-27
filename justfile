@@ -30,6 +30,7 @@ lint:
 
 architecture:
     just _run python tools/architecture/check.py
+    node tools/architecture/identifiers.mjs
 
 check: lint architecture
     just _run python tools/contracts/check.py
@@ -81,17 +82,38 @@ test-render:
     just cli project --project-dir examples/basic/project render brick brick-01-default --output-file build/native.png
 
 _compose +args:
-    exec docker compose -f infra/local/compose.yaml "$@"
+    exec docker compose -f infra/docker/compose.yaml "$@"
 
-local-up: studio-build
+docker-up: studio-build
     just _compose build server
-    just _run python tools/integration/local_up.py
+    just _run python tools/integration/docker_up.py
 
-local-logs:
+docker-logs:
     just _compose logs --follow
 
-local-down:
+docker-down:
     just _compose down
+
+docker-status:
+    just _compose ps --all
+
+native_env := if path_exists("infra/native/.env") == "true" {
+    "infra/native/.env"
+} else {
+    "infra/native/.env.example"
+}
+
+native-up:
+    exec uv run --no-sync --project src/python --env-file "{{native_env}}" python tools/integration/native.py up
+
+native-down:
+    exec src/python/.venv/bin/python tools/integration/native.py down
+
+native-status:
+    exec src/python/.venv/bin/python tools/integration/native.py status
+
+native-logs:
+    tail -n 100 -f build/native/launcher.log
 
 # Use a disposable project and isolated Compose resources.
 test-integration: studio-build

@@ -29,7 +29,7 @@ const projectAssetTypes = [
 
 const allAssetTypes = [...libraryAssetTypes, ...projectAssetTypes];
 
-const configFileTypes = ["project-config", "cli-config"];
+export const configFileTypes = ["cli-config", "studio-config"];
 
 const browserItemTypes = [...allAssetTypes, ...configFileTypes];
 

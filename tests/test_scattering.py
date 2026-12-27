@@ -13,7 +13,7 @@ from unittest.mock import patch
 from bricklib_application.app import BricklibApplication
 from bricklib_application.compositions import save_generated_composition
 from bricklib_application.scattering import Pose, Shape, default_scatterer
-from bricklib_application.scattering.generate import generate_scattering
+from bricklib_application.set_composition import prepare_set_composition
 from bricklib_server.server import BricklibApiRouter, BricklibServerConfig
 from bricklib_workspace.project.project_loader import ProjectLoader
 
@@ -35,7 +35,7 @@ class ScatteringTests(unittest.TestCase):
         self.layout = Layout()
 
     def generate(self, **kwargs):
-        return generate_scattering(
+        return prepare_set_composition(
             self.app, "set-001", "pile", scatterer=self.layout, **kwargs
         )
 
@@ -54,12 +54,25 @@ class ScatteringTests(unittest.TestCase):
         self.assertEqual(detail["floor_z_mm"], 0)
         detail["views"][0]["pitch_degrees"] = -49
         save_generated_composition(self.app, "set-001", "pile", result, False)
-        updated = self.generate(seed=32)
+        updated = self.generate(seed=32, scene_preset_id="default-trimetric-flat")
+        self.assertEqual(
+            updated["detail"]["scene_preset_id"], detail["scene_preset_id"]
+        )
         self.assertTrue(updated["existing"])
         self.assertEqual(updated["detail"]["views"], detail["views"])
         self.assertNotEqual(updated["detail"]["instances"], detail["instances"])
         with self.assertRaisesRegex(ValueError, "exists"):
             save_generated_composition(self.app, "set-001", "pile", updated, False)
+
+    def test_scene_changes_do_not_affect_placement_inputs(self):
+        first = self.generate(seed=31)["detail"]
+        shapes = self.layout.shapes
+        second = self.generate(seed=31, scene_preset_id="default-trimetric-flat")[
+            "detail"
+        ]
+        self.assertEqual(shapes, self.layout.shapes)
+        self.assertEqual(first["instances"], second["instances"])
+        self.assertNotEqual(first["scene_preset_id"], second["scene_preset_id"])
 
     def test_spares_and_empty_inventory(self):
         group = self.app.registry.sets[0]
@@ -74,11 +87,37 @@ class ScatteringTests(unittest.TestCase):
         result = self.generate(include_extras=True)
         self.assertEqual(len(result["detail"]["instances"]), 2)
 
+    def test_scene_selection_ignores_names_and_honors_studio_scope(self):
+        scenes = self.app.project_dir.parent / "asset-library/scene-presets"
+        source = (scenes / "default-trimetric.yaml").read_text()
+        (scenes / "zz-extra.yaml").write_text(
+            source.replace("id: default-trimetric", "id: studio-realistic", 1)
+        )
+        self.app.registry = ProjectLoader().load_project(self.app.project_dir)
+        self.app.registry.studio["composition"]["scene_preset_id"] = (
+            "default-trimetric-flat"
+        )
+        self.assertEqual(
+            self.generate()["detail"]["scene_preset_id"], "default-trimetric"
+        )
+        router = BricklibApiRouter(self.app, BricklibServerConfig("127.0.0.1", 8765))
+        data = dict(set_id="set-001", composition_id="pile")
+        with patch(
+            "bricklib_application.set_composition.default_scatterer",
+            return_value=self.layout,
+        ):
+            for expected in ["default-trimetric-flat", "studio-realistic"]:
+                response = router.handle_post(
+                    "/api/sets/scatter", json.dumps(data).encode()
+                )
+                self.assertEqual(response.json()["detail"]["scene_preset_id"], expected)
+                data["scene_preset_id"] = "studio-realistic"
+
     def test_read_only_api(self):
         router = BricklibApiRouter(self.app, BricklibServerConfig("127.0.0.1", 8765))
         data = dict(set_id="set-001", composition_id="pile")
         with patch(
-            "bricklib_application.scattering.generate.default_scatterer",
+            "bricklib_application.set_composition.default_scatterer",
             return_value=self.layout,
         ):
             response = router.handle_post(

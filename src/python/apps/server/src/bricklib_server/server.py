@@ -481,16 +481,9 @@ class BricklibApiRouter:
                     )
                 )
             if parsed.path == "/api/assets/create":
-                response = _asset_create_response(
-                    self._app,
-                    body,
-                    save=True,
+                return _json_response(
+                    _asset_create_response(self._app, body, save=True)
                 )
-                if response["can_save"]:
-                    self._app.registry = ProjectLoader().load_project(
-                        str(self._app.project_dir)
-                    )
-                return _json_response(response)
             if parsed.path == "/api/assets/check-copy":
                 return _json_response(
                     _asset_copy_response(
@@ -500,16 +493,7 @@ class BricklibApiRouter:
                     )
                 )
             if parsed.path == "/api/assets/copy":
-                response = _asset_copy_response(
-                    self._app,
-                    body,
-                    save=True,
-                )
-                if response["can_save"]:
-                    self._app.registry = ProjectLoader().load_project(
-                        str(self._app.project_dir)
-                    )
-                return _json_response(response)
+                return _json_response(_asset_copy_response(self._app, body, save=True))
             if parsed.path == "/api/config-files/check-update":
                 return _json_response(
                     _config_file_update_response(

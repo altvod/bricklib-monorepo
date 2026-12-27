@@ -59,8 +59,6 @@ from bricklib_workspace.project.model.project import (
     VideoDefinition,
 )
 
-_DEFAULT_MANUAL_ANIMATION_STYLE_ID = ManualAnimationStyleId("__default__")
-
 
 class VideoResolutionError(Exception):
     """
@@ -481,7 +479,7 @@ class ProjectVideoResolver:
         style_id: ManualAnimationStyleId | None,
     ) -> ManualAnimationStyle:
         if style_id is None:
-            return ManualAnimationStyle(id=_DEFAULT_MANUAL_ANIMATION_STYLE_ID)
+            return ManualAnimationStyle(id=None)
         for style in self.registry.manual_animation_styles:
             if style.id == style_id:
                 loaded = ManualAnimationStyleLoader().load(

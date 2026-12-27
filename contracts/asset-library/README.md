@@ -4,6 +4,10 @@
 Read each asset ID from its source as a flat string. Multiword field names use
 snake_case. Tagged types and serialized enum values use kebab-case.
 
+IDs are opaque. A name cannot confer a role or imply a relationship. Resolve
+dependencies by explicit references. Renaming an asset and updating its references
+must preserve behaviour. Temporary previews must never shadow user assets.
+
 | Read this definition | Resolve these inputs |
 | --- | --- |
 | Variable | Formula and referenced variables |

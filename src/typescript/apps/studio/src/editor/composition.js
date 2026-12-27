@@ -1,7 +1,7 @@
 import { instanceList } from "./composition-instances.js";
 import { sendJson } from "../api.ts";
 import { activeTab, pendingStructuredDraft } from "../foundation.js";
-import { findKnownAsset, knownAssetsOfType } from "../values.js";
+import { defaultCompositionSceneId, findKnownAsset, knownAssetsOfType } from "../values.js";
 
 function element(tag, text = "", className = "") {
   const node = document.createElement(tag);
@@ -91,9 +91,9 @@ export function scatterButton(tab, actions) {
     const controller = new AbortController();
     const request = {
       set_id: tab.asset.asset_id,
-      composition_id: tab.asset.asset_id + "-scatter",
+      composition_id: "",
       seed: 0,
-      scene_preset_id: "",
+      scene_preset_id: defaultCompositionSceneId(),
       include_extras: false,
     };
     let result;
@@ -107,8 +107,8 @@ export function scatterButton(tab, actions) {
     inputs.append(
       field("Composition ID", request.composition_id, (v) => { request.composition_id = v.trim(); }),
       field("Seed", 0, (v) => { request.seed = v; }),
-      field("New scene preset", "", (v) => { request.scene_preset_id = v; },
-        [["", "Studio realistic if available"], ...presets("scene-preset")]),
+      field("New composition scene preset", request.scene_preset_id, (v) => { request.scene_preset_id = v; },
+        presets("scene-preset")),
       field("Inventory", "regular", (v) => { request.include_extras = v === "all"; },
         [["regular", "Standard quantities"], ["all", "Include extras"]]),
     );
@@ -149,7 +149,7 @@ export function scatterButton(tab, actions) {
       busy(true);
       try {
         await openGenerated(tab, actions, result, { type: "asset", asset_ref: tab.asset.asset_ref },
-          { floor_position: "fixed", floor_z_mm: 0 }, "Updated scattering.");
+          { floor_position: "fixed", floor_z_mm: 0 }, "Composition placements updated.");
         dialog.close();
       } catch (error) {
         status.textContent = error.message;

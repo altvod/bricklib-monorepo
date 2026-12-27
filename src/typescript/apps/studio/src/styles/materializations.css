@@ -57,6 +57,12 @@
 .materialization-preview {
   grid-template: minmax(0, 1fr) / minmax(0, 1fr);
 }
+.materialization-card .materialization-preview {
+  justify-self: center;
+  width: min(100%, var(--asset-preview-height));
+  height: auto;
+  aspect-ratio: 1;
+}
 .materialization-card .asset-preview-image {
   pointer-events: none;
 }

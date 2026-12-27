@@ -190,8 +190,8 @@ def _draft_preview_cache_key(
     payload["renderer"] = renderer_config.identity()
     if asset_ref.kind == "materialized-brick":
         payload["bevels"] = _bevel_dependencies(app)
+    payload["scene"] = scene_preset_id
     if asset_ref.kind == "renderer-preset":
-        payload["scene"] = scene_preset_id
         payload["brick"] = materialized_brick_id
     if renderer_config.engine != "pyrender" or asset_ref.kind == "renderer-preset":
         payload["dependencies"] = manual_preview_keys(app, "", None, None)
@@ -225,6 +225,7 @@ def _brick_geometry_port_preview_cache_key(
 ) -> str:
     payload = {
         "version": 2,
+        "studio": app.registry.studio,
         "bevels": _bevel_dependencies(app),
         "project_id": app.registry.id.value,
         "asset_ref": _asset_ref_response(asset_ref),

@@ -520,7 +520,12 @@ def _project_response(app: BricklibApplication, runtimes=None) -> dict[str, obje
             {"id": p.id.value, "engine": p.engine, "settings": p.settings}
             for p in project.asset_library.renderer_presets
         ],
-        "default_scene_preset_id": (
+        "studio": project.studio,
+        "studio_error": project.studio_error,
+        "default_scene_preset_id": project.studio.get("defaults", {}).get(
+            "scene_preset_id"
+        )
+        or (
             project.asset_library.scene_presets[0].id.value
             if project.asset_library.scene_presets
             else None

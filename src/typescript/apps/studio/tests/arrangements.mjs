@@ -1,3 +1,4 @@
+import { checkPreviewFrame } from "./preview-frames.mjs";
 import assert from "node:assert/strict";
 
 // Exercise a draft without saving the sample video.
@@ -19,7 +20,7 @@ export async function testArrangements(page) {
   await editor.getByText(warnings[0], {exact:true}).waitFor();
   assert.equal(markers.length, 4);
   await button("Arrangement 1").click();
-  await editor.locator("img[src]").waitFor();
+  await checkPreviewFrame(editor.locator("img[src]"));
   assert.equal(await editor.getByLabel("Preview frame").inputValue(), String(markers[1]));
   const auto = preview();
   await editor.getByLabel("Auto-refresh").check();

@@ -80,18 +80,6 @@ export function brickProfile(tab) {
     label.append(select);
     tools.append(label);
   }
-  const transparent = makeElement("input");
-  transparent.type = "checkbox";
-  transparent.checked = localStorage.getItem("bricklib.profile.transparent") === "true";
-  settings.transparent = transparent.checked;
-  transparent.onchange = () => {
-    settings.transparent = transparent.checked;
-    localStorage.setItem("bricklib.profile.transparent", String(transparent.checked));
-    refresh();
-  };
-  const background = makeElement("label", { className: "preview-auto-refresh" });
-  background.append(transparent, "Transparent background");
-  tools.append(background);
   const id = tab.asset.asset_id;
   async function render(snapshot, signal) {
     const response = await loadAssetPreview(tab.asset, {}, {

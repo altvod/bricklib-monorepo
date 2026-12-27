@@ -385,6 +385,8 @@ class Project:
     sets: tuple[BrickSet, ...] = dataclasses.field(default_factory=tuple)
     root_path: Path = Path(".")
     description: str | None = None
+    studio: dict = dataclasses.field(default_factory=dict, repr=False, compare=False)
+    studio_error: str | None = None
     policies: ProjectPolicies = ProjectPolicies()
 
     def __post_init__(self) -> None:

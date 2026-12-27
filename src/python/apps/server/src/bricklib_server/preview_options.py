@@ -400,6 +400,7 @@ def _preview_cache_key(
 ) -> str:
     payload = {
         "version": 13,
+        "studio": app.registry.studio,
         "reflection_environments": _reflection_dependencies(app),
         "project_id": app.registry.id.value,
         "library_id": library_id.value,

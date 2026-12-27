@@ -142,9 +142,9 @@ and the merged asset library.
 Library-level and project-level assets share one internal asset model under
 `bricklib_assets`. `EntityRef` identifies project and library namespaces, while
 `AssetRef(owner, kind, id)` identifies one asset inside one namespace. File names
-remain storage locations only; asset IDs are read from file content. Project
-configuration files such as `project.yaml` and `cli.yaml` are editable files,
-but they are not assets and are handled through separate config file references.
+remain storage locations only; asset IDs are read from file content. The server
+loads `project.yaml` and optional `orchestration.yaml` at startup. Studio edits
+`cli.yaml` and `studio.yaml` through separate configuration file references.
 Cache locations are runtime/user settings and should not be stored in project
 configuration.
 

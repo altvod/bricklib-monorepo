@@ -48,9 +48,12 @@ export function compositionPreview(tab, apply, renderEditor) {
     label,
   );
   const viewer = node("div", "composition-viewer");
-  const stage = node("div", "composition-stage");
+  const stage = node("div", "composition-stage preview-fit");
+  const frame = node("div", "preview-frame");
   stage.tabIndex = 0;
   const image = node("img");
+  frame.append(image);
+  image.onload = () => frame.style.setProperty("--preview-ratio", image.naturalWidth / image.naturalHeight);
   image.alt = "Composition preview";
   image.draggable = false;
   image.hidden = true;
@@ -100,7 +103,13 @@ export function compositionPreview(tab, apply, renderEditor) {
       thumb.alt = "";
       if (thumbnails.has(item.id)) thumb.src = thumbnails.get(item.id).image;
       thumb.draggable = false;
-      button.prepend(thumb);
+      const slot = node("span", "preview-fit");
+      thumb.className = "preview-frame";
+      const config = { ...current(), ...item };
+      thumb.style.setProperty("--preview-ratio", config.width_px / config.height_px);
+      thumb.onload = () => thumb.style.setProperty("--preview-ratio", thumb.naturalWidth / thumb.naturalHeight);
+      slot.append(thumb);
+      button.prepend(slot);
       button.draggable = true;
       button.ondragstart = (event) => {
         from = index;
@@ -213,7 +222,7 @@ export function compositionPreview(tab, apply, renderEditor) {
     ],
   });
   capture.classList.add("composition-capture");
-  stage.append(image, badge, capture, corner);
+  stage.append(frame, badge, capture, corner);
   if (previewViewControlsEnabled()) stage.append(controls);
   viewer.onkeydown = (event) => {
     if (event.defaultPrevented || event.ctrlKey || event.metaKey || event.altKey) return;
@@ -325,6 +334,7 @@ export function compositionPreview(tab, apply, renderEditor) {
         if (ui.pose?.key !== JSON.stringify(view)) ui.pose = null;
         pose = ui.pose?.value || view;
         settings = { ...draft, ...pose };
+        if (image.hidden) frame.style.setProperty("--preview-ratio", settings.width_px / settings.height_px);
         filmstrip(draft.views);
         if (!draft.instances.length) {
           ui.lastImage = null;

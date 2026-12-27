@@ -10,6 +10,50 @@ the current format. Its project root is [`../../../examples/basic/project`](../.
 and its linked asset library is
 [`../../../examples/basic/asset-library`](../../../examples/basic/asset-library).
 
+## Startup files
+
+Edit `project.yaml` and optional `orchestration.yaml` on disk, then restart
+`brickserver` to load the project and initialize the scheduler with the new
+settings. Studio and the configuration API support editing `studio.yaml` and
+`cli.yaml` only. In Docker, Compose controls worker process counts.
+
+## Studio defaults
+
+Save shared Studio selections in [studio.yaml](../../../examples/basic/project/studio.yaml)
+beside `project.yaml`. The file is optional. Only `version` is required when present.
+All values below refer to presets in the example library. Pick any valid ID of the
+corresponding kind in your project.
+
+```yaml
+version: 1
+defaults:
+  scene_preset_id: default-trimetric
+  camera_preset_id: default-trimetric
+  lighting_preset_id: default-studio
+brick_profile:
+  scene_preset_id: default-trimetric-flat
+composition:
+  scene_preset_id: default-trimetric
+```
+
+- **Default scene** supplies Studio asset previews and the initial scene for
+  renderer previews and geometry stashes. Without a configured scene, Studio
+  uses the first available scene. An explicit selection takes precedence.
+- **Camera and lighting** initialize new scene presets. If omitted, the editor
+  uses the first available preset of the corresponding kind. Existing scenes
+  change only when you edit them.
+- **Brick Profile** selects the scene for geometry and materialized brick cards,
+  including expanded previews and PNG downloads. Profile layout, auxiliary views,
+  background and disabled floor and shadows retain their own rules.
+- **Composition** sets the initial scene for new compositions, including
+  empty compositions and those created from sets or materialized brick stashes.
+  A stash uses its selected scene. Manual export uses the manual style's scene
+  when available. Choose another scene in either workflow to override it.
+  Updating an existing composition preserves its scene and views.
+
+Both feature scenes inherit the default scene when unset. A missing referenced
+preset is an error. CLI defaults remain independent.
+
 ## Model directories
 
 Each library can supply one or more directories relative to its own root.
@@ -994,8 +1038,10 @@ and preview colors use `#RRGGBB`; render backgrounds and fixed edge colors use
 ## Project Orchestration Configuration
 
 `orchestration.yaml` is optional. When present, `brickserver` uses it to
-configure local worker process pools for Studio preview rendering and file
-exports. When absent, the server uses built-in `assembly`, `render` and `video` pools with
+configure native worker pools for Studio preview rendering and file
+exports. [Docker](../../../infra/docker/README.md) uses the pool capabilities
+and sets process counts in Compose. When the file is absent, the server uses
+built-in `assembly`, `render` and `video` pools with
 the same capabilities and worker counts shown below. Built-in pools leave any
 inherited `PYOPENGL_PLATFORM` unchanged; set `opengl-platform` in this file to
 pin worker rendering explicitly.
@@ -1031,7 +1077,7 @@ pools:
 
 Each pool contains:
 
-- `workers`: number of local worker processes in the pool.
+- `workers`: number of native worker processes in the pool.
 - `opengl-platform`: optional pyrender OpenGL platform for worker render tasks:
   `native`, `egl`, or `osmesa`. `native` clears `PYOPENGL_PLATFORM`; `egl` and
   `osmesa` set it inside the worker before render dependencies load.

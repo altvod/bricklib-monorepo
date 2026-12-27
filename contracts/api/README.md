@@ -54,10 +54,10 @@ Honor advertised capabilities and refresh all affected assets after a save.
 | `POST /api/assets/check-source-path-rename` | Check a storage path change while preserving identity. |
 | `POST /api/assets/rename-source-path` | Rename the source file or directory. |
 | `POST /api/assets/geometry-draft` | Parse library geometry YAML for the editor. Optional new ID and tags affect only returned source. |
-| `POST /api/assets/check-create` | Validate creation of a new asset. |
-| `POST /api/assets/create` | Create an asset in the requested location. |
-| `POST /api/assets/check-copy` | Validate a copy and its new identity. |
-| `POST /api/assets/copy` | Copy the asset with the selected ID. |
+| `POST /api/assets/check-create` | Check the proposed source, ID and destination against the loaded registry and filesystem. |
+| `POST /api/assets/create` | Repeat creation checks and validate the full proposed workspace before writing. |
+| `POST /api/assets/check-copy` | Check the copied source, new ID and destination against the loaded registry and filesystem. |
+| `POST /api/assets/copy` | Repeat copy checks and validate the full proposed workspace before writing. |
 | `POST /api/sets/usage` | Resolve set draft rows and evaluate selected set manuals for Calculator. |
 | `POST /api/manuals/edit` | Inspect an editing cursor, rank attachments or evaluate a proposed BAMS edit. |
 | `POST /api/sets/scatter` | Generate a Composition draft from a saved set. |
@@ -139,8 +139,8 @@ Config-file update requests use a separate `config_ref` object:
 
 ```json
 {
-  "config_ref": {"kind": "project-config", "id": "project"},
-  "content": "..."
+  "config_ref": {"kind": "studio-config", "id": "studio"},
+  "updated_content": "version: 1\n"
 }
 ```
 
@@ -148,10 +148,21 @@ Editable root config files use these refs:
 
 | File | `config_ref.kind` | `config_ref.id` |
 | --- | --- | --- |
-| `project.yaml` | `project-config` | `project` |
+| `studio.yaml` | `studio-config` | `studio` |
 | `cli.yaml` | `cli-config` | `cli` |
-| `orchestration.yaml` | `orchestration-config` | `orchestration` |
 
+The project tree and browser list only these two configuration files.
+The content, check-update and save-update routes return HTTP 400 for
+`project-config` and `orchestration-config`. Use `GET /api/project` to inspect
+the loaded project and its linked libraries.
+
+For `studio-config`, content reads return a version-only draft when absent.
+Only Save creates the file. Check and Save accept `updated_content` and an
+optional schema-shaped `detail` object which takes precedence for visual edits.
+Both return generated or submitted source in `updated_content`, diagnostics and
+`detail` (null on schema errors). A missing reference blocks Save but remains
+editable. The project overview exposes `studio`, `studio_error` and the effective
+`default_scene_preset_id`.
 
 ## Operation lifecycle
 
@@ -255,9 +266,11 @@ and can be passed directly to composition creation.
 
 ## Compositions
 
-For scattering, send `set_id` and `composition_id`. Optional fields are
-`seed` (safe integer, default 0), `include_extras` (default false) and
-`scene_preset_id` for new compositions. The server needs the scattering extra.
+To prepare a composition from a set, send `set_id` and `composition_id`.
+Use `include_extras` (default false) to expand inventory and `seed` (safe
+integer, default 0) to generate placements. The server needs the scattering extra.
+For new compositions, `scene_preset_id` overrides the Studio composition default.
+Scene selection affects the resulting views and leaves placements unchanged.
 The response contains `detail` and `existing`. It never writes files.
 Existing compositions must belong to this set and retain their views.
 Use the normal asset endpoints for creation or review the updated draft.
@@ -334,11 +347,11 @@ a handoff only and has no download artifact.
 ## Brick profiles
 
 For a brick geometry or materialized brick, `POST /api/previews/asset/draft`
-accepts an optional `brick_profile` object. The empty object selects landscape,
-standard connections and a white background. Set `layout` to `landscape`,
-`portrait` or `square`, `connections` to `none`, `standard`, `detailed` or
-`auto`, and `transparent` to a boolean. Profile dimensions and camera poses
-are fixed by the layout and default scene. The normal response's `preview_url`
+accepts an optional `brick_profile` object. The empty object selects landscape
+with standard connections. Set `layout` to `landscape`, `portrait` or `square`
+and `connections` to `none`, `standard`, `detailed` or `auto`. The PNG always
+uses an opaque white background. Profile dimensions and camera poses
+use the layout and the configured Brick Profile scene. The normal response's `preview_url`
 points to the full-resolution PNG for inspection or download.
 
 ## Geometry port arrows

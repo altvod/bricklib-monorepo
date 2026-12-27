@@ -406,8 +406,8 @@ class Editor {
     }
     const blocked = this.busy || this.tab.busy;
     this.tiles = new Map();
-    const stage = el("div", "me-stage");
-    const viewport = el("div", "me-image");
+    const stage = el("div", "me-stage preview-fit");
+    const viewport = el("div", "me-image preview-frame");
     const camera = el("div", "me-row me-camera");
     const v = this.viewport;
     if (c.groups.length)

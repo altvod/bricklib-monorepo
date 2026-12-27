@@ -1,3 +1,4 @@
+import { checkPreviewFrame } from "./preview-frames.mjs";
 import assert from "node:assert/strict";
 
 export async function testPortArrows(page) {
@@ -22,6 +23,7 @@ export async function testPortArrows(page) {
   assert.equal(await checked(), 6);
   assert.equal(await opacity.inputValue(), "20");
   await pictures("initial");
+  await checkPreviewFrame(canvas);
   const blue = () => canvas.evaluate(c => {
     const data = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
     let count = 0;

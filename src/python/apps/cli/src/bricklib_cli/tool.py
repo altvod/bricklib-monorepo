@@ -498,9 +498,9 @@ class BricklibCli:
 
     def scatter_set(self, command: SetScatterCommand):
         from bricklib_application.compositions import save_generated_composition
-        from bricklib_application.scattering.generate import generate_scattering
+        from bricklib_application.set_composition import prepare_set_composition
 
-        data = generate_scattering(
+        data = prepare_set_composition(
             self._app,
             command.set_id,
             command.composition_id,

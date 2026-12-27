@@ -13,10 +13,10 @@ Raise an exception with a user-facing message on failure. Plugins execute truste
 code as the desktop user.
 
 In native mode the server calls the plugin. In Compose the launcher starts a
-[companion](../../../../tools/integration/local_up.py) on the host. A private
+[companion](../../../../tools/integration/docker_up.py) on the host. A private
 temporary directory shared only with the server carries the catalog, short-lived
 JSON requests with base64 little-endian float64 triangles and status replies.
 The companion checks that each request still exists and has not expired before
-launch. Stopping the server ends the companion. Restart with `just local-up`.
+launch. Stopping the server ends the companion. Restart with `just docker-up`.
 
 Run `just architecture` and `just test-python` from the repository root.

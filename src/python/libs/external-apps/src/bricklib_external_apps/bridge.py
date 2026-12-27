@@ -85,7 +85,7 @@ def submit(root, app_id, scene, check_cancelled):
                     raise ValueError(result["error"])
                 return result["message"]
             time.sleep(0.15)
-        raise TimeoutError("Desktop helper timed out. Restart with just local-up.")
+        raise TimeoutError("Desktop helper timed out. Restart with just docker-up.")
     finally:
         request.unlink(missing_ok=True)
         reply.unlink(missing_ok=True)

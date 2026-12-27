@@ -8,8 +8,8 @@ import { findKnownAssetByTypeAndId } from "./values.js";
 
 function configFileIconName(kind) {
   return {
-    "project-config": "settings",
     "cli-config": "settings",
+    "studio-config": "settings",
   }[kind] || "file";
 }
 
@@ -226,7 +226,7 @@ function bamsStepPreviewStateKey(tab, step) {
   const inspection = bamsStepInspection(tab);
   return `${tab.tabId}:${stableStringHash(inspection.content)}:${step.index}:${
     step.key
-  }:style=${bamsPreviewManualStyleId(tab) || "default"}`;
+  }:style=${JSON.stringify(bamsPreviewManualStyleId(tab) || null)}`;
 }
 
 function markBamsStepsStale(tab) {

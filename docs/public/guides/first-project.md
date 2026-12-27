@@ -26,6 +26,6 @@ Inspect `build/native.png` and `build/first-manual/manual-manifest.yaml`.
 The manifest associates ordered steps with output files. The example also has
 a set-scoped manual. Use `--set set-001` for that context.
 
-For a headless workflow use `just local-up`, then follow the [Studio guide](studio.md).
+For a headless workflow use `just docker-up`, then follow the [Studio guide](studio.md).
 Learn how [document layouts](../reference/document-configuration.md) and
 [video clips](../reference/video.md) reuse manual content.

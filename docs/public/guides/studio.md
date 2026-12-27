@@ -2,7 +2,7 @@
 
 See the [illustrated workspace reference](../reference/studio.md) for tab levels, drop targets and manual versus automatic refresh.
 
-Start the local stack with `just local-up`. Open the [Studio workspace](http://127.0.0.1:8764/).
+Run `just docker-up` or `just native-up`. Open the [Studio workspace](http://127.0.0.1:8764/).
 **Structure** follows project folders and sets. **Assets** lists editable definitions.
 Select an asset to open a tab. For the basic project try `brick-01-default` and
 inspect its geometry reference. Open the referenced asset to inspect its ports.

@@ -1,3 +1,4 @@
+import { checkPreviewFrame } from "./preview-frames.mjs";
 import assert from "node:assert/strict";
 
 export async function testStashes(page) {
@@ -22,7 +23,7 @@ export async function testStashes(page) {
     await drag(geometry ? material : block);
     assert.equal(await editor.locator(".stash-row").count(), 0);
     await drag(geometry ? block : material);
-    await page.locator(".stash-preview img[src]").waitFor();
+    await checkPreviewFrame(page.locator(".stash-preview img[src]"), true);
     assert.equal(await editor.getByText("Create set").isDisabled(), geometry);
     await editor.getByRole("button", { name: /^Increase/ }).click();
     const companion = page.locator(".editor-workspace .editor-preview-pane");

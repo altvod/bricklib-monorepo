@@ -1,3 +1,5 @@
+import { checkPreviewFrame } from "./preview-frames.mjs";
+import { testStudioConfig } from "./studio-config.mjs";
 import { testPortArrows } from "./port-arrows.mjs";
 import { testBrickProfile } from "./brick-profile.mjs";
 import { testExternalApps } from "./external-apps.mjs";
@@ -23,6 +25,11 @@ try {
   await page.goto(process.env.STUDIO_URL || "http://127.0.0.1:8764/", {waitUntil:"networkidle"});
   assert.deepEqual(errors, []);
   assert.equal(await page.locator("svg.icon-defs symbol").count(),73);
+  const configPage = await browser.newPage();
+  configPage.on("pageerror", e => errors.push(e.message));
+  await configPage.goto(page.url(), {waitUntil:"networkidle"});
+  await testStudioConfig(configPage);
+  await configPage.close();
   await testExternalApps(browser, page.url());
   const profilePage = await browser.newPage();
   profilePage.on("pageerror", e => errors.push(e.message));
@@ -41,6 +48,8 @@ try {
     if (tab === "assets") {
       await page.locator(".asset-card").filter({hasText: "brick-01-default"}).first().click({timeout: 10000});
       await page.locator(".editor-tab-title").filter({hasText: "brick-01-default"}).first().waitFor({timeout: 10000});
+      await checkPreviewFrame(page.locator(".connection-asset-preview-image").first(), true);
+      await checkPreviewFrame(page.locator(".editor-preview .asset-preview-image").first(), true);
       const gizmo = page.locator(".preview-view-controls:visible").first();
       await checkViewControls(gizmo);
       const mode = gizmo.getByRole("button", {name: "Switch to object rotation"});
@@ -87,7 +96,7 @@ try {
 async function testModels(page) {
   await page.locator("#models-tab").click();
   const block = page.locator(".model-card").filter({hasText: "brick-01"}).first();
-  await block.locator(".model-thumb img").waitFor();
+  await checkPreviewFrame(block.locator(".model-thumb img"), true);
   await block.getByRole("button", {name: "New geometry from model"}).click();
   const id = page.getByLabel("Geometry ID", {exact:true});
   await id.fill("brick-01");
@@ -128,7 +137,7 @@ async function testMaterializations(page) {
   await page.locator(".model-open").filter({hasText:"brick-03"}).click();
   await page.getByRole("button", {name:"Materializations",exact:true}).click();
   const multi = page.locator(".materialization-card").filter({hasText:"brick-03-two-color"});
-  await multi.locator(".asset-preview-image").waitFor();
+  await checkPreviewFrame(multi.locator(".asset-preview-image"), true);
   assert.equal(await multi.locator(".materialization-swatch").count(),2);
   assert.equal(await page.locator(".preview-toolbar").count(),0);
   await page.locator(".editor-tab.active .editor-tab-close").click();

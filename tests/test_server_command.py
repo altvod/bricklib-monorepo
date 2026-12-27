@@ -1,9 +1,14 @@
+import shutil
 import tempfile
 import unittest
 from pathlib import Path
 from types import SimpleNamespace
+from unittest.mock import patch
 
-from bricklib_server.main import build_parser, preview_dir
+from marshmallow import ValidationError
+
+from bricklib_execution.config import OrchestrationConfigError
+from bricklib_server.main import build_parser, main, preview_dir
 
 
 def FakeCliApplication(cache_root_dir=None, project_dir=None):
@@ -16,6 +21,35 @@ def FakeCliApplication(cache_root_dir=None, project_dir=None):
 
 class ServerCommandTests(unittest.TestCase):
     project_path = Path("examples/basic/project")
+
+    def test_invalid_startup_configuration_prevents_serving(self):
+        for filename, content, error in (
+            ("project.yaml", "libraries: []", ValidationError),
+            (
+                "orchestration.yaml",
+                "version: 1\npools:\n  render:\n    workers: 0",
+                OrchestrationConfigError,
+            ),
+        ):
+            with (
+                self.subTest(filename=filename),
+                tempfile.TemporaryDirectory() as directory,
+            ):
+                root = Path(directory)
+                project = root / "project"
+                shutil.copytree(self.project_path, project)
+                shutil.copytree(
+                    self.project_path.parent / "asset-library", root / "asset-library"
+                )
+                (project / filename).write_text(content)
+                with (
+                    patch("sys.argv", ["brickserver", "--project-dir", str(project)]),
+                    patch("bricklib_server.main.serve_forever") as serve,
+                    patch("bricklib_server.main.signal.signal"),
+                    self.assertRaises(error),
+                ):
+                    main()
+                serve.assert_not_called()
 
     def test_server_command_is_parsed(self) -> None:
         parser = build_parser()

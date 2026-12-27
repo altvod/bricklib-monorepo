@@ -5,8 +5,8 @@ import math
 from copy import copy
 
 from bricklib_application.app import (
-    _PREVIEW_GEOMETRY_MATERIAL_ID,
     _preview_geometry_material,
+    _preview_ids,
     _with_geometry_port_preview_assets,
 )
 from bricklib_application.compositions import _render
@@ -19,7 +19,11 @@ from bricklib_application.previews import (
 from bricklib_assets.asset_library.materialization import SingleMaterial
 from bricklib_assets.asset_library.materialized_brick import MaterializedBrick
 from bricklib_assets.references import LibraryRef
-from bricklib_core.ids.asset_library import BrickGeometryId, MaterializedBrickId
+from bricklib_core.ids.asset_library import (
+    BrickGeometryId,
+    MaterialId,
+    MaterializedBrickId,
+)
 from bricklib_core.ids.project import AssetLibraryReferenceId
 from bricklib_core.orchestration.cancellation import raise_if_cancelled
 from bricklib_rendering.engines import DEFAULT_RENDERER
@@ -86,13 +90,16 @@ def _ordered_keys(rows):
 def _geometry_app(app, names, color):
     # One temporary material and one resolver for all geometries in the request.
     preview = copy(app)
-    material = _preview_geometry_material(_hex_color(color))
+    ids = _preview_ids(app.registry)
+    material = _preview_geometry_material(
+        _hex_color(color), material_id=MaterialId(next(ids))
+    )
     libraries = {}
-    for index, (owner, name) in enumerate(names):
+    for owner, name in names:
         brick = MaterializedBrick(
-            id=MaterializedBrickId(f"__bricklib_layout_{index}__"),
+            id=MaterializedBrickId(next(ids)),
             geometry_id=BrickGeometryId(name),
-            materialization=SingleMaterial(_PREVIEW_GEOMETRY_MATERIAL_ID),
+            materialization=SingleMaterial(material.id),
         )
         libraries.setdefault(owner, []).append(brick)
         names[owner, name] = f"{owner}.{brick.id.value}"

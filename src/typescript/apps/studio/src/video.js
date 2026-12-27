@@ -223,7 +223,7 @@ function videoDraft(tab) {
   }
   const data = assetDetailData(tab) || {};
   const draft = normalizeVideoDraft({
-    id: tab.asset?.asset_id || data.id || "video",
+    id: tab.asset?.asset_id || data.id || "",
     description: data.description ?? "",
     tags: data.tags || tab.asset?.tags || [],
     canvas: videoCanvasFromYaml(data.canvas),
@@ -444,7 +444,7 @@ function defaultVideoClipDraft(type = "composition", previous = {}) {
   if (type === "arrangement") {
     return normalizeVideoClipDraft({ ...previous, type, arrangement: {
       initial: { type: "empty" },
-      transitions: [{ destination: { type: "manual", manual: knownAssetsOfType("manual")[0]?.asset_id || "build", group: "all" } }],
+      transitions: [{ destination: { type: "manual", manual: knownAssetsOfType("manual")[0]?.asset_id || "", group: "all" } }],
     } });
   }
   if (type === "manual") {

@@ -481,9 +481,9 @@ class BricklibApplicationTest(unittest.TestCase):
             render_object.model.filename,
             "../asset-library/bricks/block.3mf",
         )
-        self.assertEqual(
-            render_object.materialization.material_id.value,
-            "__bricklib_preview_geometry_material__",
+        self.assertNotIn(
+            render_object.materialization.material_id,
+            {material.id for material in self.app.registry.asset_library.materials},
         )
 
     def test_render_connection_places_base_and_moving_bricks(self) -> None:

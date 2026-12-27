@@ -33,16 +33,30 @@ In the picture, read from left to right.
 | Operations | Expand running work to see progress and individual tasks. Download completed exports before clearing them. |
 | Settings | Choose theme, thumbnail height, render scale, geometry color, generated object size and view controls. Refresh images or clear caches here. |
 
-**Structure** and **Assets** can open the same workspace tab. A configuration file opens
-with source editing. A manual opens as an asset with its own **Editor** view. See
+**Structure** and **Assets** can open the same workspace tab. Open **studio.yaml** for project-wide preset selections. A manual opens as an asset with its own **Editor** view. See
 [building a manual visually](../guides/studio.md#build-a-manual-visually) for the action wizard.
+
+## Edit Studio defaults
+
+In **Structure**, expand **Configuration** and open **studio.yaml**.
+This group also contains **cli.yaml**. Edit `project.yaml` and `orchestration.yaml`
+in an external editor and restart the server to apply startup changes.
+Choose a preset with the pencil and filter by name, or drag one from **Assets**.
+Open a reference to inspect it. Clear it to restore inheritance. Check **Source**
+to see the YAML and **Diagnostics** for unresolved selections. **Check** validates
+the draft. **Save** creates or updates the file for everyone using the project.
+
+[Studio defaults](project-configuration.md#studio-defaults) apply to future
+previews and initial selections. In a scene preset editor, **Use Studio default**
+applies the configured camera or lighting to the current draft. Browser settings
+such as the Brick Profile layout stay local.
 
 ## Define geometry for a model
 
 ![Models selected on the rail, a new geometry in the workspace, its transformation templates expanded and a Brick preview](studio/models.png)
 
 1. Configure [model directories](project-configuration.md#model-directories) in
-   `project.yaml`. Open **Models**, choose a library and filter to **Missing geometry**.
+   `project.yaml` and restart the server. Open **Models**, choose a library and filter to **Missing geometry**.
    Search by filename, suggested ID, existing geometry ID or tag. **Missing** counts
    files without a saved definition, including files with an open draft.
 2. Select a model. A missing definition opens as an unsaved geometry in the usual
@@ -198,8 +212,9 @@ surfaces and remain visible through openings.
 Detailed keeps all entries, so dense cards may need zooming.
 
 **Layout** sets the PNG size. Choose Landscape (3600 × 2400), Portrait
-(2400 × 3600) or Square (3000 × 3000). Select **Transparent background**
-to remove the white background. Studio remembers these choices across bricks.
+(2400 × 3600) or Square (3000 × 3000). Studio remembers the layout and
+connection settings across bricks. Previews and exported PNGs always have
+a white background, including behind transparent materials.
 
 Use **Refresh** or **Auto-refresh** to update the pane after edits. Click the
 card or choose **Expand** for a large view, then drag to pan, zoom in or out,
@@ -317,6 +332,14 @@ Other accepted pairs include a materialized brick in a set, a connection port in
 a geometry and a connection primitive in a port. A rejected target leaves the draft
 unchanged. A reference field inside a row can accept a different drop from the row itself.
 
+## Resize a preview
+
+Drag the Composition divider to change the space available for the preview.
+The frame keeps the view's output proportions. For example, set **Width (px)**
+to 320 and **Height (px)** to 480 under **Defaults**. A view using those defaults
+stays portrait in the filmstrip and in full window. Resizing the pane leaves
+the exported dimensions unchanged.
+
 ## Choose when to refresh
 
 **Leave Auto-refresh unchecked for manual control.** The first preview can load when
@@ -357,7 +380,8 @@ The first layout renders automatically. After edits, choose **Refresh** or
 enable **Auto-refresh**. Drag the divider to resize the panes. Double-click
 it to restore the initial split. **Inventory** always shows the current counts.
 
-**Create composition** saves a project composition with the current placements.
+A materialized brick stash starts with the **Composition** scene in Studio
+defaults. **Create composition** saves the selected scene and current placements.
 **Create set** creates an empty set and opens the counted inventory as a draft.
 Review the aliases and **Save**. Both assets are independent of the stash.
 A **Geometry** stash accepts only brick geometries and uses the geometry preview
@@ -397,9 +421,10 @@ remaining two with `example-material`.
 
 ## Open a scene in a desktop application
 
-On a [configured local installation](../../../infra/local/README.md#desktop-applications),
+After configuring desktop access for [Docker](../../../infra/docker/README.md#desktop-applications)
+or [native](../../../infra/native/README.md#desktop-applications) startup,
 save a brick geometry or materialized brick and choose **Open in** in the editor.
-For a stash, use **Open in** beside **Create set**. Copies, placement and spacing
+For a stash, choose **Open in** in the top action bar. Copies, placement and spacing
 come from the stash. Geometry preview colors are for display only.
 
 For a saved composition choose **Assembled** to preserve relative positions or
@@ -409,11 +434,13 @@ Opening a scene gives the desktop user a copy of the models.
 
 ## Scatter bricks
 
-Docker includes scattering by default with `just local-up`. For a native
-server, run `just scatter-server` in place of `just server`.
+Both `just docker-up` and `just native-up` include scattering by default.
+For a standalone server, run `just scatter-server` in place of `just server`.
 Save the set, open its editor and select **Scatter bricks**. Choose a
-Composition ID, seed, inventory and initial scene preset. Select **Preview**
-to inspect the result. Change the seed and preview again for another pile.
+composition ID, seed and inventory. The scene selector starts with the
+**Composition** default from **studio.yaml**. It controls the new composition's
+appearance. Select **Preview** to inspect the result. Change the seed and
+preview again for another pile.
 
 **Create composition** saves a set-owned snapshot with a cropped cover and
 an overview. Both use a fixed floor at Z = 0. Choosing an existing ID in the
@@ -615,6 +642,7 @@ In a manual's **Editor**, choose **Export as composition** and **Prepare**.
 Studio processes the whole draft and asks which subassembly to use if several
 remain. Finish pending motions first. Buffered bricks are excluded.
 New compositions start with the manual style and four camera angles.
+Without a manual style, Studio uses the **Composition** scene default.
 Using an existing composition ID in the same scope stages replacement
 placements for review. Its views are preserved. Save or revert any earlier
 edits to that composition before updating it.

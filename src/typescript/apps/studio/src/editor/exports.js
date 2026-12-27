@@ -1,3 +1,4 @@
+import { studioConfigEditor } from "./studio-config.js";
 import { rendererEditor } from "./renderer.js";
 import { transitionStyleEditor } from "./arrangements.js";
 import { exportSetAsStash } from "../stashes.js";
@@ -608,6 +609,9 @@ export function createExports({initializeAssetPreviewsIn, openAsset, reloadProje
   }
 
   function renderStructuredEditorPanel(tab) {
+    if (tab.fileRef?.kind === "studio-config") {
+      return studioConfigEditor(tab, renderEditableAssetReference, renderEditor);
+    }
     const card = makeElement("section", {
       className: "asset-editor-card structured-editor-panel",
     });

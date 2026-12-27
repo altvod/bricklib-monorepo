@@ -671,7 +671,7 @@ export function createControls({applyMaterializedBrickDraft, applyTransformTempl
       if (!picker.hidden) {
         const selected = picker.querySelector(".asset-reference-picker-option.selected");
         const first = picker.querySelector(".asset-reference-picker-option");
-        (selected || first || picker).focus();
+        (picker.querySelector("input") || selected || first || picker).focus();
       }
     });
     wrapper.appendChild(editButton);

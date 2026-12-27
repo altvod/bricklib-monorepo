@@ -484,6 +484,18 @@ class ManualStyle(IdentifiedItem[ManualStyleId]):
     )
     tags: tuple[str, ...] = ()
 
+    def scene_references(self):
+        """Yield explicit scene selections, leaving inherited values implicit."""
+        for path, section in (
+            ("subassembly", self.subassembly),
+            ("buffer", self.buffer),
+            ("repetition", self.repetition),
+            ("complex.buffer", self.complex.buffer),
+            ("complex.repetition", self.complex.repetition),
+        ):
+            if section is not None and section.scene_preset_id is not None:
+                yield f"{path}.scene_preset_id", section.scene_preset_id
+
     def __post_init__(self) -> None:
         object.__setattr__(self, "tags", normalize_tags(self.tags))
 

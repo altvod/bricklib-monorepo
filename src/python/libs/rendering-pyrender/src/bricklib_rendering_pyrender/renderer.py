@@ -1174,6 +1174,17 @@ def _pixel_edges(scene, dependencies, size):
             scene.add_node(original)
 
 
+def _read_rgba_front_buffer(renderer, numpy):
+    """Read OSMesa's RGBA pixels while the offscreen context is current."""
+    from OpenGL import GL
+
+    width, height = renderer.viewport_width, renderer.viewport_height
+    GL.glBindFramebuffer(GL.GL_READ_FRAMEBUFFER, 0)
+    GL.glReadBuffer(GL.GL_FRONT)
+    pixels = GL.glReadPixels(0, 0, width, height, GL.GL_RGBA, GL.GL_UNSIGNED_BYTE)
+    return numpy.frombuffer(pixels, dtype=numpy.uint8).reshape(height, width, 4)[::-1]
+
+
 def _render_frame(
     offscreen_renderer: Any,
     pyrender_scene: Any,
@@ -1239,11 +1250,27 @@ def _render_frame(
             glPolygonOffset(0.0, 0.0)
             glDisable(offset_mode)
 
+    # Pyrender's non-FBO path assumes a display and discards alpha even with
+    # RenderFlags.RGBA. OSMesa actually has a four-channel front buffer.
+    platform = getattr(offscreen_renderer, "_platform", None)
+    original_read = None
+    if (
+        platform is not None
+        and not platform.supports_framebuffers()
+        and flags & render_flags.RGBA
+        and pyrender_scene.bg_color[3] < 1
+    ):
+        original_read = internal_renderer.read_color_buf
+        internal_renderer.read_color_buf = lambda: _read_rgba_front_buffer(
+            internal_renderer, dependencies.numpy
+        )
     internal_renderer._bind_and_draw_primitive = draw_primitive_with_edge_bias
     try:
         with _pixel_edges(pyrender_scene, dependencies, edge_size):
             return offscreen_renderer.render(pyrender_scene, flags=flags)
     finally:
+        if original_read is not None:
+            internal_renderer.read_color_buf = original_read
         internal_renderer._bind_and_draw_primitive = original_draw_primitive
         if directional:
             internal_renderer._get_light_cam_matrices = original_matrices

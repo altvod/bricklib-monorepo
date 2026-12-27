@@ -28,7 +28,7 @@ bricklib_application. The scheduler has no dependency on asset or rendering type
 Native mode uses multiprocessing queues and process isolation. Compose uses a
 private HTTP listener in the server and independent polling workers. Both use
 the same scheduler for retries, cancellation and parent/child progress.
-See [task semantics](../../contracts/tasks/README.md) and [local mounts](../../infra/local/README.md).
+See [task semantics](../../contracts/tasks/README.md) and [Docker mounts](../../infra/docker/README.md).
 Keep graphics on a worker's main thread. A frame-range task builds a fresh
 assembly, replays the required prefix and renders through a persistent session.
 The video worker resumes encoding after the child ranges finish.

@@ -1,6 +1,7 @@
 """Read-only composition generation and draft rendering endpoints."""
 
 from bricklib_application.compositions import export_manual, render_view, view_renderers
+from bricklib_application.set_composition import prepare_set_composition
 from bricklib_core.orchestration.cancellation import (
     TaskCancelledError,
     current_cancellation_token,
@@ -18,7 +19,18 @@ from bricklib_tasks.worker_task_types import (
     TASK_RENDER_ARRANGEMENT,
     TASK_RENDER_COMPOSITION,
 )
+from bricklib_workspace.project.studio import studio_scene
 from bricklib_workspace.serialization.schemas.composition import CompositionSchema
+
+
+def _initial_composition_scene(project, data):
+    """Existing compositions keep their scene even if the Studio default changes."""
+    if data.get("scene_preset_id") or any(
+        item.id.value == data["composition_id"] for item in project.all_compositions
+    ):
+        return data.get("scene_preset_id")
+    scene = studio_scene(project, "composition")
+    return scene.value if scene else None
 
 
 def composition_response(app, config, workers, body, generate, *, layout=False):
@@ -30,6 +42,8 @@ def composition_response(app, config, workers, body, generate, *, layout=False):
                 context, _required_string(data, "updated_content")
             )
             _required_string(data, "composition_id")
+            if not app.registry.manual_styles:
+                data["scene_preset_id"] = _initial_composition_scene(app.registry, data)
             return export_manual(app, data, set_id)
         if layout:
             from bricklib_application.brick_layout import layout_renderer, render_layout
@@ -115,16 +129,15 @@ def arrangement_response(app, config, workers, body):
 
 def scatter_response(app, body):
     """Prepare a set composition locally, leaving persistence to assets/create."""
-    from bricklib_application.scattering.generate import generate_scattering
-
     data = _json_request(body)
     try:
-        return generate_scattering(
+        name = _required_string(data, "composition_id")
+        return prepare_set_composition(
             app,
             _required_string(data, "set_id"),
-            _required_string(data, "composition_id"),
+            name,
             seed=data.get("seed", 0),
-            scene_preset_id=data.get("scene_preset_id"),
+            scene_preset_id=_initial_composition_scene(app.registry, data),
             include_extras=data.get("include_extras", False),
         )
     except TaskCancelledError:

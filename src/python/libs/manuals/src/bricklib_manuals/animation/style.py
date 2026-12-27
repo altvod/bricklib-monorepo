@@ -366,7 +366,7 @@ class ManualAnimationStyle:
     Reusable animation style for clips generated from manual assets.
     """
 
-    id: ManualAnimationStyleId
+    id: ManualAnimationStyleId | None  # Anonymous runtime defaults have no asset.
     manual_style_id: ManualStyleId | None = None
     connections: ManualConnectionAnimationStyles = dataclasses.field(
         default_factory=ManualConnectionAnimationStyles

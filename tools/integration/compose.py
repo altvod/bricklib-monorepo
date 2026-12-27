@@ -13,7 +13,7 @@ import yaml
 
 def main():
     name = "bricklib-test-" + uuid.uuid4().hex[:10]
-    command = ["docker", "compose", "-p", name, "-f", "infra/local/compose.yaml"]
+    command = ["docker", "compose", "-p", name, "-f", "infra/docker/compose.yaml"]
     Path("build").mkdir(exist_ok=True)
     with tempfile.TemporaryDirectory(dir="build") as directory:
         source = Path(directory).resolve()

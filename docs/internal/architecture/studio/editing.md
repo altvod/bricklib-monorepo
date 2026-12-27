@@ -50,7 +50,8 @@ aliases and replacement quantities.
    to render. [Preview state](previews.md) is independent of dirty state.
 5. **Stage.** Group source (including tags), storage path and explicit ID changes.
    A source edit retains the declared ID. Let users review affected files and
-   select changes where offered. Configuration files follow their own API.
+   select changes where offered. Only `studio.yaml` and `cli.yaml` use the
+   configuration editing API. Restore tabs only for those configuration kinds.
 6. **Check or save.** Respect backend diagnostics and `can_save`. The backend applies
    source, path and ID in that order. On success refresh affected tabs, references,
    project data and affected previews. Reconcile any changed identity with the

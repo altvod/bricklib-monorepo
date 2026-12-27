@@ -22,4 +22,4 @@ Use `just setup` for the shared uv environment. The root is a non-packaged works
 | [tasks](libs/tasks/README.md) | Define task types, required capabilities and handlers. Loading worker_tasks registers handlers. Payloads must work through JSON as well as native process queues. |
 | [cli](apps/cli/README.md) | Run just cli project --help. Parse user arguments, build requests and report results. HTTP startup belongs to brickserver. |
 | [server](apps/server/README.md) | Start with just server. Expose one loaded project over HTTP, manage operations and schedule tasks. See the HTTP contract before changing requests. |
-| [worker](apps/worker/README.md) | Start via just local-up. brickworker takes --pool render or --pool video and a private --scheduler URL. Keep OpenGL work on the main thread. |
+| [worker](apps/worker/README.md) | Start via just docker-up. brickworker takes --pool render or --pool video and a private --scheduler URL. Keep OpenGL work on the main thread. |

@@ -37,7 +37,13 @@ export async function testExternalApps(browser, url) {
     await page.click("#new-stash");
     await page.fill(".stash-form input", "Export");
     await page.click(".stash-form button[type=submit]");
-    const launch = page.getByRole("button", {name:"Open in Inspector"});
+    const header = page.locator(".editor-mode-stash .editor-header .editor-actions");
+    const launch = header.getByRole("button").first();
+    assert.equal(await launch.innerText(), "Open in Inspector");
+    const footer = page.locator(".stash-editor > .composition-actions");
+    assert.deepEqual(await footer.getByRole("button").allTextContents(), [
+      "Create set", "Create composition",
+    ]);
     assert.ok(await launch.isDisabled());
     await page.getByLabel("Add brick", {exact:true}).selectOption({index:1});
     await launch.click();

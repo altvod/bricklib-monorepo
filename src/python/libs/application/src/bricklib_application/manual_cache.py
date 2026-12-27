@@ -231,11 +231,7 @@ class ProjectManualDependencyHashBuilder:
         builder: _DependencyCollector,
         style: ManualStyle,
     ) -> None:
-        scene_ids = {
-            style.subassembly.scene_preset_id,
-            style.buffer.scene_preset_id or style.subassembly.scene_preset_id,
-            style.repetition.scene_preset_id or style.subassembly.scene_preset_id,
-        }
+        scene_ids = {preset for _, preset in style.scene_references()}
         for scene_id in scene_ids:
             self._add_scene_dependencies(builder, scene_id)
 
@@ -332,12 +328,14 @@ class ProjectManualDependencyHashBuilder:
     ) -> ManualStyle | None:
         if manual_style_id is None:
             return (
-                self.registry.manual_styles[0] if self.registry.manual_styles else None
+                self.registry.manual_styles[0].style
+                if self.registry.manual_styles
+                else None
             )
 
         for style in self.registry.manual_styles:
             if style.id == manual_style_id:
-                return style
+                return style.style
 
         raise ManualDependencyHashError(
             f"Unknown manual style {manual_style_id.value!r}"

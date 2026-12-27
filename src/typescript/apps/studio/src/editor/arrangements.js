@@ -188,7 +188,7 @@ function reserves(parent, obj, save) {
   const f = fields(box, obj, save);
   f("Layout", "leftovers.type", "hidden keep scatter composition", (_, v) => {
     if (!v) delete obj.leftovers;
-    else obj.leftovers = v === "composition" ? { type: v, composition: ids(v)[0] || "pile" } : { type: v };
+    else obj.leftovers = v === "composition" ? { type: v, composition: ids(v)[0] || "" } : { type: v };
   });
   const mode = obj.leftovers?.type;
   if (mode === "keep") f("First placement", "leftovers.fallback", "hidden scatter");
@@ -209,7 +209,7 @@ function endpoint(parent, obj, index, last, save) {
     for (const k of Object.keys(o)) delete o[k];
     o.type = v || "manual";
     if (hold) o.hold_seconds = hold;
-    if (o.type !== "empty") o[o.type] = ids(o.type)[0] || "model";
+    if (o.type !== "empty") o[o.type] = ids(o.type)[0] || "";
     if (o.type === "manual") o.group = "all";
   });
   if (obj.type !== "empty") f(titleCase(obj.type), obj.type, ids(obj.type));
@@ -387,7 +387,7 @@ export function arrangementEditor(tab, clip, index, update) {
   f("Inventory","inventory.type","automatic set composition",(o,v) => {
     delete o.set;
     delete o.composition;
-    if (v === "set" || v === "composition") o[v] = ids(v)[0] || "stock";
+    if (v === "set" || v === "composition") o[v] = ids(v)[0] || "";
   });
   const kind=draft.inventory?.type;
   if (kind === "set" || kind === "composition") f("Inventory source","inventory."+kind,ids(kind));
@@ -423,7 +423,7 @@ export function arrangementEditor(tab, clip, index, update) {
   }
   root.append(button("Add transition",()=>{
     const j=list.length-Number(list.at(-1).destination.type==="empty");
-    list.splice(j,0,{destination:{type:"manual",manual:ids("manual")[0]||"build",group:"all"}});
+    list.splice(j,0,{destination:{type:"manual",manual:ids("manual")[0] || "",group:"all"}});
     save();
   }));
   return root;

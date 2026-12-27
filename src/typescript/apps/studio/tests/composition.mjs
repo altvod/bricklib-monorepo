@@ -1,3 +1,4 @@
+import { checkPreviewFrame } from "./preview-frames.mjs";
 import { checkViewControls } from "./view-controls.mjs";
 import assert from "node:assert/strict";
 
@@ -13,6 +14,8 @@ export async function testComposition(page) {
   await image.waitFor();
   const strip = preview.locator(".composition-filmstrip");
   await strip.locator("img[src]").nth(3).waitFor();
+  await checkPreviewFrame(image, true);
+  for (const thumb of await strip.locator("img[src]").all()) await checkPreviewFrame(thumb);
   await checkViewControls(preview.locator(".preview-view-controls"));
   await checkViewControls(preview.locator(".preview-view-corner"));
   const openMenu = () => preview.getByRole("button", {name: "Render", exact: true}).click();
@@ -55,6 +58,7 @@ export async function testComposition(page) {
   await preview.locator("dialog[open]").waitFor();
   await checkViewControls(preview.locator(".preview-view-controls"));
   await preview.getByLabel("Exit full window").waitFor();
+  await checkPreviewFrame(image, true);
   await page.keyboard.press("ArrowRight");
   await strip.getByRole("button", { name: "right", pressed: true }).waitFor();
   await preview.locator("dialog[open]").waitFor();
@@ -88,6 +92,15 @@ export async function testComposition(page) {
   await strip.getByText("view-2", { exact: true }).waitFor();
   await click("Remove view");
   await click("Defaults");
+  const width = editor.getByLabel("Width (px)", { exact: true });
+  await width.fill("320");
+  await width.press("Tab");
+  await preview.getByText("320 × 480 px").waitFor();
+  await checkPreviewFrame(image, true);
+  await width.fill("640");
+  await width.press("Tab");
+  await preview.getByText("640 × 480 px").waitFor();
+  await checkPreviewFrame(image, true);
   await editor.getByLabel("Floor position").selectOption("fixed");
   await editor.getByLabel("Floor Z (mm)").waitFor();
   await click("Instances · 7");

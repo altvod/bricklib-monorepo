@@ -609,6 +609,16 @@ export function createStyleEditor({applyCameraPresetDraft, applyLightingPresetDr
         },
       }),
     );
+    const defaults = state.project.studio?.defaults;
+    const preset = assetType === "camera-preset" ? defaults?.camera_preset_id :
+      assetType === "lighting-preset" ? defaults?.lighting_preset_id : null;
+    if (preset && preset !== draft[draftKey]) {
+      const apply = makeElement("button", { className: "action-button", text: "Use Studio default (" + preset + ")" });
+      apply.onclick = () => updateScenePresetDraft(tab, next => {
+        next[draftKey] = preset;
+      }, title + " preset updated.");
+      section.append(apply);
+    }
     return section;
   }
 

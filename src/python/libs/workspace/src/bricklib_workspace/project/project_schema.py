@@ -60,6 +60,7 @@ from bricklib_workspace.project.model.project import (
     VideoDefinition,
     VideoExportProfileDefinition,
 )
+from bricklib_workspace.project.studio import parse_studio, studio_source
 from bricklib_workspace.serialization.schemas.composition import CompositionSchema
 from bricklib_workspace.serialization.schemas.manual import ManualStyleSchema
 
@@ -582,7 +583,15 @@ class ProjectFSchema(Schema):
 
     def __fschema_post_load__(self, data: dict[str, Any]) -> Project:
         config = data["config"]
+        # Keep malformed configuration accessible for repair in Studio.
+        error = None
+        try:
+            studio = parse_studio(studio_source(data["root_path"]))
+        except ValueError as exc:
+            studio, error = {}, str(exc)
         return Project(
+            studio=studio,
+            studio_error=error,
             id=config.id,
             description=config.description,
             asset_library=config.asset_library,

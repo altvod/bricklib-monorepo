@@ -7,6 +7,8 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
+from bricklib_workspace.project.studio import studio_scene
+
 if TYPE_CHECKING:
     from bricklib_application.app import BricklibApplication
 from bricklib_application.rendering import (
@@ -204,7 +206,9 @@ def _preview_render_options(
     preview_view: _PreviewViewState | None = None,
     scene_id: ScenePresetId | None = None,
 ) -> ApplicationRenderOptions:
-    scene_id = scene_id or app.get_default_scene_preset_id()
+    scene_id = (
+        scene_id or studio_scene(app.registry) or app.get_default_scene_preset_id()
+    )
     view = preview_view or _PreviewViewState()
     render_width = preview_width * preview_scale
     render_height = preview_height * preview_scale

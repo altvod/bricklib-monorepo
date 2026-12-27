@@ -965,8 +965,12 @@ function videoFrameRelativeTextStyleFromYaml(value = {}) {
   });
 }
 
+export function defaultCompositionSceneId() {
+  return state.project.studio?.composition?.scene_preset_id || state.project.default_scene_preset_id || "";
+}
+
 function defaultManualScenePresetId(tab) {
-  return knownAssetsOfType("scene-preset", tab.asset?.owner_id)?.[0]?.asset_id || "";
+  return state.project?.default_scene_preset_id || knownAssetsOfType("scene-preset", tab.asset?.owner_id)?.[0]?.asset_id || "";
 }
 
 function manualRenderOutputFromYaml(value, fallback = defaultManualRenderOutput()) {

@@ -12,6 +12,7 @@ from bricklib_server.details import (
 )
 from bricklib_server.http import _asset_ref_response, _entity_ref_response
 from bricklib_workspace.project.editor import (
+    EDITABLE_CONFIG_FILES,
     ProjectWorkspaceEditor,
 )
 from bricklib_workspace.project.model.project import Project
@@ -58,7 +59,7 @@ def _project_tree_response(project: Project) -> dict[str, object]:
                 "kind": "group",
                 "title": "Project assets",
                 "children": [
-                    _project_config_group(project),
+                    _project_config_group(),
                     _definition_group(
                         project.id.value,
                         "manual-style",
@@ -116,31 +117,12 @@ def _project_tree_response(project: Project) -> dict[str, object]:
     }
 
 
-def _project_config_group(project: Project) -> dict[str, object]:
-    children = [
-        _project_file_node(
-            "project-config",
-            "project",
-            project.id.value,
-            Path("project.yaml"),
-        )
-    ]
-    cli_path = Path("cli.yaml")
-    children.append(_project_file_node("cli-config", "cli", "cli.yaml", cli_path))
-    orchestration_path = Path("orchestration.yaml")
-    children.append(
-        _project_file_node(
-            "orchestration-config",
-            "orchestration",
-            "orchestration.yaml",
-            orchestration_path,
-        )
-    )
+def _project_config_group() -> dict[str, object]:
     return {
         "id": "project-config",
         "kind": "project-definition-type",
-        "title": "project-config",
-        "children": children,
+        "title": "Configuration",
+        "children": _project_config_file_nodes(),
     }
 
 
@@ -363,8 +345,11 @@ def _browser_config_matches_owner(
     return owner_id is None or owner_id == project.id.value
 
 
-def _project_config_file_nodes(project: Project) -> tuple[dict[str, object], ...]:
-    return tuple(_project_config_group(project)["children"])
+def _project_config_file_nodes() -> list[dict[str, object]]:
+    return [
+        _project_file_node(ref.kind, ref.id, path.name, path)
+        for ref, path in EDITABLE_CONFIG_FILES.items()
+    ]
 
 
 def _browser_asset_source_location_response(

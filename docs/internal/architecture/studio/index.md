@@ -41,6 +41,13 @@ The tables describe shipped behaviour. Instructions to contributors define the
 expected design for new work. **Gaps** identify differences that still need attention.
 Do not infer behaviour solely from a shared CSS class.
 
+## Preset references
+
+Follow the [opaque identifier rules](../../conventions.md#opaque-identifiers).
+Use reference pickers and stored configuration for defaults. Display inheritance
+without materializing it in the draft. Changing a default must preserve any
+explicit selection and invalidate affected preview state.
+
 ## Review a change
 
 - Identify its shell location, state owner, accepted inputs, empty and unavailable states.
