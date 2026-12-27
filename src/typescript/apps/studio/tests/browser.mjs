@@ -1,5 +1,7 @@
+import { testPortArrows } from "./port-arrows.mjs";
+import { testBrickProfile } from "./brick-profile.mjs";
 import { testExternalApps } from "./external-apps.mjs";
-import { testStashes } from "./stashes.mjs";
+import { testStashes, testStashOperations } from "./stashes.mjs";
 import { testArrangements } from "./arrangements.mjs";
 import { checkViewControls } from "./view-controls.mjs";
 import { testLightShadows } from "./light-shadows.mjs";
@@ -22,7 +24,14 @@ try {
   assert.deepEqual(errors, []);
   assert.equal(await page.locator("svg.icon-defs symbol").count(),73);
   await testExternalApps(browser, page.url());
+  const profilePage = await browser.newPage();
+  profilePage.on("pageerror", e => errors.push(e.message));
+  await profilePage.goto(page.url(), {waitUntil: "networkidle"});
+  await testPortArrows(profilePage);
+  await testBrickProfile(profilePage);
+  await profilePage.close();
   await testStashes(page);
+  await testStashOperations(browser,page.url());
   await testComposition(page);
   await testStructuredEdits(page);
   await testAssetFilters(page);

@@ -10,8 +10,11 @@
 | Arrangement clips | Preview clip on demand, optional per-clip Auto-refresh and frame slider. Show stale results until refreshed. |
 | Asset browser thumbnails | Queue saved representations as needed. Settings controls image refresh and caches. |
 | [Materializations](../../../../src/typescript/apps/studio/src/editor/materializations.js) | Read the saved catalogue by geometry owner and ID. Refresh on creation and on request. Queue visible thumbnails independently of draft preview controls. |
+| Local stash | Use the [shared companion tabs](layout.md#editor-layout-contract). Render the first nonempty layout, then mark edits stale until Refresh or Auto-refresh. Inventory updates locally and has no render toolbar. |
 | Set editor and Inventory | Show entries in draft order. Update aliases and quantities locally. Queue visible thumbnails of saved materialized bricks using the browser cache and dimensions. |
 | Renderer preset | Render the draft once on opening or changing subjects or scenes. Default Auto-refresh to the engine’s automatic policy for its current settings. Use a labeled navigation preview for expensive drafts. |
+| [Ports](../../../../src/typescript/apps/studio/src/editor/port-arrows.js) | `port-arrows` uses draft geometry and the shared preview pose. Visibility, highlighting, labels and opacity composite locally. The `ports` workspace key still selects Matching bricks and retains independent match settings. |
+| [Brick Profile](../../../../src/typescript/apps/studio/src/editor/brick-profile.js) | Use the asset draft snapshot with canonical pose. Layout, connection detail and background are local preferences. Expand and PNG export await pending edits and use current source. |
 | Rendered asset companion | Initial render, **Refresh** and **Auto-refresh** per open tab when available. |
 | Document Pages | Same draft controls, plus a separate document cache action. |
 | Manual Steps | Initial inspection, **Refresh** and a browser-wide **Auto-refresh** preference for manuals. |
@@ -27,10 +30,10 @@ automatic mode. Never force a user to switch modes to obtain one result.
 ### State transitions
 
 1. Wait for source before capturing a draft. Ordinary asset previews can start from
-   the saved asset. Pages and Ports capture an initial snapshot. A restored dirty
+   the saved asset. Pages, Ports, Matching bricks and Profile capture an initial snapshot. A restored dirty
    draft can differ from a saved preview immediately.
 2. Compare the latest source with the snapshot, or the loaded original when showing
-   a saved asset. Include chosen matches and appearance in Ports. Show **Stale**
+   a saved asset. Include chosen matches and appearance in Matching bricks. Show **Stale**
    immediately, including while typing without a full editor redraw.
 3. In manual mode keep the existing asset snapshot until refresh. Stale manual
    Steps hide index-based actions until inspection catches up. The visual manual

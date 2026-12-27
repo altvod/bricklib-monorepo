@@ -353,6 +353,35 @@ class TrimeshPyrenderRenderer(Renderer):
 
         return tuple(loaded_objects)
 
+    def camera_projection(self, request: RenderRequest):
+        """Return world-to-clip coordinates for annotations on the rendered image."""
+        camera = request.scene_preset.camera
+        if isinstance(camera, PositionalCamera):
+            lens, pose = _create_positional_camera(camera, self.dependencies)
+        else:
+            lens, pose = _create_orthographic_camera_from_frame(
+                self.resolve_camera_frame(request), self.dependencies
+            )
+        size = request.output.resolve().pixel_size
+        projection = lens.get_projection_matrix(size.width_px, size.height_px)
+        return projection @ self.dependencies.numpy.linalg.inv(pose)
+
+    def model_meshes(self, obj: RenderObject):
+        """Yield world vertices and topology with the exact render transform."""
+        (loaded,) = self._load_objects((obj,))
+        matrix = self.dependencies.numpy.asarray(loaded.transform)
+        for mesh in loaded.meshes:
+            vertices = mesh.mesh.vertices @ matrix[:3, :3].T + matrix[:3, 3]
+            yield vertices, mesh.mesh.faces
+
+    def model_bounds(self, obj: RenderObject) -> Bounds:
+        """Measure the transformed mesh itself for dimension labels."""
+        bounds = [
+            (tuple(v.min(axis=0)), tuple(v.max(axis=0)))
+            for v, _ in self.model_meshes(obj)
+        ]
+        return combine_bounds(bounds)
+
     def _create_pyrender_scene(
         self,
         request: RenderRequest,

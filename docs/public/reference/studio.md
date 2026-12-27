@@ -28,6 +28,7 @@ In the picture, read from left to right.
 | Overview | Read project details or open **Tag cloud** as a separate workspace tool. |
 | Structure | Browse the hierarchy. Right-click a category or asset for available creation and copying actions. A set offers actions for adding its manuals and documents. |
 | Assets | Choose an item type and expand **Filters** to narrow the results. Open items or drag assets onto an editor. |
+| Stashes | Collect counted bricks in this browser, combine collections and [preview their layout](#local-stashes). |
 | Models | Browse library 3MF files and open or create their geometry definitions. Rescan after adding files to disk. |
 | Operations | Expand running work to see progress and individual tasks. Download completed exports before clearing them. |
 | Settings | Choose theme, thumbnail height, render scale, geometry color, generated object size and view controls. Refresh images or clear caches here. |
@@ -152,12 +153,66 @@ The Assets card, material summary, brick assignments and Materializations
 swatches magnify small specks so you can identify colors at a glance.
 Use the 3D preview to judge physical size. The hex value describes the base color.
 
+## Inspect connection positions and matching bricks
+
+Choose **Ports** in a brick geometry's companion pane. The arrows point to
+connection origins. Each arrow follows the connection frame, including when
+you rotate the object. A dot in a circle means the arrow points toward you.
+A cross in a circle means it points away.
+
+* **Brick opacity** starts at 20%. At 0% you see only arrows. At 100% a wall
+  hides the part of an arrow behind it. A shaft can remain visible through
+  an opening. Reduce opacity to see recessed and rear connections.
+* Adjust **Arrow size** or turn on **Show names**. Hover over a connection
+  in the list or geometry editor to highlight its arrow.
+* Select **All** or **None**, or toggle individual checkboxes. Click a name to
+  isolate a connection. Click it again to restore your selection. The port ID
+  opens its definition.
+
+**Ports** works even if no compatible brick exists. Choose **Matching bricks**
+to see the previous matching preview, select compatible geometries and adjust
+their color, opacity and enactment. **Brick**, **Ports** and **Matching bricks**
+share rotation controls. The arrow and matching selections are independent.
+
+## Preview and export a brick profile
+
+Open a brick geometry or materialized brick and select **Profile** in the companion
+pane. Try the example geometry `brick-01` to see all six connections. The profile
+uses the geometry offset and default camera even if you have rotated the **Brick**
+preview. A materialized brick includes its material assignments and swatches.
+
+The header shows the brick ID and overall X, Y and Z dimensions in millimeters.
+The main view is followed by three quarter turns around Z and six orthographic
+views at a common scale. Front looks from −Y, right from +X and top from +Z.
+
+| Connections | Contents |
+| --- | --- |
+| Standard (default) | One X-ray thumbnail per named connection with its name and port ID |
+| None | Only the header and ten brick views |
+| Detailed | Adds the placement steps and their formulas in order |
+| Auto | Includes formulas for up to six connections when the text and thumbnails fit comfortably, otherwise uses Standard |
+
+Every thumbnail shows the same orientation as the main view. The circle marks
+the connection origin. The same arrows as in **Ports** fade behind solid
+surfaces and remain visible through openings.
+Detailed keeps all entries, so dense cards may need zooming.
+
+**Layout** sets the PNG size. Choose Landscape (3600 × 2400), Portrait
+(2400 × 3600) or Square (3000 × 3000). Select **Transparent background**
+to remove the white background. Studio remembers these choices across bricks.
+
+Use **Refresh** or **Auto-refresh** to update the pane after edits. Click the
+card or choose **Expand** for a large view, then drag to pan, zoom in or out,
+choose **100%** for actual pixels or **Fit** to see the whole card. **Expand**
+and **Export PNG** use the current draft even if the pane is stale. The large
+view also offers **Download PNG**.
+
 ## Create materialized bricks
 
 ![Two materializations of a connector shown beside the geometry editor and the material browser](studio/materializations.png)
 
-Open a brick geometry and choose **Materializations** next to **Brick** and
-**Ports**. Each card shows a saved brick that uses this geometry. Hover for
+Open a brick geometry and choose **Materializations** alongside **Brick**,
+**Ports** and **Matching bricks**. Each card shows a saved brick that uses this geometry. Hover for
 material IDs and part assignments. Click to open its editor or drag the card
 as a materialized brick.
 
@@ -175,7 +230,7 @@ as a materialized brick.
 
 Save new geometries and ID changes first. Other edits can remain unsaved.
 The cards show the saved geometry. **Refresh materializations** reads the project
-catalogue again independently of the Brick and Ports preview controls.
+catalogue again independently of the other preview controls.
 
 ## Work with a draft
 
@@ -298,7 +353,9 @@ to remove the most recent copies. Select a brick ID to highlight its copies.
 **Linear** places each brick to the right of the last. **Square** adds a column
 on the right, then a row at the top. Each cell fits the largest footprint.
 Set the gap in millimetres. Drag to orbit, Shift-drag to pan and scroll to zoom.
-Turn off **Auto-refresh** to defer rendering until **Refresh**.
+The first layout renders automatically. After edits, choose **Refresh** or
+enable **Auto-refresh**. Drag the divider to resize the panes. Double-click
+it to restore the initial split. **Inventory** always shows the current counts.
 
 **Create composition** saves a project composition with the current placements.
 **Create set** creates an empty set and opens the counted inventory as a draft.
@@ -310,6 +367,33 @@ Stashes save automatically for this project in this browser. Clearing site data
 removes them. Deleting a stash leaves created assets untouched. Missing references
 remain in the inventory until removed. Use **Delete stash** in the editor to
 remove the local copy.
+
+### Create a stash from other items
+
+Each action opens a new local stash and keeps the originals. Use the stash
+header or right-click a stash in the list.
+
+- **Export as stash** in the set editor uses the current inventory, including
+  unsaved changes. Choose **Include extras** to add replacement parts. Empty
+  rows drop out. Aliases for the same brick share one inventory count.
+- **Copy stash** preserves the order, spacing and placement. Edit the suggested
+  name to distinguish variations.
+- **Combine stashes** joins two or more stashes of one type. Add them in the
+  desired order or move them with the arrows. Counts add up. The first stash
+  supplies the initial placement and gap.
+- **Dematerialize** replaces each materialized brick with its geometry. Copies
+  with different finishes now share a count. This also works for multi-material
+  bricks. Keep the original to retain the finishes.
+- **Materialize** applies one material to a geometry stash. Choose it or drag
+  it from **Assets**. Each fraction shows how many distinct geometries have an
+  existing single-material match. Choose between duplicate matches. For a
+  missing match, open **Materializations** on the geometry, create the brick
+  there if needed, then return to the stash and try again.
+
+For example, export **set-001** as a stash and dematerialize it. The example
+has single-material bricks for the block and connector. Its two-color brick
+does not qualify. Remove that geometry from the new stash to materialize the
+remaining two with `example-material`.
 
 ## Open a scene in a desktop application
 
@@ -441,7 +525,7 @@ Use **Settings → Generated object size** to change the sample size in millimet
 
 | Preview | Rotation | Sample shape |
 | --- | --- | --- |
-| Brick geometry, including Ports, and materialized brick | Camera or object | Actual model |
+| Brick geometry, including Ports and Matching bricks, and materialized brick | Camera or object | Actual model |
 | Material and transform template | No directional pad | Selectable |
 | Camera and scene presets | Object | Selectable |
 | Lighting preset | Camera or object | Selectable |

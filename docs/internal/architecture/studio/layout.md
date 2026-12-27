@@ -33,7 +33,7 @@ belong to the editor. They do not add destinations to the rail.
 | One persistent item | Workspace tab keyed by identity | Manual or project configuration |
 | Different representation of that item | Primary view | Editor, Source, Metadata, Diagnostics |
 | Support that must coexist with any primary view | Companion | Manual Steps |
-| Choice between supporting displays | Companion mode | Brick, Ports or Materializations |
+| Choice between supporting displays | Companion mode | Brick, Ports, Matching bricks, Materializations or Profile |
 | Particular field or current wizard step | Local component | Transform sequence or port tiles |
 | Short decision requiring confirmation | Dialog | Select settings to copy |
 | Long-running work with a life beyond a tab | Operations | Export |
@@ -41,6 +41,38 @@ belong to the editor. They do not add destinations to the rail.
 Use these questions first. Does the user need to keep another item open alongside
 this feature? Is there an existing asset that owns the draft? Should the content
 survive a switch to Source? Would monitoring obstruct editing?
+
+## Editor layout contract
+
+Use the shared two-pane workspace for assets and local tools. The materialized
+brick editor (**Brick** and **Profile**) and the stash editor (**3D preview** and
+**Inventory**) show the same pattern with different persistence models.
+
+1. Put the item title, owner or local scope, kind and item actions in one
+   `editor-header` above both panes. Keep field actions next to their fields.
+2. Build the panes through `renderEditorWorkspace`. Declare primary views in
+   `primaryEditorViewsForTab`. **Editor**, **Calculator** and **Source** change
+   how the user works on the item. Keep the standard strip even for one view.
+3. Declare each supporting display in `previewModesForTab`. Use stable mode IDs
+   and short labels. The first entry is the fallback. Use `renderPreviewPane`
+   and its `renderPreviewModeTabs` for one or many modes. Reserve local selectors
+   for choices inside a mode, such as a camera or a composition view.
+4. Put mode-specific commands in the toolbar directly below the companion
+   tabs. Keep the scrollable content below it. A local tool may supply
+   `{content, toolbar, resizable}` to the workspace. Use `makePreviewToolbar` for
+   Refresh and Auto-refresh. Omit the toolbar when the active mode has no
+   commands. Follow the [refresh policy](previews.md).
+5. Store the selected mode in `companionState.previewMode`. Retain the current
+   draft, viewport pose, divider position and independent scroll positions
+   across switches. Restore the selected mode when reopening the workspace.
+   Changing a display must leave the edited data untouched.
+6. Use the shared grid, scroll keys and divider. Set `resizable` when a large
+   scene needs more space. Extend shared components for new requirements.
+   Document departures and their reasons in the [editor catalogue](editor-catalog.md).
+
+Test the shared primary and companion strips, selected mode after switching
+and reloading, toolbar visibility, focus, long labels and narrow pane widths.
+Check that stale responses cannot replace a different mode's content.
 
 ## Composition
 
@@ -54,8 +86,8 @@ survive a switch to Source? Would monitoring obstruct editing?
 - The workspace can be empty. Opening an already open identity activates it.
   The tab strip supports individual close and context actions for all, others,
   tabs to the right and clean tabs. Protect dirty tabs and skip busy tabs.
-- Regular item headers group Reload, Revert, Check and Save. Tools can own a
-  different layout. Keep the owner and item kind readable when IDs coincide.
+- Regular item headers group Reload, Revert, Check and Save. Tools supply actions
+  appropriate to their scope. Keep the owner and item kind readable when IDs coincide.
 - At desktop widths the shell starts with a 300 px main panel including a 48 px rail.
   When present the companion generally takes 32% with a 220 px minimum.
   See [pane styles](../../../../src/typescript/apps/studio/src/styles/previews.css)

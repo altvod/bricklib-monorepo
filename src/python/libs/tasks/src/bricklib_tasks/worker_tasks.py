@@ -331,11 +331,36 @@ def render_asset_draft_preview(task: TaskSpec) -> TaskSucceeded:
     Render a draft library asset preview in a worker process.
     """
     payload = task.payload
+    app = _load_app(payload)
+    ref = previews._asset_ref_from_payload(_required_mapping(payload, "asset_ref"))
+    if ports := payload.get("port_arrows"):
+        from bricklib_application.brick_profile import render_ports
+
+        render_ports(
+            app,
+            ref,
+            _required_string(payload, "updated_content"),
+            _optional_rgb_color(payload.get("preview_color")),
+            _preview_view_from_payload(payload),
+            ports,
+            Path(_required_string(payload, "output_file")),
+        )
+        return TaskSucceeded()
+    if profile := payload.get("brick_profile"):
+        from bricklib_application.brick_profile import render_profile
+
+        render_profile(
+            app,
+            ref,
+            _required_string(payload, "updated_content"),
+            _optional_rgb_color(payload.get("preview_color")),
+            profile,
+            Path(_required_string(payload, "output_file")),
+        )
+        return TaskSucceeded()
     previews._render_asset_draft_preview_inline(
-        _load_app(payload),
-        asset_ref=previews._asset_ref_from_payload(
-            _required_mapping(payload, "asset_ref")
-        ),
+        app,
+        asset_ref=ref,
         renderer_config=load_selection(payload),
         updated_content=_required_string(payload, "updated_content"),
         output_file=Path(_required_string(payload, "output_file")),

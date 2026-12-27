@@ -244,7 +244,7 @@ function previewViewModesForTab(tab) {
   }
   if (
     ["brick-geometry", "materialized-brick"].includes(tab.asset.asset_type) &&
-    ["brick", "ports"].includes(selectedPreviewMode(tab))
+    ["brick", "port-arrows", "ports"].includes(selectedPreviewMode(tab))
   ) {
     return ["camera", "object"];
   }
@@ -438,6 +438,7 @@ function defaultPrimaryViewForAsset(asset) {
 }
 
 function previewModesForTab(tab) {
+  if (tab.scope === "stash") return [["layout", "3D preview"], ["inventory", "Inventory"]];
   if (tab.scope !== "asset") {
     return [];
   }
@@ -445,11 +446,13 @@ function previewModesForTab(tab) {
     case "brick-geometry":
       return [
         ["brick", "Brick"],
-        ["ports", "Ports"],
+        ["port-arrows", "Ports"],
+        ["ports", "Matching bricks"],
         ["materializations", "Materializations"],
+        ["profile", "Profile"],
       ];
     case "materialized-brick":
-      return [["brick", "Brick"]];
+      return [["brick", "Brick"], ["profile", "Profile"]];
     case "material":
       return [["material", "Material"]];
     case "transform-template":

@@ -706,6 +706,10 @@ export function createConnectionEditor({openAsset, applyBrickGeometryDraft, appl
     });
     nameInput.type = "text";
     nameInput.value = connection.name;
+    const highlight = detail => document.querySelector(".port-arrows")
+      ?.dispatchEvent(new CustomEvent("port-highlight", { detail }));
+    row.addEventListener("mouseenter", () => highlight(nameInput.value));
+    row.addEventListener("mouseleave", () => highlight(null));
     nameInput.addEventListener("input", () => {
       updateBrickGeometryConnection(
         tab,

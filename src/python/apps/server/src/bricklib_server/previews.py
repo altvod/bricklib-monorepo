@@ -444,7 +444,31 @@ def _asset_draft_preview_response(
             "message": "Render cache directory is not configured",
         }
 
-    if payload.get("original_model") is True and asset_ref.kind == "brick-geometry":
+    profile = payload.get("brick_profile")
+    ports = payload.get("port_arrows")
+    if ports is not None:
+        if (
+            profile is not None
+            or asset_ref.kind != "brick-geometry"
+            or not isinstance(ports, dict)
+        ):
+            raise ValueError("Port arrows require a brick geometry preview")
+        size = ports.get("size", 100)
+        if type(size) is not int or not 50 <= size <= 150:
+            raise ValueError("Expected arrow size from 50 to 150 percent")
+        ports = {"size": size / 100}
+    if profile is not None:
+        from bricklib_application.profile_card import profile_options
+
+        if asset_ref.kind not in ("brick-geometry", "materialized-brick"):
+            raise ValueError("Profiles require a brick")
+        profile = profile_options(profile)
+    if (
+        profile is None
+        and ports is None
+        and payload.get("original_model") is True
+        and asset_ref.kind == "brick-geometry"
+    ):
         source = yaml.safe_load(updated_content)
         if not isinstance(source, dict):
             raise ValueError("Expected geometry source")
@@ -548,7 +572,9 @@ def _asset_draft_preview_response(
             if asset_ref.kind == "scene-preset"
             else app.get_default_scene_preset_id().value
         )
-        renderer_config = requested(app, scene, payload)
+        renderer_config = (
+            DEFAULT_RENDERER if profile or ports else requested(app, scene, payload)
+        )
     cache_key = _draft_preview_cache_key(
         scene_preset_id=scene_id,
         materialized_brick_id=brick_id,
@@ -565,8 +591,24 @@ def _asset_draft_preview_response(
         generated_object_shape=generated_shape,
         generated_object_size=generated_size,
     )
+    if profile or ports:
+        # Keep frame keys independent of grid, background and arrow size.
+        settings = profile or ports
+        dependencies = manual_preview_keys(app, updated_content, None, None)
+        settings["frames"] = hashlib.sha256(
+            json.dumps(
+                ["profile-2" if profile else "ports-1", cache_key, dependencies]
+            ).encode()
+        ).hexdigest()
+        cache_key = hashlib.sha256(
+            json.dumps(settings, sort_keys=True).encode()
+        ).hexdigest()
+        preview_width, preview_height, preview_scale = (
+            (profile["width"], profile["height"], 1) if profile else (960, 960, 1)
+        )
     output_file = _preview_cache_dir(config) / f"{cache_key}.png"
-    cache_hit = output_file.exists()
+    layers_file = output_file.with_suffix(".ports.json")
+    cache_hit = output_file.exists() and (ports is None or layers_file.exists())
     duration = None
     timing_file = output_file.with_suffix(".seconds")
     if not cache_hit:
@@ -575,6 +617,8 @@ def _asset_draft_preview_response(
             app,
             config,
             worker_orchestrator,
+            brick_profile=profile,
+            port_arrows=ports,
             scene_preset_id=scene_id,
             materialized_brick_id=brick_id,
             asset_ref=asset_ref,
@@ -602,6 +646,7 @@ def _asset_draft_preview_response(
         "status": "ready",
         "renderer": renderer_config.payload(),
         **({"render_seconds": duration} if renderer_draft else {}),
+        **({"port_layers": json.loads(layers_file.read_text())} if ports else {}),
         "preview_url": f"/api/previews/cache/{output_file.name}",
         "cache_hit": cache_hit,
         "mime_type": "image/png",

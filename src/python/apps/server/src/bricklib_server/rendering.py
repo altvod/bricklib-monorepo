@@ -73,6 +73,8 @@ def _render_asset_draft_preview(
     *,
     asset_ref: AssetRef,
     updated_content: str,
+    brick_profile: dict | None = None,
+    port_arrows: dict | None = None,
     output_file: Path,
     renderer_config: Configuration = DEFAULT_RENDERER,
     preview_width: int,
@@ -86,6 +88,31 @@ def _render_asset_draft_preview(
     materialized_brick_id: str | None = None,
 ) -> None:
     if worker_orchestrator is None:
+        if port_arrows:
+            from bricklib_application.brick_profile import render_ports
+
+            render_ports(
+                app,
+                asset_ref,
+                updated_content,
+                preview_color,
+                preview_view,
+                port_arrows,
+                output_file,
+            )
+            return
+        if brick_profile:
+            from bricklib_application.brick_profile import render_profile
+
+            render_profile(
+                app,
+                asset_ref,
+                updated_content,
+                preview_color,
+                brick_profile,
+                output_file,
+            )
+            return
         _render_asset_draft_preview_inline(
             app,
             asset_ref=asset_ref,
@@ -112,6 +139,8 @@ def _render_asset_draft_preview(
                 **_worker_project_payload(app, config),
                 "asset_ref": _asset_ref_response(asset_ref),
                 "updated_content": updated_content,
+                "brick_profile": brick_profile,
+                "port_arrows": port_arrows,
                 "output_file": str(output_file),
                 "renderer": renderer_config.payload(),
                 "scene_preset_id": scene_preset_id,

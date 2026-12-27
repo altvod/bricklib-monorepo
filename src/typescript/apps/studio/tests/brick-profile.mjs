@@ -1,0 +1,65 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+
+export async function testBrickProfile(page) {
+  const button = name => page.getByRole("button", { name, exact: true });
+  const panel = page.locator(".brick-profile");
+  const connection = panel.getByLabel("Connections");
+  const layout = panel.getByLabel("Layout");
+  async function check(width, height) {
+    await panel.locator("img").waitFor({ timeout: 60000 });
+    assert.deepEqual(await panel.locator("img").evaluate(i => [i.naturalWidth, i.naturalHeight]), [width, height]);
+  }
+  await page.locator("#models-tab").click();
+  await page.locator(".model-open").filter({hasText:"brick-01"}).click();
+  await button("Profile").click();
+  assert.equal(await connection.inputValue(), "standard");
+  await check(3600, 2400);
+  await page.locator(".primary-editor-tab", {hasText:"Source"}).click();
+  const source = page.locator(".source-editor");
+  const original = await source.inputValue();
+  const stale = page.locator(".preview-toolbar-status", {hasText:"Stale"});
+  const auto = page.locator(".preview-toolbar").getByLabel("Auto-refresh");
+  await source.fill(original + "\nunknown_field: 1");
+  await stale.waitFor();
+  await panel.getByText("Export PNG").click();
+  await page.locator(".still-render-dialog [role=alert]").waitFor();
+  await page.locator(".still-render-dialog").getByText("Close").click();
+  await page.locator(".preview-toolbar").getByRole("button", {name:"Refresh",exact:true}).click();
+  await panel.getByText("Draft content is not renderable").waitFor();
+  await auto.check();
+  await source.fill(original);
+  await check(3600,2400);
+  await auto.uncheck();
+  await connection.selectOption("detailed");
+  await check(3600, 2400);
+  await layout.selectOption("portrait");
+  await check(2400, 3600);
+  await panel.getByRole("button", {name: "Expand", exact: true}).click();
+  const dialog = page.locator(".profile-dialog");
+  await dialog.getByText("100%").click();
+  assert.equal(await dialog.locator("img").evaluate(i => i.width), 2400);
+  await dialog.getByText("Fit").click();
+  assert.ok(await dialog.locator("img").evaluate(i => i.width < i.naturalWidth));
+  await dialog.getByText("Close").click();
+  await connection.selectOption("auto");
+  await check(2400, 3600);
+  await page.locator("#assets-tab").click();
+  await page.locator(".asset-card").filter({hasText: "brick-01-default"}).first().click();
+  await button("Profile").click();
+  assert.equal(await connection.inputValue(), "auto");
+  await check(2400, 3600);
+  await connection.selectOption("none");
+  await check(2400, 3600);
+  await layout.selectOption("square");
+  await check(3000, 3000);
+  await panel.getByLabel("Transparent background").check();
+  await check(3000, 3000);
+  const event = page.waitForEvent("download");
+  await panel.getByText("Export PNG").click();
+  const download = await event;
+  assert.equal(download.suggestedFilename(), "brick-01-default-profile.png");
+  const data = await readFile(await download.path());
+  assert.equal(data.toString("ascii", 1, 4), "PNG");
+  assert.deepEqual([data.readUInt32BE(16), data.readUInt32BE(20)], [3000, 3000]);
+}

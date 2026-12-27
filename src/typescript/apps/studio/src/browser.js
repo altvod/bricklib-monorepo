@@ -52,7 +52,7 @@ function saveEditorWorkspace() {
 }
 
 function editorWorkspaceTab(tab) {
-  if (tab.scope === "stash") return { scope: "stash", id: tab.stash.id };
+  if (tab.scope === "stash") return { scope: "stash", id: tab.stash.id, preview_mode: tab.companionState.previewMode };
   if (tab.creation) {
     return { creation: tab.creation, tabId: tab.tabId, asset_ref: tab.asset.asset_ref,
       content: tab.content, data: tab.details.data, primary: tab.primaryView, raw: tab.geometryRaw };

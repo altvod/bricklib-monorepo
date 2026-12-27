@@ -188,6 +188,7 @@ function structuredEditorAvailableForTab(tab) {
 }
 
 function primaryEditorViewsForTab(tab) {
+  if (tab.scope === "stash") return [["editor", "Editor"]];
   if (isTagCloudTab(tab)) {
     return [["cloud", "Cloud"]];
   }

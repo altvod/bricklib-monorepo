@@ -81,3 +81,20 @@ one versioned `arrangement-<clip index>.json` per arrangement clip in the job's 
 The file contains physical identities, endpoint poses, local enactments, settings, bounds and schedules.
 Frame workers and the encoder reuse that job's snapshot. A changed clip requires replanning.
 No graphics handles or executable object streams cross this boundary.
+
+## Brick profiles
+
+The server translates `brick_profile` into width, height, connections,
+transparent and a server-generated `frames` digest on the existing
+`api.render-asset-draft-preview` task. The pyrender worker caches the ten
+canonical images and, when needed, one X-ray image under the digest.
+The compositor projects all port markers through the original camera.
+The final PNG cache key includes the layout and presentation preferences.
+
+## Geometry port arrows
+
+The same draft preview task accepts `port_arrows` with the server-supplied
+frame digest and size multiplier. The worker reuses solid and X-ray frames
+for the same pose, projects port glyphs against the transformed mesh, and
+publishes a `.ports.json` companion before the PNG. The API requires both
+files for a cache hit. Profile thumbnails use the same per-pixel depth tests.

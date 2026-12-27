@@ -6,19 +6,21 @@ import {
   activeTab,
   assetKey,
   brickGeometryPreviewColor,
-  makeElement,
+  positionEditorTabContextMenu,
+  selectedPreviewMode,
   normalizePreviewViewState,
   setMainPanelMode,
 } from "./foundation.js";
-import { elements, state } from "./state.js";
-import { makeIconButton } from "./preview-controls.js";
+import { elements, state, editorPreviewRefreshDelayMs } from "./state.js";
+import { makeIconButton, makePreviewToolbar } from "./preview-controls.js";
 import { assetDropAccepted, setupAssetDropTarget } from "./structure.js";
 import { knownAssetsOfType, findKnownAsset } from "./values.js";
 import { createViewControls } from "./view-controls.js";
 import { previewViewControlsEnabled } from "./preview.js";
 import { changeCount, inventory, key, moveRow, validStash } from "./stash-model.js";
 
-const node = (tag, text = "", className = "") => makeElement(tag, { text, className });
+import { node, button, input, field, dialog, select, placementSelect } from "./stash-controls.js";
+import { copyDialog, combineDialog, conversionDialog, setDialog } from "./stash-operations.js";
 const kinds = [
   ["materialized-brick", "Materialized"],
   ["brick-geometry", "Geometry"],
@@ -30,66 +32,6 @@ let cancel = () => {};
 export function cancelStashPreview() {
   cancel();
   cancel = () => {};
-}
-
-function button(text, run, hint = text) {
-  const b = node("button", text, "action-button");
-  b.type = "button";
-  b.title = hint;
-  b.setAttribute("aria-label", hint);
-  b.onclick = run;
-  return b;
-}
-
-function select(options, value) {
-  const el = node("select", "", "structured-select");
-  for (const [id, name] of options) el.add(new Option(name, id));
-  el.value = value;
-  return el;
-}
-
-function input(value, type = "text", min = 0) {
-  const el = node("input", "", "structured-input");
-  el.type = type;
-  el.value = value;
-  if (type === "number") el.min = min;
-  el.required = true;
-  return el;
-}
-
-function field(title, control) {
-  const el = node("label", title, "structured-field");
-  el.append(control);
-  return el;
-}
-
-function dialog(title, fields, submit) {
-  const box = node("dialog", "", "composition-dialog");
-  const form = node("form", "", "stash-form");
-  const error = node("div", "", "status-line");
-  error.setAttribute("role", "alert");
-  const ok = button("Create");
-  ok.type = "submit";
-  const dismiss = button("Cancel", () => box.close());
-  form.append(node("h2", title), ...fields, error, ok, dismiss);
-  box.oncancel = (event) => {
-    if (ok.disabled) event.preventDefault();
-  };
-  form.onsubmit = async (event) => {
-    event.preventDefault();
-    ok.disabled = dismiss.disabled = true;
-    try {
-      await submit();
-      box.close();
-    } catch (e) {
-      error.textContent = e.message;
-      ok.disabled = dismiss.disabled = false;
-    }
-  };
-  box.append(form);
-  document.body.append(box);
-  box.onclose = () => box.remove();
-  box.showModal();
 }
 
 export function setupStashes(editorActions) {
@@ -113,6 +55,7 @@ export function setupStashes(editorActions) {
     if (!Array.isArray(stashes) || !stashes.every(validStash)) throw Error();
   } catch {
     stashes = [];
+    stored = undefined;
     list.textContent = "Cannot read local stashes. Stored data has been preserved.";
     document.querySelector("#new-stash").disabled = true;
     return;
@@ -125,20 +68,28 @@ export function setupStashes(editorActions) {
       "New stash",
       [field("Name", name), field("Type", type), field("Placement", placement)],
       () => {
-        const stash = {
-          id: crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join("-"),
+        create({
           name: name.value.trim(),
           kind: type.value,
           placement: placement.value,
           spacing: 2,
           bricks: [],
-        };
-        persist([...stashes, stash]);
-        open(stash);
+        });
       },
     );
   };
   renderList();
+}
+
+function create(data) {
+  const stash = structuredClone(data);
+  stash.id = crypto.randomUUID?.() ?? crypto.getRandomValues(new Uint32Array(4)).join("-");
+  persist([...stashes, stash]);
+  open(stash);
+}
+
+export function exportSetAsStash(tab) {
+  setDialog(tab, stashes, create);
 }
 
 function persist(next) {
@@ -165,6 +116,16 @@ function edit(s, patch) {
   actions.renderEditor();
 }
 
+function deleteButton(s, menu) {
+  const action = button("Delete stash", () => {
+    menu?.hidePopover();
+    remove(s);
+  });
+  action.classList.add("danger");
+  if (menu) action.classList.add("editor-tab-context-menu-item");
+  return action;
+}
+
 function remove(s) {
   if (!confirm('Delete stash "' + s.name + '" from this browser?')) return;
   try {
@@ -176,7 +137,7 @@ function remove(s) {
   }
 }
 
-export function restoreStash(id) {
+export function restoreStash(id, previewMode) {
   const stash = stashes.find((s) => s.id === id);
   if (!stash) return;
   const existing = state.openTabs.find((t) => t.stash === stash);
@@ -185,17 +146,21 @@ export function restoreStash(id) {
     scope: "stash",
     tabId: "stash:" + id,
     stash,
-    ui: { auto: true, pose: normalizePreviewViewState() },
+    primaryView: "editor",
+    companionState: { previewMode },
+    ui: { auto: false, pose: normalizePreviewViewState() },
   };
   state.openTabs.push(tab);
   return tab;
 }
 
 function open(s) {
-  state.activeTabId = restoreStash(s.id).tabId;
+  const tab = restoreStash(s.id);
+  state.activeTabId = tab.tabId;
   actions.syncAndRenderSelection();
   actions.renderEditor();
   saveEditorWorkspace();
+  return tab;
 }
 
 function drop(target, s) {
@@ -207,22 +172,59 @@ function drop(target, s) {
 function renderList() {
   const list = document.querySelector("#stash-list");
   list.replaceChildren(node("p", "Stored in this browser for this project.", "status-line"));
+  list.append(button("Combine stashes", () => combineDialog(stashes, create)));
   for (const s of stashes) {
     const card = button(s.name, () => open(s));
     card.classList.add("stash-card");
     card.append(node("small", kinds.find(([k]) => k === s.kind)[1] + " · " + total(s) + " bricks"));
+    card.oncontextmenu = (event) => {
+      event.preventDefault();
+      const menu = node("div", "", "editor-tab-context-menu stash-menu");
+      menu.popover = "auto";
+      const add = (title, run, disabled = false) => {
+        const action = button(title, () => {
+          menu.hidePopover();
+          run();
+        });
+        action.className = "editor-tab-context-menu-item";
+        action.disabled = disabled;
+        menu.append(action);
+      };
+      add("Open", () => open(s));
+      stashActions(s, add);
+      if (s.kind === "materialized-brick") {
+        const available = new Set(knownAssetsOfType(s.kind).map((a) => key(a.asset_ref)));
+        const blocked = !s.bricks.length || s.bricks.some((r) => !available.has(key(r.asset_ref)));
+        for (const kind of ["set", "composition"])
+          add(
+            "Create " + kind,
+            () => {
+              createAsset(open(s), kind);
+            },
+            blocked || (kind === "composition" && !knownAssetsOfType("scene-preset").length),
+          );
+      }
+      menu.append(deleteButton(s, menu));
+      menu.ontoggle = (event) => {
+        if (event.newState === "closed") menu.remove();
+      };
+      document.body.append(menu);
+      menu.showPopover();
+      positionEditorTabContextMenu(menu, event.clientX, event.clientY);
+      menu.firstChild.focus();
+    };
     drop(card, s);
     list.append(card);
   }
 }
 
-function placementSelect(value) {
-  return select(
-    [
-      ["linear", "Linear"],
-      ["square", "Square"],
-    ],
-    value,
+function stashActions(s, add) {
+  add("Copy stash", () => copyDialog(s, stashes, create));
+  add("Combine stashes", () => combineDialog(stashes, create, s));
+  add(
+    s.kind === "brick-geometry" ? "Materialize" : "Dematerialize",
+    () => conversionDialog(s, stashes, create, actions),
+    !s.bricks.length,
   );
 }
 
@@ -239,14 +241,23 @@ export function renderStash(tab) {
   const assets = knownAssetsOfType(s.kind);
   const known = new Set(assets.map((a) => key(a.asset_ref)));
   const missing = rows.some((r) => !known.has(key(r.asset_ref)));
-  const root = node("div", "", "stash-workspace");
+  const root = node("div", "", "asset-editor-view editor-mode-stash has-preview-pane");
   const editor = node("section", "", "stash-editor");
   const panel = node("section", "", "composition-preview stash-preview");
   const header = node("div", "", "editor-header");
-  header.append(
+  const identity = node("div");
+  identity.append(
     node("h2", s.name),
-    button("Delete stash", () => remove(s)),
+    node("p", "Local stash / " + kinds.find(([kind]) => kind === s.kind)[1]),
   );
+  const commands = node("div", "", "editor-actions");
+  stashActions(s, (title, run, disabled) => {
+    const action = button(title, run);
+    action.disabled = !!disabled;
+    commands.append(action);
+  });
+  commands.append(deleteButton(s));
+  header.append(identity, commands);
   const fields = node("div", "", "stash-fields");
   const name = input(s.name);
   name.onchange = () => edit(s, { name: name.value.trim() });
@@ -264,7 +275,7 @@ export function renderStash(tab) {
     field("Placement", placement),
     field("Spacing (mm)", spacing),
   );
-  editor.append(header, fields, node("h3", "Bricks · " + total(s)));
+  editor.append(fields, node("h3", "Bricks · " + total(s)));
   const scroll = node("div", "", "stash-rows");
   const list = node("div", "", "set-inventory-list");
   for (const [index, item] of rows.entries()) {
@@ -279,6 +290,7 @@ export function renderStash(tab) {
       else quantity.value = count;
     };
     const highlight = button(label(ref), () => {
+      ui.navigate = true;
       ui.highlight = ui.highlight === key(ref) ? null : key(ref);
       actions.renderEditor();
     });
@@ -358,21 +370,12 @@ export function renderStash(tab) {
     ui.scene = scene.value;
     actions.renderEditor();
   };
-  const rail = node("div", "", "composition-rail");
-  for (const mode of ["3D preview", "Inventory"]) {
-    const b = button(mode, () => {
-      ui.mode = mode;
-      actions.renderEditor();
-    });
-    b.setAttribute("aria-pressed", (ui.mode || "3D preview") === mode);
-    rail.append(b);
-  }
-  panel.append(rail);
-  if (ui.mode === "Inventory") {
+  const companion = { content: panel, resizable: true };
+  if (selectedPreviewMode(tab) === "inventory") {
     panel.append(node("strong", "Total bricks " + total(s)), list);
   } else {
     panel.append(field("Scene preset", scene));
-    if (rows.length && !missing && ui.scene) viewport(panel, tab);
+    if (rows.length && !missing && ui.scene) companion.toolbar = viewport(panel, tab);
     else
       panel.append(
         node(
@@ -398,12 +401,8 @@ export function renderStash(tab) {
   }
   appendExternalApps(bar, tab, !rows.length || missing);
   editor.append(bar);
-  root.append(editor, panel);
-  const previous = elements.editorContent.querySelector(".stash-editor");
-  const offset = previous?.dataset.stashId === s.id ? previous.scrollTop : 0;
-  editor.dataset.stashId = s.id;
+  root.append(header, actions.renderEditorWorkspace(tab, editor, true, companion));
   elements.editorContent.replaceChildren(root);
-  editor.scrollTop = offset;
   actions.initializeAssetPreviewsIn(root);
 }
 
@@ -432,18 +431,18 @@ function viewport(panel, tab) {
   image.hidden = true;
   const status = node("div", "", "status-line");
   status.setAttribute("role", "status");
-  const toolbar = node("div", "", "composition-actions");
-  const auto = node("input");
-  auto.type = "checkbox";
-  auto.checked = ui.auto;
-  const toggle = node("label", "Auto-refresh", "preview-auto-refresh");
-  toggle.prepend(auto);
-  toolbar.append(
-    button("Refresh", () => refresh()),
-    toggle,
-    button("Full screen", () => stage.requestFullscreen()),
-  );
-  panel.append(toolbar, stage, status);
+  const toolbar = makePreviewToolbar({
+    automatic: ui.auto,
+    onRefresh: () => refresh(),
+    onAutomatic: (enabled) => {
+      ui.auto = enabled;
+      schedule();
+    },
+  });
+  toolbar.append(button("Full screen", () => stage.requestFullscreen()));
+  panel.append(stage);
+  status.className = "preview-toolbar-status";
+  toolbar.append(status);
   stage.append(image);
   let timer, controller;
   cancel = () => {
@@ -483,14 +482,10 @@ function viewport(panel, tab) {
       status.textContent = "";
       return;
     }
-    status.textContent = "Preview out of date";
-    if (force || ui.auto)
-      timer = setTimeout(() => refresh(force ? "navigation" : "automatic"), 200);
+    status.textContent = "Stale";
+    if (force || ui.auto || !ui.result)
+      timer = setTimeout(() => refresh(force ? "navigation" : "automatic"), force ? 200 : editorPreviewRefreshDelayMs);
   }
-  auto.onchange = () => {
-    ui.auto = auto.checked;
-    schedule();
-  };
   const move = (pose) => {
     ui.pose = normalizePreviewViewState(pose);
     schedule(true);
@@ -541,7 +536,9 @@ function viewport(panel, tab) {
     image.onpointermove = null;
   };
   show();
-  schedule();
+  schedule(ui.navigate);
+  ui.navigate = false;
+  return toolbar;
 }
 
 function createAsset(tab, kind) {

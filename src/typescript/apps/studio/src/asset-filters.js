@@ -1,3 +1,4 @@
+import { geometryRef } from "./materialization-catalog.js";
 import { assetKey, makeElement, renderMaterialSwatch } from "./foundation.js";
 import { createIcon } from "./icons.ts";
 import { elements, state } from "./state.js";
@@ -31,10 +32,7 @@ function choices(items, kind, placeholder, extra = {}) {
 
 function geometryKey(item) {
   if (item.asset_type === "brick-geometry") return assetKey(item);
-  return assetKey({
-    owner: { type: "library", id: item.preview.geometry_library_id },
-    kind: "brick-geometry", id: item.preview.brick_geometry_id,
-  });
+  return assetKey(geometryRef(item));
 }
 
 // Build relationships before applying owner, type or tag restrictions.

@@ -37,7 +37,7 @@ export async function runStill(request, selection, title, preview, all) {
   document.body.append(dialog);
   dialog.showModal();
   try {
-    const { url, filename } = await request(selection, all, controller.signal);
+    const { url, filename, viewer } = await request(selection, all, controller.signal);
     if (!dialog.open) return;
     if (!preview) {
       download(url, filename);
@@ -54,7 +54,8 @@ export async function runStill(request, selection, title, preview, all) {
     save.onclick = () => download(url, filename);
     close.before(save);
     status.textContent = image.naturalWidth + " × " + image.naturalHeight + " px";
-    dialog.append(image);
+    if (viewer) viewer(dialog, image, save);
+    else dialog.append(image);
   } catch (error) {
     if (!dialog.open) return;
     const message = error.message?.split(/:\s*Traceback \(most recent call last\)/)[0];

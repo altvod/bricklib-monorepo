@@ -61,3 +61,34 @@ export function moveRow(runs, row, before) {
   others.splice(index, 0, row);
   return others;
 }
+
+export function suggestedName(stashes, base) {
+  const used = new Set(stashes.map((s) => s.name));
+  let name = base;
+  for (let n = 2; used.has(name); n++) name = base + " " + n;
+  return name;
+}
+
+export function combineRuns(sources) {
+  if (new Set(sources.map((s) => s.id)).size !== sources.length || sources.length < 2)
+    throw Error("Choose at least two different stashes.");
+  if (sources.some((s) => s.kind !== sources[0].kind)) throw Error("Choose stashes of one type.");
+  return sources.flatMap((s) => s.bricks);
+}
+
+export function convertRuns(runs, resolve) {
+  return runs.map(({ asset_ref, count }) => {
+    const ref = resolve(asset_ref);
+    if (!ref) throw Error("Cannot resolve " + asset_ref.owner.id + "." + asset_ref.id);
+    return { asset_ref: ref, count };
+  });
+}
+
+export function setRuns(rows, refs, extras) {
+  return rows.flatMap((row, i) => {
+    const count = row.count + (extras ? row.extra_count : 0);
+    if (!count) return [];
+    if (!refs[i]) throw Error("Cannot resolve " + row.materialized_brick_id);
+    return [{ asset_ref: refs[i], count }];
+  });
+}

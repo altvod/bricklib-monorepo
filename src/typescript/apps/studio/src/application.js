@@ -256,7 +256,7 @@ async function restoreEditorWorkspace() {
           { content: tab.content },
         );
       } else if (tab.scope === "stash") {
-        restoreStash(tab.id);
+        restoreStash(tab.id, tab.preview_mode);
       } else if (tab.scope === "tag-cloud") {
         restoreTagCloudTab();
       }

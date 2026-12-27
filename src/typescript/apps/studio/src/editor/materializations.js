@@ -1,3 +1,4 @@
+import { materializationCatalog, singleMaterialRef } from "../materialization-catalog.js";
 import { sendJson } from "../api.ts";
 import {
   assetKey,
@@ -16,13 +17,8 @@ const materialItems = () =>
   state.allBrowserItems.filter((item) => item.asset_type === "material");
 function related(tab) {
   if (tab.creation) return [];
-  return state.allBrowserItems
-    .filter(
-      (item) =>
-        item.asset_type === "materialized-brick" &&
-        item.preview?.geometry_library_id === tab.asset.library_id &&
-        item.preview.brick_geometry_id === tab.asset.asset_id,
-    )
+  return materializationCatalog(state.allBrowserItems, assetKey)
+    .related(tab.asset.asset_ref)
     .sort((a, b) =>
       a.asset_id.localeCompare(b.asset_id, undefined, { numeric: true }),
     );
@@ -269,11 +265,8 @@ function openDialog(tab, dropped, actions) {
     file.textContent = "";
     if (!chosen()) return message("Create a material first.", true);
     for (const item of related(tab)) {
-      if (
-        item.preview.materialization_type !== "single" ||
-        assetKey(item.preview.assignments[0].material_ref) !== picker.value
-      )
-        continue;
+      const material = singleMaterialRef(item);
+      if (!material || assetKey(material) !== picker.value) continue;
       const open = makeActionButton(
         "compact",
         "Open " + item.asset_id,

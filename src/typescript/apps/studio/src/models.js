@@ -15,6 +15,8 @@ async function loadAssetPreview(asset, dimensions, options = {}) {
       asset_ref: asset.asset_ref,
       updated_content: options.draftContent,
       original_model: options.originalModel,
+      brick_profile: options.brickProfile,
+      port_arrows: options.portArrows,
       ...options.rendererSelection,
       preview_width: dimensions.width,
       preview_height: dimensions.height,

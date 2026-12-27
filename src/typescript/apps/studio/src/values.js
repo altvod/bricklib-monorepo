@@ -175,7 +175,7 @@ function renderedEditorPreviewSupportedForTab(tab) {
   }
   return (
     genericPreviewAssetTypes.has(tab.asset.asset_type) &&
-    ["brick", "ports"].includes(selectedPreviewMode(tab))
+    ["brick", "port-arrows", "ports", "profile"].includes(selectedPreviewMode(tab))
   );
 }
 

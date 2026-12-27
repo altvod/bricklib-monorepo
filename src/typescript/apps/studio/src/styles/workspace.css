@@ -89,8 +89,8 @@
   white-space: nowrap;
 }
 
-.editor-tab-context-menu-item:not(:disabled):hover,
-.editor-tab-context-menu-item:not(:disabled):focus-visible {
+.editor-tab-context-menu-item:not(:disabled, .danger):hover,
+.editor-tab-context-menu-item:not(:disabled, .danger):focus-visible {
   background: var(--panel-soft);
   color: var(--accent-strong);
   outline: none;

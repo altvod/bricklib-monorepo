@@ -59,6 +59,45 @@ def main():
     )
     assert preview["status"] == "ready", str(preview)[:1200]
     print("Preview ready")
+    profile = request(
+        "/api/previews/asset/draft",
+        {
+            "asset_ref": {
+                "owner": {"type": "library", "id": "example"},
+                "kind": "materialized-brick",
+                "id": "brick-03-two-color",
+            },
+            "updated_content": Path(
+                "examples/basic/asset-library/materialized-bricks/brick-03-sliced-block.yaml"
+            ).read_text(),
+            "brick_profile": {"layout": "square", "connections": "detailed"},
+        },
+    )
+    assert profile["status"] == "ready", str(profile)[:1200]
+    png = request(profile["preview_url"], raw=True)
+    assert png.startswith(b"\x89PNG") and png[16:24] == (3000).to_bytes(4, "big") * 2
+    print("Multi-material brick profile ready")
+    ports = request(
+        "/api/previews/asset/draft",
+        {
+            "asset_ref": {
+                "owner": {"type": "library", "id": "example"},
+                "kind": "brick-geometry",
+                "id": "brick-01",
+            },
+            "updated_content": Path(
+                "examples/basic/asset-library/brick-geometries/brick-01-block.yaml"
+            ).read_text(),
+            "preview_view_mode": "object",
+            "preview_yaw": 90,
+            "port_arrows": {"size": 115},
+        },
+    )
+    assert ports["status"] == "ready", str(ports)[:1200]
+    assert len(ports["port_layers"]["ports"]) == 6
+    assert ports["port_layers"]["xray"]
+    assert all(p["samples"] for p in ports["port_layers"]["ports"])
+    print("Rotated port arrows ready")
     material = Path(
         "examples/basic/asset-library/materials/example-material.yaml"
     ).read_text()

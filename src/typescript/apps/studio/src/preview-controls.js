@@ -523,6 +523,31 @@ function makeActionButton(variant, label, iconName) {
   return button;
 }
 
+export function makePreviewToolbar({ automatic, disabled = false, onRefresh, onAutomatic }) {
+  const toolbar = makeElement("div", { className: "preview-toolbar" });
+  const refresh = makeActionButton("reload compact", "Refresh", "refresh");
+  refresh.type = "button";
+  refresh.disabled = disabled;
+  refresh.dataset.hint = "Preview the current draft once without saving or changing refresh mode.";
+  refresh.addEventListener("click", () => {
+    onRefresh();
+  });
+  const autoRefresh = makeElement("label", { className: "preview-auto-refresh" });
+  const checkbox = makeElement("input");
+  checkbox.type = "checkbox";
+  autoRefresh.dataset.hint = "Refresh this preview after edits. Turn off to refresh by hand.";
+  checkbox.checked = automatic;
+  checkbox.disabled = disabled;
+  checkbox.addEventListener("change", () => {
+    onAutomatic(checkbox.checked);
+  });
+  autoRefresh.appendChild(checkbox);
+  autoRefresh.appendChild(makeElement("span", { text: "Auto-refresh" }));
+  toolbar.appendChild(refresh);
+  toolbar.appendChild(autoRefresh);
+  return toolbar;
+}
+
 function makeIconButton(iconName, label) {
   const button = makeElement("button", { className: "icon-button" });
   button.type = "button";

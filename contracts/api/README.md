@@ -330,3 +330,29 @@ The master export switch and the application allowlist must both permit a
 launch. Unauthorized requests return 403. Track or cancel through the usual
 operation endpoints. Warnings appear in `progress.message`. Success reports
 a handoff only and has no download artifact.
+
+## Brick profiles
+
+For a brick geometry or materialized brick, `POST /api/previews/asset/draft`
+accepts an optional `brick_profile` object. The empty object selects landscape,
+standard connections and a white background. Set `layout` to `landscape`,
+`portrait` or `square`, `connections` to `none`, `standard`, `detailed` or
+`auto`, and `transparent` to a boolean. Profile dimensions and camera poses
+are fixed by the layout and default scene. The normal response's `preview_url`
+points to the full-resolution PNG for inspection or download.
+
+## Geometry port arrows
+
+For a geometry draft, pass `port_arrows: {"size": 100}` to
+`POST /api/previews/asset/draft`. Size is an integer percentage from 50 to 150
+and defaults to 100. This option uses the current camera or object rotation
+and is mutually exclusive with `brick_profile`. Matching bricks continues to
+use the existing `/api/previews/brick-geometry/ports/` endpoints.
+
+The 960 × 960 PNG at `preview_url` contains the solid render. `port_layers`
+contains a matching base64 PNG in `xray` and an ordered `ports` array. Each
+entry carries the connection `name`, `port` ID, image-space `tail` pair and
+base64 `samples`. Each little-endian 10-byte sample contains a row-major
+uint32 pixel index, float32 normalized device depth (nearer is smaller),
+uint8 count of intervening mesh surfaces and a uint8 ink flag (0 for white
+outline, 1 for colored ink). Choose the nearest visible arrow at each pixel.

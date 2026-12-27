@@ -85,7 +85,7 @@ export function createTags({openAsset, reloadProjectData, applyStructuredAssetDr
     return renderSourcePanel(tab);
   }
 
-  function renderEditorWorkspace(tab, primaryPanel, hasPreviewPane) {
+  function renderEditorWorkspace(tab, primaryPanel, hasPreviewPane, companion = null) {
     const workspace = makeElement("div", {
       className: `editor-workspace editor-workspace-mode-${editorMode(tab)}${
         hasPreviewPane ? " has-preview-pane" : ""
@@ -104,8 +104,8 @@ export function createTags({openAsset, reloadProjectData, applyStructuredAssetDr
     left.appendChild(leftContent);
     workspace.appendChild(left);
     if (hasPreviewPane) {
-      if (["composition", "renderer-preset"].includes(tab.asset?.asset_type)) {
-        const defaultWidth = tab.asset.asset_type === "composition" ? 55 : 48;
+      if (companion?.resizable || ["composition", "renderer-preset"].includes(tab.asset?.asset_type)) {
+        const defaultWidth = tab.asset?.asset_type === "composition" ? 55 : 48;
         workspace.classList.add("composition-workspace");
         const divider = makeElement("div", { className: "composition-divider" });
         const resize = (width) => {
@@ -122,7 +122,7 @@ export function createTags({openAsset, reloadProjectData, applyStructuredAssetDr
         divider.ondblclick = () => resize(defaultWidth);
         workspace.append(divider);
       }
-      workspace.appendChild(renderPreviewPane(tab));
+      workspace.appendChild(renderPreviewPane(tab, companion));
     }
     return workspace;
   }

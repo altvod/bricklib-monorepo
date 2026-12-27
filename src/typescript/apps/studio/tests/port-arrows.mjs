@@ -1,0 +1,74 @@
+import assert from "node:assert/strict";
+
+export async function testPortArrows(page) {
+  const button = name => page.getByRole("button", { name, exact: true });
+  const panel = page.locator(".port-arrows");
+  const rows = panel.locator(".port-row");
+  const canvas = panel.locator("canvas");
+  const checked = () => panel.locator(".port-row input:checked").count();
+  const opacity = panel.getByLabel("Brick opacity");
+  const response = () => page.waitForResponse(r =>
+    r.url().endsWith("/api/previews/asset/draft") && r.request().postDataJSON().port_arrows);
+  const pictures = async name => {
+    if (process.env.PORT_SCREENSHOTS) await panel.screenshot({path: process.env.PORT_SCREENSHOTS + name + ".png"});
+  };
+  await page.locator("#models-tab").click();
+  await page.locator(".model-open").filter({hasText:"brick-01"}).click();
+  const loading = response();
+  await button("Ports").click();
+  const first = await (await loading).json();
+  assert.equal(first.status, "ready", first.message);
+  await rows.first().waitFor();
+  assert.equal(await checked(), 6);
+  assert.equal(await opacity.inputValue(), "20");
+  await pictures("initial");
+  const blue = () => canvas.evaluate(c => {
+    const data = c.getContext("2d").getImageData(0, 0, c.width, c.height).data;
+    let count = 0;
+    for (let i=0; i<data.length; i+=4) if (data[i]===23 && data[i+1]===94 && data[i+2]===201) count++;
+    return count;
+  });
+  const exposed = await blue();
+  await page.locator(".brick-geometry-connection-editor").first().hover();
+  await panel.locator(".port-row.highlight").waitFor();
+  assert.ok(await blue() < exposed);
+  await canvas.hover();
+  await panel.locator(".port-row.highlight").waitFor({state: "detached"});
+  await opacity.press("Home");
+  assert.ok(await blue() > exposed);
+  await opacity.press("End");
+  assert.equal(await blue(), exposed);
+  await pictures("opaque");
+  await panel.getByText("None", {exact:true}).click();
+  assert.equal(await checked(), 0);
+  assert.equal(await blue(), 0);
+  await panel.getByText("All", {exact:true}).click();
+  await panel.getByLabel("Show top").uncheck();
+  await panel.getByRole("button", {name:"right", exact:true}).click();
+  assert.equal(await checked(), 1);
+  await panel.getByRole("button", {name:"right", exact:true}).click();
+  assert.equal(await checked(), 5);
+  await panel.getByLabel("Show names").check();
+  await pictures("names");
+  const resize = response();
+  await panel.getByLabel("Arrow size").press("ArrowRight");
+  assert.equal((await resize).request().postDataJSON().port_arrows.size, 105);
+  const rotate = response();
+  await panel.getByRole("button", { name: "Rotate left", exact: true }).click();
+  const yaw = (await rotate).request().postDataJSON().preview_yaw;
+  assert.ok(yaw);
+  await rows.first().waitFor();
+  const matching = page.waitForRequest(r => r.url().endsWith("/api/previews/brick-geometry/ports/draft"));
+  await button("Matching bricks").click();
+  await page.locator(".port-preview-controls").waitFor();
+  assert.equal((await matching).postDataJSON().preview_yaw, yaw);
+  await page.locator(".port-preview-connection-list input").first().waitFor();
+  await button("Ports").click();
+  await rows.first().waitFor();
+  assert.equal(await checked(), 5);
+  assert.equal(await opacity.inputValue(), "100");
+  await rows.first().locator(".companion-reference").click();
+  await page.locator(".editor-tab.active").getByText("block-socket", { exact:true }).waitFor();
+  await page.locator(".editor-tab.active .editor-tab-close").click();
+  await page.locator(".editor-tab.active .editor-tab-close").click();
+}

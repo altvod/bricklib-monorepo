@@ -862,3 +862,91 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
 }
+
+.preview-pane-content:has(> .brick-profile) { grid-template-columns: minmax(0, 1fr); }
+.brick-profile { display: grid; gap: 12px; min-width: 0; padding: 3px; }
+.profile-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.profile-tools label:has(select) { display: grid; flex: 1 1 110px; gap: 4px; font-size: 12px; }
+.profile-result { font-size: 13px; overflow-wrap: anywhere; }
+.profile-card {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 1px solid var(--border);
+  background: white;
+  cursor: zoom-in;
+}
+.profile-card img { display: block; width: 100%; }
+.still-render-dialog.profile-dialog {
+  width: 96vw;
+  max-width: 96vw;
+  height: 94dvh;
+}
+.profile-dialog[open] { display: grid; grid-template-rows: auto auto minmax(0, 1fr); }
+.profile-viewport {
+  overflow: auto;
+  margin-top: 10px;
+  min-width: 0;
+  cursor: grab;
+  touch-action: none;
+}
+.profile-viewport:active { cursor: grabbing; }
+.profile-viewport img {
+  max-width: none;
+  max-height: none;
+  margin: 0 auto;
+  background: white;
+}
+
+.preview-pane-content:has(> .port-arrows) {
+  grid-template: minmax(360px, 1fr) / minmax(0, 1fr);
+}
+.port-arrows {
+  display: grid;
+  grid-template: minmax(175px, 1fr) auto auto auto minmax(80px, .6fr) / minmax(0, 1fr);
+  gap: 6px;
+  font-size: 13px;
+  padding: 3px;
+}
+.port-rows { overflow: auto; }
+.port-arrows .preview-auto-refresh { margin-right: auto; }
+.port-viewport {
+  grid-template: minmax(0, 1fr) / minmax(0, 1fr);
+  min-height: 0;
+  background: white;
+  width: 100%;
+  height: 100%;
+}
+.port-canvas { width: 100%; height: 100%; object-fit: contain; display: block; }
+.port-status {
+  position: absolute;
+  bottom: 8px;
+  max-width: 95%;
+  background: #ffffffeb;
+  color: #23384e;
+  overflow-wrap: anywhere;
+}
+.port-slider {
+  display: grid;
+  grid-template-columns: 90px minmax(0, 1fr) 40px;
+  align-items: center;
+  gap: 6px;
+}
+.port-slider input { min-width: 0; width: 100%; }
+.port-slider output { text-align: right; font-variant-numeric: tabular-nums; }
+.port-actions:not([hidden]), .port-row { display: flex; align-items: center; gap: 6px; }
+
+.port-row { padding: 4px; border-radius: 5px; }
+.port-row.highlight { background: color-mix(in srgb, var(--accent) 12%, transparent); }
+.port-name {
+  flex: 1;
+  padding: 4px;
+  text-align: left;
+  border: 0;
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.port-name[aria-pressed=true] { color: var(--accent-strong); font-weight: 700; }
+.port-row .companion-reference { max-width: 55%; overflow-wrap: anywhere; }

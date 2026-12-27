@@ -1,3 +1,5 @@
+import { portArrows } from "./port-arrows.js";
+import { brickProfile } from "./brick-profile.js";
 import { directionPreview } from "../print-direction.js";
 import { renderMaterializations } from "./materializations.js";
 import { sendJson } from "../api.ts";
@@ -10,7 +12,7 @@ import { createIcon } from "../icons.ts";
 import { assetCreateCopyPayload, assetCreateCopySubtitle, assetSettingsCopyCandidate, copySettingsModalStillActive, copySettingsSelectedKeys, defaultAssetOperationId, derivedAssetSourcePathName, documentPreviewModalPageIndex, groupReferenceItemsByType, loadCopySettingsPlan, makeDocumentPreviewPageButton, renderAssetCreateCopyValidation, renderEditorPreview, renderMaterialEditorPreview, renderVariablePreviewPane, scrollSelectedBrowserItemIntoView, scrollSelectedTreeNodeIntoView } from "../inspector.js";
 import { attachPanelScroller } from "../operations.js";
 import { rendererSubject, currentEditorExportSnapshot, previewOptionsForElement, editorDraftPreviewSupportedForTab, editorPreviewAutoRefreshEnabled, editorPreviewIsStale, editorPreviewRenderSnapshot } from "../preview.js";
-import { assetIconName, configFileIconName, makeActionButton, makeIconButton } from "../preview-controls.js";
+import { assetIconName, configFileIconName, makeActionButton, makeIconButton, makePreviewToolbar } from "../preview-controls.js";
 import { assetOwnerLabel } from "../references.js";
 import { showError } from "../shell.js";
 import { elements, state } from "../state.js";
@@ -1068,7 +1070,7 @@ export function createInspector({applyStructuredAssetDraft, saveActiveTab, initi
     return editorShell;
   }
 
-  function renderPreviewPane(tab) {
+  function renderPreviewPane(tab, companion = null) {
     const modes = editorMode(tab) === "bams-script" ? [] : previewModesForTab(tab);
     const panel = makeElement("aside", {
       className: `editor-subpanel editor-preview-pane preview-companion preview-companion-mode-${editorMode(tab)}`,
@@ -1079,7 +1081,7 @@ export function createInspector({applyStructuredAssetDraft, saveActiveTab, initi
       if (modes.length > 0) {
         panel.appendChild(renderPreviewModeTabs(tab, modes));
       }
-      const toolbar = renderPreviewToolbar(tab);
+      const toolbar = companion ? companion.toolbar : renderPreviewToolbar(tab);
       if (toolbar) {
         panel.classList.add("has-preview-toolbar");
         panel.appendChild(toolbar);
@@ -1089,7 +1091,7 @@ export function createInspector({applyStructuredAssetDraft, saveActiveTab, initi
         `preview:${tab.tabId}:${selectedPreviewMode(tab) || "default"}`,
         content,
       );
-      content.appendChild(renderPreviewModeContent(tab, selectedPreviewMode(tab)));
+      content.appendChild(companion ? companion.content : renderPreviewModeContent(tab, selectedPreviewMode(tab)));
       panel.appendChild(content);
     }
     if (panel.children.length === 0) {
@@ -1111,31 +1113,16 @@ export function createInspector({applyStructuredAssetDraft, saveActiveTab, initi
     if (!editorDraftPreviewSupportedForTab(tab)) {
       return null;
     }
-    const toolbar = makeElement("div", { className: "preview-toolbar" });
-    toolbar.dataset.previewToolbarTabId = tab.tabId;
-    if (tabSourceReady(tab) && (tab.asset.asset_type === "renderer-preset" || ["ports", "pages"].includes(selectedPreviewMode(tab)))) {
+    if (tabSourceReady(tab) && (tab.asset.asset_type === "renderer-preset" || ["port-arrows", "ports", "pages", "profile"].includes(selectedPreviewMode(tab)))) {
       editorPreviewRenderSnapshot(tab);
     }
-    const refresh = makeActionButton("reload compact", "Refresh", "refresh");
-    refresh.type = "button";
-    refresh.disabled = !tabSourceReady(tab);
-    refresh.dataset.hint = "Preview the current draft once without saving or changing refresh mode.";
-    refresh.addEventListener("click", () => {
-      refreshEditorDraftPreview(tab);
+    const toolbar = makePreviewToolbar({
+      automatic: editorPreviewAutoRefreshEnabled(tab),
+      disabled: !tabSourceReady(tab),
+      onRefresh: () => refreshEditorDraftPreview(tab),
+      onAutomatic: (enabled) => setEditorPreviewAutoRefresh(tab, enabled),
     });
-    const autoRefresh = makeElement("label", { className: "preview-auto-refresh" });
-    const checkbox = makeElement("input");
-    checkbox.type = "checkbox";
-    autoRefresh.dataset.hint = "Refresh this preview after edits. Turn off to refresh by hand.";
-    checkbox.checked = editorPreviewAutoRefreshEnabled(tab);
-    checkbox.disabled = !tabSourceReady(tab);
-    checkbox.addEventListener("change", () => {
-      setEditorPreviewAutoRefresh(tab, checkbox.checked);
-    });
-    autoRefresh.appendChild(checkbox);
-    autoRefresh.appendChild(makeElement("span", { text: "Auto-refresh" }));
-    toolbar.appendChild(refresh);
-    toolbar.appendChild(autoRefresh);
+    toolbar.dataset.previewToolbarTabId = tab.tabId;
     if (tab.asset?.asset_type === "brick-geometry" && selectedPreviewMode(tab) === "brick") {
       const original = Boolean(tab.companionState.originalModel);
       const toggle = makeActionButton("compact", original ? "Original" : "Offset", "models");
@@ -1150,7 +1137,7 @@ export function createInspector({applyStructuredAssetDraft, saveActiveTab, initi
       };
       toolbar.append(toggle);
     }
-    if (!["ports", "pages"].includes(selectedPreviewMode(tab))) {
+    if (!["port-arrows", "ports", "pages", "profile"].includes(selectedPreviewMode(tab))) {
       const request = async (rendererSelection, _all, signal) => {
         const snapshot = await currentEditorExportSnapshot(tab);
         signal.throwIfAborted();
@@ -1215,6 +1202,8 @@ export function createInspector({applyStructuredAssetDraft, saveActiveTab, initi
 
   function renderPreviewModeContent(tab, mode) {
     if (mode === "composition") return compositionPreview(tab, applyStructuredAssetDraft, renderEditor);
+    if (mode === "port-arrows") return portArrows(tab, { openAsset, renderEditor });
+    if (mode === "profile") return brickProfile(tab);
     if (mode === "materializations") {
       return renderMaterializations(tab, {
         initializeAssetPreviewsIn, loadBrowserItems, openAsset,

@@ -1382,8 +1382,22 @@ class BricklibApplication:
         """
         Render one brick geometry with a synthetic preview material.
         """
-        library_id = _asset_library_reference_id(spec.library_id)
-        brick_geometry_id = _brick_geometry_id(spec.brick_geometry_id)
+        preview_app, brick_id = self.geometry_preview_subject(
+            spec.library_id, spec.brick_geometry_id, spec.preview_color
+        )
+        return preview_app.render_brick(
+            RenderBrickSpec(
+                materialized_brick_id=brick_id,
+                output_file=spec.output_file,
+                options=spec.options,
+                renderer_config=spec.renderer_config,
+            )
+        )
+
+    def geometry_preview_subject(self, library_id, geometry_id, color):
+        """Use the same synthetic material for every geometry preview."""
+        library_id = _asset_library_reference_id(library_id)
+        brick_geometry_id = _brick_geometry_id(geometry_id)
         project_library = _get_project_library(self.registry, library_id)
         geometry = next(
             (
@@ -1400,7 +1414,7 @@ class BricklibApplication:
             )
 
         preview_material = _preview_geometry_material(
-            spec.preview_color,
+            color,
             print_layers=PrintLayers(strength=0.35)
             if geometry.print_direction
             else None,
@@ -1422,16 +1436,7 @@ class BricklibApplication:
             renderer_factory=self._renderer_factory,
             cache_root_dir=self.cache_root_dir,
         )
-        return preview_app.render_brick(
-            RenderBrickSpec(
-                materialized_brick_id=(
-                    f"{library_id.value}.{_PREVIEW_GEOMETRY_BRICK_ID.value}"
-                ),
-                output_file=spec.output_file,
-                options=spec.options,
-                renderer_config=spec.renderer_config,
-            )
-        )
+        return preview_app, f"{library_id.value}.{_PREVIEW_GEOMETRY_BRICK_ID.value}"
 
     def render_brick_geometry_port_preview(
         self,

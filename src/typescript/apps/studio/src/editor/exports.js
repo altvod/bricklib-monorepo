@@ -1,5 +1,6 @@
 import { rendererEditor } from "./renderer.js";
 import { transitionStyleEditor } from "./arrangements.js";
+import { exportSetAsStash } from "../stashes.js";
 import { compositionEditor, scatterButton } from "./composition.js";
 import { sendJson } from "../api.ts";
 import { cloneSetDraft, normalizedSetDraft, setBrickAliases, setBrickErrors, setBrickHasErrors, setDraft, setSourceObject } from "../assets.js";
@@ -738,7 +739,10 @@ export function createExports({initializeAssetPreviewsIn, openAsset, reloadProje
 
     const bricks = makeCompanionSection("Bricks");
     bricks.appendChild(scatterButton(tab, { openAsset, reloadProjectData, applyStructuredAssetDraft }));
-    bricks.appendChild(renderSetBrickList(tab, draft));
+    const stash = makeElement("button", { className: "action-button", text: "Export as stash" });
+    stash.type = "button";
+    stash.onclick = () => exportSetAsStash(tab);
+    bricks.append(stash, renderSetBrickList(tab, draft));
     fragment.appendChild(bricks);
     return fragment;
   }

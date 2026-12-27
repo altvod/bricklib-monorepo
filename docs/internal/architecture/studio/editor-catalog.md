@@ -15,8 +15,8 @@ port, set inventory and assignment type.
 
 | Kind | Editor content | Companion | Rotation | Sample selector |
 | --- | --- | --- | --- | --- |
-| Brick geometry | Model selector, edge rounding override, print direction override with formulas, offset, transformation templates, named connections | Brick (original or offset), Ports, Materializations | Camera/object in Brick and Ports | — |
-| Materialized brick | Geometry reference and material assignments | Brick | Camera/object | — |
+| Brick geometry | Model selector, edge rounding override, print direction override with formulas, offset, transformation templates, named connections | Brick (original or offset), Ports, Matching bricks, Materializations, Profile | Camera/object in Brick, Ports and Matching bricks | Profile PNG |
+| Materialized brick | Geometry reference and material assignments | Brick, Profile | Camera/object in Brick | Profile PNG |
 | Connection primitive | Rotation symmetry | — | — | — |
 | Connection port | Provided and accepted placements, enactments | — | — | — |
 | Transform template | Ordered transformations | Transformation | — | Yes |
@@ -33,8 +33,8 @@ port, set inventory and assignment type.
 | --- | --- | --- |
 | Manual | Scene, steps, inventory, Connect (Immediate or Enact), Continue and Continue all enactments, Rotate and Repeat after completion | Steps |
 | Composition | View, numeric instance list and rendering defaults | Selected view, [shared gizmo](previews.md#view-gizmo) with zoom, full-window control, thumbnail strip, Render menu with one-shot still, PNG and ZIP actions |
-| Local stash | Ordered runs aggregated by library reference, type, placement and spacing | 3D preview or Inventory, creation from materialized bricks |
-| Set | Brick rows with counts and extras, Scatter bricks, Calculator for temporary build groups | Inventory with optional extras, hidden in Calculator |
+| Local stash | Copy, combine, materialize or dematerialize ordered runs with counts, placement and spacing | 3D preview or Inventory, creation from materialized bricks |
+| Set | Brick rows with counts and extras, Export as stash, Scatter bricks, Calculator for temporary build groups | Inventory with optional extras, hidden in Calculator |
 | Document | Ordered sections, page layout and layers | Pages, Export |
 | Page format | Dimensions, orientation and margins | Page |
 | Manual style | Manual rendering and presentation options | — |
