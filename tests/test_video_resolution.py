@@ -42,7 +42,7 @@ class VideoResolutionTest(unittest.TestCase):
 
             result = app.validate_project()
 
-        self.assertEqual(result.videos, 2)
+        self.assertEqual(result.videos, 3)
         self.assertEqual(result.video_export_profiles, 2)
         self.assertEqual(result.manual_animation_styles, 2)
 

@@ -78,6 +78,13 @@ class LightingPresetId(ItemId):
 
 
 @dataclasses.dataclass(frozen=True)
+class RendererPresetId(ItemId):
+    """
+    Identifies a reusable user-defined renderer preset.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
 class ScenePresetId(ItemId):
     """
     Identifies a reusable user-defined scene preset.

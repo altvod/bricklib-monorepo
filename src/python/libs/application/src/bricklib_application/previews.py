@@ -5,10 +5,10 @@ import decimal
 import math
 import os
 from pathlib import Path
+from typing import TYPE_CHECKING
 
-from bricklib_application.app import (
-    BricklibApplication,
-)
+if TYPE_CHECKING:
+    from bricklib_application.app import BricklibApplication
 from bricklib_application.rendering import (
     ApplicationRenderOptions,
     BrickGeometryPortPreviewMatch,
@@ -40,9 +40,9 @@ from bricklib_core.ids.project import (
 )
 from bricklib_core.models.reference import GeneratedRegularObjectType
 from bricklib_rendering.camera import Camera, DirectionalCamera, PositionalCamera
+from bricklib_rendering.engines import DEFAULT_RENDERER, Configuration
 from bricklib_rendering.framing import FitCameraFraming, FrameVisibleObjects
 from bricklib_rendering.output import ImageSize, PixelPadding, PixelRenderOutput
-from bricklib_rendering.profile import RenderProfile
 from bricklib_workspace.project.editor import (
     ProjectWorkspaceEditor,
     WorkspaceAssetEditResult,
@@ -59,6 +59,7 @@ _ASSET_ATTRIBUTES = {
     "materialized-brick": "materialized_bricks",
     "camera-preset": "camera_presets",
     "lighting-preset": "lighting_presets",
+    "renderer-preset": "renderer_presets",
     "scene-preset": "scene_presets",
     "transform-template": "transform_templates",
     "variable": "variable_definitions",
@@ -490,7 +491,7 @@ def _render_asset_draft_preview_inline(
     asset_ref: AssetRef,
     updated_content: str,
     output_file: Path,
-    render_profile: RenderProfile = RenderProfile.INTERACTIVE,
+    renderer_config: Configuration = DEFAULT_RENDERER,
     preview_width: int,
     preview_height: int,
     preview_scale: int,
@@ -512,7 +513,7 @@ def _render_asset_draft_preview_inline(
                     brick_geometry_id=updated_id,
                     preview_color=preview_color,
                     output_file=output_file,
-                    render_profile=render_profile,
+                    renderer_config=renderer_config,
                     options=_preview_render_options(
                         app,
                         preview_width=preview_width,
@@ -530,7 +531,7 @@ def _render_asset_draft_preview_inline(
                         f"{asset_ref.owner.library_id}.{updated_id}"
                     ),
                     output_file=output_file,
-                    render_profile=render_profile,
+                    renderer_config=renderer_config,
                     options=_preview_render_options(
                         app,
                         preview_width=preview_width,
@@ -557,7 +558,7 @@ def _render_asset_draft_preview_inline(
                     ),
                     preview_color=preview_color,
                     output_file=output_file,
-                    render_profile=render_profile,
+                    renderer_config=renderer_config,
                     options=_preview_render_options(
                         app,
                         preview_width=preview_width,

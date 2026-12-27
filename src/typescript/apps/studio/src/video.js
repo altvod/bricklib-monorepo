@@ -1,6 +1,6 @@
 import { assetDetailData, cloneStructuredDraft, defaultManualComplexOverlay, integerValue, manualComplexFrameFromYaml, manualPixelPaddingFromYaml, manualTextPlacementFromYaml, normalizeManualAdditionSymbol, normalizeManualComplexOverlay, normalizeManualEmphasis, normalizeManualEnvironmentOverride, normalizeManualFont, normalizeManualFraming, normalizeManualImagePlacement, normalizeManualTextPlacement, normalizeManualTextStyle, normalizeRgbaHexColor, normalizeVideoAnimationTimingDraft, normalizeVideoCameraFramingDraft, normalizeVideoCameraFramingTransitionDraft, normalizeVideoConnectionStyleDraft, normalizeVideoFrameRelativeImagePlacementDraft, normalizeVideoFrameRelativeTextPlacementDraft, normalizeVideoFrameRelativeTextStyleDraft, normalizeVideoImagePlacementDraft, normalizeVideoTargetSizeDraft, normalizeVideoTransitionAnimationDraft, nullableTextValue, numberValue, pendingStructuredDraft, positiveIntegerValue } from "./foundation.js";
 import { manualBufferPresentationFromYaml, manualStyleFallbackDraft, normalizeManualAnimationStyleDraft, normalizeManualAnimationTagOverrideDraft, normalizedManualStyleDraft } from "./models.js";
-import { assetReferenceDetail, manualCountLabelFromYaml, manualRenderOutputFromYaml, manualTextStyleFromYaml, normalizeManualRenderStyle, normalizeVideoBufferPopupDraft, normalizeVideoCameraDraft, normalizeVideoConnectionStylesDraft, normalizeVideoLayerDraft, normalizeVideoOverlayTextDraft, normalizeVideoSubassemblyRotationDraft, parseSimpleYamlDocument, sceneEdgeStyleDraftFromDetail, serializeSimpleYamlDocument } from "./values.js";
+import { knownAssetsOfType, assetReferenceDetail, manualCountLabelFromYaml, manualRenderOutputFromYaml, manualTextStyleFromYaml, normalizeManualRenderStyle, normalizeVideoBufferPopupDraft, normalizeVideoCameraDraft, normalizeVideoConnectionStylesDraft, normalizeVideoLayerDraft, normalizeVideoOverlayTextDraft, normalizeVideoSubassemblyRotationDraft, parseSimpleYamlDocument, sceneEdgeStyleDraftFromDetail, serializeSimpleYamlDocument } from "./values.js";
 
 function manualAnimationStyleSourceWithDraft(draft) {
   return `${serializeSimpleYamlDocument(manualAnimationStyleSourceObject(draft)).join("\n")}\n`;
@@ -326,6 +326,7 @@ function videoCanvasDetailFromDraft(value) {
 }
 
 function normalizeVideoClipType(value) {
+  if (value === "arrangement") return value;
   if (value === "manual" || value === "manual-clip" || value === "manual-animation-clip") {
     return "manual";
   }
@@ -390,6 +391,7 @@ function videoClipFromYaml(value = {}) {
   }
   return normalizeVideoClipDraft({
     type: clipType,
+    arrangement: value,
     name: value.name || null,
     manualId: videoAssetReferenceIdValue(value.manual || value.manual_id),
     manualStyleId: videoAssetReferenceIdValue(
@@ -418,6 +420,10 @@ function normalizeVideoClipDraft(value = {}) {
       ? value.layers.map((layer) => normalizeVideoLayerDraft(layer))
       : [],
   };
+  if (type === "arrangement") {
+    const { initial, transitions, inventory, leftovers, seed, camera, playback, scene_preset_id } = value.arrangement;
+    return { ...common, arrangement: { initial, transitions, inventory, leftovers, seed, camera, playback, scene_preset_id } };
+  }
   if (type === "manual") {
     return {
       ...common,
@@ -435,6 +441,12 @@ function normalizeVideoClipDraft(value = {}) {
 }
 
 function defaultVideoClipDraft(type = "composition", previous = {}) {
+  if (type === "arrangement") {
+    return normalizeVideoClipDraft({ ...previous, type, arrangement: {
+      initial: { type: "empty" },
+      transitions: [{ destination: { type: "manual", manual: knownAssetsOfType("manual")[0]?.asset_id || "build", group: "all" } }],
+    } });
+  }
   if (type === "manual") {
     return normalizeVideoClipDraft({
       type,
@@ -467,6 +479,7 @@ function videoClipSourceObject(value) {
         ? normalized.layers.map(videoLayerSourceObject)
         : undefined,
   };
+  if (normalized.type === "arrangement") return { type: normalized.type, ...normalized.arrangement, ...common };
   if (normalized.type === "manual") {
     return {
       type: "manual",
@@ -920,4 +933,4 @@ function cloneManualStyleDraft(draft) {
   return JSON.parse(JSON.stringify(normalizedManualStyleDraft(draft)));
 }
 
-export { cloneManualStyleDraft, cloneVideoDraft, defaultManualAnimationTagOverrideDraft, defaultVideoBufferPopupDraft, defaultVideoCameraDraft, defaultVideoCameraFramingTransitionDraft, defaultVideoClipDraft, defaultVideoConnectionStylesDraft, defaultVideoLayerDraft, defaultVideoOverlayTextDraft, defaultVideoSubassemblyRotationDraft, defaultVideoTargetSizeDraft, manualAnimationStyleDetailDataFromDraft, manualAnimationStyleSourceObject, manualStyleDraft, nonNegativeIntegerValue, normalizeVideoClipDraft, normalizeVideoDraft, normalizeVideoStepRangeDraft, splitCommaSeparatedList, splitTagList, videoDetailDataFromDraft, videoDraft, videoSourceObject };
+export { videoClipFromYaml, videoClipSourceObject, cloneManualStyleDraft, cloneVideoDraft, defaultManualAnimationTagOverrideDraft, defaultVideoBufferPopupDraft, defaultVideoCameraDraft, defaultVideoCameraFramingTransitionDraft, defaultVideoClipDraft, defaultVideoConnectionStylesDraft, defaultVideoLayerDraft, defaultVideoOverlayTextDraft, defaultVideoSubassemblyRotationDraft, defaultVideoTargetSizeDraft, manualAnimationStyleDetailDataFromDraft, manualAnimationStyleSourceObject, manualStyleDraft, nonNegativeIntegerValue, normalizeVideoClipDraft, normalizeVideoDraft, normalizeVideoStepRangeDraft, splitCommaSeparatedList, splitTagList, videoDetailDataFromDraft, videoDraft, videoSourceObject };

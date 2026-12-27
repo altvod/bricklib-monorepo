@@ -317,6 +317,8 @@ def _asset_detail_data(
         return _material_detail_data(library_id, asset)
     if asset_type == "camera-preset":
         return _camera_preset_detail_data(library_id, asset)
+    if asset_type == "renderer-preset":
+        return _schema_detail_data(library_id, asset_type, asset)
     if asset_type == "lighting-preset":
         return _lighting_preset_detail_data(library_id, asset)
     if asset_type == "scene-preset":

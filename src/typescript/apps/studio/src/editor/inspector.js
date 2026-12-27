@@ -1150,7 +1150,7 @@ export function createInspector({applyStructuredAssetDraft, saveActiveTab, initi
       toolbar.append(toggle);
     }
     if (!["ports", "pages"].includes(selectedPreviewMode(tab))) {
-      const still = stillActions(tab, async (renderProfile, _all, signal) => {
+      const still = stillActions(tab, async (rendererSelection, _all, signal) => {
         const snapshot = await currentEditorExportSnapshot(tab);
         signal.throwIfAborted();
         const element = toolbar.closest(".editor-preview-pane")?.querySelector(".editor-preview");
@@ -1158,16 +1158,14 @@ export function createInspector({applyStructuredAssetDraft, saveActiveTab, initi
         const result = await loadAssetPreview(tab.asset, previewDimensionsForElement(element), {
           ...previewOptionsForElement(element),
           draftContent: snapshot.content,
-          renderProfile,
+          rendererSelection,
           signal,
         });
         if (!result.preview_url) throw new Error(result.message || "Preview unavailable.");
         return { url: previewImageUrl(result.preview_url), filename: tab.asset.asset_id + ".png" };
       });
       still.setAvailable(tabSourceReady(tab));
-      const downloads = makeElement("div", { className: "still-downloads" });
-      downloads.append(...still.downloads);
-      toolbar.append(still.preview, downloads);
+      toolbar.append(still.button, still.menu);
     }
     const status = makeElement("span", {
       className: "preview-toolbar-status",

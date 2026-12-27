@@ -303,10 +303,15 @@ class SerializationSchemaTest(unittest.TestCase):
         }
         dump = schema.dump(schema.load({**base, "print_layers": layers}))
         self.assertEqual(dump["print_layers"], layers)
+        layers["strength"] = 5.0
+        self.assertEqual(
+            schema.dump(schema.load({**base, "print_layers": layers}))["print_layers"],
+            layers,
+        )
         self.assertNotIn("transmission", dump)
         for key, invalid in [
             ("strength", -1),
-            ("strength", 1.1),
+            ("strength", 5.01),
             ("direction", "w"),
             ("layer_height_mm", 0),
             ("layer_height_mm", 11),

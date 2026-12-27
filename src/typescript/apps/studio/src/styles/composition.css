@@ -311,17 +311,6 @@
 .composition-preview .action-button {
   font-size: 12px;
 }
-.composition-downloads {
-  border-top: 1px solid var(--border);
-  justify-content: flex-end;
-  padding-top: 8px;
-}
-.composition-downloads button:last-child,
-.composition-downloads button:last-child:hover {
-  background: var(--accent);
-  border-color: var(--accent);
-  color: var(--panel);
-}
 .composition-filmstrip button:last-child {
   flex: 1 0 48px;
   max-width: 62px;

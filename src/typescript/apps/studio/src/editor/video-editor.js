@@ -1,3 +1,4 @@
+import { arrangementEditor } from "./arrangements.js";
 import { appendList } from "../append-list.js";
 import { defaultVideoFrameSizeDraft, videoExportProfileDraft } from "../assets.js";
 import { saveEditorWorkspace } from "../browser.js";
@@ -504,6 +505,7 @@ export function createVideoEditor({makeCollapsibleCompanionSection, renderDocume
     const actions = makeElement("div", { className: "transformation-step-add-actions" });
     for (const [label, type] of [
       ["Add manual", "manual"],
+      ["Add arrangement", "arrangement"],
       ["Add composition", "composition"],
       ["Add hold", "hold"],
     ]) {
@@ -512,7 +514,7 @@ export function createVideoEditor({makeCollapsibleCompanionSection, renderDocume
         text: label,
       });
       button.type = "button";
-      const icon = { manual: "manual", composition: "video", hold: "pause" }[type];
+      const icon = { arrangement: "video", manual: "manual", composition: "video", hold: "pause" }[type];
       button.prepend(createIcon(icon, "transformation-add-button-icon"));
       button.addEventListener("click", () => {
         updateVideoDraft(
@@ -551,7 +553,7 @@ export function createVideoEditor({makeCollapsibleCompanionSection, renderDocume
     const typeField = makeElement("label", { className: "structured-field" });
     typeField.appendChild(makeElement("span", { text: "Type" }));
     const typeSelect = makeElement("select", { className: "structured-select" });
-    for (const type of ["manual", "composition", "hold"]) {
+    for (const type of ["manual", "arrangement", "composition", "hold"]) {
       typeSelect.appendChild(new Option(titleCase(type), type));
     }
     typeSelect.value = normalized.type;
@@ -617,7 +619,9 @@ export function createVideoEditor({makeCollapsibleCompanionSection, renderDocume
     const body = makeElement("div", {
       className: `document-section-details video-clip-details video-clip-details-${normalized.type}`,
     });
-    if (normalized.type === "manual") {
+    if (normalized.type === "arrangement") {
+      body.appendChild(arrangementEditor(tab, normalized, index, updateVideoClip));
+    } else if (normalized.type === "manual") {
       body.appendChild(renderVideoManualClipFields(tab, normalized, index));
     } else {
       body.appendChild(

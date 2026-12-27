@@ -117,6 +117,15 @@ class ProjectAssetCatalog(AssetCatalog):
         )
         result.extend(
             Asset(
+                ref=AssetRef(project_ref, "transition-style", item.id.value),
+                source_path=item.path,
+                value=item,
+                structural_parent=project_ref,
+            )
+            for item in self.project.transition_styles
+        )
+        result.extend(
+            Asset(
                 ref=AssetRef(project_ref, "manual-animation-style", item.id.value),
                 source_path=item.path,
                 value=item,
@@ -274,6 +283,7 @@ _LIBRARY_ASSET_KINDS = (
     ("materialized-brick", "materialized_bricks", "materialized-bricks"),
     ("camera-preset", "camera_presets", "camera-presets"),
     ("lighting-preset", "lighting_presets", "lighting-presets"),
+    ("renderer-preset", "renderer_presets", "renderer-presets"),
     ("scene-preset", "scene_presets", "scene-presets"),
     ("transform-template", "transform_templates", "transform-templates"),
     ("variable", "variable_definitions", "variables"),

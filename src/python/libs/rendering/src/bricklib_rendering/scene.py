@@ -9,6 +9,7 @@ from bricklib_core.geometry.primitives.quantity import Distance, DistanceUnit
 from bricklib_core.geometry.primitives.transformation import Transformation
 from bricklib_core.models.reference import ModelReference
 from bricklib_rendering.camera import Camera
+from bricklib_rendering.engines import Configuration
 from bricklib_rendering.errors import UnknownRenderObjectError
 from bricklib_rendering.framing import (
     CameraFraming,
@@ -364,6 +365,8 @@ class ScenePreset:
     lights: tuple[Light, ...]
     edge_style: EdgeStyle | None = None
     reflection_environment: ReflectionEnvironment | None = None
+    preview_renderer: Configuration | None = None
+    export_renderer: Configuration | None = None
 
 
 @dataclasses.dataclass(frozen=True)

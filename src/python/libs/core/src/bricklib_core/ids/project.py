@@ -13,6 +13,13 @@ class ManualStyleId(ItemId):
 
 
 @dataclasses.dataclass(frozen=True)
+class TransitionStyleId(ItemId):
+    """
+    Identifies a reusable transition style.
+    """
+
+
+@dataclasses.dataclass(frozen=True)
 class ManualAnimationStyleId(ItemId):
     """
     Identifies a reusable manual animation style.

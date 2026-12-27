@@ -11,6 +11,7 @@ from bricklib_application.app import (
     BricklibApplication,
     RenderDocumentDraftImagesSpec,
 )
+from bricklib_application.engines import requested
 from bricklib_application.manuals import (
     ManualStepPreviewOutputSpec,
 )
@@ -43,7 +44,6 @@ from bricklib_documents.configuration import (
 from bricklib_documents.model import SetInventorySection
 from bricklib_execution.model import TaskSpec
 from bricklib_execution.orchestrator import WorkerOrchestrator
-from bricklib_rendering.profile import RenderProfile
 from bricklib_server.cache import (
     _brick_geometry_port_preview_cache_key,
     _document_section_manual_id,
@@ -482,10 +482,15 @@ def _asset_draft_preview_response(
         if model_path.is_file():
             stat = model_path.stat()
             cache_content += f"\n# model {stat.st_size}-{stat.st_mtime_ns}"
-    profile = RenderProfile(payload.get("render_profile", RenderProfile.INTERACTIVE))
+    scene = (
+        updated_asset
+        if asset_ref.kind == "scene-preset"
+        else app.get_default_scene_preset_id().value
+    )
+    renderer_config = requested(app, scene, payload)
     cache_key = _draft_preview_cache_key(
         app=app,
-        render_profile=profile,
+        renderer_config=renderer_config,
         asset_ref=asset_ref,
         updated_asset_id=updated_id,
         updated_content=cache_content,
@@ -506,7 +511,7 @@ def _asset_draft_preview_response(
             worker_orchestrator,
             asset_ref=asset_ref,
             updated_content=updated_content,
-            render_profile=profile,
+            renderer_config=renderer_config,
             output_file=output_file,
             preview_width=preview_width,
             preview_height=preview_height,
@@ -519,7 +524,7 @@ def _asset_draft_preview_response(
     return {
         "asset_ref": _asset_ref_response(asset_ref),
         "status": "ready",
-        "render_profile": profile.value,
+        "renderer": renderer_config.payload(),
         "preview_url": f"/api/previews/cache/{output_file.name}",
         "cache_hit": cache_hit,
         "mime_type": "image/png",

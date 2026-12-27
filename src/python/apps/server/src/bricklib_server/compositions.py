@@ -1,6 +1,6 @@
 """Read-only composition generation and draft rendering endpoints."""
 
-from bricklib_application.compositions import export_manual, render_view
+from bricklib_application.compositions import export_manual, render_view, view_renderers
 from bricklib_core.orchestration.cancellation import (
     TaskCancelledError,
     current_cancellation_token,
@@ -15,8 +15,10 @@ from bricklib_server.http import (
 )
 from bricklib_tasks.worker_task_types import (
     RENDER_CAPABILITIES,
+    TASK_RENDER_ARRANGEMENT,
     TASK_RENDER_COMPOSITION,
 )
+from bricklib_workspace.serialization.schemas.composition import CompositionSchema
 
 
 def composition_response(app, config, workers, body, generate):
@@ -39,13 +41,23 @@ def composition_response(app, config, workers, body, generate):
             return render_view(
                 app, data, cache_dir=cache_dir, dependencies=dependencies
             )
+        renderers = view_renderers(app, data, CompositionSchema().load(data["detail"]))
+        runtimes = {choice.engine for choice in renderers.values()}
         return workers.run(
             TaskSpec(
                 task_type=TASK_RENDER_COMPOSITION,
+                required_runtimes=tuple(sorted(runtimes)),
                 required_capabilities=RENDER_CAPABILITIES,
                 payload={
                     **_worker_project_payload(app, config),
-                    "request": data,
+                    "request": {
+                        k: v
+                        for k, v in data.items()
+                        if k not in ("render_role", "renderer_preset_id")
+                    },
+                    "renderers": {
+                        key: choice.payload() for key, choice in renderers.items()
+                    },
                     "dependencies": dependencies,
                     "preview_cache_dir": cache_dir,
                 },
@@ -56,6 +68,34 @@ def composition_response(app, config, workers, body, generate):
         raise
     except Exception as exc:
         raise ValueError(str(exc) or "Invalid composition") from exc
+
+
+def arrangement_response(app, config, workers, body):
+    """Return one sample and the inventory of all shared endpoints."""
+    data = _json_request(body)
+    try:
+        if not isinstance(data.get("clip"), dict):
+            raise ValueError("Expected arrangement clip")
+        if workers is None:
+            from bricklib_application.arrangement_rendering import preview
+
+            return preview(app, data)
+        return workers.run(
+            TaskSpec(
+                task_type=TASK_RENDER_ARRANGEMENT,
+                required_capabilities=RENDER_CAPABILITIES,
+                payload={
+                    **_worker_project_payload(app, config),
+                    "request": data,
+                    "dependencies": manual_preview_keys(app, "", None, None),
+                },
+            ),
+            cancellation_token=current_cancellation_token(),
+        )
+    except TaskCancelledError:
+        raise
+    except Exception as exc:
+        raise ValueError(str(exc) or "Invalid arrangement") from exc
 
 
 def scatter_response(app, body):

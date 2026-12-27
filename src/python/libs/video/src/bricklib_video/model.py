@@ -209,3 +209,28 @@ def _normalize_clip_common(clip) -> None:
 def _validate_optional_name(name: str | None, label: str) -> None:
     if name == "":
         raise ValueError(f"{label.capitalize()} name cannot be empty")
+
+
+@dataclasses.dataclass(frozen=True)
+class ArrangementClip(VideoClip):
+    """Complete sequence with one definition per shared endpoint."""
+
+    initial: dict
+    transitions: tuple[dict, ...]
+    inventory: dict = dataclasses.field(default_factory=lambda: {"type": "automatic"})
+    leftovers: dict | None = None
+    camera: dict = dataclasses.field(default_factory=dict)
+    seed: int = 0
+    playback: str = "forward"
+    scene_preset_id: str | None = None
+    name: str | None = None
+    background: RgbaColor | None = None
+    layers: tuple[VideoLayer, ...] = ()
+
+    def __post_init__(self):
+        _normalize_clip_common(self)
+        object.__setattr__(self, "transitions", tuple(self.transitions))
+
+    @property
+    def endpoints(self):
+        return (self.initial, *(t["destination"] for t in self.transitions))

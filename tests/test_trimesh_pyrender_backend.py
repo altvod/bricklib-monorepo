@@ -266,7 +266,9 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
         cache = _ContextPrograms(backend)
         cache.layers = object()
         opaque = cache.get_program("mesh.vert", "mesh.frag")
-        self.assertIn("printedNormal(n)", opaque._load("mesh.frag"))
+        self.assertIn("printedNormal(n, relief.x)", opaque._load("mesh.frag"))
+        self.assertIn("roughness += relief.y", opaque._load("mesh.frag"))
+        self.assertIn("base_color.rgb *= 1.0 - relief.z", opaque._load("mesh.frag"))
         self.assertNotIn("opaqueColor", opaque._load("mesh.frag"))
         cache.layers = None
         self.assertNotIn(
@@ -281,7 +283,7 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
             "mesh.vert", "mesh.frag", defines={"TANGENT_LOC": 2}
         )
         source = program._load("mesh.frag")
-        self.assertIn("printedNormal(n)", source)
+        self.assertIn("printedNormal(n, relief.x)", source)
         self.assertIn("speckled(base_color.rgb)", source)
         self.assertIn("textureLod(opaqueColor", source)
         self.assertIn("uniform float transmissionHaze", source)
@@ -849,6 +851,17 @@ class TrimeshPyrenderBackendTest(unittest.TestCase):
             trimesh=None,
         )
 
+        fill = PointLight(
+            RgbColor(1.0, 1.0, 1.0),
+            intensity=1.0,
+            position=Point(self._mm("0"), self._mm("0"), self._mm("1")),
+            casts_shadows=False,
+        )
+        request = types.SimpleNamespace(
+            environment=RenderEnvironment(shadows=ShadowSettings(enabled=True)),
+            scene_preset=types.SimpleNamespace(lights=(fill,)),
+        )
+        self.assertEqual(_render_flags(request, dependencies), 1)
         with self.assertRaisesRegex(
             UnsupportedRenderGeometryError,
             "Point light shadows are not supported",

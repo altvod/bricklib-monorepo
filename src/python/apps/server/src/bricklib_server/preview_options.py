@@ -379,7 +379,7 @@ def _preview_cache_key(
     generated_object_size: float | None = None,
 ) -> str:
     payload = {
-        "version": 12,
+        "version": 13,
         "reflection_environments": _reflection_dependencies(app),
         "project_id": app.registry.id.value,
         "library_id": library_id.value,

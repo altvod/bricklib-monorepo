@@ -16,6 +16,7 @@ from bricklib_assets.asset_library.materialized_brick import MaterializedBrick
 from bricklib_assets.asset_library.rendering import (
     CameraPreset,
     LightingPreset,
+    RendererPreset,
     ScenePreset,
 )
 from bricklib_assets.asset_library.variable_definition import VariableDefinition
@@ -30,6 +31,7 @@ from bricklib_assets.serialization.schemas.material import MaterialSchema
 from bricklib_assets.serialization.schemas.rendering import (
     CameraPresetSchema,
     LightingPresetSchema,
+    RendererPresetSchema,
     ScenePresetSchema,
 )
 from bricklib_core.ids.asset_library import (
@@ -69,6 +71,7 @@ _SCHEMAS_BY_TYPE: tuple[tuple[type, type[Schema]], ...] = (
     (VariableDefinition, VariableDefinitionSchema),
     (CameraPreset, CameraPresetSchema),
     (LightingPreset, LightingPresetSchema),
+    (RendererPreset, RendererPresetSchema),
     (ScenePreset, ScenePresetSchema),
 )
 
@@ -262,6 +265,12 @@ class ProjectManualDependencyHashBuilder:
         )
         self._add_camera_dependency(builder, scene.camera_preset_id)
         self._add_lighting_dependency(builder, scene.lighting_preset_id)
+        for ref in (scene.preview_renderer_preset_id, scene.export_renderer_preset_id):
+            if ref:
+                owner, item = self._find_library_item(
+                    "renderer preset", ref, lambda lib: lib.renderer_presets
+                )
+                builder.add_library_item("renderer-preset", owner, ref.value, item)
 
     def _add_camera_dependency(
         self,

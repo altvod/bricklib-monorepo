@@ -296,8 +296,10 @@ It overrides the direction of enabled layers before prototype caching. Both
 shaders project model-local positions onto the unit vector before dividing
 by pitch.
 
-Still requests use `RenderProfile` for per-request selection. The application
-keeps one interactive renderer. `CyclesRenderer` shares its model cache and
+Still requests select a scene role or a renderer preset. The application
+resolves the engine and settings for each view and passes the resulting
+`Configuration` to the registered factory. The application keeps one
+Pyrender instance. `CyclesRenderer` shares its model cache and
 scene preparation without creating an offscreen GL context. A private
 temporary directory carries JSON metadata and numeric NPZ mesh arrays to
 a factory-startup Blender process. Only Blender imports `bpy`. The adapter

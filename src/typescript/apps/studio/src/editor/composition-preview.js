@@ -41,7 +41,7 @@ export function compositionPreview(tab, apply, renderEditor) {
       "Refresh",
       () => {
         ui.thumbnails.clear();
-        refresh();
+        refresh(false, "preview");
       },
       "refresh",
     ),
@@ -57,11 +57,10 @@ export function compositionPreview(tab, apply, renderEditor) {
   image.title = "Drag to orbit · Shift-drag to pan · Scroll to zoom · F to expand";
   const badge = node("span", "composition-view-badge");
   const strip = node("div", "composition-filmstrip");
-  const exports = node("div", "composition-actions");
   const dialog = node("dialog", "composition-fullscreen");
   dialog.setAttribute("aria-label", "Composition preview");
   viewer.append(stage, status, strip);
-  root.append(toolbar, viewer, exports, dialog);
+  root.append(toolbar, viewer, dialog);
 
   let timer, controller, highlighted, result, pose, view, settings, drag;
   let stripKey, thumbs;
@@ -158,7 +157,7 @@ export function compositionPreview(tab, apply, renderEditor) {
       dialog.showModal();
     } else {
       dialog.close();
-      exports.before(viewer);
+      dialog.before(viewer);
     }
     toggle.setAttribute("aria-label", open ? "Exit full window" : "Full window");
     toggle.replaceChildren(createIcon(open ? "collapse" : "expand", "preview-view-mode-icon"));
@@ -188,7 +187,7 @@ export function compositionPreview(tab, apply, renderEditor) {
     if (!pose || tab.sourceNeedsParsing || ui.stale) return;
     ui.pose = { key: JSON.stringify(view), value: { ...pose, ...changes } };
     pose = ui.pose.value;
-    refresh();
+    refresh(false, "navigation");
   }
   function zoom(scale) {
     const crop = result?.crop;
@@ -206,7 +205,7 @@ export function compositionPreview(tab, apply, renderEditor) {
     onChange: setAngles,
     onReset: () => {
       ui.pose = null;
-      refresh();
+      refresh(false, "navigation");
     },
     actions: [
       { label: "Zoom out", icon: "minus", key: "-", disabled: true, onClick: () => zoom(1.2) },
@@ -277,27 +276,28 @@ export function compositionPreview(tab, apply, renderEditor) {
     zoom(event.deltaY > 0 ? 1.2 : 1 / 1.2);
   };
 
-  const still = stillActions(tab, async (render_profile, all, signal) => {
+  const still = stillActions(tab, async (selection, all, signal) => {
     if (tab.sourceNeedsParsing) await readStructuredSource(tab);
     signal.throwIfAborted();
     const detail = current();
     if (!detail?.views?.length) throw new Error("No composition views available.");
     if (!detail.instances.length) throw new Error("Add a brick to render this composition.");
     if (all) {
-      const response = await render({ detail, all: true, render_profile }, signal);
+      const response = await render({ detail, all: true, ...selection }, signal);
       return { url: response.archive, filename: detail.id + ".zip" };
     }
     const selected = detail.views[Math.min(ui.view, detail.views.length - 1)];
     const camera = ui.pose?.key === JSON.stringify(selected) ? ui.pose.value : selected;
     const filename = detail.id + "-" + selected.id + ".png";
     const response = await render({
-      detail: { ...detail, views: [camera] }, view_id: selected.id, render_profile,
+      detail: { ...detail, views: [camera] }, view_id: selected.id, ...selection,
     }, signal);
     return { url: response.image, filename };
-  }, true);
-  toolbar.append(still.preview);
-  exports.classList.add("composition-downloads");
-  exports.append(...still.downloads);
+  }, () => {
+    const draft = current();
+    return draft?.views?.[ui.view]?.scene_preset_id || draft?.scene_preset_id;
+  });
+  toolbar.append(still.button, still.menu);
 
   function invalidate() {
     abort();
@@ -306,7 +306,7 @@ export function compositionPreview(tab, apply, renderEditor) {
     capture.disabled = true;
     controls.setActionsDisabled(true);
   }
-  function refresh(overlayOnly = false) {
+  function refresh(overlayOnly = false, role = "automatic") {
     if (overlayOnly) abort();
     else invalidate();
     ui.stale = false;
@@ -335,7 +335,7 @@ export function compositionPreview(tab, apply, renderEditor) {
           return;
         }
         const detail = { ...draft, views: [pose] };
-        const response = await render({ detail, view_id: view.id, highlight_id: highlighted }, signal);
+        const response = await render({ detail, view_id: view.id, highlight_id: highlighted, render_role: role }, signal);
         if (signal.aborted || !root.isConnected) return;
         status.removeAttribute("title");
         result = response;
@@ -371,7 +371,7 @@ export function compositionPreview(tab, apply, renderEditor) {
           };
           try {
             const response = await render(
-              { detail: { ...draft, views: [thumbnail] }, view_id: item.id },
+              { detail: { ...draft, views: [thumbnail] }, view_id: item.id, render_role: "navigation" },
               signal,
             );
             if (signal.aborted || !root.isConnected) break;

@@ -111,7 +111,7 @@ class BricklibApplicationTest(unittest.TestCase):
         self.assertEqual(result.video_export_profiles, 1)
         self.assertEqual(result.connection_ports, 2)
         self.assertEqual(result.manuals, 1)
-        self.assertEqual(result.videos, 1)
+        self.assertEqual(result.videos, 2)
         self.assertEqual(result.sets, 1)
 
     def test_project_loader_stores_project_asset_paths_as_project_relative(

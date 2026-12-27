@@ -13,7 +13,8 @@ snake_case. Tagged types and serialized enum values use kebab-case.
 | Materialized brick | Geometry and material assignments |
 | Transform template | Ordered transformations |
 | Lighting preset | Typed lights and optional [reflection environment](../../docs/public/reference/project-configuration.md#lighting-presets) |
-| Scene preset | Camera, lighting and reusable environment settings |
+| Renderer preset | Engine and validated engine settings |
+| Scene preset | Camera, lighting, preview and export renderer references and reusable environment settings |
 
 [Library loader fields](../../src/python/libs/assets/src/bricklib_assets/asset_library/schema.py)
 define directories and source tracking. [Schemas](../../src/python/libs/assets/src/bricklib_assets/serialization/schemas)
@@ -41,7 +42,7 @@ is suppressed. Explicit surface texture still applies. Existing opacity and
 emphasis control coverage independently.
 
 Optional `representation.print_layers` controls local ridges on any material.
-Its fields are `enabled`, `layer_height_mm`, `strength` and `direction`.
+Its fields are `enabled`, `layer_height_mm`, `strength` (0 to 5) and `direction`.
 This section takes precedence over legacy `transmission.layer_height_mm`,
 including when disabled.
 

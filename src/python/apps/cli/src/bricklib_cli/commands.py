@@ -30,7 +30,6 @@ from bricklib_core.ids.project import (
 from bricklib_documents.sources import ManualCompilationMode
 from bricklib_rendering.framing import CameraFraming
 from bricklib_rendering.output import RenderOutput
-from bricklib_rendering.profile import RenderProfile
 from bricklib_rendering_pyrender.dependencies import OpenGlPlatform
 from bricklib_workspace.manual.interpreter.brick_references import (
     ManualBrickReferenceMode,
@@ -157,7 +156,8 @@ class RenderBrickCommand(CliCommand):
     output_file: Path
     render_overrides: CliRenderOverrides
     open_after_render: bool = False
-    render_profile: RenderProfile | None = None
+    renderer_preset: str | None = None
+    render_role: str | None = None
 
     def invoke(self, tool: BricklibCli) -> int:
         """
@@ -168,7 +168,8 @@ class RenderBrickCommand(CliCommand):
             output_file=self.output_file,
             render_overrides=self.render_overrides,
             open_after_render=self.open_after_render,
-            render_profile=self.render_profile,
+            renderer_preset=self.renderer_preset,
+            render_role=self.render_role,
         )
 
 
@@ -407,7 +408,8 @@ class RenderCompositionCommand(CliCommand):
     name: str
     output_dir: Path
     view: str | None
-    render_profile: RenderProfile | None = None
+    renderer_preset: str | None = None
+    render_role: str | None = None
     render_preset_name: str | None = None
 
     def invoke(self, tool: BricklibCli) -> int:
@@ -415,8 +417,9 @@ class RenderCompositionCommand(CliCommand):
             self.name,
             self.output_dir,
             self.view,
-            self.render_profile,
             self.render_preset_name,
+            self.renderer_preset,
+            self.render_role,
         )
 
 

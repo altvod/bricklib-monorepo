@@ -42,25 +42,20 @@ Scene presets intentionally do not include:
 
 Those values are request-specific.
 
-## Still render profiles
+## Renderer presets
 
-Use a render profile for individual bricks and saved composition views. The
-scene preset still determines the camera, lights, floor and edge style.
+A scene can select separate [renderer presets](project-configuration.md#renderer-presets)
+for **Preview** and **Export**. Preview defaults to Pyrender. Export inherits
+Preview when unset. For example, assign Pyrender to previews and Cycles to
+exports for a studio scene. An instruction scene can use Pyrender for both.
+Manual panels and final video frames also use their scene's export choice.
 
-| Profile | Engine | Adaptive sample limit | Suggested use |
-| --- | --- | ---: | --- |
-| `interactive` | Pyrender | — | Default previews and illustrated instructions |
-| `realistic-draft` | Cycles | 16 | Quick material and lighting checks |
-| `realistic` | Cycles | 64 | Still exports |
-| `realistic-high` | Cycles | 256 | Detailed close-ups and cover images |
-
-Set `render-profile` in a CLI render preset or pass `--render-profile` to
-`render brick` or `render composition`. An explicit flag takes precedence.
-Composition commands use only the profile from the CLI preset and keep
-their own views, sizes and scene settings. Studio provides a separate
-[per-tab still profile](studio.md#render-a-realistic-still) for explicit
-renders and PNG or ZIP downloads. Studio's automatic previews,
-manuals, videos and other commands keep their existing renderer.
+Use [Render](studio.md#render-a-still) in Studio or pass `--render-role`
+or `--renderer-preset` to the brick and composition CLI commands.
+A named preset overrides the scene choice for the whole request. A role
+resolves separately for each saved view. An unavailable engine produces
+an error on explicit requests. Navigation stays on Pyrender and automatic
+refresh uses Pyrender when the preview engine requires an explicit request.
 
 ### Translucent materials
 
@@ -70,19 +65,19 @@ light through a surface. **Specular strength** scales dielectric reflections.
 **Transmission haze** adds blur inside the pane while keeping front
 reflections sharp. Use **Print layers** for ridges on opaque or transparent surfaces.
 
-Interactive previews sample a blurred copy of the scene behind the first
+Pyrender previews sample a blurred copy of the scene behind the first
 visible pane. Blur grows with the distance to the opaque surface.
 Haze uses the shortest dimension of the mesh bounds as estimated thickness,
 so curved and hollow parts can appear more diffuse than in Cycles. Off-camera
 detail and successive refractions through overlapping panes are unavailable.
 The shadow map estimates partial occlusion without a color tint.
 
-Cycles profiles trace reflection and rough refraction through solid geometry.
+Cycles traces reflection and rough refraction through solid geometry.
 Haze broadens the exit surface response based on the distance the ray
 traveled inside the material. Use closed meshes with outward-facing normals. Direct shadows approximate
 tinted transmission along straight light rays. The model omits internal
 volume scattering and focused caustics. It can take longer to render many
-panes. Use Realistic to check overlapping windows and close-up print details.
+panes. Use Cycles to check overlapping windows and close-up print details.
 
 ### Optional Blender installation
 
@@ -100,8 +95,8 @@ error. Use `interactive` to render without Blender.
 
 ### Persistent Cycles workers
 
-Each rendering process starts Blender on its first uncached realistic view.
-Further views on that worker share Blender across realistic profiles. The
+Each rendering process starts Blender on its first uncached Cycles view.
+Further views on that worker share Blender across Cycles presets. The
 first view may take longer while Metal compiles kernels. Each job loads
 a fresh scene. Studio previews and interactive exports never start Blender.
 
@@ -220,10 +215,10 @@ Exposure adjusts reflections independently of the direct lights.
 Cycles uses panels visible to glossy rays only. With panels enabled the floor
 remains visible to the camera and receives shadows, but glossy rays pass through
 it so lower panels can be reflected in vertical windows.
-Interactive approximates panel coverage and blur with a per-surface shader.
+Pyrender approximates panel coverage and blur with a per-surface shader.
 The reflection changes with viewing angle, surface orientation, metallic
 finish and roughness. Rough finishes spread highlights over a wider area.
-In Interactive, ambient occlusion can darken the reflection. Other
+In Pyrender, ambient occlusion can darken the reflection. Other
 bricks do not appear in the reflection. The floor and illustration lines
 receive no studio reflections.
 

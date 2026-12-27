@@ -21,6 +21,7 @@ from bricklib_assets.serialization.schemas.material import MaterialSchema
 from bricklib_assets.serialization.schemas.rendering import (
     CameraPresetSchema,
     LightingPresetSchema,
+    RendererPresetSchema,
     ScenePresetSchema,
 )
 
@@ -39,6 +40,22 @@ class SourceTrackedYamlFile(NodeField):
         context.fs.require_file(path)
         item = self._schema.load(YamlReader().read(context.fs.read_file(path)))
         return _with_source_filename(item, Path(path).name)
+
+
+class OptionalListDirectory(ListDirectory):
+    """
+    fschema ListDirectory variant that treats a missing directory as empty.
+    """
+
+    def load(self, context: LoadContext) -> tuple[Any, ...]:
+        """
+        Load a directory when present, otherwise return an empty tuple.
+        """
+        path = self._resolve_path(context)
+        if not Path(path).exists():
+            return ()
+
+        return tuple(super().load(context))
 
 
 class AssetLibraryFSchema(Schema):
@@ -73,6 +90,10 @@ class AssetLibraryFSchema(Schema):
     lighting_presets = ListDirectory(
         SourceTrackedYamlFile(LightingPresetSchema()),
         fs_name="lighting-presets",
+    )
+    renderer_presets = OptionalListDirectory(
+        SourceTrackedYamlFile(RendererPresetSchema()),
+        fs_name="renderer-presets",
     )
     scene_presets = ListDirectory(
         SourceTrackedYamlFile(ScenePresetSchema()),

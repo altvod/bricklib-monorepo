@@ -7,6 +7,8 @@ from pathlib import Path
 from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
+import yaml
+
 
 def request(path, body=None, raw=False):
     data = json.dumps(body).encode() if body else None
@@ -103,6 +105,18 @@ def main():
     assert view["image"].startswith("data:image/png;base64,")
     assert view["crop"]["width_mm"] > 0
     print("Composition export and render ready")
+    tour = Path("examples/basic/project/videos/arrangement-tour.yaml").read_text()
+    clip = yaml.safe_load(tour)["clips"][0]
+    if (os.getenv("BRICKLIB_SCATTERING") or "1") == "1":
+        clip["leftovers"].update(shared=False, gravity=True)
+    sampled = request(
+        "/api/previews/arrangement", dict(clip=clip, frame=6, profile="screen-1080p")
+    )
+    assert sampled["image"] and len(sampled["markers"]) == 4
+    assert (
+        sum(r["leftover"] for r in sampled["inventory"] if r["arrangement"] == 1) == 3
+    )
+    print("Arrangement preview and inventory ready")
     if (os.getenv("BRICKLIB_SCATTERING") or "1") == "1":
         pile = request(
             "/api/sets/scatter",
@@ -160,6 +174,12 @@ def main():
         "instruction-book",
         {"updated_content": content, "format": "docx"},
         b"PK",
+    )
+    export(
+        "video-draft",
+        "arrangement-tour",
+        dict(updated_content=tour, export_profile_id="screen-1080p"),
+        b"ftyp",
     )
     export(
         "video",

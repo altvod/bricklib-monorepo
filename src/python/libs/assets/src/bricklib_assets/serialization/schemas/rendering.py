@@ -2,7 +2,15 @@ from __future__ import annotations
 
 from typing import Any
 
-from marshmallow import Schema, ValidationError, fields, post_dump, post_load, validate
+from marshmallow import (
+    Schema,
+    ValidationError,
+    fields,
+    post_dump,
+    post_load,
+    validate,
+    validates_schema,
+)
 
 from bricklib_assets.asset_library.rendering import (
     AmbientLightDefinition,
@@ -14,6 +22,7 @@ from bricklib_assets.asset_library.rendering import (
     LightingPreset,
     PointLightDefinition,
     PositionalCameraDefinition,
+    RendererPreset,
     SceneEnvironmentDefinition,
     SceneFloorDefinition,
     ScenePreset,
@@ -33,9 +42,11 @@ from bricklib_core.serialization.schemas.expression import FormulaField
 from bricklib_core.serialization.schemas.ids import (
     CameraPresetIdSchema,
     LightingPresetIdSchema,
+    RendererPresetIdSchema,
     ScenePresetIdSchema,
 )
 from bricklib_core.serialization.schemas.quantity import DistanceSchema
+from bricklib_rendering.engines import configure
 from bricklib_rendering.framing import (
     CameraFraming,
     FitCameraFraming,
@@ -333,6 +344,7 @@ class PointLightSchema(TaggedDataclassSchema):
     dataclass_type = PointLightDefinition
 
     type = fields.Constant("point", dump_only=True)
+    casts_shadows = fields.Boolean(load_default=True)
     color = RgbColorSchema(required=True)
     intensity = fields.Float(required=True, validate=validate.Range(min=0))
     position = fields.Nested(PointSchema, required=True)
@@ -888,6 +900,27 @@ class ReflectionEnvironmentSchema(DataclassSchema):
     )
 
 
+class RendererPresetSchema(DataclassSchema):
+    dataclass_type = RendererPreset
+    id = RendererPresetIdSchema(required=True)
+    engine = fields.String(required=True)
+    settings = fields.Dict(keys=fields.String(), load_default=dict)
+    tags = TagsField(load_default=tuple, dump_default=tuple)
+
+    @validates_schema
+    def validate_settings(self, data, **kwargs):
+        try:
+            configure(data["engine"], data["settings"])
+        except ValueError as exc:
+            raise ValidationError(str(exc)) from exc
+
+    @post_dump
+    def omit_empty(self, data, **kwargs):
+        if not data.get("settings"):
+            data.pop("settings", None)
+        return data
+
+
 class LightingPresetSchema(DataclassSchema):
     """
     Marshmallow schema for user-defined lighting presets.
@@ -917,6 +950,16 @@ class ScenePresetSchema(DataclassSchema):
     id = ScenePresetIdSchema(required=True)
     camera_preset_id = CameraPresetIdSchema(required=True)
     lighting_preset_id = LightingPresetIdSchema(required=True)
+    preview_renderer_preset_id = RendererPresetIdSchema(allow_none=True)
+    export_renderer_preset_id = RendererPresetIdSchema(allow_none=True)
+
+    @post_dump
+    def omit_inherited_renderers(self, data, **kwargs):
+        for key in ("preview_renderer_preset_id", "export_renderer_preset_id"):
+            if data.get(key) is None:
+                data.pop(key, None)
+        return data
+
     edge_style = fields.Nested(
         EdgeStyleSchema,
         required=False,

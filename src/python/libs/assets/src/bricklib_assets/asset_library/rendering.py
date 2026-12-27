@@ -12,6 +12,7 @@ from bricklib_core.geometry.primitives.quantity import Distance
 from bricklib_core.ids.asset_library import (
     CameraPresetId,
     LightingPresetId,
+    RendererPresetId,
     ScenePresetId,
 )
 from bricklib_core.models.identified import IdentifiedItem
@@ -102,6 +103,7 @@ class PointLightDefinition(LightDefinition):
     color: RgbColor
     intensity: float
     position: RawPoint
+    casts_shadows: bool = True
 
 
 @dataclasses.dataclass(frozen=True)
@@ -115,6 +117,17 @@ class CameraPreset(IdentifiedItem[CameraPresetId]):
     source_filename: str | None = None
 
     def __post_init__(self) -> None:
+        object.__setattr__(self, "tags", normalize_tags(self.tags))
+
+
+@dataclasses.dataclass(frozen=True)
+class RendererPreset(IdentifiedItem[RendererPresetId]):
+    engine: str
+    settings: dict = dataclasses.field(default_factory=dict)
+    source_filename: str | None = None
+    tags: tuple[str, ...] = ()
+
+    def __post_init__(self):
         object.__setattr__(self, "tags", normalize_tags(self.tags))
 
 
@@ -188,6 +201,9 @@ class ScenePreset(IdentifiedItem[ScenePresetId]):
     )
     tags: tuple[str, ...] = ()
     source_filename: str | None = None
+
+    preview_renderer_preset_id: RendererPresetId | None = None
+    export_renderer_preset_id: RendererPresetId | None = None
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "tags", normalize_tags(self.tags))

@@ -62,18 +62,19 @@ Honor advertised capabilities and refresh all affected assets after a save.
 | `POST /api/manuals/edit` | Inspect an editing cursor, rank attachments or evaluate a proposed BAMS edit. |
 | `POST /api/sets/scatter` | Generate a Composition draft from a saved set. |
 | `POST /api/manuals/composition` | Assemble a manual draft and return final group choices or composition detail. |
+| `POST /api/previews/arrangement` | Preview an arrangement draft and report inventory and endpoint frames. |
 | `POST /api/previews/composition` | Render one composition view or a ZIP of every view. |
 | `POST /api/previews/manual-editor` | Render a batch of editor views and optional picking masks. |
 | `POST /api/manuals/inspect` | Inspect a manual and return step and source metadata. |
 | `GET /api/previews/cache/{filename}` | Retrieve a generated preview. |
 
-`POST /api/previews/composition` accepts an optional top-level `render_profile`
-for either a single view or an ordered archive. The asset draft endpoint
-also accepts this field and returns the resolved profile with its preview URL.
-Supported values are
-`interactive` (default), `realistic-draft`, `realistic` and `realistic-high`.
-A single-view selection highlight always uses the interactive renderer.
-Unknown profiles and unavailable requested backends produce errors.
+`GET /api/project` lists `render_engines` with settings and availability,
+`renderer_presets` and `scene_renderers`. Composition and asset draft
+preview requests accept either `render_role` (preview by default, export,
+automatic or navigation) or `renderer_preset_id`. Asset draft responses
+include the resolved `renderer` with its `engine` and `settings`.
+Roles resolve per scene. Navigation and selection overlays use Pyrender.
+Unknown selections and unavailable explicit engines produce errors.
 
 File export operations support saved and draft videos and document draft exports for single-file
 formats, such as `pdf` and `docx`. Multi-file document image export stays a CLI
@@ -265,3 +266,10 @@ Material details and material preview summaries include `specular_strength`
 materials. Both accept values from 0 to 1. They include `print_layers` and `transmission` when
 configured. Structured material updates use `representation.print_layers` and `representation.transmission`
 with the same [asset fields](../asset-library/README.md#rendering-colors).
+
+### Arrangement previews
+
+Send an arrangement `clip`, zero-based `frame`, numeric canvas `aspect` and optional video export
+`profile` ID. The response includes the selected frame, frame count (`frames`), rate, seconds,
+zero-based endpoint `markers`, per-kind `inventory` rows, advisory `warnings` and a base64 PNG `image` or null for an empty
+scene. This preview shows the 3D layer before static video overlays. The draft stays unsaved.

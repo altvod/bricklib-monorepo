@@ -97,8 +97,8 @@ def transformation_matrix_max_delta(
     """
     Return the largest absolute difference between evaluated matrix cells.
     """
-    left_matrix = _transformation_to_matrix(left)
-    right_matrix = _transformation_to_matrix(right)
+    left_matrix = transformation_matrix(left)
+    right_matrix = transformation_matrix(right)
     return max(
         abs(left_matrix[row][column] - right_matrix[row][column])
         for row in range(4)
@@ -106,7 +106,7 @@ def transformation_matrix_max_delta(
     )
 
 
-def _transformation_to_matrix(transformation: Transformation) -> Matrix4:
+def transformation_matrix(transformation: Transformation) -> Matrix4:
     if isinstance(transformation, Transformation):
         matrix = _identity_matrix()
         for step in transformation.steps:

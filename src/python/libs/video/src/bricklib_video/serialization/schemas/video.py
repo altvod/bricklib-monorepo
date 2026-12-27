@@ -40,6 +40,7 @@ from bricklib_video.export_profiles import (
     WidthVideoFrameSize,
 )
 from bricklib_video.model import (
+    ArrangementClip,
     AspectRatio,
     CompositionClip,
     HoldClip,
@@ -51,6 +52,14 @@ from bricklib_video.model import (
     VideoImageLayer,
     VideoLayer,
     VideoTextLayer,
+)
+from bricklib_video.serialization.schemas.arrangement import (
+    Camera,
+    Endpoint,
+    Inventory,
+    Leftovers,
+    Transition,
+    choice,
 )
 
 
@@ -307,17 +316,60 @@ class HoldClipSchema(TaggedDataclassSchema):
     layers = fields.List(VideoLayerSchema(), required=False, load_default=tuple)
 
 
+class ArrangementClipSchema(DataclassSchema):
+    """Validate shared endpoints before opening a project."""
+
+    dataclass_type = ArrangementClip
+    type = fields.Constant("arrangement")
+    initial = fields.Nested(Endpoint, required=True)
+    transitions = fields.List(
+        fields.Nested(Transition), required=True, validate=validate.Length(min=1)
+    )
+    inventory = fields.Nested(Inventory)
+    leftovers = fields.Nested(Leftovers, allow_none=True)
+    camera = fields.Nested(Camera)
+    seed = fields.Integer()
+    playback = choice("forward reverse")
+    scene_preset_id = fields.String(allow_none=True)
+    name = fields.String(allow_none=True)
+    background = RgbaColorSchema(allow_none=True)
+    layers = fields.List(VideoLayerSchema())
+
+    @validates_schema
+    def check(self, data, **kw):
+        data.pop("type", None)
+        framing = data.get("camera", {}).get("framing", {})
+        indices = framing.get("arrangements", "all")
+        if indices != "all" and max(indices) > len(data["transitions"]):
+            raise ValidationError("Framing arrangement index out of range")
+        src = data["initial"]
+        for i, t in enumerate(data["transitions"]):
+            dst = t["destination"]
+            if dst["type"] == "empty" and (
+                src["type"] == "empty" or i + 1 < len(data["transitions"])
+            ):
+                raise ValidationError("Empty arrangements are only allowed at the ends")
+            for key, ep in (("source", src), ("destination", dst)):
+                if t.get("scheduling") == key and ep["type"] != "manual":
+                    raise ValidationError(f"Scheduling requires a manual {key}")
+            src = dst
+        if src.get("omit_unused"):
+            raise ValidationError("Filtering needs a following arrangement")
+
+
 class VideoClipSchema(fields.Field):
     """
     Polymorphic field for video timeline clips.
     """
 
     _dump_schemas: dict[type[VideoClip], type[Schema]] = {
+        ArrangementClip: ArrangementClipSchema,
         ManualAnimationClip: ManualAnimationClipSchema,
         CompositionClip: CompositionClipSchema,
         HoldClip: HoldClipSchema,
     }
     _load_schemas = {
+        "arrangement": ArrangementClipSchema,
         "manual": ManualAnimationClipSchema,
         "composition": CompositionClipSchema,
         "hold": HoldClipSchema,

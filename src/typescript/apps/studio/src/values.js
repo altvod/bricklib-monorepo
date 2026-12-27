@@ -1636,6 +1636,8 @@ function normalizedScenePresetDraft(draft) {
   return {
     cameraPresetId: draft.cameraPresetId || "",
     lightingPresetId: draft.lightingPresetId || "",
+    previewRendererPresetId: draft.previewRendererPresetId || "",
+    exportRendererPresetId: draft.exportRendererPresetId || "",
     environment: normalizedSceneEnvironmentDraft(draft.environment),
     edgeStyle: normalizedSceneEdgeStyleDraft(draft.edgeStyle),
   };

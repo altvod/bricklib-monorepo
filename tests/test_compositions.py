@@ -225,29 +225,49 @@ class CompositionTest(unittest.TestCase):
         self.assertEqual(len(result["detail"]["instances"]), 2)
         self.assertEqual(result["buffered"], 3)
 
-    def test_render_profiles_separate_cached_views_and_keep_overlays_interactive(self):
+    def test_renderers_separate_cached_views_and_keep_overlays_interactive(self):
         from unittest.mock import Mock, patch
 
         from bricklib_application.compositions import render_view
-        from bricklib_rendering.profile import RenderProfile
+        from bricklib_assets.serialization.schemas.rendering import RendererPresetSchema
+        from bricklib_rendering.engines import configure
+
+        library = self.app.registry.asset_library
+        self.addCleanup(setattr, library, "renderer_presets", library.renderer_presets)
+        library.renderer_presets = tuple(
+            RendererPresetSchema().load(
+                dict(id=f"quality-{n}", engine="cycles", settings={"max_samples": n})
+            )
+            for n in (32, 128, 512)
+        )
 
         data = dict(detail=self.export(), view_id="default")
-        cache = self.project.parent / "profiles"
+        cache = self.project.parent / "renderers"
         backend = Mock()
         backend.cache_identity.return_value = ("cycles", 1)
         with (
             patch.object(
-                self.app, "renderer_for_profile", return_value=backend
+                self.app, "renderer_for_config", return_value=backend
             ) as select,
             patch(
                 "bricklib_application.compositions._render", return_value=(b"png", None)
             ) as render,
         ):
-            for profile in RenderProfile:
-                request = {**data, "render_profile": profile.value}
+            for n in (None, 32, 128, 512):
+                request = (
+                    data
+                    if n is None
+                    else {**data, "renderer_preset_id": f"quality-{n}"}
+                )
+                choice = (
+                    configure("pyrender")
+                    if n is None
+                    else configure("cycles", {"max_samples": n})
+                )
+                backend.cache_identity.return_value = choice.identity()
                 for _ in range(2):
                     render_view(self.app, request, cache_dir=cache)
-                    select.assert_called_with(profile)
+                    select.assert_called_with(choice)
             self.assertEqual(render.call_count, 4)
             backend.cache_identity.return_value = ("cycles", 2)
             render_view(self.app, request, cache_dir=cache)
@@ -255,11 +275,11 @@ class CompositionTest(unittest.TestCase):
             render_view(
                 self.app, {**request, "highlight_id": "selected"}, cache_dir=cache
             )
-            select.assert_called_with(RenderProfile.INTERACTIVE)
+            select.assert_called_with(configure("pyrender"))
             self.assertEqual(render.call_count, 6)
             with self.assertRaises(ValueError):
                 render_view(
-                    self.app, {**request, "render_profile": "invalid"}, cache_dir=cache
+                    self.app, {**data, "render_profile": "realistic"}, cache_dir=cache
                 )
 
     def test_render_and_cache(self):

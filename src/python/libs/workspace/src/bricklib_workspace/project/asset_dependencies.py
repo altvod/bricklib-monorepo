@@ -29,7 +29,7 @@ from bricklib_manuals.dsl.ast import (
 from bricklib_manuals.dsl.metadata import executable_manual_document
 from bricklib_manuals.dsl.parser.lark.parser import LarkManualDslParser
 from bricklib_video.loaders import VideoConfigLoader
-from bricklib_video.model import ManualAnimationClip
+from bricklib_video.model import ArrangementClip, ManualAnimationClip
 from bricklib_workspace.project.asset_resolver import (
     MaterializedBrickReference,
     ProjectAssetResolutionError,
@@ -415,6 +415,7 @@ def _project_config_occurrences(
                 ("scene-preset", "scene-preset"),
                 ("camera", "camera-preset"),
                 ("lighting", "lighting-preset"),
+                ("renderer-preset", "renderer-preset"),
             ):
                 asset_id = preset.get(field_name)
                 if not isinstance(asset_id, str):
@@ -781,6 +782,37 @@ def _video_occurrences(
 
     occurrences: list[ProjectReferenceOccurrence] = []
     for index, clip in enumerate(config.clips):
+        if isinstance(clip, ArrangementClip):
+
+            def references(data, path):
+                for key, value in data.items():
+                    field_path = f"{path}.{key}"
+                    if isinstance(value, dict):
+                        references(value, field_path)
+                    elif key in ("manual", "composition", "set", "style"):
+                        kind = "transition-style" if key == "style" else key
+                        occurrences.append(
+                            _project_asset_id_occurrence(
+                                project, source, kind, value, field_path=field_path
+                            )
+                        )
+
+            base = f"clips[{index}]"
+            for key in ("initial", "inventory", "leftovers"):
+                references(getattr(clip, key) or {}, f"{base}.{key}")
+            for j, transition in enumerate(clip.transitions):
+                references(transition, f"{base}.transitions[{j}]")
+            if clip.scene_preset_id:
+                occurrences.append(
+                    _library_asset_occurrence(
+                        project,
+                        source,
+                        "scene-preset",
+                        clip.scene_preset_id,
+                        field_path=f"{base}.scene_preset_id",
+                    )
+                )
+            continue
         if not isinstance(clip, ManualAnimationClip):
             continue
 
@@ -972,6 +1004,7 @@ def _library_asset_attribute(asset_type: str) -> str:
             "materialized-brick": "materialized_bricks",
             "camera-preset": "camera_presets",
             "lighting-preset": "lighting_presets",
+            "renderer-preset": "renderer_presets",
             "scene-preset": "scene_presets",
             "transform-template": "transform_templates",
             "variable": "variable_definitions",

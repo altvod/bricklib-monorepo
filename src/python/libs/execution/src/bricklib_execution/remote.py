@@ -34,6 +34,7 @@ class RemoteScheduler(Scheduler):
         self._lock = threading.Lock()
         self._jobs: dict[str, _Job] = {}
         self._pool_contact: dict[str, float] = {}
+        self._runtimes = {}
         self._closed = threading.Event()
         self.listener = ThreadingHTTPServer(address, _Handler)
         self.listener.exchange = self.exchange
@@ -44,12 +45,31 @@ class RemoteScheduler(Scheduler):
         self.listener.shutdown()
         self.listener.server_close()
 
+    def available_runtimes(self, capabilities):
+        pools = compatible_pool_ids(self._config, capabilities)
+        with self._lock:
+            return set().union(*self._recent_runtimes(pools))
+
+    def _recent_runtimes(self, pools):
+        now = time.monotonic()
+        return [
+            runtimes
+            for (pool, _), (seen, runtimes) in self._runtimes.items()
+            if pool in pools and now - seen < 30
+        ]
+
     def exchange(self, path, body):
         with self._lock:
             if path == "/claim":
                 pool = body["pool"]
+                runtimes = set(body.get("runtimes", ()))
+                self._runtimes[pool, body["worker"]] = time.monotonic(), runtimes
                 for key, job in self._jobs.items():
-                    if job.pool is None and pool in job.pools:
+                    if (
+                        job.pool is None
+                        and pool in job.pools
+                        and runtimes.issuperset(job.task.required_runtimes)
+                    ):
                         job.pool = pool
                         job.worker = body["worker"]
                         job.seen = time.monotonic()
@@ -69,6 +89,9 @@ class RemoteScheduler(Scheduler):
                 raise ValueError("Unknown worker endpoint")
             job.seen = time.monotonic()
             self._pool_contact[job.pool] = job.seen
+            key = job.pool, job.worker
+            if key in self._runtimes:
+                self._runtimes[key] = job.seen, self._runtimes[key][1]
             return {"cancel": False}
 
     def _run_once(
@@ -101,6 +124,15 @@ class RemoteScheduler(Scheduler):
                             *(self._pool_contact.get(pool, 0) for pool in pools),
                         )
                         expired = now - last > 90
+                        if task.required_runtimes and now - job.seen > 3:
+                            recent = self._recent_runtimes(pools)
+                            if recent and not any(
+                                r.issuperset(task.required_runtimes) for r in recent
+                            ):
+                                raise TaskExecutionError(
+                                    "No compatible worker advertises "
+                                    + ", ".join(task.required_runtimes)
+                                )
                     else:
                         expired = now - job.seen > 30
                 if expired:

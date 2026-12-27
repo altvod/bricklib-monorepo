@@ -151,6 +151,8 @@ def _project_editable_asset_value(
         )
     if asset_type == "video-export-profile":
         return VideoExportProfileLoader().load(_project_asset_source_path(app, asset))
+    if asset_type == "transition-style":
+        return asset.value.style
     if asset_type == "manual-animation-style":
         return ManualAnimationStyleLoader().load(_project_asset_source_path(app, asset))
     if asset_type == "document":

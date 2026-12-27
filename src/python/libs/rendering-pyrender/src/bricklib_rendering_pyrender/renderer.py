@@ -557,6 +557,7 @@ class TrimeshPyrenderRenderer(Renderer):
                     color=_color_to_rgb(light.color),
                     intensity=light.intensity,
                 )
+                pyrender_light._bricklib_casts_shadows = light.casts_shadows
                 pose = _translation_pose(point_to_tuple(light.position))
                 nodes.append(
                     pyrender_scene.add(
@@ -1147,9 +1148,10 @@ def _render_flags(
     for light in request.scene_preset.lights:
         if isinstance(light, DirectionalLight) and light.casts_shadows:
             flags |= dependencies.pyrender.RenderFlags.SHADOWS_DIRECTIONAL
-        elif isinstance(light, PointLight):
+        elif isinstance(light, PointLight) and light.casts_shadows:
             raise UnsupportedRenderGeometryError(
-                "Point light shadows are not supported by the pyrender backend"
+                "Point light shadows are not supported by Pyrender. "
+                "Disable Cast shadows on the point light or choose Cycles."
             )
 
     return flags

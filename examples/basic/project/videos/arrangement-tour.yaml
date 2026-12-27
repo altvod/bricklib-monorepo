@@ -1,0 +1,48 @@
+id: arrangement-tour
+description: Build a line, move its pieces to a second position and disperse them.
+canvas:
+  aspect_ratio: "16:9"
+  background: "#FFFFFFFF"
+clips:
+  - type: arrangement
+    scene_preset_id: default-trimetric-flat
+    inventory:
+      type: set
+      set: set-001
+      mode: conserved
+    leftovers:
+      type: scatter
+      shared: true
+      placement:
+        offset_mm: [20, 52, 0]
+    initial:
+      type: empty
+    transitions:
+      - style: sweep
+        destination:
+          type: manual
+          manual: three-block-line
+          group: subassembly-1
+          hold_seconds: 0.6
+      - style: sweep
+        scheduling: source
+        destination:
+          type: composition
+          composition: assembled-line
+          placement:
+            mode: adjacent
+            direction: right
+            gap_mm: 10
+            alignment: floor
+          hold_seconds: 0.6
+      - scheduling: simultaneous
+        timing:
+          duration_seconds: 1.2
+          easing: ease-in
+        trajectory:
+          path:
+            type: spiral
+            turns: 1
+            radius_mm: 15
+        destination:
+          type: empty

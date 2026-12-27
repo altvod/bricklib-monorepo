@@ -19,6 +19,7 @@ Video-related project assets live in these directories:
 | `videos/` | Project-level video compositions made from ordered clips. |
 | `sets/<set-directory>/videos/` | Set-level video compositions made from ordered clips. |
 | `video-export-profiles/` | Reusable frame-size, frame-rate, codec, and container settings. |
+| `transition-styles/` | Reusable timing, paths and effects for arrangement transitions. |
 | `manual-animation-styles/` | Reusable motion and overlay settings for manual-derived clips. |
 
 Asset IDs are read from file contents, not filenames. Project-level and
@@ -69,6 +70,7 @@ Supported clip types:
 
 | Type | Fields |
 | --- | --- |
+| `arrangement` | `initial`, `transitions` and optional inventory, camera and placement settings. See [Arrangement animations](#arrangement-animations). |
 | `manual` | `manual`, optional `manual_style`, optional `animation_style`, optional `step_range`, optional `exclude_tags`, optional shared `background`, optional shared `layers`. |
 | `composition` | `duration_seconds`, optional `background`, optional `layers`. This is the static clip type for title cards, still images, text cards, and other non-manual compositions. |
 | `hold` | `duration_seconds`, optional `background`, optional `layers`. |
@@ -407,3 +409,187 @@ layers are applied by the concrete rendering and composition path.
 Linear camera framing transitions currently support resolved orthographic camera
 frames. Perspective camera interpolation is intentionally unsupported until a
 separate perspective camera-frame DTO is introduced.
+
+## Arrangement animations
+
+Open [arrangement-tour](../../../examples/basic/project/videos/arrangement-tour.yaml) in the basic
+project or run the following command from the repository root.
+
+```sh
+just cli project --project-dir examples/basic/project video render arrangement-tour --export-profile screen-1080p --output build/tour.mp4
+```
+
+A clip starts at `initial`. Each transition reaches its `destination` completely before the next
+transition starts. Use `hold_seconds` on any arrangement to pause there. Even with no hold, the
+completed arrangement gets one exact frame. The first frame plus the rounded-up intervals of motion
+and holds determine the clip length. Set `playback: reverse` to reverse the whole clip, including pauses.
+
+```yaml
+id: from-the-pile
+clips:
+  - type: arrangement
+    scene_preset_id: default-trimetric-flat
+    inventory: {type: set, set: set-001, mode: conserved}
+    leftovers:
+      type: scatter
+      shared: true
+      seed: 42
+    initial: {type: empty}
+    transitions:
+      - style: sweep
+        destination:
+          type: manual
+          manual: three-block-line
+          group: subassembly-1
+          hold_seconds: 1
+      - scheduling: source
+        timing: {duration_seconds: 1.5, delay_seconds: 0.12}
+        destination:
+          type: composition
+          composition: assembled-line
+          placement: {mode: offset, offset_mm: [80, 0, 0]}
+```
+
+### Endpoints and placement
+
+- `empty` is allowed only at the beginning or end. Include at least one nonempty arrangement.
+- `composition` takes the placements of a saved Composition, independent of its camera and lights.
+- `manual` takes the completed placed bricks. Select a `group` by ID when several remain, or use
+  `group: all` for a side-by-side layout. Copies retain their own construction histories.
+- `placement` accepts fixed-axis XYZ `rotation_degrees` followed by scene-space `offset_mm`, both
+  three-number lists. Use `alignment: floor` to align the lower bounds, or `center` to recenter.
+  `mode: adjacent` places the model next to another occurrence. `relative_to` is a zero-based index
+  defaulting to the previous model, or the next for the first arrangement. Specify a nonempty
+  reference if that neighbor is empty. Set `gap_mm` and a direction of `left`, `right`, `above`,
+  `below`, `x`, `-x`, `y`, `-y`, `z` or `-z`. Screen directions use the initial view.
+### Camera framing
+
+Use one directional `scene_preset_id` for the clip. The orbit is independent of framing.
+For example, the following camera rotates around a fixed target at constant magnification.
+
+```yaml
+camera:
+  framing: {mode: static, bounds: motion, margin_ratio: 0.15}
+  orbit: {axis: z, angle_degrees: 28, easing: ease-in-out}
+```
+
+Choose one of three bounds sources for `mode: static`.
+
+| Bounds | Behavior |
+| --- | --- |
+| `motion` (default for static) | Project the moving bricks' bounding boxes at every output frame, including rotation and orbit. Use a single viewport for the whole clip. |
+| `arrangements` | Fit resting poses from `arrangements: all` or selected zero-based indices such as `arrangements: [1, 3]`. Set `include_leftovers: false` for primary models only. Flights may leave the frame. |
+| `explicit` | Supply `target_mm: [0, 0, 100]` and `width_mm: 500`. Height follows the output aspect ratio. Omit margin and inclusion settings. |
+
+Omitting framing preserves the original scene fit. Legacy `static-scene` and `static-model`
+remain supported, including the latter's optional `arrangement` index.
+
+Automatic fits include leftovers and add `margin_ratio: 0.1` by default. Motion, dynamic and
+cinematic fits follow transfers between visible placements. By default, pieces entering from or
+leaving for a hidden state affect framing only at their visible placement. Set
+`include_entrances: true` or `include_exits: true` to fit those flights too. Generated flights
+use the original scene extent so widening the viewport does not lengthen the flight.
+
+For a moving target, choose `dynamic` or `cinematic`. Both respect `minimum_ratio` (default 0.3)
+relative to the full scene fit. Default `containment: visible` widens the shot in advance to
+keep participating geometry in frame. Use `containment: none` to allow cropping.
+
+```yaml
+camera:
+  framing:
+    mode: dynamic
+    tracking: weighted
+    smoothing: {position_seconds: 1.5, zoom_seconds: 2}
+    stability: {position_tolerance_ratio: 0.04, zoom_tolerance_ratio: 0.05}
+```
+
+Dynamic tracking reduces the influence of bricks in mid-flight. Choose `all` for full influence
+or `settled` to track resting poses. Position and logarithmic zoom use separate time-based
+smoothing windows. Zero disables smoothing for that channel. Optional tolerances suppress
+small movements and default to zero.
+
+```yaml
+camera:
+  framing:
+    mode: cinematic
+    pull_back: {start_ratio: 0, end_ratio: 0.25}
+    push_in: {start_ratio: 0.7, end_ratio: 1}
+    easing: ease-in-out
+```
+
+Cinematic framing moves from the source fit to a shared wide view, then to the destination fit.
+The example shows the default timing as fractions of each transition, excluding holds.
+The two intervals must be increasing and cannot overlap. Empty ends use the wide view.
+
+### Inventory and unused bricks
+
+Automatic inventory takes the largest primary quantity of each materialized brick across the clip.
+Thus a wheel needed only in the last model can already appear in the opening pile. Supply
+`inventory: {type: composition, composition: pile}` to use exact counts from a Composition or select
+a set as above. Set inventory excludes spares unless `include_extras: true`. A shortage in explicit
+stock stops export. `matching: nearest` minimizes travel by kind. Use `random` for seeded alternatives.
+
+The clip's `leftovers` apply to all nonempty arrangements. A local layout replaces that default.
+Flexible inventory hides unused stock by default. Conserved inventory defaults to shared scattering
+and requires every piece to be visible at each nonempty arrangement.
+
+| Desired result | Where to configure it |
+| --- | --- |
+| Keep unused bricks in place | Destination `leftovers: {type: keep}`. Specify `fallback: scatter` or `hidden` for reserves without a previous placement. |
+| Omit unused bricks | Source Composition `omit_unused: true` filters primary instances against the next primary arrangement. This changes that shared endpoint, including its incoming transition. |
+| Collect unused bricks | Destination `leftovers: {type: scatter}` or `{type: composition, composition: reserve}` with exactly the leftover quantities. Both accept placement. |
+| Fade out | Destination hidden stock and transition `outgoing_bricks: {mode: fade}`. |
+| Fly away | Destination hidden stock and `outgoing_bricks: {mode: fly-away}`, the default exit. |
+| Reject departures | `outgoing_bricks: {mode: error}` rejects any visible brick without a visible destination. |
+
+Shared scattering uses stable, randomized positions in one layer. Set `shared: false` for a fresh
+layout per occurrence. Add `gravity: true` for independent settled piles with the optional
+[scattering support](studio.md#scatter-bricks). An automatically placed reserve sits beside the models.
+A supplied reserve Composition serves as a visible source of future pieces as well.
+
+### Scheduling and motion
+
+A transition can select a reusable [style](../../../examples/basic/project/transition-styles/sweep.yaml)
+and override individual settings inline. Use `seed` for reproducibility. Automatic scheduling prefers
+the destination manual, then the source manual, then simultaneous movement.
+
+| Scheduling | Timing |
+| --- | --- |
+| `destination` | Build each group backwards from the instant it must attach. |
+| `source` | Reverse the source manual's construction schedule to determine departures. |
+| `simultaneous` | Move all pieces together. |
+| `sequential` | Stagger by `timing.order` using random, left-to-right, bottom-to-top, inside-out, outside-in, distance or projection. Select `coordinates` of source or destination, `point_mm` or a projection `vector`. |
+
+`timing.duration_seconds` is the duration of one flight (default 1.2). `delay_seconds` is the
+interval between local arrivals (default 0.08). Zero synchronizes completion. The last internal
+arrival precedes attachment by `subassembly_lead_seconds`, defaulting to one delay. Independent
+branches overlap. The original and each repeated copy build at the time needed. Use
+`repetition.mode: assembled` for prebuilt copies whose starting arrangement permits rigid movement.
+
+```yaml
+id: tornado
+timing: {duration_seconds: 1.5, delay_seconds: 0.05, easing: ease-out}
+trajectory:
+  departure: {mode: direction}
+  approach: {mode: direction, distance_mm: 6}
+  path: {type: spiral, radius_mm: 18, turns: 2, handedness: left}
+  reference_frame: subassembly
+incoming_bricks:
+  mode: fly-in
+  appearance: {type: fade, start_ratio: 0.1, end_ratio: 0.4}
+model_rotation: {axis: z, angle_degrees: 720, easing: ease-out}
+```
+
+- Choose `none`, `direction` or `full` independently for departure and approach. Full requires
+  a configured enactment on moving connections. Only one manual supplies timing. The other can
+  still provide the path. `subassembly` follows moving parents and `final` uses fixed placements.
+- Choose `straight`, `curved` or `spiral`. Curved flights use `curvature_ratio` and `variation`.
+  These cinematic paths can intersect other bricks.
+- `incoming_bricks.mode` accepts `fly-in`, `materialize` or `error`. Both entrance and exit effects
+  support `offset_mm` for short flights, and `timing` of `start`, `distributed` or `end` for movements
+  outside the controlling manual. Appearance can be `visible`, `instant` at `start_ratio`, or `fade`
+  between increasing ratios from 0 to 1.
+- `model_rotation` and individual `spin` require whole turns so endpoint orientations stay exact.
+  Clip-level `camera.orbit` also accepts partial turns. Set an axis, `angle_degrees`, optional
+  `pivot_mm`, progress ratios and easing. Available easing curves are `linear`, `ease-in`,
+  `ease-out` and `ease-in-out`.

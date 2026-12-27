@@ -1,8 +1,6 @@
 # Arrangement animations
 
-**Design draft for review.** This describes proposed behavior. The YAML examples are illustrative and are
-not accepted by the current loader. Section 1 records the core requirements. The remaining sections
-give a concrete proposal for meeting them. Section 12 lists decisions still requiring agreement.
+**Original design draft.** For implemented settings and defaults, see the [video reference](../public/reference/video.md#arrangement-animations).
 
 ## 1. Scope and invariants
 

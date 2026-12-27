@@ -11,6 +11,7 @@ from decimal import Decimal
 from pathlib import Path
 from tempfile import NamedTemporaryFile
 
+from bricklib_application.engines import requested, resolve
 from bricklib_application.previews import (
     _PreviewViewState,
     _rotate_camera,
@@ -31,6 +32,7 @@ from bricklib_core.models.asset_reference import materialized_brick_reference_na
 from bricklib_core.orchestration.cancellation import raise_if_cancelled
 from bricklib_manuals.dsl.parser.lark.parser import LarkManualDslParser
 from bricklib_rendering.camera import DirectionalCamera, PositionalCamera
+from bricklib_rendering.engines import DEFAULT_RENDERER
 from bricklib_rendering.framing import (
     FitCameraFraming,
     FixedCameraFraming,
@@ -38,7 +40,6 @@ from bricklib_rendering.framing import (
     FrameWholeScene,
 )
 from bricklib_rendering.output import ImageSize, PixelRenderOutput
-from bricklib_rendering.profile import RenderProfile
 from bricklib_rendering.scene import (
     EdgeStyle,
     FixedEdgeShading,
@@ -76,7 +77,11 @@ _AXES = ((1, 0, 0), (0, 1, 0), (0, 0, 1))
 
 def placement(transform):
     """Decompose a rigid transform as Rz Ry Rx followed by translation."""
-    m = transformation_to_matrix(transform)
+    return placement_matrix(transformation_to_matrix(transform))
+
+
+def placement_matrix(m):
+    """Read millimetres and fixed-axis angles from a rigid matrix."""
     horizontal = math.hypot(m[0][0], m[1][0])
     y = math.atan2(-m[2][0], horizontal)
     if horizontal > 1e-12:
@@ -275,21 +280,34 @@ def composition_request(app, config, view):
     )
 
 
-def render_view(app, data, *, cache_dir=None, dependencies=()):
+def view_renderers(app, data, config):
+    """Resolve the selected views before scheduling, including per-view scenes."""
+    selections = {}
+    for item in config["views"]:
+        if not data.get("all") and item["id"] != data["view_id"]:
+            continue
+        engine = requested(app, (config | item)["scene_preset_id"], data)
+        if data.get("highlight_id") and not data.get("all"):
+            engine = DEFAULT_RENDERER
+        selections[item["id"]] = engine
+    return selections
+
+
+def render_view(app, data, *, cache_dir=None, dependencies=(), renderers=None):
     """Render a PNG with its crop or an ordered ZIP of all saved views."""
 
     config = CompositionSchema().load(data["detail"])
-    profile = RenderProfile(data.get("render_profile", RenderProfile.INTERACTIVE))
-    if data.get("highlight_id") and not data.get("all"):
-        profile = RenderProfile.INTERACTIVE
-    renderer = app.renderer_for_profile(profile)
-    identity = (
-        ("pyrender-v1",)
-        if profile is RenderProfile.INTERACTIVE
-        else renderer.cache_identity()
-    )
+    if renderers is None:
+        renderers = view_renderers(app, data, config)
 
     def render(item):
+        engine = renderers[item["id"]]
+        renderer = app.renderer_for_config(engine)
+        identity = (
+            ("pyrender-v2",)
+            if engine.engine == "pyrender"
+            else renderer.cache_identity()
+        )
         # Editor-only overlays never enter the export cache or a ZIP.
         if data.get("highlight_id") and data.get("all") is not True:
             return _render(
@@ -301,7 +319,7 @@ def render_view(app, data, *, cache_dir=None, dependencies=()):
         source = CompositionSchema().dump({**config, "views": [item]})
         key = hashlib.sha256(
             json.dumps(
-                [dependencies, source, profile, identity], sort_keys=True
+                [dependencies, source, engine.identity(), identity], sort_keys=True
             ).encode()
         ).hexdigest()
         directory = Path(cache_dir) / "compositions-v2"
@@ -387,7 +405,13 @@ def _render(app, config, view, renderer, *, highlight_id=None):
 
 
 def render_files(
-    app, name, output_dir, view_id=None, *, render_profile=RenderProfile.INTERACTIVE
+    app,
+    name,
+    output_dir,
+    view_id=None,
+    *,
+    renderer_preset_id=None,
+    render_role="export",
 ):
     """Render saved views in source order without replaying the manual."""
     definition = next(
@@ -399,9 +423,15 @@ def render_files(
     views = [v for v in config["views"] if view_id is None or v["id"] == view_id]
     if not views:
         raise ValueError(f"Unknown view {view_id!r}")
-    renderer = app.renderer_for_profile(render_profile)
     output_dir.mkdir(parents=True, exist_ok=True)
     for view in views:
+        choice = resolve(
+            app,
+            (config | view)["scene_preset_id"],
+            role=render_role,
+            preset=renderer_preset_id,
+        )
+        renderer = app.renderer_for_config(choice)
         path = output_dir / (view["id"] + ".png")
         image, _ = _render(app, config, view, renderer)
         path.write_bytes(image)

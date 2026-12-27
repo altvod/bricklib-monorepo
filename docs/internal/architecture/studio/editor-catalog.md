@@ -23,21 +23,23 @@ port, set inventory and assignment type.
 | Material | Material properties, specular strength, light transmission with haze, independent print layers (height, strength and default vector), surface finish and repeatable speck colors, diameters and coverage | Material | — | Yes |
 | Variable | Formula | Value | — | — |
 | Camera preset | Camera type and parameters | Preview | Object | Yes |
-| Lighting preset | Reflection environment, exposure, orientation, rotation, contrast, strip intensity, typed lights, hemisphere strength, ambient occlusion, environment reflections, directional shadow casting and angular size | Preview | Camera/object | Yes |
-| Scene preset | Camera and lighting references, environment | Preview | Object | Yes |
+| Lighting preset | Reflection environment, exposure, orientation, rotation, contrast, strip intensity, typed lights, hemisphere strength, ambient occlusion, environment reflections, directional and point shadow casting, directional angular size | Preview | Camera/object | Yes |
+| Renderer preset | Engine and settings from the server catalog | — | — | No |
+| Scene preset | Camera, lighting and renderer references, environment | Preview | Object | Yes |
 
 ## Project assets
 
 | Kind | Editor content | Companion |
 | --- | --- | --- |
 | Manual | Scene, steps, inventory, Connect (Immediate or Enact), Continue and Continue all enactments, Rotate and Repeat after completion | Steps |
-| Composition | View, numeric instance list and rendering defaults | Selected view, [shared gizmo](previews.md#view-gizmo) with zoom, full-window control, thumbnail strip, on-demand realistic still, PNG and ZIP export profiles |
+| Composition | View, numeric instance list and rendering defaults | Selected view, [shared gizmo](previews.md#view-gizmo) with zoom, full-window control, thumbnail strip, Render menu with one-shot still, PNG and ZIP actions |
 | Set | Brick rows with counts and extras, Scatter bricks, Calculator for temporary build groups | Inventory with optional extras, hidden in Calculator |
 | Document | Ordered sections, page layout and layers | Pages, Export |
 | Page format | Dimensions, orientation and margins | Page |
 | Manual style | Manual rendering and presentation options | — |
 | Document export profile | PDF conformance and registered or ICC output intent | — |
-| Video | Canvas, ordered clips and layers | Export |
+| Video | Canvas, ordered clips, arrangement storyboard, camera framing and orbit, sampled preview, inventory and layers | Export |
+| Transition style | Reusable timing, paths, rotation and visibility | — |
 | Video export profile | Video output settings | — |
 | Manual animation style | Motion, overlays and timing | — |
 

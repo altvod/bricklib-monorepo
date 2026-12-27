@@ -27,7 +27,7 @@ def _line_strips(primitive, camera, pose, size, np):
     return vertices.reshape(-1, 3), faces.reshape(-1, 3)
 
 
-def write_scene(root, scene, size, shadows, np):
+def write_scene(root, scene, size, shadows, np, *, denoising=True):
     camera_node = scene.main_camera_node
     camera = camera_node.camera
     camera_pose = scene.get_pose(camera_node)
@@ -38,6 +38,7 @@ def write_scene(root, scene, size, shadows, np):
         scale=2 * max(camera.xmag, camera.ymag) if hasattr(camera, "xmag") else None,
         yfov=getattr(camera, "yfov", None),
         shadows=shadows,
+        denoising=denoising,
         reflection=scene._bricklib_ambient[4],
         ambient=scene.ambient_light,
         lights=[],
@@ -54,6 +55,7 @@ def write_scene(root, scene, size, shadows, np):
                 light.intensity,
                 light.color,
                 getattr(light, "_bricklib_shadow_radius", None),
+                getattr(light, "_bricklib_casts_shadows", True),
             ]
         )
     arrays = {}

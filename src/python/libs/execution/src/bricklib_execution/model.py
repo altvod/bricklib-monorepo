@@ -25,12 +25,14 @@ class TaskSpec:
     task_id: str = dataclasses.field(default_factory=lambda: uuid.uuid4().hex)
     timeout_seconds: float | None = None
     max_retries: int | None = None
+    required_runtimes: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         if not self.task_type:
             raise ValueError("Task type cannot be empty")
         if self.label is not None and not self.label:
             raise ValueError("Task label cannot be empty")
+        object.__setattr__(self, "required_runtimes", tuple(self.required_runtimes))
         object.__setattr__(self, "payload", dict(self.payload))
         object.__setattr__(
             self,

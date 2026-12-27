@@ -27,6 +27,7 @@ from bricklib_assets.serialization.schemas.material import MaterialSchema
 from bricklib_assets.serialization.schemas.rendering import (
     CameraPresetSchema,
     LightingPresetSchema,
+    RendererPresetSchema,
     ScenePresetSchema,
 )
 from bricklib_core.exc import EvaluationError
@@ -38,6 +39,7 @@ from bricklib_core.ids.asset_library import (
     LightingPresetId,
     MaterialId,
     MaterializedBrickId,
+    RendererPresetId,
     ScenePresetId,
     TransformTemplateId,
     VariableDefinitionId,
@@ -268,6 +270,13 @@ _ASSET_KINDS = {
         "lighting-presets",
         LightingPresetSchema,
         LightingPresetId,
+    ),
+    "renderer-preset": _AssetKind(
+        "renderer-preset",
+        "renderer_presets",
+        "renderer-presets",
+        RendererPresetSchema,
+        RendererPresetId,
     ),
     "scene-preset": _AssetKind(
         "scene-preset",

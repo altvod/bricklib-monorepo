@@ -7,7 +7,15 @@ from types import MappingProxyType
 from typing import Any
 
 import yaml
-from marshmallow import EXCLUDE, Schema, ValidationError, fields, post_load, validate
+from marshmallow import (
+    EXCLUDE,
+    Schema,
+    ValidationError,
+    fields,
+    post_load,
+    pre_load,
+    validate,
+)
 
 from bricklib_assets.serialization.schemas.rendering import (
     CameraFramingSchema,
@@ -30,7 +38,6 @@ from bricklib_core.serialization.schemas.ids import (
 from bricklib_documents.sources import ManualCompilationMode
 from bricklib_rendering.framing import CameraFraming
 from bricklib_rendering.output import RenderOutput
-from bricklib_rendering.profile import RenderProfile
 from bricklib_rendering_pyrender.dependencies import OpenGlPlatform
 
 _CONFIG_FILENAME = "cli.yaml"
@@ -55,7 +62,7 @@ class CliRenderPreset:
     framing: CameraFraming | None = None
     background: RgbaColor | None = None
     opengl_platform: OpenGlPlatform | None = None
-    render_profile: RenderProfile = RenderProfile.INTERACTIVE
+    renderer_preset: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -123,6 +130,12 @@ class CliRenderPresetSchema(Schema):
 
         unknown = EXCLUDE
 
+    @pre_load
+    def validate_renderer(self, data, **kwargs):
+        if isinstance(data, dict) and "render-profile" in data:
+            raise ValidationError("render-profile was removed. Use renderer-preset.")
+        return data
+
     scene_preset_id = ScenePresetIdSchema(
         data_key="scene-preset",
         required=False,
@@ -148,12 +161,7 @@ class CliRenderPresetSchema(Schema):
         allow_none=True,
         load_default=None,
     )
-    render_profile = fields.Enum(
-        RenderProfile,
-        by_value=True,
-        data_key="render-profile",
-        load_default=RenderProfile.INTERACTIVE,
-    )
+    renderer_preset = fields.String(data_key="renderer-preset", load_default=None)
     opengl_platform = fields.Enum(
         OpenGlPlatform,
         by_value=True,

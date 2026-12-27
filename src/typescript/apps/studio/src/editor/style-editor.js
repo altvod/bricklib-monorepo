@@ -1,3 +1,4 @@
+import { state } from "../state.js";
 import { renderFormulaGroup, renderSceneDistanceInput } from "../controls.js";
 import { updateManualRepetitionAt } from "../document-editor.js";
 import { makeElement, normalizeManualAdditionSymbol, normalizeRgbHexColor, nullableTextValue, renderSceneEdgeFixedSwatch, renderStructuredCheckbox, renderStructuredNumberInput, sceneEdgeShadingTypes } from "../foundation.js";
@@ -411,14 +412,19 @@ export function createStyleEditor({applyCameraPresetDraft, applyLightingPresetDr
     });
     intensityField.appendChild(intensityInput);
     fields.appendChild(intensityField);
-    if (light.type === "directional") {
+    if (light.type === "directional" || light.type === "point") {
       const controls = makeElement("div", { className: "light-shadow-fields" });
       controls.appendChild(renderStructuredCheckbox("Cast shadows", light.casts_shadows, (checked) => {
         updateLightingPresetLight(tab, lights, index, (next) => {
           next.casts_shadows = checked;
         }, "Shadow casting updated.");
       }));
-      if (light.casts_shadows) {
+      if (light.type === "point" && light.casts_shadows) {
+        const excluded = state.project.render_engines.filter(engine => !engine.point_shadows);
+        if (excluded.length) controls.append(makeElement("span", {className:"status-line",
+          text: "Disable point shadows for " + excluded.map(engine => engine.name).join(", ") + "."}));
+      }
+      if (light.type === "directional" && light.casts_shadows) {
         controls.appendChild(renderStructuredNumberInput(
           "Angular size (°)", light.angular_size_degrees,
           { min: "0", max: "90", step: "any", title: "Larger lights soften distant shadows. Use 0 for hard shadows." },
@@ -574,20 +580,24 @@ export function createStyleEditor({applyCameraPresetDraft, applyLightingPresetDr
     fragment.appendChild(
       renderSceneAssetReferenceSection(tab, draft, "Lighting", "lighting-preset"),
     );
-    fragment.appendChild(renderSceneEnvironmentEditor(tab, draft));
+    fragment.append(
+      renderSceneAssetReferenceSection(tab, draft, "Preview renderer", "renderer-preset", "previewRendererPresetId", "Pyrender defaults"),
+      renderSceneAssetReferenceSection(tab, draft, "Export renderer", "renderer-preset", "exportRendererPresetId", "Use preview renderer"),
+      renderSceneEnvironmentEditor(tab, draft),
+    );
     fragment.appendChild(renderSceneEdgeEditor(tab, draft));
     return fragment;
   }
 
-  function renderSceneAssetReferenceSection(tab, draft, title, assetType) {
+  function renderSceneAssetReferenceSection(tab, draft, title, assetType, key, fallback) {
     const section = makeCompanionSection(title);
-    const draftKey = assetType === "camera-preset" ? "cameraPresetId" : "lightingPresetId";
+    const draftKey = key || (assetType === "camera-preset" ? "cameraPresetId" : "lightingPresetId");
     section.appendChild(
       renderEditableAssetReference(tab, {
         assetType,
         value: draft[draftKey],
-        required: true,
-        placeholder: `Select ${title.toLowerCase()} preset`,
+        required: !fallback,
+        placeholder: fallback || `Select ${title.toLowerCase()} preset`,
         onChange: (assetId) => {
           updateScenePresetDraft(
             tab,
@@ -609,7 +619,7 @@ export function createStyleEditor({applyCameraPresetDraft, applyLightingPresetDr
     });
     editor.appendChild(
       renderStructuredCheckbox(
-        "Shadows",
+        "Direct shadows",
         draft.environment.shadowsEnabled,
         (checked) => {
           updateScenePresetDraft(

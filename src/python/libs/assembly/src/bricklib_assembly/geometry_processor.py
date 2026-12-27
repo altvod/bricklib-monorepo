@@ -1413,6 +1413,22 @@ class _ResolvedConnectionEnactment:
     owner_transform: Transformation
 
 
+def reference_port_direction(
+    moving: BrickInstance,
+    moving_name: BrickConnectionName,
+    base: BrickInstance,
+    base_name: BrickConnectionName,
+) -> tuple[float, float, float]:
+    """Return the outward primitive axis in the base brick's local coordinates."""
+    reference = _get_connection(base, base_name)
+    pair = resolve_compatible_primitive(
+        moving, _get_connection(moving, moving_name), base, reference
+    )
+    return _primitive_world_frame(
+        reference, pair.reference_placement, Transformation(())
+    ).direction
+
+
 def resolve_compatible_primitive(
     moving_instance: BrickInstance,
     moving_connection: AssemblyOffsetConnection,

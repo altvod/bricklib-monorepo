@@ -19,5 +19,5 @@ src/python/.venv/bin/python -m unittest discover -s tests -p test_trimesh_pyrend
 The optional Cycles still adapter shares the resolved mesh scene, runs a
 private Blender subprocess per rendering process and returns a PNG per view.
 The subprocess starts on demand and exits after two idle minutes. Blender is not
-a Python workspace dependency. See [still render profiles](../../../../docs/public/reference/rendering.md#still-render-profiles)
+a Python workspace dependency. See [renderer presets](../../../../docs/public/reference/rendering.md#renderer-presets)
 for installation and device settings.

@@ -13,6 +13,7 @@ from bricklib_workspace.project.model.project import (
     ManualStyleDefinition,
     PageFormatDefinition,
     Project,
+    TransitionStyleDefinition,
     VideoDefinition,
     VideoExportProfileDefinition,
 )
@@ -56,6 +57,10 @@ def _project_with_relative_paths(project: Project, project_root: Path) -> Projec
         video_export_profiles=tuple(
             _video_export_profile_with_relative_path(item, project_root)
             for item in project.video_export_profiles
+        ),
+        transition_styles=tuple(
+            _transition_style_with_relative_path(item, project_root)
+            for item in project.transition_styles
         ),
         manual_animation_styles=tuple(
             _manual_animation_style_with_relative_path(item, project_root)
@@ -134,6 +139,16 @@ def _manual_style_with_relative_path(
     return dataclasses.replace(
         manual_style,
         path=_relative_to_project(manual_style.path, project_root),
+    )
+
+
+def _transition_style_with_relative_path(
+    transition_style: TransitionStyleDefinition,
+    project_root: Path,
+) -> TransitionStyleDefinition:
+    return dataclasses.replace(
+        transition_style,
+        path=_relative_to_project(transition_style.path, project_root),
     )
 
 

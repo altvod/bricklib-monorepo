@@ -86,6 +86,7 @@ function previewOptionsForElement(element) {
   const draftContent = editorPreviewDraftContent(tab);
   if (element.classList.contains("editor-preview") && draftContent !== null) {
     options.draftContent = draftContent;
+    options.rendererSelection = {render_role: tab.companionState.explicitPreview ? "preview" : "automatic"};
   }
   if (element.classList.contains("editor-preview") && generatedPreviewSupportedForTab(tab)) {
     options.tab = tab;

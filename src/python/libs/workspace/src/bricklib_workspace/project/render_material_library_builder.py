@@ -112,7 +112,7 @@ class ProjectRenderMaterialLibraryBuilder:
             else:
                 axis = unit_direction(direction.dx, direction.dy, direction.dz)
             strength = _validate_coefficient(
-                material.id, "print_layers.strength", layers.strength
+                material.id, "print_layers.strength", layers.strength, maximum=5
             )
             if layers.enabled and strength:
                 print_layers = RenderPrintLayers(layers.layer_height_mm, strength, axis)
@@ -193,6 +193,8 @@ def _validate_coefficient(
     material_id: MaterialId,
     field_name: str,
     value: float,
+    *,
+    maximum: int = 1,
 ) -> float:
     if isinstance(value, bool) or not isinstance(value, int | float):
         raise InvalidMaterialCoefficientError(
@@ -200,10 +202,10 @@ def _validate_coefficient(
         )
 
     coefficient = float(value)
-    if not 0.0 <= coefficient <= 1.0:
+    if not 0.0 <= coefficient <= maximum:
         raise InvalidMaterialCoefficientError(
             f"Material {material_id.value!r} has invalid {field_name} "
-            f"{coefficient!r}; expected a value between 0 and 1"
+            f"{coefficient!r}; expected a value between 0 and {maximum}"
         )
 
     return coefficient

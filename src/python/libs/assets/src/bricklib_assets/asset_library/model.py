@@ -12,6 +12,7 @@ from bricklib_assets.asset_library.materialized_brick import MaterializedBrick
 from bricklib_assets.asset_library.rendering import (
     CameraPreset,
     LightingPreset,
+    RendererPreset,
     ScenePreset,
 )
 from bricklib_assets.asset_library.tags import (
@@ -41,6 +42,7 @@ class AssetLibrary:
     transform_templates: tuple[TransformTemplate, ...] = dataclasses.field(
         default_factory=tuple
     )
+    renderer_presets: tuple[RendererPreset, ...] = ()
     tag_index: MappingProxyType[str, tuple[AssetTagIndexEntry, ...]] = (
         dataclasses.field(init=False, repr=False)
     )
@@ -62,6 +64,7 @@ class AssetLibrary:
         )
         object.__setattr__(self, "camera_presets", tuple(self.camera_presets))
         object.__setattr__(self, "lighting_presets", tuple(self.lighting_presets))
+        object.__setattr__(self, "renderer_presets", tuple(self.renderer_presets))
         object.__setattr__(
             self,
             "variable_definitions",
@@ -97,6 +100,7 @@ class AssetLibrary:
                     ),
                     *self._tag_entries("camera-preset", self.camera_presets),
                     *self._tag_entries("lighting-preset", self.lighting_presets),
+                    *self._tag_entries("renderer-preset", self.renderer_presets),
                     *self._tag_entries("variable", self.variable_definitions),
                     *self._tag_entries("scene-preset", self.scene_presets),
                     *self._tag_entries("transform-template", self.transform_templates),

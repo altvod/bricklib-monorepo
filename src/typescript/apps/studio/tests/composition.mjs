@@ -15,8 +15,10 @@ export async function testComposition(page) {
   await strip.locator("img[src]").nth(3).waitFor();
   await checkViewControls(preview.locator(".preview-view-controls"));
   await checkViewControls(preview.locator(".preview-view-corner"));
-  const profile = preview.getByLabel("Export profile");
-  assert.equal(await profile.inputValue(), "interactive");
+  const openMenu = () => preview.getByRole("button", {name: "Render", exact: true}).click();
+  await openMenu();
+  const renderer = preview.getByLabel("Renderer", {exact: true});
+  assert.equal(await renderer.inputValue(), "export");
   const path = "**/api/previews/composition";
   const requests = [];
   const sample = await image.getAttribute("src");
@@ -24,27 +26,30 @@ export async function testComposition(page) {
   await page.route(path, async (route) => {
     const payload = route.request().postDataJSON();
     requests.push(payload);
-    if (!payload.render_profile) return route.continue();
+    if (payload.render_role !== "export") return route.continue();
     await route.fulfill({ json: { image: sample, archive: "data:application/zip;base64,UEs=" } });
   });
-  await profile.selectOption("realistic-high");
+  await renderer.selectOption("preview"); await renderer.selectOption("export");
   assert.equal(requests.length, 0);
-  await preview.getByText("Render realistic", { exact: true }).click();
+  await preview.getByText("Render once", { exact: true }).click();
   const dialog = page.locator(".still-render-dialog");
   await dialog.locator("img").waitFor();
   await dialog.getByText("Close").click();
   for (const label of ["Download PNG", "Export all views (ZIP)"]) {
+    await openMenu();
     await Promise.all([page.waitForEvent("download"), preview.getByText(label, { exact: true }).click()]);
   }
-  assert.deepEqual(requests.map((r) => [r.render_profile, !!r.all]), [
-    ["realistic-high", false], ["realistic-high", false], ["realistic-high", true],
+  assert.deepEqual(requests.map((r) => [r.render_role, !!r.all]), [
+    ["export", false], ["export", false], ["export", true],
   ]);
   assert.equal(await image.getAttribute("src"), sample);
   const refresh = page.waitForRequest(path);
   await preview.getByText("Refresh", { exact: true }).click();
-  assert.equal((await refresh).postDataJSON().render_profile, undefined);
+  assert.equal((await refresh).postDataJSON().render_role, "preview");
   await page.unroute(path);
-  await profile.selectOption("interactive");
+  await openMenu();
+  await renderer.selectOption("preview");
+  await page.keyboard.press("Escape");
   await preview.getByText("640 × 480 px").waitFor();
   await preview.getByLabel("Full window").click();
   await preview.locator("dialog[open]").waitFor();
@@ -67,6 +72,7 @@ export async function testComposition(page) {
     ["Download PNG", "assembled-line-default.png"],
     ["Export all views (ZIP)", "assembled-line.zip"],
   ]) {
+    await openMenu();
     const download = page.waitForEvent("download");
     await preview.getByText(label, { exact: true }).click();
     assert.equal((await download).suggestedFilename(), filename);

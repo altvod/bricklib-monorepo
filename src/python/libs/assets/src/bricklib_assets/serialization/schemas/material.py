@@ -97,7 +97,7 @@ class PrintLayersSchema(DataclassSchema):
         validate=validate.Range(min=0.001, max=10),
     )
     strength = fields.Float(
-        load_default=PrintLayers.strength, validate=validate.Range(min=0, max=1)
+        load_default=PrintLayers.strength, validate=validate.Range(min=0, max=5)
     )
     direction = PrintDirectionField(
         PrintDirectionSchema, load_default=PrintLayers.direction

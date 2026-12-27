@@ -219,6 +219,7 @@ class VideoFrameRangePlan:
     frame_size: ImageSize
     frame_rate: float
     ranges: tuple[PlannedVideoFrameRange, ...]
+    render_engines: tuple[str, ...] = ()
 
     def __post_init__(self) -> None:
         object.__setattr__(self, "output_path", Path(self.output_path))
@@ -570,7 +571,30 @@ class ProjectManualAnimationFramePreRendererFactory:
             manual_renderers[clip_index] = renderer
             replay_offset += selection.replay_step_count
 
-        return ManualAnimationFramePreRenderer(
+        from bricklib_workspace.videos.resolution import ResolvedArrangementClip
+
+        selected = {
+            event.clip_index for frame in frames for event in frame.active_events
+        }
+        arrangements = {}
+        renderer_type = ManualAnimationFramePreRenderer
+        for i, clip in enumerate(resolved_video.clips):
+            if i in selected and isinstance(clip, ResolvedArrangementClip):
+                from bricklib_application.arrangement_rendering import (
+                    ArrangementRenderer,
+                    ProjectFrameRenderer,
+                )
+
+                arrangements[i] = ArrangementRenderer(
+                    self.project_dir,
+                    self.registry,
+                    self._renderer_factory,
+                    clip,
+                    frame_size,
+                )
+                renderer_type = ProjectFrameRenderer
+        return renderer_type(
+            **({"arrangements": arrangements} if arrangements else {}),
             manual_clips=manual_clips,
             manual_renderers=manual_renderers,
             frame_size=frame_size,
@@ -1854,6 +1878,11 @@ class ProjectVideoBuildService:
         if self._video_frame_range_size <= 0:
             raise ValueError("Video frame range size must be positive")
 
+    def _arrangement_geometry(self, project, clip, kinds):
+        from bricklib_application.arrangement_rendering import geometry
+
+        return geometry(self.project_dir, project, clip, kinds)
+
     def render_video(self, spec: RenderVideoSpec) -> RenderVideoResult:
         """
         Render one configured project video.
@@ -1867,6 +1896,7 @@ class ProjectVideoBuildService:
         resolver = ProjectVideoResolver(
             self.project_dir,
             self.registry,
+            arrangement_geometry=self._arrangement_geometry,
             progress_reporter=spec.progress_reporter,
         )
         resolved = resolver.resolve_video(spec.video_id)
@@ -1895,6 +1925,7 @@ class ProjectVideoBuildService:
         resolver = ProjectVideoResolver(
             self.project_dir,
             self.registry,
+            arrangement_geometry=self._arrangement_geometry,
             progress_reporter=spec.progress_reporter,
         )
         resolved = resolver.resolve_video(spec.video_id)
@@ -1956,6 +1987,7 @@ class ProjectVideoBuildService:
         resolver = ProjectVideoResolver(
             self.project_dir,
             self.registry,
+            arrangement_geometry=self._arrangement_geometry,
             progress_reporter=spec.progress_reporter,
         )
         resolved = resolver.resolve_video_config(video)
@@ -2126,6 +2158,46 @@ class ProjectVideoBuildService:
             stage_label="Loading video",
         )
         resolver, resolved, export_profile, output_path = self._export_inputs(spec)
+        from bricklib_workspace.videos.resolution import ResolvedArrangementClip
+
+        engines = set()
+
+        def require_engine(scene):
+            engines.add(
+                scene.export_renderer.engine if scene.export_renderer else "pyrender"
+            )
+
+        for index, clip in enumerate(resolved.clips):
+            if isinstance(clip, ResolvedManualAnimationClip):
+                config = (
+                    ProjectManualRuntimeFactory(
+                        self.project_dir,
+                        self.registry,
+                        manual_style_id=clip.manual_style_id,
+                    )
+                    .build_runtime_config()
+                    .render_config
+                )
+                for panel in (
+                    config.subassembly,
+                    config.buffer,
+                    config.subassembly_repetition,
+                    config.complex_buffer,
+                    config.complex_subassembly_repetition,
+                ):
+                    if panel:
+                        require_engine(panel.scene_preset)
+            if isinstance(clip, ResolvedArrangementClip):
+                from bricklib_application.arrangement_rendering import preset_for
+                from bricklib_video.arrangement_archive import save
+
+                require_engine(preset_for(self.registry, clip.source)[2])
+
+                save(
+                    frames_directory / f"arrangement-{index}.json",
+                    clip.source,
+                    clip.sequence,
+                )
         _update_video_progress(
             spec.progress_reporter,
             stage_id="assemble_timeline",
@@ -2161,6 +2233,7 @@ class ProjectVideoBuildService:
             message=f"Planned {len(ranges)} frame ranges for {frame_count} frames",
         )
         return VideoFrameRangePlan(
+            render_engines=tuple(sorted(engines)),
             video_id=resolved.video.id,
             output_path=output_path,
             frames_directory=frames_directory,
@@ -2315,6 +2388,7 @@ class ProjectVideoBuildService:
         resolver = ProjectVideoResolver(
             self.project_dir,
             self.registry,
+            arrangement_geometry=self._arrangement_geometry,
             progress_reporter=spec.progress_reporter,
         )
         if isinstance(spec, ExportVideoDraftSpec):
@@ -2355,6 +2429,8 @@ class ProjectVideoBuildService:
         resolver = ProjectVideoResolver(
             self.project_dir,
             self.registry,
+            arrangement_geometry=self._arrangement_geometry,
+            prepared_directory=spec.frames_directory,
             progress_reporter=spec.progress_reporter,
             progress_context=range_context,
         )
@@ -2378,6 +2454,8 @@ class ProjectVideoBuildService:
         resolver = ProjectVideoResolver(
             self.project_dir,
             self.registry,
+            arrangement_geometry=self._arrangement_geometry,
+            prepared_directory=spec.frames_directory,
             progress_reporter=spec.progress_reporter,
         )
         if isinstance(spec, EncodeRenderedVideoDraftFramesSpec):

@@ -67,3 +67,4 @@ class PointLight(Light):
     color: RgbColor
     intensity: float
     position: Point
+    casts_shadows: bool = True

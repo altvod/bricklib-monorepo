@@ -85,7 +85,20 @@ def specialize_program(program, count, grain, layers=False):
             if layers:
                 code += _LAYERS
                 text = _insert(
-                    text, "vec3 n = normalize(get_normal());", "n = printedNormal(n);"
+                    text,
+                    "float roughness = material.roughness_factor;",
+                    "vec3 relief = layerRelief(normalize(get_normal())); "
+                    "roughness += relief.y;",
+                )
+                text = _insert(
+                    text,
+                    "vec4 base_color = material.base_color_factor;",
+                    "base_color.rgb *= 1.0 - relief.z;",
+                )
+                text = _insert(
+                    text,
+                    "vec3 n = normalize(get_normal());",
+                    "n = printedNormal(n, relief.x);",
                 )
             if count:
                 code += SPECK_GLSL.replace("COUNT", str(count))
@@ -148,13 +161,27 @@ in vec4 printAxis;
 uniform float layerHeight;
 uniform float layerStrength;
 
-vec3 printedNormal(vec3 n) {
+// Match the Cycles profile. Return slope, roughness change and groove shading.
+vec3 layerRelief(vec3 n) {
     float layer = printAxis.w / layerHeight;
-    // Roll off before the two-pixel limit, including on grazing faces.
-    float visibility = 1.0 - smoothstep(0.15, 0.45, fwidth(layer));
-    float slope = 0.1 * layerStrength * cos(6.2831853 * layer);
+    float footprint = length(vec2(dFdx(layer), dFdy(layer)));
+    float visible = 1.0 - smoothstep(0.15, 0.45, footprint);
+    float harmonic = 1.0 - smoothstep(0.075, 0.225, footprint);
+    float phase = 6.2831853 * layer;
+    float wave = sin(phase);
+    // Broad crowns and narrow grooves. Filter the second harmonic separately.
+    float slope = 0.1 * layerStrength * visible * cos(phase)
+                * (1.0 - 0.35 * harmonic * wave);
+    float side = length(cross(n, normalize(printAxis.xyz)));
+    float amount = layerStrength * side;
+    float groove = 0.5 * (1.0 - wave) * visible;
+    return vec3(slope, amount * (0.024 * groove + 0.035 * (1.0 - visible)),
+                amount * 0.045 * groove);
+}
+
+vec3 printedNormal(vec3 n, float slope) {
     vec3 axis = normalize(printAxis.xyz);
-    return normalize(n - visibility * slope * (axis - n*dot(axis, n)));
+    return normalize(n - slope * (axis - n*dot(axis, n)));
 }
 """
 

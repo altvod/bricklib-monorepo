@@ -15,7 +15,7 @@ async function loadAssetPreview(asset, dimensions, options = {}) {
       asset_ref: asset.asset_ref,
       updated_content: options.draftContent,
       original_model: options.originalModel,
-      render_profile: options.renderProfile,
+      ...options.rendererSelection,
       preview_width: dimensions.width,
       preview_height: dimensions.height,
       preview_scale: dimensions.scale,
@@ -650,6 +650,8 @@ function scenePresetFallbackDraft(tab) {
   return normalizedScenePresetDraft({
     cameraPresetId: data.camera?.asset_id || data.camera_preset_id || "",
     lightingPresetId: data.lighting?.asset_id || data.lighting_preset_id || "",
+    previewRendererPresetId: data.preview_renderer_preset_id,
+    exportRendererPresetId: data.export_renderer_preset_id,
     environment: sceneEnvironmentDraftFromDetail(data.environment),
     edgeStyle: sceneEdgeStyleDraftFromDetail(data.edge_style),
   });

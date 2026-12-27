@@ -1017,7 +1017,7 @@ export function createConnectionEditor({openAsset, applyBrickGeometryDraft, appl
     if (layers?.enabled) {
       for (const [key, title, min, max] of [
         ["layer_height_mm", "Layer height (mm)", "0.001", "10"],
-        ["strength", "Layer strength", "0", "1"],
+        ["strength", "Layer strength", "0", "5"],
       ]) {
         fields.appendChild(renderStructuredNumberInput(title, layers[key],
           { min, max, step: "any" }, (value) => updateMaterialDraft(tab, (next) => {

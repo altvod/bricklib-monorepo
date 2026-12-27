@@ -13,7 +13,7 @@ from urllib.request import Request, urlopen
 from bricklib_execution.local import execute_worker_task
 from bricklib_execution.model import TaskSpec
 from bricklib_execution.wire import encode_result
-from bricklib_tasks import worker_tasks  # noqa: F401 - register handlers
+from bricklib_tasks import worker_tasks
 
 
 def post(url, body):
@@ -64,6 +64,7 @@ def main():
     parser.add_argument("--recycle-mib", type=int, default=1536)
     args = parser.parse_args()
     identity = {"pool": args.pool, "worker": socket.gethostname(), "pid": os.getpid()}
+    identity["runtimes"] = worker_tasks.available_runtimes()
     completed = 0
     while completed < args.max_tasks:
         try:

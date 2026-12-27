@@ -10,6 +10,8 @@ from bricklib_application.app import (
     ExportDocumentDraftSpec,
     RenderDocumentDraftImagesSpec,
 )
+from bricklib_application.engines import catalog as renderer_catalog
+from bricklib_application.engines import load_selection
 from bricklib_application.manuals import (
     ManualStepPreviewOutputSpec,
     RenderManualStepPreviewsSpec,
@@ -47,11 +49,11 @@ from bricklib_execution.model import (
 from bricklib_execution.progress import report_task_progress
 from bricklib_execution.registry import register_task_handler
 from bricklib_rendering.output import ImageSize
-from bricklib_rendering.profile import RenderProfile
 from bricklib_tasks.worker_task_types import (
     TASK_DOCUMENT_DRAFT_EXPORT,
     TASK_DOCUMENT_DRAFT_PREVIEW,
     TASK_PREPARE_MANUAL,
+    TASK_RENDER_ARRANGEMENT,
     TASK_RENDER_ASSET_DRAFT_PREVIEW,
     TASK_RENDER_BRICK_GEOMETRY_PORT_PREVIEW,
     TASK_RENDER_BRICK_GEOMETRY_PREVIEW,
@@ -165,6 +167,7 @@ def export_video(task: TaskSpec) -> TaskDeferred:
                 "end_index": frame_range.end_index,
             },
             required_capabilities=VIDEO_FRAME_RENDER_CAPABILITIES,
+            required_runtimes=plan.render_engines,
         )
         for frame_range in plan.ranges
     )
@@ -333,9 +336,7 @@ def render_asset_draft_preview(task: TaskSpec) -> TaskSucceeded:
         asset_ref=previews._asset_ref_from_payload(
             _required_mapping(payload, "asset_ref")
         ),
-        render_profile=RenderProfile(
-            payload.get("render_profile", RenderProfile.INTERACTIVE)
-        ),
+        renderer_config=load_selection(payload),
         updated_content=_required_string(payload, "updated_content"),
         output_file=Path(_required_string(payload, "output_file")),
         preview_width=_required_int(payload, "preview_width"),
@@ -414,6 +415,7 @@ def render_materialized_brick_preview(task: TaskSpec) -> TaskSucceeded:
     app = _load_app(payload)
     app.render_brick(
         RenderBrickSpec(
+            render_role="navigation",
             materialized_brick_id=_required_string(
                 payload,
                 "materialized_brick_reference",
@@ -670,10 +672,23 @@ def _editor_app(project_dir, cache, dependencies):
     return _load_app({"project_dir": project_dir, "cache_root_dir": cache})
 
 
+@register_task_handler(TASK_RENDER_ARRANGEMENT)
+def render_arrangement(task: TaskSpec) -> TaskSucceeded:
+    """Sample a video draft on the graphics worker."""
+    from bricklib_application.arrangement_rendering import preview
+
+    data = task.payload
+    app = _editor_app(
+        data["project_dir"], data["cache_root_dir"], tuple(data["dependencies"])
+    )
+    return TaskSucceeded(preview(app, data["request"]))
+
+
 @register_task_handler(TASK_RENDER_COMPOSITION)
 def render_composition(task: TaskSpec) -> TaskSucceeded:
     """Render a composition using the worker's cached project and geometry."""
     from bricklib_application.compositions import render_view
+    from bricklib_rendering.engines import configure
 
     data = task.payload
     app = _editor_app(
@@ -683,6 +698,9 @@ def render_composition(task: TaskSpec) -> TaskSucceeded:
         render_view(
             app,
             data["request"],
+            renderers={
+                key: configure(**value) for key, value in data["renderers"].items()
+            },
             cache_dir=data["preview_cache_dir"],
             dependencies=data["dependencies"],
         )
@@ -699,3 +717,7 @@ def render_editor(task: TaskSpec) -> TaskSucceeded:
         data["project_dir"], data["cache_root_dir"], tuple(data["dependencies"])
     )
     return TaskSucceeded(render_views(app, data["request"], data["set_id"]))
+
+
+def available_runtimes():
+    return [item["id"] for item in renderer_catalog() if item["available"]]

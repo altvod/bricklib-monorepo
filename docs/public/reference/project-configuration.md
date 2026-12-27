@@ -82,6 +82,7 @@ examples/basic/
       brick-01-block.yaml
     camera-presets/
       default-trimetric.yaml
+    renderer-presets/
     lighting-presets/
       default-studio.yaml
     scene-presets/
@@ -98,6 +99,7 @@ examples/basic/
       a5-landscape-booklet.yaml
     document-export-profiles/
       screen-pdf.yaml
+    transition-styles/
     video-export-profiles/
       h264-1080p.yaml
     manual-animation-styles/
@@ -206,6 +208,7 @@ Required asset-library sections:
 | `materials/` | Visual material definitions. |
 | `materialized-bricks/` | Brick geometries with materials applied. |
 | `camera-presets/` | Reusable camera definitions. |
+| `renderer-presets/` | Rendering engines and their settings. |
 | `lighting-presets/` | Reusable lighting definitions. |
 | `scene-presets/` | Reusable visual scene styles. |
 | `transform-templates/` | Reusable copy-by-value transformation templates. |
@@ -218,6 +221,7 @@ Optional project-level configuration:
 | `orchestration.yaml` | Server worker pools and worker capabilities for preview and export tasks. |
 | `compositions/` | [Saved brick arrangements and views](#compositions), also available in a set. |
 | `manual-styles/` | Reusable visual styles for compiled manual images. |
+| `transition-styles/` | Reusable [arrangement animation](video.md#arrangement-animations) motion settings. |
 | `manual-animation-styles/` | Reusable motion and overlay styles for manual-derived video clips. |
 | `page-formats/` | Reusable physical page sizes, margins, bleed, safe area, and document DPI. |
 | `document-export-profiles/` | Reusable format-specific document export settings. |
@@ -659,7 +663,8 @@ representation:
 - Optional `print_layers` works independently of grain and transmission.
   The example shows its defaults. Use `enabled: false` to retain settings
   without rendering ridges. Height is the pitch in mm (0.001 to 10).
-  Strength ranges from 0 to 1 and controls the surface slope.
+  Strength ranges from 0 to 5. Zero removes the effect. Higher values
+  accentuate the ridges without changing layer spacing.
   Direction is a nonzero vector with three finite numeric components.
   The default is local Z. Axis shorthand (`x`, `y`, `z`) remains valid.
   Ridges run perpendicular to the [effective build direction](#print-direction).
@@ -809,16 +814,37 @@ use the defaults shown above. Set all three to 0 for uniform ambient light.
 - `reflection_strength` controls the brightness of studio reflections on brick
   surfaces. At 0, the light contributes only diffuse ambient lighting.
 
-Directional lights accept two optional settings when scene shadows are enabled.
+The scene controls direct shadows globally. Directional and point lights
+can opt out individually. Point-light shadows require Cycles.
 `casts_shadows` defaults to `true`. Set it to `false` on a fill light to keep its
-illumination without a second shadow. `angular_size_degrees` sets the apparent
+illumination without a second shadow. For directional lights, `angular_size_degrees` sets the apparent
 diameter of the light from 0 to 90 degrees. Existing presets use 6 degrees
 when the field is omitted. Use 0 for hard shadows.
+
+## Renderer Presets
+
+Store one YAML file per preset in the asset library's `renderer-presets/`
+directory. Existing libraries can omit this directory.
+
+```yaml
+id: cycles-standard
+engine: cycles
+settings:
+  max_samples: 64
+  denoising: true
+```
+
+Pyrender (`pyrender`) has no preset settings. Cycles (`cycles`) accepts
+16, 32, 64, 128, 256, 512 or 1024 maximum samples and a boolean denoising
+switch. The example shows both defaults. Engine availability depends on
+the render host. See [renderer selection](rendering.md#renderer-presets).
 
 ## Scene Presets
 
 A scene preset is a reusable visual style. It references camera and lighting
-presets and can define edge styling.
+presets and can define edge styling. Optional `preview_renderer_preset_id`
+and `export_renderer_preset_id` reference renderer presets in the library.
+Preview defaults to Pyrender and Export inherits Preview.
 
 ```yaml
 id: default-trimetric
@@ -859,7 +885,7 @@ defaults:
   manual-compilation: compile-if-stale
 render-presets:
   photo:
-    render-profile: realistic
+    renderer-preset: cycles-standard
   manual-step:
     scene-preset: default-trimetric
     output:
@@ -883,8 +909,8 @@ CLI render presets may contain:
 - `lighting`
 - `output`
 - `framing`
-- `render-profile` selects `interactive` (default), `realistic-draft`,
-  `realistic` or `realistic-high` for brick and composition stills.
+- `renderer-preset` overrides scene selection for brick and composition stills.
+
 - `opengl-platform`: `native`, `egl`, or `osmesa`.
 - `background`
 

@@ -11,8 +11,8 @@ import tempfile
 from pathlib import Path
 
 from bricklib_core.orchestration.cancellation import raise_if_cancelled
+from bricklib_rendering.engines import Configuration
 from bricklib_rendering.errors import MissingRenderDependencyError, RenderBackendError
-from bricklib_rendering.profile import RenderProfile
 from bricklib_rendering.renderer import Renderer
 from bricklib_rendering.result import RenderResult
 from bricklib_rendering_pyrender.cycles_scene import write_scene
@@ -29,8 +29,8 @@ def _executable() -> Path:
         binary = shutil.which("/Applications/Blender.app/Contents/MacOS/Blender")
     if not binary:
         raise MissingRenderDependencyError(
-            "Realistic profiles require Blender 4.0 or later with Cycles. "
-            "Set BRICKLIB_BLENDER or use --render-profile interactive."
+            "Cycles requires Blender 4.0 or later with Cycles. "
+            "Set BRICKLIB_BLENDER or choose a Pyrender preset."
         )
     return Path(binary).resolve()
 
@@ -69,18 +69,20 @@ def _run(command, directory):
 class CyclesRenderer(Renderer):
     """Reuse the resolved scene and framing without running OpenGL rasterization."""
 
-    def __init__(self, source: TrimeshPyrenderRenderer, profile: RenderProfile):
+    def __init__(self, source: TrimeshPyrenderRenderer, config: Configuration):
         self.source = source
-        self.samples = profile.samples
-        if self.samples is None:
-            raise ValueError("Cycles requires a realistic profile.")
+        if config.engine != "cycles":
+            raise ValueError("Expected a Cycles configuration.")
+        settings = dict(config.settings)
+        self.samples = settings["max_samples"]
+        self.denoising = settings["denoising"]
         self.binary = _executable()
         self.device = os.environ.get("BRICKLIB_CYCLES_DEVICE", "AUTO").upper()
         if self.device not in ("AUTO", "METAL", "CPU"):
             raise ValueError("BRICKLIB_CYCLES_DEVICE must be AUTO, METAL or CPU.")
 
     def cache_identity(self):
-        return ("cycles-v1", self.samples, *self._worker_identity())
+        return ("cycles-v3", self.samples, self.denoising, *self._worker_identity())
 
     def _worker_identity(self):
         stat = self.binary.stat()
@@ -102,7 +104,12 @@ class CyclesRenderer(Renderer):
         with tempfile.TemporaryDirectory(prefix="bricklib-cycles-") as tmp:
             directory = Path(tmp).resolve()
             write_scene(
-                directory, scene, size, request.environment.shadows.enabled, deps.numpy
+                directory,
+                scene,
+                size,
+                request.environment.shadows.enabled,
+                deps.numpy,
+                denoising=self.denoising,
             )
             command = [
                 str(self.binary),

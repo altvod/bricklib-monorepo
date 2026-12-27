@@ -17,6 +17,7 @@ from bricklib_core.ids.asset_library import (
 from bricklib_core.ids.project import AssetLibraryReferenceId
 from bricklib_core.models.reference import GeneratedRegularObjectType
 from bricklib_rendering.camera import Camera
+from bricklib_rendering.engines import DEFAULT_RENDERER, Configuration
 from bricklib_rendering.framing import CameraFraming
 from bricklib_rendering.output import (
     ImageSize,
@@ -24,7 +25,6 @@ from bricklib_rendering.output import (
     PhysicalSize,
     RenderOutput,
 )
-from bricklib_rendering.profile import RenderProfile
 
 
 @dataclasses.dataclass(frozen=True)
@@ -62,7 +62,9 @@ class RenderBrickSpec:
     materialized_brick_id: str | MaterializedBrickId
     output_file: Path
     options: ApplicationRenderOptions
-    render_profile: RenderProfile = RenderProfile.INTERACTIVE
+    renderer_config: Configuration | None = None
+    renderer_preset_id: str | None = None
+    render_role: str = "export"
 
 
 @dataclasses.dataclass(frozen=True)
@@ -76,7 +78,7 @@ class RenderBrickGeometrySpec:
     preview_color: RgbColor
     output_file: Path
     options: ApplicationRenderOptions
-    render_profile: RenderProfile = RenderProfile.INTERACTIVE
+    renderer_config: Configuration = DEFAULT_RENDERER
 
 
 @dataclasses.dataclass(frozen=True)
@@ -129,7 +131,7 @@ class RenderGeneratedObjectAssetPreviewSpec:
     preview_color: RgbColor
     output_file: Path
     options: ApplicationRenderOptions
-    render_profile: RenderProfile = RenderProfile.INTERACTIVE
+    renderer_config: Configuration = DEFAULT_RENDERER
 
     def __post_init__(self) -> None:
         if self.generated_object_size <= 0:

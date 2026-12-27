@@ -1,3 +1,4 @@
+import { testArrangements } from "./arrangements.mjs";
 import { checkViewControls } from "./view-controls.mjs";
 import { testLightShadows } from "./light-shadows.mjs";
 import { testComposition } from "./composition.mjs";
@@ -64,6 +65,7 @@ try {
   await testMaterialSpecks(page);
   await testLightShadows(page);
   await testSetQuantities(page);
+  await testArrangements(page);
   assert.deepEqual(errors, []);
 } finally {
   await browser.close();

@@ -291,6 +291,11 @@ function previewVariantForAsset(asset, options = {}) {
   if (typeof options.draftContent === "string") {
     if (options.originalModel) parts.push("original");
     parts.push(`draft=${stableStringHash(options.draftContent)}`);
+    if (options.rendererSelection) {
+      parts.push(options.rendererSelection.render_role, stableStringHash(JSON.stringify(
+        [state.project?.scene_renderers, state.project?.renderer_presets],
+      )));
+    }
   }
   if (asset.asset_type === "brick-geometry") {
     parts.push(`color=${brickGeometryPreviewColor()}`);

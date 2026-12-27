@@ -43,6 +43,7 @@ dependencies = [
     { name = "bricklib-video" },
     { name = "bricklib-workspace" },
     { name = "marshmallow" },
+    { name = "numpy" },
     { name = "pyyaml" },
 ]
 
@@ -66,6 +67,7 @@ requires-dist = [
     { name = "bricklib-video", editable = "libs/video" },
     { name = "bricklib-workspace", editable = "libs/workspace" },
     { name = "marshmallow", specifier = ">=4" },
+    { name = "numpy", specifier = ">=1.26" },
     { name = "pyyaml", specifier = ">=6" },
     { name = "rapier3d", marker = "extra == 'scattering'", specifier = "==0.36.1" },
 ]
@@ -383,7 +385,9 @@ dependencies = [
     { name = "bricklib-manuals" },
     { name = "bricklib-rendering" },
     { name = "marshmallow" },
+    { name = "numpy" },
     { name = "pyyaml" },
+    { name = "scipy" },
 ]
 
 [package.metadata]
@@ -393,7 +397,9 @@ requires-dist = [
     { name = "bricklib-manuals", editable = "libs/manuals" },
     { name = "bricklib-rendering", editable = "libs/rendering" },
     { name = "marshmallow", specifier = ">=4" },
+    { name = "numpy", specifier = ">=1.26" },
     { name = "pyyaml", specifier = ">=6" },
+    { name = "scipy", specifier = ">=1.11" },
 ]
 
 [[package]]

@@ -63,11 +63,21 @@ source and model fingerprints and a draft render request. The worker reuses
 cached PNGs and camera framing per view. Batch export checks cancellation
 between views and preserves the declared order in the ZIP archive.
 
-The composition and asset draft tasks forward the optional `render_profile`.
-Asset draft caches separate profiles and include source and model fingerprints
-for realistic stills. Composition cache entries distinguish profile, engine revision and, for Cycles, sample
-limit, device setting and Blender executable identity. Workers processing
-realistic requests need a local Blender installation. Cancellation can
+Asset draft tasks carry a resolved `renderer` with `engine` and `settings`.
+Composition tasks carry a `renderers` map keyed by selected view ID. The
+server resolves each configuration before scheduling the job.
+Cache identities distinguish engine settings. Worker polls advertise
+runtimes and claims must satisfy all `required_runtimes` on a task.
+Cycles workers require local Blender. Cancellation can
 interrupt an active Blender child process. Each render worker can reuse its
 own Blender child between tasks. There is no affinity requirement and no
 scene state shared between jobs. See [persistent Cycles workers](../../docs/public/reference/rendering.md#persistent-cycles-workers).
+
+### Arrangement animation
+
+`api.render-arrangement` runs on a render worker with a draft clip request, project and cache paths
+and dependency fingerprints. It returns one frame and inventory metadata. Video export planning writes
+one versioned `arrangement-<clip index>.json` per arrangement clip in the job's frame directory.
+The file contains physical identities, endpoint poses, local enactments, settings, bounds and schedules.
+Frame workers and the encoder reuse that job's snapshot. A changed clip requires replanning.
+No graphics handles or executable object streams cross this boundary.

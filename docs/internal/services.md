@@ -68,3 +68,13 @@ imports and runtime module cycles. Type-only annotations do not create runtime
 edges. If another implementation replaces a component, reuse conformance
 inputs and define an explicit exchange boundary before moving execution.
 The [engine guide](architecture/index.md) explains the detailed data flow.
+
+## Arrangement animation
+
+Workspace captures manual group history during validation and resolves Composition and inventory
+references. The application supplies mesh bounds, viewing axes and optional gravity scattering.
+The video library assigns persistent physical instances, schedules each group relative to its
+attachment, quantizes shared endpoints and samples transformations independently of renderer state.
+Range planning publishes [one snapshot per clip](../../contracts/tasks/README.md) inside the export
+job. Workers read the snapshot and apply sampled object changes to one session per selected clip.
+An arrangement preview uses the same planner with the draft clip and the selected profile.

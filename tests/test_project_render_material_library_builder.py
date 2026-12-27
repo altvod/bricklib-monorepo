@@ -96,6 +96,11 @@ class ProjectRenderMaterialLibraryBuilderTest(unittest.TestCase):
         self.assertIsNone(resolve(0.92, layers=PrintLayers(enabled=False)).print_layers)
         self.assertIsNone(resolve(0.92, layers=PrintLayers(strength=0)).print_layers)
         self.assertIsNone(resolve(0).print_layers)
+        self.assertEqual(
+            resolve(0, layers=PrintLayers(strength=5)).print_layers.strength, 5
+        )
+        with self.assertRaises(InvalidMaterialCoefficientError):
+            resolve(0, layers=PrintLayers(strength=5.01))
         opaque = resolve(0, layers=PrintLayers(direction="x", strength=0.4))
         self.assertEqual(
             opaque.print_layers, RenderPrintLayers(0.2, 0.4, (1.0, 0.0, 0.0))

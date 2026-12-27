@@ -1687,6 +1687,8 @@ def _fallback_new_asset_source(project: Project, asset_ref: AssetRef) -> str:
             "  direction: {dx: '1', dy: '-1', dz: '0.8'}\n"
             "  up: {dx: '0', dy: '0', dz: '1'}\n"
         )
+    if asset_ref.kind == "renderer-preset":
+        return f"id: {asset_id}\nengine: pyrender\n"
     if asset_ref.kind == "lighting-preset":
         return (
             f"id: {asset_id}\n"
@@ -1725,6 +1727,11 @@ def _fallback_new_asset_source(project: Project, asset_ref: AssetRef) -> str:
                 views=[dict(id="default")],
                 instances=[],
             ),
+            sort_keys=False,
+        )
+    if asset_ref.kind == "transition-style":
+        return yaml.safe_dump(
+            dict(id=asset_id, timing=dict(duration_seconds=1.2, delay_seconds=0.08)),
             sort_keys=False,
         )
     if asset_ref.kind == "video":
@@ -2008,6 +2015,11 @@ def _project_file_path(
             project.video_export_profiles,
             reference.id,
         )
+    elif reference.kind == "transition-style":
+        relative_path = _definition_path(
+            project.transition_styles,
+            reference.id,
+        )
     elif reference.kind == "manual-animation-style":
         relative_path = _definition_path(
             project.manual_animation_styles,
@@ -2168,6 +2180,7 @@ _ASSET_ATTRIBUTES = {
     "materialized-brick": "materialized_bricks",
     "camera-preset": "camera_presets",
     "lighting-preset": "lighting_presets",
+    "renderer-preset": "renderer_presets",
     "scene-preset": "scene_presets",
     "transform-template": "transform_templates",
     "variable": "variable_definitions",
@@ -2181,6 +2194,7 @@ _ASSET_DIRECTORIES = {
     "materialized-brick": "materialized-bricks",
     "camera-preset": "camera-presets",
     "lighting-preset": "lighting-presets",
+    "renderer-preset": "renderer-presets",
     "scene-preset": "scene-presets",
     "transform-template": "transform-templates",
     "variable": "variables",
@@ -2195,6 +2209,7 @@ _PROJECT_ASSET_DIRECTORIES = {
     "document-export-profile": "document-export-profiles",
     "video-export-profile": "video-export-profiles",
     "manual-animation-style": "manual-animation-styles",
+    "transition-style": "transition-styles",
     "composition": "compositions",
     "video": "videos",
 }

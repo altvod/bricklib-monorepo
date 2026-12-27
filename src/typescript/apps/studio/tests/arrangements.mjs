@@ -1,0 +1,61 @@
+import assert from "node:assert/strict";
+
+// Exercise a draft without saving the sample video.
+export async function testArrangements(page) {
+  await page.locator("#assets-tab").click();
+  const filter = page.locator("#asset-type-filter");
+  const open = async (type, name) => {
+    await filter.selectOption(type);
+    await page.locator(".asset-card").filter({hasText: name}).first().click();
+  };
+  await open("video", "arrangement-tour");
+  const editor = page.locator(".arrangement-editor:visible").first();
+  const preview = () => page.waitForResponse(r => r.url().endsWith("/api/previews/arrangement"));
+  const button = name => editor.getByRole("button", {name, exact:true});
+  const first = preview();
+  await button("Preview clip").click();
+  const { markers, warnings } = await (await first).json();
+  assert.ok(warnings.some(text => text.includes('fixed frame')));
+  await editor.getByText(warnings[0], {exact:true}).waitFor();
+  assert.equal(markers.length, 4);
+  await button("Arrangement 1").click();
+  await editor.locator("img[src]").waitFor();
+  assert.equal(await editor.getByLabel("Preview frame").inputValue(), String(markers[1]));
+  const auto = preview();
+  await editor.getByLabel("Auto-refresh").check();
+  assert.equal((await auto).status(), 200);
+  const updated = preview();
+  await editor.getByText("Timing and paths", {exact:true}).first().click();
+  const delay = editor.getByLabel("Connection delay (seconds)").first();
+  await delay.fill("0.32");
+  await delay.press("Tab");
+  assert.ok((await (await updated).json()).markers[1] > markers[1]);
+  await editor.getByLabel("Auto-refresh").uncheck();
+  assert.equal(await delay.inputValue(), "0.32");
+  await editor.getByText("Clip settings", {exact:true}).click();
+  const control = name => editor.getByRole(["Framing", "Fit to"].includes(name) ? "combobox" : name === "Arrangement indices" ? "textbox" : "spinbutton", {name, exact:true});
+  await control("Framing").selectOption("cinematic");
+  await control("Push in start").waitFor();
+  await control("Framing").selectOption("dynamic");
+  await control("Zoom smoothing (seconds)").waitFor();
+  await control("Framing").selectOption("static");
+  await control("Fit to").selectOption("explicit");
+  assert.equal(await control("Viewport width (mm)").inputValue(), "500");
+  await control("Fit to").selectOption("arrangements");
+  await control("Arrangement indices").fill("1, 2");
+  await control("Arrangement indices").press("Tab");
+  await control("Fit to").selectOption("motion");
+  const fitted = preview();
+  await button("Preview clip").click();
+  assert.equal((await fitted).status(), 200);
+  await page.locator(".primary-editor-tab", {hasText:"Source"}).click();
+  const text = await page.locator(".source-editor").inputValue();
+  assert.match(text, /delay_seconds: 0.32/);
+  assert.match(text, /style: sweep/);
+  assert.match(text, /bounds: motion/);
+  assert.doesNotMatch(text, /width_mm: 500/);
+  assert.match(text, /composition: assembled-line/);
+  await open("transition-style", "sweep");
+  await editor.getByText("Timing and paths", {exact:true}).first().click();
+  assert.equal(await editor.getByLabel("Flight (seconds)").first().inputValue(), "1.4");
+}

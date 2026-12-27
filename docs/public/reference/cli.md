@@ -255,14 +255,14 @@ Pixel and physical output sizing are mutually exclusive.
 If no output size is configured, the CLI uses a default pixel output. If no
 framing is configured, it fits the camera to visible objects.
 
-### Still render profiles
+### Renderer selection
 
-Use `--render-profile` with `render brick` and `render composition`.
-The [profile reference](rendering.md#still-render-profiles) covers the four
-profiles and optional Blender installation.
+For brick and composition renders, use `--render-role preview` or
+`--render-role export` (default), or override the scene with
+`--renderer-preset ID`. See [renderer presets](rendering.md#renderer-presets).
 
 ```sh
-just cli project --project-dir examples/basic/project render brick brick-01-default --render-profile realistic --output-file build/brick.png
+just cli project --project-dir examples/basic/project render brick brick-01-default --render-role preview --output-file build/brick.png
 ```
 
 ### `render brick`
@@ -611,8 +611,10 @@ Render all saved views as named PNGs or select one with `--view right`.
 just cli project --project-dir examples/basic/project render composition assembled-line --output-dir build/line
 ```
 
-Select a profile with `--render-profile realistic-high` or use the
-`render-profile` field of a named CLI preset with `--render-preset NAME`.
+Use `--render-role preview` to check the preview settings or omit it to use
+each view's export renderer. Use `--renderer-preset ID` to select one renderer
+for all views. Either flag overrides the `renderer-preset` field of a named
+CLI render preset selected with `--render-preset NAME`.
 The composition retains its own framing, lighting and output dimensions.
 
 To create a composition beside a manual, use its ID and a new composition ID.

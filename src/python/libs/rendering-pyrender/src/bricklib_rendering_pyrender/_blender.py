@@ -42,7 +42,7 @@ def setup(s, data, samples, device):
         c.transmission_bounces = 8
     c.diffuse_bounces = 3
     c.glossy_bounces = 2
-    c.use_denoising = True
+    c.use_denoising = data.get("denoising", True)
     c.denoiser = "OPENIMAGEDENOISE"
     s.render.resolution_percentage = 100
     s.render.resolution_x = data["width"]
@@ -53,7 +53,7 @@ def setup(s, data, samples, device):
     s.view_settings.view_transform = "Standard"
     s.world = bpy.data.worlds.new("Studio")
     s.world.color = data["ambient"]
-    for pose, power, color, r in data["lights"]:
+    for pose, power, color, r, casts_shadows in data["lights"]:
         if r is None:
             light = bpy.data.lights.new("Point", "POINT")
             light.energy = power * 4 * math.pi
@@ -61,7 +61,7 @@ def setup(s, data, samples, device):
             light = bpy.data.lights.new("Sun", "SUN")
             light.energy = power * (1.17 if power > 1 else 0.63)
             light.angle = 2 * math.atan(max(0, r))
-        light.use_shadow = data["shadows"] and (r is None or r >= 0)
+        light.use_shadow = data["shadows"] and casts_shadows and (r is None or r >= 0)
         light.color = color
         link(s, light, pose)
     studio(s, data)
@@ -83,7 +83,7 @@ def link(s, block, pose):
     return obj
 
 
-def material(p):
+def material(p, data):
     m = bpy.data.materials.new(p["typ"])
     m.use_nodes = True
     t = m.node_tree
@@ -103,7 +103,7 @@ def material(p):
         t.links.new(e.outputs[0], t.nodes["Material Output"].inputs[0])
         m.cycles.emission_sampling = "NONE"
     elif p["typ"] != "chamfer":
-        texture(t, bs, p)
+        texture(t, bs, p, data)
     return m
 
 
@@ -148,7 +148,7 @@ def build(s, data, a):
             mesh.normals_split_custom_set(normals.tolist())
         mk = json.dumps({k: v for k, v in p.items() if k != "key"}, sort_keys=True)
         if mk not in mats:
-            mats[mk] = material(p)
+            mats[mk] = material(p, data)
         mesh.materials.append(mats[mk])
         meshes[k] = mesh
     for k, name, pose in data["objects"]:
@@ -187,7 +187,107 @@ def scalar(t, op, a, b):
     return f.outputs[0]
 
 
-def texture(t, bs, p):
+def vector(t, op, a, b=None):
+    f = node(t, "VectorMath", operation=op)
+    put(t, f.inputs[0], a)
+    if b is not None:
+        put(t, f.inputs["Scale"] if op == "SCALE" else f.inputs[1], b)
+    return f.outputs["Value" if op in ("DOT_PRODUCT", "LENGTH") else "Vector"]
+
+
+def layer_filter(t, footprint, frequency):
+    fade = node(t, "MapRange", interpolation_type="SMOOTHSTEP")
+    put(t, fade.inputs["Value"], footprint)
+    put(t, fade.inputs["From Min"], 0.15 / frequency)
+    put(t, fade.inputs["From Max"], 0.45 / frequency)
+    put(t, fade.inputs["To Min"], 1)
+    put(t, fade.inputs["To Max"], 0)
+    return fade.outputs["Result"]
+
+
+def print_relief(t, data, layers, local, normal, roughness, color):
+    """Match surface.py's analytic slope without clamping Blender bump strength."""
+    height, strength, direction = layers
+    geometry = node(t, "NewGeometry")
+    n = geometry.outputs["Normal"]
+    view = geometry.outputs["Incoming"]
+    transform = node(
+        t,
+        "VectorTransform",
+        vector_type="NORMAL",
+        convert_from="OBJECT",
+        convert_to="WORLD",
+    )
+    put(t, transform.inputs[0], direction)
+    axis = transform.outputs[0]
+    tangent = vector(
+        t, "SUBTRACT", axis, vector(t, "SCALE", n, vector(t, "DOT_PRODUCT", axis, n))
+    )
+    side = vector(t, "LENGTH", tangent)
+
+    # Approximate screen derivatives by intersecting the camera pixel with
+    # the tangent plane. A grazing view can span many layers per pixel.
+    facing = scalar(t, "MAXIMUM", 0.0001, vector(t, "DOT_PRODUCT", n, view))
+    ratio = scalar(t, "DIVIDE", vector(t, "DOT_PRODUCT", axis, view), facing)
+    gradient = vector(t, "SUBTRACT", axis, vector(t, "SCALE", n, ratio))
+    if data["scale"] is not None:
+        pixel = data["scale"] / max(data["width"], data["height"])
+    else:
+        pixel = scalar(
+            t,
+            "MULTIPLY",
+            node(t, "CameraData").outputs["View Z Depth"],
+            2 * math.tan(data["yfov"] / 2) / data["height"],
+        )
+    footprint = scalar(
+        t, "MULTIPLY", vector(t, "LENGTH", gradient), scalar(t, "DIVIDE", pixel, height)
+    )
+    visible = layer_filter(t, footprint, 1)
+    harmonic = layer_filter(t, footprint, 2)
+    phase = scalar(
+        t, "MULTIPLY", vector(t, "DOT_PRODUCT", local, direction), math.tau / height
+    )
+    wave = scalar(t, "SINE", phase, 0)
+    crown = scalar(
+        t,
+        "SUBTRACT",
+        1,
+        scalar(t, "MULTIPLY", 0.35, scalar(t, "MULTIPLY", harmonic, wave)),
+    )
+    slope = scalar(t, "MULTIPLY", scalar(t, "COSINE", phase, 0), crown)
+    slope = scalar(t, "MULTIPLY", slope, scalar(t, "MULTIPLY", visible, 0.1 * strength))
+    normal = vector(
+        t,
+        "NORMALIZE",
+        vector(t, "SUBTRACT", normal, vector(t, "SCALE", tangent, slope)),
+    )
+
+    amount = scalar(t, "MULTIPLY", strength, side)
+    groove = scalar(
+        t,
+        "MULTIPLY",
+        scalar(t, "SUBTRACT", 1, wave),
+        scalar(t, "MULTIPLY", visible, 0.5),
+    )
+    unresolved = scalar(t, "MULTIPLY", 0.035, scalar(t, "SUBTRACT", 1, visible))
+    extra = scalar(t, "ADD", scalar(t, "MULTIPLY", 0.024, groove), unresolved)
+    roughness = scalar(
+        t,
+        "MINIMUM",
+        1,
+        scalar(t, "ADD", roughness, scalar(t, "MULTIPLY", amount, extra)),
+    )
+    shade = scalar(t, "MULTIPLY", 0.045, scalar(t, "MULTIPLY", amount, groove))
+    color = vector(
+        t,
+        "SCALE",
+        color[:3] if isinstance(color, list) else color,
+        scalar(t, "SUBTRACT", 1, shade),
+    )
+    return normal, roughness, color
+
+
+def texture(t, bs, p, data):
     if p["typ"] == "floor":
         bs.inputs["Roughness"].default_value = 0.9
         calibrate(t, bs, p)
@@ -253,20 +353,11 @@ def texture(t, bs, p):
         surface = scalar(t, "MAXIMUM", roughness, 0)
         combined = scalar(t, "ADD", scalar(t, "MULTIPLY", surface, surface), extra)
         roughness = scalar(t, "MINIMUM", scalar(t, "SQRT", combined, 0), 1)
-    put(t, bs.inputs["Roughness"], roughness)
     if layers := p.get("print_layers"):
-        height, strength, direction = layers
-        projection = node(t, "VectorMath", operation="DOT_PRODUCT")
-        put(t, projection.inputs[0], local)
-        put(t, projection.inputs[1], direction)
-        phase = scalar(t, "MULTIPLY", projection.outputs["Value"], math.tau / height)
-        wave = scalar(t, "SINE", phase, 0)
-        bump = node(t, "Bump")
-        put(t, bump.inputs["Normal"], normal)
-        put(t, bump.inputs["Height"], wave)
-        put(t, bump.inputs["Strength"], strength)
-        put(t, bump.inputs["Distance"], height * 0.1 / math.tau)
-        normal = bump.outputs[0]
+        normal, roughness, color = print_relief(
+            t, data, layers, local, normal, roughness, color
+        )
+    put(t, bs.inputs["Roughness"], roughness)
     put(t, bs.inputs["Normal"], normal)
     put(t, bs.inputs["Base Color"], color)
 

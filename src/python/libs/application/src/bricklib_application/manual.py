@@ -4,6 +4,7 @@ import dataclasses
 from collections.abc import Callable
 from pathlib import Path
 
+from bricklib_application.engines import SceneRenderer
 from bricklib_core.colors.model import RgbaColor
 from bricklib_core.ids.project import ManualStyleId
 from bricklib_manuals.dsl.parser.lark.parser import LarkManualDslParser
@@ -126,7 +127,7 @@ class ProjectManualRuntimeFactory:
         processor = ManualPlanProcessor(ProjectBrickInstantiator(self.registry))
         return ManualPlanAssembler(processor).iter_prepared(plan)
 
-    def build_runtime(self) -> ManualPlanRuntime:
+    def build_runtime(self, *, role="export") -> ManualPlanRuntime:
         """
         Build a complete manual plan runtime.
         """
@@ -135,7 +136,9 @@ class ProjectManualRuntimeFactory:
         runtime_config = self.build_runtime_config()
         render_config = self._render_config or runtime_config.render_config
         step_output_renderer = DefaultStepOutputRenderer(
-            renderer=self._renderer_factory(self.project_dir, self.registry),
+            renderer=SceneRenderer(
+                self._renderer_factory(self.project_dir, self.registry), role
+            ),
             image_composer=self._image_composer_factory(),
             asset_resolver=ProjectStepRenderAssetResolver(self.registry),
             config=render_config,

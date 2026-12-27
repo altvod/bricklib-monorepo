@@ -44,6 +44,7 @@ class ProjectLibraryValidationResult:
     materialized_bricks: int
     camera_presets: int
     lighting_presets: int
+    renderer_presets: int
     scene_presets: int
     transform_templates: int
     variable_definitions: int
@@ -138,6 +139,9 @@ class ProjectLibraryCatalog:
             lighting_presets=sum(
                 len(item.library.lighting_presets) for item in selected_libraries
             ),
+            renderer_presets=sum(
+                len(item.library.renderer_presets) for item in selected_libraries
+            ),
             scene_presets=sum(
                 len(item.library.scene_presets) for item in selected_libraries
             ),
@@ -183,6 +187,7 @@ _ASSET_KINDS = {
     ),
     "camera-preset": _AssetKind("camera-preset", "camera_presets"),
     "lighting-preset": _AssetKind("lighting-preset", "lighting_presets"),
+    "renderer-preset": _AssetKind("renderer-preset", "renderer_presets"),
     "scene-preset": _AssetKind("scene-preset", "scene_presets"),
     "transform-template": _AssetKind("transform-template", "transform_templates"),
     "variable": _AssetKind("variable", "variable_definitions"),

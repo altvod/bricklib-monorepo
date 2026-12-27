@@ -179,10 +179,10 @@ from bricklib_rendering.composition.model import RasterImage
 from bricklib_rendering.composition.pillow import (
     import_pillow_image_composer_dependencies,
 )
+from bricklib_rendering.engines import DEFAULT_RENDERER, Configuration
 from bricklib_rendering.framing import FitCameraFraming, FrameVisibleObjects
 from bricklib_rendering.materialization import SingleRenderMaterial
 from bricklib_rendering.output import ImageSize, PixelRenderOutput
-from bricklib_rendering.profile import RenderProfile
 from bricklib_rendering.renderer import Renderer
 from bricklib_rendering.scene import (
     RenderObject,
@@ -288,6 +288,7 @@ class ProjectValidationResult:
     videos: int
     sets: int
     variable_definitions: int
+    transition_styles: int = 0
 
 
 @dataclasses.dataclass(frozen=True)
@@ -657,6 +658,7 @@ class BricklibApplication:
             transform_templates=len(asset_library.transform_templates),
             manual_styles=len(self.registry.manual_styles),
             manual_animation_styles=len(self.registry.manual_animation_styles),
+            transition_styles=len(self.registry.transition_styles),
             page_formats=len(self.registry.page_formats),
             document_export_profiles=len(self.registry.document_export_profiles),
             video_export_profiles=len(self.registry.video_export_profiles),
@@ -875,7 +877,7 @@ class BricklibApplication:
                     spec.current_set_id.value if spec.current_set_id else None
                 ),
             ),
-        ).build_runtime()
+        ).build_runtime(role="automatic")
         if prepared is None:
             plan = runtime.dsl_runner.interpreter.interpret(
                 runtime.dsl_runner.parser.parse(spec.content)
@@ -1364,8 +1366,16 @@ class BricklibApplication:
             _BRICK_INSTANCE_ID,
         )
         scene = self._build_scene(state, instantiator, spec.options)
+        from bricklib_application.engines import resolve
+
+        selection = spec.renderer_config or resolve(
+            self,
+            spec.options.scene_preset_id.value,
+            role=spec.render_role,
+            preset=spec.renderer_preset_id,
+        )
         return self._render_scene_to_file(
-            scene, spec.options, spec.output_file, spec.render_profile
+            scene, spec.options, spec.output_file, selection
         )
 
     def render_brick_geometry(self, spec: RenderBrickGeometrySpec) -> RenderFileResult:
@@ -1419,7 +1429,7 @@ class BricklibApplication:
                 ),
                 output_file=spec.output_file,
                 options=spec.options,
-                render_profile=spec.render_profile,
+                renderer_config=spec.renderer_config,
             )
         )
 
@@ -1645,7 +1655,7 @@ class BricklibApplication:
             )
 
         return render_app._render_scene_to_file(
-            scene, options, spec.output_file, spec.render_profile
+            scene, options, spec.output_file, spec.renderer_config
         )
 
     def inspect_brick_geometry_parts(
@@ -1863,10 +1873,10 @@ class BricklibApplication:
         scene: RenderScene,
         options: ApplicationRenderOptions,
         output_file: Path,
-        profile: RenderProfile = RenderProfile.INTERACTIVE,
+        config: Configuration = DEFAULT_RENDERER,
     ) -> RenderFileResult:
         request = self._build_request(scene, options)
-        result = self.renderer_for_profile(profile).render(request)
+        result = self.renderer_for_config(config).render(request)
         output_file.parent.mkdir(parents=True, exist_ok=True)
         output_file.write_bytes(result.image)
         return RenderFileResult(
@@ -1900,18 +1910,11 @@ class BricklibApplication:
             )
         )
 
-    def renderer_for_profile(self, profile: RenderProfile) -> Renderer:
+    def renderer_for_config(self, config: Configuration) -> Renderer:
         """Choose a still renderer per request without changing interactive sessions."""
-        profile = RenderProfile(profile)
-        source = self._renderer_instance()
-        if profile is RenderProfile.INTERACTIVE:
-            return source
-        from bricklib_rendering_pyrender.cycles import CyclesRenderer
-        from bricklib_rendering_pyrender.renderer import TrimeshPyrenderRenderer
+        from bricklib_application.engines import create_renderer
 
-        if not isinstance(source, TrimeshPyrenderRenderer):
-            raise ValueError("Realistic profiles require the default scene builder.")
-        return CyclesRenderer(source, profile)
+        return create_renderer(self._renderer_instance(), config)
 
     def _renderer_instance(self) -> Renderer:
         # A draft swaps in a registry with its own material library.
@@ -2736,6 +2739,7 @@ class _ApplicationInventoryContentResolver(InventoryContentResolver):
             self.app.render_brick(
                 RenderBrickSpec(
                     materialized_brick_id=materialized_brick_id,
+                    render_role="navigation",
                     output_file=output_file,
                     options=options,
                 )

@@ -112,7 +112,10 @@ the finish. Color swatches show pigment and specks without the lighting effects.
 
 Under **Print layers**, turn **Layers** on for opaque or transparent
 materials. **Layer height (mm)** controls spacing, **Layer strength** controls
-the relief and **Default print direction** sets the local build vector.
+the relief from 0 to 5 and **Default print direction** sets the local build vector.
+Try 1.5 on matte plastic or 0.2 on clear inserts. Strong relief distorts
+reflections and the view through clear parts. At a distance, fine ridges
+blend into the surface roughness instead of forming bands.
 Choose **Off** to hide ridges while keeping your settings. Fine grain
 remains independent.
 
@@ -131,7 +134,7 @@ refraction** of 1.47 and **Transmission haze** of 0.25. Set **Roughness** to
 8% for sharp reflections. Adjust **Specular strength** above or below the
 natural level of 50% to brighten or dim them. This control also works on
 opaque plastic. Keep **Opacity** at 100% and **Metallic** at 0%. Check the effect in a composition with contrasting
-objects behind the insert. **Render realistic** shows the refracted view.
+objects behind the insert. A Cycles render shows the refracted view.
 Saving the material affects every assignment that references it.
 
 ## Edit material specks
@@ -334,22 +337,20 @@ unchanged and never contribute to a build.
 and use **Save** to write the set. Combinations survive switching views
 and workspace tabs. Closing the set or reloading the browser clears them.
 
-## Render a realistic still
+## Render a still
 
-In a composition or a supported asset preview, select **Render realistic**
-to inspect the current draft in a separate window. Download that image
-directly or close the window to resume editing. Refresh, Auto-refresh,
-camera movement and thumbnails stay interactive.
+Open **Render ▾** in a composition or supported asset preview. Choose
+**Preview**, **Export** or a named renderer preset. The menu starts with
+Export and remembers your choice in this tab. Changing it leaves the scene
+and automatic preview unchanged.
 
-**Export profile** applies to PNG and composition ZIP downloads in the current
-tab. It starts at **Interactive**. Choose **Realistic Draft** for a quick
-check, **Realistic** for general use or **Realistic High** for a higher
-sample limit. **Render realistic** uses that quality, defaulting to
-**Realistic** when exports are interactive. Changing the selection alone
-does not start a render or edit the project.
+- **Render once** opens a separate preview with a PNG download.
+- **Download PNG** renders the current view.
+- **Export all views (ZIP)** renders every named composition view.
 
-Realistic profiles require [Blender with Cycles](rendering.md#optional-blender-installation)
-on the rendering host. If unavailable, choose **Interactive** for exports.
+Cycles requires [Blender](rendering.md#optional-blender-installation) on
+the render host. Studio shows availability in the menu. Camera movement
+and thumbnails use Pyrender.
 
 ## Inspect a preview
 
@@ -459,3 +460,21 @@ New compositions start with the manual style and four camera angles.
 Using an existing composition ID in the same scope stages replacement
 placements for review. Its views are preserved. Save or revert any earlier
 edits to that composition before updating it.
+
+## Preview an arrangement animation
+
+Open the basic project's **arrangement-tour** video, or choose **Add arrangement** in a video editor.
+Pick the initial source and add transitions. Every destination is also the next source. Moving a
+transition moves its destination and incoming style together. Open **Clip settings** to choose stock,
+shared leftovers and a scene preset. Select a transition style or expand the motion controls to
+override individual fields.
+
+Open **Clip settings** → **Camera framing**. Choose **Static** for a constant scale, **Dynamic**
+to follow the pieces or **Cinematic** for a pull-back and push-in. Static framing can fit the
+motion, fit selected arrangements or use an explicit target and viewport width. The orbit
+remains independent. A whole-clip fit may take longer to preview because it samples every frame.
+
+Choose **Preview clip** or enable **Auto-refresh**, then select an arrangement button or drag the frame slider and release it.
+The preview shows the 3D layer at the export profile's frame rate. The table shows available,
+primary, leftover, hidden, incoming and outgoing quantities for each brick. The **Export** tab
+renders the complete draft including other clips and overlays. See [Arrangement animations](video.md#arrangement-animations).

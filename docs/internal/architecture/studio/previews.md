@@ -7,6 +7,7 @@
 
 | Surface | Refresh policy |
 | --- | --- |
+| Arrangement clips | Preview clip on demand, optional per-clip Auto-refresh and frame slider. Show stale results until refreshed. |
 | Asset browser thumbnails | Queue saved representations as needed. Settings controls image refresh and caches. |
 | [Materializations](../../../../src/typescript/apps/studio/src/editor/materializations.js) | Read the saved catalogue by geometry owner and ID. Refresh on creation and on request. Queue visible thumbnails independently of draft preview controls. |
 | Set editor and Inventory | Show entries in draft order. Update aliases and quantities locally. Queue visible thumbnails of saved materialized bricks using the browser cache and dimensions. |
@@ -102,7 +103,8 @@ and on hover. Check the focus hint and the full-window layout where available.
 ## Explicit stills
 
 The shared [still controls](../../../../src/typescript/apps/studio/src/editor/still-render.js)
-keep the export profile in tab companion state. Only explicit still requests
+keep the renderer selection in tab companion state. Requests carry a role
+or a preset ID.
 send a profile. Their modal owns the request and its abort signal. A result
 never replaces the live image or changes the auto-refresh schedule. Asset
 stills use the draft snapshot and current preview settings. A composition PNG

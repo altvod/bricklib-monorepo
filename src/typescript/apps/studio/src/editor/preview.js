@@ -122,6 +122,7 @@ export function createPreview({redrawPreviewContent, enqueueAssetPreview, render
       if (pages && state.documentPreviewStates[pages]?.status === "error") delete state.documentPreviewStates[pages];
     }
     tab.companionState.editorPreviewDraft = currentEditorPreviewSnapshot(tab);
+    tab.companionState.explicitPreview = !automatic;
     updatePreviewToolbarStatus(tab);
     redrawPreviewContent(tab);
     saveEditorWorkspace();
@@ -152,6 +153,7 @@ export function createPreview({redrawPreviewContent, enqueueAssetPreview, render
       view: previewViewStateForTab(tab),
       modes: previewViewModesForTab(tab),
       onChange(view) {
+        tab.companionState.explicitPreview = false;
         tab.companionState.previewView = view;
         renderEditor();
         saveEditorWorkspace();

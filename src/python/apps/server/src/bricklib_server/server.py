@@ -47,7 +47,11 @@ from bricklib_server.cache import (
     _preview_cache_dir,
 )
 from bricklib_server.catalog import _project_tree_response
-from bricklib_server.compositions import composition_response, scatter_response
+from bricklib_server.compositions import (
+    arrangement_response,
+    composition_response,
+    scatter_response,
+)
 from bricklib_server.editing import (
     _asset_copy_settings_plan_response,
     _asset_metadata_response,
@@ -176,7 +180,15 @@ class BricklibApiRouter:
             if parsed.path == "/api/health":
                 return _json_response(_health_response(self._app, self._config))
             if parsed.path == "/api/project":
-                return _json_response(_project_response(self._app))
+                from bricklib_tasks.worker_task_types import RENDER_CAPABILITIES
+
+                workers = self._worker_orchestrator
+                runtimes = (
+                    workers.available_runtimes(RENDER_CAPABILITIES)
+                    if isinstance(workers, RemoteScheduler)
+                    else None
+                )
+                return _json_response(_project_response(self._app, runtimes))
             if parsed.path == "/api/project/tree":
                 return _json_response(_project_tree_response(self._app.registry))
             if parsed.path == "/api/previews/capabilities":
@@ -511,6 +523,12 @@ class BricklibApiRouter:
                         str(self._app.project_dir)
                     )
                 return _json_response(response)
+            if parsed.path == "/api/previews/arrangement":
+                return _json_response(
+                    arrangement_response(
+                        self._app, self._config, self._worker_orchestrator, body
+                    )
+                )
             if parsed.path == "/api/sets/scatter":
                 return _json_response(scatter_response(self._app, body))
             if parsed.path in ("/api/manuals/composition", "/api/previews/composition"):
@@ -648,6 +666,7 @@ class _BricklibRequestHandler(BaseHTTPRequestHandler):
         if urlparse(self.path).path in (
             "/api/manuals/edit",
             "/api/previews/manual-steps",
+            "/api/previews/arrangement",
             "/api/previews/composition",
             "/api/previews/manual-editor",
         ):

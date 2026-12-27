@@ -24,6 +24,7 @@ from bricklib_assets.serialization.schemas.material import MaterialSchema
 from bricklib_assets.serialization.schemas.rendering import (
     CameraPresetSchema,
     LightingPresetSchema,
+    RendererPresetSchema,
     ScenePresetSchema,
 )
 from bricklib_documents.configuration import (
@@ -40,6 +41,7 @@ from bricklib_manuals.dsl.parser.lark.parser import LarkManualDslParser
 from bricklib_manuals.serialization.schemas.manual_animation import (
     ManualAnimationStyleSchema,
 )
+from bricklib_video.serialization.schemas.arrangement import TransitionStyleSchema
 from bricklib_video.serialization.schemas.video import (
     VideoExportProfileSchema,
     VideoSchema,
@@ -449,6 +451,7 @@ _SCHEMAS_BY_KIND: dict[str, type[Schema]] = {
     "materialized-brick": MaterializedBrickSchema,
     "camera-preset": CameraPresetSchema,
     "lighting-preset": LightingPresetSchema,
+    "renderer-preset": RendererPresetSchema,
     "scene-preset": ScenePresetSchema,
     "transform-template": TransformTemplateSchema,
     "variable": VariableDefinitionSchema,
@@ -456,6 +459,7 @@ _SCHEMAS_BY_KIND: dict[str, type[Schema]] = {
     "document": DocumentConfigSchema,
     "manual-style": ManualStyleSchema,
     "manual-animation-style": ManualAnimationStyleSchema,
+    "transition-style": TransitionStyleSchema,
     "page-format": PageFormatSchema,
     "document-export-profile": DocumentExportProfileSchema,
     "composition": CompositionSchema,

@@ -12,12 +12,12 @@ export async function testMaterialSpecks(page) {
   const layers = page.getByRole("combobox", {name: "Layers", exact: true});
   assert.equal(await layers.inputValue(), "off");
   await layers.selectOption("on");
-  await page.getByLabel("Layer strength").fill("0.24");
+  await page.getByLabel("Layer strength").fill("3.25");
   await page.getByLabel("Default print direction").selectOption("y");
   await layers.selectOption("off");
   await page.getByLabel("Layer strength").waitFor({state: "detached"});
   await layers.selectOption("on");
-  assert.equal(await page.getByLabel("Layer strength").inputValue(), "0.24");
+  assert.equal(await page.getByLabel("Layer strength").inputValue(), "3.25");
   const specular = page.locator(".material-coefficient-field", {hasText: "Specular strength"})
     .locator("input[type=number]");
   assert.equal(await specular.inputValue(), "50");
@@ -62,6 +62,7 @@ export async function testMaterialSpecks(page) {
   assert.match(text, /haze: 0.29/);
   assert.match(text, /ior: 1.52/);
   assert.match(text, /print_layers:/);
+  assert.match(text, /strength: 3\.25/);
   assert.match(text, /direction:\s+dx: 0(?:\.0)?\s+dy: 1/);
   assert.match(text, /layer_height_mm: 0.18/);
   assert.match(text, /#221133/);

@@ -18,6 +18,7 @@ from bricklib_manuals.dsl.parser.lark.parser import LarkManualDslParser
 from bricklib_video.export_profiles import VideoExportProfile
 from bricklib_video.loaders import VideoConfigLoader, VideoExportProfileLoader
 from bricklib_video.model import (
+    ArrangementClip,
     CompositionClip,
     HoldClip,
     ManualAnimationClip,
@@ -104,6 +105,15 @@ class ResolvedManualAnimationClip(ResolvedVideoClip):
 
 
 @dataclasses.dataclass(frozen=True)
+class ResolvedArrangementClip(ResolvedVideoClip):
+    """Frozen clip with independently addressable transitions."""
+
+    source: ArrangementClip
+    layers: tuple[VideoLayer, ...]
+    sequence: object
+
+
+@dataclasses.dataclass(frozen=True)
 class ResolvedCompositionClip(ResolvedVideoClip):
     """
     Static composition clip with project-resolved layer assets.
@@ -158,12 +168,16 @@ class ProjectVideoResolver:
         project_dir: str | Path,
         registry: Project,
         *,
+        arrangement_geometry=None,
+        prepared_directory=None,
         formula_evaluator: FormulaEvaluator | None = None,
         progress_reporter: VideoProgressReporter | None = None,
         progress_context: str | None = None,
     ) -> None:
         self.project_dir = Path(project_dir).expanduser().resolve()
         self.registry = registry
+        self.arrangement_geometry = arrangement_geometry
+        self.prepared_directory = prepared_directory
         self._formula_evaluator = formula_evaluator or ProjectFormulaEvaluator(
             list(registry.asset_library.variable_definitions)
         )
@@ -262,6 +276,18 @@ class ProjectVideoResolver:
         clip_index: int,
         clip: VideoClip,
     ) -> ResolvedVideoClip:
+        if isinstance(clip, ArrangementClip):
+            from bricklib_workspace.videos.arrangements import resolve_sequence
+
+            try:
+                sequence = resolve_sequence(self, clip, clip_index)
+            except (KeyError, ValueError) as exc:
+                raise VideoResolutionError(
+                    f"Arrangement clip {clip_index}: {exc}"
+                ) from exc
+            return ResolvedArrangementClip(
+                clip, self._resolve_video_layers(clip.layers), sequence
+            )
         if isinstance(clip, ManualAnimationClip):
             return self._resolve_manual_clip(clip_index, clip)
         if isinstance(clip, CompositionClip):
@@ -335,7 +361,21 @@ class ProjectVideoResolver:
         clips: list[TimelineClip] = []
         start = 0.0
         for index, clip in enumerate(resolved.clips):
-            events, duration = _timeline_events_for_clip(clip)
+            if isinstance(clip, ResolvedArrangementClip):
+                duration = (
+                    clip.sequence.frames(export_profile.frame_rate)
+                    / export_profile.frame_rate
+                )
+                events = (
+                    CompositionTimelineEvent(
+                        offset_seconds=0.0,
+                        duration_seconds=duration,
+                        background=clip.source.background,
+                    ),
+                    *_layer_timeline_events(clip.layers, duration),
+                )
+            else:
+                events, duration = _timeline_events_for_clip(clip)
             clips.append(
                 TimelineClip(
                     clip_index=index,

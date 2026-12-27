@@ -15,22 +15,22 @@ from PIL import Image
 from bricklib_cli.config import BricklibCliConfigLoader
 from bricklib_cli.tool import BricklibCli, _build_parser
 from bricklib_core.orchestration.cancellation import TaskCancelledError
+from bricklib_rendering.engines import configure
 from bricklib_rendering.errors import MissingRenderDependencyError, RenderBackendError
 from bricklib_rendering.lighting import ReflectionEnvironment
 from bricklib_rendering.material import RenderTransmission
 from bricklib_rendering.output import ImageSize
-from bricklib_rendering.profile import RenderProfile
 from bricklib_rendering_pyrender import cycles
 from bricklib_rendering_pyrender.cycles_scene import _line_strips, write_scene
 
 
 class CyclesTest(unittest.TestCase):
-    def test_profile_selection_and_preset_precedence(self):
+    def test_renderer_selection_and_preset_precedence(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             (root / "cli.yaml").write_text(
                 "version: 1\ndefaults:\n  render-preset: photo\n"
-                "render-presets:\n  photo:\n    render-profile: realistic-high\n"
+                "render-presets:\n  photo:\n    renderer-preset: photo-quality\n"
             )
             config = BricklibCliConfigLoader().load(root)
         app = Mock()
@@ -40,12 +40,19 @@ class CyclesTest(unittest.TestCase):
         cli = BricklibCli(app, config, stdout=io.StringIO())
         parser = _build_parser()
         for flags, expected in [
-            ([], RenderProfile.REALISTIC_HIGH),
-            (["--render-profile", "interactive"], RenderProfile.INTERACTIVE),
+            ([], "photo-quality"),
+            (["--renderer-preset", "my-renderer"], "my-renderer"),
+            (["--render-role", "preview"], None),
         ]:
             ns = parser.parse_args(["project", "render", "brick", "one", *flags])
             ns.command_factory(ns).invoke(cli)
-            self.assertIs(app.render_brick.call_args.args[0].render_profile, expected)
+            self.assertEqual(
+                app.render_brick.call_args.args[0].renderer_preset_id, expected
+            )
+            self.assertEqual(
+                app.render_brick.call_args.args[0].render_role,
+                "preview" if expected is None else "export",
+            )
             ns = parser.parse_args(
                 [
                     "project",
@@ -59,16 +66,38 @@ class CyclesTest(unittest.TestCase):
             )
             with patch("bricklib_cli.tool.render_files", return_value=[]) as render:
                 ns.command_factory(ns).invoke(cli)
-                self.assertIs(render.call_args.kwargs["render_profile"], expected)
+                self.assertEqual(
+                    render.call_args.kwargs["renderer_preset_id"], expected
+                )
+                self.assertEqual(
+                    render.call_args.kwargs["render_role"],
+                    "preview" if expected is None else "export",
+                )
+
+    def test_removed_selection_is_rejected(self):
+        from bricklib_cli.config import BricklibCliConfigError
+        from bricklib_cli.tool import _ArgumentExit
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "cli.yaml").write_text(
+                "version: 1\nrender-presets:\n  photo:\n    render-profile: realistic\n"
+            )
+            with self.assertRaisesRegex(BricklibCliConfigError, "renderer-preset"):
+                BricklibCliConfigLoader().load(root)
+        with self.assertRaisesRegex(_ArgumentExit, "unrecognized arguments"):
+            _build_parser().parse_args(
+                ["project", "render", "brick", "one", "--render-profile", "realistic"]
+            )
 
     def test_dependency_is_optional(self):
         with patch.dict(os.environ, BRICKLIB_BLENDER="/missing/bricklib/blender"):
             with self.assertRaisesRegex(
                 MissingRenderDependencyError, "BRICKLIB_BLENDER"
             ):
-                cycles.CyclesRenderer(Mock(), RenderProfile.REALISTIC)
+                cycles.CyclesRenderer(Mock(), configure("cycles"))
             with self.assertRaises(ValueError):
-                cycles.CyclesRenderer(Mock(), RenderProfile.INTERACTIVE)
+                cycles.CyclesRenderer(Mock(), configure("pyrender"))
 
     def test_cancel_stops_child(self):
         with (
@@ -199,12 +228,10 @@ class CyclesTest(unittest.TestCase):
                 Image.new("RGBA", (4, 3), (0, 0, 0, 0)).save(directory / "image.png")
 
             run.side_effect = render
-            for profile, samples in [
-                (RenderProfile.REALISTIC_DRAFT, 16),
-                (RenderProfile.REALISTIC, 64),
-                (RenderProfile.REALISTIC_HIGH, 256),
-            ]:
-                renderer = cycles.CyclesRenderer(source, profile)
+            for samples in (16, 32, 64, 128, 256, 512, 1024):
+                renderer = cycles.CyclesRenderer(
+                    source, configure("cycles", {"max_samples": samples})
+                )
                 result = renderer.render(request)
                 command, directory = run.call_args.args
                 self.assertEqual(command[-2], str(samples))
@@ -214,7 +241,7 @@ class CyclesTest(unittest.TestCase):
                 with Image.open(io.BytesIO(result.image)) as png:
                     self.assertEqual(png.getpixel((0, 0)), (51, 102, 153, 255))
 
-    def test_default_worker_shared_across_profiles_without_changing_cache(self):
+    def test_default_worker_shared_across_settings_without_changing_cache(self):
         source = Mock()
         source.dependencies.pillow_image = Image
         output = Mock(pixel_size=ImageSize(4, 3))
@@ -233,8 +260,12 @@ class CyclesTest(unittest.TestCase):
             patch.object(cycles.worker, "render", side_effect=render) as run,
         ):
             os.environ.pop("BRICKLIB_CYCLES_PERSISTENT", None)
-            draft = cycles.CyclesRenderer(source, RenderProfile.REALISTIC_DRAFT)
-            high = cycles.CyclesRenderer(source, RenderProfile.REALISTIC_HIGH)
+            draft = cycles.CyclesRenderer(
+                source, configure("cycles", {"max_samples": 16})
+            )
+            high = cycles.CyclesRenderer(
+                source, configure("cycles", {"max_samples": 256})
+            )
             draft.render(Mock())
             high.render(Mock())
             first, second = run.call_args_list
@@ -244,5 +275,7 @@ class CyclesTest(unittest.TestCase):
             self.assertFalse(first.args[2].exists())
             self.assertNotEqual(draft.cache_identity(), high.cache_identity())
             os.environ["BRICKLIB_CYCLES_PERSISTENT"] = "0"
-            isolated = cycles.CyclesRenderer(source, RenderProfile.REALISTIC_HIGH)
+            isolated = cycles.CyclesRenderer(
+                source, configure("cycles", {"max_samples": 256})
+            )
             self.assertEqual(isolated.cache_identity(), high.cache_identity())

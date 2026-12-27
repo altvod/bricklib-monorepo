@@ -9,6 +9,7 @@ from bricklib_core.ids.asset_library import (
     LightingPresetId,
     MaterialId,
     MaterializedBrickId,
+    RendererPresetId,
     ScenePresetId,
     TransformTemplateId,
     VariableDefinitionId,
@@ -26,6 +27,7 @@ from bricklib_core.ids.project import (
     ManualStyleId,
     PageFormatId,
     ProjectId,
+    TransitionStyleId,
     VideoExportProfileId,
     VideoId,
 )
@@ -145,6 +147,14 @@ class LightingPresetIdSchema(ItemIdSchema):
     dataclass_type = LightingPresetId
 
 
+class RendererPresetIdSchema(ItemIdSchema):
+    """
+    Marshmallow field for renderer preset IDs.
+    """
+
+    dataclass_type = RendererPresetId
+
+
 class ScenePresetIdSchema(ItemIdSchema):
     """
     Marshmallow field for scene preset IDs.
@@ -159,6 +169,14 @@ class ManualStyleIdSchema(ItemIdSchema):
     """
 
     dataclass_type = ManualStyleId
+
+
+class TransitionStyleIdSchema(ItemIdSchema):
+    """
+    Marshmallow field for transition style IDs.
+    """
+
+    dataclass_type = TransitionStyleId
 
 
 class ManualAnimationStyleIdSchema(ItemIdSchema):

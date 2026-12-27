@@ -81,6 +81,11 @@ def _project_tree_response(project: Project) -> dict[str, object]:
                     ),
                     _definition_group(
                         project.id.value,
+                        "transition-style",
+                        project.transition_styles,
+                    ),
+                    _definition_group(
+                        project.id.value,
                         "manual-animation-style",
                         project.manual_animation_styles,
                     ),
@@ -158,6 +163,7 @@ def _library_tree_node(project_library) -> dict[str, object]:
             _asset_group(library_id, "materialized-brick", library.materialized_bricks),
             _asset_group(library_id, "camera-preset", library.camera_presets),
             _asset_group(library_id, "lighting-preset", library.lighting_presets),
+            _asset_group(library_id, "renderer-preset", library.renderer_presets),
             _asset_group(library_id, "scene-preset", library.scene_presets),
             _asset_group(library_id, "transform-template", library.transform_templates),
             _asset_group(library_id, "variable", library.variable_definitions),

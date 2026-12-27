@@ -17,10 +17,12 @@ from bricklib_core.ids.project import (
     ManualId,
     PageFormatId,
     ProjectId,
+    TransitionStyleId,
     VideoExportProfileId,
     VideoId,
 )
 from bricklib_manuals.animation.style import ManualAnimationStyle
+from bricklib_video.serialization.schemas.arrangement import TransitionStyle
 from bricklib_workspace.project.manual_style import ManualStyle
 from bricklib_workspace.project.model.policies import ProjectPolicies
 
@@ -145,6 +147,30 @@ class ManualStyleDefinition:
     def tags(self):
         """
         Return metadata tags for the manual style.
+        """
+        return self.style.tags
+
+
+@dataclasses.dataclass(frozen=True)
+class TransitionStyleDefinition:
+    """
+    Reusable transition style discovered in a project.
+    """
+
+    style: TransitionStyle
+    path: Path
+
+    @property
+    def id(self) -> TransitionStyleId:
+        """
+        Return the transition style ID.
+        """
+        return self.style.id
+
+    @property
+    def tags(self) -> tuple[str, ...]:
+        """
+        Return metadata tags for the transition style.
         """
         return self.style.tags
 
@@ -344,6 +370,9 @@ class Project:
     video_export_profiles: tuple[VideoExportProfileDefinition, ...] = dataclasses.field(
         default_factory=tuple
     )
+    transition_styles: tuple[TransitionStyleDefinition, ...] = dataclasses.field(
+        default_factory=tuple
+    )
     manual_animation_styles: tuple[ManualAnimationStyleDefinition, ...] = (
         dataclasses.field(default_factory=tuple)
     )
@@ -376,6 +405,11 @@ class Project:
             self,
             "video_export_profiles",
             tuple(self.video_export_profiles),
+        )
+        object.__setattr__(
+            self,
+            "transition_styles",
+            tuple(self.transition_styles),
         )
         object.__setattr__(
             self,
@@ -414,6 +448,10 @@ class Project:
         _ensure_unique_values(
             [profile.id.value for profile in self.video_export_profiles],
             "video export-profile ID",
+        )
+        _ensure_unique_values(
+            [style.id.value for style in self.transition_styles],
+            "transition style ID",
         )
         _ensure_unique_values(
             [style.id.value for style in self.manual_animation_styles],

@@ -23,7 +23,7 @@ from bricklib_core.ids.project import (
 )
 from bricklib_core.models.reference import GeneratedRegularObjectType
 from bricklib_documents.model import ManualSection
-from bricklib_rendering.profile import RenderProfile
+from bricklib_rendering.engines import DEFAULT_RENDERER, Configuration
 from bricklib_server.http import BricklibServerConfig, _asset_ref_response
 from bricklib_server.preview_options import (
     _port_preview_match_response,
@@ -87,7 +87,7 @@ def _manual_step_preview_output_file(
 ) -> Path:
     key = json.dumps(
         [
-            "manual-png-2",
+            "manual-png-3",
             dependencies,
             step_index,
             step_key,
@@ -161,7 +161,7 @@ def _draft_preview_cache_key(
     asset_ref: AssetRef,
     updated_asset_id: str,
     updated_content: str,
-    render_profile: RenderProfile = RenderProfile.INTERACTIVE,
+    renderer_config: Configuration = DEFAULT_RENDERER,
     preview_width: int,
     preview_height: int,
     preview_scale: int,
@@ -171,7 +171,7 @@ def _draft_preview_cache_key(
     generated_object_size: float | None = None,
 ) -> str:
     payload = {
-        "version": 6,
+        "version": 7,
         "reflection_environments": _reflection_dependencies(app),
         "project_id": app.registry.id.value,
         "asset_ref": _asset_ref_response(asset_ref),
@@ -184,8 +184,8 @@ def _draft_preview_cache_key(
         "scale": preview_scale,
         "preview_color": _rgb_color_to_hex(preview_color) if preview_color else None,
     }
-    if render_profile != RenderProfile.INTERACTIVE:
-        payload["cycles"] = ("cycles-v1", render_profile.value, render_profile.samples)
+    payload["renderer"] = renderer_config.identity()
+    if renderer_config.engine != "pyrender":
         payload["dependencies"] = manual_preview_keys(app, "", None, None)
     if generated_object_shape is not None:
         payload["generated_object_shape"] = generated_object_shape.value

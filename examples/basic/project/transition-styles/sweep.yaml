@@ -1,0 +1,15 @@
+id: sweep
+description: Sweep pieces along curved paths and slow down as they connect.
+timing:
+  duration_seconds: 1.4
+  delay_seconds: 0.16
+  easing: ease-out
+trajectory:
+  path:
+    type: curved
+    curvature_ratio: 0.18
+  approach:
+    mode: direction
+    distance_mm: 6
+  reference_frame: subassembly
+seed: 34

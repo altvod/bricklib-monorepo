@@ -60,3 +60,27 @@ class RemoteTests(unittest.TestCase):
                     self.assertEqual(future.result(2), {"ok": True})
                     self.assertEqual(seen, [progress])
                 self.assertTrue(post(self.url + "/heartbeat", body)["cancel"])
+
+    def test_runtime_claim(self):
+        task = TaskSpec(
+            "still",
+            required_capabilities=("opengl-render",),
+            required_runtimes=("cycles",),
+        )
+        with ThreadPoolExecutor(1) as pool:
+            future = pool.submit(self.scheduler.run, task)
+            for _ in range(50):
+                if self.scheduler._jobs:
+                    break
+                time.sleep(0.01)
+            body = dict(pool="render", worker="worker", pid=1, runtimes=["pyrender"])
+            self.assertEqual(post(self.url + "/claim", body), {})
+            self.assertEqual(
+                self.scheduler.available_runtimes(("opengl-render",)), {"pyrender"}
+            )
+            lease = post(self.url + "/claim", {**body, "runtimes": ["cycles"]})
+            post(
+                self.url + "/finish",
+                dict(lease=lease["lease"], result=encode_result(TaskSucceeded())),
+            )
+            self.assertEqual(future.result(2), {})

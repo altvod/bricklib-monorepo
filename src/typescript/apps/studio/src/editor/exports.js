@@ -1,3 +1,5 @@
+import { rendererEditor } from "./renderer.js";
+import { transitionStyleEditor } from "./arrangements.js";
 import { compositionEditor, scatterButton } from "./composition.js";
 import { sendJson } from "../api.ts";
 import { cloneSetDraft, normalizedSetDraft, setBrickAliases, setBrickErrors, setBrickHasErrors, setDraft, setSourceObject } from "../assets.js";
@@ -660,6 +662,9 @@ export function createExports({initializeAssetPreviewsIn, openAsset, reloadProje
       case "camera-preset":
         card.appendChild(renderCameraPresetEditor(tab));
         break;
+      case "renderer-preset":
+        card.appendChild(rendererEditor(tab, applyStructuredAssetDraft));
+        break;
       case "lighting-preset":
         card.appendChild(renderLightingPresetEditor(tab));
         break;
@@ -674,6 +679,9 @@ export function createExports({initializeAssetPreviewsIn, openAsset, reloadProje
         break;
       case "video-export-profile":
         card.appendChild(renderVideoExportProfileEditor(tab));
+        break;
+      case "transition-style":
+        card.appendChild(transitionStyleEditor(tab, data, applyStructuredAssetDraft));
         break;
       case "manual-animation-style":
         card.appendChild(renderManualAnimationStyleEditor(tab));

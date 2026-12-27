@@ -1,12 +1,8 @@
 import { makeElement } from "../foundation.js";
 import { makeActionButton } from "../preview-controls.js";
 
-const profiles = [
-  ["interactive", "Interactive"],
-  ["realistic-draft", "Realistic Draft"],
-  ["realistic", "Realistic"],
-  ["realistic-high", "Realistic High"],
-];
+import { state } from "../state.js";
+import { scenePresetDraft } from "../models.js";
 
 function download(url, filename) {
   const link = document.createElement("a");
@@ -17,10 +13,9 @@ function download(url, filename) {
 
 // A one-shot render has its own lifetime. It never writes to the editor's
 // automatic preview, the selected pose, or the thumbnail queue.
-async function runStill(request, profile, preview, all) {
+async function runStill(request, selection, title, preview, all) {
   const controller = new AbortController();
   const dialog = makeElement("dialog", { className: "still-render-dialog" });
-  const title = profiles.find(([id]) => id === profile)[1];
   const heading = preview ? title + " preview" : "Export " + (all ? "ZIP" : "PNG") + " · " + title;
   dialog.setAttribute("aria-label", heading);
   const close = makeElement("button", { className: "action-button compact", text: "Cancel" });
@@ -42,7 +37,7 @@ async function runStill(request, profile, preview, all) {
   document.body.append(dialog);
   dialog.showModal();
   try {
-    const { url, filename } = await request(profile, all, controller.signal);
+    const { url, filename } = await request(selection, all, controller.signal);
     if (!dialog.open) return;
     if (!preview) {
       download(url, filename);
@@ -63,9 +58,7 @@ async function runStill(request, profile, preview, all) {
   } catch (error) {
     if (!dialog.open) return;
     const message = error.message?.split(/:\s*Traceback \(most recent call last\)/)[0];
-    status.textContent = message?.includes("Realistic profiles require Blender")
-      ? "Realistic rendering requires Blender 4.0 or later with Cycles on the render host. Choose Interactive for exports without Blender."
-      : message || "Rendering failed.";
+    status.textContent = message || "Rendering failed.";
     status.setAttribute("role", "alert");
   } finally {
     progress.remove();
@@ -73,39 +66,91 @@ async function runStill(request, profile, preview, all) {
   }
 }
 
-export function stillActions(tab, request, multiple = false) {
-  const state = tab.companionState;
-  const select = makeElement("select");
-  for (const [id, label] of profiles) select.add(new Option(label, id));
-  select.value = state.exportRenderProfile || "interactive";
-  const profile = makeElement("label", { className: "still-profile" });
-  profile.append("Export profile", select);
-  const button = (label, icon, run) => {
-    const action = makeActionButton("compact", label, icon);
-    action.type = "button";
-    action.onclick = run;
-    return action;
+function sceneRoles(tab, currentScene) {
+  if (tab.asset?.asset_type === "scene-preset") {
+    const draft = scenePresetDraft(tab);
+    return {preview: draft.previewRendererPresetId, export: draft.exportRendererPresetId};
+  }
+  const scenes = state.project.scene_renderers;
+  return scenes[currentScene?.() || Object.keys(scenes)[0]] || {};
+}
+
+export function stillActions(tab, request, currentScene) {
+  const button = makeActionButton("compact still-trigger", "Render ▾", "camera-preset");
+  button.type = "button";
+  button.setAttribute("aria-label", "Render");
+  const menu = makeElement("div", {className: "still-menu"});
+  menu.popover = "auto";
+  button.popoverTargetElement = menu;
+
+  function populate() {
+    const project = state.project;
+    const roles = sceneRoles(tab, currentScene);
+    const label = makeElement("label", {text: "Renderer"});
+    const select = makeElement("select", {className: "structured-input"});
+    select.setAttribute("aria-label", "Renderer");
+    label.append(select);
+    const description = makeElement("p");
+    const options = [];
+    function add(group, title, id, selection) {
+      const preset = project.renderer_presets.find(p => p.id === id);
+      const engine = id ? project.render_engines.find(e => e.id === preset?.engine)
+        : project.render_engines.find(e => e.default);
+      const name = id || engine?.name || "Default";
+      const text = title ? title + " · " + name : name;
+      const key = id && !title ? "preset:" + id : selection.render_role;
+      options.push({selection, engine, preset, text});
+      group.append(new Option(text, key));
+    }
+    add(select, "Preview", roles.preview, {render_role: "preview"});
+    add(select, "Export", roles.export || roles.preview, {render_role: "export"});
+    if (project.renderer_presets.length) {
+      const group = makeElement("optgroup");
+      group.label = "Renderer presets";
+      for (const preset of project.renderer_presets) {
+        add(group, "", preset.id, {renderer_preset_id: preset.id});
+      }
+      select.append(group);
+    }
+    select.value = tab.companionState.stillSelection || "export";
+    if (select.selectedIndex < 0) select.value = "export";
+    menu.replaceChildren(label, description);
+    function action(text, icon, preview, all = false) {
+      const item = makeActionButton("compact", text, icon);
+      item.type = "button";
+      item.onclick = () => {
+        const choice = options[select.selectedIndex];
+        menu.hidePopover();
+        runStill(request, choice.selection, choice.text, preview, all);
+      };
+      menu.append(item);
+    }
+    action("Render once", "camera-preset", true);
+    action("Download PNG", "download", false);
+    if (currentScene) action("Export all views (ZIP)", "download", false, true);
+    function describe() {
+      const {engine, preset} = options[select.selectedIndex];
+      const details = engine?.settings.map(field =>
+        field.label + " " + (preset?.settings?.[field.key] ?? field.default));
+      description.textContent = engine
+        ? [engine.name, ...details, engine.reason].filter(Boolean).join(" · ")
+        : "Preset unavailable";
+    }
+    select.onchange = () => {
+      tab.companionState.stillSelection = select.value;
+      describe();
+    };
+    describe();
+  }
+
+  menu.onbeforetoggle = event => {
+    if (event.newState === "open") populate();
   };
-  // Interactive remains the default for downloads. One-shot inspection
-  // always uses Cycles, even before a realistic export profile is selected.
-  const quality = () => select.value === "interactive" ? "realistic" : select.value;
-  const preview = button("Render realistic", "camera-preset", () => runStill(request, quality(), true, false));
-  const updateHint = () => {
-    const name = profiles.find(([id]) => id === quality())[1];
-    preview.dataset.hint = "Preview once with " + name + ". Refresh and Auto-refresh stay interactive.";
+  menu.ontoggle = event => {
+    if (event.newState !== "open") return;
+    const rect = button.getBoundingClientRect();
+    menu.style.left = Math.max(6, Math.min(rect.right - menu.offsetWidth, innerWidth - menu.offsetWidth - 6)) + "px";
+    menu.style.top = Math.max(6, Math.min(rect.bottom + 5, innerHeight - menu.offsetHeight - 6)) + "px";
   };
-  select.onchange = () => {
-    state.exportRenderProfile = select.value;
-    updateHint();
-  };
-  updateHint();
-  const png = button("Download PNG", "download", () => runStill(request, select.value, false, false));
-  const buttons = [preview, png];
-  if (multiple) buttons.push(button("Export all views (ZIP)", "download", () => runStill(request, select.value, false, true)));
-  return {
-    preview, downloads: [profile, ...buttons.slice(1)],
-    setAvailable(ready) {
-      for (const action of buttons) action.disabled = !ready;
-    },
-  };
+  return {button, menu, setAvailable(ready) { button.disabled = !ready; }};
 }

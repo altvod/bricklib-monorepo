@@ -8,6 +8,7 @@ from pathlib import Path
 from bricklib_application.app import (
     BricklibApplication,
 )
+from bricklib_application.engines import catalog as renderer_catalog
 from bricklib_application.manuals import (
     ManualStepPreviewOutputSpec,
     RenderManualStepPreviewsSpec,
@@ -35,8 +36,8 @@ from bricklib_core.models.reference import GeneratedRegularObjectType
 from bricklib_core.orchestration.cancellation import current_cancellation_token
 from bricklib_execution.model import TaskExecutionError, TaskSpec
 from bricklib_execution.orchestrator import WorkerOrchestrator
+from bricklib_rendering.engines import DEFAULT_RENDERER, Configuration
 from bricklib_rendering.output import ImageSize
-from bricklib_rendering.profile import RenderProfile
 from bricklib_server.cache import _preview_view_task_payload, _worker_project_payload
 from bricklib_server.catalog import (
     _project_documents,
@@ -73,7 +74,7 @@ def _render_asset_draft_preview(
     asset_ref: AssetRef,
     updated_content: str,
     output_file: Path,
-    render_profile: RenderProfile = RenderProfile.INTERACTIVE,
+    renderer_config: Configuration = DEFAULT_RENDERER,
     preview_width: int,
     preview_height: int,
     preview_scale: int,
@@ -88,7 +89,7 @@ def _render_asset_draft_preview(
             asset_ref=asset_ref,
             updated_content=updated_content,
             output_file=output_file,
-            render_profile=render_profile,
+            renderer_config=renderer_config,
             preview_width=preview_width,
             preview_height=preview_height,
             preview_scale=preview_scale,
@@ -102,12 +103,13 @@ def _render_asset_draft_preview(
     worker_orchestrator.run(
         TaskSpec(
             task_type=TASK_RENDER_ASSET_DRAFT_PREVIEW,
+            required_runtimes=(renderer_config.engine,),
             payload={
                 **_worker_project_payload(app, config),
                 "asset_ref": _asset_ref_response(asset_ref),
                 "updated_content": updated_content,
                 "output_file": str(output_file),
-                "render_profile": render_profile.value,
+                "renderer": renderer_config.payload(),
                 "preview_width": preview_width,
                 "preview_height": preview_height,
                 "preview_scale": preview_scale,
@@ -203,6 +205,7 @@ def _render_materialized_brick_preview(
     if worker_orchestrator is None:
         app.render_brick(
             RenderBrickSpec(
+                render_role="navigation",
                 materialized_brick_id=materialized_brick_reference,
                 output_file=output_file,
                 options=_preview_render_options(
@@ -455,8 +458,15 @@ def _file_sha256(path: Path) -> str:
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
 
-def _project_response(app: BricklibApplication) -> dict[str, object]:
+def _project_response(app: BricklibApplication, runtimes=None) -> dict[str, object]:
     project = app.registry
+    engines = list(renderer_catalog())
+    if runtimes is not None:
+        for engine in engines:
+            engine.pop("reason", None)
+            engine["available"] = engine["id"] in runtimes
+            if not engine["available"]:
+                engine["reason"] = "No connected render worker reports this engine."
     return {
         "id": project.id.value,
         "description": project.description,
@@ -470,6 +480,20 @@ def _project_response(app: BricklibApplication) -> dict[str, object]:
             for reference in project.library_references
         ],
         "counts": _project_counts(project),
+        "render_engines": engines,
+        "renderer_presets": [
+            {"id": p.id.value, "engine": p.engine, "settings": p.settings}
+            for p in project.asset_library.renderer_presets
+        ],
+        "scene_renderers": {
+            s.id.value: {
+                role: ref.value
+                if (ref := getattr(s, role + "_renderer_preset_id"))
+                else None
+                for role in ("preview", "export")
+            }
+            for s in project.asset_library.scene_presets
+        },
     }
 
 
@@ -483,11 +507,13 @@ def _project_counts(project: Project) -> dict[str, int]:
         "materialized_bricks": len(project.asset_library.materialized_bricks),
         "camera_presets": len(project.asset_library.camera_presets),
         "lighting_presets": len(project.asset_library.lighting_presets),
+        "renderer_presets": len(project.asset_library.renderer_presets),
         "scene_presets": len(project.asset_library.scene_presets),
         "transform_templates": len(project.asset_library.transform_templates),
         "variables": len(project.asset_library.variable_definitions),
         "manual_styles": len(project.manual_styles),
         "manual_animation_styles": len(project.manual_animation_styles),
+        "transition_styles": len(project.transition_styles),
         "page_formats": len(project.page_formats),
         "document_export_profiles": len(project.document_export_profiles),
         "video_export_profiles": len(project.video_export_profiles),

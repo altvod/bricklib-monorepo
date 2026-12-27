@@ -430,6 +430,7 @@ function normalizeLightingPresetLight(light) {
   if (type === "point") {
     return {
       ...base,
+      casts_shadows: light.casts_shadows ?? true,
       position: normalizeFormulaPoint(light.position, {
         x: "30 mm",
         y: "-30 mm",
@@ -508,6 +509,7 @@ function serializeLightingPresetBlock(draft) {
       lines.push(`      dy: ${formatYamlFormulaScalar(light.direction.dy)}`);
       lines.push(`      dz: ${formatYamlFormulaScalar(light.direction.dz)}`);
     } else if (light.type === "point") {
+      lines.push(`    casts_shadows: ${formatYamlBoolean(light.casts_shadows)}`);
       lines.push("    position:");
       lines.push(`      x: ${formatYamlFormulaScalar(light.position.x)}`);
       lines.push(`      y: ${formatYamlFormulaScalar(light.position.y)}`);
@@ -556,6 +558,7 @@ function lightDefinitionDetailFromDraft(light) {
       type: "point",
       color: light.color,
       intensity: Number(light.intensity),
+      casts_shadows: light.casts_shadows,
       position: { ...light.position },
     };
   }
@@ -574,6 +577,8 @@ function parseScenePresetSource(content) {
   return {
     cameraPresetId: rootYamlScalarValue(lines, "camera_preset_id"),
     lightingPresetId: rootYamlScalarValue(lines, "lighting_preset_id"),
+    previewRendererPresetId: rootYamlScalarValue(lines, "preview_renderer_preset_id"),
+    exportRendererPresetId: rootYamlScalarValue(lines, "export_renderer_preset_id"),
     environment: parseSceneEnvironmentBlock(lines),
     edgeStyle: parseSceneEdgeStyleBlock(lines),
   };
@@ -790,6 +795,8 @@ function scenePresetSourceObject(draft) {
   return {
     camera_preset_id: normalized.cameraPresetId,
     lighting_preset_id: normalized.lightingPresetId,
+    preview_renderer_preset_id: normalized.previewRendererPresetId || undefined,
+    export_renderer_preset_id: normalized.exportRendererPresetId || undefined,
     environment: sceneEnvironmentSourceObject(normalized.environment),
     edge_style: sceneEdgeStyleSourceObject(normalized.edgeStyle),
   };
@@ -836,6 +843,8 @@ function sceneEdgeStyleSourceObject(edgeStyle) {
 function scenePresetDetailDataFromDraft(tab, draft) {
   const normalized = normalizedScenePresetDraft(draft);
   return {
+    preview_renderer_preset_id: normalized.previewRendererPresetId,
+    export_renderer_preset_id: normalized.exportRendererPresetId,
     camera: assetReferenceDetail(tab, "camera-preset", normalized.cameraPresetId),
     lighting: assetReferenceDetail(
       tab,

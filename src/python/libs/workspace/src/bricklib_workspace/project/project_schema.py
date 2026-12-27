@@ -8,14 +8,17 @@ from typing import Any
 from fschema import Schema
 from fschema.data.marshmallow import MarshmallowLoader
 from fschema.fields.base import Field, LoadContext
-from fschema.fields.node import File, ListDirectory, NodeField, SchematizedDirectory
+from fschema.fields.node import File, NodeField, SchematizedDirectory
 from fschema.readers.yaml import YamlReader
 from marshmallow import EXCLUDE, ValidationError, fields, post_load, validate
 from marshmallow import Schema as MarshmallowSchema
 
 from bricklib_assets.asset_library.brick_geometry import BrickGeometry
 from bricklib_assets.asset_library.model import AssetLibrary
-from bricklib_assets.asset_library.schema import AssetLibraryFSchema
+from bricklib_assets.asset_library.schema import (
+    AssetLibraryFSchema,
+    OptionalListDirectory,
+)
 from bricklib_assets.serialization.schemas.tags import TagsField
 from bricklib_core.ids.project import ProjectId
 from bricklib_core.serialization.schemas.ids import (
@@ -31,6 +34,7 @@ from bricklib_manuals.dsl.metadata import extract_manual_id_from_source
 from bricklib_manuals.serialization.schemas.manual_animation import (
     ManualAnimationStyleSchema,
 )
+from bricklib_video.serialization.schemas.arrangement import TransitionStyleSchema
 from bricklib_video.serialization.schemas.video import (
     VideoDefinitionFileSchema,
     VideoExportProfileDefinitionFileSchema,
@@ -52,6 +56,7 @@ from bricklib_workspace.project.model.project import (
     PageFormatDefinition,
     Project,
     ProjectAssetLibrary,
+    TransitionStyleDefinition,
     VideoDefinition,
     VideoExportProfileDefinition,
 )
@@ -307,6 +312,26 @@ class ManualStyleDefinitionFile(NodeField):
         return ManualStyleDefinition(style=style, path=path)
 
 
+class TransitionStyleDefinitionFile(NodeField):
+    """
+    Field loading one transition style YAML file as catalog metadata.
+    """
+
+    def load(self, context: LoadContext) -> TransitionStyleDefinition:
+        """
+        Return the transition style represented by the current YAML file.
+        """
+        path = self._resolve_path(context)
+        context.fs.require_file(path)
+        if path.suffix not in (".yaml", ".yml"):
+            raise ValueError(f"Transition style files must use YAML extensions: {path}")
+
+        style = TransitionStyleSchema().load(
+            YamlReader().read(context.fs.read_file(path))
+        )
+        return TransitionStyleDefinition(style=style, path=path)
+
+
 class ManualAnimationStyleDefinitionFile(NodeField):
     """
     Field loading one manual animation style YAML file as catalog metadata.
@@ -471,22 +496,6 @@ class VideoDefinitionFile(NodeField):
         )
 
 
-class OptionalListDirectory(ListDirectory):
-    """
-    fschema ListDirectory variant that treats a missing directory as empty.
-    """
-
-    def load(self, context: LoadContext) -> tuple[Any, ...]:
-        """
-        Load a directory when present, otherwise return an empty tuple.
-        """
-        path = self._resolve_path(context)
-        if not Path(path).exists():
-            return ()
-
-        return tuple(super().load(context))
-
-
 class BrickSetDirectoryFSchema(Schema):
     """
     fschema definition for one set directory.
@@ -552,6 +561,10 @@ class ProjectFSchema(Schema):
         VideoExportProfileDefinitionFile(),
         fs_name="video-export-profiles",
     )
+    transition_styles = OptionalListDirectory(
+        TransitionStyleDefinitionFile(),
+        fs_name="transition-styles",
+    )
     manual_animation_styles = OptionalListDirectory(
         ManualAnimationStyleDefinitionFile(),
         fs_name="manual-animation-styles",
@@ -580,6 +593,7 @@ class ProjectFSchema(Schema):
             page_formats=tuple(data["page_formats"]),
             document_export_profiles=tuple(data["document_export_profiles"]),
             video_export_profiles=tuple(data["video_export_profiles"]),
+            transition_styles=tuple(data["transition_styles"]),
             manual_animation_styles=tuple(data["manual_animation_styles"]),
             manuals=tuple(data["manuals"]),
             documents=tuple(data["documents"]),
@@ -627,6 +641,11 @@ def _merge_asset_libraries(project_libraries) -> AssetLibrary:
             item
             for project_library in project_libraries
             for item in project_library.library.lighting_presets
+        ),
+        renderer_presets=tuple(
+            item
+            for project_library in project_libraries
+            for item in project_library.library.renderer_presets
         ),
         transform_templates=tuple(
             item
