@@ -554,7 +554,7 @@ class ManualSubassemblyStyleSchema(DataclassSchema):
 
     dataclass_type = ManualSubassemblyStyle
 
-    scene_preset_id = ScenePresetIdSchema(required=True)
+    scene_preset_id = ScenePresetIdSchema(allow_none=True, load_default=None)
     output = RenderOutputSchema(required=True)
     background = RgbaColorSchema(required=True)
     framing = CameraFramingSchema(required=False, allow_none=True, load_default=None)

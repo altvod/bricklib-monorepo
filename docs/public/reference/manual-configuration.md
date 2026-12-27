@@ -179,7 +179,7 @@ render_style:
 
 `subassembly` controls rendered subassembly steps:
 
-- `scene_preset_id`: scene preset from `scene-presets/`.
+- `scene_preset_id` is optional. When omitted, the current rendering context supplies the subassembly scene.
 - `output`: pixel or physical render output.
 - `background`: scene background color.
 - `framing`: camera framing for the step image.

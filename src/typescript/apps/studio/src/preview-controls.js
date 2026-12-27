@@ -200,6 +200,7 @@ function normalizeBamsInspection(payload, inspectedContent, currentContent) {
 async function loadBamsStepPreviews(job) {
   const payload = {
     updated_content: job.content,
+    render_role: job.renderRole,
     steps: job.steps.map((step) => ({
       step_index: step.index,
       step_key: step.key,
@@ -226,7 +227,7 @@ function bamsStepPreviewStateKey(tab, step) {
   const inspection = bamsStepInspection(tab);
   return `${tab.tabId}:${stableStringHash(inspection.content)}:${step.index}:${
     step.key
-  }:style=${JSON.stringify(bamsPreviewManualStyleId(tab) || null)}`;
+  }:${state.previewGeneration}:${inspection.renderRole}:style=${JSON.stringify(bamsPreviewManualStyleId(tab) || null)}`;
 }
 
 function markBamsStepsStale(tab) {

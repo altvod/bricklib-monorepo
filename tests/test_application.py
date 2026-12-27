@@ -420,6 +420,14 @@ class BricklibApplicationTest(unittest.TestCase):
 
         self.assertTrue(checker.is_fresh(reference, manifest))
         self.assertFalse(checker.is_fresh(reference, stale_manifest))
+        from bricklib_application.engines import operation
+        from bricklib_rendering.engines import configure
+
+        document = operation(self.app, "document")
+        nested = _ProjectManualFreshnessChecker(document, BrickSetId("set-001"))
+        self.assertTrue(nested.is_fresh(reference, manifest))
+        document.registry.render_operation["renderer"] = configure("cycles").payload()
+        self.assertFalse(nested.is_fresh(reference, manifest))
 
     def test_document_manual_compiler_service_passes_manual_style(self) -> None:
         app = _RecordingCompileManualApplication()

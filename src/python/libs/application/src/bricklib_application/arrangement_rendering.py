@@ -6,7 +6,7 @@ from functools import partial
 import numpy as np
 
 from bricklib_application.compositions import instance_transform, placement_matrix
-from bricklib_application.engines import SceneRenderer
+from bricklib_application.engines import create_renderer, resolve_project
 from bricklib_application.manual import _make_default_renderer
 from bricklib_core.colors.model import RgbaColor
 from bricklib_core.geometry.primitives.transformation import Transformation
@@ -38,6 +38,7 @@ from bricklib_workspace.converters.asset_library_to_manual_rendering import (
     ProjectStepRenderAssetResolver,
 )
 from bricklib_workspace.project.scene_preset_resolver import ProjectScenePresetResolver
+from bricklib_workspace.project.studio import operation_scene
 
 
 def preset_for(project, clip):
@@ -45,7 +46,7 @@ def preset_for(project, clip):
     key = (
         ScenePresetId(clip.scene_preset_id)
         if clip.scene_preset_id
-        else project.asset_library.scene_presets[0].id
+        else operation_scene(project, "video")
     )
     preset = presets.resolve_scene_preset(key)
     if not isinstance(preset.camera, DirectionalCamera):
@@ -158,7 +159,10 @@ class ArrangementRenderer:
             for i in range(len(scene.settings))
         ]
         source = (factory or _make_default_renderer)(directory, project)
-        self.renderer = source if preview else SceneRenderer(source, "export")
+        self.renderer = create_renderer(
+            source,
+            resolve_project(project, "video", role="preview" if preview else "export"),
+        )
         self.plan_rate = None
         self.session = None
         self.previous = None

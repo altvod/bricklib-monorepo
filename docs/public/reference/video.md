@@ -593,3 +593,9 @@ model_rotation: {axis: z, angle_degrees: 720, easing: ease-out}
   Clip-level `camera.orbit` also accepts partial turns. Set an axis, `angle_degrees`, optional
   `pivot_mm`, progress ratios and easing. Available easing curves are `linear`, `ease-in`,
   `ease-out` and `ease-in-out`.
+
+## Rendering defaults
+
+The video context selects one renderer for the entire export, including manual
+animations and arrangement clips. Override it with the export renderer selector
+or `--renderer-preset ID`. Each clip keeps its authored scene.

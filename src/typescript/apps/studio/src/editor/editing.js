@@ -65,7 +65,7 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
     resetMetadataDrafts(tab);
     resetBamsStepInspection(tab);
     syncTabDirty(tab);
-    if (tab.fileRef?.kind === "studio-config") await restoreStudioDraft(tab);
+    if (["studio-config", "cli-config"].includes(tab.fileRef?.kind)) await restoreStudioDraft(tab);
     tab.status = "Reverted.";
     handleSourceEditorInput(tab);
     renderEditor();
@@ -143,8 +143,8 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
       showDiagnosticsIfMeaningful(tab);
       if (result.can_save) {
         if (tab.scope === "config-file") {
-          if (tab.fileRef.kind === "studio-config") {
-            resetPreviewQueue();
+          if (["studio-config", "cli-config"].includes(tab.fileRef.kind)) {
+            if (tab.fileRef.kind === "studio-config") resetPreviewQueue();
             tab.studioDraft = result.detail;
             tab.sourceNeedsParsing = false;
           }
@@ -159,7 +159,7 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
           await refreshAffectedOpenTabs(result, tab);
           await loadAssetAnnotations(tab);
           // Referencing bricks can inherit a new finish without changing source.
-          if (["material", "brick-geometry"].includes(tab.asset.asset_type)) {
+          if (["material", "brick-geometry", "renderer-preset", "scene-preset", "camera-preset", "lighting-preset"].includes(tab.asset.asset_type)) {
             resetPreviewQueue();
           } else {
             resetPreviewStatesForAsset(tab.asset);
@@ -235,7 +235,7 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
     const actions = makeElement("div", { className: "editor-actions" });
     const reloadButton = makeActionButton("reload", "Reload", "refresh");
     reloadButton.type = "button";
-    const pendingConfig = active.fileRef?.kind === "studio-config" && Boolean(active.pendingStructuredSourcePromise);
+    const pendingConfig = ["studio-config", "cli-config"].includes(active.fileRef?.kind) && Boolean(active.pendingStructuredSourcePromise);
     reloadButton.disabled = active.busy || pendingConfig;
     reloadButton.addEventListener("click", () => reloadActiveTab().catch(showError));
     const revertButton = makeActionButton("danger", "Revert", "revert");

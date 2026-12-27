@@ -26,7 +26,6 @@ from bricklib_core.ids.asset_library import (
 from bricklib_expressions.evaluation.parser.base import FormulaParser
 from bricklib_expressions.evaluation.parser.lark.parser import LarkFormulaParser
 from bricklib_rendering.camera import Camera, DirectionalCamera, PositionalCamera
-from bricklib_rendering.engines import configure
 from bricklib_rendering.lighting import (
     AmbientLight,
     DirectionalLight,
@@ -111,7 +110,7 @@ class ProjectScenePresetResolver:
         )
         self._camera_presets = _map_items_by_id(asset_library.camera_presets)
         self._lighting_presets = _map_items_by_id(asset_library.lighting_presets)
-        self._renderer_presets = _map_items_by_id(asset_library.renderer_presets)
+
         self._scene_presets = _map_items_by_id(asset_library.scene_presets)
         self._formula_evaluator = formula_evaluator
         self._geometry_evaluator = GeometryEvaluator(formula_evaluator)
@@ -161,25 +160,12 @@ class ProjectScenePresetResolver:
         """
         preset = self._get_scene_preset(scene_preset_id)
 
-        def renderer(ref):
-            if ref is None:
-                return None
-            if ref not in self._renderer_presets:
-                raise ScenePresetResolutionError(
-                    f"Unknown renderer preset {ref.value!r}"
-                )
-            item = self._renderer_presets[ref]
-            return configure(item.engine, item.settings)
-
-        preview = renderer(preset.preview_renderer_preset_id)
         resolved = self.resolve(
             camera_preset_id=preset.camera_preset_id,
             lighting_preset_id=preset.lighting_preset_id,
         )
         return ScenePreset(
             name=preset.id.value,
-            preview_renderer=preview,
-            export_renderer=renderer(preset.export_renderer_preset_id) or preview,
             camera=resolved.camera,
             lights=resolved.lights,
             reflection_environment=resolved.reflection_environment,

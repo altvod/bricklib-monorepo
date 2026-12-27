@@ -7,7 +7,6 @@ from bricklib_rendering.engines import (
     configure,
 )
 from bricklib_rendering.errors import MissingRenderDependencyError
-from bricklib_rendering.renderer import Renderer
 
 
 def _cycles(source, config):
@@ -51,36 +50,59 @@ def catalog():
             yield dict(engine.metadata(), available=True)
 
 
-def resolve(app, scene, *, role="preview", preset=None):
-    """Resolve the effective scene (including an unsaved scene) per view."""
-    if role not in ("preview", "export", "navigation", "automatic"):
+def resolve_project(project, context, *, role="preview", preset=None):
+    from bricklib_workspace.project.studio import EXPORT, PREVIEW, selection, settings
+
+    if role not in ("preview", "export", "automatic", "navigation"):
         raise ValueError(f"Unknown renderer role {role!r}")
     if role == "navigation":
         return DEFAULT_RENDERER
-    library = app.registry.asset_library
+    if project.render_operation is not None:
+        return load_selection(project.render_operation)
+    path = "renderer_preset_id"
     if preset is None:
-        if isinstance(scene, str):
-            scene = next(
-                (s for s in library.scene_presets if s.id.value == scene), None
-            )
-            if scene is None:
-                raise ValueError("Unknown scene preset")
-        ref = scene.export_renderer_preset_id if role == "export" else None
-        ref = ref or scene.preview_renderer_preset_id
-        if not ref:
-            return DEFAULT_RENDERER
-        preset = ref.value
-    matches = [p for p in library.renderer_presets if p.id.value == preset]
-    if len(matches) != 1:
-        raise ValueError(f"Unknown or ambiguous renderer preset {preset!r}")
-    item = matches[0]
-    config = configure(item.engine, item.settings)
-    if role == "automatic" and not config.automatic:
+        preset, path = selection(
+            settings(project), context, EXPORT if role == "export" else PREVIEW
+        )
+    if preset is None:
         return DEFAULT_RENDERER
-    return config
+    matches = [
+        p for p in project.asset_library.renderer_presets if p.id.value == preset
+    ]
+    if len(matches) != 1:
+        raise ValueError(f"{path}: Unknown or ambiguous renderer preset {preset!r}")
+    config = configure(matches[0].engine, matches[0].settings)
+    return DEFAULT_RENDERER if role == "automatic" and not config.automatic else config
 
 
-def requested(app, scene, data):
+def operation_runtimes(app):
+    snapshot = app.registry.render_operation
+    return (snapshot["renderer"]["engine"],) if snapshot else ()
+
+
+def resolve(app, context, **options):
+    return resolve_project(app.registry, context, **options)
+
+
+def operation(app, context, role="export", preset=None):
+    """Snapshot the outer request without mutating the shared application."""
+    from copy import copy
+
+    from bricklib_workspace.project.studio import studio_scene
+
+    child = copy(app)
+    child.registry = copy(app.registry)
+    scene = studio_scene(app.registry, context)
+    child.registry.render_operation = dict(
+        context=context,
+        role=role,
+        scene=scene.value if scene else None,
+        renderer=resolve(app, context, role=role, preset=preset).payload(),
+    )
+    return child
+
+
+def requested(app, context, data):
     if "render_profile" in data:
         raise ValueError(
             "render_profile was removed. Use render_role or renderer_preset_id."
@@ -92,7 +114,7 @@ def requested(app, scene, data):
         raise ValueError("Choose either a renderer preset or a render role.")
     return resolve(
         app,
-        scene,
+        context,
         role=data.get("render_role", "preview"),
         preset=data.get("renderer_preset_id"),
     )
@@ -102,32 +124,3 @@ def load_selection(payload):
     if "renderer" not in payload or "render_profile" in payload:
         raise ValueError("Expected a resolved renderer configuration.")
     return configure(**payload["renderer"])
-
-
-class SceneRenderer(Renderer):
-    """Route manual panels independently, preserving the raster session fast path."""
-
-    def __init__(self, source, role):
-        self.source = source
-        self.role = role
-        self.instances = {}
-
-    def select(self, request):
-        scene = request.scene_preset
-        config = (
-            scene.export_renderer if self.role == "export" else scene.preview_renderer
-        )
-        if not config or (self.role == "automatic" and not config.automatic):
-            return self.source
-        if config not in self.instances:
-            self.instances[config] = create_renderer(self.source, config)
-        return self.instances[config]
-
-    def render(self, request):
-        return self.select(request).render(request)
-
-    def begin_session(self, request):
-        return self.select(request).begin_session(request)
-
-    def resolve_camera_frame(self, request):
-        return self.source.resolve_camera_frame(request)

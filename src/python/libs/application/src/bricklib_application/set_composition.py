@@ -16,6 +16,7 @@ from bricklib_workspace.converters.asset_library_to_manual_rendering import (
 )
 from bricklib_workspace.project.asset_resolver import ProjectAssetResolver
 from bricklib_workspace.project.scene_preset_resolver import ProjectScenePresetResolver
+from bricklib_workspace.project.studio import studio_scene
 from bricklib_workspace.serialization.schemas.composition import CompositionSchema
 
 
@@ -109,7 +110,17 @@ def prepare_set_composition(
     if existing:
         source = schema.dump(existing.config)
     else:
-        scene = scene_preset_id or app.get_default_scene_preset_id().value
+        scene = (
+            scene_preset_id
+            or (
+                (
+                    studio_scene(app.registry, "composition")
+                    if app.registry.cli_rendering is not None
+                    else None
+                )
+                or app.get_default_scene_preset_id()
+            ).value
+        )
         source = dict(
             id=composition_id,
             scene_preset_id=scene,

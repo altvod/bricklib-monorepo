@@ -49,8 +49,11 @@ def marker(brick, transform, name, selected):
 def view_request(app, c, resolver, payload, view):
     w = max(64, min(1280, int(payload.get("width", 760))))
     h = max(64, min(960, int(payload.get("height", 500))))
+    from bricklib_workspace.project.studio import operation_scene
+
     opts = _preview_render_options(
         app,
+        scene_id=operation_scene(app.registry, "manual"),
         preview_width=w,
         preview_height=h,
         preview_scale=1,
@@ -167,7 +170,9 @@ def png(data):
 def render_views(app, payload, set_id):
     c = evaluate(app, payload, set_id)
     resolver = ProjectStepRenderAssetResolver(app.registry)
-    renderer = app._renderer_instance()
+    from bricklib_application.engines import resolve
+
+    renderer = app.renderer_for_config(resolve(app, "manual", role="automatic"))
     frames = []
     session = None
     previous = None

@@ -14,7 +14,7 @@ import {
 import { elements, state, editorPreviewRefreshDelayMs } from "./state.js";
 import { makeIconButton, makePreviewToolbar } from "./preview-controls.js";
 import { assetDropAccepted, setupAssetDropTarget } from "./structure.js";
-import { defaultCompositionSceneId, knownAssetsOfType, findKnownAsset } from "./values.js";
+import { knownAssetsOfType, findKnownAsset } from "./values.js";
 import { createViewControls } from "./view-controls.js";
 import { previewViewControlsEnabled } from "./preview.js";
 import { changeCount, inventory, key, moveRow, validStash } from "./stash-model.js";
@@ -408,7 +408,7 @@ export function renderStash(tab) {
 
 function stashScene({ stash, ui }) {
   if (ui.scene) return ui.scene;
-  return stash.kind === "materialized-brick" ? defaultCompositionSceneId() : state.project.default_scene_preset_id;
+  return state.project.studio?.stash?.scene_preset_id || state.project.default_scene_preset_id;
 }
 
 function request(tab) {

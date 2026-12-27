@@ -57,6 +57,7 @@ class CompileManualSpec:
     progress_reporter: ManualProgressReporter = dataclasses.field(
         default_factory=NullManualProgressReporter
     )
+    content: str | None = None
 
 
 @dataclasses.dataclass(frozen=True)
@@ -138,3 +139,23 @@ class ValidationStepOutputRenderer(StepOutputRenderer):
         """
         del request
         return None
+
+
+def compile_bundle(
+    app, directory, *, manual_id, content, manual_style_id, current_set_id
+):
+    """Package one draft in the operation's isolated output directory."""
+    from shutil import make_archive
+
+    folder = Path(directory) / "bundle"
+    app.compile_manual(
+        CompileManualSpec(
+            manual_id=ManualId(manual_id),
+            output_dir=folder,
+            manual_style_id=ManualStyleId(manual_style_id) if manual_style_id else None,
+            current_set_id=BrickSetId(current_set_id) if current_set_id else None,
+            content=content,
+        )
+    )
+    archive = make_archive(str(folder), "zip", folder)
+    return dict(filename="manual.zip", mime_type="application/zip", path=archive)

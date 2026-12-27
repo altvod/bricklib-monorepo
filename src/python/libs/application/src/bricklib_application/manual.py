@@ -4,7 +4,7 @@ import dataclasses
 from collections.abc import Callable
 from pathlib import Path
 
-from bricklib_application.engines import SceneRenderer
+from bricklib_application.engines import create_renderer, resolve_project
 from bricklib_core.colors.model import RgbaColor
 from bricklib_core.ids.project import ManualStyleId
 from bricklib_manuals.dsl.parser.lark.parser import LarkManualDslParser
@@ -136,8 +136,9 @@ class ProjectManualRuntimeFactory:
         runtime_config = self.build_runtime_config()
         render_config = self._render_config or runtime_config.render_config
         step_output_renderer = DefaultStepOutputRenderer(
-            renderer=SceneRenderer(
-                self._renderer_factory(self.project_dir, self.registry), role
+            renderer=create_renderer(
+                self._renderer_factory(self.project_dir, self.registry),
+                resolve_project(self.registry, "manual", role=role),
             ),
             image_composer=self._image_composer_factory(),
             asset_resolver=ProjectStepRenderAssetResolver(self.registry),
@@ -230,7 +231,9 @@ class ProjectManualRuntimeFactory:
                 "No scene preset configured for manual rendering"
             )
 
-        return self.registry.asset_library.scene_presets[0].id
+        from bricklib_workspace.project.studio import operation_scene
+
+        return operation_scene(self.registry, "manual")
 
 
 def _make_default_renderer(project_dir: Path, registry: Project) -> Renderer:

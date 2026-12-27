@@ -206,7 +206,7 @@ def _layers(renderer, main, state, connections, pose, bounds, scale, size):
     )
 
 
-def render_profile(app, ref, content, color, options, output):
+def render_profile(app, ref, content, color, options, output, config=None):
     scene_id = ScenePresetId(options["scene_preset_id"])
     app, asset_id, geometry, materials, state, instantiator, renderer, bounds = (
         _subject(app, ref, content, color, scene_id)
@@ -218,7 +218,9 @@ def render_profile(app, ref, content, color, options, output):
     if connections:
         # Share a single X-ray pass with identical framing across all callouts.
         views.append(_ghost(views[0]))
-    frames = _frames(renderer, views, directory)
+    frames = _frames(
+        app.renderer_for_config(config) if config else renderer, views, directory
+    )
     arrows = []
     if connections:
         crop, arrows = _layers(
@@ -256,14 +258,24 @@ def _port_payload(layer, connection, size):
     )
 
 
-def render_ports(app, ref, content, color, view, settings, output):
+def render_ports(app, ref, content, color, view, settings, output, config=None):
     """Publish a fixed camera image plus sparse glyphs for interactive picking."""
+    scene_id = (
+        ScenePresetId(settings["scene_preset_id"])
+        if settings.get("scene_preset_id")
+        else None
+    )
     app, _, geometry, _, state, instantiator, renderer, bounds = _subject(
-        app, ref, content, color
+        app, ref, content, color, scene_id
     )
     size = 960
     options = _preview_render_options(
-        app, preview_width=size, preview_height=size, preview_scale=1, preview_view=view
+        app,
+        scene_id=scene_id,
+        preview_width=size,
+        preview_height=size,
+        preview_scale=1,
+        preview_view=view,
     )
     options = replace(options, background=RgbaColor(0, 0, 0, 0))
     scene = app._build_scene(state, instantiator, options)
@@ -278,7 +290,11 @@ def render_ports(app, ref, content, color, view, settings, output):
         ),
     )
     directory = output.parent / "port-frames" / settings["frames"]
-    solid, ghost = _frames(renderer, [main, _ghost(main)], directory)
+    solid, ghost = _frames(
+        app.renderer_for_config(config) if config else renderer,
+        [main, _ghost(main)],
+        directory,
+    )
     connections = geometry.connections
     crop, layers = _layers(
         renderer,

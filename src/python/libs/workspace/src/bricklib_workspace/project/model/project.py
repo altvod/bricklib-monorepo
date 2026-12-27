@@ -2,7 +2,7 @@ from __future__ import annotations
 
 import dataclasses
 from pathlib import Path
-from typing import TYPE_CHECKING
+from typing import TYPE_CHECKING, TypedDict
 
 from bricklib_assets.asset_library.model import AssetLibrary
 from bricklib_assets.asset_library.tags import normalize_tags
@@ -348,6 +348,15 @@ class BrickSet:
                 raise ValueError("Set brick counts must be non-negative integers")
 
 
+class RenderOperation(TypedDict):
+    """Serializable request snapshot shared by child rendering jobs."""
+
+    context: str
+    role: str
+    scene: str | None
+    renderer: dict
+
+
 @dataclasses.dataclass
 class Project:
     """
@@ -387,6 +396,12 @@ class Project:
     description: str | None = None
     studio: dict = dataclasses.field(default_factory=dict, repr=False, compare=False)
     studio_error: str | None = None
+    cli_rendering: dict | None = dataclasses.field(
+        default=None, repr=False, compare=False
+    )
+    render_operation: RenderOperation | None = dataclasses.field(
+        default=None, repr=False, compare=False
+    )
     policies: ProjectPolicies = ProjectPolicies()
 
     def __post_init__(self) -> None:

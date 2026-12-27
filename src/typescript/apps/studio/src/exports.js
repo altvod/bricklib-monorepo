@@ -206,7 +206,7 @@ function clearVideoExportPoll(tab) {
 }
 
 function documentPreviewStateKey(tab, snapshot) {
-  return `${assetKey(tab.asset)}:document-pages:${stableStringHash(
+  return `${assetKey(tab.asset)}:document-pages:${state.previewGeneration}:${Boolean(tab.companionState?.explicitPreview)}:${stableStringHash(
     snapshot.content,
   )}`;
 }

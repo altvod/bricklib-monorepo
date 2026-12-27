@@ -296,7 +296,7 @@ function previewVariantForAsset(asset, options = {}) {
     parts.push(`draft=${stableStringHash(options.draftContent)}`);
     if (options.rendererSelection) {
       parts.push(JSON.stringify(options.rendererSelection), stableStringHash(JSON.stringify(
-        [state.project?.scene_renderers, state.project?.renderer_presets],
+        [state.project?.studio, state.project?.renderer_presets],
       )));
     }
   }

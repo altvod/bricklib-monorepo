@@ -28,7 +28,7 @@ export function rendererPreview(tab, viewport, refresh) {
   subject.append(makeElement("span", { text: "Subject" }), picker, popup);
   const scene = makeElement("label", { className: "structured-field" });
   const select = makeElement("select", { className: "structured-input" });
-  for (const id of Object.keys(state.project.scene_renderers)) select.add(new Option(id, id));
+  for (const id of state.project.scene_preset_ids) select.add(new Option(id, id));
   select.value = selection.scene_preset_id;
   select.onchange = () => {
     tab.companionState.rendererScene = select.value;

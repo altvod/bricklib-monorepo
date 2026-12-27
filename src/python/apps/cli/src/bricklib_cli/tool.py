@@ -212,14 +212,19 @@ class BricklibCli:
             project_dir = _resolve_project_dir(namespace.project_dir, env)
             registry = ProjectLoader().load_project(str(project_dir))
             config = BricklibCliConfigLoader().load(project_dir)
+            from bricklib_workspace.project.studio import validate_studio
+
+            registry.cli_rendering = config.rendering
+            validate_studio(registry, config.rendering, "cli.yaml")
             cache_root_dir = _resolve_cache_root_dir(namespace, env)
+            app = BricklibApplication(
+                project_dir, registry, cache_root_dir=cache_root_dir
+            )
+            if context := getattr(namespace, "render_context", None):
+                app = _render_operation(app, config, namespace, context, stderr)
             return command.invoke(
                 cls(
-                    BricklibApplication(
-                        project_dir,
-                        registry,
-                        cache_root_dir=cache_root_dir,
-                    ),
+                    app,
                     config,
                     stdout,
                 )
@@ -526,7 +531,7 @@ class BricklibCli:
         renderer_preset=None,
         render_role=None,
     ):
-        preset = self._config.get_render_preset(render_preset_name)
+        preset = self._config.get_render_preset(render_preset_name, "composition")
         for path in render_files(
             self._app,
             name,
@@ -562,7 +567,9 @@ class BricklibCli:
         """
         with self._render_opengl_platform(render_overrides):
             options = self._resolve_render_options(render_overrides)
-            preset = self._config.get_render_preset(render_overrides.render_preset_name)
+            preset = self._config.get_render_preset(
+                render_overrides.render_preset_name, "materialized_brick"
+            )
             if renderer_preset is None and render_role is None:
                 renderer_preset = preset.renderer_preset
             result = self._app.render_brick(
@@ -595,7 +602,9 @@ class BricklibCli:
                     base=base,
                     moving=moving,
                     output_file=output_file,
-                    options=self._resolve_render_options(render_overrides),
+                    options=self._resolve_render_options(
+                        render_overrides, "connection"
+                    ),
                     rotation=rotation,
                 )
             )
@@ -622,7 +631,7 @@ class BricklibCli:
                     moving=moving,
                     step_index=step_index,
                     output_file=output_file,
-                    options=self._resolve_render_options(render_overrides),
+                    options=self._resolve_render_options(render_overrides, "enactment"),
                     rotation=rotation,
                 )
             )
@@ -653,8 +662,12 @@ class BricklibCli:
     def _resolve_render_options(
         self,
         overrides: CliRenderOverrides,
+        context: str = "materialized_brick",
     ) -> ApplicationRenderOptions:
-        config_preset = self._config.get_render_preset(overrides.render_preset_name)
+
+        config_preset = self._config.get_render_preset(
+            overrides.render_preset_name, context
+        )
         return ApplicationRenderOptions(
             scene_preset_id=(
                 overrides.scene_preset_id
@@ -868,6 +881,7 @@ def _build_parser() -> _ArgumentParser:
     composition.add_argument(
         "--render-preset", help="use the renderer from a CLI render preset"
     )
+    composition.set_defaults(render_context="composition")
     _add_renderer_arguments(composition)
     composition.add_argument("--view", help="render only this view ID")
     composition.add_argument("--output-dir", type=Path, required=True)
@@ -894,6 +908,7 @@ def _build_parser() -> _ArgumentParser:
         action="store_true",
         help="open the rendered image in the system default viewer",
     )
+    brick_parser.set_defaults(render_context="materialized_brick")
     _add_renderer_arguments(brick_parser)
     _add_render_arguments(brick_parser)
     brick_parser.set_defaults(command_factory=_make_render_brick_command)
@@ -1090,6 +1105,17 @@ def _build_parser() -> _ArgumentParser:
         help="path to the ffmpeg executable",
     )
     video_render_parser.set_defaults(command_factory=_make_video_render_command)
+    for target, context in (
+        (connection_parser, "connection"),
+        (enactment_parser, "enactment"),
+        (all_parser, "materialized_brick"),
+        (manual_compile_parser, "manual"),
+        (document_compile_parser, "document"),
+        (document_render_parser, "document"),
+        (video_render_parser, "video"),
+    ):
+        _add_renderer_arguments(target)
+        target.set_defaults(render_context=context)
 
     return parser
 
@@ -1145,13 +1171,55 @@ def _add_document_build_arguments(parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _render_operation(app, config, args, context, stderr):
+    """Freeze the CLI request before any compilation or rendering begins."""
+    from bricklib_application.engines import operation
+    from bricklib_workspace.project.studio import EXPORT, PREVIEW, selection
+
+    named = None
+    if context in ("materialized_brick", "connection", "enactment", "composition"):
+        name = (
+            args.render_preset if context == "composition" else args.render_preset_name
+        )
+        named = config.get_render_preset(name, context)
+    preset = args.renderer_preset
+    source = "--renderer-preset"
+    if preset is None and not args.render_role and named:
+        preset = named.renderer_preset
+        source = "CLI render preset"
+    role = args.render_role or "export"
+    result = operation(app, context, role, preset)
+    if args.verbose:
+        snapshot = result.registry.render_operation
+        if preset is None:
+            preset, source = selection(
+                config.rendering, context, PREVIEW if role == "preview" else EXPORT
+            )
+        scene = snapshot["scene"]
+        if context in ("materialized_brick", "connection", "enactment"):
+            choice = args.scene_preset or named.scene_preset_id
+            if choice:
+                scene = choice.value
+        stderr.write(
+            f"{context} {role} · renderer {preset!r} "
+            f"({source or 'built-in'}, {snapshot['renderer']['engine']}) "
+            f"· scene fallback {scene!r}\n"
+        )
+    return result
+
+
 def _add_renderer_arguments(parser):
+    parser.add_argument(
+        "--verbose",
+        action="store_true",
+        help="show renderer selection and scene fallback",
+    )
     group = parser.add_mutually_exclusive_group()
     group.add_argument("--renderer-preset", help="renderer preset ID")
     group.add_argument(
         "--render-role",
         choices=("preview", "export"),
-        help="scene renderer role (default: export)",
+        help="renderer role (default: export)",
     )
 
 

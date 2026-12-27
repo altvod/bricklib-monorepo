@@ -300,7 +300,7 @@ export function createPreview({redrawPreviewContent, enqueueAssetPreview, render
         status: "Loading source...",
         busy: false,
         lastResult: null,
-        primaryView: fileRef.kind === "studio-config" ? "editor" : "source",
+        primaryView: ["studio-config", "cli-config"].includes(fileRef.kind) ? "editor" : "source",
         dirty: false,
         sourceFile: null,
         sourceFilename: title,

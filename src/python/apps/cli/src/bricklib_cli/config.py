@@ -71,6 +71,7 @@ class BricklibCliConfig:
     Project-level CLI configuration loaded from ``cli.yaml``.
     """
 
+    rendering: dict = dataclasses.field(default_factory=dict)
     default_render_preset_name: str | None = None
     default_document_output_dir: Path | None = None
     default_manual_compilation_mode: ManualCompilationMode = (
@@ -102,7 +103,9 @@ class BricklibCliConfig:
         """
         return cls()
 
-    def get_render_preset(self, name: str | None) -> CliRenderPreset:
+    def get_render_preset(
+        self, name: str | None, context: str | None = None
+    ) -> CliRenderPreset:
         """
         Return a named render preset, or an empty preset when no name is selected.
         """
@@ -111,11 +114,25 @@ class BricklibCliConfig:
             return CliRenderPreset()
 
         try:
-            return self.render_presets[selected_name]
+            preset = self.render_presets[selected_name]
         except KeyError:
             raise BricklibCliConfigError(
                 f"Unknown CLI render preset {selected_name!r}"
             ) from None
+        if name is None and context:
+            from bricklib_workspace.project.studio import EXPORT, SCENE, selection
+
+            # An implicit named preset supplies only missing rendering defaults.
+            scene, _ = selection(self.rendering, context, SCENE)
+            renderer, _ = selection(self.rendering, context, EXPORT)
+            return dataclasses.replace(
+                preset,
+                scene_preset_id=ScenePresetId(scene)
+                if scene
+                else preset.scene_preset_id,
+                renderer_preset=None if renderer else preset.renderer_preset,
+            )
+        return preset
 
 
 class CliRenderPresetSchema(Schema):
@@ -234,7 +251,7 @@ class BricklibCliConfigSchema(Schema):
     version = fields.Integer(
         required=False,
         load_default=1,
-        validate=validate.OneOf([1]),
+        validate=validate.OneOf([1, 2]),
     )
     defaults = fields.Nested(
         CliDefaultsSchema,
@@ -288,9 +305,14 @@ class BricklibCliConfigLoader:
             return BricklibCliConfig.empty()
 
         try:
-            data = yaml.safe_load(config_path.read_text()) or {}
-            return BricklibCliConfigSchema().load(data)
-        except (OSError, ValidationError, yaml.YAMLError) as exc:
+            from bricklib_workspace.project.studio import parse_config
+
+            source = config_path.read_text()
+            rendering = parse_config(source, cli=True) if source.strip() else {}
+            return dataclasses.replace(
+                BricklibCliConfigSchema().load(rendering), rendering=rendering
+            )
+        except (ValueError, OSError, ValidationError, yaml.YAMLError) as exc:
             raise BricklibCliConfigError(
                 f"Could not load CLI config {config_path}: {exc}"
             ) from exc

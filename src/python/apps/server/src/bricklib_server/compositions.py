@@ -1,6 +1,7 @@
 """Read-only composition generation and draft rendering endpoints."""
 
 from bricklib_application.compositions import export_manual, render_view, view_renderers
+from bricklib_application.engines import operation_runtimes
 from bricklib_application.set_composition import prepare_set_composition
 from bricklib_core.orchestration.cancellation import (
     TaskCancelledError,
@@ -103,6 +104,9 @@ def arrangement_response(app, config, workers, body):
     """Return one sample and the inventory of all shared endpoints."""
     data = _json_request(body)
     try:
+        from bricklib_application.engines import operation
+
+        app = operation(app, "video", data.get("render_role", "preview"))
         if not isinstance(data.get("clip"), dict):
             raise ValueError("Expected arrangement clip")
         if workers is None:
@@ -112,6 +116,7 @@ def arrangement_response(app, config, workers, body):
         return workers.run(
             TaskSpec(
                 task_type=TASK_RENDER_ARRANGEMENT,
+                required_runtimes=operation_runtimes(app),
                 required_capabilities=RENDER_CAPABILITIES,
                 payload={
                     **_worker_project_payload(app, config),

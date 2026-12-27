@@ -17,6 +17,13 @@ export async function testManualEditor(page) {
     await click("End step");
     await editor.getByText("Choose an action to build this step.").waitFor();
   };
+  await tab("Editor");
+  await click("Compile manual");
+  const compile = page.locator(".manual-export-dialog");
+  await compile.getByLabel("Export renderer").selectOption({label:"standard"});
+  const bundle = page.waitForEvent("download", {timeout:90000});
+  await compile.getByText("Download ZIP").click();
+  assert.equal((await bundle).suggestedFilename(), "manual.zip");
   const draft = "id = $$three-block-line\n";
   await tab("Source");
   const summary = page.locator(".bams-step > summary").first();

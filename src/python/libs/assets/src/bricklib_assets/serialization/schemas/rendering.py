@@ -8,6 +8,7 @@ from marshmallow import (
     fields,
     post_dump,
     post_load,
+    pre_load,
     validate,
     validates_schema,
 )
@@ -947,19 +948,21 @@ class ScenePresetSchema(DataclassSchema):
 
     dataclass_type = ScenePreset
 
+    @pre_load
+    def reject_legacy_renderers(self, data, **kwargs):
+        if isinstance(data, dict) and any(
+            key in data
+            for key in ("preview_renderer_preset_id", "export_renderer_preset_id")
+        ):
+            raise ValidationError(
+                "Move renderer references to studio.yaml and cli.yaml "
+                "using tools/migrate_rendering.py."
+            )
+        return data
+
     id = ScenePresetIdSchema(required=True)
     camera_preset_id = CameraPresetIdSchema(required=True)
     lighting_preset_id = LightingPresetIdSchema(required=True)
-    preview_renderer_preset_id = RendererPresetIdSchema(allow_none=True)
-    export_renderer_preset_id = RendererPresetIdSchema(allow_none=True)
-
-    @post_dump
-    def omit_inherited_renderers(self, data, **kwargs):
-        for key in ("preview_renderer_preset_id", "export_renderer_preset_id"):
-            if data.get(key) is None:
-                data.pop(key, None)
-        return data
-
     edge_style = fields.Nested(
         EdgeStyleSchema,
         required=False,

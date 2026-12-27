@@ -9,6 +9,7 @@ from bricklib_application.app import (
     BricklibApplication,
 )
 from bricklib_application.engines import catalog as renderer_catalog
+from bricklib_application.engines import load_selection, operation_runtimes
 from bricklib_application.manuals import (
     ManualStepPreviewOutputSpec,
     RenderManualStepPreviewsSpec,
@@ -99,6 +100,7 @@ def _render_asset_draft_preview(
                 preview_view,
                 port_arrows,
                 output_file,
+                renderer_config,
             )
             return
         if brick_profile:
@@ -111,6 +113,7 @@ def _render_asset_draft_preview(
                 preview_color,
                 brick_profile,
                 output_file,
+                renderer_config,
             )
             return
         _render_asset_draft_preview_inline(
@@ -204,6 +207,7 @@ def _render_brick_geometry_port_draft_preview(
     worker_orchestrator.run(
         TaskSpec(
             task_type=TASK_RENDER_BRICK_GEOMETRY_PORT_PREVIEW,
+            required_runtimes=operation_runtimes(app),
             payload={
                 **_worker_project_payload(app, config),
                 "asset_ref": _asset_ref_response(asset_ref),
@@ -240,7 +244,7 @@ def _render_materialized_brick_preview(
     if worker_orchestrator is None:
         app.render_brick(
             RenderBrickSpec(
-                render_role="navigation",
+                render_role="automatic",
                 materialized_brick_id=materialized_brick_reference,
                 output_file=output_file,
                 options=_preview_render_options(
@@ -257,6 +261,7 @@ def _render_materialized_brick_preview(
     worker_orchestrator.run(
         TaskSpec(
             task_type=TASK_RENDER_MATERIALIZED_BRICK_PREVIEW,
+            required_runtimes=operation_runtimes(app),
             payload={
                 **_worker_project_payload(app, config),
                 "materialized_brick_reference": materialized_brick_reference,
@@ -291,6 +296,9 @@ def _render_generated_object_asset_preview(
     if worker_orchestrator is None:
         app.render_generated_object_asset_preview(
             RenderGeneratedObjectAssetPreviewSpec(
+                renderer_config=load_selection(app.registry.render_operation)
+                if app.registry.render_operation
+                else DEFAULT_RENDERER,
                 library_id=library_id,
                 asset_type=asset_type,
                 asset_id=asset_id,
@@ -312,6 +320,7 @@ def _render_generated_object_asset_preview(
     worker_orchestrator.run(
         TaskSpec(
             task_type=TASK_RENDER_GENERATED_OBJECT_PREVIEW,
+            required_runtimes=operation_runtimes(app),
             payload={
                 **_worker_project_payload(app, config),
                 "library_id": library_id.value,
@@ -410,6 +419,7 @@ def _render_manual_step_previews(
         tasks = [
             TaskSpec(
                 task_type=TASK_RENDER_MANUAL_STEP_PREVIEWS,
+                required_runtimes=operation_runtimes(app),
                 label=(
                     f"Manual steps {batch[0].step_index + 1}-{batch[-1].step_index + 1}"
                 ),
@@ -455,6 +465,9 @@ def _render_brick_geometry_preview(
     if worker_orchestrator is None:
         app.render_brick_geometry(
             RenderBrickGeometrySpec(
+                renderer_config=load_selection(app.registry.render_operation)
+                if app.registry.render_operation
+                else DEFAULT_RENDERER,
                 library_id=library_id,
                 brick_geometry_id=brick_geometry_id,
                 preview_color=preview_color,
@@ -473,6 +486,7 @@ def _render_brick_geometry_preview(
     worker_orchestrator.run(
         TaskSpec(
             task_type=TASK_RENDER_BRICK_GEOMETRY_PREVIEW,
+            required_runtimes=operation_runtimes(app),
             payload={
                 **_worker_project_payload(app, config),
                 "library_id": library_id.value,
@@ -502,6 +516,8 @@ def _project_response(app: BricklibApplication, runtimes=None) -> dict[str, obje
             engine["available"] = engine["id"] in runtimes
             if not engine["available"]:
                 engine["reason"] = "No connected render worker reports this engine."
+    from bricklib_workspace.project.studio import CONTEXTS
+
     return {
         "id": project.id.value,
         "description": project.description,
@@ -530,15 +546,8 @@ def _project_response(app: BricklibApplication, runtimes=None) -> dict[str, obje
             if project.asset_library.scene_presets
             else None
         ),
-        "scene_renderers": {
-            s.id.value: {
-                role: ref.value
-                if (ref := getattr(s, role + "_renderer_preset_id"))
-                else None
-                for role in ("preview", "export")
-            }
-            for s in project.asset_library.scene_presets
-        },
+        "scene_preset_ids": [s.id.value for s in project.asset_library.scene_presets],
+        "render_contexts": CONTEXTS,
     }
 
 

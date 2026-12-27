@@ -36,7 +36,7 @@ function manualStyleSourceObject(draft) {
 
 function manualSubassemblySourceObject(value) {
   return {
-    scene_preset_id: value.scenePresetId,
+    scene_preset_id: nullableTextValue(value.scenePresetId),
     output: manualRenderOutputSourceObject(value.output),
     background: value.background,
     framing: value.framing ? manualFramingSourceObject(value.framing) : null,
@@ -381,7 +381,7 @@ function manualStyleSourceWithDraft(content, draft) {
 
 function serializeManualSubassemblyBlock(value) {
   const lines = ["subassembly:"];
-  lines.push(`  scene_preset_id: ${formatYamlScalar(value.scenePresetId)}`);
+  if (value.scenePresetId) lines.push(`  scene_preset_id: ${formatYamlScalar(value.scenePresetId)}`);
   lines.push(...serializeManualRenderOutputBlock("output", value.output, 2));
   lines.push(`  background: ${formatYamlQuotedScalar(value.background)}`);
   if (value.framing) {
@@ -395,7 +395,7 @@ function serializeManualBufferBlock(value) {
   const lines = ["buffer:", "  view:"];
   lines.push(`    kind: ${formatYamlScalar(value.view.kind)}`);
   if (value.scenePresetId) {
-    lines.push(`  scene_preset_id: ${formatYamlScalar(value.scenePresetId)}`);
+    if (value.scenePresetId) lines.push(`  scene_preset_id: ${formatYamlScalar(value.scenePresetId)}`);
   }
   lines.push(...serializeManualEnvironmentOverrideBlock(value.environment, 2));
   if (value.tileOutput) {
@@ -516,7 +516,7 @@ function serializeManualRepetitionBlock(value) {
     lines.push("  hide_original: true");
   }
   if (value.scenePresetId) {
-    lines.push(`  scene_preset_id: ${formatYamlScalar(value.scenePresetId)}`);
+    if (value.scenePresetId) lines.push(`  scene_preset_id: ${formatYamlScalar(value.scenePresetId)}`);
   }
   lines.push(...serializeManualCountLabelBlock("count_label", value.countLabel, 2));
   lines.push(...serializeManualAdditionSymbolBlock(value.additionSymbol, 2));
@@ -889,11 +889,7 @@ function manualStyleDetailDataFromDraft(tab, draft) {
   const normalized = normalizedManualStyleDraft(draft);
   return {
     subassembly: {
-      scene_preset: assetReferenceDetail(
-        tab,
-        "scene-preset",
-        normalized.subassembly.scenePresetId,
-      ),
+      scene_preset: normalized.subassembly.scenePresetId ? assetReferenceDetail(tab, "scene-preset", normalized.subassembly.scenePresetId) : null,
       background: normalized.subassembly.background,
     },
     buffer: {

@@ -941,3 +941,14 @@
   color: var(--warn);
   font-weight: bold;
 }
+
+.manual-export-dialog {
+  color: var(--text);
+  background: var(--panel);
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  min-width: min(22rem, 85vw);
+}
+.manual-export-dialog::backdrop { background: rgb(0 0 0 / 35%); }
+.manual-export-dialog h3 { margin: 0 0 1rem; }
+.manual-export-dialog button { margin: 1rem 0.5rem 0 0; }

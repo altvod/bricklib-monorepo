@@ -55,7 +55,7 @@ async function refreshAffectedOpenTabs(result, savedTab) {
   );
   affectedKeys.delete(assetKey(savedTab.asset));
   for (const tab of state.openTabs) {
-    if (tab.fileRef?.kind === "studio-config" && !tab.dirty &&
+    if (["studio-config", "cli-config"].includes(tab.fileRef?.kind) && !tab.dirty &&
         result.updated_references?.some(ref => ref.kind === tab.fileRef.kind)) {
       await reloadTabSource(tab);
       continue;
@@ -189,7 +189,7 @@ function genericPreviewAvailableForAsset(asset) {
 }
 
 function structuredEditorAvailableForTab(tab) {
-  return tab.fileRef?.kind === "studio-config" || (tab.scope === "asset" && structuredEditorAvailableForAsset(tab.asset));
+  return ["studio-config", "cli-config"].includes(tab.fileRef?.kind) || (tab.scope === "asset" && structuredEditorAvailableForAsset(tab.asset));
 }
 
 function primaryEditorViewsForTab(tab) {

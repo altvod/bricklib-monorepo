@@ -6,7 +6,7 @@ import { currentEditorExportSnapshot, editorPreviewRenderSnapshot, previewAssetG
 import { makeActionButton } from "../preview-controls.js";
 import { previewAvailableForTab } from "../values.js";
 import { state } from "../state.js";
-import { runStill } from "./still-render.js";
+import { runStill, exportRendererField } from "./still-render.js";
 
 const previews = new WeakMap();
 
@@ -81,8 +81,23 @@ export function brickProfile(tab) {
     tools.append(label);
   }
   const id = tab.asset.asset_id;
-  async function render(snapshot, signal) {
+  const selection = tab.companionState.profileSelection ??= {};
+  const scene = makeElement("select", {className:"structured-input"});
+  scene.setAttribute("aria-label","Scene preset");
+  const fallback = state.project.studio?.brick_profile?.scene_preset_id ?? state.project.default_scene_preset_id;
+  scene.add(new Option("Default · " + fallback,""));
+  for (const value of state.project.scene_preset_ids) scene.add(new Option(value,value));
+  scene.value = selection.sceneId ?? "";
+  scene.onchange = () => { selection.sceneId = scene.value; refresh(); };
+  const rendererField = exportRendererField("brick_profile",selection);
+  tools.append(scene,rendererField);
+  async function render(snapshot, signal, exporting=false) {
     const response = await loadAssetPreview(tab.asset, {}, {
+      rendererSelection: {
+        scene_preset_id:scene.value || undefined,
+        ...(exporting && selection.rendererPresetId ? {renderer_preset_id:selection.rendererPresetId} :
+          {render_role:exporting ? "export" : signal || tab.companionState.explicitPreview ? "preview" : "automatic"}),
+      },
       draftContent: snapshot.content, brickProfile: { ...settings }, signal,
     });
     if (!response.preview_url) throw new Error(response.message || "Profile unavailable.");
@@ -92,7 +107,12 @@ export function brickProfile(tab) {
     runStill(async (_, all, signal) => {
       const snapshot = await currentEditorExportSnapshot(tab);
       signal.throwIfAborted();
-      return render(snapshot, signal);
+      const result = render(snapshot, signal,!preview);
+      if (!preview) {
+        delete selection.rendererPresetId;
+        rendererField.querySelector("select").selectedIndex = 0;
+      }
+      return result;
     }, {}, id + " profile", preview, false);
   }
   const actions = makeElement("div", { className: "profile-tools" });
@@ -107,7 +127,7 @@ export function brickProfile(tab) {
   async function refresh() {
     const current = ++sequence;
     const snapshot = editorPreviewRenderSnapshot(tab);
-    const key = JSON.stringify([settings, brickGeometryPreviewColor(), state.previewGeneration, previewAssetGeneration(tab.asset)]);
+    const key = JSON.stringify([scene.value, tab.companionState.explicitPreview, settings, brickGeometryPreviewColor(), state.previewGeneration, previewAssetGeneration(tab.asset)]);
     let cached = previews.get(tab);
     if (cached?.snapshot !== snapshot || cached.key !== key) {
       cached = { snapshot, key, promise: render(snapshot) };

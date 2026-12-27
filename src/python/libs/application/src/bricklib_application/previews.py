@@ -7,7 +7,7 @@ import os
 from pathlib import Path
 from typing import TYPE_CHECKING
 
-from bricklib_workspace.project.studio import studio_scene
+from bricklib_workspace.project.studio import operation_scene
 
 if TYPE_CHECKING:
     from bricklib_application.app import BricklibApplication
@@ -207,7 +207,9 @@ def _preview_render_options(
     scene_id: ScenePresetId | None = None,
 ) -> ApplicationRenderOptions:
     scene_id = (
-        scene_id or studio_scene(app.registry) or app.get_default_scene_preset_id()
+        scene_id
+        or operation_scene(app.registry, None)
+        or app.get_default_scene_preset_id()
     )
     view = preview_view or _PreviewViewState()
     render_width = preview_width * preview_scale
@@ -564,6 +566,9 @@ def _render_asset_draft_preview_inline(
                     renderer_config=renderer_config,
                     options=_preview_render_options(
                         app,
+                        scene_id=ScenePresetId(scene_preset_id)
+                        if scene_preset_id
+                        else None,
                         preview_width=preview_width,
                         preview_height=preview_height,
                         preview_scale=preview_scale,
@@ -582,6 +587,9 @@ def _render_asset_draft_preview_inline(
                     renderer_config=renderer_config,
                     options=_preview_render_options(
                         app,
+                        scene_id=ScenePresetId(scene_preset_id)
+                        if scene_preset_id
+                        else None,
                         preview_width=preview_width,
                         preview_height=preview_height,
                         preview_scale=preview_scale,
@@ -609,6 +617,9 @@ def _render_asset_draft_preview_inline(
                     renderer_config=renderer_config,
                     options=_preview_render_options(
                         app,
+                        scene_id=ScenePresetId(scene_preset_id)
+                        if scene_preset_id
+                        else None,
                         preview_width=preview_width,
                         preview_height=preview_height,
                         preview_scale=preview_scale,

@@ -70,23 +70,27 @@ Honor advertised capabilities and refresh all affected assets after a save.
 | `GET /api/previews/cache/{filename}` | Retrieve a generated preview. |
 
 `GET /api/project` lists `render_engines` with settings and availability,
-`renderer_presets` and `scene_renderers`. Composition and asset draft
+`renderer_presets`, `scene_preset_ids` and `render_contexts` (supported fields per section). Composition and asset draft
 preview requests accept either `render_role` (preview by default, export,
 automatic or navigation) or `renderer_preset_id`. Asset draft responses
 include the resolved `renderer` with its `engine` and `settings`.
 Engine settings describe typed choices, optional display labels, defaults,
 groups, descriptions, enabling switches, upper bounds and manual-only values.
-Roles resolve per scene. Navigation and selection overlays use Pyrender.
+Roles resolve per operation context. Navigation and selection overlays use Pyrender.
 Unknown selections and unavailable explicit engines produce errors.
 
 For a `renderer-preset` draft, `updated_content` provides the engine and settings.
 Omit `materialized_brick_id` for a sample using `generated_object_shape`,
 `generated_object_size` and `preview_color`, or supply a qualified saved brick ID.
-Optional `scene_preset_id` defaults to the project's `default_scene_preset_id`.
-The scene's renderer assignments do not apply. Both preview and automatic roles
+Optional `scene_preset_id` inherits the renderer preset editor scene, then the general scene.
+Both preview and automatic roles
 use the draft. Navigation uses Pyrender defaults. Preset overrides and the export
 role are invalid here. The response adds `render_seconds` for the render request,
 including worker dispatch. This value may be null for older cache entries.
+
+An optional `export.renderer_preset_id` overrides the context export renderer for the entire job.
+Use `kind: manual-draft` with a manual `asset_ref`, `updated_content` and
+optional `manual_style_id` for a ZIP containing the compiled manifest and images.
 
 File export operations support saved and draft videos and document draft exports for single-file
 formats, such as `pdf` and `docx`. Multi-file document image export stays a CLI
@@ -156,7 +160,7 @@ The content, check-update and save-update routes return HTTP 400 for
 `project-config` and `orchestration-config`. Use `GET /api/project` to inspect
 the loaded project and its linked libraries.
 
-For `studio-config`, content reads return a version-only draft when absent.
+For both configuration files, content reads return a version-only draft when absent.
 Only Save creates the file. Check and Save accept `updated_content` and an
 optional schema-shaped `detail` object which takes precedence for visual edits.
 Both return generated or submitted source in `updated_content`, diagnostics and

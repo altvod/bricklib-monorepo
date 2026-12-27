@@ -69,6 +69,7 @@ from bricklib_workspace.manual.interpreter.brick_references import (
 from bricklib_workspace.manual.plan.runner import ManualPlanAssembler
 from bricklib_workspace.manual.processor import ManualPlanProcessor
 from bricklib_workspace.project.scene_preset_resolver import ProjectScenePresetResolver
+from bricklib_workspace.project.studio import studio_scene
 from bricklib_workspace.serialization.schemas.composition import CompositionSchema
 from bricklib_workspace.serialization.schemas.manual import ManualSubassemblyStyleSchema
 
@@ -183,7 +184,8 @@ def export_manual(app, data, set_id):
             settings = ManualSubassemblyStyleSchema().dump(style)
             size = style.output.resolve().pixel_size
             source.update(
-                scene_preset_id=settings["scene_preset_id"],
+                scene_preset_id=settings.get("scene_preset_id")
+                or studio_scene(app.registry, "manual").value,
                 background=settings["background"],
                 width_px=size.width_px,
                 height_px=size.height_px,
@@ -198,7 +200,14 @@ def export_manual(app, data, set_id):
             if floor:
                 source["floor_color"] = floor
         else:
-            source["scene_preset_id"] = app.get_default_scene_preset_id().value
+            source["scene_preset_id"] = (
+                (
+                    studio_scene(app.registry, "composition")
+                    if app.registry.cli_rendering is not None
+                    else None
+                )
+                or app.get_default_scene_preset_id()
+            ).value
         if data.get("scene_preset_id"):
             source["scene_preset_id"] = data["scene_preset_id"]
     return dict(
@@ -284,16 +293,15 @@ def composition_request(app, config, view, layout_assets=None):
 
 
 def view_renderers(app, data, config):
-    """Resolve the selected views before scheduling, including per-view scenes."""
-    selections = {}
-    for item in config["views"]:
-        if not data.get("all") and item["id"] != data["view_id"]:
-            continue
-        engine = requested(app, (config | item)["scene_preset_id"], data)
-        if data.get("highlight_id") and not data.get("all"):
-            engine = DEFAULT_RENDERER
-        selections[item["id"]] = engine
-    return selections
+    """One renderer applies across all selected views, independent of their scenes."""
+    engine = requested(app, "composition", data)
+    if data.get("highlight_id") and not data.get("all"):
+        engine = DEFAULT_RENDERER
+    return {
+        item["id"]: engine
+        for item in config["views"]
+        if data.get("all") or item["id"] == data["view_id"]
+    }
 
 
 def render_view(app, data, *, cache_dir=None, dependencies=(), renderers=None):
@@ -436,14 +444,9 @@ def render_files(
     if not views:
         raise ValueError(f"Unknown view {view_id!r}")
     output_dir.mkdir(parents=True, exist_ok=True)
+    choice = resolve(app, "composition", role=render_role, preset=renderer_preset_id)
+    renderer = app.renderer_for_config(choice)
     for view in views:
-        choice = resolve(
-            app,
-            (config | view)["scene_preset_id"],
-            role=render_role,
-            preset=renderer_preset_id,
-        )
-        renderer = app.renderer_for_config(choice)
         path = output_dir / (view["id"] + ".png")
         image, _ = _render(app, config, view, renderer)
         path.write_bytes(image)

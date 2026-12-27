@@ -11,6 +11,7 @@ from bricklib_application.app import (
     DocumentOutputFormat,
     ExportDocumentDraftSpec,
 )
+from bricklib_application.engines import operation_runtimes
 from bricklib_application.previews import (
     _asset_ref_from_payload,
     _required_string,
@@ -103,7 +104,20 @@ def _start_file_export_operation(
     export_payload = payload.get("export")
     if not isinstance(export_payload, dict):
         raise ValueError("Expected object field 'export'")
+    from bricklib_application.engines import operation
+
     export_kind = _required_string(export_payload, "kind")
+    app = operation(
+        app,
+        {"document-draft": "document", "manual-draft": "manual"}.get(
+            export_kind, "video"
+        ),
+        preset=export_payload.get("renderer_preset_id"),
+    )
+    if export_kind == "manual-draft":
+        return _start_manual_export(
+            app, config, operation_manager, export_payload, worker_orchestrator
+        )
     if export_kind == "document-draft":
         return _start_document_draft_export_operation(
             app,
@@ -129,6 +143,56 @@ def _start_file_export_operation(
             worker_orchestrator,
         )
     raise ValueError(f"Unsupported file export kind {export_kind!r}")
+
+
+def _start_manual_export(app, config, manager, payload, workers):
+    from bricklib_application.manuals import compile_bundle
+    from bricklib_server.http import (
+        _manual_context_set_id_from_payload,
+        _validate_manual_asset_id,
+    )
+    from bricklib_tasks.worker_task_types import (
+        RENDER_CAPABILITIES,
+        TASK_MANUAL_DRAFT_EXPORT,
+    )
+
+    context, set_id = _manual_context_set_id_from_payload(app, payload)
+    if context is None:
+        raise ValueError("Manual export requires asset_ref")
+    content = _required_string(payload, "updated_content")
+    _validate_manual_asset_id(context, content)
+    manual = dict(
+        manual_id=context.ref.id,
+        content=content,
+        current_set_id=set_id,
+        manual_style_id=payload.get("manual_style_id"),
+    )
+
+    def export(operation_dir, progress_reporter, cancellation_token):
+        if workers is None:
+            result = compile_bundle(app, operation_dir, **manual)
+        else:
+            result = _run_worker_task(
+                workers,
+                TaskSpec(
+                    task_type=TASK_MANUAL_DRAFT_EXPORT,
+                    label="Compile manual",
+                    required_capabilities=RENDER_CAPABILITIES,
+                    required_runtimes=operation_runtimes(app),
+                    payload={
+                        **_worker_project_payload(app, config),
+                        "operation_dir": str(operation_dir),
+                        "manual": manual,
+                    },
+                ),
+                cancellation_token=cancellation_token,
+                observer=progress_reporter.task_observer,
+            )
+        return _operation_artifact_from_payload(result)
+
+    return _operation_snapshot_response(
+        manager.start("file-export", "Compile manual", export)
+    )
 
 
 def _start_document_draft_export_operation(
@@ -171,6 +235,7 @@ def _start_document_draft_export_operation(
                     worker_orchestrator,
                     TaskSpec(
                         task_type=TASK_DOCUMENT_DRAFT_EXPORT,
+                        required_runtimes=operation_runtimes(app),
                         label="Export document draft",
                         payload={
                             **_worker_project_payload(app, config),
@@ -626,8 +691,14 @@ def _operation_progress_response(
 
 def _operation_artifact_response(artifact: OperationArtifact) -> BricklibApiResponse:
     # Desktop launches never create downloadable artifacts. Only deliver
-    # supported document and video files, including after a policy change.
+    # supported exports, including after a policy change.
     allowed = {".pdf", ".docx", ".mp4", ".webm", ".mov", ".gif", ".avi", ".mkv", ".m4v"}
+    if (
+        artifact.mime_type == "application/zip"
+        and artifact.filename == "manual.zip"
+        and artifact.path.resolve().name == "bundle.zip"
+    ):
+        allowed = {".zip"}
     if any(
         path.suffix.lower() not in allowed
         for path in (artifact.path.resolve(), Path(artifact.filename))
@@ -686,6 +757,9 @@ def _document_draft_preview_response(
             "message": "Render cache directory is not configured",
         }
 
+    from bricklib_application.engines import operation
+
+    app = operation(app, "document", payload.get("render_role", "preview"))
     cache_key = _document_draft_preview_cache_key(
         app,
         asset_ref=asset_ref,

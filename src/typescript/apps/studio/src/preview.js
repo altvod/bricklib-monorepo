@@ -86,7 +86,7 @@ function previewOptionsForElement(element) {
   const draftContent = editorPreviewDraftContent(tab);
   if (element.classList.contains("editor-preview") && draftContent !== null) {
     options.draftContent = draftContent;
-    options.rendererSelection = {render_role: tab.companionState.explicitPreview ? "preview" : "automatic"};
+    options.rendererSelection = {render_role: tab.companionState.navigating ? "navigation" : tab.companionState.explicitPreview ? "preview" : "automatic"};
   }
   if (element.classList.contains("editor-preview") && generatedPreviewSupportedForTab(tab)) {
     options.tab = tab;
@@ -121,7 +121,7 @@ function previewViewSupportedForTab(tab) {
 
 export function rendererSubject(tab) {
   return {
-    scene_preset_id: tab.companionState.rendererScene || state.project.default_scene_preset_id,
+    scene_preset_id: tab.companionState.rendererScene || state.project.studio?.renderer_preset?.scene_preset_id || state.project.default_scene_preset_id,
     materialized_brick_id: tab.companionState.rendererBrick || undefined,
   };
 }

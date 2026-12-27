@@ -25,8 +25,10 @@ All values below refer to presets in the example library. Pick any valid ID of t
 corresponding kind in your project.
 
 ```yaml
-version: 1
+version: 2
 defaults:
+  preview_renderer_preset_id: standard
+  export_renderer_preset_id: standard
   scene_preset_id: default-trimetric
   camera_preset_id: default-trimetric
   lighting_preset_id: default-studio
@@ -51,8 +53,41 @@ composition:
   when available. Choose another scene in either workflow to override it.
   Updating an existing composition preserves its scene and views.
 
-Both feature scenes inherit the default scene when unset. A missing referenced
-preset is an error. CLI defaults remain independent.
+### Rendering contexts
+
+Use the same flat sections in `studio.yaml` and `cli.yaml`. Each application
+reads its own file. All three fields inherit independently from `defaults`.
+An unset renderer uses built-in Pyrender. An explicitly missing reference is an error.
+
+| Sections | Supported fields |
+| --- | --- |
+| `materialized_brick`, `brick_profile`, `composition`, `manual`, `document`, `video`, `connection`, `enactment` | `scene_preset_id`, `preview_renderer_preset_id`, `export_renderer_preset_id` |
+| `brick_geometry`, `material`, `connection_port`, `camera_preset`, `lighting_preset`, `stash` | Scene and preview renderer |
+| `scene_preset` | Preview renderer for the scene being edited |
+| `renderer_preset` | Scene for the renderer being edited |
+
+The outer operation chooses the renderer for all its images. A video can
+render a manual with a different engine from standalone manual compilation.
+Authored views, panels and clips keep their own scenes. Explicit runtime
+selections override the applicable defaults for that request only.
+
+### Migrate from version 1
+
+Review the project and any other projects sharing its libraries together.
+Run the following command from the repository root to inspect proposed changes.
+
+```sh
+just _run python tools/migrate_rendering.py path/to/project
+```
+
+If scene assignments disagree, supply `--mapping path/to/choices.yaml`
+with a `defaults` section and any context overrides using the fields above.
+Existing explicit config selections take precedence. Review mixed-scene exports
+carefully, since one renderer now applies across views and clips.
+Repeat with `--apply` to update both files and remove renderer references
+from the linked scenes. The utility serializes changed YAML files again,
+so review formatting and comments in version control. Repeating the migration
+with the same inputs makes no further changes.
 
 ## Model directories
 
@@ -951,9 +986,7 @@ supersampling above 1× or any effect above high. Choose **Refresh** or
 ## Scene Presets
 
 A scene preset is a reusable visual style. It references camera and lighting
-presets and can define edge styling. Optional `preview_renderer_preset_id`
-and `export_renderer_preset_id` reference renderer presets in the library.
-Preview defaults to Pyrender and Export inherits Preview.
+presets and can define edge styling. Select renderers in the application configuration.
 
 ```yaml
 id: default-trimetric
@@ -987,7 +1020,7 @@ the supported settings.
 the linked asset libraries or project manual styles.
 
 ```yaml
-version: 1
+version: 2
 defaults:
   render-preset: manual-step
   document-output-dir: reports/documents
@@ -1018,7 +1051,7 @@ CLI render presets may contain:
 - `lighting`
 - `output`
 - `framing`
-- `renderer-preset` overrides scene selection for brick and composition stills.
+- `renderer-preset` selects an engine configuration for the render request.
 
 - `opengl-platform`: `native`, `egl`, or `osmesa`.
 - `background`

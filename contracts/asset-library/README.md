@@ -18,7 +18,7 @@ must preserve behaviour. Temporary previews must never shadow user assets.
 | Transform template | Ordered transformations |
 | Lighting preset | Typed lights and optional [reflection environment](../../docs/public/reference/project-configuration.md#lighting-presets) |
 | Renderer preset | Engine and optional typed settings from its registered descriptor |
-| Scene preset | Camera, lighting, preview and export renderer references and reusable environment settings |
+| Scene preset | Camera and lighting references, edge styling and reusable environment settings |
 
 [Library loader fields](../../src/python/libs/assets/src/bricklib_assets/asset_library/schema.py)
 define directories and source tracking. [Schemas](../../src/python/libs/assets/src/bricklib_assets/serialization/schemas)

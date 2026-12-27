@@ -35,7 +35,7 @@ from bricklib_workspace.project.asset_resolver import (
     ProjectAssetResolutionError,
     ProjectAssetResolver,
 )
-from bricklib_workspace.project.studio import studio_references
+from bricklib_workspace.project.studio import config_references, studio_references
 
 if TYPE_CHECKING:
     from bricklib_workspace.project.model.project import (
@@ -379,7 +379,10 @@ def _project_config_occurrences(
         return ()
 
     source = config_file_node("cli-config", "cli")
-    occurrences: list[ProjectReferenceOccurrence] = []
+    occurrences: list[ProjectReferenceOccurrence] = [
+        _library_asset_occurrence(project, source, kind, value, field_path=path)
+        for path, kind, value in config_references(data)
+    ]
     defaults = data.get("defaults")
     if isinstance(defaults, dict):
         export_profiles = defaults.get("document-export-profiles")
@@ -412,33 +415,6 @@ def _project_config_occurrences(
                     )
                 )
 
-    render_presets = data.get("render-presets")
-    if isinstance(render_presets, dict):
-        for preset_name, preset in render_presets.items():
-            if not isinstance(preset, dict):
-                continue
-            for field_name, asset_type in (
-                ("scene-preset", "scene-preset"),
-                ("camera", "camera-preset"),
-                ("lighting", "lighting-preset"),
-                ("renderer-preset", "renderer-preset"),
-            ):
-                asset_id = preset.get(field_name)
-                if not isinstance(asset_id, str):
-                    continue
-                target = _resolve_library_asset_node(project, asset_type, asset_id)
-                occurrences.append(
-                    ProjectReferenceOccurrence(
-                        source=source,
-                        target=target or library_asset_node("", asset_type, asset_id),
-                        field_path=f"render-presets.{preset_name}.{field_name}",
-                        raw_value=asset_id,
-                        resolved=target is not None,
-                        message=None
-                        if target is not None
-                        else f"Unknown {asset_type} {asset_id!r}",
-                    )
-                )
     return tuple(occurrences)
 
 

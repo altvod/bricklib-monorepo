@@ -598,6 +598,10 @@ class BricklibApplication:
                 "or add one to the project"
             )
 
+        if self.registry.cli_rendering is not None:
+            from bricklib_workspace.project.studio import operation_scene
+
+            return operation_scene(self.registry, "materialized_brick")
         return self.registry.asset_library.scene_presets[0].id
 
     def validate_project(self) -> ProjectValidationResult:
@@ -786,7 +790,7 @@ class BricklibApplication:
                 ),
             ),
         ).build_runtime()
-        source = source_file.read_text()
+        source = spec.content if spec.content is not None else source_file.read_text()
         document = runtime.dsl_runner.parser.parse(source)
         plan = runtime.dsl_runner.interpreter.interpret(document)
         result = ManualCompiler(
@@ -802,6 +806,7 @@ class BricklibApplication:
                     source_file,
                     manual.id,
                     plan,
+                    content=spec.content,
                     manual_style_id=spec.manual_style_id,
                     current_set_id=current_set_id,
                 ),
@@ -957,13 +962,16 @@ class BricklibApplication:
         *,
         manual_style_id: ManualStyleId | None = None,
         current_set_id: BrickSetId | None = None,
+        content: str | None = None,
     ) -> CompiledManualBuildInfo:
         return CompiledManualBuildInfo(
             source_name=self._project_relative_name(source_file),
             source=CompiledManualSourceInfo(
                 manual_id=manual_id.value,
                 path=self._project_relative_name(source_file),
-                hash=_hash_file(source_file),
+                hash=_hash_file(source_file)
+                if content is None
+                else hashlib.sha256(content.encode()).hexdigest(),
             ),
             dependencies=ProjectManualDependencyHashBuilder(
                 self.project_dir,
@@ -1004,7 +1012,9 @@ class BricklibApplication:
             spec.brick_set_id,
         )
         document_config = self._load_document_config(definition)
-        compiler = _ApplicationManualCompilerService(self, spec.brick_set_id)
+        compiler = _ApplicationManualCompilerService(
+            self._for_rendering("document"), spec.brick_set_id
+        )
         for section in document_config.spec.sections:
             if isinstance(section, ManualSection):
                 output_dir = _compiled_manual_output_dir(
@@ -1386,7 +1396,7 @@ class BricklibApplication:
 
         selection = spec.renderer_config or resolve(
             self,
-            spec.options.scene_preset_id.value,
+            "materialized_brick",
             role=spec.render_role,
             preset=spec.renderer_preset_id,
         )
@@ -1565,7 +1575,14 @@ class BricklibApplication:
                 )
 
         scene = preview_app._build_scene(state, instantiator, spec.options)
-        return preview_app._render_scene_to_file(scene, spec.options, spec.output_file)
+        from bricklib_application.engines import resolve
+
+        return preview_app._render_scene_to_file(
+            scene,
+            spec.options,
+            spec.output_file,
+            resolve(self, "connection_port", role="automatic"),
+        )
 
     def render_generated_object_asset_preview(
         self,
@@ -1734,7 +1751,14 @@ class BricklibApplication:
         """
         state, instantiator = self._make_connected_state(spec)
         scene = self._build_scene(state, instantiator, spec.options)
-        return self._render_scene_to_file(scene, spec.options, spec.output_file)
+        from bricklib_application.engines import resolve
+
+        return self._render_scene_to_file(
+            scene,
+            spec.options,
+            spec.output_file,
+            resolve(self, "connection", role="export"),
+        )
 
     def render_enactment(self, spec: RenderEnactmentSpec) -> RenderFileResult:
         """
@@ -1742,7 +1766,14 @@ class BricklibApplication:
         """
         state, instantiator = self._make_enacted_state(spec)
         scene = self._build_scene(state, instantiator, spec.options)
-        return self._render_scene_to_file(scene, spec.options, spec.output_file)
+        from bricklib_application.engines import resolve
+
+        return self._render_scene_to_file(
+            scene,
+            spec.options,
+            spec.output_file,
+            resolve(self, "enactment", role="export"),
+        )
 
     def render_all(self, spec: RenderAllSpec) -> tuple[RenderFileResult, ...]:
         """
@@ -2254,31 +2285,38 @@ class BricklibApplication:
             f"Unknown video export profile {profile_id.value!r}"
         )
 
+    def _for_rendering(self, context):
+        """Keep an incoming selection or establish one for direct application use."""
+        from bricklib_application.engines import operation
+
+        return self if self.registry.render_operation else operation(self, context)
+
     def _make_paged_document_builder(
         self,
         brick_set_id: BrickSetId | None,
         build_options: DocumentBuildOptions | None = None,
     ) -> PagedDocumentBuilder:
+        app = self._for_rendering("document")
         return PagedDocumentBuilder(
             DocumentSourceResolver(
                 project_dir=self.project_dir,
                 manual_compiler=_ApplicationManualCompilerService(
-                    self,
+                    app,
                     brick_set_id,
                 ),
                 freshness_checker=_ProjectManualFreshnessChecker(
-                    self,
+                    app,
                     brick_set_id,
                 ),
                 build_options=build_options,
             ),
-            inventory_resolver=_ApplicationInventoryContentResolver(self),
+            inventory_resolver=_ApplicationInventoryContentResolver(app),
         )
 
     def _make_video_build_service(self) -> ProjectVideoBuildService:
         return ProjectVideoBuildService(
             self.project_dir,
-            self.registry,
+            self._for_rendering("video").registry,
             renderer_factory=self._renderer_factory,
             cache_root_dir=self.cache_root_dir,
         )
@@ -2775,20 +2813,28 @@ class _ApplicationInventoryContentResolver(InventoryContentResolver):
             self.app.render_brick(
                 RenderBrickSpec(
                     materialized_brick_id=materialized_brick_id,
-                    render_role="navigation",
+                    renderer_config=self._inventory_renderer(),
                     output_file=output_file,
                     options=options,
                 )
             )
         return _load_raster_image(output_file)
 
+    def _inventory_renderer(self):
+        from bricklib_application.engines import resolve
+
+        return resolve(self.app, "document", role="export")
+
     def _preview_render_options(
         self,
         section: SetInventorySection,
     ) -> ApplicationRenderOptions:
+        from bricklib_workspace.project.studio import operation_scene
+
         rendering = section.rendering
         return ApplicationRenderOptions(
             scene_preset_id=rendering.scene_preset_id
+            or operation_scene(self.app.registry, "document")
             or self.app.get_default_scene_preset_id(),
             output=rendering.output or _default_inventory_preview_output(),
             background=rendering.background or RgbaColor(1.0, 1.0, 1.0, 0.0),
@@ -2807,6 +2853,7 @@ class _ApplicationInventoryContentResolver(InventoryContentResolver):
         payload = {
             "version": 3,
             "materialized_brick_id": materialized_brick_id,
+            "renderer": self._inventory_renderer().payload(),
             "rendering": _inventory_rendering_cache_payload(options),
         }
         digest = hashlib.sha256(

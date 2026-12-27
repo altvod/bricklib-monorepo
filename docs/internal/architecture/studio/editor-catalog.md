@@ -25,7 +25,7 @@ port, set inventory and assignment type.
 | Camera preset | Camera type and parameters | Preview | Object | Yes |
 | Lighting preset | Reflection environment, exposure, orientation, rotation, contrast, strip intensity, typed lights, hemisphere strength, ambient occlusion, environment reflections, directional and point shadow casting, directional angular size | Preview | Camera/object | Yes |
 | Renderer preset | Engine, grouped settings, dependencies and reset controls from the server catalog | Sample or saved materialized brick, scene selector | Camera/object | Sample only |
-| Scene preset | Camera, lighting and renderer references, environment | Preview | Object | Yes |
+| Scene preset | Camera and lighting references, environment | Preview | Object | Yes |
 
 ## Project assets
 

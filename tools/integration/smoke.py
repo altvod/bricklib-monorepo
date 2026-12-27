@@ -213,6 +213,17 @@ def main():
             assert item["cache_hit"] == cached
             assert request(item["preview_url"], raw=True).startswith(b"\x89PNG")
     print("Manual batches and cache ready")
+    export(
+        "manual-draft",
+        "three-block-line",
+        {
+            "updated_content": manual["updated_content"] + "\n# unsaved draft\n",
+            "renderer_preset_id": request("/api/project")["studio"]["defaults"][
+                "export_renderer_preset_id"
+            ],
+        },
+        b"PK",
+    )
     content = next(
         Path("examples/basic/project/sets").glob("*/documents/instruction-book.yaml")
     ).read_text()

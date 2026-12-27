@@ -22,12 +22,15 @@ export async function testStudioConfig(page) {
   await page.locator(".structure-actions").getByText("Expand all").click();
   await page.locator(".tree-row").filter({hasText:"studio.yaml"}).first().click();
   const tab = name => page.locator(".primary-editor-tab").getByText(name, {exact:true});
-  const composition = page.locator(".companion-section").filter({hasText: "Composition"});
+  const compositionRow = page.locator(".companion-section").filter({hasText: "Composition"});
+  const composition = compositionRow.locator(".structured-field").first();
+  await compositionRow.getByText("Preview renderer", {exact:true}).waitFor();
+  await compositionRow.getByText("Export renderer", {exact:true}).waitFor();
   await composition.getByRole("button", {name: "Clear asset reference"}).click();
   await composition.getByText("Use default (default-trimetric)").waitFor();
   await composition.getByRole("button", {name: "Replace asset reference"}).click();
   await composition.getByText("default-trimetric-flat", {exact: true}).click();
-  const profile = page.locator(".companion-section").filter({hasText:"Brick Profile"});
+  const profile = page.locator(".companion-section").filter({hasText:"Brick Profile"}).locator(".structured-field").first();
   const value = profile.locator(".editable-asset-reference-value");
   await value.waitFor({timeout:5000});
   assert.equal(await value.textContent(), "default-trimetric-flat");

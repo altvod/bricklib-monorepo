@@ -15,6 +15,9 @@ export async function testBrickProfile(page) {
   await button("Profile").click();
   assert.equal(await connection.inputValue(), "standard");
   await check(3600, 2400);
+  await panel.getByLabel("Scene preset").selectOption("default-trimetric");
+  await panel.getByLabel("Export renderer").selectOption({label:"standard"});
+  await check(3600, 2400);
   await page.locator(".primary-editor-tab", {hasText:"Source"}).click();
   const source = page.locator(".source-editor");
   const original = await source.inputValue();

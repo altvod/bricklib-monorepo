@@ -44,18 +44,12 @@ Those values are request-specific.
 
 ## Renderer presets
 
-A scene can select separate [renderer presets](project-configuration.md#renderer-presets)
-for **Preview** and **Export**. Preview defaults to Pyrender. Export inherits
-Preview when unset. For example, assign Pyrender to previews and Cycles to
-exports for a studio scene. An instruction scene can use Pyrender for both.
-Manual panels and final video frames also use their scene's export choice.
-
-Use [Render](studio.md#render-a-still) in Studio or pass `--render-role`
-or `--renderer-preset` to the brick and composition CLI commands.
-A named preset overrides the scene choice for the whole request. A role
-resolves separately for each saved view. An unavailable engine produces
-an error on explicit requests. Navigation stays on Pyrender and automatic
-refresh uses Pyrender when the preview engine requires an explicit request.
+Choose [renderer presets](project-configuration.md#rendering-contexts) for
+preview and export in each application. Each purpose inherits its own default.
+Use [Render](studio.md#render-a-still) or pass `--renderer-preset` to override
+the renderer for an entire request, including every saved view. Explicit
+requests report unavailable engines. Navigation uses Pyrender. Automatic
+refresh uses built-in Pyrender when the selected renderer requires manual refresh.
 
 ### Translucent materials
 

@@ -56,6 +56,19 @@ class StudioConfigTest(unittest.TestCase):
         self.assertEqual(response.status, 200, response.json())
         return response.json()
 
+    def test_cli_visual_edit_preserves_named_presets_and_policies(self):
+        self.ref = {"kind": "cli-config", "id": "cli"}
+        path = self.path / "cli.yaml"
+        config = yaml.safe_load(path.read_text())
+        config["manual"] = {
+            "export_renderer_preset_id": config["defaults"]["export_renderer_preset_id"]
+        }
+        result = self.submit(save=True, detail=config)
+        self.assertTrue(result["can_save"], result)
+        self.assertEqual(yaml.safe_load(path.read_text()), config)
+        config["manual"]["export_renderer_preset_id"] = "missing"
+        self.assertFalse(self.submit(detail=config)["can_save"])
+
     def test_optional_visual_source_and_reload(self):
         self.file.unlink()
         self.load()
@@ -93,7 +106,7 @@ class StudioConfigTest(unittest.TestCase):
     def test_invalid_source_and_reference_recovery(self):
         before = self.file.read_text()
         for content in [
-            "version: 2",
+            "version: 4",
             "version: 1\nunknown: true",
             "version: 1\nbrick_profile: [",
             "version: 1\ndefaults: {lighting_preset_id: default-trimetric}",

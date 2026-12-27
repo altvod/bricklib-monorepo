@@ -325,7 +325,7 @@ def _config_file_update_response(
         raise ValueError("Expected string field 'updated_content'")
 
     kind = _required_string(config_ref, "kind")
-    if kind == "studio-config" and "detail" in payload:
+    if kind in ("studio-config", "cli-config") and "detail" in payload:
         content = yaml.safe_dump(payload["detail"], sort_keys=False)
     item_id = _required_string(config_ref, "id")
     editor = ProjectWorkspaceEditor(app.project_dir, app.registry).project_file_editor()
@@ -338,7 +338,7 @@ def _config_file_update_response(
     if save and result.can_save:
         app.registry = editor.registry
     response = _project_file_edit_result_response(result)
-    if kind == "studio-config":
+    if kind in ("studio-config", "cli-config"):
         response["detail"] = result.detail
     return response
 

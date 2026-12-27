@@ -257,8 +257,14 @@ framing is configured, it fits the camera to visible objects.
 
 ### Renderer selection
 
-For brick and composition renders, use `--render-role preview` or
-`--render-role export` (default), or override the scene with
+Brick, batch, connection, enactment and composition rendering, manual compilation,
+document compilation and rendering, and video rendering use the
+[context defaults](project-configuration.md#rendering-contexts) in `cli.yaml`.
+An explicit command-line selection wins, followed by an explicitly selected
+`--render-preset`, the context section and then `defaults`. An automatically
+selected named render preset supplies any remaining scene or renderer choice.
+Pass `--verbose` to see the renderer selection and fallback scene.
+Use `--render-role preview` or `--render-role export` (default), or select
 `--renderer-preset ID`. See [renderer presets](rendering.md#renderer-presets).
 
 ```sh
@@ -612,7 +618,7 @@ just cli project --project-dir examples/basic/project render composition assembl
 ```
 
 Use `--render-role preview` to check the preview settings or omit it to use
-each view's export renderer. Use `--renderer-preset ID` to select one renderer
+the composition export renderer. Use `--renderer-preset ID` to select one renderer
 for all views. Either flag overrides the `renderer-preset` field of a named
 CLI render preset selected with `--render-preset NAME`.
 The composition retains its own framing, lighting and output dimensions.

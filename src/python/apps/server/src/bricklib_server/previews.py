@@ -13,7 +13,7 @@ from bricklib_application.app import (
     BricklibApplication,
     RenderDocumentDraftImagesSpec,
 )
-from bricklib_application.engines import requested
+from bricklib_application.engines import operation_runtimes, requested
 from bricklib_application.manuals import (
     ManualStepPreviewOutputSpec,
 )
@@ -262,6 +262,9 @@ def _asset_preview_response(
         asset_type,
         asset.source_filename,
     )
+    from bricklib_application.engines import operation
+
+    app = operation(app, asset_type.replace("-", "_"), "automatic")
     cache_key = _preview_cache_key(
         app,
         library_id=library_id,
@@ -525,7 +528,10 @@ def _asset_draft_preview_response(
     if renderer_draft:
         scene_id = (
             payload.get("scene_preset_id")
-            or (studio_scene(app.registry) or app.get_default_scene_preset_id()).value
+            or (
+                studio_scene(app.registry, "renderer_preset")
+                or app.get_default_scene_preset_id()
+            ).value
         )
         if not any(
             item.id.value == scene_id
@@ -569,14 +575,25 @@ def _asset_draft_preview_response(
         if payload.get("render_role") == "navigation":
             renderer_config = DEFAULT_RENDERER
     else:
-        scene_id = (
-            studio_scene(app.registry, "brick_profile" if profile else None)
-            or app.get_default_scene_preset_id()
-        ).value
-        scene = updated_asset if asset_ref.kind == "scene-preset" else scene_id
-        renderer_config = (
-            DEFAULT_RENDERER if profile or ports else requested(app, scene, payload)
+        context = (
+            "brick_profile"
+            if profile
+            else "connection_port"
+            if ports
+            else asset_ref.kind.replace("-", "_")
         )
+        scene_id = (
+            payload.get("scene_preset_id")
+            or (
+                studio_scene(app.registry, context) or app.get_default_scene_preset_id()
+            ).value
+        )
+        if not any(
+            item.id.value == scene_id
+            for item in app.registry.asset_library.scene_presets
+        ):
+            raise ValueError(f"Unknown scene preset {scene_id!r}")
+        renderer_config = requested(app, context, payload)
     cache_key = _draft_preview_cache_key(
         scene_preset_id=scene_id,
         materialized_brick_id=brick_id,
@@ -595,9 +612,8 @@ def _asset_draft_preview_response(
     )
     if profile or ports:
         # Keep frame keys independent of grid, background and arrow size.
-        if profile:
-            profile["scene_preset_id"] = scene_id
         settings = profile or ports
+        settings["scene_preset_id"] = scene_id
         dependencies = manual_preview_keys(app, updated_content, None, None)
         settings["frames"] = hashlib.sha256(
             json.dumps(
@@ -739,6 +755,9 @@ def _brick_geometry_port_preview_response(
         context["updated_asset"],
         matches,
     )
+    from bricklib_application.engines import operation
+
+    app = operation(app, "connection_port", "automatic")
     cache_key = _brick_geometry_port_preview_cache_key(
         app,
         asset_ref=asset_ref,
@@ -1058,6 +1077,14 @@ def _manual_steps_preview_endpoint_response(
         payload,
         manual_style_id,
     )
+    from bricklib_application.engines import operation
+
+    app = operation(
+        app,
+        "manual",
+        payload.get("render_role", "automatic"),
+        payload.get("renderer_preset_id"),
+    )
     dependencies = manual_preview_keys(app, content, current_set_id, manual_style_id)
     preview_entries = []
     missing_outputs: list[ManualStepPreviewOutputSpec] = []
@@ -1255,6 +1282,7 @@ def _render_document_draft_preview_images(
         result = worker_orchestrator.run(
             TaskSpec(
                 task_type=TASK_DOCUMENT_DRAFT_PREVIEW,
+                required_runtimes=operation_runtimes(app),
                 payload={
                     **_worker_project_payload(app, config),
                     "document_id": document_id.value,
@@ -1350,6 +1378,7 @@ def _document_draft_preview_cache_key(
 ) -> str:
     payload = {
         "version": _DOCUMENT_DRAFT_PREVIEW_CACHE_VERSION,
+        "operation": app.registry.render_operation,
         "project_id": app.registry.id.value,
         "asset_ref": _asset_ref_response(asset_ref),
         "content_hash": hashlib.sha256(content.encode("utf-8")).hexdigest(),

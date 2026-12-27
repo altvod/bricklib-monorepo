@@ -220,6 +220,18 @@ class ProjectManualStyleResolver:
         Resolve a selected manual style, or the first configured style.
         """
         style = self._get_manual_style(manual_style_id)
+        if style.subassembly.scene_preset_id is None:
+            from bricklib_workspace.project.studio import operation_scene
+
+            scene = operation_scene(self._registry, "manual")
+            if scene is None:
+                raise ValueError("No scene available for manual subassembly")
+            style = dataclasses.replace(
+                style,
+                subassembly=dataclasses.replace(
+                    style.subassembly, scene_preset_id=scene
+                ),
+            )
         complex_buffer_style = style.complex.buffer or style.buffer
         complex_repetition_style = style.complex.repetition or style.repetition
         subassembly_scene_preset = self._scene_resolver.resolve_scene_preset(
@@ -375,10 +387,10 @@ class ProjectManualStyleResolver:
         if manual_style_id is None:
             if not self._registry.manual_styles:
                 raise ManualStyleResolutionError("No manual styles are configured")
-            return self._registry.manual_styles[0]
+            return self._registry.manual_styles[0].style
 
         try:
-            return self._manual_styles[manual_style_id]
+            return self._manual_styles[manual_style_id].style
         except KeyError:
             raise ManualStyleResolutionError(
                 f"Unknown manual style {manual_style_id.value!r}"

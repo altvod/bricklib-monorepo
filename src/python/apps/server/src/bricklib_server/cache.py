@@ -51,7 +51,8 @@ def manual_preview_keys(app, content, current_set_id, manual_style_id):
     assembly = hashlib.sha256(
         json.dumps(
             [
-                "prepared-1",
+                "prepared-2",
+                app.registry.render_operation,
                 app.registry.id.value,
                 content,
                 current_set_id,
@@ -65,6 +66,9 @@ def manual_preview_keys(app, content, current_set_id, manual_style_id):
         for path in sorted(root.rglob("*")):
             suffix = path.suffix.lower()
             if suffix not in (".yaml", ".yml", ".3mf", ".obj", ".stl", ".glb", ".gltf"):
+                continue
+            # The effective selection is already included by each render request.
+            if path in (app.project_dir / "studio.yaml", app.project_dir / "cli.yaml"):
                 continue
             stat = path.stat()
             digest = _source_digest(
@@ -225,7 +229,7 @@ def _brick_geometry_port_preview_cache_key(
 ) -> str:
     payload = {
         "version": 2,
-        "studio": app.registry.studio,
+        "operation": app.registry.render_operation,
         "bevels": _bevel_dependencies(app),
         "project_id": app.registry.id.value,
         "asset_ref": _asset_ref_response(asset_ref),
@@ -284,13 +288,14 @@ def _preview_cache_dir(config: BricklibServerConfig) -> Path:
 def _worker_project_payload(
     app: BricklibApplication,
     config: BricklibServerConfig,
-) -> dict[str, str]:
+) -> dict[str, object]:
     cache_root_dir = (
         config.cache_root_dir
         if config.cache_root_dir is not None
         else app.cache_root_dir
     )
     return {
+        "render_operation": app.registry.render_operation,
         "project_dir": str(app.project_dir),
         "cache_root_dir": str(cache_root_dir),
     }

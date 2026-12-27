@@ -1,3 +1,4 @@
+import { state } from "../state.js";
 import { sendJson } from "../api.ts";
 import { pendingStructuredDraft, titleCase } from "../foundation.js";
 import { knownAssetsOfType } from "../values.js";
@@ -252,8 +253,8 @@ function preview(tab, clip, parent, index) {
     aspect: Number(canvas.aspectWidth) / Number(canvas.aspectHeight),
     profile: videoExportState(tab).exportProfileId,
   };
-  const key = JSON.stringify(request);
-  async function load(frame) {
+  const key = JSON.stringify([request, state.previewGeneration]);
+  async function load(frame, render_role = "preview") {
     clearTimeout(ui.timer);
     ui.controller?.abort();
     const current = ui.controller = new AbortController();
@@ -261,7 +262,7 @@ function preview(tab, clip, parent, index) {
     try {
       await tab.pendingStructuredSourcePromise;
       if (!pane.isConnected || current.signal.aborted) return;
-      const result = await sendJson("/api/previews/arrangement", { ...request, frame }, current.signal);
+      const result = await sendJson("/api/previews/arrangement", { ...request, frame, render_role }, current.signal);
       if (current.signal.aborted || !pane.isConnected) return;
       ui.key = key;
       ui.result = result;
@@ -293,11 +294,11 @@ function preview(tab, clip, parent, index) {
     show(ui.result);
     if (ui.key !== key) message.textContent = "Preview out of date.";
   }
-  if (auto.checked && ui.key !== key) ui.timer = setTimeout(() => load(Number(slider.value)), 650);
+  if (auto.checked && ui.key !== key) ui.timer = setTimeout(() => load(Number(slider.value), "automatic"), 650);
   auto.onchange = () => {
     ui.auto = auto.checked;
     clearTimeout(ui.timer);
-    if (ui.auto) load(Number(slider.value));
+    if (ui.auto) load(Number(slider.value), "automatic");
   };
   slider.onchange = () => load(Number(slider.value));
   pane.append(button("Preview clip", () => load(Number(slider.value))), label, message, img, slider, marks, report);

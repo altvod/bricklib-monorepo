@@ -1,3 +1,7 @@
+import { exportRendererField } from "./still-render.js";
+import { startOperation } from "../drafts.js";
+import { downloadOperationArtifact, operationIsActive, subscribeOperation, trackOperation } from "../operations.js";
+import { showError } from "../shell.js";
 import { exportComposition } from "./composition.js";
 import { createIcon } from "../icons.ts";
 import { createViewControls } from "../view-controls.js";
@@ -502,6 +506,7 @@ class Editor {
         button("Rename", () => this.change({ type: "rename", name: this.step }), blocked || this.page),
       );
     header.append(
+      button("Compile manual", () => compileManual(this.data()), blocked || this.page),
       button("Export as composition", () => exportComposition(this.tab, this.data(), this.callbacks), blocked || this.page),
       button("Undo", () => this.history(false), blocked || !this.undo.length),
       button("Redo", () => this.history(true), blocked || !this.redo.length),
@@ -1315,4 +1320,35 @@ class Editor {
     }
     if (this.preview) body.append(el("code", "me-result", this.preview.statements.at(-1)?.text));
   }
+}
+
+function compileManual(data) {
+  const dialog = el("dialog", "manual-export-dialog");
+  const selection = {};
+  const submit = button("Download ZIP", async () => {
+    submit.disabled = true;
+    try {
+      const job = await startOperation({
+        type: "file-export",
+        export: {kind:"manual-draft", asset_ref:data.asset_ref, updated_content:data.updated_content,
+          manual_style_id:data.manual_style_id, renderer_preset_id:selection.rendererPresetId},
+      });
+      dialog.close();
+      const unsubscribe = subscribeOperation(job.operation_id, next => {
+        if (operationIsActive(next)) return;
+        unsubscribe();
+        if (next.status === "succeeded") downloadOperationArtifact(next.operation_id).catch(showError);
+        if (next.status === "failed") showError(new Error(next.message || "Compilation failed"));
+      });
+      trackOperation(job);
+    } catch (error) {
+      submit.disabled = false;
+      showError(error);
+    }
+  });
+  dialog.append(el("h3", "", "Compile manual"), exportRendererField("manual", selection),
+    button("Cancel", () => dialog.close()), submit);
+  dialog.onclose = () => dialog.remove();
+  document.body.append(dialog);
+  dialog.showModal();
 }

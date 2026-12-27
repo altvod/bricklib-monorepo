@@ -1341,3 +1341,11 @@
   grid-template-columns: repeat(auto-fit, minmax(min(215px, 100%), 1fr));
   column-gap: 16px;
 }
+
+.render-defaults-row {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.75rem;
+}
+.render-defaults-row > strong { grid-column: 1 / -1; }
+.render-defaults-row > .structured-field { min-width: 0; }

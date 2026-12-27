@@ -14,7 +14,6 @@ from bricklib_application.engines import requested
 from bricklib_application.previews import (
     _asset_ref_from_payload,
     _hex_color,
-    _required_string,
 )
 from bricklib_assets.asset_library.materialization import SingleMaterial
 from bricklib_assets.asset_library.materialized_brick import MaterializedBrick
@@ -112,7 +111,7 @@ def _geometry_app(app, names, color):
 
 def layout_renderer(app, data):
     """Choose the worker runtime, using Pyrender for selection outlines."""
-    engine = requested(app, _required_string(data, "scene_preset_id"), data)
+    engine = requested(app, "stash", data)
     return DEFAULT_RENDERER if data.get("highlight") else engine
 
 

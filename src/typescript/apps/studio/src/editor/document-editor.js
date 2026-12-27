@@ -721,7 +721,7 @@ export function createDocumentEditor({applyStructuredAssetDraft, makeCollapsible
         tab,
         "Scene preset",
         draft.subassembly.scenePresetId,
-        false,
+        true,
         (assetId) =>
           updateManualStyleDraft(
             tab,
@@ -730,6 +730,7 @@ export function createDocumentEditor({applyStructuredAssetDraft, makeCollapsible
             },
             "Subassembly scene preset updated.",
           ),
+        () => updateManualStyleDraft(tab, next => { next.subassembly.scenePresetId = ""; }, "Using default scene."),
       ),
     );
     sceneEnvironmentRow.appendChild(

@@ -1,8 +1,10 @@
-version: 1
+version: 2
 defaults:
   scene_preset_id: default-trimetric
   camera_preset_id: default-trimetric
   lighting_preset_id: default-studio
+  preview_renderer_preset_id: standard
+  export_renderer_preset_id: standard
 brick_profile:
   scene_preset_id: default-trimetric-flat
 composition:

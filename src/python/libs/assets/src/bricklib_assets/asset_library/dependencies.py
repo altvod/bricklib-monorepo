@@ -294,11 +294,6 @@ def _explicit_reference_occurrences(
             "lighting_preset_id",
             asset_set,
         )
-        for field in ("preview_renderer_preset_id", "export_renderer_preset_id"):
-            if ref := getattr(item, field):
-                yield _occurrence(
-                    source, "renderer-preset", ref.value, field, asset_set
-                )
 
 
 def _formula_reference_occurrences(

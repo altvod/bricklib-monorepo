@@ -2,7 +2,7 @@ import { makeElement } from "../foundation.js";
 import { makeActionButton } from "../preview-controls.js";
 
 import { state } from "../state.js";
-import { scenePresetDraft } from "../models.js";
+
 
 function download(url, filename) {
   const link = document.createElement("a");
@@ -67,13 +67,34 @@ export async function runStill(request, selection, title, preview, all) {
   }
 }
 
-function sceneRoles(tab, currentScene) {
-  if (tab.asset?.asset_type === "scene-preset") {
-    const draft = scenePresetDraft(tab);
-    return {preview: draft.previewRendererPresetId, export: draft.exportRendererPresetId};
+function rendererRoles(context) {
+  const config = state.project.studio;
+  const get = key => config?.[context]?.[key] ?? config?.defaults?.[key];
+  return {preview:get("preview_renderer_preset_id"), export:get("export_renderer_preset_id")};
+}
+
+export function exportRendererField(context, draft) {
+  const field = makeElement("label", {className:"structured-field"});
+  const select = makeElement("select", {className:"structured-input"});
+  const project = state.project;
+  const fallback = rendererRoles(context).export;
+  const options = [undefined, ...project.renderer_presets.map(item => item.id)];
+  for (const [index, value] of options.entries()) {
+    const id = value ?? fallback;
+    const preset = project.renderer_presets.find(item => item.id === id);
+    const engine = project.render_engines.find(item => id ? item.id === preset?.engine : item.default);
+    const option = new Option((index ? "" : "Default · ") + (id ?? engine?.name ?? "Built-in renderer"), String(index));
+    if (engine && !engine.available) {
+      option.disabled = true;
+      option.text += " (unavailable)";
+      option.title = engine.reason;
+    }
+    select.add(option);
   }
-  const scenes = state.project.scene_renderers;
-  return scenes[currentScene?.() || Object.keys(scenes)[0]] || {};
+  select.selectedIndex = Math.max(0, options.indexOf(draft.rendererPresetId));
+  select.onchange = () => { draft.rendererPresetId = options[select.selectedIndex]; };
+  field.append(makeElement("span",{text:"Export renderer"}),select);
+  return field;
 }
 
 export function stillActions(tab, request, currentScene) {
@@ -86,7 +107,7 @@ export function stillActions(tab, request, currentScene) {
 
   function populate() {
     const project = state.project;
-    const roles = sceneRoles(tab, currentScene);
+    const roles = rendererRoles(tab.asset.asset_type.replaceAll("-", "_"));
     const label = makeElement("label", {text: "Renderer"});
     const select = makeElement("select", {className: "structured-input"});
     select.setAttribute("aria-label", "Renderer");
@@ -104,7 +125,7 @@ export function stillActions(tab, request, currentScene) {
       group.append(new Option(text, key));
     }
     add(select, "Preview", roles.preview, {render_role: "preview"});
-    add(select, "Export", roles.export || roles.preview, {render_role: "export"});
+    add(select, "Export", roles.export, {render_role: "export"});
     if (project.renderer_presets.length) {
       const group = makeElement("optgroup");
       group.label = "Renderer presets";
@@ -113,16 +134,25 @@ export function stillActions(tab, request, currentScene) {
       }
       select.append(group);
     }
-    select.value = tab.companionState.stillSelection || "export";
+    select.value = "export";
     if (select.selectedIndex < 0) select.value = "export";
     menu.replaceChildren(label, description);
+    const scene = makeElement("select", {className:"structured-input"});
+    if (tab.asset.asset_type === "materialized-brick") {
+      const field = makeElement("label", {text:"Scene preset"});
+      const fallback = project.studio?.materialized_brick?.scene_preset_id ?? project.default_scene_preset_id;
+      scene.add(new Option("Default · " + fallback, ""));
+      for (const id of project.scene_preset_ids) scene.add(new Option(id, id));
+      field.append(scene);
+      menu.append(field);
+    }
     function action(text, icon, preview, all = false) {
       const item = makeActionButton("compact", text, icon);
       item.type = "button";
       item.onclick = () => {
         const choice = options[select.selectedIndex];
         menu.hidePopover();
-        runStill(request, choice.selection, choice.text, preview, all);
+        runStill(request, scene.value ? {...choice.selection, scene_preset_id:scene.value} : choice.selection, choice.text, preview, all);
       };
       menu.append(item);
     }
@@ -141,10 +171,7 @@ export function stillActions(tab, request, currentScene) {
         ? [engine.name, ...details, engine.reason].filter(Boolean).join(" · ")
         : "Preset unavailable";
     }
-    select.onchange = () => {
-      tab.companionState.stillSelection = select.value;
-      describe();
-    };
+    select.onchange = describe;
     describe();
   }
 

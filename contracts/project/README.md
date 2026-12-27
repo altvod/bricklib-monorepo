@@ -66,3 +66,9 @@ validates source and structured edits. Index references to materialized bricks
 and camera and scene presets in defaults and views. Manual export freezes the
 placements at export time. Rendering depends only on the composition and its
 referenced assets.
+
+## Rendering defaults
+
+Studio and CLI share [version 2 rendering contexts](../../docs/public/reference/project-configuration.md#rendering-contexts).
+Index every occurrence of both renderer fields in both files. Validate and rewrite
+them on rename. Neither file supplies defaults to the other application.

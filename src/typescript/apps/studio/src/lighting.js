@@ -577,8 +577,6 @@ function parseScenePresetSource(content) {
   return {
     cameraPresetId: rootYamlScalarValue(lines, "camera_preset_id"),
     lightingPresetId: rootYamlScalarValue(lines, "lighting_preset_id"),
-    previewRendererPresetId: rootYamlScalarValue(lines, "preview_renderer_preset_id"),
-    exportRendererPresetId: rootYamlScalarValue(lines, "export_renderer_preset_id"),
     environment: parseSceneEnvironmentBlock(lines),
     edgeStyle: parseSceneEdgeStyleBlock(lines),
   };
@@ -795,8 +793,6 @@ function scenePresetSourceObject(draft) {
   return {
     camera_preset_id: normalized.cameraPresetId,
     lighting_preset_id: normalized.lightingPresetId,
-    preview_renderer_preset_id: normalized.previewRendererPresetId || undefined,
-    export_renderer_preset_id: normalized.exportRendererPresetId || undefined,
     environment: sceneEnvironmentSourceObject(normalized.environment),
     edge_style: sceneEdgeStyleSourceObject(normalized.edgeStyle),
   };
@@ -843,8 +839,6 @@ function sceneEdgeStyleSourceObject(edgeStyle) {
 function scenePresetDetailDataFromDraft(tab, draft) {
   const normalized = normalizedScenePresetDraft(draft);
   return {
-    preview_renderer_preset_id: normalized.previewRendererPresetId,
-    export_renderer_preset_id: normalized.exportRendererPresetId,
     camera: assetReferenceDetail(tab, "camera-preset", normalized.cameraPresetId),
     lighting: assetReferenceDetail(
       tab,

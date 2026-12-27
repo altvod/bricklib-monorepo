@@ -245,7 +245,7 @@ class CompositionTest(unittest.TestCase):
 
         library = self.app.registry.asset_library
         self.addCleanup(setattr, library, "renderer_presets", library.renderer_presets)
-        library.renderer_presets = tuple(
+        library.renderer_presets += tuple(
             RendererPresetSchema().load(
                 dict(id=f"quality-{n}", engine="cycles", settings={"max_samples": n})
             )

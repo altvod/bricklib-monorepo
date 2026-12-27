@@ -63,6 +63,8 @@ source and model fingerprints and a draft render request. The worker reuses
 cached PNGs and camera framing per view. Batch export checks cancellation
 between views and preserves the declared order in the ZIP archive.
 
+`api.manual-draft-export` compiles the supplied source and style into an isolated operation directory and publishes a ZIP on the render worker.
+
 Asset draft tasks carry a resolved `renderer` with `engine` and `settings`.
 Composition tasks carry a `renderers` map keyed by selected view ID. The
 server resolves each configuration before scheduling the job.
@@ -98,3 +100,9 @@ frame digest and size multiplier. The worker reuses solid and X-ray frames
 for the same pose, projects port glyphs against the transformed mesh, and
 publishes a `.ports.json` companion before the PNG. The API requires both
 files for a cache hit. Profile thumbnails use the same per-pixel depth tests.
+
+## Rendering defaults
+
+A `render_operation` snapshots the context, role, fallback scene ID and resolved
+renderer engine and settings. Pass it through document and manual tasks, video
+planning, frame ranges and retries. All views of a composition use one selection.

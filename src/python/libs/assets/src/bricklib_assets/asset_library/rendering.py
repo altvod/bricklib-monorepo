@@ -202,8 +202,5 @@ class ScenePreset(IdentifiedItem[ScenePresetId]):
     tags: tuple[str, ...] = ()
     source_filename: str | None = None
 
-    preview_renderer_preset_id: RendererPresetId | None = None
-    export_renderer_preset_id: RendererPresetId | None = None
-
     def __post_init__(self) -> None:
         object.__setattr__(self, "tags", normalize_tags(self.tags))

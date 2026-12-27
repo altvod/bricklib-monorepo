@@ -85,6 +85,7 @@ class QualityTests(unittest.TestCase):
             shutil.copytree("examples/basic", root)
             folder = root / "asset-library" / "renderer-presets"
             folder.mkdir(exist_ok=True)
+            existing = set(folder.iterdir())
             file = folder / "storage-name.yaml"
             source = dict(
                 id="custom",
@@ -126,4 +127,4 @@ class QualityTests(unittest.TestCase):
                 self.assertEqual(check["can_save"], valid)
                 if not valid:
                     self.assertIn("supersampling", str(check["diagnostics"]))
-            self.assertEqual(list(folder.iterdir()), [file])
+            self.assertEqual(set(folder.iterdir()), existing | {file})

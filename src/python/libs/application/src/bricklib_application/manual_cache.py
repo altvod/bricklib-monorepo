@@ -118,6 +118,13 @@ class ProjectManualDependencyHashBuilder:
         Return sorted dependency hashes for the interpreted manual plan.
         """
         builder = _DependencyCollector()
+        from bricklib_application.engines import resolve_project
+
+        builder.add_project_data(
+            "rendering",
+            "renderer",
+            resolve_project(self.registry, "manual", role="export").payload(),
+        )
         style = self._manual_style(manual_style_id)
         if style is not None:
             builder.add_project_item("manual-style", style.id.value, style)
@@ -231,6 +238,8 @@ class ProjectManualDependencyHashBuilder:
         builder: _DependencyCollector,
         style: ManualStyle,
     ) -> None:
+        if style.subassembly.scene_preset_id is None:
+            self._add_default_scene_dependencies(builder)
         scene_ids = {preset for _, preset in style.scene_references()}
         for scene_id in scene_ids:
             self._add_scene_dependencies(builder, scene_id)
@@ -238,9 +247,11 @@ class ProjectManualDependencyHashBuilder:
     def _add_default_scene_dependencies(self, builder: _DependencyCollector) -> None:
         if not self.registry.asset_library.scene_presets:
             return
+        from bricklib_workspace.project.studio import operation_scene
+
         self._add_scene_dependencies(
             builder,
-            self.registry.asset_library.scene_presets[0].id,
+            operation_scene(self.registry, "manual"),
         )
 
     def _add_scene_dependencies(
@@ -261,12 +272,6 @@ class ProjectManualDependencyHashBuilder:
         )
         self._add_camera_dependency(builder, scene.camera_preset_id)
         self._add_lighting_dependency(builder, scene.lighting_preset_id)
-        for ref in (scene.preview_renderer_preset_id, scene.export_renderer_preset_id):
-            if ref:
-                owner, item = self._find_library_item(
-                    "renderer preset", ref, lambda lib: lib.renderer_presets
-                )
-                builder.add_library_item("renderer-preset", owner, ref.value, item)
 
     def _add_camera_dependency(
         self,

@@ -83,7 +83,7 @@ function previewDimensionsForElement(element) {
 
 export async function readStructuredSource(tab) {
   const sequence = tab.sourceDraftSequence;
-  if (tab.fileRef?.kind === "studio-config") {
+  if (["studio-config", "cli-config"].includes(tab.fileRef?.kind)) {
     const result = await sendJson("/api/config-files/check-update", {
       config_ref: tab.fileRef, updated_content: tab.content,
     });
@@ -167,7 +167,7 @@ async function restoreAssetTab(assetRef, primaryView = null, fallback = {}) {
 }
 
 export async function restoreStudioDraft(tab) {
-  if (tab.fileRef?.kind !== "studio-config") return;
+  if (!["studio-config", "cli-config"].includes(tab.fileRef?.kind)) return;
   try {
     await readStructuredSource(tab);
     delete tab.sourceParseError;
@@ -675,8 +675,6 @@ function scenePresetFallbackDraft(tab) {
   return normalizedScenePresetDraft({
     cameraPresetId: data.camera?.asset_id || data.camera_preset_id || "",
     lightingPresetId: data.lighting?.asset_id || data.lighting_preset_id || "",
-    previewRendererPresetId: data.preview_renderer_preset_id,
-    exportRendererPresetId: data.export_renderer_preset_id,
     environment: sceneEnvironmentDraftFromDetail(data.environment),
     edgeStyle: sceneEdgeStyleDraftFromDetail(data.edge_style),
   });

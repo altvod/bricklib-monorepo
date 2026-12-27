@@ -119,9 +119,7 @@ and on hover. Check the focus hint and the full-window layout where available.
 ## Explicit stills
 
 The shared [still controls](../../../../src/typescript/apps/studio/src/editor/still-render.js)
-keep the renderer selection in tab companion state. Requests carry a role
-or a preset ID.
-send a profile. Their modal owns the request and its abort signal. A result
+start with the context export renderer. Requests carry a role or a preset ID. Their modal owns the request and its abort signal. A result
 never replaces the live image or changes the auto-refresh schedule. Asset
 stills use the draft snapshot and current preview settings. A composition PNG
 uses the temporary camera when it still matches the selected draft view.

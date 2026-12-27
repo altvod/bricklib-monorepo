@@ -1,10 +1,12 @@
-version: 1
+version: 2
 defaults:
   render-preset: manual-step
   document-output-dir: reports/documents
   manual-compilation: compile-if-stale
   document-export-profiles:
     pdf: screen-pdf
+  preview_renderer_preset_id: standard
+  export_renderer_preset_id: standard
 render-presets:
   manual-step:
     scene-preset: default-trimetric
@@ -18,4 +20,4 @@ render-presets:
       target:
         type: visible-objects
       margin_ratio: 0.16
-    background: "#FFFFFFFF"
+    background: '#FFFFFFFF'

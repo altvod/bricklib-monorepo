@@ -36,7 +36,7 @@ from bricklib_workspace.project.model.project import MaterializedBrickNaming, Pr
 from bricklib_workspace.project.model_files import check_model, model_roots
 from bricklib_workspace.project.project_loader import ProjectLoader
 from bricklib_workspace.project.studio import (
-    parse_studio,
+    parse_config,
     studio_scene,
     studio_source,
     validate_studio,
@@ -1426,7 +1426,7 @@ class ProjectFileEditor:
         path = _project_file_path(self.project_dir, self.registry, reference)
         if reference.kind == "studio-config":
             return studio_source(self.project_dir)
-        return path.read_text(encoding="utf-8") if path.exists() else ""
+        return path.read_text(encoding="utf-8") if path.exists() else "version: 2\n"
 
     def source_file(self, reference: ProjectFileEditReference) -> Path:
         """
@@ -1444,10 +1444,12 @@ class ProjectFileEditor:
         path = _project_file_path(self.project_dir, self.registry, reference)
         detail = None
         diagnostics = []
-        if reference.kind == "studio-config":
+        if reference.kind in ("studio-config", "cli-config"):
             try:
-                detail = parse_studio(updated_content)
-                validate_studio(self.registry, detail)
+                detail = parse_config(
+                    updated_content, cli=reference.kind == "cli-config"
+                )
+                validate_studio(self.registry, detail, path.name)
             except ValueError as exc:
                 diagnostics.append(AssetEditDiagnostic("error", str(exc)))
         else:
@@ -2051,7 +2053,7 @@ def _project_file_path(
         for name in ("project.yaml", "orchestration.yaml")
     ):
         raise ValueError("Startup configuration is managed outside the editor")
-    if not path.exists() and reference.kind != "studio-config":
+    if not path.exists() and reference not in EDITABLE_CONFIG_FILES:
         raise ValueError(f"Project file does not exist: {relative_path}")
     return path
 

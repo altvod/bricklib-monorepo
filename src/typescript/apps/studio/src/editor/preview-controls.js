@@ -33,7 +33,7 @@ export function createPreviewControls({redrawPreviewContent, openManualStepPrevi
     refresh.disabled = !tabSourceReady(tab);
     refresh.dataset.hint = "Update Steps from the current manual without saving.";
     refresh.addEventListener("click", () => {
-      refreshBamsStepInspection(tab).catch(showError);
+      refreshBamsStepInspection(tab, "preview").catch(showError);
     });
     const expandAll = makeElement("button", {
       className: "action-button companion-action-button",
@@ -352,7 +352,7 @@ export function createPreviewControls({redrawPreviewContent, openManualStepPrevi
     }
   }
 
-  async function refreshBamsStepInspection(tab) {
+  async function refreshBamsStepInspection(tab, renderRole = "automatic") {
     if (!tabSourceReady(tab)) {
       return;
     }
@@ -408,6 +408,7 @@ export function createPreviewControls({redrawPreviewContent, openManualStepPrevi
       nextOpenState[step.key] = Boolean(openState[step.key]);
     }
     tab.companionState.bamsStepsOpen = nextOpenState;
+    inspection.renderRole = renderRole;
     tab.companionState.bamsInspection = inspection;
     refreshBamsStepPanel(tab);
   }
@@ -461,6 +462,7 @@ export function createPreviewControls({redrawPreviewContent, openManualStepPrevi
       tabId: tab.tabId,
       assetRef: tab.asset?.asset_ref || null,
       content: inspection.content,
+      renderRole: inspection.renderRole,
       manualStyleId,
     }));
     if (retryIndex !== null) {

@@ -1,5 +1,6 @@
 """Read-only manual draft APIs. Source persistence stays in the asset editor."""
 
+from bricklib_application.engines import operation_runtimes
 from bricklib_application.manual_editor.commands import edit
 from bricklib_application.manual_editor.render import render_views
 from bricklib_application.set_usage import set_usage
@@ -35,11 +36,15 @@ def manual_editor_response(app, config, workers, body, render):
             return edit(app, data, set_id)
         if not isinstance(data.get("views"), list) or not 1 <= len(data["views"]) <= 24:
             raise ValueError("Expected one to 24 editor views")
+        from bricklib_application.engines import operation
+
+        app = operation(app, "manual", "automatic")
         if workers is None:
             return render_views(app, data, set_id)
         return workers.run(
             TaskSpec(
                 task_type=TASK_RENDER_MANUAL_EDITOR,
+                required_runtimes=operation_runtimes(app),
                 required_capabilities=RENDER_CAPABILITIES,
                 payload={
                     **_worker_project_payload(app, config),

@@ -48,10 +48,12 @@ from bricklib_execution.model import (
 )
 from bricklib_execution.progress import report_task_progress
 from bricklib_execution.registry import register_task_handler
+from bricklib_rendering.engines import DEFAULT_RENDERER
 from bricklib_rendering.output import ImageSize
 from bricklib_tasks.worker_task_types import (
     TASK_DOCUMENT_DRAFT_EXPORT,
     TASK_DOCUMENT_DRAFT_PREVIEW,
+    TASK_MANUAL_DRAFT_EXPORT,
     TASK_PREPARE_MANUAL,
     TASK_RENDER_ARRANGEMENT,
     TASK_RENDER_ASSET_DRAFT_PREVIEW,
@@ -344,6 +346,7 @@ def render_asset_draft_preview(task: TaskSpec) -> TaskSucceeded:
             _preview_view_from_payload(payload),
             ports,
             Path(_required_string(payload, "output_file")),
+            load_selection(payload),
         )
         return TaskSucceeded()
     if profile := payload.get("brick_profile"):
@@ -356,6 +359,7 @@ def render_asset_draft_preview(task: TaskSpec) -> TaskSucceeded:
             _optional_rgb_color(payload.get("preview_color")),
             profile,
             Path(_required_string(payload, "output_file")),
+            load_selection(payload),
         )
         return TaskSucceeded()
     previews._render_asset_draft_preview_inline(
@@ -417,6 +421,9 @@ def render_brick_geometry_preview(task: TaskSpec) -> TaskSucceeded:
     app = _load_app(payload)
     app.render_brick_geometry(
         RenderBrickGeometrySpec(
+            renderer_config=load_selection(app.registry.render_operation)
+            if app.registry.render_operation
+            else DEFAULT_RENDERER,
             library_id=AssetLibraryReferenceId(_required_string(payload, "library_id")),
             brick_geometry_id=_required_string(payload, "brick_geometry_id"),
             preview_color=_rgb_color(payload, "preview_color"),
@@ -442,7 +449,7 @@ def render_materialized_brick_preview(task: TaskSpec) -> TaskSucceeded:
     app = _load_app(payload)
     app.render_brick(
         RenderBrickSpec(
-            render_role="navigation",
+            render_role="automatic",
             materialized_brick_id=_required_string(
                 payload,
                 "materialized_brick_reference",
@@ -469,6 +476,9 @@ def render_generated_object_preview(task: TaskSpec) -> TaskSucceeded:
     app = _load_app(payload)
     app.render_generated_object_asset_preview(
         RenderGeneratedObjectAssetPreviewSpec(
+            renderer_config=load_selection(app.registry.render_operation)
+            if app.registry.render_operation
+            else DEFAULT_RENDERER,
             library_id=AssetLibraryReferenceId(_required_string(payload, "library_id")),
             asset_type=_required_string(payload, "asset_type"),
             asset_id=_required_string(payload, "asset_id"),
@@ -553,6 +563,7 @@ def render_manual_step_previews(task: TaskSpec) -> TaskSucceeded:
 def _load_app(payload) -> BricklibApplication:
     project_dir = Path(_required_string(payload, "project_dir"))
     registry = ProjectLoader().load_project(str(project_dir))
+    registry.render_operation = payload.get("render_operation")
     cache_root_dir = _optional_path(payload.get("cache_root_dir"))
     return BricklibApplication(project_dir, registry, cache_root_dir=cache_root_dir)
 
@@ -708,7 +719,7 @@ def render_arrangement(task: TaskSpec) -> TaskSucceeded:
     app = _editor_app(
         data["project_dir"], data["cache_root_dir"], tuple(data["dependencies"])
     )
-    return TaskSucceeded(preview(app, data["request"]))
+    return TaskSucceeded(preview(_snapshot(app, data), data["request"]))
 
 
 @register_task_handler(TASK_RENDER_COMPOSITION)
@@ -748,8 +759,31 @@ def render_editor(task: TaskSpec) -> TaskSucceeded:
     app = _editor_app(
         data["project_dir"], data["cache_root_dir"], tuple(data["dependencies"])
     )
-    return TaskSucceeded(render_views(app, data["request"], data["set_id"]))
+    return TaskSucceeded(
+        render_views(_snapshot(app, data), data["request"], data["set_id"])
+    )
+
+
+def _snapshot(app, data):
+    from copy import copy
+
+    child = copy(app)
+    child.registry = copy(app.registry)
+    child.registry.render_operation = data.get("render_operation")
+    return child
 
 
 def available_runtimes():
     return [item["id"] for item in renderer_catalog() if item["available"]]
+
+
+@register_task_handler(TASK_MANUAL_DRAFT_EXPORT)
+def export_manual_draft(task: TaskSpec) -> TaskSucceeded:
+    from bricklib_application.manuals import compile_bundle
+
+    payload = task.payload
+    return TaskSucceeded(
+        compile_bundle(
+            _load_app(payload), payload["operation_dir"], **payload["manual"]
+        )
+    )

@@ -2158,40 +2158,13 @@ class ProjectVideoBuildService:
             stage_label="Loading video",
         )
         resolver, resolved, export_profile, output_path = self._export_inputs(spec)
+        from bricklib_application.engines import resolve_project
         from bricklib_workspace.videos.resolution import ResolvedArrangementClip
 
-        engines = set()
-
-        def require_engine(scene):
-            engines.add(
-                scene.export_renderer.engine if scene.export_renderer else "pyrender"
-            )
-
+        engines = {resolve_project(self.registry, "video", role="export").engine}
         for index, clip in enumerate(resolved.clips):
-            if isinstance(clip, ResolvedManualAnimationClip):
-                config = (
-                    ProjectManualRuntimeFactory(
-                        self.project_dir,
-                        self.registry,
-                        manual_style_id=clip.manual_style_id,
-                    )
-                    .build_runtime_config()
-                    .render_config
-                )
-                for panel in (
-                    config.subassembly,
-                    config.buffer,
-                    config.subassembly_repetition,
-                    config.complex_buffer,
-                    config.complex_subassembly_repetition,
-                ):
-                    if panel:
-                        require_engine(panel.scene_preset)
             if isinstance(clip, ResolvedArrangementClip):
-                from bricklib_application.arrangement_rendering import preset_for
                 from bricklib_video.arrangement_archive import save
-
-                require_engine(preset_for(self.registry, clip.source)[2])
 
                 save(
                     frames_directory / f"arrangement-{index}.json",

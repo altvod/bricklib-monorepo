@@ -51,6 +51,14 @@ previews and initial selections. In a scene preset editor, **Use Studio default*
 applies the configured camera or lighting to the current draft. Browser settings
 such as the Brick Profile layout stay local.
 
+Both configuration editors show the [rendering contexts](project-configuration.md#rendering-contexts).
+Clear a field to see its inherited value. **Brick Profile** offers a temporary
+scene selector. **Export PNG**, document downloads and video exports use
+the configured export renderer unless you select another one for the request.
+The selection leaves saved assets and configuration untouched. In a manual
+editor, **Compile manual** lets you select a renderer and download the
+current draft as a ZIP with its manifest and step illustrations.
+
 ## Define geometry for a model
 
 ![Models selected on the rail, a new geometry in the workspace, its transformation templates expanded and a Brick preview](studio/models.png)
@@ -526,7 +534,7 @@ limits, light paths and automatic preview behavior.
 
 Open **Render ▾** in a composition or supported asset preview. Choose
 **Preview**, **Export** or a named renderer preset. The menu starts with
-Export and remembers your choice in this tab. Changing it leaves the scene
+the configured export renderer. Changing it leaves the scene
 and automatic preview unchanged.
 
 - **Render once** opens a separate preview with a PNG download.

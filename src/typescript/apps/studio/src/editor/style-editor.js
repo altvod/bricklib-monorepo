@@ -581,8 +581,6 @@ export function createStyleEditor({applyCameraPresetDraft, applyLightingPresetDr
       renderSceneAssetReferenceSection(tab, draft, "Lighting", "lighting-preset"),
     );
     fragment.append(
-      renderSceneAssetReferenceSection(tab, draft, "Preview renderer", "renderer-preset", "previewRendererPresetId", "Pyrender defaults"),
-      renderSceneAssetReferenceSection(tab, draft, "Export renderer", "renderer-preset", "exportRendererPresetId", "Use preview renderer"),
       renderSceneEnvironmentEditor(tab, draft),
     );
     fragment.appendChild(renderSceneEdgeEditor(tab, draft));

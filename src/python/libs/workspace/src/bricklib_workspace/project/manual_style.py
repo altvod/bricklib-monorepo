@@ -315,7 +315,7 @@ class ManualSubassemblyStyle:
     User-defined rendering settings for subassembly manual steps.
     """
 
-    scene_preset_id: ScenePresetId
+    scene_preset_id: ScenePresetId | None
     output: RenderOutput
     background: RgbaColor
     framing: CameraFraming | None = None

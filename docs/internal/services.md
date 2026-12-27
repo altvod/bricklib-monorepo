@@ -78,3 +78,10 @@ attachment, quantizes shared endpoints and samples transformations independently
 Range planning publishes [one snapshot per clip](../../contracts/tasks/README.md) inside the export
 job. Workers read the snapshot and apply sampled object changes to one session per selected clip.
 An arrangement preview uses the same planner with the draft clip and the selected profile.
+
+## Rendering defaults
+
+Resolve the outer rendering context before dispatch. Workers restore the operation
+on their request-local project, including its fallback scene. Include the effective
+renderer settings in preview and compilation dependencies. Keep model queries and
+annotation projection separate from the renderer used to draw profile frames.

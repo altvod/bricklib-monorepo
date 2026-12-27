@@ -11,3 +11,8 @@ Worker results reference files in the shared cache. Clients receive the filename
 MIME type and a download URL once a file-export operation succeeds. Treat that
 URL as temporary. Save the downloaded document or video outside the cache.
 Use the CLI for multi-file document image exports.
+
+## Rendering defaults
+
+Compiled manual dependencies include the effective renderer engine and settings.
+Recheck freshness before reusing a compiled manual in a document with a different renderer.

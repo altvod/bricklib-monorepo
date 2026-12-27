@@ -970,7 +970,7 @@ export function defaultCompositionSceneId() {
 }
 
 function defaultManualScenePresetId(tab) {
-  return state.project?.default_scene_preset_id || knownAssetsOfType("scene-preset", tab.asset?.owner_id)?.[0]?.asset_id || "";
+  return state.project?.studio?.manual?.scene_preset_id || state.project?.default_scene_preset_id || knownAssetsOfType("scene-preset", tab.asset?.owner_id)?.[0]?.asset_id || "";
 }
 
 function manualRenderOutputFromYaml(value, fallback = defaultManualRenderOutput()) {
@@ -1655,8 +1655,6 @@ function normalizedScenePresetDraft(draft) {
   return {
     cameraPresetId: draft.cameraPresetId || "",
     lightingPresetId: draft.lightingPresetId || "",
-    previewRendererPresetId: draft.previewRendererPresetId || "",
-    exportRendererPresetId: draft.exportRendererPresetId || "",
     environment: normalizedSceneEnvironmentDraft(draft.environment),
     edgeStyle: normalizedSceneEdgeStyleDraft(draft.edgeStyle),
   };

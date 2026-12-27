@@ -56,18 +56,32 @@ class RendererPresetTests(unittest.TestCase):
         source = dict(id="studio", camera_preset_id="cam", lighting_preset_id="lights")
         scene = ScenePresetSchema().load(source)
         library = SimpleNamespace(scene_presets=[scene], renderer_presets=presets)
-        app = SimpleNamespace(registry=SimpleNamespace(asset_library=library))
-        self.assertEqual(requested(app, "studio", {}), configure("pyrender"))
-        scene = ScenePresetSchema().load(
-            dict(source, preview_renderer_preset_id="slow")
+        project = SimpleNamespace(
+            asset_library=library,
+            studio={},
+            studio_error=None,
+            cli_rendering=None,
+            render_operation=None,
         )
-        choice = requested(app, scene, dict(render_role="export"))
+        app = SimpleNamespace(registry=project)
+        self.assertEqual(requested(app, "composition", {}), configure("pyrender"))
+        with self.assertRaises(ValidationError):
+            ScenePresetSchema().load(dict(source, preview_renderer_preset_id="slow"))
+        project.studio = {"defaults": {"preview_renderer_preset_id": "slow"}}
+        self.assertEqual(
+            requested(app, "composition", dict(render_role="export")),
+            configure("pyrender"),
+        )
+        project.studio["composition"] = {"export_renderer_preset_id": "slow"}
+        choice = requested(app, "composition", dict(render_role="export"))
         self.assertEqual(
             choice, configure("cycles", {"max_samples": 32, "denoising": False})
         )
-        self.assertEqual(requested(app, scene, dict(render_role="preview")), choice)
         self.assertEqual(
-            requested(app, scene, dict(render_role="automatic")),
+            requested(app, "composition", dict(render_role="preview")), choice
+        )
+        self.assertEqual(
+            requested(app, "composition", dict(render_role="automatic")),
             configure("pyrender"),
         )
         self.assertEqual(load_selection({"renderer": choice.payload()}), choice)
@@ -75,33 +89,31 @@ class RendererPresetTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "resolved renderer"):
                 load_selection(payload)
         self.assertEqual(
-            requested(app, scene, dict(render_role="navigation")),
+            requested(app, "composition", dict(render_role="navigation")),
             configure("pyrender"),
         )
         self.assertEqual(
             requested(app, "studio", dict(renderer_preset_id="slow")), choice
         )
         with self.assertRaises(ValueError):
-            requested(app, scene, dict(renderer_preset_id="bad"))
+            requested(app, "composition", dict(renderer_preset_id="bad"))
         with self.assertRaises(ValueError):
             requested(
-                app, scene, dict(render_role="preview", renderer_preset_id="slow")
+                app,
+                "composition",
+                dict(render_role="preview", renderer_preset_id="slow"),
             )
 
         from bricklib_application.compositions import view_renderers
 
-        library.scene_presets.append(
-            ScenePresetSchema().load(
-                dict(source, id="cover", export_renderer_preset_id="slow")
-            )
-        )
+        library.scene_presets.append(ScenePresetSchema().load(dict(source, id="cover")))
         views = dict(
             scene_preset_id="studio",
             views=[dict(id="front"), dict(id="side", scene_preset_id="cover")],
         )
         self.assertEqual(
             view_renderers(app, dict(all=True, render_role="export"), views),
-            {"front": configure("pyrender"), "side": choice},
+            {"front": choice, "side": choice},
         )
         self.assertEqual(
             view_renderers(app, dict(all=True, renderer_preset_id="slow"), views),

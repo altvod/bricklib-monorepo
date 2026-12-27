@@ -1,3 +1,4 @@
+import { exportRendererField } from "./still-render.js";
 import { studioConfigEditor } from "./studio-config.js";
 import { rendererEditor } from "./renderer.js";
 import { transitionStyleEditor } from "./arrangements.js";
@@ -154,7 +155,7 @@ export function createExports({initializeAssetPreviewsIn, openAsset, reloadProje
       saveEditorWorkspace();
     });
     formatField.appendChild(formatSelect);
-    controls.appendChild(formatField);
+    controls.append(formatField, exportRendererField("document",exportState));
     if (exportState.format === "pdf") {
       controls.appendChild(
         renderEditableAssetReference(tab, {
@@ -247,9 +248,11 @@ export function createExports({initializeAssetPreviewsIn, openAsset, reloadProje
         asset_ref: tab.asset.asset_ref,
         updated_content: snapshot.content,
         format,
+        renderer_preset_id: exportState.rendererPresetId,
         export_profile_id: exportProfileId,
       },
     });
+    delete exportState.rendererPresetId;
     if (documentExportState(tab) !== exportState) {
       return;
     }
@@ -347,6 +350,7 @@ export function createExports({initializeAssetPreviewsIn, openAsset, reloadProje
     );
     const download = makeActionButton("save", "Download", "download");
     download.type = "button";
+    controls.append(exportRendererField("video",exportState));
     download.disabled = running || !exportState.exportProfileId;
     download.addEventListener("click", () => {
       startVideoExportOperation(tab).catch(showError);
@@ -417,9 +421,11 @@ export function createExports({initializeAssetPreviewsIn, openAsset, reloadProje
         kind: "video-draft",
         asset_ref: tab.asset.asset_ref,
         updated_content: snapshot.content,
+        renderer_preset_id: exportState.rendererPresetId,
         export_profile_id: exportState.exportProfileId,
       },
     });
+    delete exportState.rendererPresetId;
     if (videoExportState(tab) !== exportState) {
       return;
     }
@@ -556,6 +562,7 @@ export function createExports({initializeAssetPreviewsIn, openAsset, reloadProje
     state.documentPreviewStates[key] = { status: "rendering" };
     const generation = state.documentPreviewGeneration;
     sendJson("/api/previews/document/draft", {
+      render_role: tab.companionState.explicitPreview ? "preview" : "automatic",
       asset_ref: tab.asset.asset_ref,
       updated_content: snapshot.content,
     })
@@ -609,7 +616,7 @@ export function createExports({initializeAssetPreviewsIn, openAsset, reloadProje
   }
 
   function renderStructuredEditorPanel(tab) {
-    if (tab.fileRef?.kind === "studio-config") {
+    if (["studio-config", "cli-config"].includes(tab.fileRef?.kind)) {
       return studioConfigEditor(tab, renderEditableAssetReference, renderEditor);
     }
     const card = makeElement("section", {
