@@ -13,6 +13,8 @@ members = [
     "bricklib-documents",
     "bricklib-execution",
     "bricklib-expressions",
+    "bricklib-external-apps",
+    "bricklib-external-apps-bambu-studio",
     "bricklib-manuals",
     "bricklib-rendering",
     "bricklib-rendering-pyrender",
@@ -36,6 +38,7 @@ dependencies = [
     { name = "bricklib-documents" },
     { name = "bricklib-execution" },
     { name = "bricklib-expressions" },
+    { name = "bricklib-external-apps" },
     { name = "bricklib-manuals" },
     { name = "bricklib-rendering" },
     { name = "bricklib-rendering-pyrender" },
@@ -60,6 +63,7 @@ requires-dist = [
     { name = "bricklib-documents", editable = "libs/documents" },
     { name = "bricklib-execution", editable = "libs/execution" },
     { name = "bricklib-expressions", editable = "libs/expressions" },
+    { name = "bricklib-external-apps", editable = "libs/external-apps" },
     { name = "bricklib-manuals", editable = "libs/manuals" },
     { name = "bricklib-rendering", editable = "libs/rendering" },
     { name = "bricklib-rendering-pyrender", editable = "libs/rendering-pyrender" },
@@ -234,6 +238,34 @@ requires-dist = [
 ]
 
 [[package]]
+name = "bricklib-external-apps"
+version = "0.1.0"
+source = { editable = "libs/external-apps" }
+dependencies = [
+    { name = "numpy" },
+]
+
+[package.metadata]
+requires-dist = [{ name = "numpy", specifier = ">=1.26" }]
+
+[[package]]
+name = "bricklib-external-apps-bambu-studio"
+version = "0.1.0"
+source = { editable = "libs/external-apps-bambu-studio" }
+dependencies = [
+    { name = "bricklib-external-apps" },
+    { name = "numpy" },
+    { name = "trimesh" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "bricklib-external-apps", editable = "libs/external-apps" },
+    { name = "numpy", specifier = ">=1.26" },
+    { name = "trimesh", specifier = ">=4" },
+]
+
+[[package]]
 name = "bricklib-manuals"
 version = "0.1.0"
 source = { editable = "libs/manuals" }
@@ -327,6 +359,7 @@ dependencies = [
     { name = "bricklib-core" },
     { name = "bricklib-documents" },
     { name = "bricklib-execution" },
+    { name = "bricklib-external-apps" },
     { name = "bricklib-manuals" },
     { name = "bricklib-rendering" },
     { name = "bricklib-tasks" },
@@ -342,6 +375,7 @@ requires-dist = [
     { name = "bricklib-core", editable = "libs/core" },
     { name = "bricklib-documents", editable = "libs/documents" },
     { name = "bricklib-execution", editable = "libs/execution" },
+    { name = "bricklib-external-apps", editable = "libs/external-apps" },
     { name = "bricklib-manuals", editable = "libs/manuals" },
     { name = "bricklib-rendering", editable = "libs/rendering" },
     { name = "bricklib-tasks", editable = "libs/tasks" },

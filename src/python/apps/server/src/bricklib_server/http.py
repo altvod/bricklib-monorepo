@@ -27,6 +27,7 @@ from bricklib_core.ids.project import (
 )
 from bricklib_execution.config import OrchestrationConfig
 from bricklib_manuals.dsl.metadata import extract_manual_id_from_source
+from bricklib_server.desktop import Desktop
 from bricklib_workspace.project.asset_context import (
     AssetOperationContext,
     AssetOperationContextResolver,
@@ -92,6 +93,7 @@ class BricklibServerConfig:
     render_cache_dir: Path | None = None
     cache_root_dir: Path | None = None
     serve_ui: bool = False
+    desktop: Desktop = dataclasses.field(default_factory=Desktop)
     orchestration: OrchestrationConfig = dataclasses.field(
         default_factory=OrchestrationConfig.default
     )

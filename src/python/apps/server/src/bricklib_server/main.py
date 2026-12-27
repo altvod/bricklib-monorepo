@@ -8,6 +8,7 @@ from pathlib import Path
 from bricklib_application.app import BricklibApplication
 from bricklib_core.cache_paths import project_preview_cache_dir
 from bricklib_execution.config_loader import OrchestrationConfigLoader
+from bricklib_server.desktop import Desktop
 from bricklib_server.http import BricklibServerConfig
 from bricklib_server.server import serve_forever
 from bricklib_workspace.project.project_loader import ProjectLoader
@@ -50,6 +51,7 @@ def main():
     app = BricklibApplication(project, registry, cache_root_dir=args.cache_root_dir)
     config = BricklibServerConfig(
         host=args.host,
+        desktop=Desktop.from_env(),
         port=args.port,
         serve_ui=args.ui,
         cache_root_dir=args.cache_root_dir,

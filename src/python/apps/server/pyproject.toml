@@ -2,7 +2,7 @@
 name = "bricklib-server"
 version = "0.1.0"
 requires-python = ">=3.14"
-dependencies = ["PyYAML>=6", "bricklib-application", "bricklib-assets", "bricklib-core", "bricklib-documents", "bricklib-execution", "bricklib-manuals", "bricklib-rendering", "bricklib-tasks", "bricklib-video", "bricklib-workspace"]
+dependencies = ["PyYAML>=6", "bricklib-application", "bricklib-assets", "bricklib-core", "bricklib-documents", "bricklib-execution", "bricklib-external-apps", "bricklib-manuals", "bricklib-rendering", "bricklib-tasks", "bricklib-video", "bricklib-workspace"]
 
 [build-system]
 requires = ["setuptools>=77"]

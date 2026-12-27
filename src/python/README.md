@@ -15,6 +15,8 @@ Use `just setup` for the shared uv environment. The root is a non-packaged works
 | [documents](libs/documents/README.md) | Resolve page layouts, paginate and export documents. Respect page formats, export profiles and manual image references. |
 | [video](libs/video/README.md) | Plan timelines, compose frames and encode output using FFmpeg or an image sequence. Keep assembly replay separate from encoding. |
 | [workspace](libs/workspace/README.md) | Load projects, index references, resolve project-dependent inputs, edit source and run project-bound manual plans. Filesystem ownership stays here. |
+| [external-apps](libs/external-apps/README.md) | Desktop plugin interface, discovery and host handoff. |
+| [external-apps-bambu-studio](libs/external-apps-bambu-studio/README.md) | Optional macOS slicer integration and filament resolution. |
 | [execution](libs/execution/README.md) | Schedule capability-based work, track progress and cancellation, and manage native processes or HTTP leases. Keep domain handlers outside this package. |
 | [application](libs/application/README.md) | Coordinate validation, compilation, rendering, draft previews and exports through a project-scoped BricklibApplication. CLI and HTTP share these use cases. |
 | [tasks](libs/tasks/README.md) | Define task types, required capabilities and handlers. Loading worker_tasks registers handlers. Payloads must work through JSON as well as native process queues. |

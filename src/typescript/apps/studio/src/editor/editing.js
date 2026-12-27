@@ -1,3 +1,4 @@
+import { appendExternalApps } from "../external-apps.js";
 import { renderStash, cancelStashPreview } from "../stashes.js";
 import { submitGeometry, revertGeometry, renderModels } from "../model-browser.js";
 import { waitForPendingStructuredSource } from "../drafts.js";
@@ -250,6 +251,7 @@ export function createEditing({handleSourceEditorInput, initializeAssetPreviewsI
     saveButton.type = "button";
     saveButton.disabled = active.busy;
     saveButton.addEventListener("click", () => saveActiveTab().catch(showError));
+    appendExternalApps(actions, active);
     if (!active.creation) actions.appendChild(reloadButton);
     actions.appendChild(revertButton);
     actions.appendChild(checkButton);

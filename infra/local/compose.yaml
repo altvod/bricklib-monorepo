@@ -27,8 +27,12 @@ services:
       retries: 20
     environment:
       BRICKLIB_TASK_PORT: '8766'
+      BRICKLIB_ALLOW_3D_EXPORT: "${BRICKLIB_ALLOW_3D_EXPORT:-0}"
+      BRICKLIB_EXTERNAL_APPS: "${BRICKLIB_EXTERNAL_APPS:-}"
+      BRICKLIB_DESKTOP_DIR: /desktop
     volumes:
       - ${BRICKLIB_SOURCE:-../../examples/basic}:/data
+      - ${BRICKLIB_DESKTOP_SHARE:-desktop}:/desktop
       - cache:/cache
     ports:
       - "127.0.0.1:${BRICKLIB_PORT:-8765}:8765"
@@ -54,3 +58,4 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
 volumes:
   cache:
+  desktop:

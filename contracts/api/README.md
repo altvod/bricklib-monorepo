@@ -297,3 +297,36 @@ Send an arrangement `clip`, zero-based `frame`, numeric canvas `aspect` and opti
 `profile` ID. The response includes the selected frame, frame count (`frames`), rate, seconds,
 zero-based endpoint `markers`, per-kind `inventory` rows, advisory `warnings` and a base64 PNG `image` or null for an empty
 scene. This preview shows the 3D layer before static video overlays. The draft stays unsaved.
+
+## External desktop applications
+
+`GET /api/project` includes `external_apps`, an array of available entries with
+`id`, `name` and `capabilities`. Disabled deployments return an empty array.
+Send a local same-origin JSON POST to `/api/operations` with this shape.
+
+```json
+{
+  "type": "open-external-app",
+  "application_id": "inspector",
+  "scene": {
+    "kind": "brick-geometry",
+    "asset_ref": {
+      "owner": {"type": "library", "id": "example"},
+      "kind": "brick-geometry",
+      "id": "brick-01"
+    }
+  }
+}
+```
+
+Scene kinds double as capabilities. Use the saved asset reference for
+`brick-geometry`, `materialized-brick`, `composition` and `composition-bricks`.
+Both composition modes take a composition reference. The second lays out
+individual bricks. For `brick-layout`, send ordered `bricks` rows with
+`asset_ref` and `count`, plus `placement` and `spacing_mm` as in layout previews.
+The server resolves models and never accepts launch commands or paths.
+
+The master export switch and the application allowlist must both permit a
+launch. Unauthorized requests return 403. Track or cancel through the usual
+operation endpoints. Warnings appear in `progress.message`. Success reports
+a handoff only and has no download artifact.

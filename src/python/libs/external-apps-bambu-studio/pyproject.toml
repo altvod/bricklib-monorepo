@@ -1,0 +1,12 @@
+[project]
+name = "bricklib-external-apps-bambu-studio"
+version = "0.1.0"
+requires-python = ">=3.14"
+dependencies = ["bricklib-external-apps", "numpy>=1.26", "trimesh>=4"]
+
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project.entry-points."bricklib.external_apps"]
+bambu-studio = "bricklib_external_apps_bambu_studio.plugin:BambuStudio"

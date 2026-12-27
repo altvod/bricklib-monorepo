@@ -2,7 +2,7 @@
 name = "bricklib-application"
 version = "0.1.0"
 requires-python = ">=3.14"
-dependencies = ["numpy>=1.26", "PyYAML>=6", "bricklib-assembly", "bricklib-assets", "bricklib-core", "bricklib-documents", "bricklib-execution", "bricklib-expressions", "bricklib-manuals", "bricklib-rendering", "bricklib-rendering-pyrender", "bricklib-scenes", "bricklib-video", "bricklib-workspace", "marshmallow>=4"]
+dependencies = ["numpy>=1.26", "PyYAML>=6", "bricklib-assembly", "bricklib-assets", "bricklib-core", "bricklib-documents", "bricklib-execution", "bricklib-external-apps", "bricklib-expressions", "bricklib-manuals", "bricklib-rendering", "bricklib-rendering-pyrender", "bricklib-scenes", "bricklib-video", "bricklib-workspace", "marshmallow>=4"]
 
 [build-system]
 requires = ["setuptools>=77"]

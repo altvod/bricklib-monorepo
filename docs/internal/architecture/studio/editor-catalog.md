@@ -64,3 +64,12 @@ opens from Overview with a dedicated tool layout. When adding a kind, check the
 registry, type icon, default primary view, companion modes, capability guards,
 draft normalization, serialization, workspace restoration and browser fixtures.
 Update this table along with any changed interaction or [preview policy](previews.md).
+
+### External applications
+
+Saved geometry, materialized brick and composition editors share
+`appendExternalApps` with the stash action bar. The project response supplies
+names and capabilities. Hide unavailable actions, require saved assets and
+disable empty or unresolved stashes. Preserve selection during editor redraws.
+Track launches with the shared operation registry. Desktop plugin imports,
+format conversion and vendor matching stay outside Studio.

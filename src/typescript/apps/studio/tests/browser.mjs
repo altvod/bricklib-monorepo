@@ -1,3 +1,4 @@
+import { testExternalApps } from "./external-apps.mjs";
 import { testStashes } from "./stashes.mjs";
 import { testArrangements } from "./arrangements.mjs";
 import { checkViewControls } from "./view-controls.mjs";
@@ -20,6 +21,7 @@ try {
   await page.goto(process.env.STUDIO_URL || "http://127.0.0.1:8764/", {waitUntil:"networkidle"});
   assert.deepEqual(errors, []);
   assert.equal(await page.locator("svg.icon-defs symbol").count(),73);
+  await testExternalApps(browser, page.url());
   await testStashes(page);
   await testComposition(page);
   await testStructuredEdits(page);

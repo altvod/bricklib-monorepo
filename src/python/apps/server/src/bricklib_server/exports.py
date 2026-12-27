@@ -69,9 +69,19 @@ def _start_operation_response(
     operation_manager: OperationManager,
     body: bytes,
     worker_orchestrator: WorkerOrchestrator | None = None,
+    *,
+    trusted_desktop: bool = False,
 ) -> dict[str, object]:
     payload = _json_request(body)
     operation_type = _required_string(payload, "type")
+    if operation_type == "open-external-app":
+        if not trusted_desktop:
+            raise PermissionError(
+                "Desktop launches require a local same-origin request."
+            )
+        return _operation_snapshot_response(
+            config.desktop.start(app, operation_manager, payload)
+        )
     if operation_type == "file-export":
         return _start_file_export_operation(
             app,
@@ -615,6 +625,14 @@ def _operation_progress_response(
 
 
 def _operation_artifact_response(artifact: OperationArtifact) -> BricklibApiResponse:
+    # Desktop launches never create downloadable artifacts. Only deliver
+    # supported document and video files, including after a policy change.
+    allowed = {".pdf", ".docx", ".mp4", ".webm", ".mov", ".gif", ".avi", ".mkv", ".m4v"}
+    if any(
+        path.suffix.lower() not in allowed
+        for path in (artifact.path.resolve(), Path(artifact.filename))
+    ):
+        return _error_response(HTTPStatus.FORBIDDEN, "Unsupported download format")
     if not artifact.path.is_file():
         raise ValueError(f"Operation artifact {artifact.filename!r} does not exist")
     return BricklibApiResponse(

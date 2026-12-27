@@ -29,7 +29,12 @@ def main():
         settings["defaults"]["video-frame-range-size"] = 10
         config.write_text(yaml.safe_dump(settings))
         env = dict(
-            os.environ, BRICKLIB_SOURCE=str(source), BRICKLIB_PORT="0", STUDIO_PORT="0"
+            os.environ,
+            BRICKLIB_ALLOW_3D_EXPORT="0",
+            BRICKLIB_EXTERNAL_APPS="",
+            BRICKLIB_SOURCE=str(source),
+            BRICKLIB_PORT="0",
+            STUDIO_PORT="0",
         )
 
         def compose(*args, capture=False):

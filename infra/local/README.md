@@ -34,3 +34,18 @@ a temporary copy of the example, renders a preview, exports a document and
 encodes video at 180p and 2 fps. It removes its own volume and containers.
 If startup fails, check Docker Desktop, available ports, the Studio build
 and the server logs. A local API without a matching worker will time out.
+
+## Desktop applications
+
+3D export defaults to disabled. For a trusted local installation only, set
+`BRICKLIB_ALLOW_3D_EXPORT=1` and a comma-separated `BRICKLIB_EXTERNAL_APPS` in
+your ignored `infra/local/.env`. Use the entry point ID
+[`bambu-studio`](../../src/python/libs/external-apps-bambu-studio/README.md) for
+Bambu Studio on macOS. Run `just local-up` from the desktop session. It starts
+the host helper and prints its log location. Direct Compose startup cannot
+start the desktop helper. Rerun `just local-up` after restarting Docker Desktop.
+
+Keep both ports bound to loopback. Anyone authorized to open the scene can
+recover the geometry from the desktop application. Remove both settings and
+rerun `just local-up` to disable future launches. Native startup ignores the
+Compose file and requires explicit process environment settings.

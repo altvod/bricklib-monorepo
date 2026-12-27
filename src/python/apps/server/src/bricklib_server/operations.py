@@ -227,7 +227,7 @@ OperationCancellationToken = CancellationToken
 OperationCancelledError = TaskCancelledError
 OperationWorker = Callable[
     [Path, "OperationProgressReporter", OperationCancellationToken],
-    OperationArtifact,
+    OperationArtifact | None,
 ]
 
 
@@ -650,7 +650,7 @@ class OperationManager:
     def _mark_succeeded(
         self,
         operation_id: str,
-        artifact: OperationArtifact,
+        artifact: OperationArtifact | None,
     ) -> None:
         with self._lock:
             state = self._require_state(operation_id)

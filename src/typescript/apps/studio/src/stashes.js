@@ -1,3 +1,4 @@
+import { appendExternalApps } from "./external-apps.js";
 import { sendJson } from "./api.ts";
 import { normalizedSetDraft, setSourceObject, uniqueSetBrickAlias } from "./assets.js";
 import { saveEditorWorkspace } from "./browser.js";
@@ -395,6 +396,7 @@ export function renderStash(tab) {
     if (s.kind !== "materialized-brick") b.title = "Requires materialized bricks.";
     bar.append(b);
   }
+  appendExternalApps(bar, tab, !rows.length || missing);
   editor.append(bar);
   root.append(editor, panel);
   const previous = elements.editorContent.querySelector(".stash-editor");

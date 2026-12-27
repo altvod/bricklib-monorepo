@@ -188,7 +188,10 @@ class BricklibApiRouter:
                     if isinstance(workers, RemoteScheduler)
                     else None
                 )
-                return _json_response(_project_response(self._app, runtimes))
+                return _json_response(
+                    _project_response(self._app, runtimes)
+                    | {"external_apps": self._config.desktop.catalog()}
+                )
             if parsed.path == "/api/project/tree":
                 return _json_response(_project_tree_response(self._app.registry))
             if parsed.path == "/api/previews/capabilities":
@@ -271,7 +274,9 @@ class BricklibApiRouter:
         except (TaskExecutionError, ValueError) as exc:
             return _error_response(HTTPStatus.BAD_REQUEST, str(exc))
 
-    def handle_post(self, raw_path: str, body: bytes) -> BricklibApiResponse:
+    def handle_post(
+        self, raw_path: str, body: bytes, *, trusted_desktop=False
+    ) -> BricklibApiResponse:
         """
         Handle one POST request path.
         """
@@ -322,6 +327,7 @@ class BricklibApiRouter:
                         self._operation_manager,
                         body,
                         self._worker_orchestrator,
+                        trusted_desktop=trusted_desktop,
                     )
                 )
             if parsed.path == "/api/operations/status":
@@ -565,6 +571,8 @@ class BricklibApiRouter:
             return _error_response(HTTPStatus.NOT_FOUND, str(exc))
         except ProjectLibraryError as exc:
             return _error_response(HTTPStatus.BAD_REQUEST, str(exc))
+        except PermissionError as exc:
+            return _error_response(HTTPStatus.FORBIDDEN, str(exc))
         except (TaskExecutionError, RenderingError, ValueError) as exc:
             return _error_response(HTTPStatus.BAD_REQUEST, str(exc))
 
@@ -597,7 +605,20 @@ class BricklibApiRouter:
         resolved_root = ui_root.resolve()
         if resolved_root not in candidate.parents:
             return _error_response(HTTPStatus.NOT_FOUND, "Not found")
-        if not candidate.is_file():
+        if not candidate.is_file() or candidate.suffix.lower() not in {
+            ".html",
+            ".css",
+            ".js",
+            ".svg",
+            ".png",
+            ".jpg",
+            ".webp",
+            ".ico",
+            ".woff",
+            ".woff2",
+            ".map",
+            ".json",
+        }:
             return _error_response(HTTPStatus.NOT_FOUND, "Not found")
         return _file_response(candidate)
 
@@ -615,7 +636,12 @@ class BricklibApiRouter:
         cache_root = _preview_cache_dir(config).resolve()
         if cache_root not in candidate.parents:
             return _error_response(HTTPStatus.NOT_FOUND, "Not found")
-        if not candidate.is_file():
+        if not candidate.is_file() or candidate.suffix.lower() not in (
+            ".png",
+            ".jpg",
+            ".jpeg",
+            ".webp",
+        ):
             return _error_response(HTTPStatus.NOT_FOUND, "Not found")
         return _file_response(
             candidate,
@@ -683,7 +709,15 @@ class _BricklibRequestHandler(BaseHTTPRequestHandler):
             except TaskCancelledError, BrokenPipeError, ConnectionResetError:
                 return
         else:
-            self._write_response(router.handle_post(self.path, body))
+            self._write_response(
+                router.handle_post(
+                    self.path,
+                    body,
+                    trusted_desktop=self.server.config.desktop.trusted(
+                        self.headers, self.client_address[0]
+                    ),
+                )
+            )
 
     def log_message(self, _format: str, *args: Any) -> None:
         """

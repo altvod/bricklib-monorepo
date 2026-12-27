@@ -85,7 +85,7 @@ _compose +args:
 
 local-up: studio-build
     just _compose build server
-    just _compose up -d --no-build
+    just _run python tools/integration/local_up.py
 
 local-logs:
     just _compose logs --follow

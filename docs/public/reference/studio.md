@@ -311,6 +311,18 @@ removes them. Deleting a stash leaves created assets untouched. Missing referenc
 remain in the inventory until removed. Use **Delete stash** in the editor to
 remove the local copy.
 
+## Open a scene in a desktop application
+
+On a [configured local installation](../../../infra/local/README.md#desktop-applications),
+save a brick geometry or materialized brick and choose **Open in** in the editor.
+For a stash, use **Open in** beside **Create set**. Copies, placement and spacing
+come from the stash. Geometry preview colors are for display only.
+
+For a saved composition choose **Assembled** to preserve relative positions or
+**Individual bricks** to lay the pieces out separately. Check **Operations**
+for progress and warnings. Cancel before the desktop application opens.
+Opening a scene gives the desktop user a copy of the models.
+
 ## Scatter bricks
 
 Docker includes scattering by default with `just local-up`. For a native
